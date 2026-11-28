@@ -99,7 +99,8 @@ object, placed where its feet are. Properties:
   level (default: the level of the layer group it's in).
 
 Scripts are S-expressions with up to two sections. `start` runs from the
-beginning; `talk` runs instead while the player talks to the NPC (A while
+beginning, its first steps before the map is even shown (so an NPC that
+hides itself is never seen); `talk` runs instead while the player talks to the NPC (A while
 facing it), then `start` carries on where it was. Scripts run alongside the
 game, so the text box never stops anything: A shows the rest of the text or
 the next page, and walking away closes it, like in Chrono Trigger.

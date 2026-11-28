@@ -214,6 +214,7 @@ impl Game {
         };
         game.start_music();
         game.reset_trail();
+        game.settle();
         game
     }
 
@@ -708,6 +709,14 @@ impl Game {
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
         self.start_music();
         self.reset_trail();
+        self.settle();
+    }
+
+    /// Runs the NPCs' scripts once on a new map, before it's drawn, so what
+    /// they do right away, like Rin hiding when she's in the party, never
+    /// shows.
+    fn settle(&mut self) {
+        self.update_npcs();
     }
 
     fn move_player(&mut self, input: Buttons) {
@@ -1037,6 +1046,30 @@ mod tests {
         press(&mut game, Buttons::default(), 1);
         let said = game.dialogue.as_ref().map(|d| d.text);
         assert!(said.is_some_and(|t| t.starts_with("Welcome")), "{said:?}");
+    }
+
+    #[test]
+    fn rin_is_gone_from_the_dojo_from_the_first_frame() {
+        let mut game = Game::new();
+        let _ = game.party.push(Stats::new(1));
+        let dojo = assets::MAPS
+            .iter()
+            .position(|map| core::ptr::eq(*map, &assets::HOUSE3))
+            .expect("the dojo");
+        game.enter(&assets::Warp {
+            area: Rectangle::zero(),
+            map: dojo as u8,
+            to: Point::new(7 * 16 + 8, 6 * 16),
+            facing: None,
+        });
+        // Entered half way through the fade, so it's drawn before the next
+        // update runs any script.
+        let rin = game
+            .npcs
+            .iter()
+            .find(|npc| npc.def.name == "Rin")
+            .expect("Rin");
+        assert!(rin.hidden, "Rin is still there with Rin in the party");
     }
 
     #[test]
