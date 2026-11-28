@@ -26,6 +26,8 @@
   a { color: inherit; }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
   @media not ((hover: hover) and (pointer: fine)) { .keys { display: none; } }
+  .keys { margin: 0 16px; text-align: center; }
+  .keys.used { display: block; }
 </style>
 </head>
 <body>
@@ -53,6 +55,9 @@
 <script type="module">
   // Bits match `frame` in web/src/lib.rs.
   const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, ' ': 4, z: 5, x: 6, a: 7, Enter: 7, s: 8 };
+  // Gamepad buttons in the browser's standard (Xbox) layout: A, B, X, Y by
+  // name, Start opens the menu too, View or a stick press zooms, d-pad moves.
+  const PAD = { 0: 5, 1: 6, 2: 7, 3: 8, 9: 7, 8: 4, 10: 4, 12: 0, 13: 1, 14: 2, 15: 3 };
 
   // ?size=320x240 to try other screens, default is the Pico-LCD-1.3.
   const [width, height] = (new URLSearchParams(location.search).get('size') ?? '').split('x').map(Number);
@@ -90,10 +95,19 @@
     }
   };
 
+  // Show the controls for whatever was used last, also on touch screens.
+  const hint = document.querySelector('.keys');
+  const KEYBOARD_HINT = hint.textContent;
+  const GAMEPAD_HINT = 'Stick or d-pad: move · A: talk, OK · B: back · X or Start: menu · View: zoom';
+  const showHint = text => {
+    hint.textContent = text;
+    hint.classList.add('used');
+  };
+
   const keyBit = e => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   addEventListener('keydown', e => {
     const bit = keyBit(e);
-    if (bit !== undefined) { press(bit, true); e.preventDefault(); }
+    if (bit !== undefined) { press(bit, true); e.preventDefault(); showHint(KEYBOARD_HINT); }
   });
   addEventListener('keyup', e => {
     const bit = keyBit(e);
@@ -115,12 +129,36 @@
     }
   }
 
+  // Browsers only report gamepads after a button press, and must be polled.
+  let padUsed = false;
+  const gamepadBits = () => {
+    let bits = 0;
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (!pad) continue;
+      pad.buttons.forEach((button, i) => {
+        if (button.pressed && PAD[i] !== undefined) bits |= 1 << PAD[i];
+      });
+      const [x = 0, y = 0] = pad.axes;
+      if (y < -0.5) bits |= 1 << 0;
+      if (y > 0.5) bits |= 1 << 1;
+      if (x < -0.5) bits |= 1 << 2;
+      if (x > 0.5) bits |= 1 << 3;
+    }
+    if (bits && !padUsed) {
+      padUsed = true;
+      showHint(GAMEPAD_HINT);
+    }
+    return bits;
+  };
+  addEventListener('keydown', () => { padUsed = false; });
+
   // Fixed-rate game logic, drawn whenever at least one tick has passed.
   const step = 1000 / wasm.ticks_per_second();
   let last = performance.now(), pending = 0;
   const loop = now => {
     pending = Math.min(pending + now - last, 250);
     last = now;
+    tapped |= gamepadBits();
     const ticks = Math.floor(pending / step);
     if (ticks > 0) {
       pending -= ticks * step;

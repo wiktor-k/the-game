@@ -137,8 +137,10 @@ placeholders until there's combat.
 ## Web
 
 Plays in the browser at <https://wiktor-k.github.io/the-game/>, deployed by
-`.github/workflows/pages.yml` on every push to `main`. On phones it shows
-touch buttons; `?size=320x240` tries other screen sizes. The footer links
+`.github/workflows/pages.yml` on every push to `main`. It takes the
+simulator's keys, a gamepad (Xbox layout: A, B, X, Y as labelled, Start
+opens the menu, View zooms; press a button first so the browser reports
+it) and, on phones, touch buttons. `?size=320x240` tries other screen sizes. The footer links
 the commit the page was built from. To run it locally:
 
 ```sh
