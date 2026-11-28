@@ -307,10 +307,10 @@ impl Context {
     /// Name of the static for a character's sprite sheet.
     /// Name of the static for a monster's sprite sheet: the picture in its
     /// folder that isn't `Faceset.png`.
-    fn monster_sheet(&mut self, folder: &str) -> Result<String, String> {
-        let dir = Path::new(MONSTERS).join(folder);
-        let entries =
-            fs::read_dir(&dir).map_err(|_| format!("no monster \"{folder}\" in {MONSTERS}"))?;
+    fn monster_sheet(&mut self, name: &str) -> Result<String, String> {
+        let missing = || format!("no monster \"{name}\" in {MONSTERS}");
+        let dir = folder(MONSTERS, name).ok_or_else(missing)?;
+        let entries = fs::read_dir(&dir).map_err(|_| missing())?;
         let mut sheets: Vec<PathBuf> = entries
             .map(|e| e.unwrap().path())
             .filter(|p| {
@@ -322,7 +322,7 @@ impl Context {
         let sheet = sheets
             .first()
             .ok_or_else(|| format!("no sprite sheet in {}", dir.display()))?;
-        let name = folder.to_uppercase().replace(['-', ' '], "_");
+        let name = name.to_uppercase().replace(['-', ' '], "_");
         let sprite = format!("SPRITE_MONSTER_{name}");
         self.sheets.insert(sprite.clone(), sheet.clone());
         Ok(sprite)
@@ -342,12 +342,10 @@ impl Context {
     }
 
     fn sprite(&mut self, character: &str) -> Result<String, String> {
-        let path = Path::new(CHARACTERS)
-            .join(character)
-            .join("SpriteSheet.png");
-        if !path.exists() {
-            return Err(format!("no character \"{character}\" in {CHARACTERS}"));
-        }
+        let path = folder(CHARACTERS, character)
+            .map(|dir| dir.join("SpriteSheet.png"))
+            .filter(|path| path.exists())
+            .ok_or_else(|| format!("no character \"{character}\" in {CHARACTERS}"))?;
         let name = format!("SPRITE_{}", character.to_uppercase());
         self.sheets.insert(name.clone(), path);
         Ok(name)
@@ -357,10 +355,11 @@ impl Context {
     /// `Chicken/SpriteSheetWhite.png`; returns the name of its static.
     fn animal(&mut self, animal: &str) -> Result<String, String> {
         let (kind, variant) = animal.split_once('/').unwrap_or((animal, ""));
-        let path = Path::new(ANIMALS)
-            .join(kind)
+        let missing = || format!("no animal \"{animal}\" in {ANIMALS}");
+        let path = folder(ANIMALS, kind)
+            .ok_or_else(missing)?
             .join(format!("SpriteSheet{variant}.png"));
-        let file = File::open(&path).map_err(|_| format!("no animal \"{animal}\" in {ANIMALS}"))?;
+        let file = File::open(&path).map_err(|_| missing())?;
         let info = png::Decoder::new(BufReader::new(file))
             .read_info()
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -798,20 +797,13 @@ fn convert_chest(
         Some(IntValue(n)) => u8::try_from(*n).map_err(|_| "bad level")?,
         _ => level,
     };
-    let name = ctx
-        .items
-        .iter()
-        .find(|item| item.id == *id)
-        .map(|item| item.name.clone());
-    let name = name.ok_or_else(|| format!("unknown item {id}"))?;
-    let got = if count == 1 {
-        format!("Got {name}!")
-    } else {
-        format!("Got {name} x{count}!")
-    };
+    if !ctx.items.iter().any(|item| item.id == *id) {
+        return Err(format!("unknown item {id}"));
+    }
+    // The game notes what came in ("Got 1 Potion").
     let flag = format!("chest:{map}:{}", object.id());
     let source = format!(
-        "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}) (say {got:?}))))"
+        "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}))))"
     );
     let script = ctx.compile(&source)?;
     let opened = ctx.flags.id(&flag);
@@ -969,6 +961,22 @@ fn decode(path: &Path) -> Image {
         width: info.width,
         pixels,
     }
+}
+
+/// The folder `name` in `base`, whatever the case of its letters: on macOS
+/// and Windows "oldman" opens "OldMan", so it should here too.
+fn folder(base: &str, name: &str) -> Option<PathBuf> {
+    let exact = Path::new(base).join(name);
+    if exact.is_dir() {
+        return Some(exact);
+    }
+    fs::read_dir(base)
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .find(|path| {
+            path.file_name()
+                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+        })
 }
 
 /// A weapon held out, from a `SpriteInHand.png` (pointing down, the

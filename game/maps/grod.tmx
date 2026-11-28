@@ -447,7 +447,7 @@
   <properties>
    <property name="skin" value="oldman"/>
   </properties>
-  <object id="29" name="entrance" x="292.562" y="627.032">
+  <object id="29" name="entrance" x="292.562" y="611">
    <properties>
     <property name="facing" value="up"/>
    </properties>
