@@ -479,6 +479,14 @@ impl Menu {
             }
             y += row;
         }
+        let middle = (left + right) / 2;
+        if first > 0 {
+            ui::more(d, Point::new(middle, top + line + 1), true)?;
+        }
+        if first + visible < party.len() {
+            let edge = area.bottom_right().map_or(y, |p| p.y - 2);
+            ui::more(d, Point::new(middle, edge), false)?;
+        }
         Ok(())
     }
 
@@ -542,6 +550,16 @@ impl Menu {
             if n == self.cursor {
                 ui::arrow(d, Point::new(left + 3, y + 4), false)?;
             }
+        }
+
+        // Triangles when there's more of the list above or below.
+        let middle = (left + right) / 2;
+        if first > 0 {
+            // Between "Gold" and the amount.
+            ui::more(d, Point::new(middle, top + 4), true)?;
+        }
+        if first + visible < self.rows(inventory) {
+            ui::more(d, Point::new(middle, bottom - 4), false)?;
         }
 
         let at = |i: i32| Point::new(left, bottom + i * line);
@@ -754,6 +772,13 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
 
     let bottom = top + header + visible as i32 * ROW + 2;
     divider(d, &area, bottom)?;
+    let middle = (left + right) / 2;
+    if first > 0 {
+        ui::more(d, Point::new(middle, top + line + 1), true)?;
+    }
+    if first + visible < entries {
+        ui::more(d, Point::new(middle, bottom), false)?;
+    }
     let at = Point::new(left + 12, bottom + 3);
     if let Some((label, now, after)) = change {
         draw_change(d, at, label, now, Some(after))?;

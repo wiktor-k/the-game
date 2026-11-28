@@ -91,3 +91,18 @@ pub fn right_arrow<D: DrawTarget<Color = Rgb565>>(
     }
     Ok(())
 }
+
+/// A small triangle centred on `at` saying there's more of a list above
+/// (`up`) or below, on a patch of window so it shows on a divider too.
+pub fn more<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point, up: bool) -> Result<(), D::Error> {
+    d.fill_solid(
+        &Rectangle::new(at - Point::new(5, 2), Size::new(11, 6)),
+        FILL,
+    )?;
+    for row in 0..4 {
+        let width = if up { 2 * row + 1 } else { 7 - 2 * row };
+        let start = at + Point::new(-(width / 2), row - 1);
+        d.fill_solid(&Rectangle::new(start, Size::new(width as u32, 1)), WHITE)?;
+    }
+    Ok(())
+}

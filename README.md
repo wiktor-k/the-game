@@ -190,7 +190,7 @@ dialogue.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. The gold sits on
-top of the items. A on an item opens
+top of the items; small triangles show when a list goes on above or below. A on an item opens
 a window over the list with the party and their stat the item changes;
 for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
 (green if it goes up, red if down), and if the gear it would take off
