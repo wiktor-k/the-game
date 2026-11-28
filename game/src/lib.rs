@@ -319,7 +319,7 @@ impl Game {
 
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
-        let pressed = input.pressed_since(self.prev);
+        let mut pressed = input.pressed_since(self.prev);
         self.prev = input;
 
         let walking = input.up || input.down || input.left || input.right;
@@ -407,6 +407,14 @@ impl Game {
             self.menu = Some(Menu::new());
             self.play(Sfx::Open);
             return;
+        }
+        // A first puts away a note like "Got 1 Big Sword", so pressing it
+        // again and again to get rid of the note doesn't open the chest
+        // again.
+        if pressed.a && !self.notes.is_empty() {
+            self.notes.pop_front();
+            self.note_ticks = 0;
+            pressed.a = false;
         }
         let page = self.dialogue.as_ref().map(Dialogue::page_id);
         let had = self.inventory;
@@ -867,24 +875,17 @@ impl Game {
             screen.fill_solid(&Rectangle::new(bottom, bar), Rgb565::BLACK)?;
         }
 
-        // Keep text boxes out of the player's way.
-        let player_y = self.player.px().y + 8 - view.top_left.y;
-        let top = player_y > size.height as i32 / 2;
         if let Some(dialogue) = &self.dialogue {
-            dialogue.draw(&mut screen, top, self.tick)?;
+            // Keep the box out of the player's way.
+            let player_y = self.player.px().y + 8 - view.top_left.y;
+            dialogue.draw(&mut screen, player_y > size.height as i32 / 2, self.tick)?;
         }
         if let Some(note) = self.notes.front() {
-            // Opposite a dialogue, if there's one.
-            let top = top != self.dialogue.is_some();
+            // Always at the top, over a dialogue that's there too.
             let width = note.len() as u32 * ui::CHAR.width + 10;
             let height = ui::CHAR.height + 8;
             let x = (size.width.saturating_sub(width) / 2) as i32;
-            let y = if top {
-                4
-            } else {
-                (size.height - height) as i32 - 4
-            };
-            let area = Rectangle::new(Point::new(x, y), Size::new(width, height));
+            let area = Rectangle::new(Point::new(x, 4), Size::new(width, height));
             ui::window(&mut screen, &area)?;
             ui::text(
                 &mut screen,
@@ -2115,12 +2116,21 @@ mod item_tests {
             game.npcs[0].actor.sprite,
             Sprite::Chest { open: true }
         ));
+        // A puts the note away first, and nothing else.
+        let page = game.dialogue.as_ref().map(Dialogue::page_id);
+        tap(&mut game, A);
+        assert!(game.notes.is_empty());
+        assert_eq!(game.dialogue.as_ref().map(Dialogue::page_id), page);
         tap(&mut game, A); // shows the rest
         tap(&mut game, A); // closes
         assert!(game.dialogue.is_none());
         tap(&mut game, A);
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);
+        // Left alone, a note goes away by itself.
+        let _ = game
+            .notes
+            .push_back(Message::try_from("Got 1 Potion").unwrap());
         for _ in 0..NOTE_TICKS {
             game.update(Buttons::default());
         }
