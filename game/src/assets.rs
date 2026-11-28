@@ -86,9 +86,9 @@ pub struct MapData {
     pub above: &'static [&'static [u16]],
     /// Areas that put the player on another level, e.g. ends of a bridge.
     pub zones: &'static [Zone],
+    /// Doors and exits to other maps.
+    pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],
-    /// Where the player's feet start, in pixels.
-    pub spawn: Point,
 }
 
 pub struct Level {
@@ -102,6 +102,15 @@ pub struct Level {
 pub struct Zone {
     pub area: Rectangle,
     pub level: u8,
+}
+
+/// When the player's feet enter `area`, the game moves them to `to` (feet,
+/// in pixels) in `MAPS[map]`.
+pub struct Warp {
+    pub area: Rectangle,
+    pub map: u8,
+    pub to: Point,
+    pub facing: Option<Dir>,
 }
 
 /// Animated tile from Tiled: frames as (tile, duration in ms).

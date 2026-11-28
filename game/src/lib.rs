@@ -26,7 +26,7 @@ use embedded_graphics::{
 };
 
 use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
-use assets::NINJA;
+use assets::{NINJA, Warp};
 use dialogue::Dialogue;
 use items::Stats;
 use map::Map;
@@ -48,6 +48,10 @@ const SPEED: i32 = SUBPX;
 const MAX_NPCS: usize = 16;
 /// Walking further than this (in pixels) from someone talking closes the text.
 const TALK_RANGE: i32 = 48;
+/// Length of the fade between maps in ticks; the map changes halfway.
+const TRANSITION: u8 = 24;
+/// Around maps smaller than the screen, the dark of the interior tilesets.
+const BACKDROP: Rgb565 = Rgb565::new(20 >> 3, 27 >> 2, 27 >> 3);
 
 /// State of the console buttons.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +96,8 @@ pub struct Game {
     dialogue: Option<Dialogue>,
     /// Open menu; the game is paused while it is.
     menu: Option<Menu>,
+    /// Warp being taken and ticks since it started; the game is paused.
+    transition: Option<(&'static Warp, u8)>,
     /// Index into [`SCALES`].
     scale: usize,
     prev: Buttons,
@@ -110,20 +116,21 @@ impl Default for Game {
 
 impl Game {
     pub fn new() -> Self {
-        Self::with_map(Map::TEST)
+        Self::with_map(Map::new(assets::MAPS[assets::START_MAP]), assets::START)
     }
 
-    fn with_map(map: Map) -> Self {
-        let npcs = map.npcs().iter().map(|def| Npc::new(def, &map)).collect();
+    /// A new game with the player's feet at `feet`.
+    fn with_map(map: Map, feet: Point) -> Self {
         Self {
-            player: Actor::new(Sprite::Character(NINJA), &map, map.spawn(), 0, Dir::Down),
+            player: Actor::new(Sprite::Character(NINJA), &map, feet, 0, Dir::Down),
+            npcs: npcs(&map),
             map,
-            npcs,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
             stats: Stats::default(),
             dialogue: None,
             menu: None,
+            transition: None,
             scale: DEFAULT_SCALE,
             prev: Buttons::default(),
             tick: 0,
@@ -137,6 +144,14 @@ impl Game {
         let pressed = input.pressed_since(self.prev);
         self.prev = input;
 
+        if let Some((warp, ticks)) = self.transition {
+            let ticks = ticks + 1;
+            if ticks == TRANSITION / 2 {
+                self.enter(warp);
+            }
+            self.transition = (ticks < TRANSITION).then_some((warp, ticks));
+            return;
+        }
         if let Some(menu) = &mut self.menu {
             if menu.update(pressed, &mut self.inventory, &mut self.stats) {
                 self.menu = None;
@@ -168,6 +183,11 @@ impl Game {
         }
 
         self.move_player(input);
+        if let Some(warp) = self.map.warp_at(self.player.feet()) {
+            self.player.walk = 0;
+            self.transition = Some((warp, 0));
+            return;
+        }
         self.update_npcs();
 
         if let Some(dialogue) = &mut self.dialogue {
@@ -180,6 +200,15 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Moves the player through `warp` to another map.
+    fn enter(&mut self, warp: &Warp) {
+        self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
+        self.npcs = npcs(&self.map);
+        let dir = warp.facing.unwrap_or(self.player.dir);
+        self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
+        self.dialogue = None;
     }
 
     fn move_player(&mut self, input: Buttons) {
@@ -246,6 +275,10 @@ impl Game {
         self.view.set(size);
         let view = Rectangle::new(self.camera(size), size);
         let time_ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
+        let map_size = self.map.size_px();
+        if map_size.width < size.width || map_size.height < size.height {
+            screen.clear(BACKDROP)?;
+        }
 
         // Each level, then the characters on it, from the back to the front.
         // The player walks on a bridge of its own level and under higher ones.
@@ -268,6 +301,16 @@ impl Game {
             actor.draw(&mut world)?;
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
+
+        if let Some((_, ticks)) = self.transition {
+            // Black bars close from the top and bottom, then open again.
+            let half = u32::from(TRANSITION / 2);
+            let closed = half - u32::from(ticks).abs_diff(half);
+            let bar = Size::new(size.width, (size.height / 2 + 1) * closed / half);
+            screen.fill_solid(&Rectangle::new(Point::zero(), bar), Rgb565::BLACK)?;
+            let bottom = Point::new(0, (size.height - bar.height) as i32);
+            screen.fill_solid(&Rectangle::new(bottom, bar), Rgb565::BLACK)?;
+        }
 
         if let Some(dialogue) = &self.dialogue {
             // Keep the box out of the player's way.
@@ -314,6 +357,10 @@ impl Game {
             axis(center.y, view.height, map.height),
         )
     }
+}
+
+fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {
+    map.npcs().iter().map(|def| Npc::new(def, map)).collect()
 }
 
 #[cfg(test)]
@@ -365,6 +412,30 @@ mod tests {
         game.update(Buttons::default());
         game.update(press);
         assert_eq!(SCALES[game.scale], 1);
+    }
+
+    #[test]
+    fn doors_lead_into_houses_and_back() {
+        let mut game = Game::new();
+        let village = game.map.size_px();
+        let up = Buttons {
+            up: true,
+            ..Default::default()
+        };
+        // Walk into the door below the spawn point, wait for the fade.
+        press(&mut game, up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_ne!(game.map.size_px(), village, "didn't enter the house");
+        assert_eq!(game.player.dir, Dir::Up);
+        assert!(!collides(&game));
+        let down = Buttons {
+            down: true,
+            ..Default::default()
+        };
+        press(&mut game, down, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(game.map.size_px(), village, "didn't leave the house");
+        assert!(!collides(&game));
     }
 
     #[test]
@@ -422,8 +493,8 @@ mod level_tests {
         ],
         above: &[],
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
+        warps: &[],
         npcs: &[],
-        spawn: Point::new(40, 14),
     };
 
     fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
@@ -499,6 +570,7 @@ mod npc_tests {
         }],
         above: &[],
         zones: &[],
+        warps: &[],
         npcs: &[
             NpcDef {
                 name: "talker",
@@ -524,7 +596,6 @@ mod npc_tests {
             },
         ],
         // Right below the talker, facing up.
-        spawn: Point::new(40, 38),
     };
 
     const NONE: Buttons = Buttons {
@@ -541,7 +612,7 @@ mod npc_tests {
     const A: Buttons = Buttons { a: true, ..NONE };
 
     fn game() -> Game {
-        let mut game = Game::with_map(Map::new(&NPC_MAP));
+        let mut game = Game::with_map(Map::new(&NPC_MAP), Point::new(40, 38));
         game.player.dir = Dir::Up;
         game
     }
@@ -618,6 +689,7 @@ mod item_tests {
         }],
         above: &[],
         zones: &[],
+        warps: &[],
         npcs: &[NpcDef {
             name: "chest",
             sprite: Sprite::Chest { open: false },
@@ -641,7 +713,6 @@ mod item_tests {
             start: None,
             talk: Some(0),
         }],
-        spawn: Point::new(40, 38),
     };
 
     fn tap(game: &mut Game, button: Buttons) {
@@ -671,7 +742,7 @@ mod item_tests {
                 "needs an item and a flag"
             )
         };
-        let mut game = Game::with_map(Map::new(&CHEST_MAP));
+        let mut game = Game::with_map(Map::new(&CHEST_MAP), Point::new(40, 38));
         game.player.dir = Dir::Up;
         tap(&mut game, A);
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));

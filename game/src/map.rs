@@ -2,7 +2,7 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::assets::{self, Level, MapData};
+use crate::assets::{self, Level, MapData, Warp};
 
 /// Tile size in pixels.
 pub const TILE: i32 = 16;
@@ -12,8 +12,6 @@ pub struct Map {
 }
 
 impl Map {
-    pub const TEST: Map = Map::new(&assets::TEST);
-
     pub const fn new(data: &'static MapData) -> Self {
         Self { data }
     }
@@ -22,9 +20,9 @@ impl Map {
         Size::new(self.data.width, self.data.height) * TILE as u32
     }
 
-    /// Where the player's feet start, in pixels.
-    pub fn spawn(&self) -> Point {
-        self.data.spawn
+    /// The warp whose area contains `feet`.
+    pub fn warp_at(&self, feet: Point) -> Option<&'static Warp> {
+        self.data.warps.iter().find(|warp| warp.area.contains(feet))
     }
 
     pub fn npcs(&self) -> &'static [crate::npc::NpcDef] {
@@ -136,21 +134,56 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actor::{Actor, Dir, Sprite};
 
     #[test]
     fn outside_is_solid() {
-        assert!(Map::TEST.is_solid(-1, 0, 0));
-        assert!(Map::TEST.is_solid(0, 1000, 0));
+        let map = Map::new(assets::MAPS[0]);
+        assert!(map.is_solid(-1, 0, 0));
+        assert!(map.is_solid(0, 1000, 0));
     }
 
     #[test]
     fn layers_match_map_size() {
-        let data = Map::TEST.data;
-        let len = (data.width * data.height) as usize;
-        for level in data.levels {
-            assert!(level.layers.iter().all(|layer| layer.len() == len));
-            assert_eq!(level.collision.len(), len);
+        for data in assets::MAPS {
+            let len = (data.width * data.height) as usize;
+            for level in data.levels {
+                assert!(level.layers.iter().all(|layer| layer.len() == len));
+                assert_eq!(level.collision.len(), len);
+            }
+            assert!(data.above.iter().all(|layer| layer.len() == len));
         }
-        assert!(data.above.iter().all(|layer| layer.len() == len));
+    }
+
+    /// Arriving through a warp must not land on another warp, or in a wall.
+    #[test]
+    fn warps_arrive_in_free_space() {
+        for data in assets::MAPS {
+            for warp in data.warps {
+                let target = Map::new(assets::MAPS[usize::from(warp.map)]);
+                assert!(
+                    target.warp_at(warp.to).is_none(),
+                    "arrival {:?} is on a warp",
+                    warp.to
+                );
+                let player = Actor::new(
+                    Sprite::Chest { open: false },
+                    &target,
+                    warp.to,
+                    0,
+                    Dir::Down,
+                );
+                assert!(
+                    target.warp_at(player.feet()).is_none(),
+                    "arrival {:?} is on a warp",
+                    warp.to
+                );
+                assert!(
+                    !target.is_blocked(&player.hitbox(), player.level),
+                    "arrival {:?} is blocked",
+                    warp.to
+                );
+            }
+        }
     }
 }

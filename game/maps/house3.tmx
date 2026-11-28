@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="4">
+ <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
+ <tileset firstgid="485" source="tilesets/element.tsx"/>
+ <tileset firstgid="725" source="tilesets/bed.tsx"/>
+ <tileset firstgid="893" source="tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="9" height="8">
+  <data encoding="csv">
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="8">
+  <data encoding="csv">
+375,378,378,378,378,378,378,378,379,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,651,0,0,0,389,
+415,418,418,416,0,417,418,418,419
+</data>
+ </layer>
+ <layer id="3" name="furniture" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,600,601,0,0,0,605,606,0,
+0,616,617,0,0,0,621,622,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,597,0,0,0,0,0,0,0,
+0,613,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="9" height="8" opacity="0.5">
+  <data encoding="csv">
+893,893,893,893,893,893,893,893,893,
+893,893,893,0,0,0,893,893,893,
+893,893,893,0,0,0,893,893,893,
+893,0,0,0,0,0,0,0,893,
+893,0,0,0,0,0,0,0,893,
+893,893,0,0,0,0,0,0,893,
+893,893,0,0,0,0,0,0,893,
+893,893,893,893,0,893,893,893,893
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to village" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="village"/>
+    <property name="to" value="house3-door"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs">
+  <object id="3" name="monk" x="72" y="62">
+   <properties>
+    <property name="script">(on talk
+  (face player)
+  (say "East of the pond there's an old mine."
+       "Something has been moving down there at night."
+       "If you go, take potions. Lots of potions."))</property>
+    <property name="sprite" value="Monk"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

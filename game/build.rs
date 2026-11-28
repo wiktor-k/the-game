@@ -1,8 +1,9 @@
 //! Converts assets at build time:
 //! - sprite sheets listed in `SPRITES` become `Sheet` statics,
 //! - every Tiled map `maps/*.tmx` becomes a `MapData` static named after the
-//!   file (`test.tmx` → `TEST`). All tiles used by the maps are packed into
-//!   one atlas, `TILES`, so unused parts of the tilesets cost no flash.
+//!   file (`village.tmx` → `VILLAGE`), listed in `MAPS`. All tiles used by
+//!   the maps are packed into one atlas, `TILES`, so unused parts of the
+//!   tilesets cost no flash.
 //!   See the README for how layers and objects are interpreted.
 //!
 //! Images are stored as RGB565 (little endian) with a colour key for
@@ -79,9 +80,33 @@ fn main() {
         .filter(|path| path.extension().is_some_and(|ext| ext == "tmx"))
         .collect();
     maps.sort();
-    for path in &maps {
-        code += &convert_map(path, &mut ctx);
+    let maps: Vec<MapParts> = maps.iter().map(|path| parse_map(path, &mut ctx)).collect();
+    for map in &maps {
+        code += &map_code(map, &maps);
     }
+    let names: Vec<String> = maps
+        .iter()
+        .map(|m| format!("&{}", m.static_name()))
+        .collect();
+    writeln!(
+        code,
+        "pub static MAPS: &[&MapData] = &[{}];",
+        names.join(", ")
+    )
+    .unwrap();
+    let starts: Vec<(usize, &(i32, i32))> = maps
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| m.points.get("spawn").map(|(at, _)| (i, at)))
+        .collect();
+    let [(start, (x, y))] = starts[..] else {
+        panic!("exactly one map needs a point object named \"spawn\", where the game starts");
+    };
+    writeln!(
+        code,
+        "pub const START_MAP: usize = {start};\npub const START: Point = Point::new({x}, {y});"
+    )
+    .unwrap();
 
     for (name, path) in &ctx.sheets {
         if !path.exists() {
@@ -165,7 +190,10 @@ struct MapParts {
     above: Vec<Vec<u16>>,
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
-    spawn: Option<(i32, i32)>,
+    /// Named point objects: position and facing, if given.
+    points: HashMap<String, ((i32, i32), Option<String>)>,
+    /// x, y, width, height, target map and point.
+    warps: Vec<(i32, i32, u32, u32, String, String)>,
     /// `NpcDef` expressions.
     npcs: Vec<String>,
     /// Directory of the map, for script files.
@@ -183,9 +211,14 @@ impl MapParts {
         }
         &mut self.levels[usize::from(level)]
     }
+
+    /// Name of the generated static.
+    fn static_name(&self) -> String {
+        self.name.to_uppercase().replace(['-', ' '], "_")
+    }
 }
 
-fn convert_map(path: &Path, ctx: &mut Context) -> String {
+fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     let fail = |msg: &str| -> ! { panic!("{}: {msg}", path.display()) };
     let map = tiled::Loader::new()
         .load_tmx_map(path)
@@ -200,7 +233,8 @@ fn convert_map(path: &Path, ctx: &mut Context) -> String {
         levels: Vec::new(),
         above: Vec::new(),
         zones: Vec::new(),
-        spawn: None,
+        points: HashMap::new(),
+        warps: Vec::new(),
         npcs: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
         name: path.file_stem().unwrap().to_string_lossy().into_owned(),
@@ -216,20 +250,15 @@ fn convert_map(path: &Path, ctx: &mut Context) -> String {
             path.display()
         );
     }
-    let (spawn_x, spawn_y) = parts
-        .spawn
-        .unwrap_or_else(|| fail("needs a point object named \"spawn\""));
     if parts.npcs.len() > MAX_NPCS {
         fail(&format!("at most {MAX_NPCS} NPCs per map"));
     }
+    parts
+}
 
-    let name = path
-        .file_stem()
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_uppercase()
-        .replace(['-', ' '], "_");
+/// Rust code for a map. `maps` are all maps, for warps to other maps.
+fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
+    let fail = |msg: &str| -> ! { panic!("maps/{}.tmx: {msg}", parts.name) };
     let layers = |layers: &[Vec<u16>]| {
         let layers: Vec<String> = layers.iter().map(|l| format!("&{l:?}")).collect();
         format!("&[{}]", layers.join(", "))
@@ -251,24 +280,58 @@ fn convert_map(path: &Path, ctx: &mut Context) -> String {
             format!("Zone {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), level: {level} }}")
         })
         .collect();
+    let warps: Vec<String> = parts
+        .warps
+        .iter()
+        .map(|(x, y, w, h, map, point)| {
+            let Some(target) = maps.iter().position(|m| m.name == *map) else {
+                fail(&format!("warp to unknown map {map}"));
+            };
+            let Some(((tx, ty), facing)) = maps[target].points.get(point) else {
+                fail(&format!("warp to {map}: it has no point named \"{point}\""));
+            };
+            let facing = match facing.as_deref().map(direction) {
+                Some(Ok(dir)) => format!("Some(Dir::{dir})"),
+                Some(Err(e)) => fail(&format!("point {point} in {map}: {e}")),
+                None => "None".into(),
+            };
+            format!(
+                "Warp {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), map: {target}, \
+                 to: Point::new({tx}, {ty}), facing: {facing} }}"
+            )
+        })
+        .collect();
     format!(
-        "pub static {name}: MapData = MapData {{
+        "pub static {}: MapData = MapData {{
     width: {},
     height: {},
     levels: &[{}],
     above: {},
     zones: &[{}],
+    warps: &[{}],
     npcs: &[{}],
-    spawn: Point::new({spawn_x}, {spawn_y}),
 }};
 ",
+        parts.static_name(),
         parts.width,
         parts.height,
         levels.join(",\n        "),
         layers(&parts.above),
         zones.join(", "),
+        warps.join(",\n        "),
         parts.npcs.join(",\n        "),
     )
+}
+
+/// "left" → "Left".
+fn direction(name: &str) -> Result<&'static str, String> {
+    match name {
+        "up" => Ok("Up"),
+        "down" => Ok("Down"),
+        "left" => Ok("Left"),
+        "right" => Ok("Right"),
+        _ => Err("facing must be up, down, left or right".into()),
+    }
 }
 
 /// "level 2" → 2.
@@ -334,8 +397,10 @@ fn add_layer(
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
-                } else if object.name == "spawn" {
-                    parts.spawn = Some((object.x as i32, object.y as i32));
+                } else if object.properties.contains_key("map") {
+                    let warp = convert_warp(&object)
+                        .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
+                    parts.warps.push(warp);
                 } else if let Some(to) = parse_level(&object.name) {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err(format!("object \"{}\" must be a rectangle", object.name));
@@ -348,6 +413,27 @@ fn add_layer(
                         height as u32,
                         to,
                     ));
+                } else if matches!(object.shape, tiled::ObjectShape::Point(..))
+                    && !object.name.is_empty()
+                {
+                    let facing = match object.properties.get("facing") {
+                        Some(tiled::PropertyValue::StringValue(dir)) => Some(dir.clone()),
+                        None => None,
+                        _ => {
+                            return Err(format!(
+                                "point \"{}\": facing must be a string",
+                                object.name
+                            ));
+                        }
+                    };
+                    let at = (object.x as i32, object.y as i32);
+                    if parts
+                        .points
+                        .insert(object.name.clone(), (at, facing))
+                        .is_some()
+                    {
+                        return Err(format!("two points named \"{}\"", object.name));
+                    }
                 }
             }
         }
@@ -394,13 +480,7 @@ fn convert_npc(
         _ => return Err("level must be an int".into()),
     };
     let facing = match props.get("facing") {
-        Some(StringValue(dir)) => match dir.as_str() {
-            "up" => "Up",
-            "down" => "Down",
-            "left" => "Left",
-            "right" => "Right",
-            _ => return Err("facing must be up, down, left or right".into()),
-        },
+        Some(StringValue(dir)) => direction(dir)?,
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
@@ -414,6 +494,28 @@ fn convert_npc(
         level,
         facing,
         &script,
+    ))
+}
+
+/// A warp: a rectangle with properties `map` (file name without extension)
+/// and `to` (a point object in that map).
+fn convert_warp(object: &tiled::Object) -> Result<(i32, i32, u32, u32, String, String), String> {
+    use tiled::PropertyValue::StringValue;
+    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+        return Err("must be a rectangle".into());
+    };
+    let (Some(StringValue(map)), Some(StringValue(to))) =
+        (object.properties.get("map"), object.properties.get("to"))
+    else {
+        return Err("needs string properties map and to".into());
+    };
+    Ok((
+        object.x as i32,
+        object.y as i32,
+        width as u32,
+        height as u32,
+        map.clone(),
+        to.clone(),
     ))
 }
 

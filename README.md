@@ -23,8 +23,8 @@ Pixel-boy and AAA (CC0), see `game/assets/`.
 ## Editing maps
 
 Maps are made in [Tiled](https://www.mapeditor.org) and converted by
-`game/build.rs` at build time: open `game/maps/test.tmx`, edit, save,
-`cargo run`.
+`game/build.rs` at build time: open a map in `game/maps/` (`village.tmx`,
+the houses, `cave.tmx`), edit, save, `cargo run`.
 
 - Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in
   `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
@@ -33,14 +33,19 @@ Maps are made in [Tiled](https://www.mapeditor.org) and converted by
   starts with `above` (tree tops, roofs), which are always drawn over it.
 - Tiles on the `collision` layer block movement. Any tile works; the red one
   from `collision.tsx` is meant for it. The layer isn't drawn in the game.
-- A point object named `spawn` on an object layer marks where the player's
-  feet start.
+- Named point objects mark places: `spawn` (in exactly one map) is where
+  the game starts, others are where warps arrive. An optional string
+  property `facing` (`up`, `down`, `left`, `right`) turns the player.
+- Warps (doors, cave entrances, exits) are rectangle objects with string
+  properties `map` (file name without `.tmx`) and `to` (a point in that map).
+  Stepping in fades to the other map. Don't put the arrival point on a warp;
+  `cargo test` checks that every arrival is free.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
   it, higher ones above it, and only its own level's collision applies.
   Rectangle objects named `level 0`, `level 1`, … switch the player to that
-  level while its feet are inside. The bridge in `test.tmx` shows the idea:
+  level while its feet are inside. The bridge in `village.tmx` shows the idea:
   its span is on level 1, `level 1` zones sit on its ends and `level 0` zones
   just beyond them, and level 1 collision keeps the player on the deck. On
   the river bank below, the player walks under it.
@@ -48,8 +53,6 @@ Maps are made in [Tiled](https://www.mapeditor.org) and converted by
 - Not supported: infinite maps, flipped or rotated tiles, image collection
   tilesets.
 
-Every `game/maps/*.tmx` becomes a static (`test.tmx` → `TEST`); the game
-currently starts in `TEST`.
 
 ## Simulator
 
