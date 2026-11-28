@@ -1,0 +1,10 @@
+[package]
+name = "game"
+description = "Platform-independent game logic and rendering"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+embedded-graphics.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "sim"
+description = "Desktop simulator"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+game = { path = "../game" }
+embedded-graphics.workspace = true
+embedded-graphics-simulator = "0.8.0"

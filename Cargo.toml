@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["game", "sim", "firmware"]
+# `cargo build` / `cargo run` in the root builds the host side only.
+# The firmware is built from its own directory (see README).
+default-members = ["game", "sim"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+embedded-graphics = "0.8.2"
+
+[profile.release]
+debug = true
+lto = true
+codegen-units = 1
