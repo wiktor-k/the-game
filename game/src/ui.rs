@@ -69,3 +69,25 @@ pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     }
     Ok(())
 }
+
+/// "→" in the space of one character at text position `at`; the font has
+/// no arrows.
+pub fn right_arrow<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    let mid = at + Point::new(0, 5);
+    d.fill_solid(&Rectangle::new(mid, Size::new(5, 1)), color)?;
+    for i in 1..3 {
+        d.fill_solid(
+            &Rectangle::new(mid + Point::new(4 - i, -i), Size::new(1, 1)),
+            color,
+        )?;
+        d.fill_solid(
+            &Rectangle::new(mid + Point::new(4 - i, i), Size::new(1, 1)),
+            color,
+        )?;
+    }
+    Ok(())
+}
