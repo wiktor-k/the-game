@@ -301,8 +301,8 @@ simulator's keys, a gamepad (Xbox layout: A, B, X, Y as labelled, Start
 opens the menu, holding View zooms; press a button first so the browser reports
 it) and, on phones, touch buttons. `?size=320x240` tries other screen sizes.
 Sound starts with the first key press or tap (browsers don't allow it
-earlier); the footer turns it off and links the commit the page was built
-from. To run it locally:
+earlier); the footer turns it off, zooms (holding the zoom button for a
+second, so standing still) and links the commit the page was built from. To run it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown

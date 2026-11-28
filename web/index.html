@@ -22,9 +22,8 @@
   .buttons button { border-radius: 50%; }
   [data-pos="n"] { grid-area: 1 / 2; } [data-pos="w"] { grid-area: 2 / 1; } [data-pos="c"] { grid-area: 2 / 2; }
   [data-pos="e"] { grid-area: 2 / 3; } [data-pos="s"] { grid-area: 3 / 2; }
-  .dpad [data-pos="c"] { font-size: 12px; }
   a { color: inherit; }
-  #sound { all: unset; text-decoration: underline; cursor: pointer; }
+  #sound, #zoom { all: unset; text-decoration: underline; cursor: pointer; }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
   @media not ((hover: hover) and (pointer: fine)) { .keys { display: none; } }
   .keys { margin: 0 16px; text-align: center; }
@@ -37,7 +36,6 @@
   <div class="dpad">
     <button data-bit="0" data-pos="n" aria-label="up">▲</button>
     <button data-bit="2" data-pos="w" aria-label="left">◀</button>
-    <button data-bit="4" data-pos="c" aria-label="hold to zoom">hold<br>zoom</button>
     <button data-bit="3" data-pos="e" aria-label="right">▶</button>
     <button data-bit="1" data-pos="s" aria-label="down">▼</button>
   </div>
@@ -51,6 +49,7 @@
 <p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · hold Space: zoom</p>
 <p>
   <button id="sound">sound: on</button> ·
+  <button id="zoom">zoom</button> ·
   <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
   <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
 </p>
@@ -174,6 +173,13 @@
     if (soundOn) startAudio(); else actx?.suspend();
   });
   for (const type of ['keydown', 'pointerdown']) addEventListener(type, startAudio, { capture: true });
+
+  // Zooming takes holding its button for a second, like on the console, so
+  // the link holds it for a little longer than that.
+  document.getElementById('zoom').addEventListener('click', () => {
+    press(4, true);
+    setTimeout(() => press(4, false), 1100);
+  });
 
   const AHEAD = 0.12, CHUNK = 1024;
   const pumpAudio = () => {
