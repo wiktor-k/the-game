@@ -59,6 +59,14 @@ const FOLLOW_GAP: usize = 16;
 /// The player's last steps, enough for everyone following.
 /// Steps run back after fleeing a battle, two a tick.
 const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
+/// How far the camera may move to show a battle, and a monster walk to be
+/// seen, in steps of four pixels.
+const CAMERA_REACH: i32 = 12;
+const MONSTER_REACH: i32 = 16;
+/// Room left between fighters, in pixels.
+const GAP: i32 = 3;
+/// Size of a character's sprite.
+const SPRITE: Size = Size::new(16, 16);
 const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
 /// Walking further than this (in pixels) from someone talking closes the text.
 const TALK_RANGE: i32 = 48;
@@ -147,6 +155,10 @@ pub struct Game {
     label_until: u32,
     /// Size of the last frame in game pixels, to lay out text.
     view: Cell<Size>,
+    /// How far the camera is off the player, in pixels, e.g. to show a
+    /// battle clear of its windows; it eases towards `shift_to`.
+    shift: Point,
+    shift_to: Point,
 }
 
 impl Default for Game {
@@ -186,6 +198,8 @@ impl Game {
             tick: 0,
             label_until: 0,
             view: Cell::new(Size::new(120, 120)),
+            shift: Point::zero(),
+            shift_to: Point::zero(),
         };
         game.start_music();
         game.reset_trail();
@@ -311,6 +325,11 @@ impl Game {
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
 
+        // A quarter of the way each tick, at least a pixel.
+        let ease = |d: i32| d / 4 + d.signum();
+        let d = self.shift_to - self.shift;
+        self.shift += Point::new(ease(d.x), ease(d.y));
+
         if let Some(battle) = &mut self.battle {
             let (outcome, sound) = battle.update(
                 pressed,
@@ -328,6 +347,7 @@ impl Game {
             }
             if outcome != Outcome::Fighting {
                 self.battle = None;
+                self.shift_to = Point::zero();
                 match outcome {
                     Outcome::Lost => self.restart(),
                     _ => {
@@ -483,6 +503,31 @@ impl Game {
         }
     }
 
+    /// Whether NPC `i` can walk in a straight line from `from` to `to` (top
+    /// left corners of its sprite) and stand there in plain sight: no walls,
+    /// props or other NPCs in the way, nothing drawn over it.
+    fn can_walk(&self, i: usize, from: Point, to: Point) -> bool {
+        let npc = &self.npcs[i];
+        let level = npc.actor.level;
+        if self.map.is_covered(&Rectangle::new(to, SPRITE), level) {
+            return false;
+        }
+        let others = |hitbox: &Rectangle| {
+            self.npcs.iter().enumerate().any(|(j, other)| {
+                j != i
+                    && !other.hidden
+                    && other.actor.level == level
+                    && overlaps(&other.actor.hitbox(), hitbox)
+            })
+        };
+        let d = to - from;
+        let steps = d.x.abs().max(d.y.abs()) / 4 + 1;
+        (0..=steps).all(|k| {
+            let hitbox = actor::HITBOX.translate(from + d * k / steps);
+            !self.map.is_blocked(&hitbox, level) && !others(&hitbox)
+        })
+    }
+
     /// A monster NPC right next to the player.
     fn monster_touching(&self) -> Option<usize> {
         let player = self.player.hitbox();
@@ -510,7 +555,51 @@ impl Game {
                 let _ = foes.push(i);
             }
         }
+        // Everyone in view: the camera moves to show the party clear of
+        // the windows, the monsters walk to the nearest spot in view.
+        let view = self.view.get();
+        let windows = battle::windows(view, self.party.len());
+        let party: heapless::Vec<Rectangle, MAX_PARTY> = core::iter::once(&self.player)
+            .chain(&self.followers)
+            .map(|a| Rectangle::new(a.px(), SPRITE))
+            .collect();
+        let center = self.player.px() + Point::new(8, 8);
+        let shows = |sprite: &Rectangle, camera: Point| {
+            let on_screen = sprite.translate(-camera);
+            let screen = Rectangle::new(Point::zero(), view);
+            screen.intersection(&on_screen) == on_screen
+                && windows.iter().all(|w| !overlaps(w, &on_screen))
+        };
+        self.shift_to = rings(4, CAMERA_REACH)
+            .find(|&shift| {
+                let camera = self.camera_at(center + shift, view);
+                party.iter().all(|sprite| shows(sprite, camera))
+            })
+            .unwrap_or_default();
+        let camera = self.camera_at(center + self.shift_to, view);
+        let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
+            party.iter().copied().collect();
+        let mut from: heapless::Vec<Point, MAX_ENEMIES> = heapless::Vec::new();
+        for &i in &foes {
+            let start = self.npcs[i].actor.px();
+            let spot = rings(4, MONSTER_REACH)
+                .map(|d| start + d)
+                .find(|&at| {
+                    let sprite = Rectangle::new(at, SPRITE);
+                    shows(&sprite, camera)
+                        && taken.iter().all(|t| !overlaps(&t.offset(GAP), &sprite))
+                        && self.can_walk(i, start, at)
+                })
+                .unwrap_or(start);
+            let _ = taken.push(Rectangle::new(spot, SPRITE));
+            let _ = from.push(start);
+            let npc = &mut self.npcs[i].actor;
+            npc.pos = spot * actor::SUBPX;
+            npc.dir = Dir::towards(spot, self.player.px());
+            npc.walk = 0;
+        }
         // Everyone turns to the monsters, right where they stand.
+        let center = self.npcs[first].actor.feet();
         let mut spots: heapless::Vec<Point, MAX_PARTY> = heapless::Vec::new();
         for actor in core::iter::once(&mut self.player).chain(self.followers.iter_mut()) {
             actor.dir = Dir::towards(actor.feet(), center);
@@ -520,6 +609,7 @@ impl Game {
         self.dialogue = None;
         self.battle = Some(Battle::new(
             &foes,
+            &from,
             &self.npcs,
             &self.party,
             &spots,
@@ -553,6 +643,7 @@ impl Game {
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.dialogue = None;
+        (self.shift, self.shift_to) = (Point::zero(), Point::zero());
         self.start_music();
         self.reset_trail();
     }
@@ -727,8 +818,12 @@ impl Game {
     /// Top-left corner of the view: follows the player, stays within the map,
     /// centres the map when it is smaller than the view.
     fn camera(&self, view: Size) -> Point {
+        self.camera_at(self.player.px() + Point::new(8, 8) + self.shift, view)
+    }
+
+    /// Top left of a `view` centred on `center`, kept inside the map.
+    fn camera_at(&self, center: Point, view: Size) -> Point {
         let map = self.map.size_px();
-        let center = self.player.px() + Point::new(8, 8);
         let axis = |c: i32, v: u32, m: u32| {
             let (v, m) = (v as i32, m as i32);
             if v >= m {
@@ -746,6 +841,18 @@ impl Game {
 
 fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {
     map.npcs().iter().map(|def| Npc::new(def, map)).collect()
+}
+
+/// Offsets on a grid of `step` pixels, ring by ring outwards, `rings` of
+/// them, starting with no offset.
+fn rings(step: i32, rings: i32) -> impl Iterator<Item = Point> {
+    (0..=rings).flat_map(move |k| {
+        (-k..=k).flat_map(move |y| {
+            (-k..=k)
+                .filter(move |x| x.abs() == k || y.abs() == k)
+                .map(move |x| Point::new(x, y) * step)
+        })
+    })
 }
 
 #[cfg(test)]
@@ -1166,6 +1273,11 @@ mod battle_tests {
 
     /// An open 8×8 room with a monster (`MONSTERS[n]`) at tile (3, 2).
     fn arena(monster: u16) -> &'static MapData {
+        arena_under(monster, &[])
+    }
+
+    /// The same, with `above` layers.
+    fn arena_under(monster: u16, above: &'static [&'static [u16]]) -> &'static MapData {
         let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
             name: "foe",
             sprite: Sprite::Character(NINJA),
@@ -1182,7 +1294,7 @@ mod battle_tests {
             width: 8,
             height: 8,
             levels: &LEVELS,
-            above: &[],
+            above,
             zones: &[],
             warps: &[],
             music: None,
@@ -1210,7 +1322,71 @@ mod battle_tests {
             game.battle.is_some(),
             "touching a monster didn't start a battle"
         );
+        gather(&mut game);
         game
+    }
+
+    /// Lets the monsters walk into view.
+    fn gather(game: &mut Game) {
+        for _ in 0..=battle::GATHER_TICKS {
+            game.update(Buttons::default());
+        }
+    }
+
+    /// A monster under a tree top walks out into plain view when the battle
+    /// starts, and nobody stands under a window.
+    #[test]
+    fn monsters_walk_into_view() {
+        // Tree tops over the monster's tile, (3, 2), and the one below.
+        static TOPS: [u16; 64] = {
+            let mut tops = [0; 64];
+            (tops[2 * 8 + 3], tops[3 * 8 + 3]) = (1, 1);
+            tops
+        };
+        static ABOVE: [&[u16]; 1] = [&TOPS];
+        let map = arena_under(0, &ABOVE);
+        let mut game = Game::with_map(Map::new(map), Point::new(30, 46));
+        let _ = game.party.push(Stats::new(1));
+        game.reset_trail();
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let start = game.npcs[0].actor.px();
+        for _ in 0..60 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(right);
+        }
+        assert!(game.battle.is_some(), "no battle");
+        game.update(Buttons::default());
+        let walking = game
+            .battle
+            .as_ref()
+            .unwrap()
+            .look(Fighter::Enemy(0), &game.party);
+        assert_ne!(walking.offset, Point::zero(), "jumped there");
+        gather(&mut game);
+        assert!(game.battle.as_ref().unwrap().commanding());
+        let at = game.npcs[0].actor.px();
+        assert_ne!(at, start);
+        let sprite = |at: Point| Rectangle::new(at, SPRITE);
+        assert!(
+            !game.map.is_covered(&sprite(at), 0),
+            "still under the trees"
+        );
+        let view = game.view.get();
+        let camera = game.camera(view);
+        let windows = battle::windows(view, game.party.len());
+        let fighters = [game.player.px(), game.followers[0].px(), at];
+        for at in fighters {
+            let on_screen = sprite(at).translate(-camera);
+            assert!(
+                windows.iter().all(|w| !overlaps(w, &on_screen)),
+                "{at:?} is under a window"
+            );
+        }
     }
 
     #[test]
@@ -1339,6 +1515,7 @@ mod battle_tests {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
         let _ = game.party.push(Stats::new(1));
         game.update(Buttons::default());
+        gather(&mut game);
         let order = game.battle.as_ref().unwrap().turn_order(&game.party);
         let count = |f: Fighter| order.iter().filter(|&&o| o == f).count();
         let (rin, hiro, slime) = (

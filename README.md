@@ -210,7 +210,9 @@ a map, a point object with a `monster` property naming one places it; a
 
 Touching a monster starts a battle on the spot, like in Chrono Trigger:
 monsters within three tiles join in, and the party fights right where it
-stands. Turns come in an order set by speed, like Final Fantasy
+stands. The camera moves so the party is clear of the battle windows, and
+each monster walks to the nearest spot where it can be seen: on screen, out
+from under windows, tree tops and roofs. Turns come in an order set by speed, like Final Fantasy
 X's; the column on the right shows the next ones. On a party member's turn:
 Attack (choose a monster), Item (choose an item, then who gets it) or Run
 (works three times in four). Damage floats over heads in white, healing in

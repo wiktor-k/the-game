@@ -59,6 +59,9 @@ const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
 const COMMANDS: [&str; 3] = ["Attack", "Item", "Run"];
+const COMMANDS_WIDTH: u32 = 52;
+/// How long the monsters take to walk into view when a battle starts.
+pub(crate) const GATHER_TICKS: u16 = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fighter {
@@ -81,6 +84,8 @@ struct Enemy {
     hp: u16,
     /// Top-left corner of its sprite on the map.
     at: Point,
+    /// Where it walked from when the battle started.
+    from: Point,
 }
 
 struct Popup {
@@ -129,6 +134,8 @@ pub enum Pose {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
+    /// The monsters walking into view, and ticks since the start.
+    Gather(u16),
     /// A party member chooses: Attack, Item or Run.
     Command(usize),
     /// Choosing whom to attack: index into the enemies.
@@ -169,9 +176,18 @@ impl Battle {
     /// A battle against the monster NPCs `foes`, the party's sprites at
     /// `spots` (the player first), where they stand when it starts. `seed` is
     /// any number, for the dice.
-    pub fn new(foes: &[usize], npcs: &[Npc], party: &Party, spots: &[Point], seed: u32) -> Self {
+    /// A battle with the monsters `foes` (indices into `npcs`, where they
+    /// already stand), which walked there `from`, and the party at `spots`.
+    pub fn new(
+        foes: &[usize],
+        from: &[Point],
+        npcs: &[Npc],
+        party: &Party,
+        spots: &[Point],
+        seed: u32,
+    ) -> Self {
         let mut enemies = heapless::Vec::new();
-        for &npc in foes.iter().take(MAX_ENEMIES) {
+        for (&npc, &from) in foes.iter().zip(from).take(MAX_ENEMIES) {
             let Some(monster) = npcs[npc].def.monster else {
                 continue;
             };
@@ -182,6 +198,7 @@ impl Battle {
                 def,
                 hp: def.hp,
                 at,
+                from,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -192,7 +209,7 @@ impl Battle {
             enemies,
             wait: [0; MAX_PARTY + MAX_ENEMIES],
             turn: Fighter::Party(0),
-            phase: Phase::Show(0),
+            phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
             message: Message::new(),
             spots: at,
@@ -203,7 +220,6 @@ impl Battle {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
         }
-        battle.next_turn(party);
         battle
     }
 
@@ -452,6 +468,8 @@ impl Battle {
                     }
                 }
             }
+            Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
+            Phase::Gather(_) => self.next_turn(party),
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
                 if self.targets().next().is_none() {
@@ -604,6 +622,15 @@ impl Battle {
                 look.pose = Pose::Cheer;
             }
         }
+        if let (Phase::Gather(t), Fighter::Enemy(e)) = (self.phase, who) {
+            let enemy = &self.enemies[e];
+            if enemy.from != enemy.at {
+                let left = i32::from(GATHER_TICKS - t);
+                look.offset = (enemy.from - enemy.at) * left / i32::from(GATHER_TICKS);
+                look.face = Some(Dir::towards(enemy.from, enemy.at));
+                look.walk = u32::from(t) + 1;
+            }
+        }
         if let Phase::Act(act, t) = self.phase {
             match act {
                 Act::Strike {
@@ -727,11 +754,7 @@ impl Battle {
         let line = CHAR.height as i32;
 
         // The party at the bottom.
-        let rows = party.len().max(1) as i32;
-        let party_area = Rectangle::new(
-            Point::new(2, size.height as i32 - rows * line - 10),
-            Size::new(size.width.saturating_sub(4), (rows * line + 8) as u32),
-        );
+        let party_area = party_window(size, party.len());
         ui::window(d, &party_area)?;
         let mut s = heapless::String::<12>::new();
         for (i, stats) in party.iter().enumerate() {
@@ -764,7 +787,7 @@ impl Battle {
         let order = self.turn_order(party);
         let shown = order.len().min(room.max(1) as usize);
         let column = Rectangle::new(
-            Point::new(size.width as i32 - 24, 2),
+            Point::new(size.width as i32 - COLUMN_LEFT, 2),
             Size::new(22, shown as u32 * 17 + 5),
         );
         ui::window(d, &column)?;
@@ -781,15 +804,10 @@ impl Battle {
         }
 
         // Commands, items, or a message, above the party.
-        let menu = |entries: usize, width: u32| {
-            Rectangle::new(
-                Point::new(2, party_area.top_left.y - entries as i32 * line - 9),
-                Size::new(width, (entries as i32 * line + 8) as u32),
-            )
-        };
+        let menu = |entries: usize, width: u32| menu_window(&party_area, entries, width);
         match self.phase {
             Phase::Command(cursor) => {
-                let area = menu(COMMANDS.len(), 52);
+                let area = menu(COMMANDS.len(), COMMANDS_WIDTH);
                 ui::window(d, &area)?;
                 for (i, command) in COMMANDS.iter().enumerate() {
                     let at = area.top_left + Point::new(10, 4 + i as i32 * line);
@@ -874,10 +892,11 @@ impl Battle {
         d: &mut D,
         text: &str,
     ) -> Result<(), D::Error> {
-        let width = d.bounding_box().size.width.saturating_sub(30);
-        let columns = (width.saturating_sub(10) / CHAR.width).max(1) as usize;
-        let rows = lines(text, columns).take(2).count().max(1) as u32;
-        let area = Rectangle::new(Point::new(2, 2), Size::new(width, rows * CHAR.height + 8));
+        let size = d.bounding_box().size;
+        let columns =
+            (message_window(size, 1).size.width.saturating_sub(10) / CHAR.width).max(1) as usize;
+        let rows = lines(text, columns).take(2).count().max(1);
+        let area = message_window(size, rows);
         ui::window(d, &area)?;
         for (i, line) in lines(text, columns).take(2).enumerate() {
             let at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
@@ -885,6 +904,52 @@ impl Battle {
         }
         Ok(())
     }
+}
+
+/// Where the windows are on a screen of `size`, with a party of `members`:
+/// fighters standing there would be hidden. Of messages, which come and go
+/// at the top, only the first line counts.
+pub fn windows(size: Size, members: usize) -> [Rectangle; 4] {
+    let party = party_window(size, members);
+    let column = Rectangle::with_corners(
+        Point::new(size.width as i32 - COLUMN_LEFT, 2),
+        Point::new(size.width as i32 - 3, party.top_left.y),
+    );
+    [
+        party,
+        column,
+        menu_window(&party, COMMANDS.len(), COMMANDS_WIDTH),
+        message_window(size, 1),
+    ]
+}
+
+/// Distance of the turn order column from the right edge.
+const COLUMN_LEFT: i32 = 24;
+
+/// The party, a line each, at the bottom.
+fn party_window(size: Size, members: usize) -> Rectangle {
+    let (line, rows) = (CHAR.height as i32, members.max(1) as i32);
+    Rectangle::new(
+        Point::new(2, size.height as i32 - rows * line - 10),
+        Size::new(size.width.saturating_sub(4), (rows * line + 8) as u32),
+    )
+}
+
+/// Commands or items, `entries` lines, just above the party.
+fn menu_window(party: &Rectangle, entries: usize, width: u32) -> Rectangle {
+    let line = CHAR.height as i32;
+    Rectangle::new(
+        Point::new(2, party.top_left.y - entries as i32 * line - 9),
+        Size::new(width, (entries as i32 * line + 8) as u32),
+    )
+}
+
+/// A message of `rows` lines at the top left, left of the turn order.
+fn message_window(size: Size, rows: usize) -> Rectangle {
+    Rectangle::new(
+        Point::new(2, 2),
+        Size::new(size.width.saturating_sub(30), rows as u32 * CHAR.height + 8),
+    )
 }
 
 /// `cursor` moved by up and down among `count` entries.

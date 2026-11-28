@@ -64,18 +64,20 @@ impl Map {
 
     /// Whether `area` (in pixels) overlaps a tile that is solid on `level`.
     pub fn is_blocked(&self, area: &Rectangle, level: u8) -> bool {
-        let Some(bottom_right) = area.bottom_right() else {
-            return false;
-        };
-        let (x0, y0) = (
-            area.top_left.x.div_euclid(TILE),
-            area.top_left.y.div_euclid(TILE),
-        );
-        let (x1, y1) = (
-            bottom_right.x.div_euclid(TILE),
-            bottom_right.y.div_euclid(TILE),
-        );
-        (y0..=y1).any(|ty| (x0..=x1).any(|tx| self.is_solid(tx, ty, level)))
+        tiles(area).any(|(tx, ty)| self.is_solid(tx, ty, level))
+    }
+
+    /// Whether anything is drawn over `area` for someone on `level`: an
+    /// `above` layer (tree tops, roofs) or a higher level (a bridge).
+    pub fn is_covered(&self, area: &Rectangle, level: u8) -> bool {
+        let (w, h) = (self.data.width as i32, self.data.height as i32);
+        let higher = self.data.levels.iter().skip(usize::from(level) + 1);
+        let mut layers = self.data.above.iter().chain(higher.flat_map(|l| l.layers));
+        layers.any(|layer| {
+            tiles(area)
+                .filter(|&(tx, ty)| (0..w).contains(&tx) && (0..h).contains(&ty))
+                .any(|(tx, ty)| layer[(ty * w + tx) as usize] != 0)
+        })
     }
 
     /// Draws the levels in `levels`, for the visible part (`view`, in pixels).
@@ -133,6 +135,17 @@ impl Map {
         }
         Ok(())
     }
+}
+
+/// The tiles `area` (in pixels) overlaps, also outside the map.
+fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
+    let corners = area.bottom_right().map(|bottom_right| {
+        let tile = |p: Point| (p.x.div_euclid(TILE), p.y.div_euclid(TILE));
+        (tile(area.top_left), tile(bottom_right))
+    });
+    corners.into_iter().flat_map(|((x0, y0), (x1, y1))| {
+        (y0..=y1).flat_map(move |ty| (x0..=x1).map(move |tx| (tx, ty)))
+    })
 }
 
 #[cfg(test)]
