@@ -27,6 +27,8 @@ enum Tab {
 
 /// Height of an item row in pixels.
 const ROW: i32 = 12;
+/// Room for the line with what taking off a piece of gear does.
+const EXTRA: i32 = 11;
 /// How long a message like "+30 HP" stays, in ticks.
 const MESSAGE_TICKS: u16 = 90;
 
@@ -327,15 +329,19 @@ impl Menu {
         target: usize,
     ) -> Result<(), D::Error> {
         let line = CHAR.height as i32;
-        let row = 2 * line + 2;
-        let header = line + 6;
-        let room = (menu.size.height as i32 - 22 - header - 8).max(row);
-        let visible = ((room / row) as usize).clamp(1, party.len().max(1));
+        let row = 2 * line + 1;
+        let header = line + 5;
+        // The one with the cursor gets a line more if the gear it would
+        // take off raised another stat, marked with that piece's icon.
+        let replaced = party.get(target).and_then(|stats| stats.replaced(item));
+        let extra = if replaced.is_some() { EXTRA } else { 0 };
+        let room = menu.size.height as i32 - 18 - 3 - header - 6 - extra;
+        let visible = ((room / row).max(1) as usize).min(party.len().max(1));
         let area = Rectangle::new(
             menu.top_left + Point::new(3, 18),
             Size::new(
                 menu.size.width.saturating_sub(6),
-                (header + visible as i32 * row + 4) as u32,
+                (header + visible as i32 * row + extra + 6) as u32,
             ),
         );
         ui::window(d, &area)?;
@@ -354,8 +360,8 @@ impl Menu {
         divider(d, &area, top + line + 1)?;
 
         let first = (target + 1).saturating_sub(visible);
+        let mut y = top + header;
         for (i, stats) in party.iter().enumerate().skip(first).take(visible) {
-            let y = top + header + (i - first) as i32 * row;
             let sprite = CHARACTERS[usize::from(stats.character)].sprite;
             sprite.draw_tile(d, (0, 0), Point::new(left, y + 2))?;
             let text_at = Point::new(left + 20, y);
@@ -367,7 +373,14 @@ impl Menu {
             }
             if i == target {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
+                if let Some((old, label, now, after)) = replaced {
+                    let at = Point::new(left + 20, y + row);
+                    draw_icon(d, old, Point::new(left - 4, at.y), line)?;
+                    draw_change(d, at, label, now, Some(after))?;
+                    y += extra;
+                }
             }
+            y += row;
         }
         Ok(())
     }
@@ -517,7 +530,24 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let line = CHAR.height as i32;
     let header = line + 6;
-    let footer = line + 6;
+    // What the choice would do: the piece's stat, or the worn one's; and
+    // if what comes off raised another stat, that too, with its icon.
+    let picked = pick
+        .checked_sub(1)
+        .and_then(|n| fitting(inventory, slot).nth(n));
+    let change = match picked {
+        Some(item) => stats.effect_of(item),
+        None => stats.worn(slot).and_then(|item| {
+            let Effect::Equip(_, stat, _) = ITEMS[item].effect else {
+                return None;
+            };
+            let mut bare = *stats;
+            bare.gear[slot as usize] = None;
+            Some((stat.label(), stats.get(stat), bare.get(stat)))
+        }),
+    };
+    let replaced = picked.and_then(|item| stats.replaced(item));
+    let footer = line + 6 + if replaced.is_some() { EXTRA + 2 } else { 0 };
     let entries = 1 + fitting(inventory, slot).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
@@ -554,24 +584,16 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
         }
     }
 
-    // What the choice would do: the piece's stat, or the worn one's.
     let bottom = top + header + visible as i32 * ROW + 2;
     divider(d, &area, bottom)?;
-    let change = match pick.checked_sub(1) {
-        Some(n) => fitting(inventory, slot)
-            .nth(n)
-            .and_then(|item| stats.effect_of(item)),
-        None => stats.worn(slot).and_then(|item| {
-            let Effect::Equip(_, stat, _) = ITEMS[item].effect else {
-                return None;
-            };
-            let mut bare = *stats;
-            bare.gear[slot as usize] = None;
-            Some((stat.label(), stats.get(stat), bare.get(stat)))
-        }),
-    };
+    let at = Point::new(left + 12, bottom + 3);
     if let Some((label, now, after)) = change {
-        draw_change(d, Point::new(left, bottom + 3), label, now, Some(after))?;
+        draw_change(d, at, label, now, Some(after))?;
+    }
+    if let Some((old, label, now, after)) = replaced {
+        let at = at + Point::new(0, line + 1);
+        draw_icon(d, old, Point::new(left - 6, at.y), line)?;
+        draw_change(d, at, label, now, Some(after))?;
     }
     Ok(())
 }

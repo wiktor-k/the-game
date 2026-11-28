@@ -222,6 +222,24 @@ impl Stats {
         Some(("HP", self.hp, self.hp.saturating_add(heal).min(self.max_hp)))
     }
 
+    /// What putting on gear `item` takes off, if that raised a different
+    /// stat than `item` does: the piece, and that stat now and after.
+    pub fn replaced(&self, item: usize) -> Option<(usize, &'static str, u16, u16)> {
+        let Effect::Equip(slot, stat, _) = ITEMS[item].effect else {
+            return None;
+        };
+        let old = self.worn(slot)?;
+        let Effect::Equip(_, lost, _) = ITEMS[old].effect else {
+            return None;
+        };
+        if lost == stat {
+            return None;
+        }
+        let mut geared = *self;
+        geared.gear[slot as usize] = Some(item as u16);
+        Some((old, lost.label(), self.get(lost), geared.get(lost)))
+    }
+
     /// Uses one of item `item` from `inventory`, if it would do anything.
     pub fn use_item(&mut self, inventory: &mut [u8], item: usize) -> Message {
         let mut message = Message::new();

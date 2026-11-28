@@ -2085,6 +2085,35 @@ mod item_tests {
     }
 
     #[test]
+    fn swapping_gear_shows_what_comes_off() {
+        // Two accessories raising different stats.
+        let accessories: Vec<(usize, Stat, u16)> = ITEMS
+            .iter()
+            .enumerate()
+            .filter_map(|(i, item)| match item.effect {
+                Effect::Equip(Slot::Accessory, stat, n) => Some((i, stat, n)),
+                _ => None,
+            })
+            .collect();
+        let (worn, lost, n) = accessories[0];
+        let &(new, ..) = accessories
+            .iter()
+            .find(|(_, stat, _)| *stat != lost)
+            .expect("accessories raising two different stats");
+        let mut inventory = [1; assets::ITEM_COUNT];
+        let mut stats = Stats::new(0);
+        assert_eq!(stats.replaced(new), None, "nothing on yet");
+        stats.use_item(&mut inventory, worn);
+        let with = stats.get(lost);
+        assert_eq!(
+            stats.replaced(new),
+            Some((worn, lost.label(), with, with - n))
+        );
+        // The same stat isn't listed twice: the main line has it.
+        assert_eq!(stats.replaced(worn), None);
+    }
+
+    #[test]
     fn gear_goes_on_from_items_and_off_from_status() {
         let (weapon, _) = gear(Slot::Weapon)[0];
         let mut game = Game::new();
