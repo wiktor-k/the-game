@@ -274,7 +274,10 @@ Attack (choose a monster), Item (choose an item, then who gets it) or Run
 green.
 
 Fighters step in to strike, with a slash or claw over the target, which
-flinches. Beaten monsters blink out in a puff of smoke, fallen party members
+flinches. Now and then a party member lands a critical hit: twice the
+damage, and the screen flashes white as it hits. The chance is 5 in 100
+plus the weapon's hidden `(critical n)` from `items.lisp` (the katana's is
+15). Beaten monsters blink out in a puff of smoke, fallen party members
 lie down, and the party cheers when it wins or runs back the way it came when
 it gets away. The poses come from each character's `SeparateAnim` folder
 (`Attack.png`, `Dead.png`, `Item.png`), the effects from

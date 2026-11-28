@@ -12,7 +12,7 @@ use crate::{
     actor::Dir,
     assets::{CHARACTERS, FX_CLAW, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx, Sheet},
     dialogue::lines,
-    items::{MAX_PARTY, Message, Party, Stat},
+    items::{MAX_PARTY, Message, Party, Slot, Stat},
     npc::Npc,
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -60,6 +60,10 @@ const AFTER: u16 = 12;
 pub(crate) const FLEE_TICKS: u16 = 16;
 const COMMANDS: [&str; 3] = ["Attack", "Item", "Run"];
 const COMMANDS_WIDTH: u32 = 52;
+/// Chance in a hundred of a critical hit, before the weapon's.
+const BASE_CRITICAL: u32 = 5;
+/// How long a critical hit flashes the screen white.
+const FLASH_TICKS: u16 = 4;
 /// How long the monsters take to walk into view when a battle starts.
 pub(crate) const GATHER_TICKS: u16 = 20;
 
@@ -99,11 +103,13 @@ struct Popup {
 /// Something happening, animated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
-    /// `who` strikes `target`; the damage lands `STEP_IN` ticks in.
+    /// `who` strikes `target`; the damage lands `STEP_IN` ticks in, with a
+    /// flash of the screen if it's a critical hit.
     Strike {
         who: Fighter,
         target: Fighter,
         damage: u16,
+        critical: bool,
     },
     /// Party member `who` was healed: sparkles.
     Heal { who: usize },
@@ -170,6 +176,8 @@ pub struct Battle {
     spots: [Point; MAX_PARTY],
     results: heapless::Vec<Message, 4>,
     rng: u32,
+    /// Ticks left of a critical hit's flash.
+    flash: u16,
 }
 
 impl Battle {
@@ -211,6 +219,7 @@ impl Battle {
             turn: Fighter::Party(0),
             phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
+            flash: 0,
             message: Message::new(),
             spots: at,
             results: heapless::Vec::new(),
@@ -224,6 +233,11 @@ impl Battle {
     }
 
     /// Monster `i`'s HP.
+    #[cfg(test)]
+    pub fn reseed(&mut self, seed: u32) {
+        self.rng = seed | 1;
+    }
+
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
@@ -367,6 +381,7 @@ impl Battle {
             popup.ticks = popup.ticks.saturating_sub(1);
         }
         self.popups.retain(|p| p.ticks > 0);
+        self.flash = self.flash.saturating_sub(1);
 
         let member = match self.turn {
             Fighter::Party(i) => i,
@@ -419,10 +434,20 @@ impl Battle {
                     let attack = party[member].get(Stat::Attack);
                     let defense = self.enemies[target].def.defense;
                     let damage = self.damage(attack, defense);
+                    // Now and then a critical hit, more often with a sharp
+                    // weapon: twice the damage.
+                    let weapon = party[member].worn(Slot::Weapon);
+                    let chance = BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical));
+                    let critical = self.roll() % 100 < chance;
                     let strike = Act::Strike {
                         who: Fighter::Party(member),
                         target: Fighter::Enemy(target),
-                        damage,
+                        damage: if critical {
+                            damage.saturating_mul(2)
+                        } else {
+                            damage
+                        },
+                        critical,
                     };
                     self.phase = Phase::Act(strike, 0);
                 }
@@ -496,9 +521,13 @@ impl Battle {
                         who,
                         target,
                         damage,
+                        critical,
                     } => {
                         if ticks == STEP_IN {
                             sound = Some(self.land(who, target, damage, party));
+                            if critical {
+                                self.flash = FLASH_TICKS;
+                            }
                         }
                         if ticks >= STRIKE_TICKS {
                             self.phase = match target {
@@ -551,6 +580,7 @@ impl Battle {
             who: Fighter::Enemy(i),
             target: Fighter::Party(target),
             damage,
+            critical: false,
         };
         self.phase = Phase::Act(strike, 0);
     }
@@ -583,6 +613,11 @@ impl Battle {
             Fighter::Party(m) => self.spots[m],
             Fighter::Enemy(e) => self.enemies[e].at,
         }
+    }
+
+    /// Whether a critical hit is flashing the screen.
+    pub fn flashing(&self) -> bool {
+        self.flash > 0
     }
 
     /// Got away, and running.

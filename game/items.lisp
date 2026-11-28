@@ -6,6 +6,8 @@
 ;   gear, worn by one party member and raising one of attack, defense or
 ;   speed: (weapon (attack n)), (armor (defense n)), (accessory (speed n)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
+;   A weapon may also add a hidden (critical n): n more chances in a hundred
+;   of a critical hit, double damage, on top of everyone's 5.
 ; - price: optional; what shops ask for it, and they buy it back for half.
 ;   Shops don't sell or buy items without one, like key items.
 
@@ -24,11 +26,11 @@
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key
   "Clears rubble. Stand well back.")
 
-(item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3))
+(item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A short, straight ninja blade."
   (price 80))
 
-(item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4))
+(item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4) (critical 15))
   "A samurai's curved sword."
   (price 120))
 

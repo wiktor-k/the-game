@@ -209,13 +209,15 @@ pub struct Item {
     /// What shops ask for it; it sells for half. Without one, shops don't
     /// buy or sell it.
     pub price: Option<u16>,
+    /// Hidden, for weapons: added chance in a hundred of a critical hit.
+    pub critical: u8,
 }
 
 /// Reads the item list; an item's number is its position in it.
 ///
 /// ```text
 /// (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
-/// (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A fine blade.")
+/// (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4) (critical 15)) "A fine blade.")
 /// ```
 pub fn items(src: &str) -> Result<Vec<Item>, String> {
     let mut items: Vec<Item> = Vec::new();
@@ -245,21 +247,32 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let wrong = || {
             format!(
                 "line {}: expected (heal hp), (heal all), key, or gear: (weapon (attack n)), \
-                 (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed",
+                 (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
+                 a weapon may add (critical n)",
                 effect.line()
             )
         };
+        let mut critical = 0;
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
-                (slot @ ("weapon" | "armor" | "accessory"), [raise], _) => {
+                (slot @ ("weapon" | "armor" | "accessory"), [raise, extra @ ..], _) => {
                     let slot = match slot {
                         "weapon" => Slot::Weapon,
                         "armor" => Slot::Armor,
                         _ => Slot::Accessory,
                     };
+                    // A weapon may add to the chance of critical hits.
+                    match (slot, extra) {
+                        (_, []) => {}
+                        (Slot::Weapon, [chance]) => match form(chance)? {
+                            ("critical", [n], _) => critical = int(n, 0..=100)? as u8,
+                            _ => return Err(wrong()),
+                        },
+                        _ => return Err(wrong()),
+                    }
                     let (stat, [n], _) = form(raise)? else {
                         return Err(wrong());
                     };
@@ -282,6 +295,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             effect,
             description: text(description)?.to_owned(),
             price,
+            critical,
         });
     }
     if items.len() > usize::from(u16::MAX) {
@@ -1072,6 +1086,11 @@ mod tests {
             "Effect::Equip(Slot::Accessory, Stat::Speed, 2)"
         );
         assert!(super::items(r#"(item x "X" "x.png" (armor (luck 2)) "")"#).is_err());
+        let sharp = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (critical 15)) "")"#);
+        assert_eq!(sharp.unwrap()[0].critical, 15);
+        assert!(
+            super::items(r#"(item r "R" "r.png" (armor (defense 2) (critical 5)) "")"#).is_err()
+        );
     }
 
     #[test]

@@ -896,6 +896,9 @@ impl Game {
 
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory)?;
+            if battle.flashing() {
+                screen.clear(Rgb565::WHITE)?;
+            }
         }
 
         if let Some(menu) = &self.menu {
@@ -1416,6 +1419,7 @@ mod battle_tests {
     use crate::{
         assets::{Level, MapData},
         battle::Fighter,
+        items::Stat,
         npc::NpcDef,
     };
 
@@ -1541,6 +1545,48 @@ mod battle_tests {
                 "{at:?} is under a window"
             );
         }
+    }
+
+    #[test]
+    fn critical_hits_flash_and_hit_twice_as_hard() {
+        let attack = Stats::new(0).get(Stat::Attack);
+        let defense = assets::MONSTERS[0].defense;
+        let most = attack + attack / 2 - defense / 2;
+        let least_critical = 2 * (attack - defense / 2);
+        assert!(least_critical > most, "can't tell them apart");
+        fn battle(game: &Game) -> &Battle {
+            game.battle.as_ref().expect("in battle")
+        }
+        let (mut critical, mut normal) = (0, 0);
+        for seed in 1..100 {
+            let mut game = fight(0);
+            game.battle.as_mut().unwrap().reseed(seed);
+            for _ in 0..200 {
+                if battle(&game).commanding() {
+                    break;
+                }
+                game.update(Buttons::default());
+            }
+            let hp = battle(&game).enemy_hp(0);
+            // Attack, then the target.
+            game.update(A);
+            game.update(Buttons::default());
+            game.update(A);
+            let mut flashed = false;
+            for _ in 0..battle::STRIKE_TICKS {
+                game.update(Buttons::default());
+                flashed |= battle(&game).flashing();
+            }
+            let dealt = hp - battle(&game).enemy_hp(0);
+            if flashed {
+                critical += 1;
+                assert!(dealt >= least_critical.min(hp), "critical {dealt}");
+            } else {
+                normal += 1;
+                assert!(dealt <= most, "normal {dealt}");
+            }
+        }
+        assert!(critical > 0 && normal > critical, "{critical} of 99");
     }
 
     #[test]

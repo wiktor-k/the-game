@@ -14,6 +14,8 @@ pub struct ItemDef {
     pub in_hand: Option<&'static Sheet>,
     /// What shops ask for it; they buy it back for half.
     pub price: Option<u16>,
+    /// Hidden, for weapons: added chance in a hundred of a critical hit.
+    pub critical: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

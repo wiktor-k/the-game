@@ -172,11 +172,12 @@ fn main() {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?} }},",
+             price: {:?}, critical: {} }},",
             item.name,
             item.effect.to_rust(),
             item.description,
-            item.price
+            item.price,
+            item.critical
         )
         .unwrap();
     }
