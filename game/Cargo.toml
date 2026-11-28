@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 embedded-graphics.workspace = true
+
+[build-dependencies]
+png = "0.18"

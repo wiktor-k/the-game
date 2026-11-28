@@ -5,6 +5,7 @@
 //! `DrawTarget<Color = Rgb565>` and adapts the visible area to its size.
 #![cfg_attr(not(test), no_std)]
 
+mod assets;
 mod map;
 mod scaled;
 
@@ -16,7 +17,8 @@ use embedded_graphics::{
     text::{Baseline, Text},
 };
 
-use map::{Map, rect, rgb};
+use assets::NINJA;
+use map::{Map, overlaps};
 pub use scaled::Scaled;
 
 /// Logic updates per second.
@@ -92,39 +94,19 @@ impl Player {
     }
 
     fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
-        const SKIN: Rgb565 = rgb(0xf4, 0xc8, 0x9c);
-        const HAIR: Rgb565 = rgb(0x6a, 0x3c, 0x1e);
-        const TUNIC: Rgb565 = rgb(0x2e, 0x5c, 0xc8);
-        const BOOTS: Rgb565 = rgb(0x4a, 0x2c, 0x1a);
-        const EYE: Rgb565 = rgb(0x10, 0x10, 0x18);
-
-        let o = self.px();
-        let (left_leg, right_leg) = match (self.walk / 8) % 2 {
-            _ if self.walk == 0 => (0, 0),
-            0 => (1, 0),
-            _ => (0, 1),
+        // Sheet columns are directions, rows are walking frames.
+        let column = match self.dir {
+            Dir::Down => 0,
+            Dir::Up => 1,
+            Dir::Left => 2,
+            Dir::Right => 3,
         };
-        rect(d, o, (5, 13 + left_leg, 2, 2), BOOTS)?;
-        rect(d, o, (9, 13 + right_leg, 2, 2), BOOTS)?;
-        rect(d, o, (4, 8, 8, 5), TUNIC)?;
-        rect(d, o, (3, 9, 1, 3), SKIN)?;
-        rect(d, o, (12, 9, 1, 3), SKIN)?;
-        if self.dir == Dir::Up {
-            rect(d, o, (4, 1, 8, 7), HAIR)?;
+        let frame = if self.walk == 0 {
+            0
         } else {
-            rect(d, o, (4, 4, 8, 4), SKIN)?;
-            rect(d, o, (4, 1, 8, 3), HAIR)?;
-        }
-        match self.dir {
-            Dir::Up => {}
-            Dir::Down => {
-                rect(d, o, (6, 5, 1, 2), EYE)?;
-                rect(d, o, (9, 5, 1, 2), EYE)?;
-            }
-            Dir::Left => rect(d, o, (5, 5, 1, 2), EYE)?,
-            Dir::Right => rect(d, o, (10, 5, 1, 2), EYE)?,
-        }
-        Ok(())
+            (self.walk / 8 % 4) as i32
+        };
+        NINJA.draw_tile(d, (column, frame), self.px())
     }
 }
 
@@ -151,7 +133,7 @@ impl Game {
             map: Map::TEST,
             player: Player {
                 // In front of the house door.
-                pos: Point::new(5 * 16, 6 * 16) * SUBPX,
+                pos: Point::new(4 * 16, 4 * 16) * SUBPX,
                 dir: Dir::Down,
                 walk: 0,
             },
@@ -197,8 +179,22 @@ impl Game {
         let view = Rectangle::new(self.camera(screen.size()), screen.size());
 
         let mut world = screen.translated(-view.top_left);
-        self.map.draw(&mut world, &view, self.tick)?;
+        self.map.draw_ground(&mut world, &view, self.tick)?;
+
+        // Objects are sorted by their base, the player goes in between.
+        let player_base = self.player.px().y + 16;
+        let visible = self
+            .map
+            .objects()
+            .iter()
+            .filter(|o| overlaps(&o.bounds(), &view));
+        for object in visible.clone().filter(|o| o.base() <= player_base) {
+            object.draw(&mut world)?;
+        }
         self.player.draw(&mut world)?;
+        for object in visible.filter(|o| o.base() > player_base) {
+            object.draw(&mut world)?;
+        }
 
         if self.tick < self.label_until {
             let style = MonoTextStyleBuilder::new()
@@ -256,7 +252,7 @@ mod tests {
     #[test]
     fn walls_stop_the_player() {
         let mut game = Game::new();
-        // Walk left for a long time: the forest border must stop us.
+        // Walk left for a long time: the border must stop us.
         walk(
             &mut game,
             Buttons {

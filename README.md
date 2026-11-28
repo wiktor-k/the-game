@@ -15,6 +15,10 @@ simulator.
 
 `cargo build` / `cargo test` in the repository root cover `game` and `sim`.
 
+Art: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by
+Pixel-boy and AAA (CC0), see `game/assets/`. `game/build.rs` converts the PNGs
+to RGB565 at build time.
+
 ## Simulator
 
 Needs SDL2 (`apt install libsdl2-dev`, `brew install sdl2`).

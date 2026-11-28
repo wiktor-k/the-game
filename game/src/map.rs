@@ -1,79 +1,162 @@
+//! Test map: ground tiles from a text grid plus larger objects (house, trees).
+
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-/// Tile size in logical pixels.
+use crate::assets::{ANIMATED, FLOOR, TALL_GRASS, VILLAGE};
+
+/// Tile size in pixels.
 pub const TILE: i32 = 16;
 
-/// Test map. One character per tile, see [`Tile::from_byte`].
+/// One character per tile, see [`Tile::from_byte`].
 const TEST_MAP: &[&[u8]] = &[
-    b"TTTTTTTTTTTTTTTTTTTTTTTT",
-    b"T......*.....,.........T",
-    b"T..####......,...~~~...T",
-    b"T..#..#......,..~~~~~..T",
-    b"T..#..#......,..~~~~~..T",
-    b"T..##,#......,...~~~...T",
-    b"T....,.......,.........T",
-    b"T....,,,,,,,,,,,,,,,,..T",
-    b"T.*.........*......,...T",
-    b"T.......TT.........,...T",
-    b"T..T....TT....*....,...T",
-    b"T..................,...T",
-    b"T...*..............,.*.T",
-    b"T..........T.......,...T",
-    b"T..T...........,,,,,...T",
-    b"T......*.......,.......T",
-    b"T..............,....*..T",
-    b"TTTTTTTTTTTTTTTTTTTTTTTT",
+    b"########################",
+    b"#......................#",
+    b"#......................#",
+    b"#......................#",
+    b"#...,..................#",
+    b"#...,.....*............#",
+    b"#...,,,,,,,,,,,,,,,,...#",
+    b"#..*...............,...#",
+    b"#..................,.g.#",
+    b"#.....g............,...#",
+    b"#..................,...#",
+    b"#..o...............,...#",
+    b"#.......*...,,,,,,,,...#",
+    b"#...........,..........#",
+    b"#..g........,.......*..#",
+    b"#.......*...,..........#",
+    b"#...........,..........#",
+    b"########################",
+];
+
+/// Sorted by [`Object::base`], so they can be drawn in order.
+const TEST_OBJECTS: &[Object] = &[
+    Object::new(ObjectKind::Tree, 14, 1),
+    Object::new(ObjectKind::House, 3, 1),
+    Object::new(ObjectKind::Tree, 8, 2),
+    Object::new(ObjectKind::Tree, 19, 2),
+    Object::new(ObjectKind::Tree, 1, 8),
+    Object::new(ObjectKind::Tree, 7, 8),
+    Object::new(ObjectKind::Tree, 15, 8),
+    Object::new(ObjectKind::Tree, 20, 9),
+    Object::new(ObjectKind::Tree, 4, 13),
+    Object::new(ObjectKind::Tree, 16, 14),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tile {
     Grass,
-    Flowers,
     Path,
-    Wall,
-    Water,
-    Tree,
+    Flowers,
+    TallGrass,
+    Bush,
+    Stump,
 }
 
 impl Tile {
     fn from_byte(b: u8) -> Self {
         match b {
-            b'*' => Tile::Flowers,
             b',' => Tile::Path,
-            b'#' => Tile::Wall,
-            b'~' => Tile::Water,
-            b'T' => Tile::Tree,
+            b'*' => Tile::Flowers,
+            b'g' => Tile::TallGrass,
+            b'#' => Tile::Bush,
+            b'o' => Tile::Stump,
             _ => Tile::Grass,
         }
     }
 
     pub fn is_solid(self) -> bool {
-        matches!(self, Tile::Wall | Tile::Water | Tile::Tree)
+        matches!(self, Tile::Bush | Tile::Stump)
     }
+}
+
+#[derive(Clone, Copy)]
+pub enum ObjectKind {
+    House,
+    Tree,
+}
+
+impl ObjectKind {
+    /// Part of the village sheet.
+    const fn sprite(self) -> Rectangle {
+        match self {
+            ObjectKind::House => Rectangle::new(Point::new(11 * 16, 3 * 16), Size::new(48, 48)),
+            ObjectKind::Tree => Rectangle::new(Point::new(4 * 16, 6 * 16), Size::new(32, 32)),
+        }
+    }
+
+    /// Solid part, relative to the sprite's top-left corner.
+    const fn hitbox(self) -> Rectangle {
+        match self {
+            ObjectKind::House => Rectangle::new(Point::new(1, 14), Size::new(46, 34)),
+            ObjectKind::Tree => Rectangle::new(Point::new(8, 22), Size::new(16, 8)),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Object {
+    kind: ObjectKind,
+    /// Top-left corner in pixels.
+    pos: Point,
+}
+
+impl Object {
+    const fn new(kind: ObjectKind, tx: i32, ty: i32) -> Self {
+        Self {
+            kind,
+            pos: Point::new(tx * TILE, ty * TILE),
+        }
+    }
+
+    pub fn bounds(&self) -> Rectangle {
+        Rectangle::new(self.pos, self.kind.sprite().size)
+    }
+
+    /// Y coordinate of the bottom edge, used for draw order.
+    pub fn base(&self) -> i32 {
+        self.pos.y + self.kind.sprite().size.height as i32
+    }
+
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        VILLAGE.draw(d, self.kind.sprite(), self.pos)
+    }
+}
+
+pub fn overlaps(a: &Rectangle, b: &Rectangle) -> bool {
+    !a.intersection(b).is_zero_sized()
 }
 
 pub struct Map {
     rows: &'static [&'static [u8]],
+    objects: &'static [Object],
 }
 
 impl Map {
-    pub const TEST: Map = Map { rows: TEST_MAP };
+    pub const TEST: Map = Map {
+        rows: TEST_MAP,
+        objects: TEST_OBJECTS,
+    };
 
     pub fn size_px(&self) -> Size {
         Size::new(self.rows[0].len() as u32, self.rows.len() as u32) * TILE as u32
     }
 
-    /// Tile at tile coordinates; everything outside the map is forest.
+    pub fn objects(&self) -> &[Object] {
+        self.objects
+    }
+
+    /// Tile at tile coordinates; everything outside the map is bushes.
     pub fn tile(&self, tx: i32, ty: i32) -> Tile {
         usize::try_from(ty)
             .ok()
             .and_then(|y| self.rows.get(y))
             .zip(usize::try_from(tx).ok())
             .and_then(|(row, x)| row.get(x))
-            .map_or(Tile::Tree, |&b| Tile::from_byte(b))
+            .map_or(Tile::Bush, |&b| Tile::from_byte(b))
     }
 
-    /// Whether any tile overlapping `area` (in pixels) is solid.
+    /// Whether `area` (in pixels) overlaps a solid tile or object.
     pub fn is_blocked(&self, area: &Rectangle) -> bool {
         let Some(bottom_right) = area.bottom_right() else {
             return false;
@@ -86,11 +169,16 @@ impl Map {
             bottom_right.x.div_euclid(TILE),
             bottom_right.y.div_euclid(TILE),
         );
-        (y0..=y1).any(|ty| (x0..=x1).any(|tx| self.tile(tx, ty).is_solid()))
+        let tiles = (y0..=y1).any(|ty| (x0..=x1).any(|tx| self.tile(tx, ty).is_solid()));
+        tiles
+            || self
+                .objects
+                .iter()
+                .any(|o| overlaps(&o.kind.hitbox().translate(o.pos), area))
     }
 
     /// Draws the tiles visible in `view` (in world pixels).
-    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+    pub fn draw_ground<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         view: &Rectangle,
@@ -109,95 +197,69 @@ impl Map {
         );
         for ty in y0..=y1 {
             for tx in x0..=x1 {
-                draw_tile(d, self.tile(tx, ty), tx, ty, tick)?;
+                self.draw_tile(d, tx, ty, tick)?;
             }
         }
         Ok(())
     }
-}
 
-pub const fn rgb(r: u8, g: u8, b: u8) -> Rgb565 {
-    Rgb565::new(r >> 3, g >> 2, b >> 3)
-}
-
-const GRASS: Rgb565 = rgb(0x5a, 0xb0, 0x46);
-const GRASS_DARK: Rgb565 = rgb(0x3e, 0x8c, 0x34);
-const PATH: Rgb565 = rgb(0xd9, 0xbf, 0x7f);
-const PATH_DARK: Rgb565 = rgb(0xb0, 0x94, 0x5a);
-const BRICK: Rgb565 = rgb(0xa8, 0x5a, 0x3c);
-const MORTAR: Rgb565 = rgb(0x6e, 0x3a, 0x28);
-const WATER: Rgb565 = rgb(0x3a, 0x6e, 0xd8);
-const WAVE: Rgb565 = rgb(0x9c, 0xc4, 0xf4);
-const LEAVES: Rgb565 = rgb(0x2a, 0x6e, 0x2e);
-const LEAVES_LIGHT: Rgb565 = rgb(0x46, 0x96, 0x3c);
-const TRUNK: Rgb565 = rgb(0x6e, 0x46, 0x28);
-const FLOWER_RED: Rgb565 = rgb(0xe8, 0x48, 0x58);
-const FLOWER_YELLOW: Rgb565 = rgb(0xf8, 0xe0, 0x50);
-
-/// Fills a rectangle relative to `origin`.
-pub fn rect<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    origin: Point,
-    (x, y, w, h): (i32, i32, u32, u32),
-    color: Rgb565,
-) -> Result<(), D::Error> {
-    d.fill_solid(
-        &Rectangle::new(origin + Point::new(x, y), Size::new(w, h)),
-        color,
-    )
-}
-
-/// Placeholder art, drawn with rectangles until there are real sprites.
-fn draw_tile<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    tile: Tile,
-    tx: i32,
-    ty: i32,
-    tick: u32,
-) -> Result<(), D::Error> {
-    let o = Point::new(tx, ty) * TILE;
-    // Cheap per-tile variation so the ground doesn't look like a grid.
-    let v = (tx * 7 + ty * 13).rem_euclid(4);
-    match tile {
-        Tile::Grass | Tile::Flowers | Tile::Tree => {
-            rect(d, o, (0, 0, 16, 16), GRASS)?;
-            rect(d, o, (3 + v * 2, 4, 1, 2), GRASS_DARK)?;
-            rect(d, o, (12 - v, 11, 1, 2), GRASS_DARK)?;
-            if tile == Tile::Flowers {
-                rect(d, o, (3, 3 + v, 2, 2), FLOWER_RED)?;
-                rect(d, o, (10, 9, 2, 2), FLOWER_YELLOW)?;
-                rect(d, o, (6 + v, 12, 2, 2), FLOWER_RED)?;
-            }
-            if tile == Tile::Tree {
-                rect(d, o, (6, 11, 4, 5), TRUNK)?;
-                rect(d, o, (2, 1, 12, 11), LEAVES)?;
-                rect(d, o, (1, 3, 14, 7), LEAVES)?;
-                rect(d, o, (4, 3, 4, 2), LEAVES_LIGHT)?;
-            }
+    fn draw_tile<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        tx: i32,
+        ty: i32,
+        tick: u32,
+    ) -> Result<(), D::Error> {
+        let dest = Point::new(tx, ty) * TILE;
+        let tile = self.tile(tx, ty);
+        if tile == Tile::Path {
+            return FLOOR.draw_tile(d, self.path_tile(tx, ty), dest);
         }
-        Tile::Path => {
-            rect(d, o, (0, 0, 16, 16), PATH)?;
-            rect(d, o, (4 + v * 2, 5, 2, 1), PATH_DARK)?;
-            rect(d, o, (11 - v, 12, 2, 1), PATH_DARK)?;
-        }
-        Tile::Wall => {
-            rect(d, o, (0, 0, 16, 16), BRICK)?;
-            for row in 0..4 {
-                let y = row * 4;
-                rect(d, o, (0, y + 3, 16, 1), MORTAR)?;
-                let shift = (row % 2) * 4;
-                rect(d, o, (shift + 3, y, 1, 3), MORTAR)?;
-                rect(d, o, (shift + 11, y, 1, 3), MORTAR)?;
+        FLOOR.draw_tile(d, grass_tile(tx, ty), dest)?;
+        match tile {
+            Tile::Flowers => {
+                let frame = ((tick / 15) as i32 + tx + ty).rem_euclid(4);
+                ANIMATED.draw_tile(d, (frame, 0), dest)
             }
-        }
-        Tile::Water => {
-            rect(d, o, (0, 0, 16, 16), WATER)?;
-            let s = ((tick / 20) as i32 + tx + ty).rem_euclid(4);
-            rect(d, o, (2 + s, 4, 4, 1), WAVE)?;
-            rect(d, o, (10 - s, 11, 4, 1), WAVE)?;
+            Tile::TallGrass => TALL_GRASS.draw_tile(d, (0, 0), dest),
+            Tile::Bush => VILLAGE.draw_tile(d, (4 + (tx + ty).rem_euclid(2), 5), dest),
+            Tile::Stump => VILLAGE.draw_tile(d, (7, 7), dest),
+            Tile::Grass | Tile::Path => Ok(()),
         }
     }
-    Ok(())
+
+    /// Picks the dirt tile matching the neighbouring path tiles.
+    fn path_tile(&self, tx: i32, ty: i32) -> (i32, i32) {
+        let is_path = |dx, dy| self.tile(tx + dx, ty + dy) == Tile::Path;
+        let (n, e, s, w) = (is_path(0, -1), is_path(1, 0), is_path(0, 1), is_path(-1, 0));
+        // Coordinates in the floor sheet: the 3×3 dirt patch at (0..3, 7..10)
+        // and the one tile wide strips next to it.
+        match (n, e, s, w) {
+            (false, false, false, false) => (3, 10),
+            (false, true, false, false) => (0, 10),
+            (false, false, false, true) => (2, 10),
+            (false, true, false, true) => (1, 10),
+            (false, false, true, false) => (3, 7),
+            (true, false, false, false) => (3, 9),
+            (true, false, true, false) => (3, 8),
+            (false, true, true, false) => (0, 7),
+            (false, false, true, true) => (2, 7),
+            (true, true, false, false) => (0, 9),
+            (true, false, false, true) => (2, 9),
+            (false, true, true, true) => (1, 7),
+            (true, true, false, true) => (1, 9),
+            (true, true, true, false) => (0, 8),
+            (true, false, true, true) => (2, 8),
+            (true, true, true, true) => (1, 8),
+        }
+    }
+}
+
+/// Mostly plain grass with some detailed tiles mixed in.
+fn grass_tile(tx: i32, ty: i32) -> (i32, i32) {
+    const DETAILED: [(i32, i32); 4] = [(1, 12), (2, 12), (3, 11), (4, 12)];
+    let h = (tx * 7 + ty * 13).rem_euclid(16) as usize;
+    DETAILED.get(h).copied().unwrap_or((0, 12))
 }
 
 #[cfg(test)]
@@ -213,5 +275,10 @@ mod tests {
     fn outside_is_solid() {
         assert!(Map::TEST.tile(-1, 0).is_solid());
         assert!(Map::TEST.tile(0, 1000).is_solid());
+    }
+
+    #[test]
+    fn objects_are_in_draw_order() {
+        assert!(TEST_OBJECTS.windows(2).all(|w| w[0].base() <= w[1].base()));
     }
 }
