@@ -29,6 +29,7 @@ const BATTLE_MUSIC: &str = "17 - Fight";
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
+const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
 #[path = "build/audio.rs"]
 mod audio;
 
@@ -134,6 +135,7 @@ fn main() {
     writeln!(code, "];\npub const BATTLE_MUSIC: u8 = {battle};").unwrap();
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
+    ctx.sheets.insert("GOLD".into(), GOLD.into());
     // Battle effects: 32×32 frames side by side.
     for (name, file) in [
         ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
@@ -169,10 +171,12 @@ fn main() {
         };
         writeln!(
             code,
-            "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand} }},",
+            "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
+             price: {:?} }},",
             item.name,
             item.effect.to_rust(),
-            item.description
+            item.description,
+            item.price
         )
         .unwrap();
     }

@@ -12,7 +12,7 @@
 - Gear only some characters can use (e.g. katanas only for Rin): a list of
   character ids per item in `items.lisp`, greyed out in the party window.
 - Gear raising more than one stat, or trading one for another (+ATK −SPD).
-- A shop that sells gear.
+- Buying several at once, and a confirmation for expensive things.
 
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.

@@ -97,7 +97,9 @@
    <properties>
     <property name="script">(on talk
   (face player)
-  (say "Welcome! The shelves are empty, the delivery is stuck across the river."))</property>
+  (say "Welcome! Have a look around.")
+  (shop potion onigiri medipack ninjaku katana chain-mail)
+  (say "Come again, and mind the monsters!"))</property>
     <property name="sprite" value="Villager4"/>
    </properties>
    <point/>

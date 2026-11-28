@@ -74,6 +74,8 @@ pub enum Op {
     Hide,
     /// Plays a sound effect.
     Sound(u16),
+    /// Opens a shop selling these items.
+    Shop(Vec<u16>),
 }
 
 impl Op {
@@ -118,6 +120,7 @@ impl Op {
             Op::Join(member) => format!("Op::Join({member})"),
             Op::Hide => "Op::Hide".into(),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
+            Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
         }
     }
 }
@@ -203,6 +206,9 @@ pub struct Item {
     pub icon: String,
     pub effect: Effect,
     pub description: String,
+    /// What shops ask for it; it sells for half. Without one, shops don't
+    /// buy or sell it.
+    pub price: Option<u16>,
 }
 
 /// Reads the item list; an item's number is its position in it.
@@ -215,10 +221,22 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     let mut items: Vec<Item> = Vec::new();
     for expr in read(src)? {
         let (head, args, line) = form(&expr)?;
-        let ("item", [id, name, icon, effect, description]) = (head, args) else {
-            return Err(format!(
-                "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\")"
-            ));
+        let usage = || {
+            format!(
+                "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\"), \
+                 optionally followed by (price n)"
+            )
+        };
+        let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
+            return Err(usage());
+        };
+        let price = match rest {
+            [] => None,
+            [price] => match form(price)? {
+                ("price", [n], _) => Some(int(n, 1..=9999)? as u16),
+                _ => return Err(usage()),
+            },
+            _ => return Err(usage()),
         };
         let id = symbol(id)?;
         if items.iter().any(|item| item.id == id) {
@@ -263,6 +281,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             icon: string(icon)?.to_owned(),
             effect,
             description: text(description)?.to_owned(),
+            price,
         });
     }
     if items.len() > usize::from(u16::MAX) {
@@ -431,6 +450,9 @@ pub struct Defs<'a> {
     pub sounds: &'a [String],
 }
 
+/// Most items one shop sells.
+pub const MAX_WARES: usize = 16;
+
 /// Compiles a script.
 pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
     let mut c = Compiler {
@@ -596,6 +618,23 @@ impl Compiler<'_> {
             "hide" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Hide);
+            }
+            "shop" => {
+                arity(1..=MAX_WARES)?;
+                let mut wares = Vec::new();
+                for ware in args {
+                    let item = self.item(ware)?;
+                    let def = &self.items[usize::from(item)];
+                    if def.price.is_none() {
+                        return Err(format!(
+                            "line {}: {} has no (price n) in items.lisp",
+                            ware.line(),
+                            def.id
+                        ));
+                    }
+                    wares.push(item);
+                }
+                self.ops.push(Op::Shop(wares));
             }
             "sound" => {
                 arity(1..=1)?;
@@ -799,7 +838,7 @@ mod tests {
     use super::*;
 
     const ITEMS: &str = r#"
-        (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+        (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
         (item medipack "Medipack" "Potion/Medipack.png" (heal all) "Restores all HP.")"#;
 
     const CHARACTERS: &str = r#"
@@ -993,6 +1032,20 @@ mod tests {
         state.items[1] = 2;
         assert_eq!(talk(src, &mut state), ["traded"]);
         assert_eq!(state.items, [1, 0]);
+    }
+
+    #[test]
+    fn shops_sell_priced_items() {
+        let script = compile("(on talk (shop potion))", &mut Flags::default(), defs()).unwrap();
+        assert!(script.ops.contains(&Op::Shop(vec![0])));
+        assert_eq!(Op::Shop(vec![0, 3]).to_rust(), "Op::Shop(&[0, 3])");
+        assert_eq!(
+            err("(on talk (shop medipack))"),
+            "line 1: medipack has no (price n) in items.lisp"
+        );
+        let items = items(ITEMS).unwrap();
+        assert_eq!((items[0].price, items[1].price), (Some(30), None));
+        assert!(super::items(r#"(item x "X" "x.png" key "" (cost 3))"#).is_err());
     }
 
     #[test]

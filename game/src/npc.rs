@@ -53,6 +53,8 @@ pub enum Op {
     Join(u16),
     Hide,
     Sound(u16),
+    /// Opens a shop selling these items.
+    Shop(&'static [u16]),
 }
 
 /// An NPC as placed in Tiled.
@@ -85,6 +87,8 @@ pub struct World<'a> {
     pub party: &'a mut Party,
     /// Sounds the scripts play this tick.
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
+    /// A shop a script opened, while it's open.
+    pub shop: &'a mut Option<&'static [u16]>,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -100,6 +104,8 @@ enum Wait {
     Say,
     /// Until our question is answered; the `Ask` op's index.
     Ask(u16),
+    /// Until the shop closes.
+    Shop,
     Done,
 }
 
@@ -199,6 +205,7 @@ impl Npc {
                 {
                     break;
                 }
+                Wait::Shop if world.shop.is_some() => break,
                 Wait::Ask(at) => match world.dialogue.as_ref() {
                     Some(d) if d.speaker == Some(me) => {
                         let Some(answer) = d.answer() else { break };
@@ -304,6 +311,14 @@ impl Npc {
                 Op::Hide => self.hidden = true,
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
+                }
+                Op::Shop(wares) => {
+                    if world.dialogue.is_some() || world.shop.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.shop = Some(wares);
+                    thread.wait = Wait::Shop;
                 }
             }
         }

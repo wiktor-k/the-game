@@ -1,6 +1,8 @@
-//! The menu with the items and the status screen. It pauses the game, like
-//! in Chrono Trigger: X opens it, left and right switch tabs, B or X closes
-//! it. A on an item opens a window over it listing the party: A again uses
+//! The menu with the items and the status screen, and the shop with Buy,
+//! Sell and the same status screen. It pauses the game, like in Chrono
+//! Trigger: X opens the menu (a script opens a shop), left and right switch
+//! tabs, B or X closes it. Gold sits on top of the item lists. In a shop, A
+//! buys or sells one of the item with the cursor. A on an item opens a window over it listing the party: A again uses
 //! the item on (or puts the gear on) the character with the cursor, B goes
 //! back. Up and down page through the party on the status screen; A there
 //! moves to their gear, where A opens a list of what fits that slot from
@@ -13,17 +15,33 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{CHARACTERS, ITEMS, Sfx},
-    dialogue::lines,
-    items::{Effect, Message, SLOTS, Slot, Stat, Stats},
+    assets::{CHARACTERS, GOLD, ITEMS, Sfx},
+    dialogue::lines as lines_of,
+    items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     ui::{self, CHAR, GREEN, GREY, RED, WHITE},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     Items,
+    Buy,
+    Sell,
     Status,
 }
+
+impl Tab {
+    fn name(self) -> &'static str {
+        match self {
+            Tab::Items => "Items",
+            Tab::Buy => "Buy",
+            Tab::Sell => "Sell",
+            Tab::Status => "Status",
+        }
+    }
+}
+
+const MENU_TABS: [Tab; 2] = [Tab::Items, Tab::Status];
+const SHOP_TABS: [Tab; 3] = [Tab::Buy, Tab::Sell, Tab::Status];
 
 /// Height of an item row in pixels.
 const ROW: i32 = 12;
@@ -42,8 +60,10 @@ pub enum Action {
 }
 
 pub struct Menu {
+    /// A shop's wares, or `None` for the menu.
+    wares: Option<&'static [u16]>,
     tab: Tab,
-    /// Position in the list of items the player has.
+    /// Position in the tab's list, see [`Menu::row`].
     cursor: usize,
     /// While choosing who gets the selected item: index into the party.
     target: Option<usize>,
@@ -61,6 +81,7 @@ pub struct Menu {
 impl Menu {
     pub fn new() -> Self {
         Self {
+            wares: None,
             tab: Tab::Items,
             cursor: 0,
             target: None,
@@ -72,12 +93,56 @@ impl Menu {
         }
     }
 
+    /// A shop selling `wares`.
+    pub fn shop(wares: &'static [u16]) -> Self {
+        Self {
+            wares: Some(wares),
+            tab: Tab::Buy,
+            ..Self::new()
+        }
+    }
+
+    fn tabs(&self) -> &'static [Tab] {
+        if self.wares.is_some() {
+            &SHOP_TABS
+        } else {
+            &MENU_TABS
+        }
+    }
+
+    /// Item `n` of the current tab's list: what the player has, the shop's
+    /// wares, or what the shop would buy.
+    fn row(&self, inventory: &[u8], n: usize) -> Option<usize> {
+        match self.tab {
+            Tab::Items => owned(inventory).nth(n),
+            Tab::Buy => self.wares?.get(n).map(|&item| usize::from(item)),
+            Tab::Sell => sellable(inventory).nth(n),
+            Tab::Status => None,
+        }
+    }
+
+    fn rows(&self, inventory: &[u8]) -> usize {
+        match self.tab {
+            Tab::Items => owned(inventory).count(),
+            Tab::Buy => self.wares.map_or(0, <[u16]>::len),
+            Tab::Sell => sellable(inventory).count(),
+            Tab::Status => 0,
+        }
+    }
+
+    fn say(&mut self, text: core::fmt::Arguments) {
+        self.message.clear();
+        let _ = self.message.write_fmt(text);
+        self.message_ticks = MESSAGE_TICKS;
+    }
+
     /// Handles a tick with the buttons newly `pressed`.
     pub fn update(
         &mut self,
         pressed: Buttons,
         inventory: &mut [u8],
         party: &mut [Stats],
+        gold: &mut u32,
     ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
         if pressed.x {
@@ -97,51 +162,84 @@ impl Menu {
         }
         let mut sound = None;
         if pressed.left || pressed.right {
-            self.tab = match self.tab {
-                Tab::Items => Tab::Status,
-                Tab::Status => Tab::Items,
-            };
+            let tabs = self.tabs();
+            let n = tabs.len();
+            let at = tabs.iter().position(|&tab| tab == self.tab).unwrap_or(0);
+            self.tab = tabs[(at + if pressed.right { 1 } else { n - 1 }) % n];
+            (self.cursor, self.message_ticks) = (0, 0);
             sound = Some(Sfx::Cursor);
         }
-        if self.tab == Tab::Status && (pressed.up || pressed.down) && party.len() > 1 {
-            let n = party.len();
-            self.member = (self.member + if pressed.down { 1 } else { n - 1 }) % n;
-            sound = Some(Sfx::Cursor);
-        }
-        if self.tab == Tab::Status && pressed.a && self.member < party.len() {
-            self.slot = Some(0);
-            sound = Some(Sfx::Open);
-        }
-        if self.tab == Tab::Items {
-            let count = owned(inventory).count();
-            let before = self.cursor;
-            if pressed.up {
-                self.cursor = self.cursor.saturating_sub(1);
-            }
-            if pressed.down {
-                self.cursor += 1;
-            }
-            self.cursor = self.cursor.min(count.saturating_sub(1));
-            if self.cursor != before {
+        if self.tab == Tab::Status {
+            if (pressed.up || pressed.down) && party.len() > 1 {
+                let n = party.len();
+                self.member = (self.member + if pressed.down { 1 } else { n - 1 }) % n;
                 sound = Some(Sfx::Cursor);
             }
-            // A consumable: choose who gets it.
-            if pressed.a
-                && let Some(item) = owned(inventory).nth(self.cursor)
-            {
-                if ITEMS[item].usable() && !party.is_empty() {
+            if pressed.a && self.member < party.len() {
+                self.slot = Some(0);
+                sound = Some(Sfx::Open);
+            }
+            return sound.map_or(Action::None, Action::Play);
+        }
+        let before = self.cursor;
+        if pressed.up {
+            self.cursor = self.cursor.saturating_sub(1);
+        }
+        if pressed.down {
+            self.cursor += 1;
+        }
+        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+        if self.cursor != before {
+            sound = Some(Sfx::Cursor);
+        }
+        if pressed.a
+            && let Some(item) = self.row(inventory, self.cursor)
+        {
+            sound = Some(match self.tab {
+                Tab::Buy => self.buy(item, inventory, gold),
+                Tab::Sell => self.sell(item, inventory, gold),
+                // Something to use or put on: choose who.
+                _ if ITEMS[item].usable() && !party.is_empty() => {
                     self.target = Some(0);
                     self.message_ticks = 0;
-                    sound = Some(Sfx::Open);
-                } else {
-                    self.message.clear();
-                    let _ = self.message.push_str("Keep it for later.");
-                    self.message_ticks = MESSAGE_TICKS;
-                    sound = Some(Sfx::Denied);
+                    Sfx::Open
                 }
-            }
+                _ => {
+                    self.say(format_args!("Keep it for later."));
+                    Sfx::Denied
+                }
+            });
         }
         sound.map_or(Action::None, Action::Play)
+    }
+
+    /// Buys one of `item`, if there's gold and room for it.
+    fn buy(&mut self, item: usize, inventory: &mut [u8], gold: &mut u32) -> Sfx {
+        let price = u32::from(ITEMS[item].price.unwrap_or(u16::MAX));
+        if *gold < price {
+            self.say(format_args!("Not enough gold."));
+            return Sfx::Denied;
+        }
+        if inventory[item] >= MAX_COUNT {
+            self.say(format_args!("Can't carry more."));
+            return Sfx::Denied;
+        }
+        *gold -= price;
+        inventory[item] += 1;
+        self.say(format_args!("Bought {}.", ITEMS[item].name));
+        Sfx::Coin
+    }
+
+    /// Sells one of `item` for half its price.
+    fn sell(&mut self, item: usize, inventory: &mut [u8], gold: &mut u32) -> Sfx {
+        let Some(price) = ITEMS[item].sell_price() else {
+            return Sfx::Denied;
+        };
+        inventory[item] -= 1;
+        *gold += u32::from(price);
+        self.say(format_args!("Sold {}.", ITEMS[item].name));
+        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+        Sfx::Coin
     }
 
     /// The party window: up and down choose, A uses the item, B goes back.
@@ -152,7 +250,7 @@ impl Menu {
         party: &mut [Stats],
         target: usize,
     ) -> Action {
-        let Some(item) = owned(inventory).nth(self.cursor) else {
+        let Some(item) = self.row(inventory, self.cursor) else {
             self.target = None;
             return Action::None;
         };
@@ -183,7 +281,7 @@ impl Menu {
             // Back to the list when the last one is gone.
             if inventory[item] == 0 {
                 self.target = None;
-                self.cursor = self.cursor.min(owned(inventory).count().saturating_sub(1));
+                self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
             }
         }
         sound.map_or(Action::None, Action::Play)
@@ -277,14 +375,12 @@ impl Menu {
         let right = area.top_left.x + area.size.width as i32 - 6;
         let top = area.top_left.y + 5;
 
-        let color = |tab| if self.tab == tab { WHITE } else { GREY };
-        ui::text(d, "Items", Point::new(left, top), color(Tab::Items))?;
-        ui::text(
-            d,
-            "Status",
-            Point::new(left + 6 * CHAR.width as i32, top),
-            color(Tab::Status),
-        )?;
+        let mut x = left;
+        for &tab in self.tabs() {
+            let color = if self.tab == tab { WHITE } else { GREY };
+            ui::text(d, tab.name(), Point::new(x, top), color)?;
+            x += (tab.name().len() as i32 + 1) * CHAR.width as i32;
+        }
         divider(d, &area, top + 12)?;
 
         let body = Rectangle::with_corners(
@@ -292,20 +388,21 @@ impl Menu {
             Point::new(right, area.bottom_right().unwrap().y - 4),
         );
         match self.tab {
-            Tab::Items => self.draw_items(d, &area, &body, inventory)?,
             Tab::Status => {
                 if let Some(stats) = party.get(self.member) {
-                    draw_status(d, &area, &body, stats, gold, self.slot)?;
+                    draw_status(d, &area, &body, stats, self.slot)?;
                 }
                 if party.len() > 1 {
                     let mut page = heapless::String::<8>::new();
                     let _ = write!(page, "{}/{}", self.member + 1, party.len());
-                    ui::text_right(d, &page, Point::new(right, top), GREY)?;
+                    // On the name's line: the shop's tabs fill the top one.
+                    ui::text_right(d, &page, Point::new(right, body.top_left.y), GREY)?;
                 }
             }
+            _ => self.draw_list(d, &area, &body, inventory, party, gold)?,
         }
         if let Some(target) = self.target
-            && let Some(item) = owned(inventory).nth(self.cursor)
+            && let Some(item) = self.row(inventory, self.cursor)
         {
             self.draw_targets(d, &area, item, inventory[item], party, target)?;
         }
@@ -385,50 +482,122 @@ impl Menu {
         Ok(())
     }
 
-    fn draw_items<D: DrawTarget<Color = Rgb565>>(
+    /// Gold, the tab's list of items, and below it a message or what the
+    /// item with the cursor is: its description, or in the shop what it
+    /// sells for, or what it would do for each of the party.
+    fn draw_list<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         area: &Rectangle,
         body: &Rectangle,
         inventory: &[u8],
+        party: &[Stats],
+        gold: u32,
     ) -> Result<(), D::Error> {
         let (left, right) = (body.top_left.x, body.bottom_right().unwrap().x);
-        // Two lines of description at the bottom.
-        let description_top = body.bottom_right().unwrap().y - 2 * CHAR.height as i32;
-        divider(d, area, description_top - 4)?;
+        let line = CHAR.height as i32;
+        let shop = self.tab != Tab::Items;
+        let lines = if shop { 3 } else { 2 };
+        let bottom = body.bottom_right().unwrap().y - lines * line;
+        divider(d, area, bottom - 4)?;
 
-        let visible = ((description_top - 6 - body.top_left.y) / ROW).max(1) as usize;
+        let mut s = heapless::String::<12>::new();
+        let top = body.top_left.y;
+        let coin = GOLD.size();
+        let coin_at = Point::new(
+            6 + (12 - coin.width as i32) / 2,
+            (ROW - coin.height as i32) / 2,
+        );
+        GOLD.draw_all(d, Point::new(left, top) + coin_at)?;
+        ui::text(d, "Gold", Point::new(left + 20, top), GREY)?;
+        let _ = write!(s, "{gold}");
+        ui::text_right(d, &s, Point::new(right, top), WHITE)?;
+
+        let list_top = top + ROW;
+        let visible = ((bottom - 6 - list_top) / ROW).max(1) as usize;
         let first = (self.cursor + 1).saturating_sub(visible);
-        let mut selected = None;
-        for (row, item) in owned(inventory).enumerate().skip(first).take(visible) {
-            let y = body.top_left.y + (row - first) as i32 * ROW;
+        for n in first..first + visible {
+            let Some(item) = self.row(inventory, n) else {
+                break;
+            };
+            let y = list_top + (n - first) as i32 * ROW;
             let def = &ITEMS[item];
             draw_icon(d, item, Point::new(left, y), ROW)?;
             ui::text(d, def.name, Point::new(left + 20, y), WHITE)?;
-            let mut count = heapless::String::<4>::new();
-            let _ = write!(count, "x{}", inventory[item]);
-            ui::text_right(d, &count, Point::new(right, y), WHITE)?;
-            if row == self.cursor {
+            s.clear();
+            let mut color = WHITE;
+            match self.tab {
+                Tab::Buy => {
+                    let price = def.price.unwrap_or(0);
+                    let _ = write!(s, "{price}");
+                    if gold < u32::from(price) {
+                        color = GREY;
+                    }
+                }
+                _ => {
+                    let _ = write!(s, "x{}", inventory[item]);
+                }
+            }
+            ui::text_right(d, &s, Point::new(right, y), color)?;
+            if n == self.cursor {
                 ui::arrow(d, Point::new(left + 3, y + 4), false)?;
-                selected = Some(def);
             }
         }
 
-        let description = match selected {
-            _ if self.message_ticks > 0 => self.message.as_str(),
-            Some(def) => def.description,
-            None => "No items.",
-        };
+        let at = |i: i32| Point::new(left, bottom + i * line);
         let columns = ((right - left) / CHAR.width as i32).max(1) as usize;
-        for (i, line) in lines(description, columns).take(2).enumerate() {
-            ui::text(
-                d,
-                line,
-                Point::new(left, description_top + i as i32 * CHAR.height as i32),
-                WHITE,
-            )?;
+        let text = |d: &mut D, text: &str, from: i32| {
+            for (i, l) in lines_of(text, columns)
+                .take((lines - from) as usize)
+                .enumerate()
+            {
+                ui::text(d, l, at(from + i as i32), WHITE)?;
+            }
+            Ok(())
+        };
+        let selected = self.row(inventory, self.cursor);
+        if self.message_ticks > 0 {
+            return text(d, &self.message, 0);
         }
-        Ok(())
+        let Some(item) = selected else {
+            return text(
+                d,
+                if shop {
+                    "Nothing to sell."
+                } else {
+                    "No items."
+                },
+                0,
+            );
+        };
+        let def = &ITEMS[item];
+        match self.tab {
+            // Gear: what it would do for each of the party.
+            Tab::Buy if matches!(def.effect, Effect::Equip(..)) => {
+                for (i, stats) in party.iter().take(lines as usize).enumerate() {
+                    let name: heapless::String<4> = stats.name.chars().take(4).collect();
+                    ui::text(d, &name, at(i as i32), WHITE)?;
+                    if let Some((label, now, after)) = stats.effect_of(item) {
+                        let change_at = at(i as i32) + Point::new(5 * CHAR.width as i32, 0);
+                        draw_change(d, change_at, label, now, Some(after))?;
+                    }
+                }
+                Ok(())
+            }
+            Tab::Buy => {
+                text(d, def.description, 0)?;
+                s.clear();
+                let _ = write!(s, "Have {}", inventory[item]);
+                ui::text(d, &s, at(2), GREY)
+            }
+            Tab::Sell => {
+                let mut sells = heapless::String::<20>::new();
+                let _ = write!(sells, "Sells for {}", def.sell_price().unwrap_or(0));
+                ui::text(d, &sells, at(0), GREY)?;
+                text(d, def.description, 1)
+            }
+            _ => text(d, def.description, 0),
+        }
     }
 }
 
@@ -439,7 +608,6 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     area: &Rectangle,
     body: &Rectangle,
     stats: &Stats,
-    gold: u32,
     slot: Option<usize>,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
@@ -466,7 +634,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         WHITE,
         format_args!("EXP {}/{}", stats.exp, stats.next),
     )?;
-    // Two columns: HP, MP, gold; attack, defence, speed with gear.
+    // Two columns: HP, MP; attack, defence, speed with gear.
     let rows = [
         (
             format_args!("HP {}/{}", stats.hp, stats.max_hp),
@@ -476,7 +644,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
             format_args!("MP {}/{}", stats.mp, stats.max_mp),
             Stat::Defense,
         ),
-        (format_args!("Gold {gold}"), Stat::Speed),
+        (format_args!(""), Stat::Speed),
     ];
     let right = body.bottom_right().map_or(left, |p| p.x);
     for (n, (left_column, stat)) in rows.into_iter().enumerate() {
@@ -664,6 +832,11 @@ fn divider<D: DrawTarget<Color = Rgb565>>(
 fn fitting(inventory: &[u8], slot: Slot) -> impl Iterator<Item = usize> + '_ {
     owned(inventory)
         .filter(move |&item| matches!(ITEMS[item].effect, Effect::Equip(s, ..) if s == slot))
+}
+
+/// Items the player has that a shop buys.
+fn sellable(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
+    owned(inventory).filter(|&item| ITEMS[item].price.is_some())
 }
 
 /// Items the player has at least one of.

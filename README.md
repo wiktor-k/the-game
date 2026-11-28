@@ -128,6 +128,7 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(join character)` | adds a character from `party.lisp` to the party |
 | `(hide)` | removes the NPC from the map until it's entered again |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
+| `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
@@ -152,9 +153,13 @@ items are numbers. Text is ASCII only for now.
 an icon from `game/assets/ninja-adventure/Items` and what it does:
 
 ```lisp
-(item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+(item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
+
+The `(price n)` at the end is optional: it's what shops ask, and they buy
+the item back for half. Items without one, like key items, can't be bought
+or sold.
 
 Key items, like the dynamite, aren't used up from the menu or in battle;
 scripts check for them with `(has …)` and take them with `(take …)`.
@@ -180,18 +185,38 @@ Whatever comes in, from a chest or a script's `(give …)`, gets a note like
 dialogue.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
-right switch between Items and Status, B or X closes it. A on an item opens
+right switch between Items and Status, B or X closes it. The gold sits on
+top of the items. A on an item opens
 a window over the list with the party and their stat the item changes;
 for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
 (green if it goes up, red if down), and if the gear it would take off
-raised another stat, a line for that too, marked with that piece's icon; A again uses it, or puts
-the gear on, on the character with the cursor (what they had on goes back
+raised another stat, a line for that too, marked with that piece's icon;
+A again uses it, or puts the gear on, on the character with the cursor (what they had on goes back
 in the bag); B goes back. The party holds up to three characters
 (`MAX_PARTY`); up and down page through them on the Status tab, which shows
 their gear: A moves to it, and A on a slot lists the pieces in the bag that
 fit it, with Remove (grey) on top and what the choice would do below, e.g.
 "ATK: 17 → 12"; A puts the piece on (or takes it off), B goes back. Gear
 can't be changed in battle.
+
+### Shops
+
+A script opens a shop with `(shop item …)`, listing what it sells; the
+script carries on once the player leaves it:
+
+```lisp
+(on talk
+  (say "Welcome! Have a look around.")
+  (shop potion onigiri medipack ninjaku katana chain-mail)
+  (say "Come again!"))
+```
+
+The shop works like the menu, with three tabs: Buy, Sell and Status. A on
+Buy buys one of the item with the cursor (prices the gold can't cover are
+grey); for gear, what it would do for each of the party shows below, e.g.
+"Hiro ATK: 12 → 13". Sell lists what the player has that has a price and
+sells one for half. Status is the menu's, to take gear off and sell it.
+The shopkeeper in the village's middle house sells the basics.
 
 ## Party
 

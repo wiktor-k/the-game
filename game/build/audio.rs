@@ -33,6 +33,7 @@ const SFX: &[(&str, &str)] = &[
     ("GameOver", "Jingles/GameOver2.wav"),
     ("Boom", "Sounds/Elemental/Explosion2.wav"),
     ("Equip", "Sounds/Whoosh & Slash/Sword2.wav"),
+    ("Coin", "Sounds/Bonus/Coin.wav"),
 ];
 
 /// Sound names for scripts' `(sound name)`: the `Sfx` variants in lower case.

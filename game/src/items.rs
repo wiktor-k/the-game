@@ -12,6 +12,8 @@ pub struct ItemDef {
     /// A weapon as held when striking: four square frames, pointing down,
     /// up, left and right, with the handle in the middle.
     pub in_hand: Option<&'static Sheet>,
+    /// What shops ask for it; they buy it back for half.
+    pub price: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +68,11 @@ impl ItemDef {
     /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
         self.effect != Effect::Key
+    }
+
+    /// What a shop pays for one.
+    pub fn sell_price(&self) -> Option<u16> {
+        self.price.map(|price| (price / 2).max(1))
     }
 
     /// Whether it's used up, like a potion; only those work in battle.

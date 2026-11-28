@@ -165,6 +165,8 @@ pub struct Game {
     /// the first one has been up.
     notes: heapless::Deque<Message, 4>,
     note_ticks: u32,
+    /// The wares of a shop a script opened, while it's open.
+    shop: Option<&'static [u16]>,
 }
 
 impl Default for Game {
@@ -208,6 +210,7 @@ impl Game {
             shift_to: Point::zero(),
             notes: heapless::Deque::new(),
             note_ticks: 0,
+            shop: None,
         };
         game.start_music();
         game.reset_trail();
@@ -388,11 +391,12 @@ impl Game {
             return;
         }
         if let Some(menu) = &mut self.menu {
-            match menu.update(pressed, &mut self.inventory, &mut self.party) {
+            let (inventory, party, gold) = (&mut self.inventory, &mut self.party, &mut self.gold);
+            match menu.update(pressed, inventory, party, gold) {
                 Action::None => {}
                 Action::Play(sfx) => self.play(sfx),
                 Action::Close => {
-                    self.menu = None;
+                    (self.menu, self.shop) = (None, None);
                     self.play(Sfx::Close);
                 }
             }
@@ -450,6 +454,13 @@ impl Game {
         }
         let members = self.party.len();
         self.update_npcs();
+        // A script opened a shop; it waits until the shop closes.
+        if let Some(wares) = self.shop
+            && self.menu.is_none()
+        {
+            self.menu = Some(Menu::shop(wares));
+            self.play(Sfx::Open);
+        }
         // Whatever came in gets a note, e.g. "Got 1 Big Sword".
         let mut gained = false;
         for (item, (&now, &was)) in self.inventory.iter().zip(&had).enumerate() {
@@ -749,6 +760,7 @@ impl Game {
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,
                 sounds: &mut sounds,
+                shop: &mut self.shop,
                 player: &self.player,
                 actors: &actors,
             };
@@ -1998,6 +2010,62 @@ mod item_tests {
             game.update(Buttons::default());
         }
         assert!(game.notes.is_empty(), "the note stays up");
+    }
+
+    /// A shopkeeper selling the first item, with something to say before
+    /// and after.
+    static SHOP_MAP: MapData = MapData {
+        npcs: &[NpcDef {
+            name: "shopkeeper",
+            sprite: Sprite::Character(assets::NINJA),
+            chest: None,
+            ops: &[
+                Op::Say("Welcome!"),
+                Op::Shop(&[0]),
+                Op::Say("Come again!"),
+                Op::End,
+            ],
+            ..CHEST_MAP.npcs[0]
+        }],
+        ..CHEST_MAP
+    };
+
+    #[test]
+    fn shops_buy_and_sell() {
+        let price = u32::from(ITEMS[0].price.expect("the first item has a price"));
+        let mut game = Game::with_map(Map::new(&SHOP_MAP), Point::new(40, 38));
+        game.player.dir = Dir::Up;
+        game.gold = price + 1;
+        tap(&mut game, A);
+        assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Welcome!"));
+        while game.dialogue.is_some() {
+            tap(&mut game, A);
+        }
+        // The shop opens on Buy: A buys one.
+        tap(&mut game, NONE);
+        assert!(game.menu.is_some(), "no shop");
+        tap(&mut game, A);
+        assert_eq!((game.gold, game.inventory[0]), (1, 1));
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Coin)));
+        // Not enough for another.
+        tap(&mut game, A);
+        assert_eq!((game.gold, game.inventory[0]), (1, 1));
+        // Sell it back for half.
+        tap(
+            &mut game,
+            Buttons {
+                right: true,
+                ..NONE
+            },
+        );
+        tap(&mut game, A);
+        assert_eq!(game.inventory[0], 0);
+        assert_eq!(game.gold, 1 + (price / 2).max(1));
+        // Leaving lets the shopkeeper finish.
+        tap(&mut game, Buttons { b: true, ..NONE });
+        assert!(game.menu.is_none());
+        tap(&mut game, NONE);
+        assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Come again!"));
     }
 
     #[test]
