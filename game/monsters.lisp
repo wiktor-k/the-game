@@ -10,3 +10,4 @@
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (exp 16) (gold 8))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (exp 24) (gold 12))
+(monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (exp 20) (gold 10))

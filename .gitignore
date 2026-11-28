@@ -1,2 +1,4 @@
 /target
 /web/web.wasm
+SDL2.*
+dist

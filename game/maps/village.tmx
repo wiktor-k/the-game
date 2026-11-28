@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="28">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="29">
  <properties>
   <property name="music" value="4 - Village"/>
  </properties>
@@ -229,8 +229,8 @@
 1052,0,0,1553,1554,1555,1556,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2798,2799,2800,0,0,0,0,0,1051,
 1051,1052,0,1586,1587,1588,1589,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
-1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1569,1570,1571,0,0,0,0,0,0,0,1051,1052,
-1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1602,1603,1604,0,0,0,0,0,0,0,0,1051,
+1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1569,1570,1571,0,0,2249,2250,0,0,0,1051,1052,
+1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1602,1603,1604,0,0,2282,2283,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,1049,1050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,1557,1558,1559,1560,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
@@ -372,16 +372,18 @@
    </properties>
    <point/>
   </object>
-  <object id="12" name="level 0" x="208" y="304" width="32" height="16">
-  </object>
-  <object id="13" name="level 1" x="208" y="320" width="32" height="16">
-  </object>
-  <object id="14" name="level 1" x="208" y="416" width="32" height="16">
-  </object>
-  <object id="15" name="level 0" x="208" y="432" width="32" height="16">
-  </object>
+  <object id="12" name="level 0" x="208" y="304" width="32" height="16"/>
+  <object id="13" name="level 1" x="208" y="320" width="32" height="16"/>
+  <object id="14" name="level 1" x="208" y="416" width="32" height="16"/>
+  <object id="15" name="level 0" x="208" y="432" width="32" height="16"/>
   <object id="16" name="spawn" x="72" y="110">
    <point/>
+  </object>
+  <object id="28" name="to grod" x="370.023" y="118.078" width="26.7735" height="18.5355">
+   <properties>
+    <property name="map" value="grod"/>
+    <property name="to" value="entrance"/>
+   </properties>
   </object>
  </objectgroup>
  <objectgroup id="12" name="npcs">
@@ -413,7 +415,7 @@
   <object id="18" name="statue" x="216" y="190">
    <properties>
     <property name="script">(on talk
-  (say "Mitsu, founder of Hinoki Village. Someone polishes the statue every morning."))</property>
+  (say &quot;Mitsu, founder of Hinoki Village. Someone polishes the statue every morning.&quot;))</property>
     <property name="sprite" value="GoldStatue"/>
    </properties>
    <point/>
@@ -423,11 +425,11 @@
     <property name="script">(on talk
   (face player)
   (if met-old-man
-    (say "Still here? The river won't cross itself.")
+    (say &quot;Still here? The river won't cross itself.&quot;)
     (do
-      (say "Ah, a visitor! I'm Ben. There's a bridge down south."
-           "You can walk over it... or under it, along the river bank."
-           "You look tired. Take this potion. Press X to open your bag.")
+      (say &quot;Ah, a visitor! I'm Ben. There's a bridge down south.&quot;
+           &quot;You can walk over it... or under it, along the river bank.&quot;
+           &quot;You look tired. Take this potion. Press X to open your bag.&quot;)
       (give potion)
       (set met-old-man))))</property>
     <property name="sprite" value="OldMan"/>
@@ -447,18 +449,18 @@
   (face player)
   (if got-dynamite
     (if rubble-cleared
-      (say "Was that a boom from the mine? Be careful down there.")
-      (say "Careful with that dynamite!"))
+      (say &quot;Was that a boom from the mine? Be careful down there.&quot;)
+      (say &quot;Careful with that dynamite!&quot;))
     (if seen-rubble
       (do
-        (say "Rubble in the old mine? My husband works down there."
-             "He keeps this in our shed. Take it, and stand well back!")
+        (say &quot;Rubble in the old mine? My husband works down there.&quot;
+             &quot;He keeps this in our shed. Take it, and stand well back!&quot;)
         (give dynamite)
         (set got-dynamite))
       (do
-        (say "Lovely day for a walk!")
+        (say &quot;Lovely day for a walk!&quot;)
         (when met-old-man
-          (say "Old Ben told you about the bridge? He tells everyone."))))))</property>
+          (say &quot;Old Ben told you about the bridge? He tells everyone.&quot;))))))</property>
     <property name="sprite" value="Villager2"/>
    </properties>
    <point/>
@@ -476,7 +478,7 @@
 
 (on talk
   (face player)
-  (say "Hyah! Master says I hit like a sleepy panda."))</property>
+  (say &quot;Hyah! Master says I hit like a sleepy panda.&quot;))</property>
     <property name="sprite" value="NinjaGray"/>
    </properties>
    <point/>
@@ -485,8 +487,8 @@
    <properties>
     <property name="script">(on talk
   (face player)
-  (say "Shh, the fish are biting."
-       "Funny, nobody up on the bridge ever notices me down here.")
+  (say &quot;Shh, the fish are biting.&quot;
+       &quot;Funny, nobody up on the bridge ever notices me down here.&quot;)
   (face down))</property>
     <property name="sprite" value="Woman"/>
    </properties>
@@ -503,7 +505,7 @@
 
 (on talk
   (face player)
-  (say "I'm not allowed on the bridge alone!"))</property>
+  (say &quot;I'm not allowed on the bridge alone!&quot;))</property>
     <property name="sprite" value="Child"/>
    </properties>
    <point/>
@@ -520,7 +522,7 @@
 
 (on talk
   (face player)
-  (say "Woof! Woof!"))</property>
+  (say &quot;Woof! Woof!&quot;))</property>
    </properties>
    <point/>
   </object>
@@ -528,7 +530,7 @@
    <properties>
     <property name="animal" value="Cat"/>
     <property name="script">(on talk
-  (say "Mrrr..." "The cat doesn't care about you at all."))</property>
+  (say &quot;Mrrr...&quot; &quot;The cat doesn't care about you at all.&quot;))</property>
    </properties>
    <point/>
   </object>
@@ -543,7 +545,7 @@
     (wait 50)))
 
 (on talk
-  (say "Cluck?"))</property>
+  (say &quot;Cluck?&quot;))</property>
    </properties>
    <point/>
   </object>
@@ -558,7 +560,7 @@
     (wait 50)))
 
 (on talk
-  (say "Cluck?"))</property>
+  (say &quot;Cluck?&quot;))</property>
    </properties>
    <point/>
   </object>
