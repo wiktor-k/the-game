@@ -63,13 +63,13 @@ cargo run              # 240x240, like the Pico-LCD-1.3
 cargo run -- 320x240   # any other screen size
 ```
 
-| Key        | Button                                         |
-| ---------- | ---------------------------------------------- |
-| arrows     | joystick                                       |
-| Space      | joystick press – cycles pixel scale 1×/2×/3×   |
-| Z, X, A, S | A, B, X, Y                                     |
-| Enter      | X (menu)                                       |
-| Esc        | quit                                           |
+| Key        | Button                                            |
+| ---------- | ------------------------------------------------- |
+| arrows     | joystick                                          |
+| Space      | joystick press – hold 1 s to cycle scale 1×/2×/3× |
+| Z, X, A, S | A, B, X, Y                                        |
+| Enter      | X (menu)                                          |
+| Esc        | quit                                              |
 
 ## NPCs and scripts
 
@@ -139,7 +139,7 @@ placeholders until there's combat.
 Plays in the browser at <https://wiktor-k.github.io/the-game/>, deployed by
 `.github/workflows/pages.yml` on every push to `main`. It takes the
 simulator's keys, a gamepad (Xbox layout: A, B, X, Y as labelled, Start
-opens the menu, View zooms; press a button first so the browser reports
+opens the menu, holding View zooms; press a button first so the browser reports
 it) and, on phones, touch buttons. `?size=320x240` tries other screen sizes. The footer links
 the commit the page was built from. To run it locally:
 

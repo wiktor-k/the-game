@@ -36,7 +36,7 @@
   <div class="dpad">
     <button data-bit="0" data-pos="n" aria-label="up">▲</button>
     <button data-bit="2" data-pos="w" aria-label="left">◀</button>
-    <button data-bit="4" data-pos="c" aria-label="zoom">zoom</button>
+    <button data-bit="4" data-pos="c" aria-label="hold to zoom">hold<br>zoom</button>
     <button data-bit="3" data-pos="e" aria-label="right">▶</button>
     <button data-bit="1" data-pos="s" aria-label="down">▼</button>
   </div>
@@ -47,7 +47,7 @@
     <button data-bit="6" data-pos="s">B</button>
   </div>
 </div>
-<p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · Space: zoom</p>
+<p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · hold Space: zoom</p>
 <p>
   <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
   <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
@@ -56,8 +56,8 @@
   // Bits match `frame` in web/src/lib.rs.
   const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, ' ': 4, z: 5, x: 6, a: 7, Enter: 7, s: 8 };
   // Gamepad buttons in the browser's standard (Xbox) layout: A, B, X, Y by
-  // name, Start opens the menu too, View or a stick press zooms, d-pad moves.
-  const PAD = { 0: 5, 1: 6, 2: 7, 3: 8, 9: 7, 8: 4, 10: 4, 12: 0, 13: 1, 14: 2, 15: 3 };
+  // name, Start opens the menu too, holding View zooms, d-pad moves.
+  const PAD = { 0: 5, 1: 6, 2: 7, 3: 8, 9: 7, 8: 4, 12: 0, 13: 1, 14: 2, 15: 3 };
 
   // ?size=320x240 to try other screens, default is the Pico-LCD-1.3.
   const [width, height] = (new URLSearchParams(location.search).get('size') ?? '').split('x').map(Number);
@@ -98,7 +98,7 @@
   // Show the controls for whatever was used last, also on touch screens.
   const hint = document.querySelector('.keys');
   const KEYBOARD_HINT = hint.textContent;
-  const GAMEPAD_HINT = 'Stick or d-pad: move · A: talk, OK · B: back · X or Start: menu · View: zoom';
+  const GAMEPAD_HINT = 'Stick or d-pad: move · A: talk, OK · B: back · X or Start: menu · hold View: zoom';
   const showHint = text => {
     hint.textContent = text;
     hint.classList.add('used');

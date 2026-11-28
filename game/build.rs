@@ -370,7 +370,17 @@ fn add_layer(
             let mut data = Vec::new();
             for y in 0..height {
                 for x in 0..width {
-                    data.push(tiles.get_tile(x, y).map_or(0, |t| {
+                    let tile = tiles.get_tile(x, y);
+                    if tile
+                        .as_ref()
+                        .is_some_and(|t| t.get_tileset().name == "collision")
+                    {
+                        return Err(format!(
+                            "layer \"{}\" has collision tiles, name it \"collision\" to make them block",
+                            layer.name
+                        ));
+                    }
+                    data.push(tile.map_or(0, |t| {
                         parts.flipped |= t.flip_h || t.flip_v || t.flip_d;
                         ctx.atlas.add(t.get_tileset(), t.id(), &mut ctx.images)
                     }));

@@ -41,6 +41,9 @@ pub const TICKS_PER_SECOND: u32 = 60;
 const SCALES: [u32; 3] = [1, 2, 3];
 const SCALE_LABELS: [&str; 3] = ["1x", "2x", "3x"];
 const DEFAULT_SCALE: usize = 1;
+/// Ticks the joystick press must be held, without a direction, to change
+/// the scale; easy to press by accident otherwise.
+const ZOOM_HOLD: u32 = TICKS_PER_SECOND;
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
@@ -100,6 +103,8 @@ pub struct Game {
     transition: Option<(&'static Warp, u8)>,
     /// Index into [`SCALES`].
     scale: usize,
+    /// Ticks the joystick press has been held alone.
+    zoom_hold: u32,
     prev: Buttons,
     tick: u32,
     /// Show the scale label until this tick.
@@ -132,6 +137,7 @@ impl Game {
             menu: None,
             transition: None,
             scale: DEFAULT_SCALE,
+            zoom_hold: 0,
             prev: Buttons::default(),
             tick: 0,
             label_until: 0,
@@ -143,6 +149,17 @@ impl Game {
         self.tick = self.tick.wrapping_add(1);
         let pressed = input.pressed_since(self.prev);
         self.prev = input;
+
+        let walking = input.up || input.down || input.left || input.right;
+        self.zoom_hold = if input.center && !walking {
+            self.zoom_hold + 1
+        } else {
+            0
+        };
+        if self.zoom_hold == ZOOM_HOLD {
+            self.scale = (self.scale + 1) % SCALES.len();
+            self.label_until = self.tick + TICKS_PER_SECOND;
+        }
 
         if let Some((warp, ticks)) = self.transition {
             let ticks = ticks + 1;
@@ -161,10 +178,6 @@ impl Game {
         if pressed.x {
             self.menu = Some(Menu::new());
             return;
-        }
-        if pressed.center {
-            self.scale = (self.scale + 1) % SCALES.len();
-            self.label_until = self.tick + TICKS_PER_SECOND;
         }
         // A reads on through the text, or talks to whoever is in front.
         if pressed.a {
@@ -400,18 +413,48 @@ mod tests {
     }
 
     #[test]
-    fn joystick_press_cycles_scale() {
+    fn holding_the_joystick_press_cycles_scale() {
         let mut game = Game::new();
-        let press = Buttons {
+        let center = Buttons {
             center: true,
             ..Default::default()
         };
-        game.update(press);
-        game.update(press); // held: no repeat
-        assert_eq!(SCALES[game.scale], 3);
+        // Short presses do nothing.
+        for _ in 0..5 {
+            press(&mut game, center, ZOOM_HOLD - 1);
+            game.update(Buttons::default());
+        }
+        assert_eq!(SCALES[game.scale], 2);
+        // Neither does holding it while walking.
+        let walking = Buttons {
+            right: true,
+            ..center
+        };
+        press(&mut game, walking, 2 * ZOOM_HOLD);
+        assert_eq!(SCALES[game.scale], 2);
+        // A long press changes it once, however long it's held.
         game.update(Buttons::default());
-        game.update(press);
-        assert_eq!(SCALES[game.scale], 1);
+        press(&mut game, center, 3 * ZOOM_HOLD);
+        assert_eq!(SCALES[game.scale], 3);
+    }
+
+    /// Railings keep the player on the village bridge, above the river.
+    #[test]
+    fn the_village_bridge_has_railings() {
+        let map = Map::new(&assets::VILLAGE);
+        let start = Point::new(14 * 16, 23 * 16 + 14); // between the planks
+        for dx in [-1, 1] {
+            let mut player = Actor::new(Sprite::Character(NINJA), &map, start, 1, Dir::Down);
+            for _ in 0..64 {
+                player.move_by(&map, Point::new(dx, 0) * SPEED, |area| {
+                    map.is_blocked(area, 1)
+                });
+            }
+            assert!(
+                (13..=14).contains(&(player.feet().x / 16)),
+                "walked off the bridge"
+            );
+        }
     }
 
     #[test]
