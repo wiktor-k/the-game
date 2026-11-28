@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="4">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="4">
  <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
  <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
  <tileset firstgid="485" source="tilesets/element.tsx"/>
  <tileset firstgid="725" source="tilesets/bed.tsx"/>
- <tileset firstgid="893" source="tilesets/collision.tsx"/>
+ <tileset firstgid="893" source="tilesets/house.tsx"/>
+ <tileset firstgid="1652" source="tilesets/collision.tsx"/>
  <layer id="1" name="ground" width="9" height="8">
   <data encoding="csv">
 35,35,35,35,35,35,35,35,35,
@@ -29,31 +30,55 @@
 415,418,418,416,0,417,418,418,419
 </data>
  </layer>
- <layer id="3" name="furniture" width="9" height="8">
+ <layer id="3" name="rugs" width="9" height="8">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,
-0,605,606,597,0,598,0,772,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,12,13,14,0,0,0,0,
+0,0,34,35,36,0,0,0,0,
+0,0,56,57,58,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,605,606,597,0,598,490,772,0,
 0,621,622,613,0,614,0,786,0,
 0,0,0,0,0,0,0,0,0,
-0,647,648,649,0,0,0,0,0,
+0,0,647,648,649,0,0,0,0,
+0,0,0,0,0,0,0,489,0,
+0,486,0,0,0,0,0,503,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,501,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="4" name="collision" width="9" height="8" opacity="0.5">
+ <layer id="6" name="collision" width="9" height="8" opacity="0.5">
   <data encoding="csv">
-893,893,893,893,893,893,893,893,893,
-893,893,893,893,0,893,0,893,893,
-893,893,893,893,0,893,0,893,893,
-893,0,0,0,0,0,0,0,893,
-893,893,893,893,0,0,0,0,893,
-893,0,0,0,0,0,0,0,893,
-893,0,0,0,0,0,0,0,893,
-893,893,893,893,0,893,893,893,893
+1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652,
+1652,1652,1652,1652,0,1652,0,1652,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,0,1652,1652,1652,0,0,0,1652,
+1652,0,0,0,0,0,0,1652,1652,
+1652,1652,0,0,0,0,0,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652
 </data>
  </layer>
- <objectgroup id="5" name="markers">
+ <objectgroup id="7" name="markers">
   <object id="1" name="entrance" x="72" y="110">
    <properties>
     <property name="facing" value="up"/>
@@ -67,14 +92,14 @@
    </properties>
   </object>
  </objectgroup>
- <objectgroup id="6" name="npcs">
+ <objectgroup id="8" name="npcs">
   <object id="3" name="Ben's wife" x="104" y="78">
    <properties>
     <property name="script">(on talk
   (face player)
   (if met-old-man
     (say "Ben gave you one of his potions? He must like you.")
-    (say "Ben's out front, telling everyone about the bridge again.")))</property>
+    (say "Ben's out in the garden, telling the cabbages about the bridge again.")))</property>
     <property name="sprite" value="OldWoman"/>
    </properties>
    <point/>

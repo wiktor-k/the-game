@@ -55,10 +55,25 @@ impl Sheet {
         src: Rectangle,
         dest: Point,
     ) -> Result<(), D::Error> {
+        self.draw_flipped(d, src, dest, false)
+    }
+
+    /// Like [`Sheet::draw`], mirrored left to right if `flip`.
+    pub fn draw_flipped<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        src: Rectangle,
+        dest: Point,
+        flip: bool,
+    ) -> Result<(), D::Error> {
         let pixels = src.points().filter_map(|p| {
             let i = (p.y as usize * self.width as usize + p.x as usize) * 2;
             let raw = u16::from_le_bytes([self.data[i], self.data[i + 1]]);
-            (raw != TRANSPARENT).then(|| Pixel(dest + (p - src.top_left), RawU16::new(raw).into()))
+            let mut offset = p - src.top_left;
+            if flip {
+                offset.x = src.size.width as i32 - 1 - offset.x;
+            }
+            (raw != TRANSPARENT).then(|| Pixel(dest + offset, RawU16::new(raw).into()))
         });
         d.draw_iter(pixels)
     }

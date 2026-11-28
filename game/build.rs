@@ -21,6 +21,7 @@ use std::{
 
 /// Character sprite sheets, by name of the folder in the pack.
 const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
+const ANIMALS: &str = "assets/ninja-adventure/Actor/Animal";
 /// The player's character.
 const PLAYER: &str = "NinjaBlue";
 /// Item icons.
@@ -176,6 +177,28 @@ impl Context {
             return Err(format!("no character \"{character}\" in {CHARACTERS}"));
         }
         let name = format!("SPRITE_{}", character.to_uppercase());
+        self.sheets.insert(name.clone(), path);
+        Ok(name)
+    }
+
+    /// Registers an animal sheet, "Dog" or "Chicken/White" for
+    /// `Chicken/SpriteSheetWhite.png`; returns the name of its static.
+    fn animal(&mut self, animal: &str) -> Result<String, String> {
+        let (kind, variant) = animal.split_once('/').unwrap_or((animal, ""));
+        let path = Path::new(ANIMALS)
+            .join(kind)
+            .join(format!("SpriteSheet{variant}.png"));
+        let file = File::open(&path).map_err(|_| format!("no animal \"{animal}\" in {ANIMALS}"))?;
+        let info = png::Decoder::new(BufReader::new(file))
+            .read_info()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let (width, height) = (info.info().width, info.info().height);
+        if (width, height) != (32, 16) {
+            return Err(format!(
+                "animal \"{animal}\" is {width}×{height}, only 32×16 sheets (two frames) work"
+            ));
+        }
+        let name = format!("SPRITE_ANIMAL_{}", animal.to_uppercase().replace('/', "_"));
         self.sheets.insert(name.clone(), path);
         Ok(name)
     }
@@ -399,7 +422,9 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
-                if object.properties.contains_key("sprite") {
+                if object.properties.contains_key("sprite")
+                    || object.properties.contains_key("animal")
+                {
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
@@ -407,6 +432,10 @@ fn add_layer(
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
+                } else if object.properties.contains_key("sign") {
+                    let sign = convert_sign(&object, level, ctx)
+                        .map_err(|e| format!("sign \"{}\": {e}", object.name))?;
+                    parts.npcs.push(sign);
                 } else if object.properties.contains_key("map") {
                     let warp = convert_warp(&object)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
@@ -472,9 +501,21 @@ fn convert_npc(
 ) -> Result<String, String> {
     use tiled::PropertyValue::{FileValue, IntValue, StringValue};
     let props = &object.properties;
-    let sprite = match props.get("sprite") {
-        Some(StringValue(name)) => ctx.sprite(name)?,
-        _ => return Err("sprite must be a string".into()),
+    let sprite = match (props.get("sprite"), props.get("animal")) {
+        (Some(StringValue(name)), None) => format!("Sprite::Character(&{})", ctx.sprite(name)?),
+        (None, Some(StringValue(name))) => {
+            let faces_left = match props.get("faces") {
+                Some(StringValue(side)) if side == "left" => true,
+                Some(StringValue(side)) if side == "right" => false,
+                None => true,
+                _ => return Err("faces must be left or right".into()),
+            };
+            format!(
+                "Sprite::Animal {{ sheet: &{}, faces_left: {faces_left} }}",
+                ctx.animal(name)?
+            )
+        }
+        _ => return Err("needs a string property sprite (a character) or animal".into()),
     };
     let source = match (props.get("script"), props.get("script-file")) {
         (Some(StringValue(code)), None) => code.clone(),
@@ -498,7 +539,7 @@ fn convert_npc(
     let feet = (object.x as i32, object.y as i32);
     Ok(npc_def(
         &object.name,
-        &format!("Sprite::Character(&{sprite})"),
+        &sprite,
         None,
         feet,
         level,
@@ -574,6 +615,29 @@ fn convert_chest(
         &object.name,
         "Sprite::Chest { open: false }",
         Some(opened),
+        feet,
+        level,
+        "Down",
+        &script,
+    ))
+}
+
+/// A sign: an object with a `sign` property, the text shown when the player
+/// reads it. The sign itself is drawn by the map.
+fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<String, String> {
+    let Some(tiled::PropertyValue::StringValue(text)) = object.properties.get("sign") else {
+        return Err("sign must be a string".into());
+    };
+    let script = script::compile(
+        &format!("(on talk (say {text:?}))"),
+        &mut ctx.flags,
+        &ctx.items,
+    )?;
+    let feet = (object.x as i32, object.y as i32);
+    Ok(npc_def(
+        &object.name,
+        "Sprite::Hidden",
+        None,
         feet,
         level,
         "Down",

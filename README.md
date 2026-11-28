@@ -39,7 +39,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
 - Warps (doors, cave entrances, exits) are rectangle objects with string
   properties `map` (file name without `.tmx`) and `to` (a point in that map).
   Stepping in fades to the other map. Don't put the arrival point on a warp;
-  `cargo test` checks that every arrival is free.
+  `cargo test` checks that every arrival is free, and that every map, warp
+  and chest can be walked to from the start.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -73,11 +74,16 @@ cargo run -- 320x240   # any other screen size
 
 ## NPCs and scripts
 
-An object with a `sprite` property is an NPC; use a point object, placed
-where its feet are. Properties:
+An object with a `sprite` or `animal` property is an NPC; use a point
+object, placed where its feet are. Properties:
 
 - `sprite`: a character folder in `game/assets/ninja-adventure/Actor/Character`
   (`AllPreview.png` there shows them all), e.g. `OldMan`.
+- `animal`: instead of `sprite`, a 32×16 sheet in
+  `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
+  `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
+  the side and mirrored to face where they walk; `faces` (`left`, default,
+  or `right`) says which way the sheet looks.
 - `script`: the script, as a multi-line text property; or `script-file`, a
   file relative to the map.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
@@ -111,6 +117,13 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
+
+A point object with a `sign` property is something to read: pressing A
+while facing it shows the text. Draw the sign (or statue, or counter) with
+tiles and put collision under it; the object itself is invisible.
+
+A walking NPC waits while something is in its way, so keep its route clear
+of walls and of other NPCs' routes.
 
 Mistakes are reported at build time with the NPC's name and line, including
 item names that aren't in `items.lisp`. In the compiled script flags and

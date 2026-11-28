@@ -438,6 +438,44 @@ mod tests {
         assert_eq!(SCALES[game.scale], 3);
     }
 
+    /// The ledge chest in the cave: up the ladder, along the ledge.
+    #[test]
+    fn the_cave_ledge_is_reached_by_the_ladder() {
+        let mut game = Game::with_map(
+            Map::new(&assets::CAVE),
+            Point::new(5 * 16 + 8, 16 * 16 + 14),
+        );
+        let (up, right) = (
+            Buttons {
+                up: true,
+                ..Default::default()
+            },
+            Buttons {
+                right: true,
+                ..Default::default()
+            },
+        );
+        press(&mut game, up, 100);
+        assert_eq!(game.player.level, 1, "didn't climb onto the ledge");
+        let down = Buttons {
+            down: true,
+            ..Default::default()
+        };
+        press(&mut game, down, 10);
+        press(&mut game, right, 200);
+        assert_eq!(game.player.level, 1);
+        let a = Buttons {
+            a: true,
+            ..Default::default()
+        };
+        press(&mut game, a, 1);
+        press(&mut game, Buttons::default(), 1);
+        assert_eq!(
+            game.inventory[0], 2,
+            "didn't open the chest with two potions"
+        );
+    }
+
     /// Railings keep the player on the village bridge, above the river.
     #[test]
     fn the_village_bridge_has_railings() {

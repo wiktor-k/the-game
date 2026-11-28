@@ -155,6 +155,66 @@ mod tests {
         }
     }
 
+    /// Walking tile by tile on the ground from where the game starts, through
+    /// warps, reaches every map, every warp, and a spot next to every chest
+    /// on the ground. Coarse (NPCs and levels above 0 are ignored), but it
+    /// catches walled-off doors and chests.
+    #[test]
+    fn everything_is_reachable() {
+        use std::collections::{HashSet, VecDeque};
+        let tile = |p: Point| (p.x.div_euclid(TILE), p.y.div_euclid(TILE));
+        let free = |map: usize, (tx, ty): (i32, i32)| {
+            let hitbox = Rectangle::new(Point::new(tx * TILE + 3, ty * TILE + 8), Size::new(10, 7));
+            !Map::new(assets::MAPS[map]).is_blocked(&hitbox, 0)
+        };
+        let start = (assets::START_MAP, tile(assets::START));
+        let mut seen = HashSet::from([start]);
+        let mut queue = VecDeque::from([start]);
+        while let Some((map, (tx, ty))) = queue.pop_front() {
+            let mut next = vec![
+                (map, (tx + 1, ty)),
+                (map, (tx - 1, ty)),
+                (map, (tx, ty + 1)),
+                (map, (tx, ty - 1)),
+            ];
+            let center = Point::new(tx * TILE + 8, ty * TILE + 12);
+            if let Some(warp) = Map::new(assets::MAPS[map]).warp_at(center) {
+                next.push((usize::from(warp.map), tile(warp.to)));
+            }
+            for n in next {
+                if free(n.0, n.1) && seen.insert(n) {
+                    queue.push_back(n);
+                }
+            }
+        }
+        for (i, data) in assets::MAPS.iter().enumerate() {
+            assert!(
+                seen.iter().any(|&(map, _)| map == i),
+                "map {i} can't be reached"
+            );
+            for warp in data.warps {
+                let at = tile(warp.area.center());
+                assert!(
+                    seen.contains(&(i, at)),
+                    "map {i}: warp at tile {at:?} can't be reached"
+                );
+            }
+            for npc in data
+                .npcs
+                .iter()
+                .filter(|npc| npc.chest.is_some() && npc.level == 0)
+            {
+                let (tx, ty) = tile(npc.feet);
+                let near = [(tx + 1, ty), (tx - 1, ty), (tx, ty + 1), (tx, ty - 1)];
+                assert!(
+                    near.iter().any(|&t| seen.contains(&(i, t))),
+                    "map {i}: chest at tile {:?} can't be reached",
+                    (tx, ty)
+                );
+            }
+        }
+    }
+
     /// Arriving through a warp must not land on another warp, or in a wall.
     #[test]
     fn warps_arrive_in_free_space() {
