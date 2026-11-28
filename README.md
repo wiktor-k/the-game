@@ -12,6 +12,7 @@ simulator.
   visible follows from the screen size and the pixel scale.
 - `sim/` – desktop simulator.
 - `firmware/` – [Embassy](https://embassy.dev) firmware for the RP2350.
+- `web/` – WebAssembly build and page for the browser.
 
 `cargo build` / `cargo test` in the repository root cover `game` and `sim`.
 
@@ -55,6 +56,19 @@ cargo run -- 320x240   # any other screen size
 | Space      | joystick press – cycles pixel scale 1×/2×/3×   |
 | Z, X, A, S | A, B, X, Y                                     |
 | Esc        | quit                                           |
+
+## Web
+
+Plays in the browser at <https://wiktor-k.github.io/the-game/>, deployed by
+`.github/workflows/pages.yml` on every push to `main`. On phones it shows
+touch buttons; `?size=320x240` tries other screen sizes. To run it locally:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build -p web --profile web --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/web/web.wasm web/
+python3 -m http.server -d web   # then open http://localhost:8000
+```
 
 ## Firmware
 

@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["game", "sim", "firmware"]
+members = ["game", "sim", "firmware", "web"]
 # `cargo build` / `cargo run` in the root builds the host side only.
-# The firmware is built from its own directory (see README).
+# The firmware is built from its own directory, the web version with
+# `--target wasm32-unknown-unknown` (see README).
 default-members = ["game", "sim"]
 
 [workspace.package]
@@ -18,3 +19,10 @@ embedded-graphics = "0.8.2"
 debug = true
 lto = true
 codegen-units = 1
+
+# Small WebAssembly for the browser.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+debug = false
+strip = true
