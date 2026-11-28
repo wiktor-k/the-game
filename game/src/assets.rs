@@ -47,18 +47,32 @@ impl Sheet {
     }
 }
 
-/// Tile layers and collision of a Tiled map. Tiles index [`TILES`], 0 is empty.
+/// A Tiled map. Tiles index [`TILES`], 0 is empty.
 pub struct MapData {
     pub width: u32,
     pub height: u32,
-    /// Layers drawn below the player, bottom first.
-    pub below: &'static [&'static [u16]],
-    /// Layers drawn above the player (names starting with "above").
+    /// Height levels, ground first. The player is on one of them: levels up
+    /// to the player's are drawn below it, higher ones above it.
+    pub levels: &'static [Level],
+    /// Layers always drawn above the player (names starting with "above").
     pub above: &'static [&'static [u16]],
-    /// 1 for tiles painted on the "collision" layer.
-    pub collision: &'static [u8],
+    /// Areas that put the player on another level, e.g. ends of a bridge.
+    pub zones: &'static [Zone],
     /// Where the player's feet start, in pixels.
     pub spawn: Point,
+}
+
+pub struct Level {
+    /// Tile layers, bottom first.
+    pub layers: &'static [&'static [u16]],
+    /// 1 for tiles that block the player while on this level.
+    pub collision: &'static [u8],
+}
+
+/// While the player's feet are in `area`, the player is on `level`.
+pub struct Zone {
+    pub area: Rectangle,
+    pub level: u8,
 }
 
 /// Animated tile from Tiled: frames as (tile, duration in ms).

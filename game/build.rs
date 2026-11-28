@@ -3,6 +3,7 @@
 //! - every Tiled map `maps/*.tmx` becomes a `MapData` static named after the
 //!   file (`test.tmx` → `TEST`). All tiles used by the maps are packed into
 //!   one atlas, `TILES`, so unused parts of the tilesets cost no flash.
+//!   See the README for how layers and objects are interpreted.
 //!
 //! Images are stored as RGB565 (little endian) with a colour key for
 //! transparency.
@@ -84,6 +85,29 @@ fn main() {
     fs::write(out.join("assets.rs"), code).unwrap();
 }
 
+/// A map while it is being converted.
+struct MapParts {
+    width: u32,
+    height: u32,
+    /// Per height level: tile layers and collision.
+    levels: Vec<(Vec<Vec<u16>>, Vec<u8>)>,
+    above: Vec<Vec<u16>>,
+    /// x, y, width, height and the level the area switches to.
+    zones: Vec<(i32, i32, u32, u32, u8)>,
+    spawn: Option<(i32, i32)>,
+    flipped: bool,
+}
+
+impl MapParts {
+    fn level(&mut self, level: u8) -> &mut (Vec<Vec<u16>>, Vec<u8>) {
+        let empty = (Vec::new(), vec![0; (self.width * self.height) as usize]);
+        if self.levels.len() <= level.into() {
+            self.levels.resize(usize::from(level) + 1, empty);
+        }
+        &mut self.levels[usize::from(level)]
+    }
+}
+
 fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
     let fail = |msg: &str| -> ! { panic!("{}: {msg}", path.display()) };
     let map = tiled::Loader::new()
@@ -92,63 +116,29 @@ fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
     if map.tile_width != TILE || map.tile_height != TILE {
         fail("tiles must be 16×16");
     }
-    let (width, height) = (map.width, map.height);
 
-    let mut below = Vec::new();
-    let mut above = Vec::new();
-    let mut collision = vec![0u8; (width * height) as usize];
-    let mut spawn = None;
-    let mut flipped = false;
-
+    let mut parts = MapParts {
+        width: map.width,
+        height: map.height,
+        levels: Vec::new(),
+        above: Vec::new(),
+        zones: Vec::new(),
+        spawn: None,
+        flipped: false,
+    };
+    parts.level(0);
     for layer in map.layers() {
-        match layer.layer_type() {
-            tiled::LayerType::Tiles(tiled::TileLayer::Finite(tiles)) => {
-                let name = layer.name.to_lowercase();
-                let mut data = Vec::new();
-                for y in 0..height as i32 {
-                    for x in 0..width as i32 {
-                        let tile = tiles.get_tile(x, y);
-                        if name == "collision" {
-                            collision[(y as u32 * width + x as u32) as usize] =
-                                tile.is_some() as u8;
-                            continue;
-                        }
-                        data.push(tile.map_or(0, |t| {
-                            flipped |= t.flip_h || t.flip_v || t.flip_d;
-                            atlas.add(t.get_tileset(), t.id(), images)
-                        }));
-                    }
-                }
-                match name.as_str() {
-                    "collision" => {}
-                    n if n.starts_with("above") => above.push(data),
-                    _ => below.push(data),
-                }
-            }
-            tiled::LayerType::Tiles(tiled::TileLayer::Infinite(_)) => {
-                fail("infinite maps are not supported, uncheck Map → Map Properties → Infinite")
-            }
-            tiled::LayerType::Objects(objects) => {
-                for object in objects.objects() {
-                    if object.name == "spawn" {
-                        spawn = Some((object.x as i32, object.y as i32));
-                    }
-                }
-            }
-            _ => println!(
-                "cargo:warning={}: ignoring layer {}",
-                path.display(),
-                layer.name
-            ),
-        }
+        add_layer(&mut parts, layer, 0, atlas, images).unwrap_or_else(|e| fail(&e));
     }
-    if flipped {
+    if parts.flipped {
         println!(
             "cargo:warning={}: flipped and rotated tiles are drawn unflipped",
             path.display()
         );
     }
-    let (spawn_x, spawn_y) = spawn.unwrap_or_else(|| fail("needs a point object named \"spawn\""));
+    let (spawn_x, spawn_y) = parts
+        .spawn
+        .unwrap_or_else(|| fail("needs a point object named \"spawn\""));
 
     let name = path
         .file_stem()
@@ -161,19 +151,128 @@ fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
         let layers: Vec<String> = layers.iter().map(|l| format!("&{l:?}")).collect();
         format!("&[{}]", layers.join(", "))
     };
+    let levels: Vec<String> = parts
+        .levels
+        .iter()
+        .map(|(tiles, collision)| {
+            format!(
+                "Level {{ layers: {}, collision: &{collision:?} }}",
+                layers(tiles)
+            )
+        })
+        .collect();
+    let zones: Vec<String> = parts
+        .zones
+        .iter()
+        .map(|(x, y, w, h, level)| {
+            format!("Zone {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), level: {level} }}")
+        })
+        .collect();
     format!(
         "pub static {name}: MapData = MapData {{
-    width: {width},
-    height: {height},
-    below: {},
+    width: {},
+    height: {},
+    levels: &[{}],
     above: {},
-    collision: &{collision:?},
+    zones: &[{}],
     spawn: Point::new({spawn_x}, {spawn_y}),
 }};
 ",
-        layers(&below),
-        layers(&above),
+        parts.width,
+        parts.height,
+        levels.join(",\n        "),
+        layers(&parts.above),
+        zones.join(", "),
     )
+}
+
+/// "level 2" → 2.
+fn parse_level(name: &str) -> Option<u8> {
+    name.trim()
+        .to_lowercase()
+        .strip_prefix("level")?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Adds a layer drawn at height `level`; group layers named "level N" hold
+/// the layers of level N.
+fn add_layer(
+    parts: &mut MapParts,
+    layer: tiled::Layer,
+    level: u8,
+    atlas: &mut Atlas,
+    images: &mut Images,
+) -> Result<(), String> {
+    let name = layer.name.trim().to_lowercase();
+    match layer.layer_type() {
+        tiled::LayerType::Tiles(tiled::TileLayer::Finite(tiles)) => {
+            let (width, height) = (parts.width as i32, parts.height as i32);
+            if name == "collision" {
+                let collision = &mut parts.level(level).1;
+                for y in 0..height {
+                    for x in 0..width {
+                        if tiles.get_tile(x, y).is_some() {
+                            collision[(y * width + x) as usize] = 1;
+                        }
+                    }
+                }
+                return Ok(());
+            }
+            let mut data = Vec::new();
+            for y in 0..height {
+                for x in 0..width {
+                    data.push(tiles.get_tile(x, y).map_or(0, |t| {
+                        parts.flipped |= t.flip_h || t.flip_v || t.flip_d;
+                        atlas.add(t.get_tileset(), t.id(), images)
+                    }));
+                }
+            }
+            if name.starts_with("above") {
+                parts.above.push(data);
+            } else {
+                parts.level(level).0.push(data);
+            }
+        }
+        tiled::LayerType::Tiles(tiled::TileLayer::Infinite(_)) => {
+            return Err(
+                "infinite maps are not supported, uncheck Map → Map Properties → Infinite".into(),
+            );
+        }
+        tiled::LayerType::Objects(objects) => {
+            for object in objects.objects() {
+                if object.name == "spawn" {
+                    parts.spawn = Some((object.x as i32, object.y as i32));
+                } else if let Some(to) = parse_level(&object.name) {
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err(format!("object \"{}\" must be a rectangle", object.name));
+                    };
+                    parts.level(to);
+                    parts.zones.push((
+                        object.x as i32,
+                        object.y as i32,
+                        width as u32,
+                        height as u32,
+                        to,
+                    ));
+                }
+            }
+        }
+        tiled::LayerType::Group(group) => {
+            let Some(group_level) = parse_level(&name).filter(|&l| l > 0 && level == 0) else {
+                return Err(format!(
+                    "group layer \"{}\": only top-level groups named \"level 1\", \"level 2\", … are supported",
+                    layer.name
+                ));
+            };
+            for child in group.layers() {
+                add_layer(parts, child, group_level, atlas, images)?;
+            }
+        }
+        tiled::LayerType::Image(_) => println!("cargo:warning=ignoring image layer {}", layer.name),
+    }
+    Ok(())
 }
 
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),

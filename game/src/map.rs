@@ -2,7 +2,7 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::assets::{self, MapData};
+use crate::assets::{self, Level, MapData};
 
 /// Tile size in pixels.
 pub const TILE: i32 = 16;
@@ -12,9 +12,11 @@ pub struct Map {
 }
 
 impl Map {
-    pub const TEST: Map = Map {
-        data: &assets::TEST,
-    };
+    pub const TEST: Map = Map::new(&assets::TEST);
+
+    pub const fn new(data: &'static MapData) -> Self {
+        Self { data }
+    }
 
     pub fn size_px(&self) -> Size {
         Size::new(self.data.width, self.data.height) * TILE as u32
@@ -25,18 +27,33 @@ impl Map {
         self.data.spawn
     }
 
-    /// Whether the tile is on the collision layer. Outside the map is solid.
-    fn is_solid(&self, tx: i32, ty: i32) -> bool {
+    /// Level the player switches to when its feet are at `point`.
+    pub fn zone_level(&self, point: Point) -> Option<u8> {
+        self.data
+            .zones
+            .iter()
+            .find(|zone| zone.area.contains(point))
+            .map(|zone| zone.level)
+    }
+
+    fn level(&self, level: u8) -> &Level {
+        let levels = self.data.levels;
+        levels
+            .get(usize::from(level))
+            .unwrap_or(&levels[levels.len() - 1])
+    }
+
+    /// Whether the tile blocks the player on `level`. Outside the map is solid.
+    fn is_solid(&self, tx: i32, ty: i32, level: u8) -> bool {
         let (Ok(x), Ok(y)) = (u32::try_from(tx), u32::try_from(ty)) else {
             return true;
         };
-        x >= self.data.width
-            || y >= self.data.height
-            || self.data.collision[(y * self.data.width + x) as usize] != 0
+        let (w, h) = (self.data.width, self.data.height);
+        x >= w || y >= h || self.level(level).collision[(y * w + x) as usize] != 0
     }
 
-    /// Whether `area` (in pixels) overlaps a solid tile.
-    pub fn is_blocked(&self, area: &Rectangle) -> bool {
+    /// Whether `area` (in pixels) overlaps a tile that is solid on `level`.
+    pub fn is_blocked(&self, area: &Rectangle, level: u8) -> bool {
         let Some(bottom_right) = area.bottom_right() else {
             return false;
         };
@@ -48,20 +65,30 @@ impl Map {
             bottom_right.x.div_euclid(TILE),
             bottom_right.y.div_euclid(TILE),
         );
-        (y0..=y1).any(|ty| (x0..=x1).any(|tx| self.is_solid(tx, ty)))
+        (y0..=y1).any(|ty| (x0..=x1).any(|tx| self.is_solid(tx, ty, level)))
     }
 
-    /// Draws the layers below the player for the visible part (`view`, in pixels).
-    pub fn draw_below<D: DrawTarget<Color = Rgb565>>(
+    /// Draws the levels in `levels`, for the visible part (`view`, in pixels).
+    pub fn draw_levels<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
+        levels: impl core::ops::RangeBounds<usize>,
         view: &Rectangle,
         time_ms: u32,
     ) -> Result<(), D::Error> {
-        self.draw_layers(d, self.data.below, view, time_ms)
+        let levels = self
+            .data
+            .levels
+            .iter()
+            .enumerate()
+            .filter(|(n, _)| levels.contains(n));
+        for (_, level) in levels {
+            self.draw_layers(d, level.layers, view, time_ms)?;
+        }
+        Ok(())
     }
 
-    /// Draws the layers above the player.
+    /// Draws the layers that are always above the player.
     pub fn draw_above<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -104,20 +131,18 @@ mod tests {
 
     #[test]
     fn outside_is_solid() {
-        assert!(Map::TEST.is_solid(-1, 0));
-        assert!(Map::TEST.is_solid(0, 1000));
+        assert!(Map::TEST.is_solid(-1, 0, 0));
+        assert!(Map::TEST.is_solid(0, 1000, 0));
     }
 
     #[test]
     fn layers_match_map_size() {
         let data = Map::TEST.data;
         let len = (data.width * data.height) as usize;
-        assert!(
-            data.below
-                .iter()
-                .chain(data.above)
-                .all(|layer| layer.len() == len)
-        );
-        assert_eq!(data.collision.len(), len);
+        for level in data.levels {
+            assert!(level.layers.iter().all(|layer| layer.len() == len));
+            assert_eq!(level.collision.len(), len);
+        }
+        assert!(data.above.iter().all(|layer| layer.len() == len));
     }
 }

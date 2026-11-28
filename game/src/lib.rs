@@ -62,22 +62,42 @@ enum Dir {
 struct Player {
     /// Sprite top-left corner in sub-pixels.
     pos: Point,
+    /// Height level, see [`assets::MapData::levels`].
+    level: u8,
     dir: Dir,
     /// Ticks spent walking, drives the animation.
     walk: u32,
 }
 
 impl Player {
+    /// Places the player with its feet at `feet` (in pixels).
+    fn new(map: &Map, feet: Point) -> Self {
+        let mut player = Player {
+            pos: (feet - Point::new(8, 14)) * SUBPX,
+            level: 0,
+            dir: Dir::Down,
+            walk: 0,
+        };
+        player.level = map.zone_level(player.feet()).unwrap_or(0);
+        player
+    }
+
     fn px(&self) -> Point {
         Point::new(self.pos.x.div_euclid(SUBPX), self.pos.y.div_euclid(SUBPX))
     }
 
-    fn collides(map: &Map, pos: Point) -> bool {
-        let px = Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX));
-        map.is_blocked(&HITBOX.translate(px))
+    /// Centre of the hitbox, in pixels.
+    fn feet(&self) -> Point {
+        HITBOX.translate(self.px()).center()
     }
 
-    /// Moves one sub-pixel at a time so the player stops flush against obstacles.
+    fn collides(&self, map: &Map, pos: Point) -> bool {
+        let px = Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX));
+        map.is_blocked(&HITBOX.translate(px), self.level)
+    }
+
+    /// Moves one sub-pixel at a time so the player stops flush against
+    /// obstacles, then changes level if the feet are in a zone.
     fn move_by(&mut self, map: &Map, delta: Point) {
         for step in [
             Point::new(delta.x.signum(), 0),
@@ -85,11 +105,14 @@ impl Player {
         ] {
             let count = (delta.x * step.x + delta.y * step.y).abs();
             for _ in 0..count {
-                if Self::collides(map, self.pos + step) {
+                if self.collides(map, self.pos + step) {
                     break;
                 }
                 self.pos += step;
             }
+        }
+        if let Some(level) = map.zone_level(self.feet()) {
+            self.level = level;
         }
     }
 
@@ -130,15 +153,9 @@ impl Default for Game {
 impl Game {
     pub fn new() -> Self {
         let map = Map::TEST;
-        // The spawn point marks the feet.
-        let start = map.spawn() - Point::new(8, 14);
         Self {
+            player: Player::new(&map, map.spawn()),
             map,
-            player: Player {
-                pos: start * SUBPX,
-                dir: Dir::Down,
-                walk: 0,
-            },
             scale: DEFAULT_SCALE,
             prev: Buttons::default(),
             tick: 0,
@@ -182,8 +199,13 @@ impl Game {
 
         let time_ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
         let mut world = screen.translated(-view.top_left);
-        self.map.draw_below(&mut world, &view, time_ms)?;
+        // Levels up to the player's are below it, e.g. a bridge it walks on;
+        // higher ones are above it, e.g. a bridge it walks under.
+        let level = usize::from(self.player.level);
+        self.map.draw_levels(&mut world, ..=level, &view, time_ms)?;
         self.player.draw(&mut world)?;
+        self.map
+            .draw_levels(&mut world, level + 1.., &view, time_ms)?;
         self.map.draw_above(&mut world, &view, time_ms)?;
 
         if self.tick < self.label_until {
@@ -236,7 +258,7 @@ mod tests {
     #[test]
     fn start_position_is_free() {
         let game = Game::new();
-        assert!(!Player::collides(&game.map, game.player.pos));
+        assert!(!game.player.collides(&game.map, game.player.pos));
     }
 
     #[test]
@@ -253,7 +275,7 @@ mod tests {
         );
         let x = game.player.px().x;
         assert!(x + HITBOX.top_left.x >= 0, "left the map: x = {x}");
-        assert!(!Player::collides(&game.map, game.player.pos));
+        assert!(!game.player.collides(&game.map, game.player.pos));
     }
 
     #[test]
@@ -279,5 +301,87 @@ mod tests {
         // A view larger than the map is centred.
         let cam = game.camera(Size::new(1000, 1000));
         assert!(cam.x < 0 && cam.y < 0);
+    }
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::*;
+    use crate::assets::{Level, MapData, Zone};
+
+    // 5×5 tiles: a wall across row 2 on level 0, a bridge over it in column 2
+    // on level 1 with railings in columns 1 and 3, zones at the bridge ends.
+    #[rustfmt::skip]
+    static GROUND: [u8; 25] = [
+        0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0,
+        1, 1, 1, 1, 1,
+        0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0,
+    ];
+    #[rustfmt::skip]
+    static BRIDGE: [u8; 25] = [
+        0, 0, 0, 0, 0,
+        0, 1, 0, 1, 0,
+        0, 1, 0, 1, 0,
+        0, 1, 0, 1, 0,
+        0, 0, 0, 0, 0,
+    ];
+
+    const fn zone(row: i32, level: u8) -> Zone {
+        let area = Rectangle::new(Point::new(32, row * 16), Size::new(16, 16));
+        Zone { area, level }
+    }
+
+    static BRIDGE_MAP: MapData = MapData {
+        width: 5,
+        height: 5,
+        levels: &[
+            Level {
+                layers: &[],
+                collision: &GROUND,
+            },
+            Level {
+                layers: &[],
+                collision: &BRIDGE,
+            },
+        ],
+        above: &[],
+        zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
+        spawn: Point::new(40, 14),
+    };
+
+    fn walk(player: &mut Player, map: &Map, delta: Point, ticks: u32) {
+        for _ in 0..ticks {
+            player.move_by(map, delta * SPEED);
+        }
+    }
+
+    #[test]
+    fn bridge_can_be_crossed_on_top() {
+        let map = Map::new(&BRIDGE_MAP);
+        let mut player = Player::new(&map, Point::new(40, 14));
+        assert_eq!(player.level, 0);
+        walk(&mut player, &map, Point::new(0, 1), 64);
+        assert_eq!(player.feet().y / 16, 4, "didn't cross the bridge");
+        assert_eq!(player.level, 0);
+    }
+
+    #[test]
+    fn wall_blocks_next_to_the_bridge() {
+        let map = Map::new(&BRIDGE_MAP);
+        let mut player = Player::new(&map, Point::new(8, 14));
+        walk(&mut player, &map, Point::new(0, 1), 64);
+        assert!(player.feet().y < 32, "walked through the wall");
+    }
+
+    #[test]
+    fn railings_block_on_the_bridge() {
+        let map = Map::new(&BRIDGE_MAP);
+        let mut player = Player::new(&map, Point::new(40, 14));
+        walk(&mut player, &map, Point::new(0, 1), 24);
+        assert_eq!(player.level, 1);
+        walk(&mut player, &map, Point::new(-1, 0), 32);
+        assert_eq!(player.feet().x / 16, 2, "fell off the bridge");
     }
 }

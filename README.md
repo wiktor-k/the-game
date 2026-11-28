@@ -29,11 +29,20 @@ Maps are made in [Tiled](https://www.mapeditor.org) and converted by
   `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
   Map → Add External Tileset. Only tiles used in maps end up in the firmware.
 - Tile layers are drawn in order below the player, except layers whose name
-  starts with `above` (tree tops, roofs), which are drawn over it.
+  starts with `above` (tree tops, roofs), which are always drawn over it.
 - Tiles on the `collision` layer block movement. Any tile works; the red one
   from `collision.tsx` is meant for it. The layer isn't drawn in the game.
 - A point object named `spawn` on an object layer marks where the player's
   feet start.
+- Height levels, like in Chrono Trigger: a group layer named `level 1` (or
+  `level 2`, …) holds tile layers and a `collision` layer of a higher level.
+  The player is on one level at a time: levels up to its own are drawn below
+  it, higher ones above it, and only its own level's collision applies.
+  Rectangle objects named `level 0`, `level 1`, … switch the player to that
+  level while its feet are inside. The bridge in `test.tmx` shows the idea:
+  its span is on level 1, `level 1` zones sit on its ends and `level 0` zones
+  just beyond them, and level 1 collision keeps the player on the deck. On
+  the river bank below, the player walks under it.
 - Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
 - Not supported: infinite maps, flipped or rotated tiles, image collection
   tilesets.
