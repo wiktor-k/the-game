@@ -38,10 +38,10 @@ pub struct CharacterDef {
     pub max_mp: u16,
     pub attack: u16,
     pub defense: u16,
+    pub speed: u16,
 }
 
-/// A character's stats. Only HP does something so far; the rest is waiting
-/// for combat.
+/// A character's stats.
 pub struct Stats {
     /// Index into [`CHARACTERS`].
     pub character: u16,
@@ -57,7 +57,7 @@ pub struct Stats {
     pub next: u32,
     pub attack: u16,
     pub defense: u16,
-    pub gold: u32,
+    pub speed: u16,
 }
 
 impl Stats {
@@ -77,8 +77,29 @@ impl Stats {
             next: 20,
             attack: def.attack,
             defense: def.defense,
-            gold: 0,
+            speed: def.speed,
         }
+    }
+
+    /// Adds EXP; returns how many levels were gained. Each level adds HP,
+    /// MP, attack and defence, and speed every other level.
+    pub fn gain_exp(&mut self, exp: u32) -> u8 {
+        self.exp += exp;
+        let mut levels = 0;
+        while self.exp >= self.next && self.level < 99 {
+            self.exp -= self.next;
+            self.level += 1;
+            self.next = u32::from(self.level) * 20;
+            self.max_hp += 10;
+            self.hp += 10;
+            self.max_mp += 2;
+            self.mp += 2;
+            self.attack += 2;
+            self.defense += 1;
+            self.speed += u16::from(self.level.is_multiple_of(2));
+            levels += 1;
+        }
+        levels
     }
 
     /// Uses one of item `item` from `inventory`, if it would do anything.

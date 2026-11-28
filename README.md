@@ -156,9 +156,7 @@ right switch between Items and Status, B or X closes it. A on an item opens
 a window over the list with the party, drawn like the status screen; A
 again uses the item on the character with the cursor, B goes back. The
 party holds up to three characters (`MAX_PARTY`); up and down page through
-them on the Status tab. Only HP
-does anything so far; level, EXP, attack, defence and gold are placeholders
-until there's combat.
+them on the Status tab.
 
 ## Party
 
@@ -182,6 +180,32 @@ hides from the dojo from then on:
     ("Yes, join me!" (say "Lead the way.") (join rin) (hide))
     ("Not now." (say "Suit yourself."))))
 ```
+
+## Battles
+
+`game/monsters.lisp` lists the monsters:
+
+```lisp
+(monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
+```
+
+The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`. In
+a map, a point object with a `monster` property naming one places it; a
+`script` makes it wander, like any NPC.
+
+Touching a monster starts a battle on the spot, like in Chrono Trigger:
+monsters within three tiles join in, and the rest of the party lines up
+behind the player. Turns come in an order set by speed, like Final Fantasy
+X's; the column on the right shows the next ones. On a party member's turn:
+Attack (choose a monster), Item (choose an item, then who gets it) or Run
+(works three times in four). Damage floats over heads in white, healing in
+green.
+
+Winning gives EXP and gold; levels add HP, MP, attack, defence and every
+other level speed. Beaten monsters are gone until the map is entered again.
+Losing ends the game; A starts over in the village with the party healed,
+items and progress kept. After running away, touching a monster does
+nothing for two seconds.
 
 ## Web
 

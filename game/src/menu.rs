@@ -162,6 +162,7 @@ impl Menu {
         d: &mut D,
         inventory: &[u8],
         party: &[Stats],
+        gold: u32,
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
@@ -188,7 +189,7 @@ impl Menu {
             Tab::Items => self.draw_items(d, &area, &body, inventory)?,
             Tab::Status => {
                 if let Some(stats) = party.get(self.member) {
-                    draw_status(d, &body, stats)?;
+                    draw_status(d, &body, stats, gold)?;
                 }
                 if party.len() > 1 {
                     let mut page = heapless::String::<8>::new();
@@ -326,6 +327,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     stats: &Stats,
+    gold: u32,
 ) -> Result<(), D::Error> {
     let at = body.top_left;
     stats.face.draw_all(d, at)?;
@@ -363,7 +365,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     text(
         d,
         below + Point::new(0, line(3)),
-        format_args!("Gold {}", stats.gold),
+        format_args!("Spd {}  Gold {gold}", stats.speed),
     )?;
     Ok(())
 }

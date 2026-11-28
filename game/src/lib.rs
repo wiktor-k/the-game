@@ -9,6 +9,7 @@ mod actor;
 mod adpcm;
 mod assets;
 pub mod audio;
+mod battle;
 mod dialogue;
 mod items;
 mod map;
@@ -30,6 +31,7 @@ use embedded_graphics::{
 use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
 use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
+use battle::{Battle, JOIN_DISTANCE, MAX_ENEMIES, Outcome};
 use dialogue::Dialogue;
 use items::{Party, Stats};
 use map::Map;
@@ -104,6 +106,14 @@ pub struct Game {
     menu: Option<Menu>,
     /// Warp being taken and ticks since it started; the game is paused.
     transition: Option<(&'static Warp, u8)>,
+    /// The fight going on, if any; the world waits meanwhile.
+    battle: Option<Battle>,
+    /// Ticks until touching a monster starts a battle again, after fleeing.
+    encounter_cooldown: u16,
+    /// The party's money.
+    gold: u32,
+    /// Dice: advanced every tick, so outcomes follow the player's timing.
+    rng: u32,
     /// What should be heard since the frontend last asked.
     audio: heapless::Vec<AudioEvent, 8>,
     /// Music track playing.
@@ -143,6 +153,10 @@ impl Game {
             dialogue: None,
             menu: None,
             transition: None,
+            battle: None,
+            encounter_cooldown: 0,
+            gold: 0,
+            rng: 0x2545_f491,
             audio: heapless::Vec::new(),
             music: None,
             scale: DEFAULT_SCALE,
@@ -189,6 +203,38 @@ impl Game {
         if self.zoom_hold == ZOOM_HOLD {
             self.scale = (self.scale + 1) % SCALES.len();
             self.label_until = self.tick + TICKS_PER_SECOND;
+        }
+
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+
+        if let Some(battle) = &mut self.battle {
+            let (outcome, sound) = battle.update(
+                pressed,
+                &mut self.party,
+                &mut self.inventory,
+                &mut self.gold,
+                &mut self.npcs,
+            );
+            if let Some(sfx) = sound {
+                self.play(sfx);
+            }
+            if outcome != Outcome::Fighting {
+                self.battle = None;
+                match outcome {
+                    Outcome::Lost => self.restart(),
+                    _ => {
+                        if outcome == Outcome::Fled {
+                            self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
+                        }
+                        if let Some(track) = self.music {
+                            let _ = self.audio.push(AudioEvent::Music(track));
+                        }
+                    }
+                }
+            }
+            return;
         }
 
         if let Some((warp, ticks)) = self.transition {
@@ -260,6 +306,11 @@ impl Game {
         if gained || self.party.len() > members {
             self.play(Sfx::Item);
         }
+        if self.encounter_cooldown > 0 {
+            self.encounter_cooldown -= 1;
+        } else if let Some(monster) = self.monster_touching() {
+            self.start_battle(monster);
+        }
 
         if let Some(dialogue) = &mut self.dialogue {
             dialogue.update();
@@ -275,6 +326,64 @@ impl Game {
         if new_page.is_some() && new_page != page {
             self.play(Sfx::Talk);
         }
+    }
+
+    /// A monster NPC right next to the player.
+    fn monster_touching(&self) -> Option<usize> {
+        let player = self.player.hitbox();
+        self.npcs.iter().position(|npc| {
+            npc.def.monster.is_some()
+                && !npc.hidden
+                && npc.actor.level == self.player.level
+                && overlaps(&npc.actor.hitbox().offset(2), &player)
+        })
+    }
+
+    /// A battle against the monster NPC `first` and the ones near it.
+    fn start_battle(&mut self, first: usize) {
+        let center = self.npcs[first].actor.feet();
+        let mut foes: heapless::Vec<usize, MAX_ENEMIES> = heapless::Vec::new();
+        let _ = foes.push(first);
+        for (i, npc) in self.npcs.iter().enumerate() {
+            let d = npc.actor.feet() - center;
+            if i != first
+                && npc.def.monster.is_some()
+                && !npc.hidden
+                && npc.actor.level == self.player.level
+                && d.x * d.x + d.y * d.y <= JOIN_DISTANCE * JOIN_DISTANCE
+            {
+                let _ = foes.push(i);
+            }
+        }
+        self.player.dir = Dir::towards(self.player.feet(), center);
+        self.player.walk = 0;
+        self.dialogue = None;
+        self.battle = Some(Battle::new(
+            &foes,
+            &self.npcs,
+            &self.party,
+            self.player.px(),
+            self.rng,
+        ));
+        self.play(Sfx::Encounter);
+        let _ = self.audio.push(AudioEvent::Music(assets::BATTLE_MUSIC));
+    }
+
+    /// After losing: back where the game starts, everyone healed, everything
+    /// else kept (there's no saving yet).
+    fn restart(&mut self) {
+        for stats in &mut self.party {
+            stats.hp = stats.max_hp;
+            stats.mp = stats.max_mp;
+        }
+        let home = Warp {
+            area: Rectangle::zero(),
+            map: assets::START_MAP as u8,
+            to: assets::START,
+            facing: Some(Dir::Down),
+        };
+        self.music = None;
+        self.enter(&home);
     }
 
     /// Moves the player through `warp` to another map.
@@ -387,6 +496,9 @@ impl Game {
             actor.draw(&mut world)?;
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
+        if let Some(battle) = &self.battle {
+            battle.draw_world(&mut world, &self.party)?;
+        }
 
         if let Some((_, ticks)) = self.transition {
             // Black bars close from the top and bottom, then open again.
@@ -404,8 +516,12 @@ impl Game {
             dialogue.draw(&mut screen, player_y > size.height as i32 / 2, self.tick)?;
         }
 
+        if let Some(battle) = &self.battle {
+            battle.draw_ui(&mut screen, &self.party, &self.inventory)?;
+        }
+
         if let Some(menu) = &self.menu {
-            menu.draw(&mut screen, &self.inventory, &self.party)?;
+            menu.draw(&mut screen, &self.inventory, &self.party, self.gold)?;
         }
 
         if self.tick < self.label_until {
@@ -689,6 +805,165 @@ mod tests {
 }
 
 #[cfg(test)]
+mod battle_tests {
+    use super::*;
+    use crate::{
+        assets::{Level, MapData},
+        battle::Fighter,
+        npc::NpcDef,
+    };
+
+    static OPEN: [u8; 64] = [0; 64];
+    static LEVELS: [Level; 1] = [Level {
+        layers: &[],
+        collision: &OPEN,
+    }];
+
+    /// An open 8×8 room with a monster (`MONSTERS[n]`) at tile (3, 2).
+    fn arena(monster: u16) -> &'static MapData {
+        let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
+            name: "foe",
+            sprite: Sprite::Character(NINJA),
+            chest: None,
+            monster: Some(monster),
+            feet: Point::new(56, 46),
+            level: 0,
+            dir: Dir::Left,
+            ops: &[],
+            start: None,
+            talk: None,
+        }]));
+        Box::leak(Box::new(MapData {
+            width: 8,
+            height: 8,
+            levels: &LEVELS,
+            above: &[],
+            zones: &[],
+            warps: &[],
+            music: None,
+            npcs,
+        }))
+    }
+
+    const A: Buttons = Buttons {
+        a: true,
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        center: false,
+        b: false,
+        x: false,
+        y: false,
+    };
+
+    /// A game standing right next to the monster, the battle started.
+    fn fight(monster: u16) -> Game {
+        let mut game = Game::with_map(Map::new(arena(monster)), Point::new(46, 46));
+        game.update(Buttons::default());
+        assert!(
+            game.battle.is_some(),
+            "touching a monster didn't start a battle"
+        );
+        game
+    }
+
+    #[test]
+    fn attacking_wins_and_the_monster_is_gone() {
+        let mut game = fight(0);
+        let audio = game.take_audio();
+        assert!(audio.contains(&AudioEvent::Sfx(Sfx::Encounter)));
+        assert!(audio.contains(&AudioEvent::Music(assets::BATTLE_MUSIC)));
+        // Attack whenever it's our turn, read on through the results.
+        for _ in 0..2000 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "battle didn't end");
+        assert!(game.npcs[0].hidden, "beaten monster still there");
+        assert!(game.party[0].exp > 0 || game.party[0].level > 1);
+        assert_eq!(game.gold, u32::from(assets::MONSTERS[0].gold));
+        // Doesn't start again: the monster is gone.
+        game.update(Buttons::default());
+        assert!(game.battle.is_none());
+    }
+
+    #[test]
+    fn faster_fighters_get_more_turns() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
+        let _ = game.party.push(Stats::new(1));
+        game.update(Buttons::default());
+        let order = game.battle.as_ref().unwrap().turn_order(&game.party);
+        let count = |f: Fighter| order.iter().filter(|&&o| o == f).count();
+        let (rin, hiro, slime) = (
+            count(Fighter::Party(1)),
+            count(Fighter::Party(0)),
+            count(Fighter::Enemy(0)),
+        );
+        assert!(
+            rin >= hiro && hiro > slime,
+            "Rin {rin}, Hiro {hiro}, slime {slime}"
+        );
+    }
+
+    #[test]
+    fn losing_starts_over_in_the_village() {
+        let mut game = fight(3);
+        game.party[0].hp = 1;
+        for _ in 0..2000 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "battle didn't end");
+        assert_eq!(
+            game.map.size_px(),
+            Map::new(assets::MAPS[assets::START_MAP]).size_px()
+        );
+        assert_eq!(game.party[0].hp, game.party[0].max_hp);
+    }
+
+    #[test]
+    fn running_away_gives_a_moment_to_leave() {
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        for _ in 0..10 {
+            let mut game = fight(0);
+            // Run: down twice, A; tries until it works.
+            for _ in 0..200 {
+                let battle = game.battle.as_ref().unwrap();
+                if battle.commanding() {
+                    game.update(down);
+                    game.update(Buttons::default());
+                    game.update(down);
+                    game.update(Buttons::default());
+                    game.update(A);
+                }
+                game.update(Buttons::default());
+                if game.battle.is_none() {
+                    break;
+                }
+            }
+            if game.battle.is_none() {
+                // Still touching the monster, but no new battle for now.
+                game.update(Buttons::default());
+                assert!(game.battle.is_none());
+                assert!(!game.npcs[0].hidden);
+                return;
+            }
+        }
+        panic!("never got away");
+    }
+}
+
+#[cfg(test)]
 mod level_tests {
     use super::*;
     use crate::assets::{Level, MapData, Zone};
@@ -817,6 +1092,7 @@ mod npc_tests {
                 name: "talker",
                 sprite: Sprite::Character(NINJA),
                 chest: None,
+                monster: None,
                 feet: Point::new(40, 30),
                 level: 0,
                 dir: Dir::Left,
@@ -828,6 +1104,7 @@ mod npc_tests {
                 name: "walker",
                 sprite: Sprite::Character(NINJA),
                 chest: None,
+                monster: None,
                 feet: Point::new(8, 14),
                 level: 0,
                 dir: Dir::Down,
@@ -936,6 +1213,7 @@ mod item_tests {
             name: "chest",
             sprite: Sprite::Chest { open: false },
             chest: Some(0),
+            monster: None,
             feet: Point::new(40, 30),
             level: 0,
             dir: Dir::Down,

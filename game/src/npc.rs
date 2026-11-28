@@ -61,6 +61,8 @@ pub struct NpcDef {
     pub sprite: Sprite,
     /// For chests: the flag that says it's open.
     pub chest: Option<u16>,
+    /// For monsters: index into `MONSTERS`.
+    pub monster: Option<u16>,
     /// In pixels.
     pub feet: Point,
     pub level: u8,

@@ -235,12 +235,14 @@ pub struct Character {
     pub max_mp: u16,
     pub attack: u16,
     pub defense: u16,
+    /// Turns come around faster for higher speed.
+    pub speed: u16,
 }
 
 /// Reads the character list; a character's number is its position in it.
 ///
 /// ```text
-/// (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8))
+/// (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
 /// ```
 pub fn characters(src: &str) -> Result<Vec<Character>, String> {
     let mut characters: Vec<Character> = Vec::new();
@@ -248,7 +250,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
         let (head, args, line) = form(&expr)?;
         let ("character", [id, name, sprite, stats @ ..]) = (head, args) else {
             return Err(format!(
-                "line {line}: expected (character id \"Name\" \"Sprite\" (hp now max) (mp now max) (attack n) (defense n))"
+                "line {line}: expected (character id \"Name\" \"Sprite\" (hp now max) (mp now max) (attack n) (defense n) (speed n))"
             ));
         };
         let id = symbol(id)?;
@@ -265,6 +267,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             max_mp: 0,
             attack: 0,
             defense: 0,
+            speed: 0,
         };
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
         for expr in stats {
@@ -273,6 +276,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                 ("mp", [now, max], _) => (c.mp, c.max_mp) = (stat(now)?, stat(max)?),
                 ("attack", [n], _) => c.attack = stat(n)?,
                 ("defense", [n], _) => c.defense = stat(n)?,
+                ("speed", [n], _) => c.speed = stat(n)?,
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             }
         }
@@ -281,12 +285,83 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                 "line {line}: {id} needs (hp now max) with now <= max, max > 0"
             ));
         }
+        if c.speed == 0 {
+            return Err(format!("line {line}: {id} needs (speed n) above 0"));
+        }
         characters.push(c);
     }
     if characters.is_empty() {
         return Err("no characters; the first one starts in the party".into());
     }
     Ok(characters)
+}
+
+/// A kind of monster.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Monster {
+    /// Name used in maps.
+    pub id: String,
+    pub name: String,
+    /// Folder in the monsters' assets.
+    pub sprite: String,
+    pub hp: u16,
+    pub attack: u16,
+    pub defense: u16,
+    pub speed: u16,
+    /// What beating one gives the party.
+    pub exp: u16,
+    pub gold: u16,
+}
+
+/// Reads the monster list.
+///
+/// ```text
+/// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
+/// ```
+pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
+    let mut monsters: Vec<Monster> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let ("monster", [id, name, sprite, stats @ ..]) = (head, args) else {
+            return Err(format!(
+                "line {line}: expected (monster id \"Name\" \"Sprite\" (hp n) (attack n) (defense n) (speed n) (exp n) (gold n))"
+            ));
+        };
+        let id = symbol(id)?;
+        if monsters.iter().any(|m| m.id == id) {
+            return Err(format!("line {line}: monster {id} defined twice"));
+        }
+        let mut m = Monster {
+            id: id.to_owned(),
+            name: ascii(string(name)?, name.line())?.to_owned(),
+            sprite: string(sprite)?.to_owned(),
+            hp: 0,
+            attack: 0,
+            defense: 0,
+            speed: 0,
+            exp: 0,
+            gold: 0,
+        };
+        for expr in stats {
+            let (stat, value) = match form(expr)? {
+                ("hp", [n], _) => (&mut m.hp, n),
+                ("attack", [n], _) => (&mut m.attack, n),
+                ("defense", [n], _) => (&mut m.defense, n),
+                ("speed", [n], _) => (&mut m.speed, n),
+                ("exp", [n], _) => (&mut m.exp, n),
+                ("gold", [n], _) => (&mut m.gold, n),
+                (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
+            };
+            *stat = int(value, 0..=9999)? as u16;
+        }
+        if m.hp == 0 || m.speed == 0 {
+            return Err(format!(
+                "line {line}: {id} needs (hp n) and (speed n) above 0"
+            ));
+        }
+        monsters.push(m);
+    }
+    Ok(monsters)
 }
 
 /// Compiles a script. `items` and `characters` are the lists to check and
@@ -654,8 +729,8 @@ mod tests {
         (item medipack "Medipack" "Potion/Medipack.png" (heal all) "Restores all HP.")"#;
 
     const CHARACTERS: &str = r#"
-        (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8))
-        (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6))"#;
+        (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
+        (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6) (speed 13))"#;
 
     #[derive(Default)]
     struct State {
@@ -779,6 +854,22 @@ mod tests {
                 .contains("hp")
         );
         assert!(characters("").is_err());
+        assert!(
+            characters(r#"(character x "X" "Y" (hp 1 1))"#)
+                .unwrap_err()
+                .contains("speed")
+        );
+        let slime =
+            &monsters(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (exp 6))"#).unwrap()[0];
+        assert_eq!(
+            (slime.hp, slime.speed, slime.exp, slime.gold),
+            (30, 6, 6, 0)
+        );
+        assert!(
+            monsters(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#)
+                .unwrap_err()
+                .contains("luck")
+        );
         assert!(
             err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
         );

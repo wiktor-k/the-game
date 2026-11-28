@@ -10,6 +10,7 @@ use embedded_graphics::{
 use crate::{
     actor::{Dir, Sprite},
     audio::Sound,
+    battle::MonsterDef,
     items::{CharacterDef, Effect, ItemDef},
     npc::{NpcDef, Op},
 };

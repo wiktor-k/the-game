@@ -22,6 +22,9 @@ use std::{
 /// Character sprite sheets, by name of the folder in the pack.
 const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
 const ANIMALS: &str = "assets/ninja-adventure/Actor/Animal";
+const MONSTERS: &str = "assets/ninja-adventure/Actor/Monster";
+/// Music while fighting, in `audio::AUDIO`'s Musics.
+const BATTLE_MUSIC: &str = "17 - Fight";
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
@@ -43,11 +46,14 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=items.lisp");
     println!("cargo:rerun-if-changed=party.lisp");
+    println!("cargo:rerun-if-changed=monsters.lisp");
     let mut ctx = Context::default();
     let items = fs::read_to_string("items.lisp").unwrap();
     ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
     let party = fs::read_to_string("party.lisp").unwrap();
     ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
+    let monsters = fs::read_to_string("monsters.lisp").unwrap();
+    ctx.monsters = script::monsters(&monsters).unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
     let mut code = String::new();
     writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
     for c in ctx.characters.clone() {
@@ -62,12 +68,27 @@ fn main() {
         writeln!(
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, face: &{face}, hp: {}, max_hp: {}, \
-             mp: {}, max_mp: {}, attack: {}, defense: {} }},",
-            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense
+             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {} }},",
+            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed
         )
         .unwrap();
     }
-    writeln!(code, "];\n/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
+    writeln!(code, "];\npub static MONSTERS: &[MonsterDef] = &[").unwrap();
+    for m in ctx.monsters.clone() {
+        let sprite = ctx
+            .monster_sheet(&m.sprite)
+            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        writeln!(
+            code,
+            "    MonsterDef {{ name: {:?}, sprite: &{sprite}, hp: {}, attack: {}, \
+             defense: {}, speed: {}, exp: {}, gold: {} }},",
+            m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold
+        )
+        .unwrap();
+    }
+    let battle = ctx.track(BATTLE_MUSIC).unwrap();
+    writeln!(code, "];\npub const BATTLE_MUSIC: u8 = {battle};").unwrap();
+    writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     for item in ctx.items.clone() {
@@ -183,6 +204,7 @@ struct Context {
     flags: script::Flags,
     items: Vec<script::Item>,
     characters: Vec<script::Character>,
+    monsters: Vec<script::Monster>,
     /// Music tracks used by maps, indices into `TRACKS`.
     music: Vec<String>,
 }
@@ -202,6 +224,42 @@ impl Context {
     }
 
     /// Name of the static for a character's sprite sheet.
+    /// Name of the static for a monster's sprite sheet: the picture in its
+    /// folder that isn't `Faceset.png`.
+    fn monster_sheet(&mut self, folder: &str) -> Result<String, String> {
+        let dir = Path::new(MONSTERS).join(folder);
+        let entries =
+            fs::read_dir(&dir).map_err(|_| format!("no monster \"{folder}\" in {MONSTERS}"))?;
+        let mut sheets: Vec<PathBuf> = entries
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                p.extension().is_some_and(|e| e == "png")
+                    && p.file_name().is_some_and(|n| n != "Faceset.png")
+            })
+            .collect();
+        sheets.sort();
+        let sheet = sheets
+            .first()
+            .ok_or_else(|| format!("no sprite sheet in {}", dir.display()))?;
+        let name = folder.to_uppercase().replace(['-', ' '], "_");
+        let sprite = format!("SPRITE_MONSTER_{name}");
+        self.sheets.insert(sprite.clone(), sheet.clone());
+        Ok(sprite)
+    }
+
+    /// Index of a monster and its sprite sheet static.
+    fn monster(&mut self, id: &str) -> Result<(u16, String), String> {
+        let Some(i) = self.monsters.iter().position(|m| m.id == id) else {
+            let known: Vec<&str> = self.monsters.iter().map(|m| m.id.as_str()).collect();
+            return Err(format!(
+                "unknown monster {id} (monsters: {})",
+                known.join(", ")
+            ));
+        };
+        let sprite = self.monster_sheet(&self.monsters[i].sprite.clone())?;
+        Ok((i as u16, sprite))
+    }
+
     fn sprite(&mut self, character: &str) -> Result<String, String> {
         let path = Path::new(CHARACTERS)
             .join(character)
@@ -466,8 +524,9 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
-                if object.properties.contains_key("sprite")
-                    || object.properties.contains_key("animal")
+                if ["sprite", "animal", "monster"]
+                    .iter()
+                    .any(|key| object.properties.contains_key(*key))
                 {
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
@@ -545,21 +604,34 @@ fn convert_npc(
 ) -> Result<String, String> {
     use tiled::PropertyValue::{FileValue, IntValue, StringValue};
     let props = &object.properties;
-    let sprite = match (props.get("sprite"), props.get("animal")) {
-        (Some(StringValue(name)), None) => format!("Sprite::Character(&{})", ctx.sprite(name)?),
-        (None, Some(StringValue(name))) => {
+    let (sprite, monster) = match (
+        props.get("sprite"),
+        props.get("animal"),
+        props.get("monster"),
+    ) {
+        (Some(StringValue(name)), None, None) => {
+            (format!("Sprite::Character(&{})", ctx.sprite(name)?), None)
+        }
+        (None, Some(StringValue(name)), None) => {
             let faces_left = match props.get("faces") {
                 Some(StringValue(side)) if side == "left" => true,
                 Some(StringValue(side)) if side == "right" => false,
                 None => true,
                 _ => return Err("faces must be left or right".into()),
             };
-            format!(
-                "Sprite::Animal {{ sheet: &{}, faces_left: {faces_left} }}",
-                ctx.animal(name)?
+            let sheet = ctx.animal(name)?;
+            (
+                format!("Sprite::Animal {{ sheet: &{sheet}, faces_left: {faces_left} }}"),
+                None,
             )
         }
-        _ => return Err("needs a string property sprite (a character) or animal".into()),
+        (None, None, Some(StringValue(id))) => {
+            let (monster, sheet) = ctx.monster(id)?;
+            (format!("Sprite::Character(&{sheet})"), Some(monster))
+        }
+        _ => {
+            return Err("needs one string property: sprite (a character), animal or monster".into());
+        }
     };
     let source = match (props.get("script"), props.get("script-file")) {
         (Some(StringValue(code)), None) => code.clone(),
@@ -585,6 +657,7 @@ fn convert_npc(
         &object.name,
         &sprite,
         None,
+        monster,
         feet,
         level,
         facing,
@@ -659,6 +732,7 @@ fn convert_chest(
         &object.name,
         "Sprite::Chest { open: false }",
         Some(opened),
+        None,
         feet,
         level,
         "Down",
@@ -683,6 +757,7 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
         &object.name,
         "Sprite::Hidden",
         None,
+        None,
         feet,
         level,
         "Down",
@@ -691,10 +766,12 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
 }
 
 /// A `NpcDef` expression.
+#[allow(clippy::too_many_arguments)] // one per field
 fn npc_def(
     name: &str,
     sprite: &str,
     chest: Option<u16>,
+    monster: Option<u16>,
     (x, y): (i32, i32),
     level: u8,
     facing: &str,
@@ -702,7 +779,8 @@ fn npc_def(
 ) -> String {
     let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
     format!(
-        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, feet: Point::new({x}, {y}), level: {level}, \
+        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, monster: {monster:?}, \
+         feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?} }}",
         ops.join(", "),
         script.start,

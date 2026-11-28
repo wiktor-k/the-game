@@ -24,6 +24,13 @@ const SFX: &[(&str, &str)] = &[
     ("Heal", "Sounds/Magic & Skill/Heal.wav"),
     ("Denied", "Sounds/Menu/Cancel.wav"),
     ("Door", "Sounds/Whoosh & Slash/Whoosh.wav"),
+    ("Encounter", "Sounds/Alert/Alert3.wav"),
+    ("Slash", "Sounds/Whoosh & Slash/Slash.wav"),
+    ("Hit", "Sounds/Hit & Impact/Hit1.wav"),
+    ("Defeat", "Sounds/Hit & Impact/Impact.wav"),
+    ("Win", "Jingles/Success2.wav"),
+    ("LevelUp", "Jingles/LevelUp1.wav"),
+    ("GameOver", "Jingles/GameOver2.wav"),
 ];
 
 /// Rust code for the `Sfx` enum and `SFX` table.

@@ -1,0 +1,708 @@
+//! Battles. Touching a monster starts one on the spot, like in Chrono
+//! Trigger: the monsters stay where they are, the party lines up next to the
+//! player. Turns come in an order set by speed, like in Final Fantasy X; a
+//! column on the right shows who's next.
+
+use core::fmt::Write;
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{
+    Buttons,
+    actor::Dir,
+    assets::{CHARACTERS, ITEMS, MONSTERS, Sfx, Sheet},
+    dialogue::lines,
+    items::{MAX_PARTY, Message, Party},
+    npc::Npc,
+    ui::{self, CHAR, GREY, WHITE},
+};
+
+/// A kind of monster, from `monsters.lisp`.
+pub struct MonsterDef {
+    pub name: &'static str,
+    pub sprite: &'static Sheet,
+    pub hp: u16,
+    pub attack: u16,
+    pub defense: u16,
+    pub speed: u16,
+    pub exp: u16,
+    pub gold: u16,
+}
+
+/// Most monsters in one battle.
+pub const MAX_ENEMIES: usize = 4;
+/// Monsters this close (in pixels) to the one touched join the battle.
+pub const JOIN_DISTANCE: i32 = 48;
+/// A turn takes `TURN / speed` of battle time.
+const TURN: u32 = 1200;
+/// Ticks to show what an action did before the next turn.
+const SHOW_TICKS: u16 = 40;
+/// Ticks a damage or healing number floats.
+const POPUP_TICKS: u16 = 40;
+/// Most turns shown in the turn order column.
+const PREVIEW: usize = 8;
+const HEAL: Rgb565 = Rgb565::new(10, 63, 10);
+const COMMANDS: [&str; 3] = ["Attack", "Item", "Run"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fighter {
+    Party(usize),
+    Enemy(usize),
+}
+
+/// How the battle stands after a tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Fighting,
+    Won,
+    Fled,
+    Lost,
+}
+
+struct Enemy {
+    npc: usize,
+    def: &'static MonsterDef,
+    hp: u16,
+    /// Top-left corner of its sprite on the map.
+    at: Point,
+}
+
+struct Popup {
+    /// Above whose head, in map pixels.
+    at: Point,
+    value: u16,
+    heal: bool,
+    ticks: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// A party member chooses: Attack, Item or Run.
+    Command(usize),
+    /// Choosing whom to attack: index into the enemies.
+    Target(usize),
+    /// Choosing an item, then who gets it.
+    Item(usize),
+    ItemTarget {
+        item: usize,
+        member: usize,
+    },
+    /// Showing what happened; then the next turn.
+    Show(u16),
+    /// A monster's turn, announced; it strikes when this runs out.
+    Windup(u16),
+    /// Results, one line at a time.
+    Won(usize),
+    Fled(u16),
+    Lost,
+}
+
+pub struct Battle {
+    enemies: heapless::Vec<Enemy, MAX_ENEMIES>,
+    /// Battle time until each fighter's turn: party members, then enemies.
+    wait: [u32; MAX_PARTY + MAX_ENEMIES],
+    turn: Fighter,
+    phase: Phase,
+    popups: heapless::Vec<Popup, 6>,
+    message: Message,
+    /// Where each party member stands: the player, the others behind.
+    spots: [Point; MAX_PARTY],
+    facing: Dir,
+    results: heapless::Vec<Message, 4>,
+    rng: u32,
+}
+
+impl Battle {
+    /// A battle against the monster NPCs `foes`, the player's sprite at
+    /// `player`. `seed` is any number, for the dice.
+    pub fn new(foes: &[usize], npcs: &[Npc], party: &Party, player: Point, seed: u32) -> Self {
+        let mut enemies = heapless::Vec::new();
+        for &npc in foes.iter().take(MAX_ENEMIES) {
+            let Some(monster) = npcs[npc].def.monster else {
+                continue;
+            };
+            let def = &MONSTERS[usize::from(monster)];
+            let at = npcs[npc].actor.px();
+            let _ = enemies.push(Enemy {
+                npc,
+                def,
+                hp: def.hp,
+                at,
+            });
+        }
+        let facing = enemies
+            .first()
+            .map_or(Dir::Down, |e: &Enemy| Dir::towards(player, e.at));
+        let back = facing.delta() * -16;
+        let side = Point::new(facing.delta().y, facing.delta().x) * 14;
+        let spots = [player, player + back + side, player + back - side];
+        let mut battle = Self {
+            enemies,
+            wait: [0; MAX_PARTY + MAX_ENEMIES],
+            turn: Fighter::Party(0),
+            phase: Phase::Show(0),
+            popups: heapless::Vec::new(),
+            message: Message::new(),
+            spots,
+            facing,
+            results: heapless::Vec::new(),
+            rng: seed | 1,
+        };
+        for i in 0..MAX_PARTY + MAX_ENEMIES {
+            let fighter = battle.fighter(i);
+            battle.wait[i] = battle.delay(fighter, party);
+        }
+        battle.next_turn(party);
+        battle
+    }
+
+    /// Whether a party member is choosing what to do.
+    #[cfg(test)]
+    pub fn commanding(&self) -> bool {
+        matches!(self.phase, Phase::Command(_))
+    }
+
+    fn fighter(&self, i: usize) -> Fighter {
+        if i < MAX_PARTY {
+            Fighter::Party(i)
+        } else {
+            Fighter::Enemy(i - MAX_PARTY)
+        }
+    }
+
+    fn slot(fighter: Fighter) -> usize {
+        match fighter {
+            Fighter::Party(i) => i,
+            Fighter::Enemy(i) => MAX_PARTY + i,
+        }
+    }
+
+    fn speed(&self, fighter: Fighter, party: &Party) -> u16 {
+        match fighter {
+            Fighter::Party(i) => party.get(i).map_or(1, |s| s.speed),
+            Fighter::Enemy(i) => self.enemies.get(i).map_or(1, |e| e.def.speed),
+        }
+    }
+
+    fn delay(&self, fighter: Fighter, party: &Party) -> u32 {
+        TURN / u32::from(self.speed(fighter, party).max(1))
+    }
+
+    fn alive(&self, fighter: Fighter, party: &Party) -> bool {
+        match fighter {
+            Fighter::Party(i) => party.get(i).is_some_and(|s| s.hp > 0),
+            Fighter::Enemy(i) => self.enemies.get(i).is_some_and(|e| e.hp > 0),
+        }
+    }
+
+    /// Whoever's turn comes first after `wait`.
+    fn first(&self, wait: &[u32], party: &Party) -> Option<Fighter> {
+        (0..wait.len())
+            .map(|i| self.fighter(i))
+            .filter(|&f| self.alive(f, party))
+            .min_by_key(|&f| wait[Self::slot(f)])
+    }
+
+    /// The next turns, starting with the current one.
+    pub fn turn_order(&self, party: &Party) -> heapless::Vec<Fighter, PREVIEW> {
+        let mut order = heapless::Vec::new();
+        let _ = order.push(self.turn);
+        let mut wait = self.wait;
+        while !order.is_full() {
+            let Some(next) = self.first(&wait, party) else {
+                break;
+            };
+            let _ = order.push(next);
+            wait[Self::slot(next)] += self.delay(next, party);
+        }
+        order
+    }
+
+    fn next_turn(&mut self, party: &Party) {
+        let Some(next) = self.first(&self.wait, party) else {
+            return;
+        };
+        let elapsed = self.wait[Self::slot(next)];
+        for w in &mut self.wait {
+            *w = w.saturating_sub(elapsed);
+        }
+        self.wait[Self::slot(next)] = self.delay(next, party);
+        self.turn = next;
+        self.message.clear();
+        self.phase = match next {
+            Fighter::Party(_) => Phase::Command(0),
+            Fighter::Enemy(i) => {
+                let name = self.enemies[i].def.name;
+                self.say(format_args!("{name} attacks!"));
+                Phase::Windup(SHOW_TICKS / 2)
+            }
+        };
+    }
+
+    fn roll(&mut self) -> u32 {
+        // xorshift32
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        self.rng
+    }
+
+    fn damage(&mut self, attack: u16, defense: u16) -> u16 {
+        let extra = (self.roll() % (u32::from(attack) / 2 + 1)) as u16;
+        (attack + extra).saturating_sub(defense / 2).max(1)
+    }
+
+    fn popup(&mut self, at: Point, value: u16, heal: bool) {
+        if self.popups.is_full() {
+            self.popups.remove(0);
+        }
+        let _ = self.popups.push(Popup {
+            at,
+            value,
+            heal,
+            ticks: POPUP_TICKS,
+        });
+    }
+
+    fn say(&mut self, args: core::fmt::Arguments) {
+        self.message.clear();
+        let _ = self.message.write_fmt(args);
+    }
+
+    /// Living enemies' indices.
+    fn targets(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
+    }
+
+    /// A tick with buttons newly `pressed`. Defeated monsters are hidden
+    /// from the map right away; gold is the party's purse.
+    pub fn update(
+        &mut self,
+        pressed: Buttons,
+        party: &mut Party,
+        inventory: &mut [u8],
+        gold: &mut u32,
+        npcs: &mut [Npc],
+    ) -> (Outcome, Option<Sfx>) {
+        for popup in &mut self.popups {
+            popup.ticks = popup.ticks.saturating_sub(1);
+        }
+        self.popups.retain(|p| p.ticks > 0);
+
+        let member = match self.turn {
+            Fighter::Party(i) => i,
+            Fighter::Enemy(_) => 0,
+        };
+        let mut sound = None;
+        match self.phase {
+            Phase::Command(before) => {
+                let cursor = step(before, pressed, COMMANDS.len());
+                self.phase = Phase::Command(cursor);
+                if cursor != before {
+                    sound = Some(Sfx::Cursor);
+                }
+                if pressed.a {
+                    sound = Some(Sfx::Cursor);
+                    self.phase = match cursor {
+                        0 => Phase::Target(self.targets().next().unwrap_or(0)),
+                        1 => Phase::Item(0),
+                        _ => {
+                            if !self.roll().is_multiple_of(4) {
+                                self.say(format_args!("Got away!"));
+                                sound = Some(Sfx::Door);
+                                Phase::Fled(SHOW_TICKS)
+                            } else {
+                                self.say(format_args!("Can't get away!"));
+                                Phase::Show(SHOW_TICKS)
+                            }
+                        }
+                    };
+                }
+            }
+            Phase::Target(target) => {
+                let targets: heapless::Vec<usize, MAX_ENEMIES> = self.targets().collect();
+                let at = targets.iter().position(|&t| t == target).unwrap_or(0);
+                let moved = pressed.up || pressed.down || pressed.left || pressed.right;
+                let forward = pressed.down || pressed.right;
+                let at = if moved && !targets.is_empty() {
+                    (at + if forward { 1 } else { targets.len() - 1 }) % targets.len()
+                } else {
+                    at
+                };
+                let target = targets.get(at).copied().unwrap_or(0);
+                self.phase = Phase::Target(target);
+                if moved {
+                    sound = Some(Sfx::Cursor);
+                }
+                if pressed.b {
+                    self.phase = Phase::Command(0);
+                } else if pressed.a {
+                    let attack = party[member].attack;
+                    let defense = self.enemies[target].def.defense;
+                    let damage = self.damage(attack, defense);
+                    let enemy = &mut self.enemies[target];
+                    enemy.hp = enemy.hp.saturating_sub(damage);
+                    let (at, dead, npc) = (enemy.at, enemy.hp == 0, enemy.npc);
+                    self.popup(at, damage, false);
+                    sound = Some(Sfx::Slash);
+                    if dead {
+                        npcs[npc].hidden = true;
+                        sound = Some(Sfx::Defeat);
+                    }
+                    self.phase = Phase::Show(SHOW_TICKS);
+                }
+            }
+            Phase::Item(cursor) => {
+                let owned = owned(inventory).count();
+                let moved = step(cursor, pressed, owned.max(1));
+                if moved != cursor {
+                    sound = Some(Sfx::Cursor);
+                }
+                self.phase = Phase::Item(moved);
+                if pressed.b {
+                    self.phase = Phase::Command(1);
+                } else if pressed.a
+                    && let Some(item) = owned_nth(inventory, moved)
+                {
+                    sound = Some(Sfx::Cursor);
+                    self.phase = Phase::ItemTarget { item, member };
+                }
+            }
+            Phase::ItemTarget {
+                item,
+                member: before,
+            } => {
+                let who = step(before, pressed, party.len());
+                if who != before {
+                    sound = Some(Sfx::Cursor);
+                }
+                self.phase = Phase::ItemTarget { item, member: who };
+                if pressed.b {
+                    self.phase = Phase::Item(0);
+                } else if pressed.a {
+                    let before = party[who].hp;
+                    let message = party[who].use_item(inventory, item);
+                    let healed = party[who].hp - before;
+                    if healed > 0 {
+                        self.popup(self.spots[who], healed, true);
+                        sound = Some(Sfx::Heal);
+                        self.phase = Phase::Show(SHOW_TICKS);
+                    } else {
+                        self.message = message;
+                        sound = Some(Sfx::Denied);
+                    }
+                }
+            }
+            Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
+            Phase::Show(_) => {
+                if self.targets().next().is_none() {
+                    sound = Some(self.win(party, gold));
+                } else if party.iter().all(|s| s.hp == 0) {
+                    self.say(format_args!("The party has fallen..."));
+                    self.phase = Phase::Lost;
+                    sound = Some(Sfx::GameOver);
+                } else {
+                    self.next_turn(party);
+                }
+            }
+            Phase::Windup(ticks) if ticks > 0 => self.phase = Phase::Windup(ticks - 1),
+            Phase::Windup(_) => {
+                if let Fighter::Enemy(i) = self.turn {
+                    sound = Some(self.enemy_turn(i, party));
+                }
+            }
+            Phase::Won(line) => {
+                if pressed.a || pressed.b {
+                    if line + 1 >= self.results.len() {
+                        return (Outcome::Won, None);
+                    }
+                    self.phase = Phase::Won(line + 1);
+                }
+            }
+            Phase::Fled(ticks) if ticks > 0 => self.phase = Phase::Fled(ticks - 1),
+            Phase::Fled(_) => return (Outcome::Fled, None),
+            Phase::Lost => {
+                if pressed.a {
+                    return (Outcome::Lost, None);
+                }
+            }
+        }
+        (Outcome::Fighting, sound)
+    }
+
+    /// The monster `i` hits someone in the party.
+    fn enemy_turn(&mut self, i: usize, party: &mut Party) -> Sfx {
+        let alive: heapless::Vec<usize, MAX_PARTY> =
+            (0..party.len()).filter(|&m| party[m].hp > 0).collect();
+        let target = alive[(self.roll() as usize) % alive.len()];
+        let attack = self.enemies[i].def.attack;
+        let damage = self.damage(attack, party[target].defense);
+        party[target].hp = party[target].hp.saturating_sub(damage);
+        self.popup(self.spots[target], damage, false);
+        // The message stays up while the number floats, then the next turn.
+        let name = self.enemies[i].def.name;
+        let who = party[target].name;
+        self.say(format_args!("{name} hits {who}!"));
+        self.phase = Phase::Show(SHOW_TICKS);
+        Sfx::Hit
+    }
+
+    fn win(&mut self, party: &mut Party, gold: &mut u32) -> Sfx {
+        let exp: u32 = self.enemies.iter().map(|e| u32::from(e.def.exp)).sum();
+        let found: u32 = self.enemies.iter().map(|e| u32::from(e.def.gold)).sum();
+        *gold += found;
+        let mut line = Message::new();
+        let _ = write!(line, "Won! {exp} EXP, {found} gold");
+        let _ = self.results.push(line);
+        let mut sound = Sfx::Win;
+        for stats in party.iter_mut() {
+            if stats.hp == 0 {
+                // Back on their feet, barely.
+                stats.hp = 1;
+                continue;
+            }
+            if stats.gain_exp(exp) > 0 {
+                let mut line = Message::new();
+                let _ = write!(line, "{} is now Lv {}!", stats.name, stats.level);
+                let _ = self.results.push(line);
+                sound = Sfx::LevelUp;
+            }
+        }
+        self.message.clear();
+        self.phase = Phase::Won(0);
+        sound
+    }
+
+    /// Party members besides the player, and things floating over heads: in
+    /// map coordinates.
+    pub fn draw_world<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+    ) -> Result<(), D::Error> {
+        let column = match self.facing {
+            Dir::Down => 0,
+            Dir::Up => 1,
+            Dir::Left => 2,
+            Dir::Right => 3,
+        };
+        for (i, stats) in party.iter().enumerate().skip(1) {
+            if stats.hp > 0 {
+                let sprite = CHARACTERS[usize::from(stats.character)].sprite;
+                sprite.draw_tile(d, (column, 0), self.spots[i])?;
+            }
+        }
+        let above = |at: Point| at + Point::new(8, -3);
+        match self.phase {
+            Phase::Target(t) => ui::arrow(d, above(self.enemies[t].at), true)?,
+            Phase::ItemTarget { member, .. } => ui::arrow(d, above(self.spots[member]), true)?,
+            Phase::Command(_) | Phase::Item(_) => {
+                if let Fighter::Party(i) = self.turn {
+                    ui::arrow(d, above(self.spots[i]), true)?;
+                }
+            }
+            _ => {}
+        }
+        let mut text = heapless::String::<6>::new();
+        for popup in &self.popups {
+            text.clear();
+            let _ = write!(text, "{}", popup.value);
+            let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
+            let width = (text.len() as u32 * CHAR.width) as i32;
+            let at = popup.at + Point::new(8 - width / 2, -8 - rise);
+            ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
+            ui::text(d, &text, at, if popup.heal { HEAL } else { WHITE })?;
+        }
+        Ok(())
+    }
+
+    /// Windows: turn order, the party, commands and messages.
+    pub fn draw_ui<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+        inventory: &[u8],
+    ) -> Result<(), D::Error> {
+        let size = d.bounding_box().size;
+        let line = CHAR.height as i32;
+
+        // The party at the bottom.
+        let rows = party.len().max(1) as i32;
+        let party_area = Rectangle::new(
+            Point::new(2, size.height as i32 - rows * line - 10),
+            Size::new(size.width.saturating_sub(4), (rows * line + 8) as u32),
+        );
+        ui::window(d, &party_area)?;
+        let mut s = heapless::String::<12>::new();
+        for (i, stats) in party.iter().enumerate() {
+            let y = party_area.top_left.y + 4 + i as i32 * line;
+            let color = if stats.hp == 0 { GREY } else { WHITE };
+            ui::text(
+                d,
+                stats.name,
+                Point::new(party_area.top_left.x + 9, y),
+                color,
+            )?;
+            s.clear();
+            let _ = write!(s, "{}/{}", stats.hp, stats.max_hp);
+            let right = party_area.top_left.x + party_area.size.width as i32 - 5;
+            ui::text_right(d, &s, Point::new(right, y), color)?;
+            let pointed = match self.phase {
+                Phase::ItemTarget { member, .. } => member == i,
+                Phase::Command(_) | Phase::Target(_) | Phase::Item(_) => {
+                    self.turn == Fighter::Party(i)
+                }
+                _ => false,
+            };
+            if pointed {
+                ui::arrow(d, Point::new(party_area.top_left.x + 6, y + 4), false)?;
+            }
+        }
+
+        // Who's next, as a column of little sprites on the right.
+        let room = (party_area.top_left.y - 4) / 17;
+        let order = self.turn_order(party);
+        let shown = order.len().min(room.max(1) as usize);
+        let column = Rectangle::new(
+            Point::new(size.width as i32 - 24, 2),
+            Size::new(22, shown as u32 * 17 + 5),
+        );
+        ui::window(d, &column)?;
+        for (i, fighter) in order.iter().take(shown).enumerate() {
+            let sprite = match *fighter {
+                Fighter::Party(m) => CHARACTERS[usize::from(party[m].character)].sprite,
+                Fighter::Enemy(e) => self.enemies[e].def.sprite,
+            };
+            sprite.draw_tile(
+                d,
+                (0, 0),
+                column.top_left + Point::new(3, 3 + i as i32 * 17),
+            )?;
+        }
+
+        // Commands, items, or a message, above the party.
+        let menu = |entries: usize, width: u32| {
+            Rectangle::new(
+                Point::new(2, party_area.top_left.y - entries as i32 * line - 9),
+                Size::new(width, (entries as i32 * line + 8) as u32),
+            )
+        };
+        match self.phase {
+            Phase::Command(cursor) => {
+                let area = menu(COMMANDS.len(), 52);
+                ui::window(d, &area)?;
+                for (i, command) in COMMANDS.iter().enumerate() {
+                    let at = area.top_left + Point::new(10, 4 + i as i32 * line);
+                    ui::text(d, command, at, WHITE)?;
+                    if i == cursor {
+                        ui::arrow(d, at + Point::new(-3, 4), false)?;
+                    }
+                }
+            }
+            Phase::Target(t) => {
+                let name = self.enemies[t].def.name;
+                self.message_box(d, name)?;
+            }
+            Phase::Item(cursor) | Phase::ItemTarget { item: cursor, .. } => {
+                let (cursor, picked) = match self.phase {
+                    Phase::ItemTarget { item, .. } => {
+                        (owned(inventory).position(|i| i == item).unwrap_or(0), true)
+                    }
+                    _ => (cursor, false),
+                };
+                let visible = 3;
+                let width = size.width.saturating_sub(30).min(110);
+                let area = menu(visible, width);
+                ui::window(d, &area)?;
+                let first = (cursor + 1).saturating_sub(visible);
+                let mut any = false;
+                for (row, item) in owned(inventory).enumerate().skip(first).take(visible) {
+                    any = true;
+                    let at = area.top_left + Point::new(10, 4 + (row - first) as i32 * line);
+                    ui::text(d, ITEMS[item].name, at, if picked { GREY } else { WHITE })?;
+                    s.clear();
+                    let _ = write!(s, "x{}", inventory[item]);
+                    let right = area.top_left.x + area.size.width as i32 - 5;
+                    ui::text_right(d, &s, Point::new(right, at.y), WHITE)?;
+                    if row == cursor {
+                        ui::arrow(d, at + Point::new(-3, 4), false)?;
+                    }
+                }
+                if !any {
+                    ui::text(d, "No items.", area.top_left + Point::new(10, 4), GREY)?;
+                }
+            }
+            Phase::Won(line) => {
+                if let Some(text) = self.results.get(line) {
+                    self.message_box(d, text)?;
+                }
+            }
+            Phase::Lost => {
+                let area = Rectangle::new(
+                    Point::new(10, size.height as i32 / 2 - 16),
+                    Size::new(size.width.saturating_sub(20), 2 * line as u32 + 12),
+                );
+                ui::window(d, &area)?;
+                let center = |text: &str, y: i32| {
+                    let width = (text.len() as u32 * CHAR.width) as i32;
+                    Point::new(area.top_left.x + (area.size.width as i32 - width) / 2, y)
+                };
+                ui::text(
+                    d,
+                    "GAME OVER",
+                    center("GAME OVER", area.top_left.y + 5),
+                    WHITE,
+                )?;
+                ui::text(
+                    d,
+                    "A: try again",
+                    center("A: try again", area.top_left.y + 5 + line + 2),
+                    GREY,
+                )?;
+            }
+            _ => {}
+        }
+        if !self.message.is_empty() && !matches!(self.phase, Phase::Lost | Phase::Won(_)) {
+            self.message_box(d, &self.message)?;
+        }
+        Ok(())
+    }
+
+    /// A message at the top left, left of the turn order, in up to two lines.
+    fn message_box<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        text: &str,
+    ) -> Result<(), D::Error> {
+        let width = d.bounding_box().size.width.saturating_sub(30);
+        let columns = (width.saturating_sub(10) / CHAR.width).max(1) as usize;
+        let rows = lines(text, columns).take(2).count().max(1) as u32;
+        let area = Rectangle::new(Point::new(2, 2), Size::new(width, rows * CHAR.height + 8));
+        ui::window(d, &area)?;
+        for (i, line) in lines(text, columns).take(2).enumerate() {
+            let at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
+            ui::text(d, line, at, WHITE)?;
+        }
+        Ok(())
+    }
+}
+
+/// `cursor` moved by up and down among `count` entries.
+fn step(cursor: usize, pressed: Buttons, count: usize) -> usize {
+    let count = count.max(1);
+    if pressed.up {
+        (cursor + count - 1) % count
+    } else if pressed.down {
+        (cursor + 1) % count
+    } else {
+        cursor.min(count - 1)
+    }
+}
+
+fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
+    (0..inventory.len()).filter(|&i| inventory[i] > 0)
+}
+
+fn owned_nth(inventory: &[u8], n: usize) -> Option<usize> {
+    owned(inventory).nth(n)
+}

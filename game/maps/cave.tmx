@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="12">
  <properties>
   <property name="music" value="2 - The Cave"/>
  </properties>
@@ -215,7 +215,55 @@
    </properties>
    <point/>
   </object>
-  <object id="7" name="miner" x="296" y="318">
+  <object id="7" name="slime" x="104" y="302">
+   <properties>
+    <property name="monster" value="slime"/>
+    <property name="script">(on start
+  (loop
+    (walk left 2)
+    (wait 40)
+    (walk right 2)
+    (wait 40)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" name="slime" x="440" y="206">
+   <properties>
+    <property name="monster" value="slime"/>
+    <property name="script">(on start
+  (loop
+    (walk left 3)
+    (wait 50)
+    (walk right 3)
+    (wait 50)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="bat" x="408" y="254">
+   <properties>
+    <property name="monster" value="bat"/>
+    <property name="script">(on start
+  (loop
+    (walk right 3)
+    (wait 20)
+    (walk left 3)
+    (wait 20)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="bat" x="456" y="318">
+   <properties>
+    <property name="monster" value="bat"/>
+    <property name="script">(on start
+  (loop
+    (walk up 1)
+    (wait 30)
+    (walk down 1)
+    (wait 30)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" name="miner" x="296" y="318">
    <properties>
     <property name="script">(on talk
   (face player)

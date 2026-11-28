@@ -1,0 +1,12 @@
+; Monsters. Place one in a map with an object property `monster` naming it;
+; give it a script to make it wander. Touching one starts a battle.
+;
+; (monster id "Name" "Sprite" (hp n) (attack n) (defense n) (speed n) (exp n) (gold n))
+; - Sprite: a folder in assets/ninja-adventure/Actor/Monster.
+; - speed: how often its turn comes, compared with the party's.
+; - exp, gold: what beating it gives the party.
+
+(monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
+(monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4))
+(monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (exp 16) (gold 8))
+(monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (exp 24) (gold 12))
