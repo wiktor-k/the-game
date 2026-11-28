@@ -9,6 +9,9 @@ pub struct ItemDef {
     pub icon: &'static Sheet,
     pub effect: Effect,
     pub description: &'static str,
+    /// A weapon as held when striking: four square frames, pointing down,
+    /// up, left and right, with the handle in the middle.
+    pub in_hand: Option<&'static Sheet>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,12 +20,57 @@ pub enum Effect {
     HealAll,
     /// Kept for a script to take, like the dynamite.
     Key,
+    /// Worn in a slot, raising a stat.
+    Equip(Slot, Stat, u16),
+}
+
+/// Where gear is worn, one piece each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Weapon,
+    Armor,
+    Accessory,
+}
+
+pub const SLOTS: [Slot; 3] = [Slot::Weapon, Slot::Armor, Slot::Accessory];
+
+impl Slot {
+    pub fn name(self) -> &'static str {
+        match self {
+            Slot::Weapon => "Weapon",
+            Slot::Armor => "Armor",
+            Slot::Accessory => "Accessory",
+        }
+    }
+}
+
+/// A stat gear can raise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stat {
+    Attack,
+    Defense,
+    Speed,
+}
+
+impl Stat {
+    pub fn label(self) -> &'static str {
+        match self {
+            Stat::Attack => "ATK",
+            Stat::Defense => "DEF",
+            Stat::Speed => "SPD",
+        }
+    }
 }
 
 impl ItemDef {
-    /// Whether it can be used from the menu or in battle.
+    /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
         self.effect != Effect::Key
+    }
+
+    /// Whether it's used up, like a potion; only those work in battle.
+    pub fn consumable(&self) -> bool {
+        matches!(self.effect, Effect::Heal(_) | Effect::HealAll)
     }
 }
 
@@ -40,7 +88,6 @@ pub type Party = heapless::Vec<Stats, MAX_PARTY>;
 pub struct CharacterDef {
     pub name: &'static str,
     pub sprite: &'static Sheet,
-    pub face: &'static Sheet,
     pub poses: Poses,
     pub hp: u16,
     pub max_hp: u16,
@@ -49,6 +96,8 @@ pub struct CharacterDef {
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
+    /// What they start with on: an item per slot.
+    pub gear: [Option<u16>; SLOTS.len()],
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -62,11 +111,11 @@ pub struct Poses {
 }
 
 /// A character's stats.
+#[derive(Clone, Copy)]
 pub struct Stats {
     /// Index into [`CHARACTERS`].
     pub character: u16,
     pub name: &'static str,
-    pub face: &'static Sheet,
     pub level: u8,
     pub hp: u16,
     pub max_hp: u16,
@@ -75,9 +124,12 @@ pub struct Stats {
     pub exp: u32,
     /// EXP needed for the next level.
     pub next: u32,
+    /// Without gear; see [`Stats::get`].
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
+    /// What they have on: an item per slot, in the order of [`SLOTS`].
+    pub gear: [Option<u16>; SLOTS.len()],
 }
 
 impl Stats {
@@ -87,7 +139,6 @@ impl Stats {
         Self {
             character,
             name: def.name,
-            face: def.face,
             level: 1,
             hp: def.hp,
             max_hp: def.max_hp,
@@ -98,7 +149,40 @@ impl Stats {
             attack: def.attack,
             defense: def.defense,
             speed: def.speed,
+            gear: def.gear,
         }
+    }
+
+    /// A stat with what the gear adds.
+    pub fn get(&self, stat: Stat) -> u16 {
+        let base = match stat {
+            Stat::Attack => self.attack,
+            Stat::Defense => self.defense,
+            Stat::Speed => self.speed,
+        };
+        let worn = self.gear.iter().flatten();
+        base + worn
+            .map(|&item| match ITEMS[usize::from(item)].effect {
+                Effect::Equip(_, raised, n) if raised == stat => n,
+                _ => 0,
+            })
+            .sum::<u16>()
+    }
+
+    /// The item worn in `slot`.
+    pub fn worn(&self, slot: Slot) -> Option<usize> {
+        self.gear[slot as usize].map(usize::from)
+    }
+
+    /// Takes off what's in `slot`, back into `inventory`. Whether there was
+    /// anything.
+    pub fn unequip(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
+        let Some(item) = self.gear[slot as usize].take() else {
+            return false;
+        };
+        let count = &mut inventory[usize::from(item)];
+        *count = count.saturating_add(1).min(MAX_COUNT);
+        true
     }
 
     /// Adds EXP; returns how many levels were gained. Each level adds HP,
@@ -123,11 +207,16 @@ impl Stats {
     }
 
     /// What item `item` would do: the stat it changes, its value now and
-    /// after. `None` for items that aren't used up, like keys.
+    /// after. `None` for keys.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
         let heal = match ITEMS[item].effect {
             Effect::Heal(hp) => hp,
             Effect::HealAll => self.max_hp,
+            Effect::Equip(slot, stat, _) => {
+                let mut geared = *self;
+                geared.gear[slot as usize] = Some(item as u16);
+                return Some((stat.label(), self.get(stat), geared.get(stat)));
+            }
             Effect::Key => return None,
         };
         Some(("HP", self.hp, self.hp.saturating_add(heal).min(self.max_hp)))
@@ -143,7 +232,13 @@ impl Stats {
             let _ = message.push_str("Keep it for later.");
             return message;
         };
-        if after == now {
+        if let Effect::Equip(slot, ..) = ITEMS[item].effect {
+            // What was on goes back in the bag.
+            self.unequip(inventory, slot);
+            self.gear[slot as usize] = Some(item as u16);
+            inventory[item] -= 1;
+            let _ = message.push_str("Equipped.");
+        } else if after == now {
             let _ = message.push_str("HP is full.");
         } else {
             self.hp = after;

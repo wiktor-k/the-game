@@ -12,7 +12,7 @@ use crate::{
     actor::Dir,
     assets::{CHARACTERS, FX_CLAW, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx, Sheet},
     dialogue::lines,
-    items::{MAX_PARTY, Message, Party},
+    items::{MAX_PARTY, Message, Party, Stat},
     npc::Npc,
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -258,7 +258,7 @@ impl Battle {
 
     fn speed(&self, fighter: Fighter, party: &Party) -> u16 {
         match fighter {
-            Fighter::Party(i) => party.get(i).map_or(1, |s| s.speed),
+            Fighter::Party(i) => party.get(i).map_or(1, |s| s.get(Stat::Speed)),
             Fighter::Enemy(i) => self.enemies.get(i).map_or(1, |e| e.def.speed),
         }
     }
@@ -416,7 +416,7 @@ impl Battle {
                 if pressed.b {
                     self.phase = Phase::Command(0);
                 } else if pressed.a {
-                    let attack = party[member].attack;
+                    let attack = party[member].get(Stat::Attack);
                     let defense = self.enemies[target].def.defense;
                     let damage = self.damage(attack, defense);
                     let strike = Act::Strike {
@@ -546,7 +546,7 @@ impl Battle {
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
         let target = alive[(self.roll() as usize) % alive.len()];
-        let damage = self.damage(self.enemies[i].def.attack, party[target].defense);
+        let damage = self.damage(self.enemies[i].def.attack, party[target].get(Stat::Defense));
         let strike = Act::Strike {
             who: Fighter::Enemy(i),
             target: Fighter::Party(target),
@@ -966,7 +966,7 @@ fn step(cursor: usize, pressed: Buttons, count: usize) -> usize {
 
 /// Items usable in battle that the party has.
 fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    (0..inventory.len()).filter(|&i| inventory[i] > 0 && ITEMS[i].usable())
+    (0..inventory.len()).filter(|&i| inventory[i] > 0 && ITEMS[i].consumable())
 }
 
 fn owned_nth(inventory: &[u8], n: usize) -> Option<usize> {

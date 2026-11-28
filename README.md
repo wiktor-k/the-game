@@ -158,16 +158,32 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 Key items, like the dynamite, aren't used up from the menu or in battle;
 scripts check for them with `(has …)` and take them with `(take …)`.
 
+Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
+or `speed`):
+
+```lisp
+(item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A samurai's sword.")
+(item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4)) "Iron rings.")
+(item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3)) "Light boots.")
+```
+
+A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
+`Items/Weapons` do) shows in the hand when striking. `Items/Gear` holds
+armor and accessory icons cut out of the pack's `Ui/Skill Icon`.
+
 A chest is an object with a `chest` property naming the item in it, plus an
 optional `count` and `level`; like NPCs, use a point object. It gives its
 item once and stays open (a flag `chest:<map>:<object id>` remembers it).
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. A on an item opens
-a window over the list with the party, drawn like the status screen; A
-again uses the item on the character with the cursor, B goes back. The
-party holds up to three characters (`MAX_PARTY`); up and down page through
-them on the Status tab.
+a window over the list with the party and what the item would do, e.g.
+"ATK: 12 → 15" (green if it goes up, red if down); A again uses it, or puts
+the gear on, on the character with the cursor (what they had on goes back
+in the bag); B goes back. The party holds up to three characters
+(`MAX_PARTY`); up and down page through them on the Status tab, which shows
+their gear: A moves to it, A takes the piece with the cursor off, B goes
+back. Gear can't be changed in battle.
 
 ## Party
 
@@ -175,11 +191,12 @@ them on the Status tab.
 one starts in it, scripts add others with `(join id)`:
 
 ```lisp
-(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 10) (defense 6))
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana))
 ```
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
-its sprite walks on the map, its `Faceset.png` shows in the menu. Rin, in the
+its sprite walks on the map and shows in the menu. Stats are without gear;
+`(gear …)` lists what they start with on. Rin, in the
 dojo, is the example: she asks to come along, joins if you say yes, and
 hides from the dojo from then on:
 

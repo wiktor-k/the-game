@@ -33,7 +33,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
-use items::{MAX_PARTY, Party, Stats};
+use items::{MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
 use npc::{Npc, World};
@@ -481,23 +481,49 @@ impl Game {
         if look.walk > 0 {
             shown.walk = look.walk;
         }
-        let poses = match fighter {
-            Fighter::Party(m) => &assets::CHARACTERS[usize::from(self.party[m].character)].poses,
+        let member = match fighter {
+            Fighter::Party(m) => &self.party[m],
             Fighter::Enemy(_) => {
                 // Monsters fidget while they wait.
                 shown.walk = self.tick / 2 + 1;
                 return shown.draw(d);
             }
         };
-        let column = match shown.dir {
-            Dir::Down => 0,
-            Dir::Up => 1,
-            Dir::Left => 2,
-            Dir::Right => 3,
+        let poses = &assets::CHARACTERS[usize::from(member.character)].poses;
+        let (column, hand) = match shown.dir {
+            Dir::Down => (0, Point::new(13, 12)),
+            Dir::Up => (1, Point::new(4, 1)),
+            Dir::Left => (2, Point::new(1, 11)),
+            Dir::Right => (3, Point::new(14, 11)),
         };
         match look.pose {
             Pose::Stand => shown.draw(d),
-            Pose::Attack => poses.attack.draw_tile(d, (column, 0), shown.px()),
+            Pose::Attack => {
+                // The weapon out of the hand, behind them when facing away.
+                let held = member
+                    .worn(Slot::Weapon)
+                    .and_then(|w| assets::ITEMS[w].in_hand);
+                let draw_held = |d: &mut D| match held {
+                    Some(sheet) => {
+                        let frame = sheet.size().height as i32;
+                        let src = Rectangle::new(
+                            Point::new(column * frame, 0),
+                            Size::new(frame as u32, frame as u32),
+                        );
+                        let at = shown.px() + hand - Point::new(frame / 2, frame / 2);
+                        sheet.draw(d, src, at)
+                    }
+                    None => Ok(()),
+                };
+                if shown.dir == Dir::Up {
+                    draw_held(d)?;
+                }
+                poses.attack.draw_tile(d, (column, 0), shown.px())?;
+                if shown.dir != Dir::Up {
+                    draw_held(d)?;
+                }
+                Ok(())
+            }
             Pose::Down => poses.down.draw_tile(d, (0, 0), shown.px()),
             Pose::Cheer => poses.cheer.draw_tile(d, (0, 0), shown.px()),
         }
@@ -1133,8 +1159,9 @@ mod tests {
         press(&mut game, a, 1);
         press(&mut game, Buttons::default(), 1);
         assert_eq!(
-            game.inventory[0], 2,
-            "didn't open the chest with two potions"
+            game.inventory.iter().sum::<u8>(),
+            1,
+            "didn't open the chest"
         );
     }
 
@@ -1827,7 +1854,7 @@ mod item_tests {
     use super::*;
     use crate::{
         assets::{ITEMS, Level, MapData},
-        items::Effect,
+        items::{Effect, Stat},
         npc::{NpcDef, Op},
     };
 
@@ -1964,6 +1991,76 @@ mod item_tests {
         tap(&mut game, A);
         assert_eq!(game.inventory[potion], 1);
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Denied)));
+    }
+
+    /// The items that are worn in `slot`, with what they add.
+    fn gear(slot: Slot) -> Vec<(usize, u16)> {
+        ITEMS
+            .iter()
+            .enumerate()
+            .filter_map(|(i, item)| match item.effect {
+                Effect::Equip(s, Stat::Attack, n) if s == slot => Some((i, n)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn gear_raises_a_stat_and_swaps_with_whats_on() {
+        let weapons = gear(Slot::Weapon);
+        let [(first, a), (second, b), ..] = weapons[..] else {
+            panic!("needs two weapons that raise attack");
+        };
+        let mut inventory = [0; assets::ITEM_COUNT];
+        (inventory[first], inventory[second]) = (1, 1);
+        let mut stats = Stats::new(0);
+        stats.unequip(&mut inventory, Slot::Weapon);
+        inventory[first] = 1;
+        let base = stats.get(Stat::Attack);
+        assert_eq!(stats.effect_of(first), Some(("ATK", base, base + a)));
+        stats.use_item(&mut inventory, first);
+        assert_eq!(stats.get(Stat::Attack), base + a);
+        assert_eq!(inventory[first], 0);
+        // The second weapon replaces the first, which goes back in the bag.
+        stats.use_item(&mut inventory, second);
+        assert_eq!(stats.get(Stat::Attack), base + b);
+        assert_eq!((inventory[first], inventory[second]), (1, 0));
+        assert!(stats.unequip(&mut inventory, Slot::Weapon));
+        assert_eq!(stats.get(Stat::Attack), base);
+        assert_eq!(inventory[second], 1);
+        assert!(!stats.unequip(&mut inventory, Slot::Weapon));
+        assert!(!ITEMS[first].consumable(), "gear in battle");
+    }
+
+    #[test]
+    fn gear_goes_on_from_items_and_off_from_status() {
+        let (weapon, _) = gear(Slot::Weapon)[0];
+        let mut game = Game::new();
+        game.party[0].unequip(&mut [0; assets::ITEM_COUNT], Slot::Weapon);
+        game.inventory[weapon] = 1;
+        tap(&mut game, X);
+        // The weapon is the only item: A picks it, A again puts it on.
+        tap(&mut game, A);
+        tap(&mut game, A);
+        assert_eq!(game.party[0].worn(Slot::Weapon), Some(weapon));
+        assert_eq!(game.inventory[weapon], 0);
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Equip)));
+        // Status: A moves to the gear, A takes the weapon (first) off.
+        let right = Buttons {
+            right: true,
+            ..NONE
+        };
+        tap(&mut game, right);
+        tap(&mut game, A);
+        tap(&mut game, A);
+        assert_eq!(game.party[0].worn(Slot::Weapon), None);
+        assert_eq!(game.inventory[weapon], 1);
+        // B goes back to paging the party, another B closes.
+        let b = Buttons { b: true, ..NONE };
+        tap(&mut game, b);
+        assert!(game.menu.is_some());
+        tap(&mut game, b);
+        assert!(game.menu.is_none());
     }
 
     #[test]

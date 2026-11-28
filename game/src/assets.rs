@@ -11,7 +11,7 @@ use crate::{
     actor::{Dir, Sprite},
     audio::Sound,
     battle::MonsterDef,
-    items::{CharacterDef, Effect, ItemDef, Poses},
+    items::{CharacterDef, Effect, ItemDef, Poses, Slot, Stat},
     npc::{NpcDef, Op},
 };
 

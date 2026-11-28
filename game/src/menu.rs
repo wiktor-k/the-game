@@ -1,7 +1,9 @@
 //! The menu with the items and the status screen. It pauses the game, like
 //! in Chrono Trigger: X opens it, left and right switch tabs, B or X closes
-//! it. Up and down page through the party on the status screen. A on an item opens a window over it listing the party: A again uses
-//! the item on the character with the cursor, B goes back.
+//! it. A on an item opens a window over it listing the party: A again uses
+//! the item on (or puts the gear on) the character with the cursor, B goes
+//! back. Up and down page through the party on the status screen; A there
+//! moves to their gear, where A takes a piece off and B goes back.
 
 use core::{cmp::Ordering, fmt::Write};
 
@@ -11,7 +13,7 @@ use crate::{
     Buttons,
     assets::{CHARACTERS, ITEMS, Sfx},
     dialogue::lines,
-    items::{Message, Stats},
+    items::{Effect, Message, SLOTS, Stat, Stats},
     ui::{self, CHAR, GREEN, GREY, RED, WHITE},
 };
 
@@ -43,6 +45,8 @@ pub struct Menu {
     target: Option<usize>,
     /// Party member on the status screen.
     member: usize,
+    /// While choosing gear to take off on the status screen: the slot.
+    slot: Option<usize>,
     message: Message,
     message_ticks: u16,
 }
@@ -54,6 +58,7 @@ impl Menu {
             cursor: 0,
             target: None,
             member: 0,
+            slot: None,
             message: Message::new(),
             message_ticks: 0,
         }
@@ -73,6 +78,9 @@ impl Menu {
         if let Some(target) = self.target {
             return self.choose_target(pressed, inventory, party, target);
         }
+        if let Some(slot) = self.slot {
+            return self.choose_slot(pressed, inventory, party, slot);
+        }
         if pressed.b {
             return Action::Close;
         }
@@ -88,6 +96,10 @@ impl Menu {
             let n = party.len();
             self.member = (self.member + if pressed.down { 1 } else { n - 1 }) % n;
             sound = Some(Sfx::Cursor);
+        }
+        if self.tab == Tab::Status && pressed.a && self.member < party.len() {
+            self.slot = Some(0);
+            sound = Some(Sfx::Open);
         }
         if self.tab == Tab::Items {
             let count = owned(inventory).count();
@@ -152,10 +164,10 @@ impl Menu {
             let left = inventory[item];
             self.message = party[chosen].use_item(inventory, item);
             self.message_ticks = MESSAGE_TICKS;
-            sound = Some(if inventory[item] < left {
-                Sfx::Heal
-            } else {
-                Sfx::Denied
+            sound = Some(match ITEMS[item].effect {
+                Effect::Equip(..) => Sfx::Equip,
+                _ if inventory[item] < left => Sfx::Heal,
+                _ => Sfx::Denied,
             });
             // Back to the list when the last one is gone.
             if inventory[item] == 0 {
@@ -164,6 +176,41 @@ impl Menu {
             }
         }
         sound.map_or(Action::None, Action::Play)
+    }
+
+    /// Gear on the status screen: up and down choose a slot, A takes off
+    /// what's there, B goes back.
+    fn choose_slot(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        party: &mut [Stats],
+        slot: usize,
+    ) -> Action {
+        let Some(stats) = party.get_mut(self.member) else {
+            self.slot = None;
+            return Action::None;
+        };
+        if pressed.b {
+            self.slot = None;
+            return Action::Play(Sfx::Close);
+        }
+        let mut chosen = slot;
+        if pressed.up {
+            chosen = chosen.saturating_sub(1);
+        }
+        if pressed.down {
+            chosen = (chosen + 1).min(SLOTS.len() - 1);
+        }
+        self.slot = Some(chosen);
+        if pressed.a {
+            let off = stats.unequip(inventory, SLOTS[chosen]);
+            return Action::Play(if off { Sfx::Close } else { Sfx::Denied });
+        }
+        if chosen != slot {
+            return Action::Play(Sfx::Cursor);
+        }
+        Action::None
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
@@ -198,7 +245,7 @@ impl Menu {
             Tab::Items => self.draw_items(d, &area, &body, inventory)?,
             Tab::Status => {
                 if let Some(stats) = party.get(self.member) {
-                    draw_status(d, &body, stats, gold)?;
+                    draw_status(d, &area, &body, stats, gold, self.slot)?;
                 }
                 if party.len() > 1 {
                     let mut page = heapless::String::<8>::new();
@@ -343,50 +390,93 @@ impl Menu {
     }
 }
 
+/// A character: sprite, name, level, stats, and their gear below, with the
+/// cursor on the `slot` being chosen.
 fn draw_status<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
+    area: &Rectangle,
     body: &Rectangle,
     stats: &Stats,
     gold: u32,
+    slot: Option<usize>,
 ) -> Result<(), D::Error> {
-    let at = body.top_left;
-    stats.face.draw_all(d, at)?;
-    let line = |n: i32| CHAR.height as i32 * n + n;
-    let side = at + Point::new(stats.face.size().width as i32 + 6, 2);
+    let (left, top) = (body.top_left.x, body.top_left.y);
+    let line = CHAR.height as i32 + 1;
     let mut s = heapless::String::<24>::new();
-    let mut text = |d: &mut D, at: Point, args: core::fmt::Arguments| {
+    let mut text = |d: &mut D, at: Point, color, args: core::fmt::Arguments| {
         s.clear();
         let _ = s.write_fmt(args);
-        ui::text(d, &s, at, WHITE)
+        ui::text(d, &s, at, color)
     };
-    text(d, side, format_args!("{}", stats.name))?;
+    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
+    sprite.draw_tile(d, (0, 0), Point::new(left, top + 1))?;
+    let side = Point::new(left + 20, top);
     text(
         d,
-        side + Point::new(0, line(1)),
-        format_args!("Lv {}", stats.level),
+        side,
+        WHITE,
+        format_args!("{}  Lv {}", stats.name, stats.level),
     )?;
+    let exp = side + Point::new(0, line);
     text(
         d,
-        side + Point::new(0, line(2)),
+        exp,
+        WHITE,
         format_args!("EXP {}/{}", stats.exp, stats.next),
     )?;
-    let below = at + Point::new(0, stats.face.size().height as i32 + 6);
-    text(d, below, format_args!("HP  {}/{}", stats.hp, stats.max_hp))?;
-    text(
-        d,
-        below + Point::new(0, line(1)),
-        format_args!("MP  {}/{}", stats.mp, stats.max_mp),
-    )?;
-    text(
-        d,
-        below + Point::new(0, line(2)),
-        format_args!("Atk {}  Def {}", stats.attack, stats.defense),
-    )?;
-    text(
-        d,
-        below + Point::new(0, line(3)),
-        format_args!("Spd {}  Gold {gold}", stats.speed),
-    )?;
+    // Two columns: HP, MP, gold; attack, defence, speed with gear.
+    let rows = [
+        (
+            format_args!("HP {}/{}", stats.hp, stats.max_hp),
+            Stat::Attack,
+        ),
+        (
+            format_args!("MP {}/{}", stats.mp, stats.max_mp),
+            Stat::Defense,
+        ),
+        (format_args!("Gold {gold}"), Stat::Speed),
+    ];
+    let right = body.bottom_right().map_or(left, |p| p.x);
+    for (n, (left_column, stat)) in rows.into_iter().enumerate() {
+        let y = top + (n as i32 + 2) * line;
+        text(d, Point::new(left, y), WHITE, left_column)?;
+        let label = Point::new(right - 7 * CHAR.width as i32, y);
+        ui::text(d, stat.label(), label, WHITE)?;
+        let mut value = heapless::String::<6>::new();
+        let _ = write!(value, "{}", stats.get(stat));
+        ui::text_right(d, &value, Point::new(right, y), WHITE)?;
+    }
+    let gear_top = top + 5 * line + 4;
+    divider(d, area, gear_top - 3)?;
+    for (n, &kind) in SLOTS.iter().enumerate() {
+        let y = gear_top + n as i32 * line;
+        match stats.worn(kind) {
+            Some(item) => {
+                let def = &ITEMS[item];
+                let icon = def.icon.size();
+                let icon_at = Point::new(
+                    left + 6 + (12 - icon.width as i32) / 2,
+                    y + (line - icon.height as i32) / 2 - 1,
+                );
+                def.icon.draw_all(d, icon_at)?;
+                text(
+                    d,
+                    Point::new(left + 20, y),
+                    WHITE,
+                    format_args!("{}", def.name),
+                )?;
+            }
+            None => text(
+                d,
+                Point::new(left + 20, y),
+                GREY,
+                format_args!("{}", kind.name()),
+            )?,
+        }
+        if slot == Some(n) {
+            ui::arrow(d, Point::new(left + 3, y + 4), false)?;
+        }
+    }
     Ok(())
 }
 

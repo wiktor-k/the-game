@@ -159,6 +159,24 @@ pub enum Effect {
     HealAll,
     /// Not used up: kept for scripts to check and take.
     Key,
+    /// Worn in a slot, raising a stat.
+    Equip(Slot, Stat, u16),
+}
+
+/// Where gear is worn; the names match the game's `items::Slot`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+    Weapon,
+    Armor,
+    Accessory,
+}
+
+/// What gear raises; the names match the game's `items::Stat`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stat {
+    Attack,
+    Defense,
+    Speed,
 }
 
 impl Effect {
@@ -168,6 +186,9 @@ impl Effect {
             Effect::Heal(hp) => format!("Effect::Heal({hp})"),
             Effect::HealAll => "Effect::HealAll".into(),
             Effect::Key => "Effect::Key".into(),
+            Effect::Equip(slot, stat, n) => {
+                format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
+            }
         }
     }
 }
@@ -188,6 +209,7 @@ pub struct Item {
 ///
 /// ```text
 /// (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+/// (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A fine blade.")
 /// ```
 pub fn items(src: &str) -> Result<Vec<Item>, String> {
     let mut items: Vec<Item> = Vec::new();
@@ -202,17 +224,36 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if items.iter().any(|item| item.id == id) {
             return Err(format!("line {line}: item {id} defined twice"));
         }
+        let wrong = || {
+            format!(
+                "line {}: expected (heal hp), (heal all), key, or gear: (weapon (attack n)), \
+                 (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed",
+                effect.line()
+            )
+        };
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
-                _ => {
-                    return Err(format!(
-                        "line {}: expected (heal hp), (heal all) or key",
-                        effect.line()
-                    ));
+                (slot @ ("weapon" | "armor" | "accessory"), [raise], _) => {
+                    let slot = match slot {
+                        "weapon" => Slot::Weapon,
+                        "armor" => Slot::Armor,
+                        _ => Slot::Accessory,
+                    };
+                    let (stat, [n], _) = form(raise)? else {
+                        return Err(wrong());
+                    };
+                    let stat = match stat {
+                        "attack" => Stat::Attack,
+                        "defense" => Stat::Defense,
+                        "speed" => Stat::Speed,
+                        _ => return Err(wrong()),
+                    };
+                    Effect::Equip(slot, stat, int(n, 1..=999)? as u16)
                 }
+                _ => return Err(wrong()),
             },
         };
         let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
@@ -246,12 +287,14 @@ pub struct Character {
     pub defense: u16,
     /// Turns come around faster for higher speed.
     pub speed: u16,
+    /// Ids of the items they start with on.
+    pub gear: Vec<String>,
 }
 
 /// Reads the character list; a character's number is its position in it.
 ///
 /// ```text
-/// (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
+/// (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10) (gear ninjaku))
 /// ```
 pub fn characters(src: &str) -> Result<Vec<Character>, String> {
     let mut characters: Vec<Character> = Vec::new();
@@ -277,6 +320,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             attack: 0,
             defense: 0,
             speed: 0,
+            gear: Vec::new(),
         };
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
         for expr in stats {
@@ -286,6 +330,11 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                 ("attack", [n], _) => c.attack = stat(n)?,
                 ("defense", [n], _) => c.defense = stat(n)?,
                 ("speed", [n], _) => c.speed = stat(n)?,
+                ("gear", items, _) => {
+                    for item in items {
+                        c.gear.push(symbol(item)?.to_owned());
+                    }
+                }
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             }
         }
@@ -897,6 +946,9 @@ mod tests {
         );
         assert!(err(r#"(on talk (ask "Q?" ("Only one")))"#).contains("wrong number"));
         assert!(err("(on talk (sound bang))").contains("unknown sound bang (sounds: boom)"));
+        let geared =
+            &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
+        assert_eq!(geared.gear, ["sai", "gi"]);
         let key = &super::items(r#"(item rope "Rope" "x.png" key "A rope.")"#).unwrap()[0];
         assert_eq!(key.effect, Effect::Key);
     }
@@ -948,10 +1000,25 @@ mod tests {
         let items = items(ITEMS).unwrap();
         assert_eq!(items[1].effect, Effect::HealAll);
         assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
-        assert_eq!(
-            super::items(r#"(item x "X" "x.png" (fly) "")"#).unwrap_err(),
-            "line 1: expected (heal hp), (heal all) or key"
+        assert!(
+            super::items(r#"(item x "X" "x.png" (fly) "")"#)
+                .unwrap_err()
+                .starts_with("line 1: expected (heal hp), (heal all), key, or gear")
         );
+        let katana = &super::items(
+            r#"(item katana "Katana" "k.png" (weapon (attack 4)) "Sharp.")
+               (item boots "Boots" "b.png" (accessory (speed 2)) "Fast.")"#,
+        )
+        .unwrap();
+        assert_eq!(
+            katana[0].effect,
+            Effect::Equip(Slot::Weapon, Stat::Attack, 4)
+        );
+        assert_eq!(
+            katana[1].effect.to_rust(),
+            "Effect::Equip(Slot::Accessory, Stat::Speed, 2)"
+        );
+        assert!(super::items(r#"(item x "X" "x.png" (armor (luck 2)) "")"#).is_err());
     }
 
     #[test]

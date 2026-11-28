@@ -399,8 +399,7 @@
   </object>
   <object id="11" name="chest" x="440" y="286">
    <properties>
-    <property name="chest" value="onigiri"/>
-    <property name="count" type="int" value="2"/>
+    <property name="chest" value="swift-boots"/>
    </properties>
    <point/>
   </object>

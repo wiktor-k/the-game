@@ -1,11 +1,13 @@
 ; Characters who can be in the party; the first one starts in it. Scripts
 ; add others with (join id).
 ;
-; (character id "Name" "Sprite" (hp now max) (mp now max) (attack n) (defense n) (speed n))
+; (character id "Name" "Sprite" (hp now max) (mp now max) (attack n) (defense n) (speed n) (gear id ...))
 ; - id: name used in scripts, e.g. (join rin)
 ; - Sprite: a folder in assets/ninja-adventure/Actor/Character; its
-;   SpriteSheet.png walks on the map, Faceset.png shows in the menu.
+;   SpriteSheet.png walks on the map and shows in the menu.
 ; - speed: how often their turn comes in battle.
+; - attack, defense, speed are without gear; (gear ...) lists the items from
+;   items.lisp they start with on, at most one per slot.
 
-(character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
-(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 10) (defense 6) (speed 13))
+(character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku))
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana))

@@ -66,8 +66,6 @@ fn main() {
             .unwrap_or_else(|e| panic!("party.lisp: {e}"));
         let id = c.id.to_uppercase().replace('-', "_");
         let dir = Path::new(CHARACTERS).join(&c.sprite);
-        let face = format!("FACE_{id}");
-        ctx.sheets.insert(face.clone(), dir.join("Faceset.png"));
         // Battle poses: attacking (four directions), down, cheering.
         let mut pose = |name: &str, file: &str| {
             let path = dir.join("SeparateAnim").join(file);
@@ -81,11 +79,40 @@ fn main() {
             pose("DOWN", "Dead.png"),
             pose("CHEER", "Item.png"),
         );
+        // What they start with on, a piece per slot.
+        let mut gear = [const { None }; 3];
+        for name in &c.gear {
+            let found = ctx
+                .items
+                .iter()
+                .enumerate()
+                .find(|(_, item)| &item.id == name);
+            let Some((
+                n,
+                script::Item {
+                    effect: script::Effect::Equip(slot, ..),
+                    ..
+                },
+            )) = found
+            else {
+                panic!(
+                    "party.lisp: {}'s gear {name} isn't a weapon, armor or accessory in items.lisp",
+                    c.id
+                );
+            };
+            let worn = &mut gear[*slot as usize];
+            assert!(
+                worn.is_none(),
+                "party.lisp: {} has two pieces of gear for one slot",
+                c.id
+            );
+            *worn = Some(n);
+        }
         writeln!(
             code,
-            "    CharacterDef {{ name: {:?}, sprite: &{sprite}, face: &{face}, \
+            "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
-             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {} }},",
+             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, gear: {gear:?} }},",
             c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed
         )
         .unwrap();
@@ -117,25 +144,41 @@ fn main() {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
+    let mut held_code = String::new();
     for item in ctx.items.clone() {
         let icon = format!("ICON_{}", item.id.to_uppercase().replace('-', "_"));
-        ctx.sheets
-            .insert(icon.clone(), Path::new(ITEM_ICONS).join(&item.icon));
+        let path = Path::new(ITEM_ICONS).join(&item.icon);
+        ctx.sheets.insert(icon.clone(), path.clone());
+        // A weapon held when striking, if the pack has it next to the icon.
+        let held = path.with_file_name("SpriteInHand.png");
+        let in_hand = match item.effect {
+            script::Effect::Equip(script::Slot::Weapon, ..) if held.exists() => {
+                let name = format!("IN_HAND_{}", item.id.to_uppercase().replace('-', "_"));
+                let image = in_hand(&ctx.images.get(&held));
+                let bin = out.join(format!("{name}.bin"));
+                fs::write(&bin, to_bytes(&image.pixels)).unwrap();
+                writeln!(
+                    held_code,
+                    "pub static {name}: Sheet = Sheet::new({}, include_bytes!({bin:?}));",
+                    image.width
+                )
+                .unwrap();
+                format!("Some(&{name})")
+            }
+            _ => "None".into(),
+        };
         writeln!(
             code,
-            "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?} }},",
+            "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand} }},",
             item.name,
             item.effect.to_rust(),
             item.description
         )
         .unwrap();
     }
-    writeln!(
-        code,
-        "];\npub const ITEM_COUNT: usize = {};",
-        ctx.items.len()
-    )
-    .unwrap();
+    code += "];\n";
+    code += &held_code;
+    writeln!(code, "pub const ITEM_COUNT: usize = {};", ctx.items.len()).unwrap();
 
     let mut maps: Vec<PathBuf> = fs::read_dir("maps")
         .unwrap()
@@ -924,6 +967,41 @@ fn decode(path: &Path) -> Image {
         .collect();
     Image {
         width: info.width,
+        pixels,
+    }
+}
+
+/// A weapon held out, from a `SpriteInHand.png` (pointing down, the
+/// handle at the top): four square frames side by side pointing down, up,
+/// left and right like the columns of the character sheets, each with the
+/// handle in the middle.
+fn in_hand(image: &Image) -> Image {
+    let w = image.width as i32;
+    let h = image.pixels.len() as i32 / w;
+    let frame = 2 * w.max(h) + 2;
+    let mut pixels = vec![TRANSPARENT; (4 * frame * frame) as usize];
+    type Turn = fn(i32, i32) -> (i32, i32);
+    let turns: [Turn; 4] = [
+        |x, y| (x, y),
+        |x, y| (-x, -y),
+        |x, y| (-y, x),
+        |x, y| (y, -x),
+    ];
+    for (n, turn) in turns.iter().enumerate() {
+        for y in 0..h {
+            for x in 0..w {
+                let color = image.pixels[(y * w + x) as usize];
+                if color == TRANSPARENT {
+                    continue;
+                }
+                let (dx, dy) = turn(x - w / 2, y);
+                let (fx, fy) = (n as i32 * frame + frame / 2 + dx, frame / 2 + dy);
+                pixels[(fy * 4 * frame + fx) as usize] = color;
+            }
+        }
+    }
+    Image {
+        width: (4 * frame) as u32,
         pixels,
     }
 }

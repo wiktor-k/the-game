@@ -215,8 +215,7 @@
  <objectgroup id="9" name="npcs">
   <object id="3" name="chest" x="264" y="190">
    <properties>
-    <property name="chest" value="potion"/>
-    <property name="count" type="int" value="2"/>
+    <property name="chest" value="chain-mail"/>
     <property name="level" type="int" value="1"/>
    </properties>
    <point/>

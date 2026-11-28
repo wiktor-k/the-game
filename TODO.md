@@ -9,10 +9,14 @@
 
 ## Later
 
+- Gear only some characters can use (e.g. katanas only for Rin): a list of
+  character ids per item in `items.lisp`, greyed out in the party window.
+- Gear raising more than one stat, or trading one for another (+ATK −SPD).
+- A shop that sells gear.
+
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.
 - Tiled terrain brushes for paths and water, so edges are picked while painting.
-- Combat, so level, EXP, attack, defence and gold do something.
 - A font with Polish letters (embedded-graphics has ISO 8859-2 fonts).
 - Flipped and rotated tiles from Tiled.
 - Test sound on the hardware: volume, pops when starting, buffer size.

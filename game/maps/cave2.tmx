@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="26" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="9">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="26" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="10">
  <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
  <tileset firstgid="375" source="tilesets/water.tsx"/>
  <tileset firstgid="851" source="tilesets/relief.tsx"/>
@@ -203,6 +203,12 @@
    <properties>
     <property name="chest" value="medipack"/>
     <property name="count" type="int" value="2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="chest" x="344" y="238">
+   <properties>
+    <property name="chest" value="big-sword"/>
    </properties>
    <point/>
   </object>
