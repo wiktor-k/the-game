@@ -124,8 +124,13 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing |
 | `(join character)` | adds a character from `party.lisp` to the party |
 | `(hide)` | removes the NPC from the map until it's entered again |
+| `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
+
+A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
+is an NPC drawn as that tile: a prop like the rubble in the cave, which
+hides itself when blown up.
 
 A point object with a `sign` property is something to read: pressing A
 while facing it shows the text. Draw the sign (or statue, or counter) with
@@ -145,7 +150,11 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 
 ```lisp
 (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+(item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
+
+Key items, like the dynamite, aren't used up from the menu or in battle;
+scripts check for them with `(has …)` and take them with `(take …)`.
 
 A chest is an object with a `chest` property naming the item in it, plus an
 optional `count` and `level`; like NPCs, use a point object. It gives its
@@ -206,6 +215,10 @@ other level speed. Beaten monsters are gone until the map is entered again.
 Losing ends the game; A starts over in the village with the party healed,
 items and progress kept. After running away, touching a monster does
 nothing for two seconds.
+
+The mine has two levels. Rubble blocks the stairs to the second; the woman
+walking around the village square gives you dynamite once you've seen it.
+Below are snakes and a skull guarding a chest.
 
 ## Web
 

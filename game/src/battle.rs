@@ -699,8 +699,9 @@ fn step(cursor: usize, pressed: Buttons, count: usize) -> usize {
     }
 }
 
+/// Items usable in battle that the party has.
 fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    (0..inventory.len()).filter(|&i| inventory[i] > 0)
+    (0..inventory.len()).filter(|&i| inventory[i] > 0 && ITEMS[i].usable())
 }
 
 fn owned_nth(inventory: &[u8], n: usize) -> Option<usize> {

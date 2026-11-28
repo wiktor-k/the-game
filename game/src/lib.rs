@@ -432,6 +432,7 @@ impl Game {
                 if npc.hidden { u8::MAX } else { npc.actor.level },
             )
         };
+        let mut sounds = heapless::Vec::new();
         let mut actors: heapless::Vec<(Rectangle, u8), { MAX_NPCS + 1 }> = heapless::Vec::new();
         let _ = actors.push((self.player.hitbox(), self.player.level));
         for npc in &self.npcs {
@@ -444,11 +445,15 @@ impl Game {
                 inventory: &mut self.inventory,
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,
+                sounds: &mut sounds,
                 player: &self.player,
                 actors: &actors,
             };
             npc.update(i, &mut world);
             actors[i + 1] = presence(npc);
+        }
+        for sfx in sounds {
+            self.play(sfx);
         }
     }
 
@@ -568,6 +573,7 @@ fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::ITEMS;
 
     fn press(game: &mut Game, input: Buttons, ticks: u32) {
         for _ in 0..ticks {
@@ -704,6 +710,74 @@ mod tests {
         game.npcs = npcs(&game.map);
         game.update(Buttons::default());
         assert!(game.npcs[rin].hidden);
+    }
+
+    /// The rubble in the cave goes with dynamite, and the stairs behind it
+    /// lead down.
+    #[test]
+    fn dynamite_clears_the_way_down() {
+        let tap = |game: &mut Game, b: Buttons| {
+            game.update(b);
+            press(game, Buttons::default(), 2);
+        };
+        let a = Buttons {
+            a: true,
+            ..Default::default()
+        };
+        let read_all = |game: &mut Game| {
+            for _ in 0..30 {
+                if game.dialogue.is_none()
+                    || game
+                        .dialogue
+                        .as_ref()
+                        .unwrap()
+                        .choosing(game.view.get().width)
+                {
+                    break;
+                }
+                tap(game, a);
+            }
+        };
+        let mut game = Game::with_map(
+            Map::new(&assets::CAVE),
+            Point::new(27 * 16 + 8, 7 * 16 + 14),
+        );
+        let up = Buttons {
+            up: true,
+            ..Default::default()
+        };
+        press(&mut game, up, 10); // bump into the rubble
+        let rubble = game
+            .npcs
+            .iter()
+            .position(|npc| npc.def.name == "rubble")
+            .expect("rubble");
+
+        tap(&mut game, a);
+        read_all(&mut game);
+        assert!(!game.npcs[rubble].hidden, "cleared without dynamite");
+
+        let dynamite = ITEMS
+            .iter()
+            .position(|item| item.name == "Dynamite")
+            .expect("dynamite");
+        game.inventory[dynamite] = 1;
+        tap(&mut game, a);
+        read_all(&mut game);
+        game.take_audio();
+        tap(&mut game, a); // "Light it!"
+        read_all(&mut game);
+        assert!(game.npcs[rubble].hidden, "rubble still there");
+        assert_eq!(game.inventory[dynamite], 0);
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Boom)));
+
+        press(&mut game, up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(
+            game.map.size_px(),
+            Size::new(26, 20) * 16,
+            "not in the lower cave"
+        );
     }
 
     /// The ledge chest in the cave: up the ladder, along the ledge.

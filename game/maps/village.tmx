@@ -446,9 +446,20 @@
 
 (on talk
   (face player)
-  (say "Lovely day for a walk!")
-  (when met-old-man
-    (say "Old Ben told you about the bridge? He tells everyone.")))</property>
+  (if got-dynamite
+    (if rubble-cleared
+      (say "Was that a boom from the mine? Be careful down there.")
+      (say "Careful with that dynamite!"))
+    (if seen-rubble
+      (do
+        (say "Rubble in the old mine? My husband works down there."
+             "He keeps this in our shed. Take it, and stand well back!")
+        (give dynamite)
+        (set got-dynamite))
+      (do
+        (say "Lovely day for a walk!")
+        (when met-old-man
+          (say "Old Ben told you about the bridge? He tells everyone."))))))</property>
     <property name="sprite" value="Villager2"/>
    </properties>
    <point/>

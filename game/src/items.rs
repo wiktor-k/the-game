@@ -15,6 +15,15 @@ pub struct ItemDef {
 pub enum Effect {
     Heal(u16),
     HealAll,
+    /// Kept for a script to take, like the dynamite.
+    Key,
+}
+
+impl ItemDef {
+    /// Whether it can be used from the menu or in battle.
+    pub fn usable(&self) -> bool {
+        self.effect != Effect::Key
+    }
 }
 
 /// Most of one item the player can carry.
@@ -111,6 +120,10 @@ impl Stats {
         let heal = match ITEMS[item].effect {
             Effect::Heal(hp) => hp,
             Effect::HealAll => self.max_hp,
+            Effect::Key => {
+                let _ = message.push_str("Keep it for later.");
+                return message;
+            }
         };
         let healed = heal.min(self.max_hp - self.hp);
         if healed == 0 {

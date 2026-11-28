@@ -57,6 +57,8 @@ pub enum Sprite {
     },
     /// Nothing drawn: signs and other things drawn by the map.
     Hidden,
+    /// A map tile (index into the atlas), for props like rubble.
+    Tile(u16),
 }
 
 #[derive(Clone, Copy)]
@@ -167,6 +169,7 @@ impl Actor {
                 CHEST.draw(d, src, self.px() + Point::new(0, 2))
             }
             Sprite::Hidden => Ok(()),
+            Sprite::Tile(n) => crate::assets::draw_tile(d, n, self.px(), 0),
         }
     }
 }

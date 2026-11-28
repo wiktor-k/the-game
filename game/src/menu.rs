@@ -102,11 +102,20 @@ impl Menu {
             if self.cursor != before {
                 sound = Some(Sfx::Cursor);
             }
-            // All items are consumables so far: choose who gets it.
-            if pressed.a && count > 0 && !party.is_empty() {
-                self.target = Some(0);
-                self.message_ticks = 0;
-                sound = Some(Sfx::Open);
+            // A consumable: choose who gets it.
+            if pressed.a
+                && let Some(item) = owned(inventory).nth(self.cursor)
+            {
+                if ITEMS[item].usable() && !party.is_empty() {
+                    self.target = Some(0);
+                    self.message_ticks = 0;
+                    sound = Some(Sfx::Open);
+                } else {
+                    self.message.clear();
+                    let _ = self.message.push_str("Keep it for later.");
+                    self.message_ticks = MESSAGE_TICKS;
+                    sound = Some(Sfx::Denied);
+                }
             }
         }
         sound.map_or(Action::None, Action::Play)

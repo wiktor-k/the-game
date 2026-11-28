@@ -31,7 +31,13 @@ const SFX: &[(&str, &str)] = &[
     ("Win", "Jingles/Success2.wav"),
     ("LevelUp", "Jingles/LevelUp1.wav"),
     ("GameOver", "Jingles/GameOver2.wav"),
+    ("Boom", "Sounds/Elemental/Explosion2.wav"),
 ];
+
+/// Sound names for scripts' `(sound name)`: the `Sfx` variants in lower case.
+pub fn sfx_names() -> Vec<String> {
+    SFX.iter().map(|(name, _)| name.to_lowercase()).collect()
+}
 
 /// Rust code for the `Sfx` enum and `SFX` table.
 pub fn sfx_code(out_dir: &Path) -> String {
@@ -42,7 +48,12 @@ pub fn sfx_code(out_dir: &Path) -> String {
     for (name, _) in SFX {
         writeln!(code, "    {name},").unwrap();
     }
-    code += "}\npub static SFX: &[Sound] = &[\n";
+    code +=
+        "}\n/// Every `Sfx`, in order, for scripts' `(sound …)`.\npub const SFX_ALL: &[Sfx] = &[";
+    for (name, _) in SFX {
+        write!(code, "Sfx::{name}, ").unwrap();
+    }
+    code += "];\npub static SFX: &[Sound] = &[\n";
     for (name, file) in SFX {
         let sound = convert(
             &Path::new(AUDIO).join(file),

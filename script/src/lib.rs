@@ -72,6 +72,8 @@ pub enum Op {
     Join(u16),
     /// Removes the NPC from the map.
     Hide,
+    /// Plays a sound effect.
+    Sound(u16),
 }
 
 impl Op {
@@ -115,6 +117,7 @@ impl Op {
             Op::Choice(text, target) => format!("Op::Choice({text:?}, {target})"),
             Op::Join(member) => format!("Op::Join({member})"),
             Op::Hide => "Op::Hide".into(),
+            Op::Sound(sound) => format!("Op::Sound({sound})"),
         }
     }
 }
@@ -154,6 +157,8 @@ impl Flags {
 pub enum Effect {
     Heal(u16),
     HealAll,
+    /// Not used up: kept for scripts to check and take.
+    Key,
 }
 
 impl Effect {
@@ -162,6 +167,7 @@ impl Effect {
         match self {
             Effect::Heal(hp) => format!("Effect::Heal({hp})"),
             Effect::HealAll => "Effect::HealAll".into(),
+            Effect::Key => "Effect::Key".into(),
         }
     }
 }
@@ -196,15 +202,18 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if items.iter().any(|item| item.id == id) {
             return Err(format!("line {line}: item {id} defined twice"));
         }
-        let effect = match form(effect)? {
-            ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
-            ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
-            _ => {
-                return Err(format!(
-                    "line {}: expected (heal hp) or (heal all)",
-                    effect.line()
-                ));
-            }
+        let effect = match effect {
+            Expr::Symbol(key, _) if key == "key" => Effect::Key,
+            _ => match form(effect)? {
+                ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
+                ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
+                _ => {
+                    return Err(format!(
+                        "line {}: expected (heal hp), (heal all) or key",
+                        effect.line()
+                    ));
+                }
+            },
         };
         let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
         items.push(Item {
@@ -364,20 +373,24 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
     Ok(monsters)
 }
 
-/// Compiles a script. `items` and `characters` are the lists to check and
-/// number names in.
-pub fn compile(
-    src: &str,
-    flags: &mut Flags,
-    items: &[Item],
-    characters: &[Character],
-) -> Result<Script, String> {
+/// What scripts can name, to check names and number them.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Defs<'a> {
+    pub items: &'a [Item],
+    pub characters: &'a [Character],
+    /// Sound effects, as `(sound name)` names them.
+    pub sounds: &'a [String],
+}
+
+/// Compiles a script.
+pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
     let mut c = Compiler {
         ops: Vec::new(),
         labels: Vec::new(),
         flags,
-        items,
-        characters,
+        items: defs.items,
+        characters: defs.characters,
+        sounds: defs.sounds,
     };
     let mut script = Script::default();
     for expr in read(src)? {
@@ -419,6 +432,7 @@ struct Compiler<'a> {
     flags: &'a mut Flags,
     items: &'a [Item],
     characters: &'a [Character],
+    sounds: &'a [String],
 }
 
 impl Compiler<'_> {
@@ -533,6 +547,17 @@ impl Compiler<'_> {
             "hide" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Hide);
+            }
+            "sound" => {
+                arity(1..=1)?;
+                let name = symbol(&args[0])?;
+                let Some(n) = self.sounds.iter().position(|s| s == name) else {
+                    return Err(format!(
+                        "line {line}: unknown sound {name} (sounds: {})",
+                        self.sounds.join(", ")
+                    ));
+                };
+                self.ops.push(Op::Sound(n as u16));
             }
             "ask" => {
                 arity(3..=4)?;
@@ -732,6 +757,15 @@ mod tests {
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
         (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6) (speed 13))"#;
 
+    /// The test lists, leaked: tests only.
+    fn defs() -> Defs<'static> {
+        Defs {
+            items: Box::leak(items(ITEMS).unwrap().into_boxed_slice()),
+            characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
+            sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
+        }
+    }
+
     #[derive(Default)]
     struct State {
         flags: Vec<bool>,
@@ -801,25 +835,13 @@ mod tests {
 
     fn talk(src: &str, state: &mut State) -> Vec<String> {
         let mut names = Flags::default();
-        let script = compile(
-            src,
-            &mut names,
-            &items(ITEMS).unwrap(),
-            &characters(CHARACTERS).unwrap(),
-        )
-        .unwrap();
+        let script = compile(src, &mut names, defs()).unwrap();
         state.flags.resize(names.names().len(), false);
         run(&script, script.talk.unwrap(), state)
     }
 
     fn err(src: &str) -> String {
-        compile(
-            src,
-            &mut Flags::default(),
-            &items(ITEMS).unwrap(),
-            &characters(CHARACTERS).unwrap(),
-        )
-        .unwrap_err()
+        compile(src, &mut Flags::default(), defs()).unwrap_err()
     }
 
     #[test]
@@ -874,6 +896,9 @@ mod tests {
             err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
         );
         assert!(err(r#"(on talk (ask "Q?" ("Only one")))"#).contains("wrong number"));
+        assert!(err("(on talk (sound bang))").contains("unknown sound bang (sounds: boom)"));
+        let key = &super::items(r#"(item rope "Rope" "x.png" key "A rope.")"#).unwrap()[0];
+        assert_eq!(key.effect, Effect::Key);
     }
 
     #[test]
@@ -925,7 +950,7 @@ mod tests {
         assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
         assert_eq!(
             super::items(r#"(item x "X" "x.png" (fly) "")"#).unwrap_err(),
-            "line 1: expected (heal hp) or (heal all)"
+            "line 1: expected (heal hp), (heal all) or key"
         );
     }
 
@@ -934,8 +959,7 @@ mod tests {
         let script = compile(
             "(on start (loop (walk left 2) (wait 60)))",
             &mut Flags::default(),
-            &[],
-            &[],
+            Defs::default(),
         )
         .unwrap();
         assert_eq!(script.start, Some(0));

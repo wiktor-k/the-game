@@ -47,7 +47,10 @@ fn main() {
     println!("cargo:rerun-if-changed=items.lisp");
     println!("cargo:rerun-if-changed=party.lisp");
     println!("cargo:rerun-if-changed=monsters.lisp");
-    let mut ctx = Context::default();
+    let mut ctx = Context {
+        sounds: audio::sfx_names(),
+        ..Context::default()
+    };
     let items = fs::read_to_string("items.lisp").unwrap();
     ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
     let party = fs::read_to_string("party.lisp").unwrap();
@@ -205,11 +208,23 @@ struct Context {
     items: Vec<script::Item>,
     characters: Vec<script::Character>,
     monsters: Vec<script::Monster>,
+    /// Sound effect names for scripts.
+    sounds: Vec<String>,
     /// Music tracks used by maps, indices into `TRACKS`.
     music: Vec<String>,
 }
 
 impl Context {
+    /// Compiles a script against the items, characters and sounds.
+    fn compile(&mut self, src: &str) -> Result<script::Script, String> {
+        let defs = script::Defs {
+            items: &self.items,
+            characters: &self.characters,
+            sounds: &self.sounds,
+        };
+        script::compile(src, &mut self.flags, defs)
+    }
+
     /// Index of a music track in `TRACKS`.
     fn track(&mut self, name: &str) -> Result<u8, String> {
         audio::track_path(name)?;
@@ -524,9 +539,11 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
-                if ["sprite", "animal", "monster"]
-                    .iter()
-                    .any(|key| object.properties.contains_key(*key))
+                let prop = object.get_tile().is_some() && object.properties.contains_key("script");
+                if prop
+                    || ["sprite", "animal", "monster"]
+                        .iter()
+                        .any(|key| object.properties.contains_key(*key))
                 {
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
@@ -629,8 +646,18 @@ fn convert_npc(
             let (monster, sheet) = ctx.monster(id)?;
             (format!("Sprite::Character(&{sheet})"), Some(monster))
         }
+        (None, None, None) if object.get_tile().is_some() => {
+            // A tile object: the tile is the sprite.
+            let tile = object.get_tile().unwrap();
+            let n = ctx
+                .atlas
+                .add(tile.get_tileset(), tile.id(), &mut ctx.images);
+            (format!("Sprite::Tile({n})"), None)
+        }
         _ => {
-            return Err("needs one string property: sprite (a character), animal or monster".into());
+            return Err(
+                "needs one string property: sprite (a character), animal or monster".into(),
+            );
         }
     };
     let source = match (props.get("script"), props.get("script-file")) {
@@ -651,8 +678,12 @@ fn convert_npc(
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
-    let script = script::compile(&source, &mut ctx.flags, &ctx.items, &ctx.characters)?;
-    let feet = (object.x as i32, object.y as i32);
+    let script = ctx.compile(&source)?;
+    // Tile objects' y is their bottom edge, feet are just above it.
+    let feet = match object.get_tile() {
+        Some(_) => (object.x as i32 + 8, object.y as i32 - 2),
+        None => (object.x as i32, object.y as i32),
+    };
     Ok(npc_def(
         &object.name,
         &sprite,
@@ -725,7 +756,7 @@ fn convert_chest(
     let source = format!(
         "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}) (say {got:?}))))"
     );
-    let script = script::compile(&source, &mut ctx.flags, &ctx.items, &ctx.characters)?;
+    let script = ctx.compile(&source)?;
     let opened = ctx.flags.id(&flag);
     let feet = (object.x as i32, object.y as i32);
     Ok(npc_def(
@@ -746,12 +777,7 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
     let Some(tiled::PropertyValue::StringValue(text)) = object.properties.get("sign") else {
         return Err("sign must be a string".into());
     };
-    let script = script::compile(
-        &format!("(on talk (say {text:?}))"),
-        &mut ctx.flags,
-        &ctx.items,
-        &ctx.characters,
-    )?;
+    let script = ctx.compile(&format!("(on talk (say {text:?}))"))?;
     let feet = (object.x as i32, object.y as i32);
     Ok(npc_def(
         &object.name,

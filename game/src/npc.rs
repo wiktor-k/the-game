@@ -6,6 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
+    assets::{SFX_ALL, Sfx},
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, Stats},
     map::{Map, TILE},
@@ -51,6 +52,7 @@ pub enum Op {
     Choice(&'static str, u16),
     Join(u16),
     Hide,
+    Sound(u16),
 }
 
 /// An NPC as placed in Tiled.
@@ -81,6 +83,8 @@ pub struct World<'a> {
     pub inventory: &'a mut [u8],
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,
+    /// Sounds the scripts play this tick.
+    pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -298,6 +302,9 @@ impl Npc {
                     }
                 }
                 Op::Hide => self.hidden = true,
+                Op::Sound(n) => {
+                    let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
+                }
             }
         }
         self.actor.walk = if moved > 0 { self.actor.walk + 1 } else { 0 };
