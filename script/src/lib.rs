@@ -13,9 +13,9 @@
 //! ```
 //!
 //! They compile to a flat list of [`Op`]s with jumps, which the game runs
-//! without allocating. Flag and item names become numbers; items must be
-//! defined in the item list (see [`items`]). See the README for the list of
-//! commands.
+//! without allocating. Flag, item and character names become numbers; items
+//! and characters must be defined in their lists (see [`items`] and
+//! [`characters`]). See the README for the list of commands.
 
 mod read;
 
@@ -56,8 +56,22 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if the character being in the party equals `value`.
+    JumpIfMember {
+        member: u16,
+        value: bool,
+        target: usize,
+    },
     Jump(usize),
     End,
+    /// Shows the text with a choice of the `Choice`s right after it, then
+    /// jumps to the chosen one's target.
+    Ask(String),
+    Choice(String, usize),
+    /// Adds a character to the party.
+    Join(u16),
+    /// Removes the NPC from the map.
+    Hide,
 }
 
 impl Op {
@@ -88,8 +102,19 @@ impl Op {
             } => format!(
                 "Op::JumpIfHas {{ item: {item}, count: {count}, value: {value}, target: {target} }}"
             ),
+            Op::JumpIfMember {
+                member,
+                value,
+                target,
+            } => {
+                format!("Op::JumpIfMember {{ member: {member}, value: {value}, target: {target} }}")
+            }
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
+            Op::Ask(text) => format!("Op::Ask({text:?})"),
+            Op::Choice(text, target) => format!("Op::Choice({text:?}, {target})"),
+            Op::Join(member) => format!("Op::Join({member})"),
+            Op::Hide => "Op::Hide".into(),
         }
     }
 }
@@ -196,13 +221,88 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     Ok(items)
 }
 
-/// Compiles a script. `items` is the item list, to check and number item names.
-pub fn compile(src: &str, flags: &mut Flags, items: &[Item]) -> Result<Script, String> {
+/// A character who can be in the party.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Character {
+    /// Name used in scripts.
+    pub id: String,
+    pub name: String,
+    /// Folder in the characters' assets.
+    pub sprite: String,
+    pub hp: u16,
+    pub max_hp: u16,
+    pub mp: u16,
+    pub max_mp: u16,
+    pub attack: u16,
+    pub defense: u16,
+}
+
+/// Reads the character list; a character's number is its position in it.
+///
+/// ```text
+/// (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8))
+/// ```
+pub fn characters(src: &str) -> Result<Vec<Character>, String> {
+    let mut characters: Vec<Character> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let ("character", [id, name, sprite, stats @ ..]) = (head, args) else {
+            return Err(format!(
+                "line {line}: expected (character id \"Name\" \"Sprite\" (hp now max) (mp now max) (attack n) (defense n))"
+            ));
+        };
+        let id = symbol(id)?;
+        if characters.iter().any(|c| c.id == id) {
+            return Err(format!("line {line}: character {id} defined twice"));
+        }
+        let mut c = Character {
+            id: id.to_owned(),
+            name: ascii(string(name)?, name.line())?.to_owned(),
+            sprite: string(sprite)?.to_owned(),
+            hp: 0,
+            max_hp: 0,
+            mp: 0,
+            max_mp: 0,
+            attack: 0,
+            defense: 0,
+        };
+        let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
+        for expr in stats {
+            match form(expr)? {
+                ("hp", [now, max], _) => (c.hp, c.max_hp) = (stat(now)?, stat(max)?),
+                ("mp", [now, max], _) => (c.mp, c.max_mp) = (stat(now)?, stat(max)?),
+                ("attack", [n], _) => c.attack = stat(n)?,
+                ("defense", [n], _) => c.defense = stat(n)?,
+                (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
+            }
+        }
+        if c.max_hp == 0 || c.hp > c.max_hp || c.mp > c.max_mp {
+            return Err(format!(
+                "line {line}: {id} needs (hp now max) with now <= max, max > 0"
+            ));
+        }
+        characters.push(c);
+    }
+    if characters.is_empty() {
+        return Err("no characters; the first one starts in the party".into());
+    }
+    Ok(characters)
+}
+
+/// Compiles a script. `items` and `characters` are the lists to check and
+/// number names in.
+pub fn compile(
+    src: &str,
+    flags: &mut Flags,
+    items: &[Item],
+    characters: &[Character],
+) -> Result<Script, String> {
     let mut c = Compiler {
         ops: Vec::new(),
         labels: Vec::new(),
         flags,
         items,
+        characters,
     };
     let mut script = Script::default();
     for expr in read(src)? {
@@ -225,7 +325,12 @@ pub fn compile(src: &str, flags: &mut Flags, items: &[Item]) -> Result<Script, S
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for op in &mut script.ops {
-        if let Op::Jump(target) | Op::JumpIf { target, .. } | Op::JumpIfHas { target, .. } = op {
+        if let Op::Jump(target)
+        | Op::JumpIf { target, .. }
+        | Op::JumpIfHas { target, .. }
+        | Op::JumpIfMember { target, .. }
+        | Op::Choice(_, target) = op
+        {
             *target = c.labels[*target];
         }
     }
@@ -238,9 +343,26 @@ struct Compiler<'a> {
     labels: Vec<usize>,
     flags: &'a mut Flags,
     items: &'a [Item],
+    characters: &'a [Character],
 }
 
 impl Compiler<'_> {
+    /// Number of the character named by `expr`.
+    fn character(&self, expr: &Expr) -> Result<u16, String> {
+        let id = symbol(expr)?;
+        match self.characters.iter().position(|c| c.id == id) {
+            Some(n) => Ok(n as u16),
+            None => {
+                let known: Vec<&str> = self.characters.iter().map(|c| c.id.as_str()).collect();
+                Err(format!(
+                    "line {}: unknown character {id} (characters: {})",
+                    expr.line(),
+                    known.join(", ")
+                ))
+            }
+        }
+    }
+
     /// Number of the item named by `expr`.
     fn item(&self, expr: &Expr) -> Result<u16, String> {
         let id = symbol(expr)?;
@@ -328,6 +450,46 @@ impl Compiler<'_> {
                 arity(0..=0)?;
                 self.ops.push(Op::End);
             }
+            "join" => {
+                arity(1..=1)?;
+                let member = self.character(&args[0])?;
+                self.ops.push(Op::Join(member));
+            }
+            "hide" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Hide);
+            }
+            "ask" => {
+                arity(3..=4)?;
+                let question = ascii(string(&args[0])?, args[0].line())?;
+                self.ops.push(Op::Ask(question.to_owned()));
+                // The choices right after the question, then their branches.
+                let end = self.label();
+                let mut branches = Vec::new();
+                for option in &args[1..] {
+                    let Expr::List(parts, line) = option else {
+                        return Err(format!(
+                            "line {}: expected (\"Option\" commands…)",
+                            option.line()
+                        ));
+                    };
+                    let Some((text, body)) = parts.split_first() else {
+                        return Err(format!("line {line}: expected (\"Option\" commands…)"));
+                    };
+                    let label = self.label();
+                    self.ops
+                        .push(Op::Choice(ascii(string(text)?, *line)?.to_owned(), label));
+                    branches.push((label, body));
+                }
+                for (label, body) in branches {
+                    self.place(label);
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
+                    self.ops.push(Op::Jump(end));
+                }
+                self.place(end);
+            }
             "do" => {
                 for stmt in args {
                     self.stmt(stmt)?;
@@ -394,6 +556,15 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("in-party", [member]) => {
+                let member = self.character(member)?;
+                self.ops.push(Op::JumpIfMember {
+                    member,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("not", [inner]) => self.cond(inner, !when, target),
             ("and" | "or", [init @ .., last]) => {
                 // `and` is decided early by a false part, `or` by a true one.
@@ -412,7 +583,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (not …), (and …) or (or …)"
             )),
         }
     }
@@ -482,10 +653,17 @@ mod tests {
         (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
         (item medipack "Medipack" "Potion/Medipack.png" (heal all) "Restores all HP.")"#;
 
+    const CHARACTERS: &str = r#"
+        (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8))
+        (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6))"#;
+
     #[derive(Default)]
     struct State {
         flags: Vec<bool>,
         items: [u8; 2],
+        party: Vec<u16>,
+        /// Answer to questions.
+        answer: usize,
     }
 
     /// Runs a section, ignoring movement, and returns what was said.
@@ -521,6 +699,22 @@ mod tests {
                     value,
                     target,
                 } => ((state.items[*item as usize] >= *count) == *value).then_some(*target),
+                Op::JumpIfMember {
+                    member,
+                    value,
+                    target,
+                } => (state.party.contains(member) == *value).then_some(*target),
+                Op::Ask(text) => {
+                    said.push(text.clone());
+                    match &script.ops[pc + 1 + state.answer] {
+                        Op::Choice(_, target) => Some(*target),
+                        other => panic!("expected a choice, got {other:?}"),
+                    }
+                }
+                Op::Join(member) => {
+                    state.party.push(*member);
+                    None
+                }
                 Op::Jump(target) => Some(*target),
                 Op::End => return said,
                 _ => None,
@@ -532,13 +726,63 @@ mod tests {
 
     fn talk(src: &str, state: &mut State) -> Vec<String> {
         let mut names = Flags::default();
-        let script = compile(src, &mut names, &items(ITEMS).unwrap()).unwrap();
+        let script = compile(
+            src,
+            &mut names,
+            &items(ITEMS).unwrap(),
+            &characters(CHARACTERS).unwrap(),
+        )
+        .unwrap();
         state.flags.resize(names.names().len(), false);
         run(&script, script.talk.unwrap(), state)
     }
 
     fn err(src: &str) -> String {
-        compile(src, &mut Flags::default(), &items(ITEMS).unwrap()).unwrap_err()
+        compile(
+            src,
+            &mut Flags::default(),
+            &items(ITEMS).unwrap(),
+            &characters(CHARACTERS).unwrap(),
+        )
+        .unwrap_err()
+    }
+
+    #[test]
+    fn ask_branches_and_join() {
+        let src = r#"(on talk
+            (when (in-party rin) (say "Let's go!") (end))
+            (ask "Join?"
+              ("Yes" (join rin) (say "Great."))
+              ("No" (say "Shame.")))
+            (say "Bye."))"#;
+        let mut state = State {
+            answer: 1,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["Join?", "Shame.", "Bye."]);
+        state.answer = 0;
+        assert_eq!(talk(src, &mut state), ["Join?", "Great.", "Bye."]);
+        assert_eq!(state.party, [1]);
+        assert_eq!(talk(src, &mut state), ["Let's go!"]);
+    }
+
+    #[test]
+    fn character_list() {
+        let list = characters(CHARACTERS).unwrap();
+        assert_eq!(
+            (list[1].name.as_str(), list[1].hp, list[1].max_mp),
+            ("Rin", 90, 20)
+        );
+        assert!(
+            characters(r#"(character x "X" "Y" (hp 5 1))"#)
+                .unwrap_err()
+                .contains("hp")
+        );
+        assert!(characters("").is_err());
+        assert!(
+            err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
+        );
+        assert!(err(r#"(on talk (ask "Q?" ("Only one")))"#).contains("wrong number"));
     }
 
     #[test]
@@ -599,6 +843,7 @@ mod tests {
         let script = compile(
             "(on start (loop (walk left 2) (wait 60)))",
             &mut Flags::default(),
+            &[],
             &[],
         )
         .unwrap();

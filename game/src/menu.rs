@@ -1,6 +1,6 @@
 //! The menu with the items and the status screen. It pauses the game, like
 //! in Chrono Trigger: X opens it, left and right switch tabs, B or X closes
-//! it. A on an item opens a window over it listing the party: A again uses
+//! it. Up and down page through the party on the status screen. A on an item opens a window over it listing the party: A again uses
 //! the item on the character with the cursor, B goes back.
 
 use core::fmt::Write;
@@ -41,6 +41,8 @@ pub struct Menu {
     cursor: usize,
     /// While choosing who gets the selected item: index into the party.
     target: Option<usize>,
+    /// Party member on the status screen.
+    member: usize,
     message: Message,
     message_ticks: u16,
 }
@@ -51,6 +53,7 @@ impl Menu {
             tab: Tab::Items,
             cursor: 0,
             target: None,
+            member: 0,
             message: Message::new(),
             message_ticks: 0,
         }
@@ -79,6 +82,11 @@ impl Menu {
                 Tab::Items => Tab::Status,
                 Tab::Status => Tab::Items,
             };
+            sound = Some(Sfx::Cursor);
+        }
+        if self.tab == Tab::Status && (pressed.up || pressed.down) && party.len() > 1 {
+            let n = party.len();
+            self.member = (self.member + if pressed.down { 1 } else { n - 1 }) % n;
             sound = Some(Sfx::Cursor);
         }
         if self.tab == Tab::Items {
@@ -179,8 +187,13 @@ impl Menu {
         match self.tab {
             Tab::Items => self.draw_items(d, &area, &body, inventory)?,
             Tab::Status => {
-                if let Some(stats) = party.first() {
+                if let Some(stats) = party.get(self.member) {
                     draw_status(d, &body, stats)?;
+                }
+                if party.len() > 1 {
+                    let mut page = heapless::String::<8>::new();
+                    let _ = write!(page, "{}/{}", self.member + 1, party.len());
+                    ui::text_right(d, &page, Point::new(right, top), GREY)?;
                 }
             }
         }

@@ -1,5 +1,6 @@
 //! Text box. It doesn't stop the game: the player keeps walking while it's
-//! open, and walking away closes it.
+//! open, and walking away closes it. A question shows its choices in a small
+//! window next to it once its text is shown; then the joystick picks one.
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -10,6 +11,8 @@ const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
 /// Height of the box in pixels.
 const HEIGHT: u32 = LINES as u32 * CHAR.height + 2 * PADDING;
+/// Most choices in a question.
+pub const MAX_CHOICES: usize = 3;
 
 pub struct Dialogue {
     pub text: &'static str,
@@ -18,45 +21,95 @@ pub struct Dialogue {
     page: usize,
     /// Characters of the page shown so far.
     shown: usize,
+    /// For a question: the choices, the one under the cursor, the answer.
+    choices: heapless::Vec<&'static str, MAX_CHOICES>,
+    choice: usize,
+    answer: Option<usize>,
 }
 
 impl Dialogue {
     pub fn new(text: &'static str, speaker: Option<usize>) -> Self {
+        Self::ask(text, speaker, heapless::Vec::new())
+    }
+
+    /// A question; its answer is an index into `choices`.
+    pub fn ask(
+        text: &'static str,
+        speaker: Option<usize>,
+        choices: heapless::Vec<&'static str, MAX_CHOICES>,
+    ) -> Self {
         Self {
             text,
             speaker,
             page: 0,
             shown: 0,
+            choices,
+            choice: 0,
+            answer: None,
         }
     }
 
-    /// Reveals the next character.
     /// Identifies the text and page shown, to notice a new one.
     pub fn page_id(&self) -> (usize, usize) {
         (self.text.as_ptr() as usize, self.page)
     }
 
+    /// The choice picked, once there is one.
+    pub fn answer(&self) -> Option<usize> {
+        self.answer
+    }
+
+    /// Reveals the next character.
     pub fn update(&mut self) {
         self.shown = self.shown.saturating_add(1);
     }
 
+    /// Whether the choices are up, waiting for the player: the question is
+    /// fully shown and not answered yet.
+    pub fn choosing(&self, width: u32) -> bool {
+        let columns = columns(width);
+        !self.choices.is_empty()
+            && self.answer.is_none()
+            && self.last_page(columns)
+            && self.shown >= self.page_len(columns)
+    }
+
+    /// Moves the cursor among the choices; returns whether it moved.
+    pub fn move_choice(&mut self, down: bool) -> bool {
+        let before = self.choice;
+        self.choice = if down {
+            (self.choice + 1).min(self.choices.len().saturating_sub(1))
+        } else {
+            self.choice.saturating_sub(1)
+        };
+        self.choice != before
+    }
+
     /// Handles a press of A on a screen `width` pixels wide: shows the rest
-    /// of the page or the next page. Returns `true` when the text is done.
+    /// of the page or the next page, or picks the choice under the cursor.
+    /// Returns `true` when the text is done.
     pub fn advance(&mut self, width: u32) -> bool {
         let columns = columns(width);
-        if self.shown < self.page_len(columns) {
+        if self.choosing(width) {
+            self.answer = Some(self.choice);
+            false
+        } else if self.shown < self.page_len(columns) {
             self.shown = usize::MAX;
             false
-        } else if lines(self.text, columns)
-            .nth((self.page + 1) * LINES)
-            .is_some()
-        {
+        } else if !self.last_page(columns) {
             self.page += 1;
             self.shown = 0;
             false
         } else {
-            true
+            // A question stays until its NPC takes the answer.
+            self.choices.is_empty()
         }
+    }
+
+    fn last_page(&self, columns: usize) -> bool {
+        lines(self.text, columns)
+            .nth((self.page + 1) * LINES)
+            .is_none()
     }
 
     fn page(&self, columns: usize) -> impl Iterator<Item = &'static str> {
@@ -99,13 +152,47 @@ impl Dialogue {
             origin.y += CHAR.height as i32;
         }
 
-        // Blinking arrow once the page is fully shown.
-        if left > 0 && (tick / 20).is_multiple_of(2) {
+        if self.choosing(size.width) {
+            self.draw_choices(screen, &area, top)?;
+        } else if left > 0 && (tick / 20).is_multiple_of(2) {
+            // Blinking arrow once the page is fully shown.
             ui::arrow(
                 screen,
                 area.top_left + Point::new(width as i32 - 7, HEIGHT as i32 - 4),
                 true,
             )?;
+        }
+        Ok(())
+    }
+
+    /// The choices in a window on the right, just above the text box (below
+    /// it when the box is at the top).
+    fn draw_choices<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut D,
+        text_box: &Rectangle,
+        top: bool,
+    ) -> Result<(), D::Error> {
+        let longest = self.choices.iter().map(|c| c.len()).max().unwrap_or(0) as u32;
+        let size = Size::new(
+            (longest * CHAR.width + 2 * PADDING + 6).min(text_box.size.width),
+            self.choices.len() as u32 * CHAR.height + 2 * PADDING,
+        );
+        let x = text_box.top_left.x + (text_box.size.width - size.width) as i32;
+        let y = if top {
+            text_box.top_left.y + HEIGHT as i32 - 1
+        } else {
+            text_box.top_left.y - size.height as i32 + 1
+        };
+        let area = Rectangle::new(Point::new(x, y), size);
+        ui::window(screen, &area)?;
+        let mut at = area.top_left + Point::new(PADDING as i32 + 6, PADDING as i32);
+        for (i, choice) in self.choices.iter().enumerate() {
+            ui::text(screen, choice, at, ui::WHITE)?;
+            if i == self.choice {
+                ui::arrow(screen, at + Point::new(-3, 4), false)?;
+            }
+            at.y += CHAR.height as i32;
         }
         Ok(())
     }

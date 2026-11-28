@@ -139,7 +139,7 @@ impl Game {
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
-            party: Party::from_iter([Stats::default()]),
+            party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
             menu: None,
             transition: None,
@@ -217,6 +217,16 @@ impl Game {
         }
         let page = self.dialogue.as_ref().map(Dialogue::page_id);
         let items: u32 = self.inventory.iter().map(|&n| u32::from(n)).sum();
+        // While a question waits for an answer, the joystick picks one.
+        let width = self.view.get().width;
+        let choosing = self.dialogue.as_ref().is_some_and(|d| d.choosing(width));
+        if choosing
+            && (pressed.up || pressed.down)
+            && let Some(dialogue) = &mut self.dialogue
+            && dialogue.move_choice(pressed.down)
+        {
+            self.play(Sfx::Cursor);
+        }
         // A reads on through the text, or talks to whoever is in front.
         if pressed.a {
             match &mut self.dialogue {
@@ -233,15 +243,21 @@ impl Game {
             }
         }
 
-        self.move_player(input);
+        if choosing {
+            self.player.walk = 0;
+        } else {
+            self.move_player(input);
+        }
         if let Some(warp) = self.map.warp_at(self.player.feet()) {
             self.player.walk = 0;
             self.transition = Some((warp, 0));
             self.play(Sfx::Door);
             return;
         }
+        let members = self.party.len();
         self.update_npcs();
-        if self.inventory.iter().map(|&n| u32::from(n)).sum::<u32>() > items {
+        let gained = self.inventory.iter().map(|&n| u32::from(n)).sum::<u32>() > items;
+        if gained || self.party.len() > members {
             self.play(Sfx::Item);
         }
 
@@ -292,18 +308,25 @@ impl Game {
         let (map, npcs, level) = (&self.map, &self.npcs, p.level);
         let blocked = |area: &Rectangle| {
             map.is_blocked(area, level)
-                || npcs
-                    .iter()
-                    .any(|npc| npc.actor.level == level && overlaps(&npc.actor.hitbox(), area))
+                || npcs.iter().any(|npc| {
+                    !npc.hidden && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
+                })
         };
         p.move_by(map, delta, blocked);
     }
 
     fn update_npcs(&mut self) {
+        // Hidden NPCs are on a level nobody else is.
+        let presence = |npc: &Npc| {
+            (
+                npc.actor.hitbox(),
+                if npc.hidden { u8::MAX } else { npc.actor.level },
+            )
+        };
         let mut actors: heapless::Vec<(Rectangle, u8), { MAX_NPCS + 1 }> = heapless::Vec::new();
-        let everyone = core::iter::once(&self.player).chain(self.npcs.iter().map(|npc| &npc.actor));
-        for actor in everyone {
-            let _ = actors.push((actor.hitbox(), actor.level));
+        let _ = actors.push((self.player.hitbox(), self.player.level));
+        for npc in &self.npcs {
+            let _ = actors.push(presence(npc));
         }
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
@@ -311,11 +334,12 @@ impl Game {
                 flags: &mut self.flags,
                 inventory: &mut self.inventory,
                 dialogue: &mut self.dialogue,
+                party: &mut self.party,
                 player: &self.player,
                 actors: &actors,
             };
             npc.update(i, &mut world);
-            actors[i + 1] = (npc.actor.hitbox(), npc.actor.level);
+            actors[i + 1] = presence(npc);
         }
     }
 
@@ -324,7 +348,9 @@ impl Game {
         let p = &self.player;
         let reach = p.feet() + p.dir.delta() * 8;
         self.npcs.iter().position(|npc| {
-            npc.actor.level == p.level && npc.actor.hitbox().offset(4).contains(reach)
+            !npc.hidden
+                && npc.actor.level == p.level
+                && npc.actor.hitbox().offset(4).contains(reach)
         })
     }
 
@@ -344,7 +370,7 @@ impl Game {
         // The player walks on a bridge of its own level and under higher ones.
         let mut actors: heapless::Vec<&Actor, { MAX_NPCS + 1 }> = heapless::Vec::new();
         let _ = actors.push(&self.player);
-        for npc in &self.npcs {
+        for npc in self.npcs.iter().filter(|npc| !npc.hidden) {
             let _ = actors.push(&npc.actor);
         }
         actors.sort_unstable_by_key(|a| (a.level, a.feet().y));
@@ -483,6 +509,85 @@ mod tests {
         game.update(Buttons::default());
         press(&mut game, center, 3 * ZOOM_HOLD);
         assert_eq!(SCALES[game.scale], 3);
+    }
+
+    /// Rin in the dojo joins when asked, and only then.
+    #[test]
+    fn rin_joins_if_asked() {
+        let tap = |game: &mut Game, b: Buttons| {
+            game.update(b);
+            press(game, Buttons::default(), 2);
+        };
+        let a = Buttons {
+            a: true,
+            ..Default::default()
+        };
+        let choosing = |game: &Game| {
+            game.dialogue
+                .as_ref()
+                .is_some_and(|d| d.choosing(game.view.get().width))
+        };
+        // Talk and read on until the question is up.
+        let ask = |game: &mut Game| {
+            tap(game, a);
+            for _ in 0..20 {
+                if choosing(game) {
+                    return;
+                }
+                tap(game, a);
+            }
+            panic!("no question");
+        };
+        let mut game = Game::with_map(
+            Map::new(&assets::HOUSE3),
+            Point::new(7 * 16 + 8, 3 * 16 + 14),
+        );
+        game.player.dir = Dir::Right;
+        let rin = game
+            .npcs
+            .iter()
+            .position(|npc| npc.def.name == "Rin")
+            .expect("Rin in the dojo");
+
+        ask(&mut game);
+        let before = game.player.pos;
+        press(
+            &mut game,
+            Buttons {
+                left: true,
+                ..Default::default()
+            },
+            10,
+        );
+        assert_eq!(game.player.pos, before, "walked while choosing");
+        tap(
+            &mut game,
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+        );
+        tap(&mut game, a); // "Not now."
+        assert_eq!(game.party.len(), 1);
+        while game.dialogue.is_some() {
+            tap(&mut game, a);
+        }
+
+        ask(&mut game);
+        game.take_audio();
+        tap(&mut game, a); // "Yes, join me!", she says a line and joins
+        while game.dialogue.is_some() {
+            tap(&mut game, a);
+        }
+        assert_eq!(game.party.len(), 2, "didn't join");
+        assert_eq!(game.party[1].name, "Rin");
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Item)));
+        assert!(game.npcs[rin].hidden, "still standing in the dojo");
+
+        // Coming back, she's still with the party, not in the dojo.
+        game.npcs = npcs(&game.map);
+        game.update(Buttons::default());
+        assert!(game.npcs[rin].hidden);
     }
 
     /// The ledge chest in the cave: up the ladder, along the ledge.

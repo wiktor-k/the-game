@@ -2,7 +2,7 @@
 
 use core::fmt::Write;
 
-use crate::assets::{FACE, ITEMS, Sheet};
+use crate::assets::{CHARACTERS, ITEMS, Sheet};
 
 pub struct ItemDef {
     pub name: &'static str,
@@ -27,9 +27,24 @@ pub type Message = heapless::String<24>;
 pub const MAX_PARTY: usize = 3;
 pub type Party = heapless::Vec<Stats, MAX_PARTY>;
 
+/// A character who can be in the party, from `party.lisp`.
+pub struct CharacterDef {
+    pub name: &'static str,
+    pub sprite: &'static Sheet,
+    pub face: &'static Sheet,
+    pub hp: u16,
+    pub max_hp: u16,
+    pub mp: u16,
+    pub max_mp: u16,
+    pub attack: u16,
+    pub defense: u16,
+}
+
 /// A character's stats. Only HP does something so far; the rest is waiting
 /// for combat.
 pub struct Stats {
+    /// Index into [`CHARACTERS`].
+    pub character: u16,
     pub name: &'static str,
     pub face: &'static Sheet,
     pub level: u8,
@@ -45,27 +60,27 @@ pub struct Stats {
     pub gold: u32,
 }
 
-impl Default for Stats {
-    fn default() -> Self {
+impl Stats {
+    /// A character as they join the party.
+    pub fn new(character: u16) -> Self {
+        let def = &CHARACTERS[usize::from(character)];
         Self {
-            name: "Hiro",
-            face: &FACE,
+            character,
+            name: def.name,
+            face: def.face,
             level: 1,
-            // Tired from the journey, so potions have something to do.
-            hp: 64,
-            max_hp: 100,
-            mp: 10,
-            max_mp: 10,
+            hp: def.hp,
+            max_hp: def.max_hp,
+            mp: def.mp,
+            max_mp: def.max_mp,
             exp: 0,
             next: 20,
-            attack: 12,
-            defense: 8,
+            attack: def.attack,
+            defense: def.defense,
             gold: 0,
         }
     }
-}
 
-impl Stats {
     /// Uses one of item `item` from `inventory`, if it would do anything.
     pub fn use_item(&mut self, inventory: &mut [u8], item: usize) -> Message {
         let mut message = Message::new();

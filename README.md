@@ -121,7 +121,10 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(not …)`, `(and …)`, `(or …)` |
+| `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing |
+| `(join character)` | adds a character from `party.lisp` to the party |
+| `(hide)` | removes the NPC from the map until it's entered again |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A point object with a `sign` property is something to read: pressing A
@@ -152,9 +155,33 @@ X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. A on an item opens
 a window over the list with the party, drawn like the status screen; A
 again uses the item on the character with the cursor, B goes back. The
-party holds up to three characters (`MAX_PARTY`), so far just Hiro. Only HP
+party holds up to three characters (`MAX_PARTY`); up and down page through
+them on the Status tab. Only HP
 does anything so far; level, EXP, attack, defence and gold are placeholders
 until there's combat.
+
+## Party
+
+`game/party.lisp` lists the characters who can be in the party; the first
+one starts in it, scripts add others with `(join id)`:
+
+```lisp
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 10) (defense 6))
+```
+
+The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
+its sprite walks on the map, its `Faceset.png` shows in the menu. Rin, in the
+dojo, is the example: she asks to come along, joins if you say yes, and
+hides from the dojo from then on:
+
+```lisp
+(on start
+  (when (in-party rin) (hide)))
+(on talk
+  (ask "Want me to come along?"
+    ("Yes, join me!" (say "Lead the way.") (join rin) (hide))
+    ("Not now." (say "Suit yourself."))))
+```
 
 ## Web
 

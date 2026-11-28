@@ -6,8 +6,8 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    dialogue::Dialogue,
-    items::MAX_COUNT,
+    dialogue::{Dialogue, MAX_CHOICES},
+    items::{MAX_COUNT, Party, Stats},
     map::{Map, TILE},
 };
 
@@ -40,8 +40,17 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    JumpIfMember {
+        member: u16,
+        value: bool,
+        target: u16,
+    },
     Jump(u16),
     End,
+    Ask(&'static str),
+    Choice(&'static str, u16),
+    Join(u16),
+    Hide,
 }
 
 /// An NPC as placed in Tiled.
@@ -69,6 +78,7 @@ pub struct World<'a> {
     /// How many of each item the player has.
     pub inventory: &'a mut [u8],
     pub dialogue: &'a mut Option<Dialogue>,
+    pub party: &'a mut Party,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -82,6 +92,8 @@ enum Wait {
     Walk(Dir, i32),
     /// Until our text box is closed.
     Say,
+    /// Until our question is answered; the `Ask` op's index.
+    Ask(u16),
     Done,
 }
 
@@ -109,6 +121,8 @@ impl Thread {
 pub struct Npc {
     pub def: &'static NpcDef,
     pub actor: Actor,
+    /// Gone from the map: not drawn, not in the way, can't be talked to.
+    pub hidden: bool,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -119,6 +133,7 @@ impl Npc {
         Self {
             def,
             actor: Actor::new(def.sprite, map, def.feet, def.level, def.dir),
+            hidden: false,
             start: Thread::new(def.start),
             talk: None,
         }
@@ -178,6 +193,20 @@ impl Npc {
                 {
                     break;
                 }
+                Wait::Ask(at) => match world.dialogue.as_ref() {
+                    Some(d) if d.speaker == Some(me) => {
+                        let Some(answer) = d.answer() else { break };
+                        *world.dialogue = None;
+                        if let Op::Choice(_, target) = self.def.ops[usize::from(at) + 1 + answer] {
+                            thread.pc = target;
+                        }
+                    }
+                    // Walked away without answering.
+                    _ => {
+                        thread.wait = Wait::Done;
+                        break;
+                    }
+                },
                 _ => {}
             }
             thread.wait = Wait::Ready;
@@ -231,8 +260,42 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfMember {
+                    member,
+                    value,
+                    target,
+                } => {
+                    if world.party.iter().any(|s| s.character == member) == value {
+                        thread.pc = target;
+                    }
+                }
                 Op::Jump(target) => thread.pc = target,
                 Op::End => thread.wait = Wait::Done,
+                Op::Ask(text) => {
+                    if world.dialogue.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    let at = thread.pc - 1;
+                    let choices = self.def.ops[usize::from(thread.pc)..]
+                        .iter()
+                        .map_while(|op| match op {
+                            Op::Choice(text, _) => Some(*text),
+                            _ => None,
+                        })
+                        .take(MAX_CHOICES)
+                        .collect();
+                    *world.dialogue = Some(Dialogue::ask(text, Some(me), choices));
+                    thread.wait = Wait::Ask(at);
+                }
+                // Only reached through `Ask`.
+                Op::Choice(..) => {}
+                Op::Join(member) => {
+                    if !world.party.iter().any(|s| s.character == member) {
+                        let _ = world.party.push(Stats::new(member));
+                    }
+                }
+                Op::Hide => self.hidden = true,
             }
         }
         self.actor.walk = if moved > 0 { self.actor.walk + 1 } else { 0 };

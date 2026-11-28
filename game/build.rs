@@ -22,8 +22,6 @@ use std::{
 /// Character sprite sheets, by name of the folder in the pack.
 const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
 const ANIMALS: &str = "assets/ninja-adventure/Actor/Animal";
-/// The player's character.
-const PLAYER: &str = "NinjaBlue";
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
@@ -44,18 +42,32 @@ fn main() {
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=items.lisp");
+    println!("cargo:rerun-if-changed=party.lisp");
     let mut ctx = Context::default();
     let items = fs::read_to_string("items.lisp").unwrap();
     ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
+    let party = fs::read_to_string("party.lisp").unwrap();
+    ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
     let mut code = String::new();
-    writeln!(
-        code,
-        "pub const NINJA: &Sheet = &{};",
-        ctx.sprite(PLAYER).unwrap()
-    )
-    .unwrap();
-    let face = Path::new(CHARACTERS).join(PLAYER).join("Faceset.png");
-    ctx.sheets.insert("FACE".into(), face);
+    writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
+    for c in ctx.characters.clone() {
+        let sprite = ctx
+            .sprite(&c.sprite)
+            .unwrap_or_else(|e| panic!("party.lisp: {e}"));
+        let face = format!("FACE_{}", c.id.to_uppercase().replace('-', "_"));
+        ctx.sheets.insert(
+            face.clone(),
+            Path::new(CHARACTERS).join(&c.sprite).join("Faceset.png"),
+        );
+        writeln!(
+            code,
+            "    CharacterDef {{ name: {:?}, sprite: &{sprite}, face: &{face}, hp: {}, max_hp: {}, \
+             mp: {}, max_mp: {}, attack: {}, defense: {} }},",
+            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense
+        )
+        .unwrap();
+    }
+    writeln!(code, "];\n/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     for item in ctx.items.clone() {
@@ -170,6 +182,7 @@ struct Context {
     sheets: std::collections::BTreeMap<String, PathBuf>,
     flags: script::Flags,
     items: Vec<script::Item>,
+    characters: Vec<script::Character>,
     /// Music tracks used by maps, indices into `TRACKS`.
     music: Vec<String>,
 }
@@ -566,7 +579,7 @@ fn convert_npc(
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
-    let script = script::compile(&source, &mut ctx.flags, &ctx.items)?;
+    let script = script::compile(&source, &mut ctx.flags, &ctx.items, &ctx.characters)?;
     let feet = (object.x as i32, object.y as i32);
     Ok(npc_def(
         &object.name,
@@ -639,7 +652,7 @@ fn convert_chest(
     let source = format!(
         "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}) (say {got:?}))))"
     );
-    let script = script::compile(&source, &mut ctx.flags, &ctx.items)?;
+    let script = script::compile(&source, &mut ctx.flags, &ctx.items, &ctx.characters)?;
     let opened = ctx.flags.id(&flag);
     let feet = (object.x as i32, object.y as i32);
     Ok(npc_def(
@@ -663,6 +676,7 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
         &format!("(on talk (say {text:?}))"),
         &mut ctx.flags,
         &ctx.items,
+        &ctx.characters,
     )?;
     let feet = (object.x as i32, object.y as i32);
     Ok(npc_def(
