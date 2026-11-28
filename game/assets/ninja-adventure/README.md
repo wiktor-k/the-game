@@ -1,9 +1,18 @@
-# Ninja Adventure
+# Ninja Adventure Asset Pack
 
-Art by Pixel-boy and AAA from the
-[Ninja Adventure asset pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack),
-released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-Taken from the authors' Godot project at
-<https://github.com/pixel-boy/NinjaAdventure> (`content/`), some files renamed.
+Assets created by:
+[Pixel-boy](https://pixel-boy.itch.io/)
+[AAA](https://www.instagram.com/challenger.aaa/?hl=fr)
 
-The full pack on itch.io has more, e.g. water tiles, monsters, music and sound effects.
+# License
+
+They are released under the Creative Commons Zero (CC0) license.
+
+You can use any and all of the assets found in this package in your own games,
+even commercial ones. Attribution is not required but appreciated.
+
+# Placing one of these links somewhere would be awesome :)
+Patreon: https://www.patreon.com/pixelarchipel 
+Itchio Page: https://pixel-boy.itch.io/
+Pack Page: https://pixel-boy.itch.io/ninja-adventure-asset-pack
+

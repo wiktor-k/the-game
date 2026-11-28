@@ -16,8 +16,29 @@ simulator.
 `cargo build` / `cargo test` in the repository root cover `game` and `sim`.
 
 Art: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by
-Pixel-boy and AAA (CC0), see `game/assets/`. `game/build.rs` converts the PNGs
-to RGB565 at build time.
+Pixel-boy and AAA (CC0), see `game/assets/`.
+
+## Editing maps
+
+Maps are made in [Tiled](https://www.mapeditor.org) and converted by
+`game/build.rs` at build time: open `game/maps/test.tmx`, edit, save,
+`cargo run`.
+
+- Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in
+  `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
+  Map → Add External Tileset. Only tiles used in maps end up in the firmware.
+- Tile layers are drawn in order below the player, except layers whose name
+  starts with `above` (tree tops, roofs), which are drawn over it.
+- Tiles on the `collision` layer block movement. Any tile works; the red one
+  from `collision.tsx` is meant for it. The layer isn't drawn in the game.
+- A point object named `spawn` on an object layer marks where the player's
+  feet start.
+- Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
+- Not supported: infinite maps, flipped or rotated tiles, image collection
+  tilesets.
+
+Every `game/maps/*.tmx` becomes a static (`test.tmx` → `TEST`); the game
+currently starts in `TEST`.
 
 ## Simulator
 

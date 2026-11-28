@@ -18,7 +18,7 @@ use embedded_graphics::{
 };
 
 use assets::NINJA;
-use map::{Map, overlaps};
+use map::Map;
 pub use scaled::Scaled;
 
 /// Logic updates per second.
@@ -129,11 +129,13 @@ impl Default for Game {
 
 impl Game {
     pub fn new() -> Self {
+        let map = Map::TEST;
+        // The spawn point marks the feet.
+        let start = map.spawn() - Point::new(8, 14);
         Self {
-            map: Map::TEST,
+            map,
             player: Player {
-                // In front of the house door.
-                pos: Point::new(4 * 16, 4 * 16) * SUBPX,
+                pos: start * SUBPX,
                 dir: Dir::Down,
                 walk: 0,
             },
@@ -178,23 +180,11 @@ impl Game {
         let mut screen = Scaled::new(target, scale);
         let view = Rectangle::new(self.camera(screen.size()), screen.size());
 
+        let time_ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
         let mut world = screen.translated(-view.top_left);
-        self.map.draw_ground(&mut world, &view, self.tick)?;
-
-        // Objects are sorted by their base, the player goes in between.
-        let player_base = self.player.px().y + 16;
-        let visible = self
-            .map
-            .objects()
-            .iter()
-            .filter(|o| overlaps(&o.bounds(), &view));
-        for object in visible.clone().filter(|o| o.base() <= player_base) {
-            object.draw(&mut world)?;
-        }
+        self.map.draw_below(&mut world, &view, time_ms)?;
         self.player.draw(&mut world)?;
-        for object in visible.filter(|o| o.base() > player_base) {
-            object.draw(&mut world)?;
-        }
+        self.map.draw_above(&mut world, &view, time_ms)?;
 
         if self.tick < self.label_until {
             let style = MonoTextStyleBuilder::new()
@@ -262,10 +252,7 @@ mod tests {
             1000,
         );
         let x = game.player.px().x;
-        assert!(
-            x + HITBOX.top_left.x >= 16,
-            "walked into the border: x = {x}"
-        );
+        assert!(x + HITBOX.top_left.x >= 0, "left the map: x = {x}");
         assert!(!Player::collides(&game.map, game.player.pos));
     }
 

@@ -11,3 +11,4 @@ embedded-graphics.workspace = true
 
 [build-dependencies]
 png = "0.18"
+tiled = { version = "0.16", default-features = false }

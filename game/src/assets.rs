@@ -1,4 +1,4 @@
-//! Sprite sheets converted from `assets/` by `build.rs`.
+//! Sprite sheets and maps converted by `build.rs`.
 
 use embedded_graphics::{
     pixelcolor::{Rgb565, raw::RawU16},
@@ -45,6 +45,55 @@ impl Sheet {
         let src = Rectangle::new(Point::new(tx, ty) * 16, Size::new(16, 16));
         self.draw(d, src, dest)
     }
+}
+
+/// Tile layers and collision of a Tiled map. Tiles index [`TILES`], 0 is empty.
+pub struct MapData {
+    pub width: u32,
+    pub height: u32,
+    /// Layers drawn below the player, bottom first.
+    pub below: &'static [&'static [u16]],
+    /// Layers drawn above the player (names starting with "above").
+    pub above: &'static [&'static [u16]],
+    /// 1 for tiles painted on the "collision" layer.
+    pub collision: &'static [u8],
+    /// Where the player's feet start, in pixels.
+    pub spawn: Point,
+}
+
+/// Animated tile from Tiled: frames as (tile, duration in ms).
+pub struct Animation {
+    pub tile: u16,
+    pub frames: &'static [(u16, u32)],
+}
+
+/// Draws atlas tile `n` (0 draws nothing), picking the animation frame for `time_ms`.
+pub fn draw_tile<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    n: u16,
+    dest: Point,
+    time_ms: u32,
+) -> Result<(), D::Error> {
+    if n == 0 {
+        return Ok(());
+    }
+    let n = match ANIMATIONS.iter().find(|a| a.tile == n) {
+        Some(animation) => {
+            let total: u32 = animation.frames.iter().map(|&(_, ms)| ms).sum();
+            let mut t = time_ms % total.max(1);
+            let mut frame = n;
+            for &(tile, ms) in animation.frames {
+                frame = tile;
+                if t < ms {
+                    break;
+                }
+                t -= ms;
+            }
+            frame
+        }
+        None => n,
+    };
+    TILES.draw_tile(d, (0, i32::from(n) - 1), dest)
 }
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
