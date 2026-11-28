@@ -23,7 +23,8 @@ jobs:
       - run: cargo build -p web --profile web --target wasm32-unknown-unknown
       - run: |
           mkdir dist
-          cp web/index.html target/wasm32-unknown-unknown/web/web.wasm dist/
+          sed "s/__COMMIT__/$GITHUB_SHA/g" web/index.html > dist/index.html
+          cp target/wasm32-unknown-unknown/web/web.wasm dist/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

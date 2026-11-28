@@ -135,7 +135,8 @@ placeholders until there's combat.
 
 Plays in the browser at <https://wiktor-k.github.io/the-game/>, deployed by
 `.github/workflows/pages.yml` on every push to `main`. On phones it shows
-touch buttons; `?size=320x240` tries other screen sizes. To run it locally:
+touch buttons; `?size=320x240` tries other screen sizes. The footer links
+the commit the page was built from. To run it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown

@@ -46,7 +46,10 @@
   </div>
 </div>
 <p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · Space: zoom</p>
-<p><a href="https://github.com/wiktor-k/the-game">Source on GitHub</a></p>
+<p>
+  <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
+  <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
+</p>
 <script type="module">
   // Bits match `frame` in web/src/lib.rs.
   const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, ' ': 4, z: 5, x: 6, a: 7, Enter: 7, s: 8 };
@@ -56,7 +59,18 @@
   const w = width > 0 && width <= 1024 ? width : 240;
   const h = height > 0 && height <= 1024 ? height : 240;
 
-  const { instance } = await WebAssembly.instantiateStreaming(fetch('web.wasm'));
+  // The deploy workflow fills in the commit; served locally it stays a placeholder.
+  const commit = document.getElementById('commit');
+  const deployed = !commit.textContent.startsWith('__');
+  if (deployed) {
+    commit.textContent = commit.textContent.slice(0, 7);
+  } else {
+    document.getElementById('build').textContent = 'local build';
+  }
+
+  // The commit in the URL keeps a cached wasm from an older build out.
+  const wasmUrl = deployed ? `web.wasm?${commit.textContent}` : 'web.wasm';
+  const { instance } = await WebAssembly.instantiateStreaming(fetch(wasmUrl));
   const wasm = instance.exports;
   wasm.init(w, h);
 
