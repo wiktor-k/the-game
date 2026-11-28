@@ -87,7 +87,8 @@ An object with a `sprite` or `animal` property is an NPC; use a point
 object, placed where its feet are. Properties:
 
 - `sprite`: a character folder in `game/assets/ninja-adventure/Actor/Character`
-  (`AllPreview.png` there shows them all), e.g. `OldMan`.
+  (`AllPreview.png` there shows them all), e.g. `OldMan` (or `oldman`:
+  folder names match in any case).
 - `animal`: instead of `sprite`, a 32×16 sheet in
   `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
@@ -174,6 +175,9 @@ armor and accessory icons cut out of the pack's `Ui/Skill Icon`.
 A chest is an object with a `chest` property naming the item in it, plus an
 optional `count` and `level`; like NPCs, use a point object. It gives its
 item once and stays open (a flag `chest:<map>:<object id>` remembers it).
+Whatever comes in, from a chest or a script's `(give …)`, gets a note like
+"Got 1 Big Sword" for two seconds, out of the way of the player and any
+dialogue.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. A on an item opens

@@ -18,7 +18,7 @@ mod npc;
 mod scaled;
 mod ui;
 
-use core::cell::Cell;
+use core::{cell::Cell, fmt::Write};
 
 use embedded_graphics::{
     mono_font::{MonoTextStyleBuilder, ascii::FONT_6X10},
@@ -33,7 +33,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
-use items::{MAX_PARTY, Party, Slot, Stats};
+use items::{MAX_PARTY, Message, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
 use npc::{Npc, World};
@@ -63,6 +63,8 @@ const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
 /// seen, in steps of four pixels.
 const CAMERA_REACH: i32 = 12;
 const MONSTER_REACH: i32 = 16;
+/// How long a note like "Got 1 Big Sword" stays up.
+const NOTE_TICKS: u32 = 2 * TICKS_PER_SECOND;
 /// Room left between fighters, in pixels.
 const GAP: i32 = 3;
 /// Size of a character's sprite.
@@ -159,6 +161,10 @@ pub struct Game {
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
     shift_to: Point,
+    /// Notes like "Got 1 Big Sword", shown one after another, and how long
+    /// the first one has been up.
+    notes: heapless::Deque<Message, 4>,
+    note_ticks: u32,
 }
 
 impl Default for Game {
@@ -200,6 +206,8 @@ impl Game {
             view: Cell::new(Size::new(120, 120)),
             shift: Point::zero(),
             shift_to: Point::zero(),
+            notes: heapless::Deque::new(),
+            note_ticks: 0,
         };
         game.start_music();
         game.reset_trail();
@@ -326,6 +334,14 @@ impl Game {
         self.rng ^= self.rng << 5;
 
         // A quarter of the way each tick, at least a pixel.
+        if !self.notes.is_empty() {
+            self.note_ticks += 1;
+            if self.note_ticks >= NOTE_TICKS {
+                self.notes.pop_front();
+                self.note_ticks = 0;
+            }
+        }
+
         let ease = |d: i32| d / 4 + d.signum();
         let d = self.shift_to - self.shift;
         self.shift += Point::new(ease(d.x), ease(d.y));
@@ -388,7 +404,7 @@ impl Game {
             return;
         }
         let page = self.dialogue.as_ref().map(Dialogue::page_id);
-        let items: u32 = self.inventory.iter().map(|&n| u32::from(n)).sum();
+        let had = self.inventory;
         // While a question waits for an answer, the joystick picks one.
         let width = self.view.get().width;
         let choosing = self.dialogue.as_ref().is_some_and(|d| d.choosing(width));
@@ -434,7 +450,16 @@ impl Game {
         }
         let members = self.party.len();
         self.update_npcs();
-        let gained = self.inventory.iter().map(|&n| u32::from(n)).sum::<u32>() > items;
+        // Whatever came in gets a note, e.g. "Got 1 Big Sword".
+        let mut gained = false;
+        for (item, (&now, &was)) in self.inventory.iter().zip(&had).enumerate() {
+            if now > was {
+                let mut note = Message::new();
+                let _ = write!(note, "Got {} {}", now - was, assets::ITEMS[item].name);
+                let _ = self.notes.push_back(note);
+                gained = true;
+            }
+        }
         if gained || self.party.len() > members {
             self.play(Sfx::Item);
         }
@@ -810,10 +835,31 @@ impl Game {
             screen.fill_solid(&Rectangle::new(bottom, bar), Rgb565::BLACK)?;
         }
 
+        // Keep text boxes out of the player's way.
+        let player_y = self.player.px().y + 8 - view.top_left.y;
+        let top = player_y > size.height as i32 / 2;
         if let Some(dialogue) = &self.dialogue {
-            // Keep the box out of the player's way.
-            let player_y = self.player.px().y + 8 - view.top_left.y;
-            dialogue.draw(&mut screen, player_y > size.height as i32 / 2, self.tick)?;
+            dialogue.draw(&mut screen, top, self.tick)?;
+        }
+        if let Some(note) = self.notes.front() {
+            // Opposite a dialogue, if there's one.
+            let top = top != self.dialogue.is_some();
+            let width = note.len() as u32 * ui::CHAR.width + 10;
+            let height = ui::CHAR.height + 8;
+            let x = (size.width.saturating_sub(width) / 2) as i32;
+            let y = if top {
+                4
+            } else {
+                (size.height - height) as i32 - 4
+            };
+            let area = Rectangle::new(Point::new(x, y), Size::new(width, height));
+            ui::window(&mut screen, &area)?;
+            ui::text(
+                &mut screen,
+                note,
+                area.top_left + Point::new(5, 4),
+                ui::WHITE,
+            )?;
         }
 
         if let Some(battle) = &self.battle {
@@ -1934,6 +1980,8 @@ mod item_tests {
             audio.contains(&AudioEvent::Sfx(Sfx::Item))
                 && audio.contains(&AudioEvent::Sfx(Sfx::Talk))
         );
+        let note = std::format!("Got 2 {}", ITEMS[0].name);
+        assert_eq!(game.notes.front().map(|n| n.as_str()), Some(note.as_str()));
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
         assert!(matches!(
@@ -1946,6 +1994,10 @@ mod item_tests {
         tap(&mut game, A);
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);
+        for _ in 0..NOTE_TICKS {
+            game.update(Buttons::default());
+        }
+        assert!(game.notes.is_empty(), "the note stays up");
     }
 
     #[test]
