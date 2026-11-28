@@ -187,8 +187,10 @@ for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
 the gear on, on the character with the cursor (what they had on goes back
 in the bag); B goes back. The party holds up to three characters
 (`MAX_PARTY`); up and down page through them on the Status tab, which shows
-their gear: A moves to it, A takes the piece with the cursor off, B goes
-back. Gear can't be changed in battle.
+their gear: A moves to it, and A on a slot lists the pieces in the bag that
+fit it, with Remove (grey) on top and what the choice would do below, e.g.
+"ATK: 17 → 12"; A puts the piece on (or takes it off), B goes back. Gear
+can't be changed in battle.
 
 ## Party
 

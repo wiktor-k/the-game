@@ -2097,7 +2097,8 @@ mod item_tests {
         assert_eq!(game.party[0].worn(Slot::Weapon), Some(weapon));
         assert_eq!(game.inventory[weapon], 0);
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Equip)));
-        // Status: A moves to the gear, A takes the weapon (first) off.
+        // Status: A moves to the gear, A on the weapon (first) lists what
+        // fits; nothing's in the bag, so the cursor is on Remove: A.
         let right = Buttons {
             right: true,
             ..NONE
@@ -2105,10 +2106,29 @@ mod item_tests {
         tap(&mut game, right);
         tap(&mut game, A);
         tap(&mut game, A);
+        tap(&mut game, A);
         assert_eq!(game.party[0].worn(Slot::Weapon), None);
         assert_eq!(game.inventory[weapon], 1);
+        // Now it's in the bag: the cursor starts on it, A puts it back on.
+        tap(&mut game, A);
+        tap(&mut game, A);
+        assert_eq!(game.party[0].worn(Slot::Weapon), Some(weapon));
+        assert_eq!(game.inventory[weapon], 0);
+        // Remove on an empty slot does nothing; B leaves the list.
+        let (b, down, up) = (
+            Buttons { b: true, ..NONE },
+            Buttons { down: true, ..NONE },
+            Buttons { up: true, ..NONE },
+        );
+        tap(&mut game, down);
+        tap(&mut game, A);
+        tap(&mut game, up);
+        game.take_audio();
+        tap(&mut game, A);
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Denied)));
+        assert_eq!(game.party[0].worn(Slot::Armor), None);
+        tap(&mut game, b);
         // B goes back to paging the party, another B closes.
-        let b = Buttons { b: true, ..NONE };
         tap(&mut game, b);
         assert!(game.menu.is_some());
         tap(&mut game, b);

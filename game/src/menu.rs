@@ -3,7 +3,9 @@
 //! it. A on an item opens a window over it listing the party: A again uses
 //! the item on (or puts the gear on) the character with the cursor, B goes
 //! back. Up and down page through the party on the status screen; A there
-//! moves to their gear, where A takes a piece off and B goes back.
+//! moves to their gear, where A opens a list of what fits that slot from
+//! the bag, with Remove on top: A puts the piece on (or takes it off), B
+//! goes back.
 
 use core::{cmp::Ordering, fmt::Write};
 
@@ -13,7 +15,7 @@ use crate::{
     Buttons,
     assets::{CHARACTERS, ITEMS, Sfx},
     dialogue::lines,
-    items::{Effect, Message, SLOTS, Stat, Stats},
+    items::{Effect, Message, SLOTS, Slot, Stat, Stats},
     ui::{self, CHAR, GREEN, GREY, RED, WHITE},
 };
 
@@ -45,8 +47,11 @@ pub struct Menu {
     target: Option<usize>,
     /// Party member on the status screen.
     member: usize,
-    /// While choosing gear to take off on the status screen: the slot.
+    /// While choosing gear on the status screen: the slot.
     slot: Option<usize>,
+    /// While choosing what to wear in that slot: 0 for Remove, then the
+    /// pieces in the bag that fit, see [`fitting`].
+    pick: Option<usize>,
     message: Message,
     message_ticks: u16,
 }
@@ -59,6 +64,7 @@ impl Menu {
             target: None,
             member: 0,
             slot: None,
+            pick: None,
             message: Message::new(),
             message_ticks: 0,
         }
@@ -78,8 +84,11 @@ impl Menu {
         if let Some(target) = self.target {
             return self.choose_target(pressed, inventory, party, target);
         }
+        if let (Some(slot), Some(pick)) = (self.slot, self.pick) {
+            return self.choose_gear(pressed, inventory, party, SLOTS[slot], pick);
+        }
         if let Some(slot) = self.slot {
-            return self.choose_slot(pressed, inventory, party, slot);
+            return self.choose_slot(pressed, inventory, slot);
         }
         if pressed.b {
             return Action::Close;
@@ -178,19 +187,9 @@ impl Menu {
         sound.map_or(Action::None, Action::Play)
     }
 
-    /// Gear on the status screen: up and down choose a slot, A takes off
-    /// what's there, B goes back.
-    fn choose_slot(
-        &mut self,
-        pressed: Buttons,
-        inventory: &mut [u8],
-        party: &mut [Stats],
-        slot: usize,
-    ) -> Action {
-        let Some(stats) = party.get_mut(self.member) else {
-            self.slot = None;
-            return Action::None;
-        };
+    /// Gear on the status screen: up and down choose a slot, A opens what
+    /// fits it, B goes back.
+    fn choose_slot(&mut self, pressed: Buttons, inventory: &[u8], slot: usize) -> Action {
         if pressed.b {
             self.slot = None;
             return Action::Play(Sfx::Close);
@@ -204,10 +203,59 @@ impl Menu {
         }
         self.slot = Some(chosen);
         if pressed.a {
-            let off = stats.unequip(inventory, SLOTS[chosen]);
-            return Action::Play(if off { Sfx::Close } else { Sfx::Denied });
+            // On the first piece that fits, if any, not on Remove.
+            let any = fitting(inventory, SLOTS[chosen]).next().is_some();
+            self.pick = Some(usize::from(any));
+            return Action::Play(Sfx::Open);
         }
         if chosen != slot {
+            return Action::Play(Sfx::Cursor);
+        }
+        Action::None
+    }
+
+    /// What to wear in `slot`: up and down choose, A puts it on or, on
+    /// Remove, takes off what's there; B goes back.
+    fn choose_gear(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        party: &mut [Stats],
+        slot: Slot,
+        pick: usize,
+    ) -> Action {
+        let Some(stats) = party.get_mut(self.member) else {
+            (self.slot, self.pick) = (None, None);
+            return Action::None;
+        };
+        if pressed.b {
+            self.pick = None;
+            return Action::Play(Sfx::Close);
+        }
+        let mut chosen = pick;
+        if pressed.up {
+            chosen = chosen.saturating_sub(1);
+        }
+        if pressed.down {
+            chosen = (chosen + 1).min(fitting(inventory, slot).count());
+        }
+        self.pick = Some(chosen);
+        if pressed.a {
+            let sound = match chosen.checked_sub(1) {
+                None if stats.unequip(inventory, slot) => Sfx::Close,
+                None => return Action::Play(Sfx::Denied),
+                Some(n) => {
+                    let item = fitting(inventory, slot).nth(n);
+                    if let Some(item) = item {
+                        stats.use_item(inventory, item);
+                    }
+                    Sfx::Equip
+                }
+            };
+            self.pick = None;
+            return Action::Play(sound);
+        }
+        if chosen != pick {
             return Action::Play(Sfx::Cursor);
         }
         Action::None
@@ -259,6 +307,11 @@ impl Menu {
         {
             self.draw_targets(d, &area, item, inventory[item], party, target)?;
         }
+        if let (Some(slot), Some(pick), Some(stats)) =
+            (self.slot, self.pick, party.get(self.member))
+        {
+            draw_gear(d, &area, inventory, stats, SLOTS[slot], pick)?;
+        }
         Ok(())
     }
 
@@ -301,7 +354,6 @@ impl Menu {
         divider(d, &area, top + line + 1)?;
 
         let first = (target + 1).saturating_sub(visible);
-        let mut s = heapless::String::<16>::new();
         for (i, stats) in party.iter().enumerate().skip(first).take(visible) {
             let y = top + header + (i - first) as i32 * row;
             let sprite = CHARACTERS[usize::from(stats.character)].sprite;
@@ -309,30 +361,9 @@ impl Menu {
             let text_at = Point::new(left + 20, y);
             ui::text(d, stats.name, text_at, WHITE)?;
             if let Some((label, now, after)) = stats.effect_of(item) {
-                // "HP: 85", and for the one with the cursor " → " and the new
-                // value, green if it goes up.
-                let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
-                let at = text_at + Point::new(0, line);
-                s.clear();
-                let _ = write!(s, "{label}:");
-                ui::text(d, &s, at, GREY)?;
-                let at = at + column(s.len() + 1);
-                s.clear();
-                let _ = write!(s, "{now}");
-                ui::text(d, &s, at, WHITE)?;
-                if i == target {
-                    let at = at + column(s.len() + 1);
-                    ui::right_arrow(d, at, WHITE)?;
-                    let at = at + column(2);
-                    let color = match after.cmp(&now) {
-                        Ordering::Greater => GREEN,
-                        Ordering::Less => RED,
-                        Ordering::Equal => WHITE,
-                    };
-                    s.clear();
-                    let _ = write!(s, "{after}");
-                    ui::text(d, &s, at, color)?;
-                }
+                // Only the one with the cursor shows what it would become.
+                let after = (i == target).then_some(after);
+                draw_change(d, text_at + Point::new(0, line), label, now, after)?;
             }
             if i == target {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
@@ -359,12 +390,7 @@ impl Menu {
         for (row, item) in owned(inventory).enumerate().skip(first).take(visible) {
             let y = body.top_left.y + (row - first) as i32 * ROW;
             let def = &ITEMS[item];
-            let icon = def.icon.size();
-            let icon_at = Point::new(
-                left + 6 + (12 - icon.width as i32) / 2,
-                y + (ROW - icon.height as i32) / 2 - 1,
-            );
-            def.icon.draw_all(d, icon_at)?;
+            draw_icon(d, item, Point::new(left, y), ROW)?;
             ui::text(d, def.name, Point::new(left + 20, y), WHITE)?;
             let mut count = heapless::String::<4>::new();
             let _ = write!(count, "x{}", inventory[item]);
@@ -456,12 +482,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         match stats.worn(kind) {
             Some(item) => {
                 let def = &ITEMS[item];
-                let icon = def.icon.size();
-                let icon_at = Point::new(
-                    left + 6 + (12 - icon.width as i32) / 2,
-                    y + (line - icon.height as i32) / 2 - 1,
-                );
-                def.icon.draw_all(d, icon_at)?;
+                draw_icon(d, item, Point::new(left, y), line)?;
                 text(
                     d,
                     Point::new(left + 20, y),
@@ -483,6 +504,128 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// The window over the status screen listing what can go in `slot`:
+/// Remove, then the pieces in the bag that fit, the cursor on `pick`, and
+/// at the bottom what it would do, e.g. "ATK: 12 → 17".
+fn draw_gear<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    menu: &Rectangle,
+    inventory: &[u8],
+    stats: &Stats,
+    slot: Slot,
+    pick: usize,
+) -> Result<(), D::Error> {
+    let line = CHAR.height as i32;
+    let header = line + 6;
+    let footer = line + 6;
+    let entries = 1 + fitting(inventory, slot).count();
+    let room = menu.size.height as i32 - 22 - header - footer - 8;
+    let visible = ((room / ROW).max(1) as usize).min(entries);
+    let area = Rectangle::new(
+        menu.top_left + Point::new(3, 18),
+        Size::new(
+            menu.size.width.saturating_sub(6),
+            (header + visible as i32 * ROW + footer + 4) as u32,
+        ),
+    );
+    ui::window(d, &area)?;
+    let left = area.top_left.x + 8;
+    let right = area.top_left.x + area.size.width as i32 - 5;
+    let top = area.top_left.y + 4;
+    ui::text(d, slot.name(), Point::new(left, top), WHITE)?;
+    divider(d, &area, top + line + 1)?;
+
+    let first = (pick + 1).saturating_sub(visible);
+    let rows = core::iter::once(None).chain(fitting(inventory, slot).map(Some));
+    for (i, item) in rows.enumerate().skip(first).take(visible) {
+        let y = top + header + (i - first) as i32 * ROW;
+        match item {
+            None => ui::text(d, "Remove", Point::new(left + 12, y), GREY)?,
+            Some(item) => {
+                draw_icon(d, item, Point::new(left - 6, y), ROW)?;
+                ui::text(d, ITEMS[item].name, Point::new(left + 12, y), WHITE)?;
+                let mut count = heapless::String::<4>::new();
+                let _ = write!(count, "x{}", inventory[item]);
+                ui::text_right(d, &count, Point::new(right, y), WHITE)?;
+            }
+        }
+        if i == pick {
+            ui::arrow(d, Point::new(left - 5, y + 4), false)?;
+        }
+    }
+
+    // What the choice would do: the piece's stat, or the worn one's.
+    let bottom = top + header + visible as i32 * ROW + 2;
+    divider(d, &area, bottom)?;
+    let change = match pick.checked_sub(1) {
+        Some(n) => fitting(inventory, slot)
+            .nth(n)
+            .and_then(|item| stats.effect_of(item)),
+        None => stats.worn(slot).and_then(|item| {
+            let Effect::Equip(_, stat, _) = ITEMS[item].effect else {
+                return None;
+            };
+            let mut bare = *stats;
+            bare.gear[slot as usize] = None;
+            Some((stat.label(), stats.get(stat), bare.get(stat)))
+        }),
+    };
+    if let Some((label, now, after)) = change {
+        draw_change(d, Point::new(left, bottom + 3), label, now, Some(after))?;
+    }
+    Ok(())
+}
+
+/// "HP: 85", and with `after` " → 95", the new value green if it goes up
+/// and red if down.
+fn draw_change<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    label: &str,
+    now: u16,
+    after: Option<u16>,
+) -> Result<(), D::Error> {
+    let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
+    let mut s = heapless::String::<8>::new();
+    let _ = write!(s, "{label}:");
+    ui::text(d, &s, at, GREY)?;
+    let at = at + column(s.len() + 1);
+    s.clear();
+    let _ = write!(s, "{now}");
+    ui::text(d, &s, at, WHITE)?;
+    let Some(after) = after else {
+        return Ok(());
+    };
+    let at = at + column(s.len() + 1);
+    ui::right_arrow(d, at, WHITE)?;
+    let color = match after.cmp(&now) {
+        Ordering::Greater => GREEN,
+        Ordering::Less => RED,
+        Ordering::Equal => WHITE,
+    };
+    s.clear();
+    let _ = write!(s, "{after}");
+    ui::text(d, &s, at + column(2), color)
+}
+
+/// Item `item`'s icon centred in the 12 pixels after `at.x + 6`, on a row
+/// `row` pixels high at `at.y`.
+fn draw_icon<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    item: usize,
+    at: Point,
+    row: i32,
+) -> Result<(), D::Error> {
+    let icon = ITEMS[item].icon;
+    let size = icon.size();
+    let icon_at = at
+        + Point::new(
+            6 + (12 - size.width as i32) / 2,
+            (row - size.height as i32) / 2 - 1,
+        );
+    icon.draw_all(d, icon_at)
+}
+
 fn divider<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
@@ -493,6 +636,12 @@ fn divider<D: DrawTarget<Color = Rgb565>>(
         Size::new(area.size.width.saturating_sub(6), 1),
     );
     d.fill_solid(&line, GREY)
+}
+
+/// The gear in the bag that goes in `slot`.
+fn fitting(inventory: &[u8], slot: Slot) -> impl Iterator<Item = usize> + '_ {
+    owned(inventory)
+        .filter(move |&item| matches!(ITEMS[item].effect, Effect::Equip(s, ..) if s == slot))
 }
 
 /// Items the player has at least one of.
