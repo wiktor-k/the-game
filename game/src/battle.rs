@@ -9,7 +9,6 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    actor::Dir,
     assets::{CHARACTERS, ITEMS, MONSTERS, Sfx, Sheet},
     dialogue::lines,
     items::{MAX_PARTY, Message, Party},
@@ -105,17 +104,17 @@ pub struct Battle {
     phase: Phase,
     popups: heapless::Vec<Popup, 6>,
     message: Message,
-    /// Where each party member stands: the player, the others behind.
+    /// Where each party member stands.
     spots: [Point; MAX_PARTY],
-    facing: Dir,
     results: heapless::Vec<Message, 4>,
     rng: u32,
 }
 
 impl Battle {
-    /// A battle against the monster NPCs `foes`, the player's sprite at
-    /// `player`. `seed` is any number, for the dice.
-    pub fn new(foes: &[usize], npcs: &[Npc], party: &Party, player: Point, seed: u32) -> Self {
+    /// A battle against the monster NPCs `foes`, the party's sprites at
+    /// `spots` (the player first), where they stand when it starts. `seed` is
+    /// any number, for the dice.
+    pub fn new(foes: &[usize], npcs: &[Npc], party: &Party, spots: &[Point], seed: u32) -> Self {
         let mut enemies = heapless::Vec::new();
         for &npc in foes.iter().take(MAX_ENEMIES) {
             let Some(monster) = npcs[npc].def.monster else {
@@ -130,12 +129,10 @@ impl Battle {
                 at,
             });
         }
-        let facing = enemies
-            .first()
-            .map_or(Dir::Down, |e: &Enemy| Dir::towards(player, e.at));
-        let back = facing.delta() * -16;
-        let side = Point::new(facing.delta().y, facing.delta().x) * 14;
-        let spots = [player, player + back + side, player + back - side];
+        let mut at = [Point::zero(); MAX_PARTY];
+        for (spot, &given) in at.iter_mut().zip(spots) {
+            *spot = given;
+        }
         let mut battle = Self {
             enemies,
             wait: [0; MAX_PARTY + MAX_ENEMIES],
@@ -143,8 +140,7 @@ impl Battle {
             phase: Phase::Show(0),
             popups: heapless::Vec::new(),
             message: Message::new(),
-            spots,
-            facing,
+            spots: at,
             results: heapless::Vec::new(),
             rng: seed | 1,
         };
@@ -154,6 +150,12 @@ impl Battle {
         }
         battle.next_turn(party);
         battle
+    }
+
+    /// Where party member `i` stands.
+    #[cfg(test)]
+    pub fn spot(&self, i: usize) -> Point {
+        self.spots[i]
     }
 
     /// Whether a party member is choosing what to do.
@@ -473,25 +475,8 @@ impl Battle {
         sound
     }
 
-    /// Party members besides the player, and things floating over heads: in
-    /// map coordinates.
-    pub fn draw_world<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        party: &Party,
-    ) -> Result<(), D::Error> {
-        let column = match self.facing {
-            Dir::Down => 0,
-            Dir::Up => 1,
-            Dir::Left => 2,
-            Dir::Right => 3,
-        };
-        for (i, stats) in party.iter().enumerate().skip(1) {
-            if stats.hp > 0 {
-                let sprite = CHARACTERS[usize::from(stats.character)].sprite;
-                sprite.draw_tile(d, (column, 0), self.spots[i])?;
-            }
-        }
+    /// Cursors and numbers floating over heads, in map coordinates.
+    pub fn draw_world<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
         let above = |at: Point| at + Point::new(8, -3);
         match self.phase {
             Phase::Target(t) => ui::arrow(d, above(self.enemies[t].at), true)?,

@@ -33,7 +33,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, JOIN_DISTANCE, MAX_ENEMIES, Outcome};
 use dialogue::Dialogue;
-use items::{Party, Stats};
+use items::{MAX_PARTY, Party, Stats};
 use map::Map;
 use menu::{Action, Menu};
 use npc::{Npc, World};
@@ -54,6 +54,10 @@ const ZOOM_HOLD: u32 = TICKS_PER_SECOND;
 const SPEED: i32 = SUBPX;
 /// Most NPCs on a map, `build.rs` checks it.
 const MAX_NPCS: usize = 16;
+/// Party members walk this many steps (pixels walked) behind each other.
+const FOLLOW_GAP: usize = 16;
+/// The player's last steps, enough for everyone following.
+const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1;
 /// Walking further than this (in pixels) from someone talking closes the text.
 const TALK_RANGE: i32 = 48;
 /// Length of the fade between maps in ticks; the map changes halfway.
@@ -93,6 +97,14 @@ impl Buttons {
     }
 }
 
+/// Where the player was at one point, for the party following it.
+#[derive(Clone, Copy, Debug)]
+struct Step {
+    pos: Point,
+    dir: Dir,
+    level: u8,
+}
+
 pub struct Game {
     map: Map,
     player: Actor,
@@ -106,6 +118,11 @@ pub struct Game {
     menu: Option<Menu>,
     /// Warp being taken and ticks since it started; the game is paused.
     transition: Option<(&'static Warp, u8)>,
+    /// Where the player has been, newest first, a step per tick it moved:
+    /// the rest of the party walks in its footsteps.
+    trail: heapless::Deque<Step, TRAIL>,
+    /// The party members after the first, following the player.
+    followers: heapless::Vec<Actor, { MAX_PARTY - 1 }>,
     /// The fight going on, if any; the world waits meanwhile.
     battle: Option<Battle>,
     /// Ticks until touching a monster starts a battle again, after fleeing.
@@ -153,6 +170,8 @@ impl Game {
             dialogue: None,
             menu: None,
             transition: None,
+            trail: heapless::Deque::new(),
+            followers: heapless::Vec::new(),
             battle: None,
             encounter_cooldown: 0,
             gold: 0,
@@ -167,7 +186,59 @@ impl Game {
             view: Cell::new(Size::new(120, 120)),
         };
         game.start_music();
+        game.reset_trail();
         game
+    }
+
+    /// Everyone following gathers on the player, e.g. after a warp.
+    fn reset_trail(&mut self) {
+        self.trail.clear();
+        self.record_step();
+        self.update_followers(false);
+    }
+
+    fn record_step(&mut self) {
+        if self.trail.is_full() {
+            self.trail.pop_back();
+        }
+        let p = &self.player;
+        let _ = self.trail.push_front(Step {
+            pos: p.pos,
+            dir: p.dir,
+            level: p.level,
+        });
+    }
+
+    /// Puts each party member after the first a few steps behind the one
+    /// before, walking if the player is.
+    fn update_followers(&mut self, walking: bool) {
+        let members = self.party.len().saturating_sub(1);
+        self.followers.truncate(members);
+        let here = Step {
+            pos: self.player.pos,
+            dir: self.player.dir,
+            level: self.player.level,
+        };
+        for i in 0..members {
+            let step = (self.trail.iter().nth((i + 1) * FOLLOW_GAP))
+                .or(self.trail.back())
+                .copied()
+                .unwrap_or(here);
+            let character = usize::from(self.party[i + 1].character);
+            let sprite = Sprite::Character(assets::CHARACTERS[character].sprite);
+            if i >= self.followers.len() {
+                let _ = self.followers.push(Actor {
+                    pos: step.pos,
+                    level: step.level,
+                    dir: step.dir,
+                    walk: 0,
+                    sprite,
+                });
+            }
+            let f = &mut self.followers[i];
+            (f.pos, f.dir, f.level, f.sprite) = (step.pos, step.dir, step.level, sprite);
+            f.walk = if walking { f.walk + 1 } else { 0 };
+        }
     }
 
     /// Music and sound effects since the last call, for an [`audio::Mixer`].
@@ -289,11 +360,17 @@ impl Game {
             }
         }
 
+        let before = self.player.pos;
         if choosing {
             self.player.walk = 0;
         } else {
             self.move_player(input);
         }
+        let walking = self.player.pos != before;
+        if walking {
+            self.record_step();
+        }
+        self.update_followers(walking);
         if let Some(warp) = self.map.warp_at(self.player.feet()) {
             self.player.walk = 0;
             self.transition = Some((warp, 0));
@@ -355,14 +432,19 @@ impl Game {
                 let _ = foes.push(i);
             }
         }
-        self.player.dir = Dir::towards(self.player.feet(), center);
-        self.player.walk = 0;
+        // Everyone turns to the monsters, right where they stand.
+        let mut spots: heapless::Vec<Point, MAX_PARTY> = heapless::Vec::new();
+        for actor in core::iter::once(&mut self.player).chain(self.followers.iter_mut()) {
+            actor.dir = Dir::towards(actor.feet(), center);
+            actor.walk = 0;
+            let _ = spots.push(actor.px());
+        }
         self.dialogue = None;
         self.battle = Some(Battle::new(
             &foes,
             &self.npcs,
             &self.party,
-            self.player.px(),
+            &spots,
             self.rng,
         ));
         self.play(Sfx::Encounter);
@@ -394,6 +476,7 @@ impl Game {
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.dialogue = None;
         self.start_music();
+        self.reset_trail();
     }
 
     fn move_player(&mut self, input: Buttons) {
@@ -482,8 +565,11 @@ impl Game {
 
         // Each level, then the characters on it, from the back to the front.
         // The player walks on a bridge of its own level and under higher ones.
-        let mut actors: heapless::Vec<&Actor, { MAX_NPCS + 1 }> = heapless::Vec::new();
+        let mut actors: heapless::Vec<&Actor, { MAX_NPCS + MAX_PARTY }> = heapless::Vec::new();
         let _ = actors.push(&self.player);
+        for follower in &self.followers {
+            let _ = actors.push(follower);
+        }
         for npc in self.npcs.iter().filter(|npc| !npc.hidden) {
             let _ = actors.push(&npc.actor);
         }
@@ -502,7 +588,7 @@ impl Game {
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
         if let Some(battle) = &self.battle {
-            battle.draw_world(&mut world, &self.party)?;
+            battle.draw_world(&mut world)?;
         }
 
         if let Some((_, ticks)) = self.transition {
@@ -868,6 +954,64 @@ mod tests {
     }
 
     #[test]
+    fn the_party_follows_in_the_players_steps() {
+        let mut game = Game::new();
+        let _ = game.party.push(Stats::new(1));
+        game.update(Buttons::default());
+        assert_eq!(
+            game.followers[0].pos, game.player.pos,
+            "should start on the player"
+        );
+        // Down onto the lane, then along it.
+        press(
+            &mut game,
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+            16,
+        );
+        press(
+            &mut game,
+            Buttons {
+                right: true,
+                ..Default::default()
+            },
+            64,
+        );
+        let (rin, hiro) = (game.followers[0].px(), game.player.px());
+        assert_eq!((rin.x, rin.y), (hiro.x - FOLLOW_GAP as i32, hiro.y));
+        assert!(game.followers[0].walk > 0);
+        // Standing still: so does she.
+        press(&mut game, Buttons::default(), 30);
+        assert_eq!(game.followers[0].px(), rin);
+        assert_eq!(game.followers[0].walk, 0);
+        // Through a door, everyone arrives together.
+        press(
+            &mut game,
+            Buttons {
+                left: true,
+                ..Default::default()
+            },
+            64,
+        );
+        press(
+            &mut game,
+            Buttons {
+                up: true,
+                ..Default::default()
+            },
+            30,
+        );
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_ne!(
+            game.map.size_px(),
+            Map::new(assets::MAPS[assets::START_MAP]).size_px()
+        );
+        assert_eq!(game.followers[0].pos, game.player.pos);
+    }
+
+    #[test]
     fn camera_stays_inside_map() {
         let game = Game::new();
         let cam = game.camera(Size::new(120, 120));
@@ -963,6 +1107,33 @@ mod battle_tests {
         // Doesn't start again: the monster is gone.
         game.update(Buttons::default());
         assert!(game.battle.is_none());
+    }
+
+    /// Rin walks behind the player into the monster: the battle starts with
+    /// her where she was, turned to it.
+    #[test]
+    fn the_party_fights_where_it_stands() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(14, 46));
+        let _ = game.party.push(Stats::new(1));
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        for _ in 0..60 {
+            game.update(right);
+            if game.battle.is_some() {
+                break;
+            }
+        }
+        let battle = game.battle.as_ref().expect("no battle");
+        let rin = &game.followers[0];
+        assert_eq!(battle.spot(1), rin.px());
+        assert_eq!(
+            rin.px().x,
+            game.player.px().x - FOLLOW_GAP as i32,
+            "not a step behind"
+        );
+        assert_eq!(rin.dir, Dir::Right);
     }
 
     #[test]

@@ -190,6 +190,10 @@ hides from the dojo from then on:
     ("Not now." (say "Suit yourself."))))
 ```
 
+On the map the rest of the party walks in the player's footsteps, a tile
+apart (`FOLLOW_GAP`), and stops when the player stops; through a door
+everyone arrives together.
+
 ## Battles
 
 `game/monsters.lisp` lists the monsters:
@@ -203,8 +207,8 @@ a map, a point object with a `monster` property naming one places it; a
 `script` makes it wander, like any NPC.
 
 Touching a monster starts a battle on the spot, like in Chrono Trigger:
-monsters within three tiles join in, and the rest of the party lines up
-behind the player. Turns come in an order set by speed, like Final Fantasy
+monsters within three tiles join in, and the party fights right where it
+stands. Turns come in an order set by speed, like Final Fantasy
 X's; the column on the right shows the next ones. On a party member's turn:
 Attack (choose a monster), Item (choose an item, then who gets it) or Run
 (works three times in four). Damage floats over heads in white, healing in
