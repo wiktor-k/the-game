@@ -181,8 +181,9 @@ dialogue.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. A on an item opens
-a window over the list with the party and what the item would do, e.g.
-"ATK: 12 → 15" (green if it goes up, red if down); A again uses it, or puts
+a window over the list with the party and their stat the item changes;
+for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
+(green if it goes up, red if down); A again uses it, or puts
 the gear on, on the character with the cursor (what they had on goes back
 in the bag); B goes back. The party holds up to three characters
 (`MAX_PARTY`); up and down page through them on the Status tab, which shows

@@ -309,7 +309,8 @@ impl Menu {
             let text_at = Point::new(left + 20, y);
             ui::text(d, stats.name, text_at, WHITE)?;
             if let Some((label, now, after)) = stats.effect_of(item) {
-                // "HP: 85 → " then the new value, green if it goes up.
+                // "HP: 85", and for the one with the cursor " → " and the new
+                // value, green if it goes up.
                 let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
                 let at = text_at + Point::new(0, line);
                 s.clear();
@@ -319,17 +320,19 @@ impl Menu {
                 s.clear();
                 let _ = write!(s, "{now}");
                 ui::text(d, &s, at, WHITE)?;
-                let at = at + column(s.len() + 1);
-                ui::right_arrow(d, at, WHITE)?;
-                let at = at + column(2);
-                let color = match after.cmp(&now) {
-                    Ordering::Greater => GREEN,
-                    Ordering::Less => RED,
-                    Ordering::Equal => WHITE,
-                };
-                s.clear();
-                let _ = write!(s, "{after}");
-                ui::text(d, &s, at, color)?;
+                if i == target {
+                    let at = at + column(s.len() + 1);
+                    ui::right_arrow(d, at, WHITE)?;
+                    let at = at + column(2);
+                    let color = match after.cmp(&now) {
+                        Ordering::Greater => GREEN,
+                        Ordering::Less => RED,
+                        Ordering::Equal => WHITE,
+                    };
+                    s.clear();
+                    let _ = write!(s, "{after}");
+                    ui::text(d, &s, at, color)?;
+                }
             }
             if i == target {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
