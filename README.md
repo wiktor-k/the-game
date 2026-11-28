@@ -13,6 +13,7 @@ simulator.
 - `sim/` – desktop simulator.
 - `firmware/` – [Embassy](https://embassy.dev) firmware for the RP2350.
 - `web/` – WebAssembly build and page for the browser.
+- `script/` – compiler for NPC scripts, used by `game/build.rs`.
 
 `cargo build` / `cargo test` in the repository root cover `game` and `sim`.
 
@@ -65,6 +66,49 @@ cargo run -- 320x240   # any other screen size
 | Space      | joystick press – cycles pixel scale 1×/2×/3×   |
 | Z, X, A, S | A, B, X, Y                                     |
 | Esc        | quit                                           |
+
+## NPCs and scripts
+
+An object with a `sprite` property is an NPC; use a point object, placed
+where its feet are. Properties:
+
+- `sprite`: a character folder in `game/assets/ninja-adventure/Actor/Character`
+  (`AllPreview.png` there shows them all), e.g. `OldMan`.
+- `script`: the script, as a multi-line text property; or `script-file`, a
+  file relative to the map.
+- `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
+  level (default: the level of the layer group it's in).
+
+Scripts are S-expressions with up to two sections. `start` runs from the
+beginning; `talk` runs instead while the player talks to the NPC (A while
+facing it), then `start` carries on where it was. Scripts run alongside the
+game, so the text box never stops anything: A shows the rest of the text or
+the next page, and walking away closes it, like in Chrono Trigger.
+
+```lisp
+(on start
+  (loop (walk right 4) (wait 90) (walk left 4) (wait 90)))
+
+(on talk
+  (face player)
+  (if met-old-man
+    (say "Still here?")
+    (do (say "Hello!" "This is a second box.")
+        (set met-old-man))))
+```
+
+| Command | |
+| ------- | - |
+| `(say "text" …)` | a text box per string, `\n` breaks the line |
+| `(walk dir tiles)` | `dir` is `up`, `down`, `left` or `right`; waits while blocked |
+| `(face dir)`, `(face player)` | |
+| `(wait ticks)` | 60 ticks per second |
+| `(set flag)`, `(clear flag)` | flags are global and created on first use |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(not …)`, `(and …)`, `(or …)` |
+| `(do …)`, `(loop …)`, `(end)` | |
+
+Mistakes are reported at build time with the NPC's name and line. Text is
+ASCII only for now.
 
 ## Web
 

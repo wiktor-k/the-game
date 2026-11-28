@@ -5,9 +5,14 @@
 //! `DrawTarget<Color = Rgb565>` and adapts the visible area to its size.
 #![cfg_attr(not(test), no_std)]
 
+mod actor;
 mod assets;
+mod dialogue;
 mod map;
+mod npc;
 mod scaled;
+
+use core::cell::Cell;
 
 use embedded_graphics::{
     mono_font::{MonoTextStyleBuilder, ascii::FONT_6X10},
@@ -17,8 +22,11 @@ use embedded_graphics::{
     text::{Baseline, Text},
 };
 
+use actor::{Actor, Dir, SUBPX, overlaps};
 use assets::NINJA;
+use dialogue::Dialogue;
 use map::Map;
+use npc::{Npc, World};
 pub use scaled::Scaled;
 
 /// Logic updates per second.
@@ -29,12 +37,12 @@ const SCALES: [u32; 3] = [1, 2, 3];
 const SCALE_LABELS: [&str; 3] = ["1x", "2x", "3x"];
 const DEFAULT_SCALE: usize = 1;
 
-/// Positions are stored in 1/16 px.
-const SUBPX: i32 = 16;
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
-/// Collision box relative to the sprite's top-left corner: the feet.
-const HITBOX: Rectangle = Rectangle::new(Point::new(3, 9), Size::new(10, 7));
+/// Most NPCs on a map, `build.rs` checks it.
+const MAX_NPCS: usize = 16;
+/// Walking further than this (in pixels) from someone talking closes the text.
+const TALK_RANGE: i32 = 48;
 
 /// State of the console buttons.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,97 +59,20 @@ pub struct Buttons {
     pub y: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Dir {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-struct Player {
-    /// Sprite top-left corner in sub-pixels.
-    pos: Point,
-    /// Height level, see [`assets::MapData::levels`].
-    level: u8,
-    dir: Dir,
-    /// Ticks spent walking, drives the animation.
-    walk: u32,
-}
-
-impl Player {
-    /// Places the player with its feet at `feet` (in pixels).
-    fn new(map: &Map, feet: Point) -> Self {
-        let mut player = Player {
-            pos: (feet - Point::new(8, 14)) * SUBPX,
-            level: 0,
-            dir: Dir::Down,
-            walk: 0,
-        };
-        player.level = map.zone_level(player.feet()).unwrap_or(0);
-        player
-    }
-
-    fn px(&self) -> Point {
-        Point::new(self.pos.x.div_euclid(SUBPX), self.pos.y.div_euclid(SUBPX))
-    }
-
-    /// Centre of the hitbox, in pixels.
-    fn feet(&self) -> Point {
-        HITBOX.translate(self.px()).center()
-    }
-
-    fn collides(&self, map: &Map, pos: Point) -> bool {
-        let px = Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX));
-        map.is_blocked(&HITBOX.translate(px), self.level)
-    }
-
-    /// Moves one sub-pixel at a time so the player stops flush against
-    /// obstacles, then changes level if the feet are in a zone.
-    fn move_by(&mut self, map: &Map, delta: Point) {
-        for step in [
-            Point::new(delta.x.signum(), 0),
-            Point::new(0, delta.y.signum()),
-        ] {
-            let count = (delta.x * step.x + delta.y * step.y).abs();
-            for _ in 0..count {
-                if self.collides(map, self.pos + step) {
-                    break;
-                }
-                self.pos += step;
-            }
-        }
-        if let Some(level) = map.zone_level(self.feet()) {
-            self.level = level;
-        }
-    }
-
-    fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
-        // Sheet columns are directions, rows are walking frames.
-        let column = match self.dir {
-            Dir::Down => 0,
-            Dir::Up => 1,
-            Dir::Left => 2,
-            Dir::Right => 3,
-        };
-        let frame = if self.walk == 0 {
-            0
-        } else {
-            (self.walk / 8 % 4) as i32
-        };
-        NINJA.draw_tile(d, (column, frame), self.px())
-    }
-}
-
 pub struct Game {
     map: Map,
-    player: Player,
+    player: Actor,
+    npcs: heapless::Vec<Npc, MAX_NPCS>,
+    flags: [bool; assets::FLAG_COUNT],
+    dialogue: Option<Dialogue>,
     /// Index into [`SCALES`].
     scale: usize,
     prev: Buttons,
     tick: u32,
     /// Show the scale label until this tick.
     label_until: u32,
+    /// Size of the last frame in game pixels, to lay out text.
+    view: Cell<Size>,
 }
 
 impl Default for Game {
@@ -152,26 +83,66 @@ impl Default for Game {
 
 impl Game {
     pub fn new() -> Self {
-        let map = Map::TEST;
+        Self::with_map(Map::TEST)
+    }
+
+    fn with_map(map: Map) -> Self {
+        let npcs = map.npcs().iter().map(|def| Npc::new(def, &map)).collect();
         Self {
-            player: Player::new(&map, map.spawn()),
+            player: Actor::new(NINJA, &map, map.spawn(), 0, Dir::Down),
             map,
+            npcs,
+            flags: [false; assets::FLAG_COUNT],
+            dialogue: None,
             scale: DEFAULT_SCALE,
             prev: Buttons::default(),
             tick: 0,
             label_until: 0,
+            view: Cell::new(Size::new(120, 120)),
         }
     }
 
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
+        let pressed = |button: fn(&Buttons) -> bool| button(&input) && !button(&self.prev);
 
-        if input.center && !self.prev.center {
+        if pressed(|b| b.center) {
             self.scale = (self.scale + 1) % SCALES.len();
             self.label_until = self.tick + TICKS_PER_SECOND;
         }
+        // A reads on through the text, or talks to whoever is in front.
+        if pressed(|b| b.a) {
+            match &mut self.dialogue {
+                Some(dialogue) => {
+                    if dialogue.advance(self.view.get().width) {
+                        self.dialogue = None;
+                    }
+                }
+                None => {
+                    if let Some(npc) = self.npc_in_front() {
+                        self.npcs[npc].talk();
+                    }
+                }
+            }
+        }
         self.prev = input;
 
+        self.move_player(input);
+        self.update_npcs();
+
+        if let Some(dialogue) = &mut self.dialogue {
+            dialogue.update();
+            if let Some(speaker) = dialogue.speaker {
+                let d = self.npcs[speaker].actor.feet() - self.player.feet();
+                if d.x * d.x + d.y * d.y > TALK_RANGE * TALK_RANGE {
+                    self.dialogue = None;
+                    self.npcs[speaker].stop_talking();
+                }
+            }
+        }
+    }
+
+    fn move_player(&mut self, input: Buttons) {
         let delta = Point::new(
             input.right as i32 - input.left as i32,
             input.down as i32 - input.up as i32,
@@ -189,24 +160,79 @@ impl Game {
         } else {
             p.walk + 1
         };
-        p.move_by(&self.map, delta);
+        let (map, npcs, level) = (&self.map, &self.npcs, p.level);
+        let blocked = |area: &Rectangle| {
+            map.is_blocked(area, level)
+                || npcs
+                    .iter()
+                    .any(|npc| npc.actor.level == level && overlaps(&npc.actor.hitbox(), area))
+        };
+        p.move_by(map, delta, blocked);
+    }
+
+    fn update_npcs(&mut self) {
+        let mut actors: heapless::Vec<(Rectangle, u8), { MAX_NPCS + 1 }> = heapless::Vec::new();
+        let everyone = core::iter::once(&self.player).chain(self.npcs.iter().map(|npc| &npc.actor));
+        for actor in everyone {
+            let _ = actors.push((actor.hitbox(), actor.level));
+        }
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            let mut world = World {
+                map: &self.map,
+                flags: &mut self.flags,
+                dialogue: &mut self.dialogue,
+                player: &self.player,
+                actors: &actors,
+            };
+            npc.update(i, &mut world);
+            actors[i + 1] = (npc.actor.hitbox(), npc.actor.level);
+        }
+    }
+
+    /// NPC the player faces and is close enough to talk to.
+    fn npc_in_front(&self) -> Option<usize> {
+        let p = &self.player;
+        let reach = p.feet() + p.dir.delta() * 8;
+        self.npcs.iter().position(|npc| {
+            npc.actor.level == p.level && npc.actor.hitbox().offset(4).contains(reach)
+        })
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, target: &mut D) -> Result<(), D::Error> {
         let scale = SCALES[self.scale];
         let mut screen = Scaled::new(target, scale);
-        let view = Rectangle::new(self.camera(screen.size()), screen.size());
-
+        let size = screen.size();
+        self.view.set(size);
+        let view = Rectangle::new(self.camera(size), size);
         let time_ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
+
+        // Each level, then the characters on it, from the back to the front.
+        // The player walks on a bridge of its own level and under higher ones.
+        let mut actors: heapless::Vec<&Actor, { MAX_NPCS + 1 }> = heapless::Vec::new();
+        let _ = actors.push(&self.player);
+        for npc in &self.npcs {
+            let _ = actors.push(&npc.actor);
+        }
+        actors.sort_unstable_by_key(|a| (a.level, a.feet().y));
+        let mut actors = actors.into_iter().peekable();
         let mut world = screen.translated(-view.top_left);
-        // Levels up to the player's are below it, e.g. a bridge it walks on;
-        // higher ones are above it, e.g. a bridge it walks under.
-        let level = usize::from(self.player.level);
-        self.map.draw_levels(&mut world, ..=level, &view, time_ms)?;
-        self.player.draw(&mut world)?;
-        self.map
-            .draw_levels(&mut world, level + 1.., &view, time_ms)?;
+        for level in 0..self.map.level_count() {
+            self.map
+                .draw_levels(&mut world, level..=level, &view, time_ms)?;
+            while let Some(actor) = actors.next_if(|a| usize::from(a.level) <= level) {
+                actor.draw(&mut world)?;
+            }
+        }
+        for actor in actors {
+            actor.draw(&mut world)?;
+        }
         self.map.draw_above(&mut world, &view, time_ms)?;
+
+        if let Some(dialogue) = &self.dialogue {
+            // Keep the box out of the player's way.
+            let player_y = self.player.px().y + 8 - view.top_left.y;
+            dialogue.draw(&mut screen, player_y > size.height as i32 / 2, self.tick)?;
+        }
 
         if self.tick < self.label_until {
             let style = MonoTextStyleBuilder::new()
@@ -249,23 +275,27 @@ impl Game {
 mod tests {
     use super::*;
 
-    fn walk(game: &mut Game, input: Buttons, ticks: u32) {
+    fn press(game: &mut Game, input: Buttons, ticks: u32) {
         for _ in 0..ticks {
             game.update(input);
         }
     }
 
+    fn collides(game: &Game) -> bool {
+        game.map
+            .is_blocked(&game.player.hitbox(), game.player.level)
+    }
+
     #[test]
     fn start_position_is_free() {
-        let game = Game::new();
-        assert!(!game.player.collides(&game.map, game.player.pos));
+        assert!(!collides(&Game::new()));
     }
 
     #[test]
     fn walls_stop_the_player() {
         let mut game = Game::new();
         // Walk left for a long time: the border must stop us.
-        walk(
+        press(
             &mut game,
             Buttons {
                 left: true,
@@ -273,9 +303,8 @@ mod tests {
             },
             1000,
         );
-        let x = game.player.px().x;
-        assert!(x + HITBOX.top_left.x >= 0, "left the map: x = {x}");
-        assert!(!game.player.collides(&game.map, game.player.pos));
+        assert!(game.player.hitbox().top_left.x >= 0, "left the map");
+        assert!(!collides(&game));
     }
 
     #[test]
@@ -348,19 +377,25 @@ mod level_tests {
         ],
         above: &[],
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
+        npcs: &[],
         spawn: Point::new(40, 14),
     };
 
-    fn walk(player: &mut Player, map: &Map, delta: Point, ticks: u32) {
+    fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
         for _ in 0..ticks {
-            player.move_by(map, delta * SPEED);
+            let level = actor.level;
+            actor.move_by(map, delta * SPEED, |area| map.is_blocked(area, level));
         }
+    }
+
+    fn player(map: &Map, feet: Point) -> Actor {
+        Actor::new(NINJA, map, feet, 0, Dir::Down)
     }
 
     #[test]
     fn bridge_can_be_crossed_on_top() {
         let map = Map::new(&BRIDGE_MAP);
-        let mut player = Player::new(&map, Point::new(40, 14));
+        let mut player = player(&map, Point::new(40, 14));
         assert_eq!(player.level, 0);
         walk(&mut player, &map, Point::new(0, 1), 64);
         assert_eq!(player.feet().y / 16, 4, "didn't cross the bridge");
@@ -370,7 +405,7 @@ mod level_tests {
     #[test]
     fn wall_blocks_next_to_the_bridge() {
         let map = Map::new(&BRIDGE_MAP);
-        let mut player = Player::new(&map, Point::new(8, 14));
+        let mut player = player(&map, Point::new(8, 14));
         walk(&mut player, &map, Point::new(0, 1), 64);
         assert!(player.feet().y < 32, "walked through the wall");
     }
@@ -378,10 +413,124 @@ mod level_tests {
     #[test]
     fn railings_block_on_the_bridge() {
         let map = Map::new(&BRIDGE_MAP);
-        let mut player = Player::new(&map, Point::new(40, 14));
+        let mut player = player(&map, Point::new(40, 14));
         walk(&mut player, &map, Point::new(0, 1), 24);
         assert_eq!(player.level, 1);
         walk(&mut player, &map, Point::new(-1, 0), 32);
         assert_eq!(player.feet().x / 16, 2, "fell off the bridge");
+    }
+}
+
+#[cfg(test)]
+mod npc_tests {
+    use super::*;
+    use crate::{
+        assets::{Level, MapData},
+        npc::{NpcDef, Op},
+    };
+
+    static OPEN: [u8; 64] = [0; 64];
+
+    static NPC_MAP: MapData = MapData {
+        width: 8,
+        height: 8,
+        levels: &[Level {
+            layers: &[],
+            collision: &OPEN,
+        }],
+        above: &[],
+        zones: &[],
+        npcs: &[
+            NpcDef {
+                name: "talker",
+                sheet: NINJA,
+                feet: Point::new(40, 30),
+                level: 0,
+                dir: Dir::Left,
+                ops: &[Op::FacePlayer, Op::Say("Hello there, traveller!"), Op::End],
+                start: None,
+                talk: Some(0),
+            },
+            NpcDef {
+                name: "walker",
+                sheet: NINJA,
+                feet: Point::new(8, 14),
+                level: 0,
+                dir: Dir::Down,
+                ops: &[Op::Walk(Dir::Down, 4), Op::End],
+                start: Some(0),
+                talk: None,
+            },
+        ],
+        // Right below the talker, facing up.
+        spawn: Point::new(40, 38),
+    };
+
+    const NONE: Buttons = Buttons {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        center: false,
+        a: false,
+        b: false,
+        x: false,
+        y: false,
+    };
+    const A: Buttons = Buttons { a: true, ..NONE };
+
+    fn game() -> Game {
+        let mut game = Game::with_map(Map::new(&NPC_MAP));
+        game.player.dir = Dir::Up;
+        game
+    }
+
+    #[test]
+    fn a_talks_and_closes_the_text() {
+        let mut game = game();
+        game.update(A);
+        assert_eq!(
+            game.dialogue.as_ref().map(|d| d.text),
+            Some("Hello there, traveller!")
+        );
+        assert_eq!(game.npcs[0].actor.dir, Dir::Down, "should face the player");
+        game.update(NONE);
+        game.update(A); // shows the whole text
+        game.update(NONE);
+        game.update(A); // closes it
+        assert!(game.dialogue.is_none());
+    }
+
+    #[test]
+    fn walking_away_closes_the_text() {
+        let mut game = game();
+        game.update(A);
+        assert!(game.dialogue.is_some());
+        let start = game.player.feet();
+        for _ in 0..60 {
+            game.update(Buttons { down: true, ..NONE });
+        }
+        assert!(
+            game.player.feet().y > start.y + 40,
+            "the player should keep walking"
+        );
+        assert!(game.dialogue.is_none());
+    }
+
+    #[test]
+    fn npcs_stop_for_the_player() {
+        let mut game = game();
+        let start = game.npcs[1].actor.feet();
+        // Stand in the walker's way.
+        game.player.pos = (Point::new(8, 54) - Point::new(8, 14)) * SUBPX;
+        for _ in 0..600 {
+            game.update(NONE);
+        }
+        let walker = &game.npcs[1].actor;
+        assert!(walker.feet().y > start.y, "should have walked");
+        assert!(
+            !overlaps(&walker.hitbox(), &game.player.hitbox()),
+            "walked into the player"
+        );
     }
 }

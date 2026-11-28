@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["game", "sim", "firmware", "web"]
+members = ["game", "script", "sim", "firmware", "web"]
 # `cargo build` / `cargo run` in the root builds the host side only.
 # The firmware is built from its own directory, the web version with
 # `--target wasm32-unknown-unknown` (see README).
-default-members = ["game", "sim"]
+default-members = ["game", "script", "sim"]
 
 [workspace.package]
 edition = "2024"

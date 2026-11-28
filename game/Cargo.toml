@@ -8,7 +8,9 @@ publish.workspace = true
 
 [dependencies]
 embedded-graphics.workspace = true
+heapless = "0.9"
 
 [build-dependencies]
 png = "0.18"
+script = { version = "0.1.0", path = "../script" }
 tiled = { version = "0.16", default-features = false }

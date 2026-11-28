@@ -18,11 +18,12 @@ use std::{
     rc::Rc,
 };
 
-/// Name of the generated static and PNG path.
-const SPRITES: &[(&str, &str)] = &[(
-    "NINJA",
-    "assets/ninja-adventure/Actor/Character/NinjaBlue/SpriteSheet.png",
-)];
+/// Character sprite sheets, by name of the folder in the pack.
+const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
+/// The player's character.
+const PLAYER: &str = "NinjaBlue";
+/// Must match `MAX_NPCS` in `src/lib.rs`.
+const MAX_NPCS: usize = 16;
 
 const TILE: u32 = 16;
 
@@ -34,11 +35,27 @@ fn main() {
     println!("cargo:rerun-if-changed=maps");
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let mut images = Images::default();
+    let mut ctx = Context::default();
     let mut code = String::new();
+    writeln!(
+        code,
+        "pub const NINJA: &Sheet = &{};",
+        ctx.sprite(PLAYER).unwrap()
+    )
+    .unwrap();
 
-    for (name, file) in SPRITES {
-        let image = images.get(Path::new(file));
+    let mut maps: Vec<PathBuf> = fs::read_dir("maps")
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "tmx"))
+        .collect();
+    maps.sort();
+    for path in &maps {
+        code += &convert_map(path, &mut ctx);
+    }
+
+    for (name, path) in &ctx.sprites {
+        let image = ctx.images.get(path);
         let bin = out.join(format!("{name}.bin"));
         fs::write(&bin, to_bytes(&image.pixels)).unwrap();
         writeln!(
@@ -48,18 +65,14 @@ fn main() {
         )
         .unwrap();
     }
+    writeln!(
+        code,
+        "pub const FLAG_COUNT: usize = {};",
+        ctx.flags.names().len()
+    )
+    .unwrap();
 
-    let mut maps: Vec<PathBuf> = fs::read_dir("maps")
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "tmx"))
-        .collect();
-    maps.sort();
-    let mut atlas = Atlas::default();
-    for path in &maps {
-        code += &convert_map(path, &mut atlas, &mut images);
-    }
-
+    let atlas = &ctx.atlas;
     let bin = out.join("TILES.bin");
     fs::write(&bin, to_bytes(&atlas.pixels)).unwrap();
     writeln!(
@@ -85,6 +98,31 @@ fn main() {
     fs::write(out.join("assets.rs"), code).unwrap();
 }
 
+/// What is shared between maps.
+#[derive(Default)]
+struct Context {
+    atlas: Atlas,
+    images: Images,
+    /// Sprite sheets used, by name of the generated static.
+    sprites: std::collections::BTreeMap<String, PathBuf>,
+    flags: script::Flags,
+}
+
+impl Context {
+    /// Name of the static for a character's sprite sheet.
+    fn sprite(&mut self, character: &str) -> Result<String, String> {
+        let path = Path::new(CHARACTERS)
+            .join(character)
+            .join("SpriteSheet.png");
+        if !path.exists() {
+            return Err(format!("no character \"{character}\" in {CHARACTERS}"));
+        }
+        let name = format!("SPRITE_{}", character.to_uppercase());
+        self.sprites.insert(name.clone(), path);
+        Ok(name)
+    }
+}
+
 /// A map while it is being converted.
 struct MapParts {
     width: u32,
@@ -95,6 +133,10 @@ struct MapParts {
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
     spawn: Option<(i32, i32)>,
+    /// `NpcDef` expressions.
+    npcs: Vec<String>,
+    /// Directory of the map, for script files.
+    dir: PathBuf,
     flipped: bool,
 }
 
@@ -108,7 +150,7 @@ impl MapParts {
     }
 }
 
-fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
+fn convert_map(path: &Path, ctx: &mut Context) -> String {
     let fail = |msg: &str| -> ! { panic!("{}: {msg}", path.display()) };
     let map = tiled::Loader::new()
         .load_tmx_map(path)
@@ -124,11 +166,13 @@ fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
         above: Vec::new(),
         zones: Vec::new(),
         spawn: None,
+        npcs: Vec::new(),
+        dir: path.parent().unwrap().to_owned(),
         flipped: false,
     };
     parts.level(0);
     for layer in map.layers() {
-        add_layer(&mut parts, layer, 0, atlas, images).unwrap_or_else(|e| fail(&e));
+        add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
     }
     if parts.flipped {
         println!(
@@ -139,6 +183,9 @@ fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
     let (spawn_x, spawn_y) = parts
         .spawn
         .unwrap_or_else(|| fail("needs a point object named \"spawn\""));
+    if parts.npcs.len() > MAX_NPCS {
+        fail(&format!("at most {MAX_NPCS} NPCs per map"));
+    }
 
     let name = path
         .file_stem()
@@ -175,6 +222,7 @@ fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
     levels: &[{}],
     above: {},
     zones: &[{}],
+    npcs: &[{}],
     spawn: Point::new({spawn_x}, {spawn_y}),
 }};
 ",
@@ -183,6 +231,7 @@ fn convert_map(path: &Path, atlas: &mut Atlas, images: &mut Images) -> String {
         levels.join(",\n        "),
         layers(&parts.above),
         zones.join(", "),
+        parts.npcs.join(",\n        "),
     )
 }
 
@@ -202,8 +251,7 @@ fn add_layer(
     parts: &mut MapParts,
     layer: tiled::Layer,
     level: u8,
-    atlas: &mut Atlas,
-    images: &mut Images,
+    ctx: &mut Context,
 ) -> Result<(), String> {
     let name = layer.name.trim().to_lowercase();
     match layer.layer_type() {
@@ -225,7 +273,7 @@ fn add_layer(
                 for x in 0..width {
                     data.push(tiles.get_tile(x, y).map_or(0, |t| {
                         parts.flipped |= t.flip_h || t.flip_v || t.flip_d;
-                        atlas.add(t.get_tileset(), t.id(), images)
+                        ctx.atlas.add(t.get_tileset(), t.id(), &mut ctx.images)
                     }));
                 }
             }
@@ -242,7 +290,11 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
-                if object.name == "spawn" {
+                if object.properties.contains_key("sprite") {
+                    let npc = convert_npc(&object, level, &parts.dir, ctx)
+                        .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
+                    parts.npcs.push(npc);
+                } else if object.name == "spawn" {
                     parts.spawn = Some((object.x as i32, object.y as i32));
                 } else if let Some(to) = parse_level(&object.name) {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
@@ -267,12 +319,63 @@ fn add_layer(
                 ));
             };
             for child in group.layers() {
-                add_layer(parts, child, group_level, atlas, images)?;
+                add_layer(parts, child, group_level, ctx)?;
             }
         }
         tiled::LayerType::Image(_) => println!("cargo:warning=ignoring image layer {}", layer.name),
     }
     Ok(())
+}
+
+/// An NPC: an object with a `sprite` property. Returns a `NpcDef` expression.
+fn convert_npc(
+    object: &tiled::Object,
+    level: u8,
+    dir: &Path,
+    ctx: &mut Context,
+) -> Result<String, String> {
+    use tiled::PropertyValue::{FileValue, IntValue, StringValue};
+    let props = &object.properties;
+    let sprite = match props.get("sprite") {
+        Some(StringValue(name)) => ctx.sprite(name)?,
+        _ => return Err("sprite must be a string".into()),
+    };
+    let source = match (props.get("script"), props.get("script-file")) {
+        (Some(StringValue(code)), None) => code.clone(),
+        (None, Some(StringValue(file) | FileValue(file))) => {
+            fs::read_to_string(dir.join(file)).map_err(|e| format!("{file}: {e}"))?
+        }
+        (None, None) => String::new(),
+        _ => return Err("use either script or script-file".into()),
+    };
+    let level = match props.get("level") {
+        Some(IntValue(n)) => u8::try_from(*n).map_err(|_| "bad level")?,
+        None => level,
+        _ => return Err("level must be an int".into()),
+    };
+    let facing = match props.get("facing") {
+        Some(StringValue(dir)) => match dir.as_str() {
+            "up" => "Up",
+            "down" => "Down",
+            "left" => "Left",
+            "right" => "Right",
+            _ => return Err("facing must be up, down, left or right".into()),
+        },
+        None => "Down",
+        _ => return Err("facing must be a string".into()),
+    };
+    let script = script::compile(&source, &mut ctx.flags)?;
+    let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
+    Ok(format!(
+        "NpcDef {{ name: {:?}, sheet: &{sprite}, feet: Point::new({}, {}), level: {level}, dir: Dir::{facing}, \
+         ops: &[{}], start: {:?}, talk: {:?} }}",
+        object.name,
+        object.x as i32,
+        object.y as i32,
+        ops.join(", "),
+        script.start,
+        script.talk,
+    ))
 }
 
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),

@@ -27,6 +27,14 @@ impl Map {
         self.data.spawn
     }
 
+    pub fn npcs(&self) -> &'static [crate::npc::NpcDef] {
+        self.data.npcs
+    }
+
+    pub fn level_count(&self) -> usize {
+        self.data.levels.len()
+    }
+
     /// Level the player switches to when its feet are at `point`.
     pub fn zone_level(&self, point: Point) -> Option<u8> {
         self.data

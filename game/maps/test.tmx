@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="6">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="11" nextobjectid="10">
  <tileset firstgid="1" source="tilesets/floor.tsx"/>
  <tileset firstgid="573" source="tilesets/water.tsx"/>
  <tileset firstgid="1049" source="tilesets/nature.tsx"/>
@@ -255,5 +255,66 @@
   <object id="3" name="level 1" x="208" y="320" width="32" height="16"/>
   <object id="4" name="level 1" x="208" y="416" width="32" height="16"/>
   <object id="5" name="level 0" x="208" y="432" width="32" height="16"/>
+ </objectgroup>
+ <objectgroup id="10" name="npcs">
+  <object id="6" name="old man" x="120" y="126">
+   <properties>
+    <property name="script">(on talk
+  (face player)
+  (if met-old-man
+    (say "Still here? The river won't cross itself.")
+    (do
+      (say "Ah, a visitor! I'm Ben. There's a bridge down south."
+           "You can walk over it... or under it, along the river bank.")
+      (set met-old-man))))</property>
+    <property name="sprite" value="OldMan"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="villager" x="248" y="158">
+   <properties>
+    <property name="script">(on start
+  (loop
+    (walk right 4)
+    (wait 90)
+    (walk left 4)
+    (wait 90)))
+
+(on talk
+  (face player)
+  (say "Lovely day for a walk!")
+  (when met-old-man
+    (say "Old Ben told you about the bridge? He tells everyone.")))</property>
+    <property name="sprite" value="Villager2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" name="fisher" x="280" y="366">
+   <properties>
+    <property name="script">(on talk
+  (face player)
+  (say "Shh, the fish are biting."
+       "Funny, nobody up on the bridge ever notices me down here.")
+  (face down))</property>
+    <property name="sprite" value="Woman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="kid" x="280" y="446">
+   <properties>
+    <property name="script">(on start
+  (loop
+    (walk left 2)
+    (wait 40)
+    (walk right 2)
+    (wait 40)))
+
+(on talk
+  (face player)
+  (say "I'm not allowed on the bridge alone!"))</property>
+    <property name="sprite" value="Child"/>
+   </properties>
+   <point/>
+  </object>
  </objectgroup>
 </map>

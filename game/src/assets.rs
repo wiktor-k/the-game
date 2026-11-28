@@ -6,6 +6,12 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
+#[allow(unused_imports)] // used by the generated code
+use crate::{
+    actor::Dir,
+    npc::{NpcDef, Op},
+};
+
 /// Colour key for transparent pixels (magenta).
 const TRANSPARENT: u16 = 0xF81F;
 
@@ -18,6 +24,11 @@ pub struct Sheet {
 impl Sheet {
     pub const fn new(width: u32, data: &'static [u8]) -> Self {
         Self { width, data }
+    }
+
+    /// Number of rows of 16×16 tiles.
+    pub fn rows(&self) -> usize {
+        self.data.len() / (self.width as usize * 16 * 2)
     }
 
     /// Draws the `src` part of the sheet with its top-left corner at `dest`.
@@ -58,6 +69,7 @@ pub struct MapData {
     pub above: &'static [&'static [u16]],
     /// Areas that put the player on another level, e.g. ends of a bridge.
     pub zones: &'static [Zone],
+    pub npcs: &'static [NpcDef],
     /// Where the player's feet start, in pixels.
     pub spawn: Point,
 }
