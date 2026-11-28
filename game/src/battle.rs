@@ -41,7 +41,6 @@ const SHOW_TICKS: u16 = 40;
 const POPUP_TICKS: u16 = 40;
 /// Most turns shown in the turn order column.
 const PREVIEW: usize = 8;
-const HEAL: Rgb565 = Rgb565::new(10, 63, 10);
 /// Ticks per frame of an effect (32×32 frames side by side).
 const FX_FRAME: u16 = 4;
 /// A strike: the attacker steps in, the hit lands, a pause, back.
@@ -712,7 +711,7 @@ impl Battle {
             let width = (text.len() as u32 * CHAR.width) as i32;
             let at = popup.at + Point::new(8 - width / 2, -8 - rise);
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
-            ui::text(d, &text, at, if popup.heal { HEAL } else { WHITE })?;
+            ui::text(d, &text, at, if popup.heal { ui::GREEN } else { WHITE })?;
         }
         Ok(())
     }

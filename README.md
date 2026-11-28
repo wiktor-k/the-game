@@ -32,6 +32,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   Map → Add External Tileset. Only tiles used in maps end up in the firmware.
 - Tile layers are drawn in order below the player, except layers whose name
   starts with `above` (tree tops, roofs), which are always drawn over it.
+  For a dense forest, put each row of trees a tile lower and a tile to the
+  side of the one above: tree tops on `above`, trunks on `objects`, so each
+  row's tops cover the trunks behind them.
 - Tiles on the `collision` layer block movement. Any tile works; the red one
   from `collision.tsx` is meant for it. The layer isn't drawn in the game.
 - Named point objects mark places: `spawn` (in exactly one map) is where
@@ -88,8 +91,7 @@ object, placed where its feet are. Properties:
 - `animal`: instead of `sprite`, a 32×16 sheet in
   `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
-  the side and mirrored to face where they walk; `faces` (`left`, default,
-  or `right`) says which way the sheet looks.
+  the side, facing right, and mirrored when they walk left.
 - `script`: the script, as a multi-line text property; or `script-file`, a
   file relative to the map.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height

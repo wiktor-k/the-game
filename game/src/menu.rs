@@ -3,16 +3,16 @@
 //! it. Up and down page through the party on the status screen. A on an item opens a window over it listing the party: A again uses
 //! the item on the character with the cursor, B goes back.
 
-use core::fmt::Write;
+use core::{cmp::Ordering, fmt::Write};
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{ITEMS, Sfx},
+    assets::{CHARACTERS, ITEMS, Sfx},
     dialogue::lines,
     items::{Message, Stats},
-    ui::{self, CHAR, GREY, WHITE},
+    ui::{self, CHAR, GREEN, GREY, RED, WHITE},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,7 +216,7 @@ impl Menu {
     }
 
     /// The party window, stacked over the items: a row per character with
-    /// face, name, HP and MP, like the status screen.
+    /// their sprite, name and what the item would change, e.g. "HP: 85 -> 95".
     fn draw_targets<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -226,16 +226,16 @@ impl Menu {
         party: &[Stats],
         target: usize,
     ) -> Result<(), D::Error> {
-        let face = party.first().map_or(0, |s| s.face.size().height as i32);
-        let row = face + 4;
-        let header = CHAR.height as i32 + 6;
+        let line = CHAR.height as i32;
+        let row = 2 * line + 2;
+        let header = line + 6;
         let room = (menu.size.height as i32 - 22 - header - 8).max(row);
         let visible = ((room / row) as usize).clamp(1, party.len().max(1));
         let area = Rectangle::new(
             menu.top_left + Point::new(3, 18),
             Size::new(
                 menu.size.width.saturating_sub(6),
-                (header + visible as i32 * row + 6) as u32,
+                (header + visible as i32 * row + 4) as u32,
             ),
         );
         ui::window(d, &area)?;
@@ -251,30 +251,38 @@ impl Menu {
             let _ = write!(s, "x{count}");
             ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         }
-        divider(d, &area, top + CHAR.height as i32 + 1)?;
+        divider(d, &area, top + line + 1)?;
 
         let first = (target + 1).saturating_sub(visible);
         let mut s = heapless::String::<16>::new();
         for (i, stats) in party.iter().enumerate().skip(first).take(visible) {
             let y = top + header + (i - first) as i32 * row;
-            stats.face.draw_all(d, Point::new(left, y))?;
-            let text_at = Point::new(left + stats.face.size().width as i32 + 4, y + 2);
+            let sprite = CHARACTERS[usize::from(stats.character)].sprite;
+            sprite.draw_tile(d, (0, 0), Point::new(left, y + 2))?;
+            let text_at = Point::new(left + 20, y);
             ui::text(d, stats.name, text_at, WHITE)?;
-            for (n, (label, now, max)) in [
-                ("HP", stats.hp, stats.max_hp),
-                ("MP", stats.mp, stats.max_mp),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let at = text_at + Point::new(0, (n as i32 + 1) * (CHAR.height as i32 + 1));
-                ui::text(d, label, at, GREY)?;
+            if let Some((label, now, after)) = stats.effect_of(item) {
+                // "HP: 85 -> " then the new value, green if it goes up.
+                let at = text_at + Point::new(0, line);
                 s.clear();
-                let _ = write!(s, "{now}/{max}");
-                ui::text_right(d, &s, Point::new(right, at.y), WHITE)?;
+                let _ = write!(s, "{label}:");
+                ui::text(d, &s, at, GREY)?;
+                let at = at + Point::new((s.len() as u32 + 1) as i32 * CHAR.width as i32, 0);
+                s.clear();
+                let _ = write!(s, "{now} -> ");
+                ui::text(d, &s, at, WHITE)?;
+                let at = at + Point::new((s.len() as u32 * CHAR.width) as i32, 0);
+                let color = match after.cmp(&now) {
+                    Ordering::Greater => GREEN,
+                    Ordering::Less => RED,
+                    Ordering::Equal => WHITE,
+                };
+                s.clear();
+                let _ = write!(s, "{after}");
+                ui::text(d, &s, at, color)?;
             }
             if i == target {
-                ui::arrow(d, Point::new(left - 2, y + face / 2), false)?;
+                ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
             }
         }
         Ok(())

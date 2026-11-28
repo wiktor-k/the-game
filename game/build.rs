@@ -653,17 +653,8 @@ fn convert_npc(
             (format!("Sprite::Character(&{})", ctx.sprite(name)?), None)
         }
         (None, Some(StringValue(name)), None) => {
-            let faces_left = match props.get("faces") {
-                Some(StringValue(side)) if side == "left" => true,
-                Some(StringValue(side)) if side == "right" => false,
-                None => true,
-                _ => return Err("faces must be left or right".into()),
-            };
             let sheet = ctx.animal(name)?;
-            (
-                format!("Sprite::Animal {{ sheet: &{sheet}, faces_left: {faces_left} }}"),
-                None,
-            )
+            (format!("Sprite::Animal(&{sheet})"), None)
         }
         (None, None, Some(StringValue(id))) => {
             let (monster, sheet) = ctx.monster(id)?;

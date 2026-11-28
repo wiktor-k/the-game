@@ -122,27 +122,33 @@ impl Stats {
         levels
     }
 
+    /// What item `item` would do: the stat it changes, its value now and
+    /// after. `None` for items that aren't used up, like keys.
+    pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
+        let heal = match ITEMS[item].effect {
+            Effect::Heal(hp) => hp,
+            Effect::HealAll => self.max_hp,
+            Effect::Key => return None,
+        };
+        Some(("HP", self.hp, self.hp.saturating_add(heal).min(self.max_hp)))
+    }
+
     /// Uses one of item `item` from `inventory`, if it would do anything.
     pub fn use_item(&mut self, inventory: &mut [u8], item: usize) -> Message {
         let mut message = Message::new();
         if inventory[item] == 0 {
             return message;
         }
-        let heal = match ITEMS[item].effect {
-            Effect::Heal(hp) => hp,
-            Effect::HealAll => self.max_hp,
-            Effect::Key => {
-                let _ = message.push_str("Keep it for later.");
-                return message;
-            }
+        let Some((_, now, after)) = self.effect_of(item) else {
+            let _ = message.push_str("Keep it for later.");
+            return message;
         };
-        let healed = heal.min(self.max_hp - self.hp);
-        if healed == 0 {
+        if after == now {
             let _ = message.push_str("HP is full.");
         } else {
-            self.hp += healed;
+            self.hp = after;
             inventory[item] -= 1;
-            let _ = write!(message, "+{healed} HP");
+            let _ = write!(message, "+{} HP", after - now);
         }
         message
     }

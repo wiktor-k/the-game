@@ -463,7 +463,11 @@ impl Game {
         }
         let poses = match fighter {
             Fighter::Party(m) => &assets::CHARACTERS[usize::from(self.party[m].character)].poses,
-            Fighter::Enemy(_) => return shown.draw(d),
+            Fighter::Enemy(_) => {
+                // Monsters fidget while they wait.
+                shown.walk = self.tick / 2 + 1;
+                return shown.draw(d);
+            }
         };
         let column = match shown.dir {
             Dir::Down => 0,
@@ -652,6 +656,11 @@ impl Game {
                 .as_ref()
                 .and_then(|b| b.enemy_of(i))
                 .map(Fighter::Enemy);
+            // A battle clears the stage of everyone else; props stay.
+            let scenery = matches!(npc.actor.sprite, Sprite::Tile(_) | Sprite::Chest { .. });
+            if self.battle.is_some() && enemy.is_none() && !scenery {
+                continue;
+            }
             let _ = actors.push((&npc.actor, enemy));
         }
         actors.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
@@ -1733,6 +1742,24 @@ mod item_tests {
         tap(&mut game, A);
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);
+    }
+
+    #[test]
+    fn the_party_window_shows_what_an_item_would_do() {
+        let (potion, heal) = ITEMS
+            .iter()
+            .enumerate()
+            .find_map(|(i, item)| match item.effect {
+                Effect::Heal(hp) => Some((i, hp)),
+                _ => None,
+            })
+            .expect("a healing item");
+        let mut stats = Stats::new(0);
+        stats.hp = 1;
+        assert_eq!(stats.effect_of(potion), Some(("HP", 1, 1 + heal)));
+        stats.hp = stats.max_hp - 1;
+        let full = stats.max_hp;
+        assert_eq!(stats.effect_of(potion), Some(("HP", full - 1, full)));
     }
 
     #[test]

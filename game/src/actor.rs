@@ -49,11 +49,8 @@ pub enum Sprite {
     /// Character sprite sheet: columns are directions, rows walking frames.
     Character(&'static Sheet),
     /// Animal sprite sheet: two 16×16 frames side by side, seen from the
-    /// side, mirrored to face where it walks.
-    Animal {
-        sheet: &'static Sheet,
-        faces_left: bool,
-    },
+    /// side facing right, mirrored when it walks left.
+    Animal(&'static Sheet),
     Chest {
         open: bool,
     },
@@ -163,13 +160,9 @@ impl Actor {
                 };
                 sheet.draw_tile(d, (column, frame as i32), self.px())
             }
-            Sprite::Animal { sheet, faces_left } => {
+            Sprite::Animal(sheet) => {
                 let frame = if self.walk == 0 { 0 } else { self.walk / 8 % 2 };
-                let flip = match self.dir {
-                    Dir::Left => !faces_left,
-                    Dir::Right => faces_left,
-                    Dir::Up | Dir::Down => false,
-                };
+                let flip = self.dir == Dir::Left;
                 let src = Rectangle::new(Point::new(16 * frame as i32, 0), Size::new(16, 16));
                 sheet.draw_flipped(d, src, self.px(), flip)
             }
