@@ -23,6 +23,7 @@ use std::{
 const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
 const ANIMALS: &str = "assets/ninja-adventure/Actor/Animal";
 const MONSTERS: &str = "assets/ninja-adventure/Actor/Monster";
+const FX: &str = "assets/ninja-adventure/FX";
 /// Music while fighting, in `audio::AUDIO`'s Musics.
 const BATTLE_MUSIC: &str = "17 - Fight";
 /// Item icons.
@@ -63,14 +64,27 @@ fn main() {
         let sprite = ctx
             .sprite(&c.sprite)
             .unwrap_or_else(|e| panic!("party.lisp: {e}"));
-        let face = format!("FACE_{}", c.id.to_uppercase().replace('-', "_"));
-        ctx.sheets.insert(
-            face.clone(),
-            Path::new(CHARACTERS).join(&c.sprite).join("Faceset.png"),
+        let id = c.id.to_uppercase().replace('-', "_");
+        let dir = Path::new(CHARACTERS).join(&c.sprite);
+        let face = format!("FACE_{id}");
+        ctx.sheets.insert(face.clone(), dir.join("Faceset.png"));
+        // Battle poses: attacking (four directions), down, cheering.
+        let mut pose = |name: &str, file: &str| {
+            let path = dir.join("SeparateAnim").join(file);
+            assert!(path.exists(), "party.lisp: {} is missing", path.display());
+            let name = format!("POSE_{id}_{name}");
+            ctx.sheets.insert(name.clone(), path);
+            name
+        };
+        let (attack, down, cheer) = (
+            pose("ATTACK", "Attack.png"),
+            pose("DOWN", "Dead.png"),
+            pose("CHEER", "Item.png"),
         );
         writeln!(
             code,
-            "    CharacterDef {{ name: {:?}, sprite: &{sprite}, face: &{face}, hp: {}, max_hp: {}, \
+            "    CharacterDef {{ name: {:?}, sprite: &{sprite}, face: &{face}, \
+             poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
              mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {} }},",
             c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed
         )
@@ -93,6 +107,15 @@ fn main() {
     writeln!(code, "];\npub const BATTLE_MUSIC: u8 = {battle};").unwrap();
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
+    // Battle effects: 32×32 frames side by side.
+    for (name, file) in [
+        ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
+        ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
+        ("FX_SPARK", "Magic/Circle/SpriteSheetSpark.png"),
+        ("FX_SMOKE", "Smoke/Smoke/SpriteSheet.png"),
+    ] {
+        ctx.sheets.insert(name.into(), Path::new(FX).join(file));
+    }
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     for item in ctx.items.clone() {
         let icon = format!("ICON_{}", item.id.to_uppercase().replace('-', "_"));

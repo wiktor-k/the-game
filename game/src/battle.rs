@@ -9,7 +9,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{CHARACTERS, ITEMS, MONSTERS, Sfx, Sheet},
+    actor::Dir,
+    assets::{CHARACTERS, FX_CLAW, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx, Sheet},
     dialogue::lines,
     items::{MAX_PARTY, Message, Party},
     npc::Npc,
@@ -41,6 +42,23 @@ const POPUP_TICKS: u16 = 40;
 /// Most turns shown in the turn order column.
 const PREVIEW: usize = 8;
 const HEAL: Rgb565 = Rgb565::new(10, 63, 10);
+/// Ticks per frame of an effect (32×32 frames side by side).
+const FX_FRAME: u16 = 4;
+/// A strike: the attacker steps in, the hit lands, a pause, back.
+pub(crate) const STEP_IN: u16 = 8;
+const HOLD: u16 = 10;
+pub(crate) const STRIKE_TICKS: u16 = STEP_IN + HOLD + 8;
+/// How far the attacker steps in, in pixels.
+const LUNGE: i32 = 8;
+/// A beaten monster blinks, then goes up in smoke.
+pub(crate) const BLINK: u16 = 12;
+const VANISH_TICKS: u16 = BLINK + 6 * FX_FRAME;
+const HEAL_TICKS: u16 = 6 * FX_FRAME;
+/// Ticks between an action's end and the next turn.
+const AFTER: u16 = 12;
+/// Ticks the party runs off for when it gets away.
+/// How long the party runs back the way it came after getting away.
+pub(crate) const FLEE_TICKS: u16 = 16;
 const COMMANDS: [&str; 3] = ["Attack", "Item", "Run"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +92,42 @@ struct Popup {
     ticks: u16,
 }
 
+/// Something happening, animated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Act {
+    /// `who` strikes `target`; the damage lands `STEP_IN` ticks in.
+    Strike {
+        who: Fighter,
+        target: Fighter,
+        damage: u16,
+    },
+    /// Party member `who` was healed: sparkles.
+    Heal { who: usize },
+    /// Monster `i` was beaten: it blinks, then goes up in smoke.
+    Vanish(usize),
+}
+
+/// How to draw a fighter right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    /// From where it stands, in pixels.
+    pub offset: Point,
+    pub visible: bool,
+    pub pose: Pose,
+    /// Facing, if not the usual.
+    pub face: Option<Dir>,
+    /// Walking animation, for running away.
+    pub walk: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pose {
+    Stand,
+    Attack,
+    Down,
+    Cheer,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// A party member chooses: Attack, Item or Run.
@@ -88,6 +142,8 @@ enum Phase {
     },
     /// Showing what happened; then the next turn.
     Show(u16),
+    /// An action playing out, and ticks since it started.
+    Act(Act, u16),
     /// A monster's turn, announced; it strikes when this runs out.
     Windup(u16),
     /// Results, one line at a time.
@@ -150,6 +206,12 @@ impl Battle {
         }
         battle.next_turn(party);
         battle
+    }
+
+    /// Monster `i`'s HP.
+    #[cfg(test)]
+    pub fn enemy_hp(&self, i: usize) -> u16 {
+        self.enemies[i].hp
     }
 
     /// Where party member `i` stands.
@@ -312,7 +374,7 @@ impl Battle {
                             if !self.roll().is_multiple_of(4) {
                                 self.say(format_args!("Got away!"));
                                 sound = Some(Sfx::Door);
-                                Phase::Fled(SHOW_TICKS)
+                                Phase::Fled(FLEE_TICKS)
                             } else {
                                 self.say(format_args!("Can't get away!"));
                                 Phase::Show(SHOW_TICKS)
@@ -342,16 +404,12 @@ impl Battle {
                     let attack = party[member].attack;
                     let defense = self.enemies[target].def.defense;
                     let damage = self.damage(attack, defense);
-                    let enemy = &mut self.enemies[target];
-                    enemy.hp = enemy.hp.saturating_sub(damage);
-                    let (at, dead, npc) = (enemy.at, enemy.hp == 0, enemy.npc);
-                    self.popup(at, damage, false);
-                    sound = Some(Sfx::Slash);
-                    if dead {
-                        npcs[npc].hidden = true;
-                        sound = Some(Sfx::Defeat);
-                    }
-                    self.phase = Phase::Show(SHOW_TICKS);
+                    let strike = Act::Strike {
+                        who: Fighter::Party(member),
+                        target: Fighter::Enemy(target),
+                        damage,
+                    };
+                    self.phase = Phase::Act(strike, 0);
                 }
             }
             Phase::Item(cursor) => {
@@ -388,7 +446,7 @@ impl Battle {
                     if healed > 0 {
                         self.popup(self.spots[who], healed, true);
                         sound = Some(Sfx::Heal);
-                        self.phase = Phase::Show(SHOW_TICKS);
+                        self.phase = Phase::Act(Act::Heal { who }, 0);
                     } else {
                         self.message = message;
                         sound = Some(Sfx::Denied);
@@ -410,7 +468,41 @@ impl Battle {
             Phase::Windup(ticks) if ticks > 0 => self.phase = Phase::Windup(ticks - 1),
             Phase::Windup(_) => {
                 if let Fighter::Enemy(i) = self.turn {
-                    sound = Some(self.enemy_turn(i, party));
+                    self.enemy_turn(i, party);
+                }
+            }
+            Phase::Act(act, ticks) => {
+                let ticks = ticks + 1;
+                self.phase = Phase::Act(act, ticks);
+                match act {
+                    Act::Strike {
+                        who,
+                        target,
+                        damage,
+                    } => {
+                        if ticks == STEP_IN {
+                            sound = Some(self.land(who, target, damage, party));
+                        }
+                        if ticks >= STRIKE_TICKS {
+                            self.phase = match target {
+                                Fighter::Enemy(e) if self.enemies[e].hp == 0 => {
+                                    sound = Some(Sfx::Defeat);
+                                    Phase::Act(Act::Vanish(e), 0)
+                                }
+                                _ => Phase::Show(AFTER),
+                            };
+                        }
+                    }
+                    Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = Phase::Show(AFTER),
+                    Act::Heal { .. } => {}
+                    Act::Vanish(e) => {
+                        if ticks == BLINK {
+                            npcs[self.enemies[e].npc].hidden = true;
+                        }
+                        if ticks >= VANISH_TICKS {
+                            self.phase = Phase::Show(AFTER);
+                        }
+                    }
                 }
             }
             Phase::Won(line) => {
@@ -432,21 +524,121 @@ impl Battle {
         (Outcome::Fighting, sound)
     }
 
-    /// The monster `i` hits someone in the party.
-    fn enemy_turn(&mut self, i: usize, party: &mut Party) -> Sfx {
+    /// The monster `i` goes for someone in the party.
+    fn enemy_turn(&mut self, i: usize, party: &Party) {
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
         let target = alive[(self.roll() as usize) % alive.len()];
-        let attack = self.enemies[i].def.attack;
-        let damage = self.damage(attack, party[target].defense);
-        party[target].hp = party[target].hp.saturating_sub(damage);
-        self.popup(self.spots[target], damage, false);
-        // The message stays up while the number floats, then the next turn.
-        let name = self.enemies[i].def.name;
-        let who = party[target].name;
-        self.say(format_args!("{name} hits {who}!"));
-        self.phase = Phase::Show(SHOW_TICKS);
-        Sfx::Hit
+        let damage = self.damage(self.enemies[i].def.attack, party[target].defense);
+        let strike = Act::Strike {
+            who: Fighter::Enemy(i),
+            target: Fighter::Party(target),
+            damage,
+        };
+        self.phase = Phase::Act(strike, 0);
+    }
+
+    /// A strike lands: the damage, its number, its sound.
+    fn land(&mut self, who: Fighter, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
+        match target {
+            Fighter::Enemy(e) => {
+                let enemy = &mut self.enemies[e];
+                enemy.hp = enemy.hp.saturating_sub(damage);
+                let at = enemy.at;
+                self.popup(at, damage, false);
+                Sfx::Slash
+            }
+            Fighter::Party(m) => {
+                party[m].hp = party[m].hp.saturating_sub(damage);
+                self.popup(self.spots[m], damage, false);
+                if let Fighter::Enemy(e) = who {
+                    let name = self.enemies[e].def.name;
+                    self.say(format_args!("{name} hits {}!", party[m].name));
+                }
+                Sfx::Hit
+            }
+        }
+    }
+
+    /// Where a fighter's sprite stands.
+    fn at(&self, who: Fighter) -> Point {
+        match who {
+            Fighter::Party(m) => self.spots[m],
+            Fighter::Enemy(e) => self.enemies[e].at,
+        }
+    }
+
+    /// Got away, and running.
+    pub fn fleeing(&self) -> bool {
+        matches!(self.phase, Phase::Fled(_))
+    }
+
+    /// The battle's monster that is NPC `npc`, if any.
+    pub fn enemy_of(&self, npc: usize) -> Option<usize> {
+        self.enemies.iter().position(|e| e.npc == npc)
+    }
+
+    /// How to draw a fighter now: stepping in to strike, blinking from a
+    /// hit, down, cheering.
+    pub fn look(&self, who: Fighter, party: &Party) -> Look {
+        let mut look = Look {
+            offset: Point::zero(),
+            visible: true,
+            pose: Pose::Stand,
+            face: None,
+            walk: 0,
+        };
+        // `amount` of `LUNGE` from `from` towards `to`.
+        let towards = |from: Point, to: Point, amount: i32, of: i32| {
+            let d = to - from;
+            let len = d.x.abs().max(d.y.abs()).max(1);
+            Point::new(
+                d.x * LUNGE * amount / (len * of),
+                d.y * LUNGE * amount / (len * of),
+            )
+        };
+        if let Fighter::Party(m) = who {
+            let down = party.get(m).is_some_and(|s| s.hp == 0);
+            if down {
+                look.pose = Pose::Down;
+            } else if matches!(self.phase, Phase::Won(_)) {
+                look.pose = Pose::Cheer;
+            }
+        }
+        if let Phase::Act(act, t) = self.phase {
+            match act {
+                Act::Strike {
+                    who: attacker,
+                    target,
+                    ..
+                } => {
+                    if attacker == who {
+                        let progress = if t < STEP_IN {
+                            t
+                        } else if t < STEP_IN + HOLD {
+                            STEP_IN
+                        } else {
+                            STRIKE_TICKS - t
+                        };
+                        let (from, to) = (self.at(attacker), self.at(target));
+                        look.offset = towards(from, to, progress.into(), STEP_IN.into());
+                        look.face = Some(Dir::towards(from, to));
+                        if matches!(who, Fighter::Party(_)) {
+                            look.pose = Pose::Attack;
+                        }
+                    }
+                    if target == who && (STEP_IN..STEP_IN + 8).contains(&t) {
+                        look.visible = (t / 2).is_multiple_of(2);
+                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+                    }
+                }
+                Act::Vanish(e) if who == Fighter::Enemy(e) => {
+                    look.visible = t < BLINK && (t / 2).is_multiple_of(2);
+                }
+                _ => {}
+            }
+        }
+        look
     }
 
     fn win(&mut self, party: &mut Party, gold: &mut u32) -> Sfx {
@@ -487,6 +679,30 @@ impl Battle {
                 }
             }
             _ => {}
+        }
+        // The effect playing: frame `n` of a sheet of 32×32 frames, centred
+        // on a sprite.
+        let effect = match self.phase {
+            Phase::Act(Act::Strike { who, target, .. }, t) if t >= STEP_IN => {
+                let sheet = if matches!(who, Fighter::Party(_)) {
+                    &FX_SLASH
+                } else {
+                    &FX_CLAW
+                };
+                Some((sheet, self.at(target), t - STEP_IN))
+            }
+            Phase::Act(Act::Heal { who }, t) => Some((&FX_SPARK, self.spots[who], t)),
+            Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
+                Some((&FX_SMOKE, self.enemies[e].at, t - BLINK))
+            }
+            _ => None,
+        };
+        if let Some((sheet, at, t)) = effect {
+            let frame = i32::from(t / FX_FRAME);
+            if frame < sheet.size().width as i32 / 32 {
+                let src = Rectangle::new(Point::new(frame * 32, 0), Size::new(32, 32));
+                sheet.draw(d, src, at - Point::new(8, 8))?;
+            }
         }
         let mut text = heapless::String::<6>::new();
         for popup in &self.popups {

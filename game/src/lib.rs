@@ -31,7 +31,7 @@ use embedded_graphics::{
 use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
 use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
-use battle::{Battle, JOIN_DISTANCE, MAX_ENEMIES, Outcome};
+use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
 use items::{MAX_PARTY, Party, Stats};
 use map::Map;
@@ -57,7 +57,9 @@ const MAX_NPCS: usize = 16;
 /// Party members walk this many steps (pixels walked) behind each other.
 const FOLLOW_GAP: usize = 16;
 /// The player's last steps, enough for everyone following.
-const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1;
+/// Steps run back after fleeing a battle, two a tick.
+const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
+const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
 /// Walking further than this (in pixels) from someone talking closes the text.
 const TALK_RANGE: i32 = 48;
 /// Length of the fade between maps in ticks; the map changes halfway.
@@ -197,6 +199,35 @@ impl Game {
         self.update_followers(false);
     }
 
+    /// After getting away from a battle: everyone runs back the way they
+    /// came, two steps a tick, as far as the trail goes.
+    fn retreat(&mut self) {
+        let before: heapless::Vec<Point, MAX_PARTY> = core::iter::once(&self.player)
+            .chain(&self.followers)
+            .map(|a| a.pos)
+            .collect();
+        for _ in 0..2 {
+            if self.trail.len() < 2 {
+                break;
+            }
+            self.trail.pop_front();
+        }
+        if let Some(step) = self.trail.front() {
+            (self.player.pos, self.player.level) = (step.pos, step.level);
+        }
+        self.player.walk += 1;
+        self.update_followers(true);
+        // Facing where they run; standing where the trail ran out.
+        let actors = core::iter::once(&mut self.player).chain(&mut self.followers);
+        for (actor, from) in actors.zip(before) {
+            if actor.pos == from {
+                actor.walk = 0;
+            } else {
+                actor.dir = Dir::towards(from, actor.pos);
+            }
+        }
+    }
+
     fn record_step(&mut self) {
         if self.trail.is_full() {
             self.trail.pop_back();
@@ -288,8 +319,12 @@ impl Game {
                 &mut self.gold,
                 &mut self.npcs,
             );
+            let fleeing = battle.fleeing();
             if let Some(sfx) = sound {
                 self.play(sfx);
+            }
+            if fleeing {
+                self.retreat();
             }
             if outcome != Outcome::Fighting {
                 self.battle = None;
@@ -402,6 +437,45 @@ impl Game {
         let new_page = self.dialogue.as_ref().map(Dialogue::page_id);
         if new_page.is_some() && new_page != page {
             self.play(Sfx::Talk);
+        }
+    }
+
+    /// Draws someone on the map; in a battle as the battle says: stepping
+    /// in, blinking, in a pose.
+    fn draw_actor<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        actor: &Actor,
+        fighter: Option<Fighter>,
+    ) -> Result<(), D::Error> {
+        let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
+            return actor.draw(d);
+        };
+        let look = battle.look(fighter, &self.party);
+        if !look.visible {
+            return Ok(());
+        }
+        let mut shown = *actor;
+        shown.pos += look.offset * actor::SUBPX;
+        shown.dir = look.face.unwrap_or(actor.dir);
+        if look.walk > 0 {
+            shown.walk = look.walk;
+        }
+        let poses = match fighter {
+            Fighter::Party(m) => &assets::CHARACTERS[usize::from(self.party[m].character)].poses,
+            Fighter::Enemy(_) => return shown.draw(d),
+        };
+        let column = match shown.dir {
+            Dir::Down => 0,
+            Dir::Up => 1,
+            Dir::Left => 2,
+            Dir::Right => 3,
+        };
+        match look.pose {
+            Pose::Stand => shown.draw(d),
+            Pose::Attack => poses.attack.draw_tile(d, (column, 0), shown.px()),
+            Pose::Down => poses.down.draw_tile(d, (0, 0), shown.px()),
+            Pose::Cheer => poses.cheer.draw_tile(d, (0, 0), shown.px()),
         }
     }
 
@@ -565,26 +639,35 @@ impl Game {
 
         // Each level, then the characters on it, from the back to the front.
         // The player walks on a bridge of its own level and under higher ones.
-        let mut actors: heapless::Vec<&Actor, { MAX_NPCS + MAX_PARTY }> = heapless::Vec::new();
-        let _ = actors.push(&self.player);
-        for follower in &self.followers {
-            let _ = actors.push(follower);
+        // Everyone, with who they are in a battle.
+        let mut actors: heapless::Vec<(&Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }> =
+            heapless::Vec::new();
+        let _ = actors.push((&self.player, Some(Fighter::Party(0))));
+        for (i, follower) in self.followers.iter().enumerate() {
+            let _ = actors.push((follower, Some(Fighter::Party(i + 1))));
         }
-        for npc in self.npcs.iter().filter(|npc| !npc.hidden) {
-            let _ = actors.push(&npc.actor);
+        for (i, npc) in self.npcs.iter().enumerate().filter(|(_, npc)| !npc.hidden) {
+            let enemy = self
+                .battle
+                .as_ref()
+                .and_then(|b| b.enemy_of(i))
+                .map(Fighter::Enemy);
+            let _ = actors.push((&npc.actor, enemy));
         }
-        actors.sort_unstable_by_key(|a| (a.level, a.feet().y));
+        actors.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
         let mut actors = actors.into_iter().peekable();
         let mut world = screen.translated(-view.top_left);
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
-            while let Some(actor) = actors.next_if(|a| usize::from(a.level) <= level) {
-                actor.draw(&mut world)?;
+            while let Some((actor, fighter)) =
+                actors.next_if(|(a, _)| usize::from(a.level) <= level)
+            {
+                self.draw_actor(&mut world, actor, fighter)?;
             }
         }
-        for actor in actors {
-            actor.draw(&mut world)?;
+        for (actor, fighter) in actors {
+            self.draw_actor(&mut world, actor, fighter)?;
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
         if let Some(battle) = &self.battle {
@@ -1171,6 +1254,77 @@ mod battle_tests {
         assert_eq!(rin.dir, Dir::Right);
     }
 
+    /// Hiro steps in, the hit lands, he steps back.
+    #[test]
+    fn a_strike_lands_when_it_connects() {
+        let mut game = fight(0);
+        let hp = game.battle.as_ref().unwrap().enemy_hp(0);
+        game.update(A); // Attack
+        game.update(Buttons::default());
+        game.update(A); // that monster
+        for _ in 1..battle::STEP_IN {
+            game.update(Buttons::default());
+        }
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.enemy_hp(0), hp, "hit before connecting");
+        let look = battle.look(Fighter::Party(0), &game.party);
+        assert!(look.offset.x > 0, "not stepping in: {look:?}");
+        assert_eq!(look.pose, Pose::Attack);
+        game.update(Buttons::default());
+        assert!(
+            game.battle.as_ref().unwrap().enemy_hp(0) < hp,
+            "didn't land"
+        );
+        for _ in battle::STEP_IN..battle::STRIKE_TICKS {
+            game.update(Buttons::default());
+        }
+        let look = game
+            .battle
+            .as_ref()
+            .unwrap()
+            .look(Fighter::Party(0), &game.party);
+        assert_eq!(look.offset, Point::zero(), "not back");
+    }
+
+    /// The beaten monster blinks before it's gone; a fallen member lies down.
+    #[test]
+    fn the_beaten_vanish_and_the_fallen_lie_down() {
+        let mut game = fight(0);
+        let _ = game.party.push(Stats::new(1));
+        game.party[1].hp = 0;
+        let look = game
+            .battle
+            .as_ref()
+            .unwrap()
+            .look(Fighter::Party(1), &game.party);
+        assert_eq!(look.pose, Pose::Down);
+        game.party[0].attack = 999;
+        game.update(A);
+        game.update(Buttons::default());
+        game.update(A);
+        for _ in 0..battle::STRIKE_TICKS + 2 {
+            game.update(Buttons::default());
+        }
+        assert!(!game.npcs[0].hidden, "gone without blinking");
+        for _ in 0..battle::BLINK {
+            game.update(Buttons::default());
+        }
+        assert!(game.npcs[0].hidden, "still there");
+        // The fallen get up after the win, the rest cheer.
+        for _ in 0..200 {
+            game.update(Buttons::default());
+        }
+        let battle = game
+            .battle
+            .as_ref()
+            .expect("ended without showing the results");
+        assert_eq!(
+            battle.look(Fighter::Party(0), &game.party).pose,
+            Pose::Cheer
+        );
+        assert_eq!(game.party[1].hp, 1);
+    }
+
     #[test]
     fn faster_fighters_get_more_turns() {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
@@ -1214,8 +1368,20 @@ mod battle_tests {
             down: true,
             ..Buttons::default()
         };
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
         for _ in 0..10 {
-            let mut game = fight(0);
+            // Walk into the monster from the left.
+            let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+            for _ in 0..100 {
+                if game.battle.is_some() {
+                    break;
+                }
+                game.update(right);
+            }
+            let start = game.player.feet();
             // Run: down twice, A; tries until it works.
             for _ in 0..200 {
                 let battle = game.battle.as_ref().unwrap();
@@ -1232,8 +1398,13 @@ mod battle_tests {
                 }
             }
             if game.battle.is_none() {
-                // Still touching the monster, but no new battle for now.
-                game.update(Buttons::default());
+                // Ran back the way they came, and no new battle for now
+                // even when walking right back.
+                assert!(game.player.feet().x < start.x - 16);
+                assert_eq!(game.player.dir, Dir::Left);
+                for _ in 0..20 {
+                    game.update(right);
+                }
                 assert!(game.battle.is_none());
                 assert!(!game.npcs[0].hidden);
                 return;

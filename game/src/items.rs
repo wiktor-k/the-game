@@ -41,6 +41,7 @@ pub struct CharacterDef {
     pub name: &'static str,
     pub sprite: &'static Sheet,
     pub face: &'static Sheet,
+    pub poses: Poses,
     pub hp: u16,
     pub max_hp: u16,
     pub mp: u16,
@@ -48,6 +49,16 @@ pub struct CharacterDef {
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
+}
+
+/// A character's battle poses, 16×16 sprites.
+pub struct Poses {
+    /// Striking, four directions like the walking sheet.
+    pub attack: &'static Sheet,
+    /// Knocked out.
+    pub down: &'static Sheet,
+    /// Arms up after winning.
+    pub cheer: &'static Sheet,
 }
 
 /// A character's stats.

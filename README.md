@@ -214,6 +214,13 @@ Attack (choose a monster), Item (choose an item, then who gets it) or Run
 (works three times in four). Damage floats over heads in white, healing in
 green.
 
+Fighters step in to strike, with a slash or claw over the target, which
+flinches. Beaten monsters blink out in a puff of smoke, fallen party members
+lie down, and the party cheers when it wins or runs back the way it came when
+it gets away. The poses come from each character's `SeparateAnim` folder
+(`Attack.png`, `Dead.png`, `Item.png`), the effects from
+`game/assets/ninja-adventure/FX`.
+
 Winning gives EXP and gold; levels add HP, MP, attack, defence and every
 other level speed. Beaten monsters are gone until the map is entered again.
 Losing ends the game; A starts over in the village with the party healed,
