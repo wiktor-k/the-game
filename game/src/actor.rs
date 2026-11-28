@@ -2,7 +2,10 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::{assets::Sheet, map::Map};
+use crate::{
+    assets::{CHEST, Sheet},
+    map::Map,
+};
 
 /// Positions are stored in 1/16 px.
 pub const SUBPX: i32 = 16;
@@ -40,6 +43,15 @@ impl Dir {
 }
 
 #[derive(Clone, Copy)]
+pub enum Sprite {
+    /// Character sprite sheet: columns are directions, rows walking frames.
+    Character(&'static Sheet),
+    Chest {
+        open: bool,
+    },
+}
+
+#[derive(Clone, Copy)]
 pub struct Actor {
     /// Sprite top-left corner in sub-pixels.
     pub pos: Point,
@@ -48,19 +60,19 @@ pub struct Actor {
     pub dir: Dir,
     /// Ticks spent walking, drives the animation.
     pub walk: u32,
-    pub sheet: &'static Sheet,
+    pub sprite: Sprite,
 }
 
 impl Actor {
     /// An actor with its feet at `feet` (in pixels), on the level of the zone
     /// it stands in or `level`.
-    pub fn new(sheet: &'static Sheet, map: &Map, feet: Point, level: u8, dir: Dir) -> Self {
+    pub fn new(sprite: Sprite, map: &Map, feet: Point, level: u8, dir: Dir) -> Self {
         let mut actor = Actor {
             pos: (feet - Point::new(8, 14)) * SUBPX,
             level,
             dir,
             walk: 0,
-            sheet,
+            sprite,
         };
         actor.level = map.zone_level(actor.feet()).unwrap_or(level);
         actor
@@ -109,20 +121,28 @@ impl Actor {
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
-        // Sheet columns are directions, rows are walking frames.
-        let column = match self.dir {
-            Dir::Down => 0,
-            Dir::Up => 1,
-            Dir::Left => 2,
-            Dir::Right => 3,
-        };
-        let frames = self.sheet.rows().clamp(1, 4) as u32;
-        let frame = if self.walk == 0 {
-            0
-        } else {
-            self.walk / 8 % frames
-        };
-        self.sheet.draw_tile(d, (column, frame as i32), self.px())
+        match self.sprite {
+            Sprite::Character(sheet) => {
+                let column = match self.dir {
+                    Dir::Down => 0,
+                    Dir::Up => 1,
+                    Dir::Left => 2,
+                    Dir::Right => 3,
+                };
+                let frames = sheet.rows().clamp(1, 4) as u32;
+                let frame = if self.walk == 0 {
+                    0
+                } else {
+                    self.walk / 8 % frames
+                };
+                sheet.draw_tile(d, (column, frame as i32), self.px())
+            }
+            Sprite::Chest { open } => {
+                // Two 16×14 frames, closed and open.
+                let src = Rectangle::new(Point::new(16 * open as i32, 0), Size::new(16, 14));
+                CHEST.draw(d, src, self.px() + Point::new(0, 2))
+            }
+        }
     }
 }
 

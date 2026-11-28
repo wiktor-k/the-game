@@ -13,7 +13,9 @@
 //! ```
 //!
 //! They compile to a flat list of [`Op`]s with jumps, which the game runs
-//! without allocating. See the README for the list of commands.
+//! without allocating. Flag and item names become numbers; items must be
+//! defined in the item list (see [`items`]). See the README for the list of
+//! commands.
 
 mod read;
 
@@ -38,9 +40,19 @@ pub enum Op {
     Wait(u16),
     Set(u16),
     Clear(u16),
+    /// Item and count.
+    Give(u16, u8),
+    Take(u16, u8),
     /// Jump to `target` if the flag equals `value`.
     JumpIf {
         flag: u16,
+        value: bool,
+        target: usize,
+    },
+    /// Jump to `target` if having at least `count` of the item equals `value`.
+    JumpIfHas {
+        item: u16,
+        count: u8,
         value: bool,
         target: usize,
     },
@@ -59,6 +71,8 @@ impl Op {
             Op::Wait(ticks) => format!("Op::Wait({ticks})"),
             Op::Set(flag) => format!("Op::Set({flag})"),
             Op::Clear(flag) => format!("Op::Clear({flag})"),
+            Op::Give(item, count) => format!("Op::Give({item}, {count})"),
+            Op::Take(item, count) => format!("Op::Take({item}, {count})"),
             Op::JumpIf {
                 flag,
                 value,
@@ -66,6 +80,14 @@ impl Op {
             } => {
                 format!("Op::JumpIf {{ flag: {flag}, value: {value}, target: {target} }}")
             }
+            Op::JumpIfHas {
+                item,
+                count,
+                value,
+                target,
+            } => format!(
+                "Op::JumpIfHas {{ item: {item}, count: {count}, value: {value}, target: {target} }}"
+            ),
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
         }
@@ -103,11 +125,84 @@ impl Flags {
     }
 }
 
-pub fn compile(src: &str, flags: &mut Flags) -> Result<Script, String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    Heal(u16),
+    HealAll,
+}
+
+impl Effect {
+    /// Rust expression building the game's `items::Effect`.
+    pub fn to_rust(&self) -> String {
+        match self {
+            Effect::Heal(hp) => format!("Effect::Heal({hp})"),
+            Effect::HealAll => "Effect::HealAll".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    /// Name used in scripts.
+    pub id: String,
+    /// Name shown in the game.
+    pub name: String,
+    /// Image file.
+    pub icon: String,
+    pub effect: Effect,
+    pub description: String,
+}
+
+/// Reads the item list; an item's number is its position in it.
+///
+/// ```text
+/// (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+/// ```
+pub fn items(src: &str) -> Result<Vec<Item>, String> {
+    let mut items: Vec<Item> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let ("item", [id, name, icon, effect, description]) = (head, args) else {
+            return Err(format!(
+                "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\")"
+            ));
+        };
+        let id = symbol(id)?;
+        if items.iter().any(|item| item.id == id) {
+            return Err(format!("line {line}: item {id} defined twice"));
+        }
+        let effect = match form(effect)? {
+            ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
+            ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
+            _ => {
+                return Err(format!(
+                    "line {}: expected (heal hp) or (heal all)",
+                    effect.line()
+                ));
+            }
+        };
+        let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
+        items.push(Item {
+            id: id.to_owned(),
+            name: text(name)?.to_owned(),
+            icon: string(icon)?.to_owned(),
+            effect,
+            description: text(description)?.to_owned(),
+        });
+    }
+    if items.len() > usize::from(u16::MAX) {
+        return Err("too many items".into());
+    }
+    Ok(items)
+}
+
+/// Compiles a script. `items` is the item list, to check and number item names.
+pub fn compile(src: &str, flags: &mut Flags, items: &[Item]) -> Result<Script, String> {
     let mut c = Compiler {
         ops: Vec::new(),
         labels: Vec::new(),
         flags,
+        items,
     };
     let mut script = Script::default();
     for expr in read(src)? {
@@ -130,21 +225,44 @@ pub fn compile(src: &str, flags: &mut Flags) -> Result<Script, String> {
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for op in &mut script.ops {
-        if let Op::Jump(target) | Op::JumpIf { target, .. } = op {
+        if let Op::Jump(target) | Op::JumpIf { target, .. } | Op::JumpIfHas { target, .. } = op {
             *target = c.labels[*target];
         }
     }
     Ok(script)
 }
 
-struct Compiler<'f> {
+struct Compiler<'a> {
     ops: Vec<Op>,
     /// Op index of each label.
     labels: Vec<usize>,
-    flags: &'f mut Flags,
+    flags: &'a mut Flags,
+    items: &'a [Item],
 }
 
 impl Compiler<'_> {
+    /// Number of the item named by `expr`.
+    fn item(&self, expr: &Expr) -> Result<u16, String> {
+        let id = symbol(expr)?;
+        match self.items.iter().position(|item| item.id == id) {
+            Some(n) => Ok(n as u16),
+            None => {
+                let known: Vec<&str> = self.items.iter().map(|item| item.id.as_str()).collect();
+                Err(format!(
+                    "line {}: unknown item {id} (items: {})",
+                    expr.line(),
+                    known.join(", ")
+                ))
+            }
+        }
+    }
+
+    /// Item and count of `(give item)`, `(give item 2)` and the like.
+    fn item_count(&self, args: &[Expr]) -> Result<(u16, u8), String> {
+        let count = args.get(1).map_or(Ok(1), |n| int(n, 1..=99))?;
+        Ok((self.item(&args[0])?, count as u8))
+    }
+
     fn label(&mut self) -> usize {
         self.labels.push(usize::MAX);
         self.labels.len() - 1
@@ -167,10 +285,7 @@ impl Compiler<'_> {
             "say" => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
-                    let text = string(arg)?;
-                    if !text.is_ascii() {
-                        return Err(format!("line {}: only ASCII text is supported", arg.line()));
-                    }
+                    let text = ascii(string(arg)?, arg.line())?;
                     self.ops.push(Op::Say(text.to_owned()));
                 }
             }
@@ -198,6 +313,15 @@ impl Compiler<'_> {
                     Op::Set(flag)
                 } else {
                     Op::Clear(flag)
+                });
+            }
+            "give" | "take" => {
+                arity(1..=2)?;
+                let (item, count) = self.item_count(args)?;
+                self.ops.push(if head == "give" {
+                    Op::Give(item, count)
+                } else {
+                    Op::Take(item, count)
                 });
             }
             "end" => {
@@ -260,6 +384,16 @@ impl Compiler<'_> {
         let (head, args, line) = form(cond)?;
         match (head, args) {
             ("flag", [flag]) => self.cond(flag, when, target),
+            ("has", [_] | [_, _]) => {
+                let (item, count) = self.item_count(args)?;
+                self.ops.push(Op::JumpIfHas {
+                    item,
+                    count,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("not", [inner]) => self.cond(inner, !when, target),
             ("and" | "or", [init @ .., last]) => {
                 // `and` is decided early by a false part, `or` by a true one.
@@ -278,7 +412,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (not …), (and …) or (or …)"
             )),
         }
     }
@@ -309,6 +443,14 @@ fn string(expr: &Expr) -> Result<&str, String> {
     }
 }
 
+fn ascii(text: &str, line: usize) -> Result<&str, String> {
+    if text.is_ascii() {
+        Ok(text)
+    } else {
+        Err(format!("line {line}: only ASCII text is supported"))
+    }
+}
+
 fn int(expr: &Expr, range: std::ops::RangeInclusive<i64>) -> Result<i64, String> {
     match expr {
         Expr::Int(n, _) if range.contains(n) => Ok(*n),
@@ -336,48 +478,75 @@ fn dir(expr: &Expr) -> Result<Dir, String> {
 mod tests {
     use super::*;
 
+    const ITEMS: &str = r#"
+        (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+        (item medipack "Medipack" "Potion/Medipack.png" (heal all) "Restores all HP.")"#;
+
+    #[derive(Default)]
+    struct State {
+        flags: Vec<bool>,
+        items: [u8; 2],
+    }
+
     /// Runs a section, ignoring movement, and returns what was said.
-    fn run(script: &Script, entry: usize, flags: &mut [bool]) -> Vec<String> {
+    fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
         let mut said = Vec::new();
         let mut pc = entry;
         for _ in 0..1000 {
-            match &script.ops[pc] {
-                Op::Say(text) => said.push(text.clone()),
-                Op::Set(f) => flags[*f as usize] = true,
-                Op::Clear(f) => flags[*f as usize] = false,
+            let jump = match &script.ops[pc] {
+                Op::Say(text) => {
+                    said.push(text.clone());
+                    None
+                }
+                Op::Set(f) | Op::Clear(f) => {
+                    state.flags[*f as usize] = matches!(script.ops[pc], Op::Set(_));
+                    None
+                }
+                Op::Give(item, n) => {
+                    state.items[*item as usize] += n;
+                    None
+                }
+                Op::Take(item, n) => {
+                    state.items[*item as usize] -= n;
+                    None
+                }
                 Op::JumpIf {
                     flag,
                     value,
                     target,
-                } if flags[*flag as usize] == *value => {
-                    pc = *target;
-                    continue;
-                }
-                Op::Jump(target) => {
-                    pc = *target;
-                    continue;
-                }
+                } => (state.flags[*flag as usize] == *value).then_some(*target),
+                Op::JumpIfHas {
+                    item,
+                    count,
+                    value,
+                    target,
+                } => ((state.items[*item as usize] >= *count) == *value).then_some(*target),
+                Op::Jump(target) => Some(*target),
                 Op::End => return said,
-                _ => {}
-            }
-            pc += 1;
+                _ => None,
+            };
+            pc = jump.unwrap_or(pc + 1);
         }
         panic!("didn't end");
     }
 
-    fn talk(src: &str, flags: &mut Vec<bool>) -> Vec<String> {
+    fn talk(src: &str, state: &mut State) -> Vec<String> {
         let mut names = Flags::default();
-        let script = compile(src, &mut names).unwrap();
-        flags.resize(names.names().len(), false);
-        run(&script, script.talk.unwrap(), flags)
+        let script = compile(src, &mut names, &items(ITEMS).unwrap()).unwrap();
+        state.flags.resize(names.names().len(), false);
+        run(&script, script.talk.unwrap(), state)
+    }
+
+    fn err(src: &str) -> String {
+        compile(src, &mut Flags::default(), &items(ITEMS).unwrap()).unwrap_err()
     }
 
     #[test]
     fn if_with_flags() {
         let src = r#"(on talk (if met (say "again") (do (say "hello") (set met))))"#;
-        let mut flags = Vec::new();
-        assert_eq!(talk(src, &mut flags), ["hello"]);
-        assert_eq!(talk(src, &mut flags), ["again"]);
+        let mut state = State::default();
+        assert_eq!(talk(src, &mut state), ["hello"]);
+        assert_eq!(talk(src, &mut state), ["again"]);
     }
 
     #[test]
@@ -392,8 +561,37 @@ mod tests {
             (false, true, &["or"]),
             (true, true, &["or"]),
         ] {
-            assert_eq!(talk(src, &mut vec![a, b]), expected, "a = {a}, b = {b}");
+            let mut state = State {
+                flags: vec![a, b],
+                ..State::default()
+            };
+            assert_eq!(talk(src, &mut state), expected, "a = {a}, b = {b}");
         }
+    }
+
+    #[test]
+    fn items_are_numbered_and_counted() {
+        let src = r#"(on talk
+            (if (has medipack 2)
+              (do (take medipack 2) (say "traded"))
+              (do (give potion) (say "have a potion"))))"#;
+        let mut state = State::default();
+        assert_eq!(talk(src, &mut state), ["have a potion"]);
+        assert_eq!(state.items, [1, 0]);
+        state.items[1] = 2;
+        assert_eq!(talk(src, &mut state), ["traded"]);
+        assert_eq!(state.items, [1, 0]);
+    }
+
+    #[test]
+    fn item_list() {
+        let items = items(ITEMS).unwrap();
+        assert_eq!(items[1].effect, Effect::HealAll);
+        assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
+        assert_eq!(
+            super::items(r#"(item x "X" "x.png" (fly) "")"#).unwrap_err(),
+            "line 1: expected (heal hp) or (heal all)"
+        );
     }
 
     #[test]
@@ -401,6 +599,7 @@ mod tests {
         let script = compile(
             "(on start (loop (walk left 2) (wait 60)))",
             &mut Flags::default(),
+            &[],
         )
         .unwrap();
         assert_eq!(script.start, Some(0));
@@ -414,7 +613,6 @@ mod tests {
 
     #[test]
     fn errors() {
-        let err = |src| compile(src, &mut Flags::default()).unwrap_err();
         assert_eq!(err("(on talk\n (dance))"), "line 2: unknown command dance");
         assert_eq!(
             err("(on talk (walk sideways))"),
@@ -427,6 +625,10 @@ mod tests {
         assert_eq!(
             err("(on talk (wait))"),
             "line 1: wrong number of arguments for wait"
+        );
+        assert_eq!(
+            err("(on talk (give porion))"),
+            "line 1: unknown item porion (items: potion, medipack)"
         );
     }
 }

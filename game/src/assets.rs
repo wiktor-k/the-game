@@ -8,7 +8,8 @@ use embedded_graphics::{
 
 #[allow(unused_imports)] // used by the generated code
 use crate::{
-    actor::Dir,
+    actor::{Dir, Sprite},
+    items::{Effect, ItemDef},
     npc::{NpcDef, Op},
 };
 
@@ -26,9 +27,25 @@ impl Sheet {
         Self { width, data }
     }
 
+    pub fn size(&self) -> Size {
+        Size::new(
+            self.width,
+            (self.data.len() / (self.width as usize * 2)) as u32,
+        )
+    }
+
     /// Number of rows of 16×16 tiles.
     pub fn rows(&self) -> usize {
-        self.data.len() / (self.width as usize * 16 * 2)
+        self.size().height as usize / 16
+    }
+
+    /// Draws the whole image with its top-left corner at `dest`.
+    pub fn draw_all<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        dest: Point,
+    ) -> Result<(), D::Error> {
+        self.draw(d, Rectangle::new(Point::zero(), self.size()), dest)
     }
 
     /// Draws the `src` part of the sheet with its top-left corner at `dest`.

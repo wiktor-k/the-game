@@ -5,9 +5,9 @@
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
-    actor::{Actor, Dir, SUBPX, overlaps},
-    assets::Sheet,
+    actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     dialogue::Dialogue,
+    items::MAX_COUNT,
     map::{Map, TILE},
 };
 
@@ -27,7 +27,19 @@ pub enum Op {
     Wait(u16),
     Set(u16),
     Clear(u16),
-    JumpIf { flag: u16, value: bool, target: u16 },
+    Give(u16, u8),
+    Take(u16, u8),
+    JumpIf {
+        flag: u16,
+        value: bool,
+        target: u16,
+    },
+    JumpIfHas {
+        item: u16,
+        count: u8,
+        value: bool,
+        target: u16,
+    },
     Jump(u16),
     End,
 }
@@ -37,7 +49,9 @@ pub struct NpcDef {
     /// Name in Tiled, for debugging.
     #[allow(dead_code)]
     pub name: &'static str,
-    pub sheet: &'static Sheet,
+    pub sprite: Sprite,
+    /// For chests: the flag that says it's open.
+    pub chest: Option<u16>,
     /// In pixels.
     pub feet: Point,
     pub level: u8,
@@ -52,6 +66,8 @@ pub struct NpcDef {
 pub struct World<'a> {
     pub map: &'a Map,
     pub flags: &'a mut [bool],
+    /// How many of each item the player has.
+    pub inventory: &'a mut [u8],
     pub dialogue: &'a mut Option<Dialogue>,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
@@ -102,7 +118,7 @@ impl Npc {
     pub fn new(def: &'static NpcDef, map: &Map) -> Self {
         Self {
             def,
-            actor: Actor::new(def.sheet, map, def.feet, def.level, def.dir),
+            actor: Actor::new(def.sprite, map, def.feet, def.level, def.dir),
             start: Thread::new(def.start),
             talk: None,
         }
@@ -121,6 +137,11 @@ impl Npc {
 
     /// Runs the script for one tick. `me` is the index of this NPC.
     pub fn update(&mut self, me: usize, world: &mut World) {
+        if let Some(flag) = self.def.chest {
+            self.actor.sprite = Sprite::Chest {
+                open: world.flags[usize::from(flag)],
+            };
+        }
         match self.talk {
             Some(mut thread) => {
                 self.run(&mut thread, me, world);
@@ -183,6 +204,24 @@ impl Npc {
                 Op::Wait(ticks) => thread.wait = Wait::Ticks(ticks),
                 Op::Set(flag) => world.flags[usize::from(flag)] = true,
                 Op::Clear(flag) => world.flags[usize::from(flag)] = false,
+                Op::Give(item, count) => {
+                    let n = &mut world.inventory[usize::from(item)];
+                    *n = n.saturating_add(count).min(MAX_COUNT);
+                }
+                Op::Take(item, count) => {
+                    let n = &mut world.inventory[usize::from(item)];
+                    *n = n.saturating_sub(count);
+                }
+                Op::JumpIfHas {
+                    item,
+                    count,
+                    value,
+                    target,
+                } => {
+                    if (world.inventory[usize::from(item)] >= count) == value {
+                        thread.pc = target;
+                    }
+                }
                 Op::JumpIf {
                     flag,
                     value,

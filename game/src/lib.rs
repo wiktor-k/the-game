@@ -8,9 +8,12 @@
 mod actor;
 mod assets;
 mod dialogue;
+mod items;
 mod map;
+mod menu;
 mod npc;
 mod scaled;
+mod ui;
 
 use core::cell::Cell;
 
@@ -22,10 +25,12 @@ use embedded_graphics::{
     text::{Baseline, Text},
 };
 
-use actor::{Actor, Dir, SUBPX, overlaps};
+use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
 use assets::NINJA;
 use dialogue::Dialogue;
+use items::Stats;
 use map::Map;
+use menu::Menu;
 use npc::{Npc, World};
 pub use scaled::Scaled;
 
@@ -59,12 +64,34 @@ pub struct Buttons {
     pub y: bool,
 }
 
+impl Buttons {
+    /// Buttons that are down now but weren't in `before`.
+    fn pressed_since(self, before: Buttons) -> Buttons {
+        Buttons {
+            up: self.up && !before.up,
+            down: self.down && !before.down,
+            left: self.left && !before.left,
+            right: self.right && !before.right,
+            center: self.center && !before.center,
+            a: self.a && !before.a,
+            b: self.b && !before.b,
+            x: self.x && !before.x,
+            y: self.y && !before.y,
+        }
+    }
+}
+
 pub struct Game {
     map: Map,
     player: Actor,
     npcs: heapless::Vec<Npc, MAX_NPCS>,
     flags: [bool; assets::FLAG_COUNT],
+    /// How many of each item the player has.
+    inventory: [u8; assets::ITEM_COUNT],
+    stats: Stats,
     dialogue: Option<Dialogue>,
+    /// Open menu; the game is paused while it is.
+    menu: Option<Menu>,
     /// Index into [`SCALES`].
     scale: usize,
     prev: Buttons,
@@ -89,11 +116,14 @@ impl Game {
     fn with_map(map: Map) -> Self {
         let npcs = map.npcs().iter().map(|def| Npc::new(def, &map)).collect();
         Self {
-            player: Actor::new(NINJA, &map, map.spawn(), 0, Dir::Down),
+            player: Actor::new(Sprite::Character(NINJA), &map, map.spawn(), 0, Dir::Down),
             map,
             npcs,
             flags: [false; assets::FLAG_COUNT],
+            inventory: [0; assets::ITEM_COUNT],
+            stats: Stats::default(),
             dialogue: None,
+            menu: None,
             scale: DEFAULT_SCALE,
             prev: Buttons::default(),
             tick: 0,
@@ -104,14 +134,25 @@ impl Game {
 
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
-        let pressed = |button: fn(&Buttons) -> bool| button(&input) && !button(&self.prev);
+        let pressed = input.pressed_since(self.prev);
+        self.prev = input;
 
-        if pressed(|b| b.center) {
+        if let Some(menu) = &mut self.menu {
+            if menu.update(pressed, &mut self.inventory, &mut self.stats) {
+                self.menu = None;
+            }
+            return;
+        }
+        if pressed.x {
+            self.menu = Some(Menu::new());
+            return;
+        }
+        if pressed.center {
             self.scale = (self.scale + 1) % SCALES.len();
             self.label_until = self.tick + TICKS_PER_SECOND;
         }
         // A reads on through the text, or talks to whoever is in front.
-        if pressed(|b| b.a) {
+        if pressed.a {
             match &mut self.dialogue {
                 Some(dialogue) => {
                     if dialogue.advance(self.view.get().width) {
@@ -125,7 +166,6 @@ impl Game {
                 }
             }
         }
-        self.prev = input;
 
         self.move_player(input);
         self.update_npcs();
@@ -180,6 +220,7 @@ impl Game {
             let mut world = World {
                 map: &self.map,
                 flags: &mut self.flags,
+                inventory: &mut self.inventory,
                 dialogue: &mut self.dialogue,
                 player: &self.player,
                 actors: &actors,
@@ -232,6 +273,10 @@ impl Game {
             // Keep the box out of the player's way.
             let player_y = self.player.px().y + 8 - view.top_left.y;
             dialogue.draw(&mut screen, player_y > size.height as i32 / 2, self.tick)?;
+        }
+
+        if let Some(menu) = &self.menu {
+            menu.draw(&mut screen, &self.inventory, &self.stats)?;
         }
 
         if self.tick < self.label_until {
@@ -389,7 +434,7 @@ mod level_tests {
     }
 
     fn player(map: &Map, feet: Point) -> Actor {
-        Actor::new(NINJA, map, feet, 0, Dir::Down)
+        Actor::new(Sprite::Character(NINJA), map, feet, 0, Dir::Down)
     }
 
     #[test]
@@ -443,7 +488,8 @@ mod npc_tests {
         npcs: &[
             NpcDef {
                 name: "talker",
-                sheet: NINJA,
+                sprite: Sprite::Character(NINJA),
+                chest: None,
                 feet: Point::new(40, 30),
                 level: 0,
                 dir: Dir::Left,
@@ -453,7 +499,8 @@ mod npc_tests {
             },
             NpcDef {
                 name: "walker",
-                sheet: NINJA,
+                sprite: Sprite::Character(NINJA),
+                chest: None,
                 feet: Point::new(8, 14),
                 level: 0,
                 dir: Dir::Down,
@@ -532,5 +579,133 @@ mod npc_tests {
             !overlaps(&walker.hitbox(), &game.player.hitbox()),
             "walked into the player"
         );
+    }
+}
+
+#[cfg(test)]
+mod item_tests {
+    use super::*;
+    use crate::{
+        assets::{ITEMS, Level, MapData},
+        items::Effect,
+        npc::{NpcDef, Op},
+    };
+
+    static OPEN: [u8; 64] = [0; 64];
+
+    /// A chest with two of item 0 that flag 0 remembers as open, like the
+    /// ones `build.rs` makes.
+    static CHEST_MAP: MapData = MapData {
+        width: 8,
+        height: 8,
+        levels: &[Level {
+            layers: &[],
+            collision: &OPEN,
+        }],
+        above: &[],
+        zones: &[],
+        npcs: &[NpcDef {
+            name: "chest",
+            sprite: Sprite::Chest { open: false },
+            chest: Some(0),
+            feet: Point::new(40, 30),
+            level: 0,
+            dir: Dir::Down,
+            ops: &[
+                Op::JumpIf {
+                    flag: 0,
+                    value: true,
+                    target: 5,
+                },
+                Op::Set(0),
+                Op::Give(0, 2),
+                Op::Say("Got it!"),
+                Op::End,
+                Op::Say("It's empty."),
+                Op::End,
+            ],
+            start: None,
+            talk: Some(0),
+        }],
+        spawn: Point::new(40, 38),
+    };
+
+    fn tap(game: &mut Game, button: Buttons) {
+        game.update(button);
+        game.update(Buttons::default());
+    }
+
+    const A: Buttons = Buttons { a: true, ..NONE };
+    const X: Buttons = Buttons { x: true, ..NONE };
+    const NONE: Buttons = Buttons {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        center: false,
+        a: false,
+        b: false,
+        x: false,
+        y: false,
+    };
+
+    #[test]
+    fn chest_gives_its_item_once() {
+        const {
+            assert!(
+                assets::ITEM_COUNT > 0 && assets::FLAG_COUNT > 0,
+                "needs an item and a flag"
+            )
+        };
+        let mut game = Game::with_map(Map::new(&CHEST_MAP));
+        game.player.dir = Dir::Up;
+        tap(&mut game, A);
+        assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
+        assert_eq!(game.inventory[0], 2);
+        assert!(matches!(
+            game.npcs[0].actor.sprite,
+            Sprite::Chest { open: true }
+        ));
+        tap(&mut game, A); // shows the rest
+        tap(&mut game, A); // closes
+        assert!(game.dialogue.is_none());
+        tap(&mut game, A);
+        assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
+        assert_eq!(game.inventory[0], 2);
+    }
+
+    #[test]
+    fn potions_heal_in_the_menu() {
+        let potion = ITEMS
+            .iter()
+            .position(|item| matches!(item.effect, Effect::Heal(_)))
+            .expect("a healing item");
+        let mut game = Game::new();
+        game.inventory[potion] = 1;
+        game.stats.hp = 1;
+        tap(&mut game, X);
+        assert!(game.menu.is_some());
+        tap(&mut game, A);
+        assert!(game.stats.hp > 1, "should heal");
+        assert_eq!(game.inventory[potion], 0);
+
+        // At full HP the potion stays.
+        game.inventory[potion] = 1;
+        game.stats.hp = game.stats.max_hp;
+        tap(&mut game, A);
+        assert_eq!(game.inventory[potion], 1);
+    }
+
+    #[test]
+    fn menu_pauses_the_game() {
+        let mut game = Game::new();
+        tap(&mut game, X);
+        let before = game.player.pos;
+        for _ in 0..30 {
+            game.update(Buttons { down: true, ..NONE });
+        }
+        assert_eq!(game.player.pos, before);
+        tap(&mut game, Buttons { b: true, ..NONE });
+        assert!(game.menu.is_none());
     }
 }

@@ -2,7 +2,7 @@
 //! (Waveshare Pico-LCD-1.3).
 //!
 //! Keys: arrows = joystick, Space = joystick press (cycles pixel scale),
-//! Z/X/A/S = buttons A/B/X/Y, Esc = quit.
+//! Z/X/A/S = buttons A/B/X/Y, Enter = X (menu), Esc = quit.
 
 use std::time::{Duration, Instant};
 
@@ -60,7 +60,7 @@ fn set_key(buttons: &mut Buttons, key: Keycode, pressed: bool) {
         Keycode::Space => &mut buttons.center,
         Keycode::Z => &mut buttons.a,
         Keycode::X => &mut buttons.b,
-        Keycode::A => &mut buttons.x,
+        Keycode::A | Keycode::Return => &mut buttons.x,
         Keycode::S => &mut buttons.y,
         _ => return,
     };

@@ -22,6 +22,9 @@ use std::{
 const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
 /// The player's character.
 const PLAYER: &str = "NinjaBlue";
+/// Item icons.
+const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
+const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
 /// Must match `MAX_NPCS` in `src/lib.rs`.
 const MAX_NPCS: usize = 16;
 
@@ -35,12 +38,38 @@ fn main() {
     println!("cargo:rerun-if-changed=maps");
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    println!("cargo:rerun-if-changed=items.lisp");
     let mut ctx = Context::default();
+    let items = fs::read_to_string("items.lisp").unwrap();
+    ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
     let mut code = String::new();
     writeln!(
         code,
         "pub const NINJA: &Sheet = &{};",
         ctx.sprite(PLAYER).unwrap()
+    )
+    .unwrap();
+    let face = Path::new(CHARACTERS).join(PLAYER).join("Faceset.png");
+    ctx.sheets.insert("FACE".into(), face);
+    ctx.sheets.insert("CHEST".into(), CHEST.into());
+    writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
+    for item in ctx.items.clone() {
+        let icon = format!("ICON_{}", item.id.to_uppercase().replace('-', "_"));
+        ctx.sheets
+            .insert(icon.clone(), Path::new(ITEM_ICONS).join(&item.icon));
+        writeln!(
+            code,
+            "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?} }},",
+            item.name,
+            item.effect.to_rust(),
+            item.description
+        )
+        .unwrap();
+    }
+    writeln!(
+        code,
+        "];\npub const ITEM_COUNT: usize = {};",
+        ctx.items.len()
     )
     .unwrap();
 
@@ -54,7 +83,10 @@ fn main() {
         code += &convert_map(path, &mut ctx);
     }
 
-    for (name, path) in &ctx.sprites {
+    for (name, path) in &ctx.sheets {
+        if !path.exists() {
+            panic!("{} not found", path.display());
+        }
         let image = ctx.images.get(path);
         let bin = out.join(format!("{name}.bin"));
         fs::write(&bin, to_bytes(&image.pixels)).unwrap();
@@ -103,9 +135,10 @@ fn main() {
 struct Context {
     atlas: Atlas,
     images: Images,
-    /// Sprite sheets used, by name of the generated static.
-    sprites: std::collections::BTreeMap<String, PathBuf>,
+    /// Images used, by name of the generated `Sheet` static.
+    sheets: std::collections::BTreeMap<String, PathBuf>,
     flags: script::Flags,
+    items: Vec<script::Item>,
 }
 
 impl Context {
@@ -118,7 +151,7 @@ impl Context {
             return Err(format!("no character \"{character}\" in {CHARACTERS}"));
         }
         let name = format!("SPRITE_{}", character.to_uppercase());
-        self.sprites.insert(name.clone(), path);
+        self.sheets.insert(name.clone(), path);
         Ok(name)
     }
 }
@@ -137,6 +170,8 @@ struct MapParts {
     npcs: Vec<String>,
     /// Directory of the map, for script files.
     dir: PathBuf,
+    /// File name without extension.
+    name: String,
     flipped: bool,
 }
 
@@ -168,6 +203,7 @@ fn convert_map(path: &Path, ctx: &mut Context) -> String {
         spawn: None,
         npcs: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
+        name: path.file_stem().unwrap().to_string_lossy().into_owned(),
         flipped: false,
     };
     parts.level(0);
@@ -294,6 +330,10 @@ fn add_layer(
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
+                } else if object.properties.contains_key("chest") {
+                    let chest = convert_chest(&object, level, &parts.name, ctx)
+                        .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
+                    parts.npcs.push(chest);
                 } else if object.name == "spawn" {
                     parts.spawn = Some((object.x as i32, object.y as i32));
                 } else if let Some(to) = parse_level(&object.name) {
@@ -364,18 +404,89 @@ fn convert_npc(
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
-    let script = script::compile(&source, &mut ctx.flags)?;
+    let script = script::compile(&source, &mut ctx.flags, &ctx.items)?;
+    let feet = (object.x as i32, object.y as i32);
+    Ok(npc_def(
+        &object.name,
+        &format!("Sprite::Character(&{sprite})"),
+        None,
+        feet,
+        level,
+        facing,
+        &script,
+    ))
+}
+
+/// A chest: an object with a `chest` property naming the item in it, and an
+/// optional `count`. It's an NPC that gives the item once; a flag remembers
+/// that it's open.
+fn convert_chest(
+    object: &tiled::Object,
+    level: u8,
+    map: &str,
+    ctx: &mut Context,
+) -> Result<String, String> {
+    use tiled::PropertyValue::{IntValue, StringValue};
+    let props = &object.properties;
+    let Some(StringValue(id)) = props.get("chest") else {
+        return Err("chest must name an item".into());
+    };
+    let count = match props.get("count") {
+        Some(IntValue(n)) if (1..=99).contains(n) => *n,
+        None => 1,
+        _ => return Err("count must be an int from 1 to 99".into()),
+    };
+    let level = match props.get("level") {
+        Some(IntValue(n)) => u8::try_from(*n).map_err(|_| "bad level")?,
+        _ => level,
+    };
+    let name = ctx
+        .items
+        .iter()
+        .find(|item| item.id == *id)
+        .map(|item| item.name.clone());
+    let name = name.ok_or_else(|| format!("unknown item {id}"))?;
+    let got = if count == 1 {
+        format!("Got {name}!")
+    } else {
+        format!("Got {name} x{count}!")
+    };
+    let flag = format!("chest:{map}:{}", object.id());
+    let source = format!(
+        "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}) (say {got:?}))))"
+    );
+    let script = script::compile(&source, &mut ctx.flags, &ctx.items)?;
+    let opened = ctx.flags.id(&flag);
+    let feet = (object.x as i32, object.y as i32);
+    Ok(npc_def(
+        &object.name,
+        "Sprite::Chest { open: false }",
+        Some(opened),
+        feet,
+        level,
+        "Down",
+        &script,
+    ))
+}
+
+/// A `NpcDef` expression.
+fn npc_def(
+    name: &str,
+    sprite: &str,
+    chest: Option<u16>,
+    (x, y): (i32, i32),
+    level: u8,
+    facing: &str,
+    script: &script::Script,
+) -> String {
     let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
-    Ok(format!(
-        "NpcDef {{ name: {:?}, sheet: &{sprite}, feet: Point::new({}, {}), level: {level}, dir: Dir::{facing}, \
-         ops: &[{}], start: {:?}, talk: {:?} }}",
-        object.name,
-        object.x as i32,
-        object.y as i32,
+    format!(
+        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, feet: Point::new({x}, {y}), level: {level}, \
+         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
-    ))
+    )
 }
 
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),

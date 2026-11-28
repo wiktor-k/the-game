@@ -65,6 +65,7 @@ cargo run -- 320x240   # any other screen size
 | arrows     | joystick                                       |
 | Space      | joystick press – cycles pixel scale 1×/2×/3×   |
 | Z, X, A, S | A, B, X, Y                                     |
+| Enter      | X (menu)                                       |
 | Esc        | quit                                           |
 
 ## NPCs and scripts
@@ -104,11 +105,31 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(not …)`, `(and …)`, `(or …)` |
+| `(give item n)`, `(take item n)` | `n` is optional, 1 by default |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
-Mistakes are reported at build time with the NPC's name and line. Text is
-ASCII only for now.
+Mistakes are reported at build time with the NPC's name and line, including
+item names that aren't in `items.lisp`. In the compiled script flags and
+items are numbers. Text is ASCII only for now.
+
+## Items, chests and the menu
+
+`game/items.lisp` lists the items: the name used in scripts, the name shown,
+an icon from `game/assets/ninja-adventure/Items` and what it does:
+
+```lisp
+(item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
+```
+
+A chest is an object with a `chest` property naming the item in it, plus an
+optional `count` and `level`; like NPCs, use a point object. It gives its
+item once and stays open (a flag `chest:<map>:<object id>` remembers it).
+
+X opens the menu (Enter or A on a keyboard) and pauses the game: left and
+right switch between Items and Status, A uses an item, B or X closes it.
+Only HP does anything so far; level, EXP, attack, defence and gold are
+placeholders until there's combat.
 
 ## Web
 

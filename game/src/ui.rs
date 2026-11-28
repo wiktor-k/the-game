@@ -1,0 +1,68 @@
+//! Windows and text, in the style of Chrono Trigger's blue windows.
+
+use embedded_graphics::{
+    mono_font::{MonoTextStyle, ascii::FONT_6X10},
+    pixelcolor::Rgb565,
+    prelude::*,
+    primitives::Rectangle,
+    text::{Baseline, Text},
+};
+
+/// Size of a character.
+pub const CHAR: Size = Size::new(6, 10);
+
+pub const WHITE: Rgb565 = Rgb565::WHITE;
+pub const GREY: Rgb565 = Rgb565::new(18, 37, 22);
+const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
+const FILL: Rgb565 = Rgb565::new(3, 10, 14);
+const SHADE: Rgb565 = Rgb565::new(1, 5, 8);
+
+pub fn window<D: DrawTarget<Color = Rgb565>>(d: &mut D, area: &Rectangle) -> Result<(), D::Error> {
+    d.fill_solid(area, BORDER)?;
+    d.fill_solid(&area.offset(-1), SHADE)?;
+    d.fill_solid(&area.offset(-2), FILL)
+}
+
+/// Draws `text` with its top-left corner at `at`.
+pub fn text<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    text: &str,
+    at: Point,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    let style = MonoTextStyle::new(&FONT_6X10, color);
+    Text::with_baseline(text, at, style, Baseline::Top).draw(d)?;
+    Ok(())
+}
+
+/// Draws `text` ending at `right`.
+pub fn text_right<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    s: &str,
+    right: Point,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    text(
+        d,
+        s,
+        right - Point::new((s.len() as u32 * CHAR.width) as i32, 0),
+        color,
+    )
+}
+
+/// A small triangle pointing right (`down` false) or down, `tip` at its point.
+pub fn arrow<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tip: Point,
+    down: bool,
+) -> Result<(), D::Error> {
+    for i in 0..3 {
+        let (at, size) = if down {
+            (tip + Point::new(-i, -i), Size::new(2 * i as u32 + 1, 1))
+        } else {
+            (tip + Point::new(-i, -i), Size::new(1, 2 * i as u32 + 1))
+        };
+        d.fill_solid(&Rectangle::new(at, size), WHITE)?;
+    }
+    Ok(())
+}

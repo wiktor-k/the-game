@@ -1,24 +1,15 @@
 //! Text box. It doesn't stop the game: the player keeps walking while it's
 //! open, and walking away closes it.
 
-use embedded_graphics::{
-    mono_font::{MonoTextStyle, ascii::FONT_6X10},
-    pixelcolor::Rgb565,
-    prelude::*,
-    primitives::Rectangle,
-    text::{Baseline, Text},
-};
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::ui::{self, CHAR};
 
 const LINES: usize = 3;
-const CHAR: Size = Size::new(6, 10);
 const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
 /// Height of the box in pixels.
 const HEIGHT: u32 = LINES as u32 * CHAR.height + 2 * PADDING;
-
-const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
-const FILL: Rgb565 = Rgb565::new(3, 10, 14);
-const SHADE: Rgb565 = Rgb565::new(1, 5, 8);
 
 pub struct Dialogue {
     pub text: &'static str,
@@ -91,31 +82,25 @@ impl Dialogue {
             Point::new(MARGIN as i32, y as i32),
             Size::new(width, HEIGHT),
         );
-        screen.fill_solid(&area, BORDER)?;
-        screen.fill_solid(&area.offset(-1), SHADE)?;
-        screen.fill_solid(&area.offset(-2), FILL)?;
+        ui::window(screen, &area)?;
 
         let columns = columns(size.width);
-        let style = MonoTextStyle::new(&FONT_6X10, Rgb565::WHITE);
         let mut left = self.shown;
         let mut origin = area.top_left + Point::new(PADDING as i32, PADDING as i32);
         for line in self.page(columns) {
             let visible = &line[..line.len().min(left)];
             left -= visible.len();
-            Text::with_baseline(visible, origin, style, Baseline::Top).draw(screen)?;
+            ui::text(screen, visible, origin, ui::WHITE)?;
             origin.y += CHAR.height as i32;
         }
 
         // Blinking arrow once the page is fully shown.
         if left > 0 && (tick / 20).is_multiple_of(2) {
-            let tip = area.top_left + Point::new(width as i32 - 8, HEIGHT as i32 - 7);
-            for row in 0..3 {
-                let line = Rectangle::new(
-                    tip + Point::new(row - 2, row),
-                    Size::new(5 - 2 * row as u32, 1),
-                );
-                screen.fill_solid(&line, Rgb565::WHITE)?;
-            }
+            ui::arrow(
+                screen,
+                area.top_left + Point::new(width as i32 - 7, HEIGHT as i32 - 4),
+                true,
+            )?;
         }
         Ok(())
     }

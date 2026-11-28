@@ -39,17 +39,17 @@
     <button data-bit="1" data-pos="s" aria-label="down">▼</button>
   </div>
   <div class="buttons">
-    <button data-bit="7" data-pos="n">X</button>
+    <button data-bit="7" data-pos="n" aria-label="menu">X</button>
     <button data-bit="8" data-pos="w">Y</button>
     <button data-bit="5" data-pos="e">A</button>
     <button data-bit="6" data-pos="s">B</button>
   </div>
 </div>
-<p class="keys">Arrows: move · Space: zoom · Z X A S: buttons A B X Y</p>
+<p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · Space: zoom</p>
 <p><a href="https://github.com/wiktor-k/the-game">Source on GitHub</a></p>
 <script type="module">
   // Bits match `frame` in web/src/lib.rs.
-  const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, ' ': 4, z: 5, x: 6, a: 7, s: 8 };
+  const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, ' ': 4, z: 5, x: 6, a: 7, Enter: 7, s: 8 };
 
   // ?size=320x240 to try other screens, default is the Pico-LCD-1.3.
   const [width, height] = (new URLSearchParams(location.search).get('size') ?? '').split('x').map(Number);
