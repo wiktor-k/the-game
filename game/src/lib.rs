@@ -866,6 +866,41 @@ mod tests {
         );
     }
 
+    /// The rubble blocks its whole tile: no slipping past along the top of
+    /// it to the stairs (a tester did).
+    #[test]
+    fn no_sneaking_past_the_rubble() {
+        let go = |dir: fn(&mut Buttons)| {
+            let mut b = Buttons::default();
+            dir(&mut b);
+            b
+        };
+        let (up, left, right) = (
+            go(|b| b.up = true),
+            go(|b| b.left = true),
+            go(|b| b.right = true),
+        );
+        // Up under the rocks beside the stairs, sideways some, up again.
+        for (start, side) in [(26, right), (28, left)] {
+            for steps in 0..=24 {
+                let mut game = Game::with_map(
+                    Map::new(&assets::CAVE),
+                    Point::new(start * 16 + 8, 7 * 16 + 14),
+                );
+                let cave = game.map.size_px();
+                press(&mut game, up, 30);
+                press(&mut game, side, steps);
+                press(&mut game, up, 30);
+                press(&mut game, Buttons::default(), TRANSITION.into());
+                assert_eq!(
+                    game.map.size_px(),
+                    cave,
+                    "got past the rubble from x {start}, {steps} steps"
+                );
+            }
+        }
+    }
+
     /// The ledge chest in the cave: up the ladder, along the ledge.
     #[test]
     fn the_cave_ledge_is_reached_by_the_ladder() {

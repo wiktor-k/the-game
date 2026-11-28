@@ -11,6 +11,8 @@ use crate::{
 pub const SUBPX: i32 = 16;
 /// Collision box relative to the sprite's top-left corner: the feet.
 pub const HITBOX: Rectangle = Rectangle::new(Point::new(3, 9), Size::new(10, 7));
+/// Props (tile sprites) block their whole tile, so nobody slips past them.
+const PROP_HITBOX: Rectangle = Rectangle::new(Point::zero(), Size::new(16, 16));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
@@ -93,7 +95,15 @@ impl Actor {
     }
 
     pub fn hitbox(&self) -> Rectangle {
-        hitbox_at(self.pos)
+        self.hitbox_at(self.pos)
+    }
+
+    fn hitbox_at(&self, pos: Point) -> Rectangle {
+        let shape = match self.sprite {
+            Sprite::Tile(_) => PROP_HITBOX,
+            _ => HITBOX,
+        };
+        shape.translate(Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX)))
     }
 
     /// Centre of the hitbox, in pixels.
@@ -118,7 +128,7 @@ impl Actor {
         ] {
             let count = (delta.x * step.x + delta.y * step.y).abs();
             for _ in 0..count {
-                if blocked(&hitbox_at(self.pos + step)) {
+                if blocked(&self.hitbox_at(self.pos + step)) {
                     break;
                 }
                 self.pos += step;
@@ -172,10 +182,6 @@ impl Actor {
             Sprite::Tile(n) => crate::assets::draw_tile(d, n, self.px(), 0),
         }
     }
-}
-
-fn hitbox_at(pos: Point) -> Rectangle {
-    HITBOX.translate(Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX)))
 }
 
 pub fn overlaps(a: &Rectangle, b: &Rectangle) -> bool {
