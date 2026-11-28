@@ -137,8 +137,12 @@ is an NPC drawn as that tile: a prop like the rubble in the cave, which
 hides itself when blown up.
 
 A point object with a `sign` property is something to read: pressing A
-while facing it shows the text. Draw the sign (or statue, or counter) with
-tiles and put collision under it; the object itself is invisible.
+while facing it shows the text. Draw the sign (or statue) with tiles and
+put collision under it; the object itself is invisible.
+
+Facing something solid a tile wide, A talks to whoever stands right behind
+it: a shopkeeper behind a counter needs nothing more than collision under
+the counter.
 
 A walking NPC waits while something is in its way, so keep its route clear
 of walls and of other NPCs' routes.

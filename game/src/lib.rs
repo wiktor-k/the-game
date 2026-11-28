@@ -773,13 +773,24 @@ impl Game {
     }
 
     /// NPC the player faces and is close enough to talk to.
+    /// Who the player would talk to: right in front, or across something
+    /// solid a tile wide, like a shopkeeper behind a counter.
     fn npc_in_front(&self) -> Option<usize> {
         let p = &self.player;
-        let reach = p.feet() + p.dir.delta() * 8;
-        self.npcs.iter().position(|npc| {
-            !npc.hidden
-                && npc.actor.level == p.level
-                && npc.actor.hitbox().offset(4).contains(reach)
+        let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
+        let at = |reach: Point| {
+            self.npcs.iter().position(|npc| {
+                !npc.hidden
+                    && npc.actor.level == p.level
+                    && npc.actor.hitbox().offset(4).contains(reach)
+            })
+        };
+        at(ahead(8)).or_else(|| {
+            let counter = Rectangle::new(ahead(8), Size::new(1, 1));
+            self.map
+                .is_blocked(&counter, p.level)
+                .then(|| at(ahead(8 + map::TILE)))
+                .flatten()
         })
     }
 
@@ -1003,6 +1014,31 @@ mod tests {
     }
 
     /// Rin in the dojo joins when asked, and only then.
+    #[test]
+    fn the_shopkeeper_sells_across_the_counter() {
+        // Walk up from the door until the counter stops us, then talk.
+        let mut game = Game::with_map(Map::new(&assets::HOUSE2), Point::new(72, 100));
+        press(
+            &mut game,
+            Buttons {
+                up: true,
+                ..Default::default()
+            },
+            40,
+        );
+        press(
+            &mut game,
+            Buttons {
+                a: true,
+                ..Default::default()
+            },
+            1,
+        );
+        press(&mut game, Buttons::default(), 1);
+        let said = game.dialogue.as_ref().map(|d| d.text);
+        assert!(said.is_some_and(|t| t.starts_with("Welcome")), "{said:?}");
+    }
+
     #[test]
     fn rin_joins_if_asked() {
         let tap = |game: &mut Game, b: Buttons| {

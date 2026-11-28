@@ -104,12 +104,6 @@
    </properties>
    <point/>
   </object>
-  <object id="4" name="counter" x="72" y="62">
-   <properties>
-    <property name="sign" value="Shopkeeper: Welcome! The shelves are empty, I'm waiting on a delivery from across the river."/>
-   </properties>
-   <point/>
-  </object>
   <object id="5" name="chest" x="120" y="78">
    <properties>
     <property name="chest" value="potion"/>
