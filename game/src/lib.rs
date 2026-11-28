@@ -31,9 +31,9 @@ use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
 use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use dialogue::Dialogue;
-use items::Stats;
+use items::{Party, Stats};
 use map::Map;
-use menu::Menu;
+use menu::{Action, Menu};
 use npc::{Npc, World};
 pub use scaled::Scaled;
 
@@ -98,7 +98,7 @@ pub struct Game {
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
-    stats: Stats,
+    party: Party,
     dialogue: Option<Dialogue>,
     /// Open menu; the game is paused while it is.
     menu: Option<Menu>,
@@ -139,7 +139,7 @@ impl Game {
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
-            stats: Stats::default(),
+            party: Party::from_iter([Stats::default()]),
             dialogue: None,
             menu: None,
             transition: None,
@@ -200,11 +200,13 @@ impl Game {
             return;
         }
         if let Some(menu) = &mut self.menu {
-            if let Some(sfx) = menu.update(pressed, &mut self.inventory, &mut self.stats) {
-                if sfx == Sfx::Close {
+            match menu.update(pressed, &mut self.inventory, &mut self.party) {
+                Action::None => {}
+                Action::Play(sfx) => self.play(sfx),
+                Action::Close => {
                     self.menu = None;
+                    self.play(Sfx::Close);
                 }
-                self.play(sfx);
             }
             return;
         }
@@ -377,7 +379,7 @@ impl Game {
         }
 
         if let Some(menu) = &self.menu {
-            menu.draw(&mut screen, &self.inventory, &self.stats)?;
+            menu.draw(&mut screen, &self.inventory, &self.party)?;
         }
 
         if self.tick < self.label_until {
@@ -907,18 +909,42 @@ mod item_tests {
             .expect("a healing item");
         let mut game = Game::new();
         game.inventory[potion] = 1;
-        game.stats.hp = 1;
+        game.party[0].hp = 1;
         tap(&mut game, X);
         assert!(game.menu.is_some());
+        // A picks the potion and asks who gets it, A again uses it.
         tap(&mut game, A);
-        assert!(game.stats.hp > 1, "should heal");
+        assert_eq!(game.party[0].hp, 1, "used without choosing who gets it");
+        tap(&mut game, A);
+        assert!(game.party[0].hp > 1, "should heal");
         assert_eq!(game.inventory[potion], 0);
 
-        // At full HP the potion stays.
+        // At full HP the potion stays, and so does the party window.
         game.inventory[potion] = 1;
-        game.stats.hp = game.stats.max_hp;
+        game.party[0].hp = game.party[0].max_hp;
+        tap(&mut game, A);
         tap(&mut game, A);
         assert_eq!(game.inventory[potion], 1);
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Denied)));
+    }
+
+    #[test]
+    fn b_backs_out_of_the_party_window() {
+        let mut game = Game::new();
+        game.inventory[0] = 1;
+        game.party[0].hp = 1;
+        tap(&mut game, X);
+        tap(&mut game, A);
+        let b = Buttons { b: true, ..NONE };
+        tap(&mut game, b);
+        assert!(game.menu.is_some(), "B should only close the party window");
+        assert_eq!(
+            (game.inventory[0], game.party[0].hp),
+            (1, 1),
+            "used the item"
+        );
+        tap(&mut game, b);
+        assert!(game.menu.is_none());
     }
 
     #[test]

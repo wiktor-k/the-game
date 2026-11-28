@@ -1,6 +1,7 @@
 //! The menu with the items and the status screen. It pauses the game, like
-//! in Chrono Trigger: X opens it, left and right switch tabs, A uses an
-//! item, B or X closes it.
+//! in Chrono Trigger: X opens it, left and right switch tabs, B or X closes
+//! it. A on an item opens a window over it listing the party: A again uses
+//! the item on the character with the cursor, B goes back.
 
 use core::fmt::Write;
 
@@ -8,7 +9,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{FACE, ITEMS, Sfx},
+    assets::{ITEMS, Sfx},
     dialogue::lines,
     items::{Message, Stats},
     ui::{self, CHAR, GREY, WHITE},
@@ -25,10 +26,21 @@ const ROW: i32 = 12;
 /// How long a message like "+30 HP" stays, in ticks.
 const MESSAGE_TICKS: u16 = 90;
 
+/// What the menu wants after handling input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    None,
+    Play(Sfx),
+    /// Close the menu.
+    Close,
+}
+
 pub struct Menu {
     tab: Tab,
     /// Position in the list of items the player has.
     cursor: usize,
+    /// While choosing who gets the selected item: index into the party.
+    target: Option<usize>,
     message: Message,
     message_ticks: u16,
 }
@@ -38,22 +50,28 @@ impl Menu {
         Self {
             tab: Tab::Items,
             cursor: 0,
+            target: None,
             message: Message::new(),
             message_ticks: 0,
         }
     }
 
-    /// Handles input; returns the sound to play, [`Sfx::Close`] when the menu
-    /// should close.
+    /// Handles a tick with the buttons newly `pressed`.
     pub fn update(
         &mut self,
         pressed: Buttons,
         inventory: &mut [u8],
-        stats: &mut Stats,
-    ) -> Option<Sfx> {
+        party: &mut [Stats],
+    ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
-        if pressed.b || pressed.x {
-            return Some(Sfx::Close);
+        if pressed.x {
+            return Action::Close;
+        }
+        if let Some(target) = self.target {
+            return self.choose_target(pressed, inventory, party, target);
+        }
+        if pressed.b {
+            return Action::Close;
         }
         let mut sound = None;
         if pressed.left || pressed.right {
@@ -76,30 +94,66 @@ impl Menu {
             if self.cursor != before {
                 sound = Some(Sfx::Cursor);
             }
-            let selected = owned(inventory).nth(self.cursor);
-            if pressed.a
-                && let Some(item) = selected
-            {
-                let left = inventory[item];
-                self.message = stats.use_item(inventory, item);
-                self.message_ticks = MESSAGE_TICKS;
-                sound = Some(if inventory[item] < left {
-                    Sfx::Heal
-                } else {
-                    Sfx::Denied
-                });
-                // The last one may be gone.
+            // All items are consumables so far: choose who gets it.
+            if pressed.a && count > 0 && !party.is_empty() {
+                self.target = Some(0);
+                self.message_ticks = 0;
+                sound = Some(Sfx::Open);
+            }
+        }
+        sound.map_or(Action::None, Action::Play)
+    }
+
+    /// The party window: up and down choose, A uses the item, B goes back.
+    fn choose_target(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        party: &mut [Stats],
+        target: usize,
+    ) -> Action {
+        let Some(item) = owned(inventory).nth(self.cursor) else {
+            self.target = None;
+            return Action::None;
+        };
+        if pressed.b {
+            self.target = None;
+            self.message_ticks = 0;
+            return Action::Play(Sfx::Close);
+        }
+        let mut chosen = target;
+        if pressed.up {
+            chosen = chosen.saturating_sub(1);
+        }
+        if pressed.down {
+            chosen += 1;
+        }
+        chosen = chosen.min(party.len().saturating_sub(1));
+        self.target = Some(chosen);
+        let mut sound = (chosen != target).then_some(Sfx::Cursor);
+        if pressed.a {
+            let left = inventory[item];
+            self.message = party[chosen].use_item(inventory, item);
+            self.message_ticks = MESSAGE_TICKS;
+            sound = Some(if inventory[item] < left {
+                Sfx::Heal
+            } else {
+                Sfx::Denied
+            });
+            // Back to the list when the last one is gone.
+            if inventory[item] == 0 {
+                self.target = None;
                 self.cursor = self.cursor.min(owned(inventory).count().saturating_sub(1));
             }
         }
-        sound
+        sound.map_or(Action::None, Action::Play)
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         inventory: &[u8],
-        stats: &Stats,
+        party: &[Stats],
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
@@ -123,9 +177,84 @@ impl Menu {
             Point::new(right, area.bottom_right().unwrap().y - 4),
         );
         match self.tab {
-            Tab::Items => self.draw_items(d, &area, &body, inventory),
-            Tab::Status => draw_status(d, &body, stats),
+            Tab::Items => self.draw_items(d, &area, &body, inventory)?,
+            Tab::Status => {
+                if let Some(stats) = party.first() {
+                    draw_status(d, &body, stats)?;
+                }
+            }
         }
+        if let Some(target) = self.target
+            && let Some(item) = owned(inventory).nth(self.cursor)
+        {
+            self.draw_targets(d, &area, item, inventory[item], party, target)?;
+        }
+        Ok(())
+    }
+
+    /// The party window, stacked over the items: a row per character with
+    /// face, name, HP and MP, like the status screen.
+    fn draw_targets<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        menu: &Rectangle,
+        item: usize,
+        count: u8,
+        party: &[Stats],
+        target: usize,
+    ) -> Result<(), D::Error> {
+        let face = party.first().map_or(0, |s| s.face.size().height as i32);
+        let row = face + 4;
+        let header = CHAR.height as i32 + 6;
+        let room = (menu.size.height as i32 - 22 - header - 8).max(row);
+        let visible = ((room / row) as usize).clamp(1, party.len().max(1));
+        let area = Rectangle::new(
+            menu.top_left + Point::new(3, 18),
+            Size::new(
+                menu.size.width.saturating_sub(6),
+                (header + visible as i32 * row + 6) as u32,
+            ),
+        );
+        ui::window(d, &area)?;
+        let left = area.top_left.x + 8;
+        let right = area.top_left.x + area.size.width as i32 - 5;
+        let top = area.top_left.y + 4;
+
+        if self.message_ticks > 0 {
+            ui::text(d, &self.message, Point::new(left, top), WHITE)?;
+        } else {
+            ui::text(d, ITEMS[item].name, Point::new(left, top), WHITE)?;
+            let mut s = heapless::String::<4>::new();
+            let _ = write!(s, "x{count}");
+            ui::text_right(d, &s, Point::new(right, top), WHITE)?;
+        }
+        divider(d, &area, top + CHAR.height as i32 + 1)?;
+
+        let first = (target + 1).saturating_sub(visible);
+        let mut s = heapless::String::<16>::new();
+        for (i, stats) in party.iter().enumerate().skip(first).take(visible) {
+            let y = top + header + (i - first) as i32 * row;
+            stats.face.draw_all(d, Point::new(left, y))?;
+            let text_at = Point::new(left + stats.face.size().width as i32 + 4, y + 2);
+            ui::text(d, stats.name, text_at, WHITE)?;
+            for (n, (label, now, max)) in [
+                ("HP", stats.hp, stats.max_hp),
+                ("MP", stats.mp, stats.max_mp),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let at = text_at + Point::new(0, (n as i32 + 1) * (CHAR.height as i32 + 1));
+                ui::text(d, label, at, GREY)?;
+                s.clear();
+                let _ = write!(s, "{now}/{max}");
+                ui::text_right(d, &s, Point::new(right, at.y), WHITE)?;
+            }
+            if i == target {
+                ui::arrow(d, Point::new(left - 2, y + face / 2), false)?;
+            }
+        }
+        Ok(())
     }
 
     fn draw_items<D: DrawTarget<Color = Rgb565>>(
@@ -186,9 +315,9 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     stats: &Stats,
 ) -> Result<(), D::Error> {
     let at = body.top_left;
-    FACE.draw_all(d, at)?;
+    stats.face.draw_all(d, at)?;
     let line = |n: i32| CHAR.height as i32 * n + n;
-    let side = at + Point::new(FACE.size().width as i32 + 6, 2);
+    let side = at + Point::new(stats.face.size().width as i32 + 6, 2);
     let mut s = heapless::String::<24>::new();
     let mut text = |d: &mut D, at: Point, args: core::fmt::Arguments| {
         s.clear();
@@ -206,7 +335,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         side + Point::new(0, line(2)),
         format_args!("EXP {}/{}", stats.exp, stats.next),
     )?;
-    let below = at + Point::new(0, FACE.size().height as i32 + 6);
+    let below = at + Point::new(0, stats.face.size().height as i32 + 6);
     text(d, below, format_args!("HP  {}/{}", stats.hp, stats.max_hp))?;
     text(
         d,

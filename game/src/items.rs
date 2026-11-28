@@ -2,7 +2,7 @@
 
 use core::fmt::Write;
 
-use crate::assets::{ITEMS, Sheet};
+use crate::assets::{FACE, ITEMS, Sheet};
 
 pub struct ItemDef {
     pub name: &'static str,
@@ -23,10 +23,15 @@ pub const MAX_COUNT: u8 = 99;
 /// Short text shown after using an item.
 pub type Message = heapless::String<24>;
 
-/// The player's stats. Only HP does something so far; the rest is waiting
+/// Most characters in the party, like in Chrono Trigger.
+pub const MAX_PARTY: usize = 3;
+pub type Party = heapless::Vec<Stats, MAX_PARTY>;
+
+/// A character's stats. Only HP does something so far; the rest is waiting
 /// for combat.
 pub struct Stats {
     pub name: &'static str,
+    pub face: &'static Sheet,
     pub level: u8,
     pub hp: u16,
     pub max_hp: u16,
@@ -44,6 +49,7 @@ impl Default for Stats {
     fn default() -> Self {
         Self {
             name: "Hiro",
+            face: &FACE,
             level: 1,
             // Tired from the journey, so potions have something to do.
             hp: 64,

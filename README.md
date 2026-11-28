@@ -149,9 +149,12 @@ optional `count` and `level`; like NPCs, use a point object. It gives its
 item once and stays open (a flag `chest:<map>:<object id>` remembers it).
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
-right switch between Items and Status, A uses an item, B or X closes it.
-Only HP does anything so far; level, EXP, attack, defence and gold are
-placeholders until there's combat.
+right switch between Items and Status, B or X closes it. A on an item opens
+a window over the list with the party, drawn like the status screen; A
+again uses the item on the character with the cursor, B goes back. The
+party holds up to three characters (`MAX_PARTY`), so far just Hiro. Only HP
+does anything so far; level, EXP, attack, defence and gold are placeholders
+until there's combat.
 
 ## Web
 
