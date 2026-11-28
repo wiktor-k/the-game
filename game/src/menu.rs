@@ -8,7 +8,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{FACE, ITEMS},
+    assets::{FACE, ITEMS, Sfx},
     dialogue::lines,
     items::{Message, Stats},
     ui::{self, CHAR, GREY, WHITE},
@@ -43,21 +43,29 @@ impl Menu {
         }
     }
 
-    /// Handles a tick with the buttons newly `pressed`. Returns `true` when
-    /// the menu should close.
-    pub fn update(&mut self, pressed: Buttons, inventory: &mut [u8], stats: &mut Stats) -> bool {
+    /// Handles input; returns the sound to play, [`Sfx::Close`] when the menu
+    /// should close.
+    pub fn update(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        stats: &mut Stats,
+    ) -> Option<Sfx> {
         self.message_ticks = self.message_ticks.saturating_sub(1);
         if pressed.b || pressed.x {
-            return true;
+            return Some(Sfx::Close);
         }
+        let mut sound = None;
         if pressed.left || pressed.right {
             self.tab = match self.tab {
                 Tab::Items => Tab::Status,
                 Tab::Status => Tab::Items,
             };
+            sound = Some(Sfx::Cursor);
         }
         if self.tab == Tab::Items {
             let count = owned(inventory).count();
+            let before = self.cursor;
             if pressed.up {
                 self.cursor = self.cursor.saturating_sub(1);
             }
@@ -65,17 +73,26 @@ impl Menu {
                 self.cursor += 1;
             }
             self.cursor = self.cursor.min(count.saturating_sub(1));
+            if self.cursor != before {
+                sound = Some(Sfx::Cursor);
+            }
             let selected = owned(inventory).nth(self.cursor);
             if pressed.a
                 && let Some(item) = selected
             {
+                let left = inventory[item];
                 self.message = stats.use_item(inventory, item);
                 self.message_ticks = MESSAGE_TICKS;
+                sound = Some(if inventory[item] < left {
+                    Sfx::Heal
+                } else {
+                    Sfx::Denied
+                });
                 // The last one may be gone.
                 self.cursor = self.cursor.min(owned(inventory).count().saturating_sub(1));
             }
         }
-        false
+        sound
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(

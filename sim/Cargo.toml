@@ -10,3 +10,4 @@ publish.workspace = true
 game = { path = "../game" }
 embedded-graphics.workspace = true
 embedded-graphics-simulator = "0.8.0"
+tinyaudio = "2"

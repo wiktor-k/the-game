@@ -8,7 +8,7 @@ use embedded_graphics::{
     pixelcolor::{Rgb565, Rgb888},
     prelude::*,
 };
-use game::{Buttons, Game};
+use game::{Buttons, Game, audio::Mixer};
 
 /// RGBA image the game draws into.
 struct Screen {
@@ -44,8 +44,16 @@ impl DrawTarget for Screen {
     }
 }
 
+struct State {
+    game: Game,
+    screen: Screen,
+    mixer: Mixer,
+    /// Last samples from `audio`.
+    samples: Vec<i16>,
+}
+
 thread_local! {
-    static STATE: RefCell<Option<(Game, Screen)>> = const { RefCell::new(None) };
+    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
 /// Starts a game on a `width`×`height` screen.
@@ -56,7 +64,12 @@ pub extern "C" fn init(width: u32, height: u32) {
         size: Size::new(width, height),
         rgba,
     };
-    STATE.set(Some((Game::new(), screen)));
+    STATE.set(Some(State {
+        game: Game::new(),
+        screen,
+        mixer: Mixer::new(),
+        samples: Vec::new(),
+    }));
 }
 
 /// Runs `ticks` logic updates, draws a frame and returns a pointer to its
@@ -77,12 +90,32 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
         y: bit(8),
     };
     STATE.with_borrow_mut(|state| {
-        let (game, screen) = state.as_mut().expect("init must be called first");
+        let State {
+            game,
+            screen,
+            mixer,
+            ..
+        } = state.as_mut().expect("init must be called first");
         for _ in 0..ticks {
             game.update(input);
+            for event in game.take_audio() {
+                mixer.handle(event);
+            }
         }
         let Ok(()) = game.draw(screen);
         screen.rgba.as_ptr()
+    })
+}
+
+/// Mixes the next `count` mono samples at `rate` per second and returns a
+/// pointer to them (16-bit signed).
+#[unsafe(no_mangle)]
+pub extern "C" fn audio(count: u32, rate: u32) -> *const i16 {
+    STATE.with_borrow_mut(|state| {
+        let state = state.as_mut().expect("init must be called first");
+        state.samples.resize(count as usize, 0);
+        state.mixer.render(&mut state.samples, rate);
+        state.samples.as_ptr()
     })
 }
 

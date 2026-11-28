@@ -31,6 +31,11 @@ impl Dialogue {
     }
 
     /// Reveals the next character.
+    /// Identifies the text and page shown, to notice a new one.
+    pub fn page_id(&self) -> (usize, usize) {
+        (self.text.as_ptr() as usize, self.page)
+    }
+
     pub fn update(&mut self) {
         self.shown = self.shown.saturating_add(1);
     }

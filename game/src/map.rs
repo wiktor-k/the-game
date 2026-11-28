@@ -25,6 +25,10 @@ impl Map {
         self.data.warps.iter().find(|warp| warp.area.contains(feet))
     }
 
+    pub fn music(&self) -> Option<u8> {
+        self.data.music
+    }
+
     pub fn npcs(&self) -> &'static [crate::npc::NpcDef] {
         self.data.npcs
     }

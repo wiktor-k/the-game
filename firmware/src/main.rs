@@ -1,17 +1,25 @@
 //! Firmware for Raspberry Pi Pico 2 (W) with the Waveshare Pico-LCD-1.3
 //! (240×240 ST7789 display, joystick and four buttons).
 //!
-//! Pin assignment: <https://www.waveshare.com/wiki/Pico-LCD-1.3>
+//! Pin assignment: <https://www.waveshare.com/wiki/Pico-LCD-1.3>. Sound goes
+//! to a MAX98357A I2S amplifier on GP26 (DIN), GP27 (BCLK) and GP28 (LRC),
+//! mixed on core 1 so that drawing never starves it.
 
 #![no_std]
 #![no_main]
 
 use embassy_executor::Spawner;
 use embassy_rp::{
-    Peri,
+    Peri, bind_interrupts, dma,
+    executor::Executor,
     gpio::{Input, Level, Output, Pin, Pull},
+    multicore::{Stack, spawn_core1},
+    peripherals::{DMA_CH0, PIN_26, PIN_27, PIN_28, PIO0},
+    pio::{self, Pio},
+    pio_programs::i2s::{PioI2sOut, PioI2sOutProgram},
     spi::{self, Spi},
 };
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Delay, Duration, Instant, Timer};
 use embedded_graphics::{
     framebuffer::{Framebuffer, buffer_size},
@@ -21,7 +29,10 @@ use embedded_graphics::{
     },
 };
 use embedded_hal_bus::spi::ExclusiveDevice;
-use game::{Buttons, Game, TICKS_PER_SECOND};
+use game::{
+    Buttons, Game, TICKS_PER_SECOND,
+    audio::{AudioEvent, Mixer, SAMPLE_RATE},
+};
 use mipidsi::{
     interface::SpiInterface,
     models::ST7789,
@@ -36,6 +47,17 @@ const HEIGHT: usize = 240;
 /// RP2350 SPI clock is 150 MHz divided by an even number: 37.5 MHz is the
 /// fastest rate within the ST7789 spec. 75 MHz is overclocking but often works.
 const SPI_FREQ: u32 = 37_500_000;
+
+/// Samples per I2S transfer: 32 ms at 16 kHz.
+const AUDIO_BUFFER: usize = 512;
+
+bind_interrupts!(struct Irqs {
+    PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
+    DMA_IRQ_0 => dma::InterruptHandler<DMA_CH0>;
+});
+
+/// Sound events from the game on core 0 to the mixer on core 1.
+static AUDIO: Channel<CriticalSectionRawMutex, AudioEvent, 16> = Channel::new();
 
 type Fb =
     Framebuffer<Rgb565, RawU16, BigEndian, WIDTH, HEIGHT, { buffer_size::<Rgb565>(WIDTH, HEIGHT) }>;
@@ -84,6 +106,17 @@ impl Pad {
 async fn main(_spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
+    static mut CORE1_STACK: Stack<8192> = Stack::new();
+    static CORE1_EXECUTOR: StaticCell<Executor> = StaticCell::new();
+    let (pio, dma, din, bclk, lrc) = (p.PIO0, p.DMA_CH0, p.PIN_26, p.PIN_27, p.PIN_28);
+    // SAFETY: the only reference to the stack, handed to core 1 once.
+    let stack = unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) };
+    spawn_core1(p.CORE1, stack, move || {
+        CORE1_EXECUTOR
+            .init(Executor::new())
+            .run(|spawner| spawner.spawn(sound(pio, dma, din, bclk, lrc).unwrap()))
+    });
+
     let mut config = spi::Config::default();
     config.frequency = SPI_FREQ;
     let spi = Spi::new_blocking_txonly(p.SPI1, p.PIN_10, p.PIN_11, config);
@@ -128,6 +161,9 @@ async fn main(_spawner: Spawner) {
         // Logic runs at a fixed rate, frames are drawn as fast as the display allows.
         while next_tick <= Instant::now() {
             game.update(pad.read());
+            for event in game.take_audio() {
+                let _ = AUDIO.try_send(event);
+            }
             next_tick += tick;
         }
         game.draw(fb).unwrap();
@@ -139,5 +175,54 @@ async fn main(_spawner: Spawner) {
             .set_pixels(0, 0, WIDTH as u16 - 1, HEIGHT as u16 - 1, pixels)
             .unwrap();
         Timer::at(next_tick).await;
+    }
+}
+
+/// Mixes music and sound effects and streams them to the amplifier, one
+/// buffer playing while the next is mixed.
+#[embassy_executor::task]
+async fn sound(
+    pio: Peri<'static, PIO0>,
+    dma: Peri<'static, DMA_CH0>,
+    din: Peri<'static, PIN_26>,
+    bclk: Peri<'static, PIN_27>,
+    lrc: Peri<'static, PIN_28>,
+) {
+    let Pio {
+        mut common, sm0, ..
+    } = Pio::new(pio, Irqs);
+    let program = PioI2sOutProgram::new(&mut common);
+    let mut i2s = PioI2sOut::new(
+        &mut common,
+        sm0,
+        dma,
+        Irqs,
+        din,
+        bclk,
+        lrc,
+        SAMPLE_RATE,
+        16,
+        &program,
+    );
+    i2s.start();
+
+    let mut mixer = Mixer::new();
+    let mut mono = [0i16; AUDIO_BUFFER];
+    let mut buffers = [[0u32; AUDIO_BUFFER]; 2];
+    let [front, back] = &mut buffers;
+    let (mut front, mut back) = (front, back);
+    loop {
+        let transfer = i2s.write(&front[..]);
+        while let Ok(event) = AUDIO.try_receive() {
+            mixer.handle(event);
+        }
+        mixer.render(&mut mono, SAMPLE_RATE);
+        for (word, &sample) in back.iter_mut().zip(&mono) {
+            // Left in the high half, right in the low: the same on both.
+            let sample = u32::from(sample as u16);
+            *word = sample << 16 | sample;
+        }
+        transfer.await;
+        core::mem::swap(&mut front, &mut back);
     }
 }

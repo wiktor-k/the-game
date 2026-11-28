@@ -24,6 +24,7 @@
   [data-pos="e"] { grid-area: 2 / 3; } [data-pos="s"] { grid-area: 3 / 2; }
   .dpad [data-pos="c"] { font-size: 12px; }
   a { color: inherit; }
+  #sound { all: unset; text-decoration: underline; cursor: pointer; }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
   @media not ((hover: hover) and (pointer: fine)) { .keys { display: none; } }
   .keys { margin: 0 16px; text-align: center; }
@@ -49,6 +50,7 @@
 </div>
 <p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · hold Space: zoom</p>
 <p>
+  <button id="sound">sound: on</button> ·
   <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
   <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
 </p>
@@ -144,6 +146,7 @@
       if (x < -0.5) bits |= 1 << 2;
       if (x > 0.5) bits |= 1 << 3;
     }
+    if (bits) startAudio();
     if (bits && !padUsed) {
       padUsed = true;
       showHint(GAMEPAD_HINT);
@@ -151,6 +154,44 @@
     return bits;
   };
   addEventListener('keydown', () => { padUsed = false; });
+
+  // Sound: the game mixes it, the page plays it in small buffers scheduled
+  // a little ahead. Browsers only allow audio after a key press or tap.
+  let actx = null, audioTime = 0, soundOn = true;
+  try { soundOn = localStorage.getItem('sound') !== 'off'; } catch {}
+  const soundButton = document.getElementById('sound');
+  const startAudio = () => {
+    if (!soundOn) return;
+    actx ??= new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
+  };
+  const showSound = () => { soundButton.textContent = `sound: ${soundOn ? 'on' : 'off'}`; };
+  showSound();
+  soundButton.addEventListener('click', () => {
+    soundOn = !soundOn;
+    showSound();
+    try { localStorage.setItem('sound', soundOn ? 'on' : 'off'); } catch {}
+    if (soundOn) startAudio(); else actx?.suspend();
+  });
+  for (const type of ['keydown', 'pointerdown']) addEventListener(type, startAudio, { capture: true });
+
+  const AHEAD = 0.12, CHUNK = 1024;
+  const pumpAudio = () => {
+    if (!soundOn || actx?.state !== 'running') return;
+    audioTime = Math.max(audioTime, actx.currentTime + 0.02);
+    while (audioTime < actx.currentTime + AHEAD) {
+      const ptr = wasm.audio(CHUNK, actx.sampleRate);
+      const samples = new Int16Array(wasm.memory.buffer, ptr, CHUNK);
+      const buffer = actx.createBuffer(1, CHUNK, actx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < CHUNK; i++) data[i] = samples[i] / 32768;
+      const source = actx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(actx.destination);
+      source.start(audioTime);
+      audioTime += CHUNK / actx.sampleRate;
+    }
+  };
 
   // Fixed-rate game logic, drawn whenever at least one tick has passed.
   const step = 1000 / wasm.ticks_per_second();
@@ -167,6 +208,7 @@
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, ptr, w * h * 4);
       ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
     }
+    pumpAudio();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

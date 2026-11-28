@@ -15,4 +15,5 @@
 - Combat, so level, EXP, attack, defence and gold do something.
 - A font with Polish letters (embedded-graphics has ISO 8859-2 fonts).
 - Flipped and rotated tiles from Tiled.
-- Sound: MAX98357A over I2S on PIO, music from MIDI.
+- Test sound on the hardware: volume, pops when starting, buffer size.
+- Volume setting in the menu.

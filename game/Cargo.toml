@@ -11,6 +11,8 @@ embedded-graphics.workspace = true
 heapless = "0.9"
 
 [build-dependencies]
+hound = "3.5.1"
+lewton = "0.10.2"
 png = "0.18"
 script = { version = "0.1.0", path = "../script" }
 tiled = { version = "0.16", default-features = false }

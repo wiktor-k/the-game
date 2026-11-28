@@ -15,6 +15,13 @@ publish = false
 [workspace.dependencies]
 embedded-graphics = "0.8.2"
 
+# build.rs resamples audio, slow without optimisations.
+[profile.dev.build-override]
+opt-level = 3
+
+[profile.release.build-override]
+opt-level = 3
+
 [profile.release]
 debug = true
 lto = true

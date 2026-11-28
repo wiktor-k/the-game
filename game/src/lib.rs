@@ -6,7 +6,9 @@
 #![cfg_attr(not(test), no_std)]
 
 mod actor;
+mod adpcm;
 mod assets;
+pub mod audio;
 mod dialogue;
 mod items;
 mod map;
@@ -26,7 +28,8 @@ use embedded_graphics::{
 };
 
 use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
-use assets::{NINJA, Warp};
+use assets::{NINJA, Sfx, Warp};
+use audio::AudioEvent;
 use dialogue::Dialogue;
 use items::Stats;
 use map::Map;
@@ -101,6 +104,10 @@ pub struct Game {
     menu: Option<Menu>,
     /// Warp being taken and ticks since it started; the game is paused.
     transition: Option<(&'static Warp, u8)>,
+    /// What should be heard since the frontend last asked.
+    audio: heapless::Vec<AudioEvent, 8>,
+    /// Music track playing.
+    music: Option<u8>,
     /// Index into [`SCALES`].
     scale: usize,
     /// Ticks the joystick press has been held alone.
@@ -126,7 +133,7 @@ impl Game {
 
     /// A new game with the player's feet at `feet`.
     fn with_map(map: Map, feet: Point) -> Self {
-        Self {
+        let mut game = Self {
             player: Actor::new(Sprite::Character(NINJA), &map, feet, 0, Dir::Down),
             npcs: npcs(&map),
             map,
@@ -136,12 +143,35 @@ impl Game {
             dialogue: None,
             menu: None,
             transition: None,
+            audio: heapless::Vec::new(),
+            music: None,
             scale: DEFAULT_SCALE,
             zoom_hold: 0,
             prev: Buttons::default(),
             tick: 0,
             label_until: 0,
             view: Cell::new(Size::new(120, 120)),
+        };
+        game.start_music();
+        game
+    }
+
+    /// Music and sound effects since the last call, for an [`audio::Mixer`].
+    pub fn take_audio(&mut self) -> heapless::Vec<AudioEvent, 8> {
+        core::mem::take(&mut self.audio)
+    }
+
+    fn play(&mut self, sfx: Sfx) {
+        let _ = self.audio.push(AudioEvent::Sfx(sfx));
+    }
+
+    /// Starts the map's music, unless it's playing already.
+    fn start_music(&mut self) {
+        if let Some(track) = self.map.music()
+            && self.music != Some(track)
+        {
+            self.music = Some(track);
+            let _ = self.audio.push(AudioEvent::Music(track));
         }
     }
 
@@ -170,15 +200,21 @@ impl Game {
             return;
         }
         if let Some(menu) = &mut self.menu {
-            if menu.update(pressed, &mut self.inventory, &mut self.stats) {
-                self.menu = None;
+            if let Some(sfx) = menu.update(pressed, &mut self.inventory, &mut self.stats) {
+                if sfx == Sfx::Close {
+                    self.menu = None;
+                }
+                self.play(sfx);
             }
             return;
         }
         if pressed.x {
             self.menu = Some(Menu::new());
+            self.play(Sfx::Open);
             return;
         }
+        let page = self.dialogue.as_ref().map(Dialogue::page_id);
+        let items: u32 = self.inventory.iter().map(|&n| u32::from(n)).sum();
         // A reads on through the text, or talks to whoever is in front.
         if pressed.a {
             match &mut self.dialogue {
@@ -199,9 +235,13 @@ impl Game {
         if let Some(warp) = self.map.warp_at(self.player.feet()) {
             self.player.walk = 0;
             self.transition = Some((warp, 0));
+            self.play(Sfx::Door);
             return;
         }
         self.update_npcs();
+        if self.inventory.iter().map(|&n| u32::from(n)).sum::<u32>() > items {
+            self.play(Sfx::Item);
+        }
 
         if let Some(dialogue) = &mut self.dialogue {
             dialogue.update();
@@ -213,6 +253,10 @@ impl Game {
                 }
             }
         }
+        let new_page = self.dialogue.as_ref().map(Dialogue::page_id);
+        if new_page.is_some() && new_page != page {
+            self.play(Sfx::Talk);
+        }
     }
 
     /// Moves the player through `warp` to another map.
@@ -222,6 +266,7 @@ impl Game {
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.dialogue = None;
+        self.start_music();
     }
 
     fn move_player(&mut self, input: Buttons) {
@@ -498,6 +543,10 @@ mod tests {
     #[test]
     fn doors_lead_into_houses_and_back() {
         let mut game = Game::new();
+        assert!(
+            matches!(game.take_audio()[..], [AudioEvent::Music(_)]),
+            "no village music"
+        );
         let village = game.map.size_px();
         let up = Buttons {
             up: true,
@@ -507,6 +556,8 @@ mod tests {
         press(&mut game, up, 30);
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_ne!(game.map.size_px(), village, "didn't enter the house");
+        // A whoosh, and the village music keeps playing in the house.
+        assert_eq!(game.take_audio()[..], [AudioEvent::Sfx(Sfx::Door)]);
         assert_eq!(game.player.dir, Dir::Up);
         assert!(!collides(&game));
         let down = Buttons {
@@ -575,6 +626,7 @@ mod level_tests {
         above: &[],
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
         warps: &[],
+        music: None,
         npcs: &[],
     };
 
@@ -652,6 +704,7 @@ mod npc_tests {
         above: &[],
         zones: &[],
         warps: &[],
+        music: None,
         npcs: &[
             NpcDef {
                 name: "talker",
@@ -771,6 +824,7 @@ mod item_tests {
         above: &[],
         zones: &[],
         warps: &[],
+        music: None,
         npcs: &[NpcDef {
             name: "chest",
             sprite: Sprite::Chest { open: false },
@@ -826,6 +880,11 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(&CHEST_MAP), Point::new(40, 38));
         game.player.dir = Dir::Up;
         tap(&mut game, A);
+        let audio = game.take_audio();
+        assert!(
+            audio.contains(&AudioEvent::Sfx(Sfx::Item))
+                && audio.contains(&AudioEvent::Sfx(Sfx::Talk))
+        );
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
         assert!(matches!(

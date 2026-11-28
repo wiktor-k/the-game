@@ -27,6 +27,9 @@ const PLAYER: &str = "NinjaBlue";
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
+#[path = "build/audio.rs"]
+mod audio;
+
 /// Must match `MAX_NPCS` in `src/lib.rs`.
 const MAX_NPCS: usize = 16;
 
@@ -108,6 +111,8 @@ fn main() {
         "pub const START_MAP: usize = {start};\npub const START: Point = Point::new({x}, {y});"
     )
     .unwrap();
+    code += &audio::sfx_code(&out);
+    code += &audio::tracks_code(&ctx.music, &out);
 
     for (name, path) in &ctx.sheets {
         if !path.exists() {
@@ -165,9 +170,24 @@ struct Context {
     sheets: std::collections::BTreeMap<String, PathBuf>,
     flags: script::Flags,
     items: Vec<script::Item>,
+    /// Music tracks used by maps, indices into `TRACKS`.
+    music: Vec<String>,
 }
 
 impl Context {
+    /// Index of a music track in `TRACKS`.
+    fn track(&mut self, name: &str) -> Result<u8, String> {
+        audio::track_path(name)?;
+        let i = match self.music.iter().position(|n| n == name) {
+            Some(i) => i,
+            None => {
+                self.music.push(name.into());
+                self.music.len() - 1
+            }
+        };
+        u8::try_from(i).map_err(|_| "too many music tracks".into())
+    }
+
     /// Name of the static for a character's sprite sheet.
     fn sprite(&mut self, character: &str) -> Result<String, String> {
         let path = Path::new(CHARACTERS)
@@ -224,6 +244,8 @@ struct MapParts {
     /// File name without extension.
     name: String,
     flipped: bool,
+    /// Index into `TRACKS`; maps without music keep playing what's on.
+    music: Option<u8>,
 }
 
 impl MapParts {
@@ -262,6 +284,13 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         dir: path.parent().unwrap().to_owned(),
         name: path.file_stem().unwrap().to_string_lossy().into_owned(),
         flipped: false,
+        music: match map.properties.get("music") {
+            Some(tiled::PropertyValue::StringValue(name)) => {
+                Some(ctx.track(name).unwrap_or_else(|e| fail(&e)))
+            }
+            None => None,
+            _ => fail("music must be a string"),
+        },
     };
     parts.level(0);
     for layer in map.layers() {
@@ -333,6 +362,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     zones: &[{}],
     warps: &[{}],
     npcs: &[{}],
+    music: {:?},
 }};
 ",
         parts.static_name(),
@@ -343,6 +373,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         zones.join(", "),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
+        parts.music,
     )
 }
 

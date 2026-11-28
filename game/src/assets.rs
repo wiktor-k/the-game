@@ -9,6 +9,7 @@ use embedded_graphics::{
 #[allow(unused_imports)] // used by the generated code
 use crate::{
     actor::{Dir, Sprite},
+    audio::Sound,
     items::{Effect, ItemDef},
     npc::{NpcDef, Op},
 };
@@ -104,6 +105,8 @@ pub struct MapData {
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],
+    /// Index into [`TRACKS`]; `None` keeps the music that's playing.
+    pub music: Option<u8>,
 }
 
 pub struct Level {

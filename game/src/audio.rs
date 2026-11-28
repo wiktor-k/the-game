@@ -1,0 +1,183 @@
+//! Music and sound effects, mixed in software so every frontend sounds the
+//! same.
+//!
+//! The game reports what should be heard as [`AudioEvent`]s
+//! ([`crate::Game::take_audio`]); a [`Mixer`], possibly on another core or
+//! thread, turns them into samples.
+
+use crate::adpcm;
+pub use crate::assets::Sfx;
+use crate::assets::{SFX, TRACKS};
+
+/// Rate the sounds are stored at, in samples per second.
+pub const SAMPLE_RATE: u32 = 16_000;
+
+/// Mono IMA ADPCM, two samples per byte, low nibble first.
+pub struct Sound {
+    pub data: &'static [u8],
+    pub samples: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioEvent {
+    /// Start a music track (index into the tracks maps name), looping.
+    Music(u8),
+    Sfx(Sfx),
+}
+
+/// Volumes in 1/256.
+const MUSIC_VOLUME: i32 = 200;
+const SFX_VOLUME: i32 = 256;
+/// Sound effects that can play at once.
+const VOICES: usize = 4;
+
+struct Voice {
+    sound: &'static Sound,
+    pos: u32,
+    state: adpcm::State,
+    looping: bool,
+}
+
+impl Voice {
+    fn new(sound: &'static Sound, looping: bool) -> Self {
+        Self {
+            sound,
+            pos: 0,
+            state: adpcm::State::default(),
+            looping,
+        }
+    }
+
+    fn next(&mut self) -> Option<i16> {
+        if self.pos >= self.sound.samples {
+            if !self.looping || self.sound.samples == 0 {
+                return None;
+            }
+            self.pos = 0;
+            self.state = adpcm::State::default();
+        }
+        let byte = self.sound.data[(self.pos / 2) as usize];
+        let code = if self.pos.is_multiple_of(2) {
+            byte & 15
+        } else {
+            byte >> 4
+        };
+        self.pos += 1;
+        Some(self.state.decode(code))
+    }
+}
+
+pub struct Mixer {
+    music: Option<Voice>,
+    sfx: [Option<Voice>; VOICES],
+    /// Output resampling: position between `prev` and `next` in 1/65536.
+    phase: u32,
+    prev: i16,
+    next: i16,
+}
+
+impl Default for Mixer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Mixer {
+    pub const fn new() -> Self {
+        Self {
+            music: None,
+            sfx: [const { None }; VOICES],
+            phase: 0,
+            prev: 0,
+            next: 0,
+        }
+    }
+
+    pub fn handle(&mut self, event: AudioEvent) {
+        match event {
+            AudioEvent::Music(track) => {
+                self.music = TRACKS.get(usize::from(track)).map(|s| Voice::new(s, true));
+            }
+            AudioEvent::Sfx(sfx) => {
+                // Restart the same sound if it's playing, else take a free
+                // voice, else cut the first one short.
+                let sound = &SFX[sfx as usize];
+                let playing =
+                    |v: &Option<Voice>| v.as_ref().is_some_and(|v| core::ptr::eq(v.sound, sound));
+                let slot = (self.sfx.iter().position(playing))
+                    .or_else(|| self.sfx.iter().position(Option::is_none))
+                    .unwrap_or(0);
+                self.sfx[slot] = Some(Voice::new(sound, false));
+            }
+        }
+    }
+
+    /// The next sample at [`SAMPLE_RATE`].
+    fn sample(&mut self) -> i16 {
+        let mut sum = 0;
+        if let Some(music) = &mut self.music {
+            sum += (i32::from(music.next().unwrap_or(0)) * MUSIC_VOLUME) >> 8;
+        }
+        for slot in &mut self.sfx {
+            if let Some(voice) = slot {
+                match voice.next() {
+                    Some(s) => sum += (i32::from(s) * SFX_VOLUME) >> 8,
+                    None => *slot = None,
+                }
+            }
+        }
+        sum.clamp(i16::MIN.into(), i16::MAX.into()) as i16
+    }
+
+    /// Fills `out` with mono samples, `rate` per second.
+    pub fn render(&mut self, out: &mut [i16], rate: u32) {
+        let step = ((u64::from(SAMPLE_RATE) << 16) / u64::from(rate.max(1))) as u32;
+        for o in out {
+            while self.phase >= 1 << 16 {
+                self.phase -= 1 << 16;
+                self.prev = self.next;
+                self.next = self.sample();
+            }
+            let diff = i64::from(self.next) - i64::from(self.prev);
+            *o = (i64::from(self.prev) + ((diff * i64::from(self.phase)) >> 16)) as i16;
+            self.phase += step;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loudness(mixer: &mut Mixer, rate: u32) -> i64 {
+        let mut out = vec![0; rate as usize / 4];
+        mixer.render(&mut out, rate);
+        out.iter().map(|&s| i64::from(s).abs()).sum::<i64>() / out.len() as i64
+    }
+
+    #[test]
+    fn silent_until_told_otherwise() {
+        assert_eq!(loudness(&mut Mixer::new(), 44_100), 0);
+    }
+
+    #[test]
+    fn music_plays_at_any_rate() {
+        for rate in [16_000, 44_100, 48_000] {
+            let mut mixer = Mixer::new();
+            mixer.handle(AudioEvent::Music(0));
+            loudness(&mut mixer, rate); // skip a quiet intro
+            assert!(loudness(&mut mixer, rate) > 100, "silent at {rate} Hz");
+        }
+    }
+
+    #[test]
+    fn sound_effects_end() {
+        let mut mixer = Mixer::new();
+        mixer.handle(AudioEvent::Sfx(Sfx::Cursor));
+        assert!(loudness(&mut mixer, 16_000) > 0);
+        assert!(
+            mixer.sfx.iter().all(Option::is_none),
+            "still playing after 250 ms"
+        );
+    }
+}

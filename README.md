@@ -2,8 +2,9 @@
 
 A small RPG for a DIY handheld: Raspberry Pi Pico 2 (W) with the Waveshare
 [Pico-LCD-1.3](https://www.waveshare.com/wiki/Pico-LCD-1.3) (240×240 IPS,
-joystick, four buttons). Written in Rust; the same game code runs in a desktop
-simulator.
+joystick, four buttons) and a MAX98357A amplifier for sound. Written in Rust;
+the same game code runs in a desktop simulator and in the browser. See
+[Hardware](#hardware) for the parts and how to put them together.
 
 ## Layout
 
@@ -17,8 +18,8 @@ simulator.
 
 `cargo build` / `cargo test` in the repository root cover `game` and `sim`.
 
-Art: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by
-Pixel-boy and AAA (CC0), see `game/assets/`.
+Art, music and sounds: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
+by Pixel-boy and AAA (CC0), see `game/assets/`.
 
 ## Editing maps
 
@@ -51,13 +52,18 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   just beyond them, and level 1 collision keeps the player on the deck. On
   the river bank below, the player walks under it.
 - Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
+- Music: a map property `music` names a track in
+  `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
+  `4 - Village`. Maps without one keep the music that's playing (houses keep
+  the village's). Copy more tracks from the pack as needed.
 - Not supported: infinite maps, flipped or rotated tiles, image collection
   tilesets.
 
 
 ## Simulator
 
-Needs SDL2 (`apt install libsdl2-dev`, `brew install sdl2`).
+Needs SDL2, and ALSA on Linux for sound (`apt install libsdl2-dev
+libasound2-dev`, `brew install sdl2`). Without a sound device it runs silent.
 
 ```sh
 cargo run              # 240x240, like the Pico-LCD-1.3
@@ -153,8 +159,10 @@ Plays in the browser at <https://wiktor-k.github.io/the-game/>, deployed by
 `.github/workflows/pages.yml` on every push to `main`. It takes the
 simulator's keys, a gamepad (Xbox layout: A, B, X, Y as labelled, Start
 opens the menu, holding View zooms; press a button first so the browser reports
-it) and, on phones, touch buttons. `?size=320x240` tries other screen sizes. The footer links
-the commit the page was built from. To run it locally:
+it) and, on phones, touch buttons. `?size=320x240` tries other screen sizes.
+Sound starts with the first key press or tap (browsers don't allow it
+earlier); the footer turns it off and links the commit the page was built
+from. To run it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -162,6 +170,60 @@ cargo build -p web --profile web --target wasm32-unknown-unknown
 cp target/wasm32-unknown-unknown/web/web.wasm web/
 python3 -m http.server -d web   # then open http://localhost:8000
 ```
+
+## Sound
+
+The game reports what should be heard (`Game::take_audio`: start a track,
+play an effect) and `game::audio::Mixer` turns that into samples, so the
+simulator, the browser and the console sound the same. `game/build.rs`
+converts music (OGG) and effects (WAV) to mono 16 kHz IMA ADPCM, about 8 KB
+per second; the effects are listed in `SFX` in `game/build/audio.rs`. On the
+console the mixer runs on the second core and streams to the amplifier over
+I2S (PIO and DMA).
+
+## Hardware
+
+| Part | Notes |
+| ---- | ----- |
+| [Raspberry Pi Pico 2 WH](https://www.raspberrypi.com/products/raspberry-pi-pico-2/) | Pico 2 with Wi-Fi and pre-soldered headers. A Pico 2 H works too. |
+| [Waveshare Pico-LCD-1.3](https://www.waveshare.com/pico-lcd-1.3.htm) | Display, joystick and buttons; plugs onto the Pico. [Wiki](https://www.waveshare.com/wiki/Pico-LCD-1.3). |
+| [Adafruit MAX98357A I2S amplifier](https://www.adafruit.com/product/3006) | 3 W class D amp with a built-in DAC. Generic MAX98357A boards have the same pins and work too. [Guide](https://learn.adafruit.com/adafruit-max98357-i2s-class-d-mono-amp). |
+| Speaker, 4–8 Ω, 1–3 W | For example Adafruit's [40 mm 4 Ω 3 W](https://www.adafruit.com/product/3968) or the smaller [mini oval 8 Ω 1 W](https://www.adafruit.com/product/3923). |
+| [Pimoroni Pico Omnibus](https://shop.pimoroni.com/products/pico-omnibus) | Dual expander: the display goes on one set of pins, the amp's wires on the other. Optional, see below. |
+| 5 female–female jumper wires | Amp to the Omnibus. |
+
+You'll need a soldering iron for the amp's header strip and speaker terminal.
+
+Wiring (the Omnibus labels every pin; Pico pin numbers count from pin 1 next
+to the USB port, down one side and back up the other):
+
+| MAX98357A | Pico | Pin |
+| --------- | ---- | --- |
+| DIN | GP26 | 31 |
+| BCLK | GP27 | 32 |
+| LRC | GP28 | 34 |
+| GND | GND | 38 |
+| Vin | VSYS (5 V from USB) | 39 |
+| GAIN, SD | not connected | |
+
+The display and buttons use GP2–3, GP8–13 and GP15–21, so these pins are
+free. If you move them, LRC must be the GPIO right after BCLK (the PIO
+program drives the two as a pair). Unconnected GAIN gives 9 dB; connect it to GND for 12 dB if it's
+too quiet, or to Vin for 6 dB if too loud.
+
+Assembly:
+
+1. Solder the header strip and the speaker terminal block onto the amp.
+2. Plug the Pico into the Omnibus's female header, then the display onto one
+   of its male pin rows, both the right way round: the Omnibus and the
+   display mark where the USB port goes.
+3. Connect the amp to the other male pin row as in the table, and the speaker
+   to the amp's + and − terminals.
+4. Flash the firmware (below). The village music should start right away.
+
+Without the Omnibus, solder five wires to the Pico's pins 31, 32, 34, 38 and
+39 from underneath, or to the castellated pads along its edge, before
+plugging the display on.
 
 ## Firmware
 
@@ -178,3 +240,6 @@ Notes:
 - If the picture is rotated, change `Rotation` in `firmware/src/main.rs`.
 - The display is updated over blocking SPI at 37.5 MHz, about 25 ms per frame.
   Game logic runs at a fixed 60 ticks per second regardless.
+- Sound runs on core 1 with 32 ms buffers (`AUDIO_BUFFER`); if it stutters
+  or the volume is off, see GAIN above and `MUSIC_VOLUME` / `SFX_VOLUME` in
+  `game/src/audio.rs`. Without the amp connected the game runs the same.
