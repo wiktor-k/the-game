@@ -456,6 +456,20 @@ mod level_tests {
     }
 
     #[test]
+    fn entering_the_bridge_from_the_side_does_not_get_stuck() {
+        // Walk left into the end of the bridge from beside it, where the
+        // railing is on level 1.
+        let map = Map::new(&BRIDGE_MAP);
+        let mut player = player(&map, Point::new(56, 22));
+        walk(&mut player, &map, Point::new(-1, 0), 20);
+        assert!(player.feet().x <= 42, "stuck at x = {}", player.feet().x);
+        assert_eq!(player.level, 1);
+        let y = player.feet().y;
+        walk(&mut player, &map, Point::new(0, 1), 20);
+        assert!(player.feet().y > y, "can't walk onto the bridge");
+    }
+
+    #[test]
     fn railings_block_on_the_bridge() {
         let map = Map::new(&BRIDGE_MAP);
         let mut player = player(&map, Point::new(40, 14));

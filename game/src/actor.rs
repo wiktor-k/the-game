@@ -93,7 +93,8 @@ impl Actor {
 
     /// Moves by up to `delta` sub-pixels, one at a time, stopping where
     /// `blocked` says the hitbox can't go. Then switches level if the feet
-    /// are in a zone. Returns how many sub-pixels it moved.
+    /// are in a zone and the hitbox fits on that level. Returns how many
+    /// sub-pixels it moved.
     pub fn move_by(
         &mut self,
         map: &Map,
@@ -114,7 +115,12 @@ impl Actor {
                 moved += 1;
             }
         }
-        if let Some(level) = map.zone_level(self.feet()) {
+        // Only switch where the hitbox fits on the new level, otherwise the
+        // actor would be stuck inside its walls, e.g. a bridge railing when
+        // stepping onto the bridge from the side. It switches a step later.
+        if let Some(level) = map.zone_level(self.feet())
+            && !map.is_blocked(&self.hitbox(), level)
+        {
             self.level = level;
         }
         moved
