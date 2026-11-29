@@ -1867,7 +1867,16 @@ mod tests {
                 tap(&mut game, PRESS_A);
             }
             assert!(game.battle.is_some(), "no fight");
-            fight_it_out(&mut game, 3000);
+            // He's never gone, not even for a moment.
+            for _ in 0..3000 {
+                if game.battle.is_none() {
+                    break;
+                }
+                game.update(PRESS_A);
+                game.update(Buttons::default());
+                assert!(!game.npcs[monk].hidden, "the master vanished");
+            }
+            assert!(game.battle.is_none(), "the fight didn't end");
             game
         };
 

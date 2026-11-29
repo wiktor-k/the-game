@@ -622,6 +622,13 @@ impl Battle {
                         }
                         if ticks >= STRIKE_TICKS {
                             self.phase = match (who, target) {
+                                // Beaten. A sparring partner stays put.
+                                (_, Fighter::Enemy(e))
+                                    if self.enemies[e].hp == 0 && self.sparring =>
+                                {
+                                    sound = Some(Sfx::Defeat);
+                                    Phase::Show(AFTER)
+                                }
                                 (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
                                     sound = Some(Sfx::Defeat);
                                     Phase::Act(Act::Vanish(e), 0)

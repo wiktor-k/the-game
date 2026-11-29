@@ -120,7 +120,11 @@ impl Bird {
                 let spot = defs[self.roll() as usize % defs.len()].feet;
                 let off = spot - player;
                 if off.x.abs().max(off.y.abs()) >= LAND_AWAY {
-                    let side = if self.roll().is_multiple_of(2) { FAR } else { -FAR };
+                    let side = if self.roll().is_multiple_of(2) {
+                        FAR
+                    } else {
+                        -FAR
+                    };
                     let from = (spot + Point::new(side, 0)) * SUBPX;
                     self.flip = side > 0;
                     self.enter(State::Landing {
