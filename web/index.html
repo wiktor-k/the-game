@@ -224,6 +224,11 @@
   const step = 1000 / wasm.ticks_per_second();
   let last = performance.now(), pending = 0;
   const loop = now => {
+    if (document.hidden) {
+      last = now;
+      requestAnimationFrame(loop);
+      return;
+    }
     pending = Math.min(pending + now - last, 250);
     last = now;
     tapped |= gamepadBits();
@@ -240,6 +245,18 @@
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+
+  // A hidden page (another tab, a minimized window) is paused: the music
+  // stops, and the game doesn't rush to catch up when it's back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      actx?.suspend();
+    } else {
+      last = performance.now();
+      pending = 0;
+      if (soundOn) actx?.resume();
+    }
+  });
 </script>
 </body>
 </html>
