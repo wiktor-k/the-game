@@ -55,3 +55,6 @@
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3))
   "Light boots. Turns come sooner."
   (price 200))
+(item Master-Obliterator "Master-Obliterator" "Projectile/Dynamite.png" (weapon (attack 3) (critical 8))
+  "A short, straight ninja blade."
+  (price 80))

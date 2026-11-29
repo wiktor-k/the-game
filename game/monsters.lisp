@@ -21,3 +21,5 @@
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (exp 30) (gold 15))
 (monster cyclops "Cyclops" "DemonCyclop" (hp 350) (attack 26) (defense 12) (speed 8) (exp 300) (gold 400)
   (music "34  - Fight") (boss) (counter) (revive 5))
+(monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (exp 600) (gold 800)
+  (music "34  - Fight") (boss) (counter) (revive 5))
