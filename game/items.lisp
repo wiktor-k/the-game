@@ -78,6 +78,6 @@
 (item cyclops-eye "Cyclops Eye" "Resource/GemRed.png" (accessory (defense 2) (counter 25))
   "Now and then it strikes back.")
 
-(item Master-Obliterator "Obliterator" "Projectile/Dynamite.png" (weapon (attack 3) (critical 8))
+(item Master-Obliterator "Obliterator" "Projectile/Dynamite.png" (weapon (attack 50) (critical 8))
   "A short, straight ninja blade."
   (price 80))
