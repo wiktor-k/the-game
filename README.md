@@ -225,9 +225,10 @@ armor and accessory icons cut out of the pack's `Ui/Skill Icon`.
 A chest is an object with a `chest` property naming the item in it, plus an
 optional `count` and `level`; like NPCs, use a point object. It gives its
 item once and stays open (a flag `chest:<map>:<object id>` remembers it).
-Whatever comes in, from a chest or a script's `(give …)`, gets a note like
-"Got 1 Big Sword", with its icon, at the top of the screen for two seconds. A puts it away
-first, before it talks to anyone or opens anything.
+Whatever comes in, from a chest, a script's `(give …)` or what beaten
+monsters leave behind, gets a note like "Got Big Sword" (or "Got 3
+Onigiri"), with its icon, at the top of the screen for two seconds. A puts
+it away first, before it talks to anyone or opens anything.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. Under the list:
@@ -262,7 +263,9 @@ The shop works like the menu, with three tabs: Buy, Sell and Status. A on
 Buy buys one of the item with the cursor (prices the gold can't cover are
 grey). Sell lists what the player has that has a price, with what a shop
 pays (half), and sells one. In both, how many the player has shows left of
-the gold. Status is the menu's, to take gear off and sell it.
+the gold, and Y shows instead what the gear with the cursor would do for
+each of the party, e.g. "Hiro ATK: 12 → 13" (Y again goes back). Status
+is the menu's, to take gear off and sell it.
 The shopkeeper in the village's middle house sells the basics.
 
 ## Party
@@ -307,7 +310,7 @@ The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
 point object with a `monster` property naming one places it; a `sprite`
 gives it other looks, a `script` makes it wander, like any NPC. Each
 `(drop item chance)` is an item it may leave behind, chance in a hundred;
-winning lists what was found.
+after winning, each gets a "Got" note.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
@@ -368,8 +371,9 @@ Cyclops' hall.
 
 The game starts on the load screen: New Game, then three save slots, each
 showing the party, the place and the play time; the party of the slot with
-the cursor jumps for joy. Losing brings it up again. Up and down choose, A
-starts or loads; Y (S on a keyboard) deletes a save, after asking.
+the cursor jumps for joy. Losing brings it up again. The cursor starts on
+the latest save, if there's one. Up and down choose, A starts or loads; Y
+(S on a keyboard) deletes a save, after asking.
 
 Where there are no monsters on the map (the village, the houses) the menu
 has a Save tab with the same slots. In dungeons there are save points: a

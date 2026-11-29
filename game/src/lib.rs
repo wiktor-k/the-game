@@ -86,7 +86,10 @@ const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
 /// and a monster walk to be seen, in steps of four.
 const CAMERA_REACH: i32 = 24;
 const MONSTER_REACH: i32 = 16;
-/// How long a note like "Got 1 Big Sword" stays up.
+/// Room a battle's camera leaves above the monster touched if it can: a
+/// damage number's height, and a bit.
+const HEADROOM: i32 = 14;
+/// How long a note like "Got Big Sword" stays up.
 const NOTE_TICKS: u32 = 2 * TICKS_PER_SECOND;
 /// Room left between fighters, in pixels.
 const GAP: i32 = 3;
@@ -184,7 +187,7 @@ pub struct Game {
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
     shift_to: Point,
-    /// Notes like "Got 1 Big Sword" as (item, how many), shown one after
+    /// Notes like "Got Big Sword" as (item, how many), shown one after
     /// another, and how long the first one has been up.
     notes: heapless::Deque<(usize, u8), 4>,
     note_ticks: u32,
@@ -229,7 +232,7 @@ impl Game {
     pub fn boot(stored: [&[u8]; SLOTS]) -> Self {
         let mut game = Self::new();
         game.saves = stored.map(Save::decode);
-        game.slots = Some(Slots::load());
+        game.slots = Some(Slots::load(&game.saves));
         game
     }
 
@@ -252,6 +255,9 @@ impl Game {
             flags: self.flags,
             inventory: self.inventory,
             party: self.party.clone(),
+            order: save::latest(&self.saves)
+                .and_then(|i| self.saves[i].as_ref())
+                .map_or(0, |latest| latest.order + 1),
         };
         self.to_store = Some((slot, save.encode()));
         self.saves[slot] = Some(save);
@@ -575,6 +581,10 @@ impl Game {
                 &mut self.npcs,
             );
             let fleeing = battle.fleeing();
+            let drops = match outcome {
+                Outcome::Won => core::mem::take(&mut battle.drops),
+                _ => heapless::Vec::new(),
+            };
             if let Some(sfx) = sound {
                 self.play(sfx);
             }
@@ -586,13 +596,20 @@ impl Game {
                 self.shift_to = Point::zero();
                 match outcome {
                     // Lost: the load screen, to go on from a save.
-                    Outcome::Lost => self.slots = Some(Slots::load()),
+                    Outcome::Lost => self.slots = Some(Slots::load(&self.saves)),
                     _ => {
                         if outcome == Outcome::Fled {
                             self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
                         }
-                        // Beaten monsters with a `defeated` flag stay gone.
+                        // Beaten monsters with a `defeated` flag stay gone;
+                        // what they left behind gets a note.
                         if outcome == Outcome::Won {
+                            for &drop in &drops {
+                                let _ = self.notes.push_back(drop);
+                            }
+                            if !drops.is_empty() {
+                                self.play(Sfx::Item);
+                            }
                             for npc in self.npcs.iter().filter(|npc| npc.hidden) {
                                 if let Some(flag) = npc.def.defeated {
                                     self.flags[usize::from(flag)] = true;
@@ -638,11 +655,12 @@ impl Game {
             return;
         }
         if pressed.x && self.dialogue.is_none() {
-            self.menu = Some(Menu::new(self.map.safe()));
+            let slots = self.map.safe().then(|| Slots::save(&self.saves));
+            self.menu = Some(Menu::new(slots));
             self.play(Sfx::Open);
             return;
         }
-        // A first puts away a note like "Got 1 Big Sword", so pressing it
+        // A first puts away a note like "Got Big Sword", so pressing it
         // again and again to get rid of the note doesn't open the chest
         // again.
         if pressed.a && !self.notes.is_empty() {
@@ -739,11 +757,11 @@ impl Game {
         }
         // A save point.
         if self.saving && self.slots.is_none() {
-            self.slots = Some(Slots::save());
+            self.slots = Some(Slots::save(&self.saves));
             self.play(Sfx::Open);
             return;
         }
-        // Whatever came in gets a note, e.g. "Got 1 Big Sword".
+        // Whatever came in gets a note, e.g. "Got Big Sword".
         let mut gained = false;
         for (item, (&now, &was)) in self.inventory.iter().zip(&had).enumerate() {
             if now > was {
@@ -991,12 +1009,17 @@ impl Game {
                 .sum();
             area(on_screen) - area(seen) + covered
         };
+        // Then room above it for the numbers of its damage.
+        let crowded = |camera: Point| (HEADROOM - (touched.top_left.y - camera.y)).max(0);
         self.shift_to = rings(2, CAMERA_REACH)
             .filter(|&shift| {
                 let camera = self.camera_at(center + shift, view);
                 party.iter().all(|sprite| shows(sprite, camera))
             })
-            .min_by_key(|&shift| hidden(self.camera_at(center + shift, view)))
+            .min_by_key(|&shift| {
+                let camera = self.camera_at(center + shift, view);
+                (hidden(camera), crowded(camera))
+            })
             .unwrap_or_default();
         let camera = self.camera_at(center + self.shift_to, view);
         let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
@@ -1263,10 +1286,14 @@ impl Game {
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
         if let Some(&(item, count)) = self.notes.front() {
-            // Always at the top, over a dialogue that's there too: "Got 1",
-            // the item's icon and its name, as in the item list.
+            // Always at the top, over a dialogue that's there too: "Got",
+            // how many if more than one, the item's icon and its name, as in
+            // the item list.
             let mut got = heapless::String::<8>::new();
-            let _ = write!(got, "Got {count}");
+            let _ = match count {
+                1 => write!(got, "Got"),
+                _ => write!(got, "Got {count}"),
+            };
             let (icon, name) = (assets::ITEMS[item].icon, assets::ITEMS[item].name);
             let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
             let name_x = icon_x + icon.size().width as i32 + 2;
@@ -1284,6 +1311,7 @@ impl Game {
 
         if let Some(battle) = &self.battle {
             battle.draw_ui(&mut screen, &self.party, &self.inventory)?;
+            battle.draw_numbers(&mut screen.translated(-view.top_left))?;
             if battle.flashing() {
                 screen.clear(Rgb565::WHITE)?;
             }
@@ -1518,8 +1546,7 @@ mod tests {
 
         let mut game = Game::boot([&bytes, &[], &[]]);
         assert!(game.slots.is_some(), "no load screen");
-        tap(&mut game, down);
-        tap(&mut game, PRESS_A); // that save
+        tap(&mut game, PRESS_A); // that save, the latest
         assert!(game.slots.is_none());
         assert_eq!(
             (game.player.feet(), game.gold, game.inventory[1]),
@@ -1553,8 +1580,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        tap(&mut game, down);
-        tap(&mut game, down); // the second slot
+        // The cursor is on the second slot, the latest save.
         tap(&mut game, y);
         tap(&mut game, PRESS_A); // No
         assert!(game.saves[1].is_some() && game.take_save().is_none());
@@ -1594,13 +1620,6 @@ mod tests {
         // Loading it, A still held from choosing the slot doesn't talk to
         // the orb again.
         let mut game = Game::boot([&bytes, &[], &[]]);
-        tap(
-            &mut game,
-            Buttons {
-                down: true,
-                ..Default::default()
-            },
-        );
         for _ in 0..10 {
             game.update(PRESS_A);
         }
@@ -2296,6 +2315,7 @@ mod battle_tests {
             .position(|&id| id == "cyclops-eye")
             .unwrap();
         assert_eq!(game.inventory[eye], 1);
+        assert_eq!(game.notes.front(), Some(&(eye, 1)), "no note for the eye");
 
         let warp = assets::CAVE2
             .warps

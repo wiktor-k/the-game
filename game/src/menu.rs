@@ -100,15 +100,18 @@ pub struct Menu {
     /// How long the same item has been under the cursor, for lines that
     /// scroll.
     shown_ticks: u32,
+    /// In a shop: under the list, what the gear with the cursor does for
+    /// each of the party instead.
+    compare: bool,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
 }
 
 impl Menu {
-    /// The menu; `can_save` adds the Save tab.
-    pub fn new(can_save: bool) -> Self {
+    /// The menu; `slots` add the Save tab.
+    pub fn new(slots: Option<Slots>) -> Self {
         Self {
-            slots: can_save.then(Slots::save),
+            slots,
             wares: None,
             wanted: None,
             tab: Tab::Items,
@@ -120,6 +123,7 @@ impl Menu {
             message: Message::new(),
             message_ticks: 0,
             shown_ticks: 0,
+            compare: false,
         }
     }
 
@@ -128,7 +132,7 @@ impl Menu {
         Self {
             wares: Some(wares),
             tab: Tab::Buy,
-            ..Self::new(false)
+            ..Self::new(None)
         }
     }
 
@@ -138,7 +142,7 @@ impl Menu {
         Self {
             wanted: Some(wanted),
             tab: Tab::Use,
-            ..Self::new(false)
+            ..Self::new(None)
         }
     }
 
@@ -289,6 +293,11 @@ impl Menu {
         }
         self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
         if self.cursor != before {
+            sound = Some(Sfx::Cursor);
+        }
+        // In a shop, Y shows or hides what gear does for each of the party.
+        if pressed.y && matches!(self.tab, Tab::Buy | Tab::Sell) {
+            self.compare = !self.compare;
             sound = Some(Sfx::Cursor);
         }
         if pressed.a
@@ -530,7 +539,7 @@ impl Menu {
                     draw_status(d, &area, &body, stats, self.slot, &page)?;
                 }
             }
-            _ => self.draw_list(d, &area, &body, inventory, gold)?,
+            _ => self.draw_list(d, &area, &body, inventory, party, gold)?,
         }
         if let Some(target) = self.target
             && let Some(item) = self.row(inventory, self.cursor)
@@ -679,6 +688,7 @@ impl Menu {
         area: &Rectangle,
         body: &Rectangle,
         inventory: &[u8],
+        party: &[Stats],
         gold: u32,
     ) -> Result<(), D::Error> {
         let (left, right) = (body.top_left.x, body.bottom_right().unwrap().x);
@@ -731,6 +741,21 @@ impl Menu {
 
         let width = (right - left) as u32;
         let selected = self.row(inventory, self.cursor);
+        if let Some(item) = selected
+            && self.compare
+            && self.message_ticks == 0
+            && matches!(ITEMS[item].effect, Effect::Equip(..))
+        {
+            for (i, stats) in party.iter().take(lines as usize).enumerate() {
+                let name: heapless::String<4> = stats.name.chars().take(4).collect();
+                ui::text(d, &name, at(i as i32), WHITE)?;
+                if let Some((label, now, after)) = stats.effect_of(item) {
+                    let change_at = at(i as i32) + Point::new(5 * CHAR.width as i32, 0);
+                    ui::change(d, change_at, label, now, Some(after))?;
+                }
+            }
+            return Ok(());
+        }
         let first_line = if self.message_ticks > 0 {
             self.message.as_str()
         } else if picking && usable == 0 {
@@ -1026,7 +1051,7 @@ mod tests {
 
     #[test]
     fn long_lines_scroll_from_the_start_for_each_item() {
-        let mut menu = Menu::new(false);
+        let mut menu = Menu::new(None);
         let mut inventory = [0; ITEM_COUNT];
         (inventory[0], inventory[1]) = (1, 1);
         let mut party = [Stats::new(0)];
@@ -1041,5 +1066,25 @@ mod tests {
         assert_eq!(menu.shown_ticks, 10);
         update(&mut menu, Buttons { down: true, ..none });
         assert_eq!(menu.shown_ticks, 0);
+    }
+
+    #[test]
+    fn y_compares_gear_only_in_a_shop() {
+        let y = Buttons {
+            y: true,
+            ..Buttons::default()
+        };
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0)];
+        let saves = core::array::from_fn(|_| None);
+        let mut menu = Menu::new(None);
+        menu.update(y, &mut inventory, &mut party, &mut 0, &saves);
+        assert!(!menu.compare);
+        static WARES: [u16; 1] = [0];
+        let mut shop = Menu::shop(&WARES);
+        shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
+        assert!(shop.compare);
+        shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
+        assert!(!shop.compare);
     }
 }

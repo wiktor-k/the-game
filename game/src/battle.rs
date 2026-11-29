@@ -212,6 +212,9 @@ pub struct Battle {
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
     results: heapless::Vec<Message, 8>,
+    /// What the monsters left behind as (item, how many), for "Got" notes
+    /// once the battle is over.
+    pub drops: heapless::Vec<(usize, u8), 4>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
@@ -273,6 +276,7 @@ impl Battle {
             spots: at,
             party_from: from,
             results: heapless::Vec::new(),
+            drops: heapless::Vec::new(),
             rng: seed | 1,
         };
         for i in 0..MAX_PARTY + MAX_ENEMIES {
@@ -890,9 +894,7 @@ impl Battle {
         }
         for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
             inventory[item] = (inventory[item] + n).min(MAX_COUNT);
-            let mut line = Message::new();
-            let _ = write!(line, "Found {n} {}", ITEMS[item].name);
-            let _ = self.results.push(line);
+            let _ = self.drops.push((item, n));
         }
         let mut sound = Sfx::Win;
         for stats in party.iter_mut() {
@@ -1001,6 +1003,13 @@ impl Battle {
                 sheet.draw(d, src, at - half)?;
             }
         }
+        Ok(())
+    }
+
+    /// Damage and healing numbers rising over heads, over everything else
+    /// and always on screen: `d` as for [`Battle::draw_world`].
+    pub fn draw_numbers<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        let screen = d.bounding_box();
         let mut text = heapless::String::<6>::new();
         for popup in &self.popups {
             text.clear();
@@ -1008,6 +1017,12 @@ impl Battle {
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
             let width = (text.len() as u32 * CHAR.width) as i32;
             let at = popup.at + Point::new(8 - width / 2, -8 - rise);
+            // A pixel in from the edges, the shadow a pixel more.
+            let (min, max) = (screen.top_left, screen.bottom_right().unwrap_or_default());
+            let at = Point::new(
+                at.x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1)),
+                at.y.clamp(min.y + 1, (max.y - CHAR.height as i32 - 1).max(min.y + 1)),
+            );
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
             ui::text(d, &text, at, if popup.heal { ui::GREEN } else { WHITE })?;
         }
@@ -1040,7 +1055,8 @@ impl Battle {
             Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
             _ => None,
         };
-        let mut before = 0;
+        // The first turn is never set in, for the cursor to fit next to it.
+        let mut before = order.first().map_or(0, |&(_, at)| at);
         for (i, &(fighter, at)) in order.iter().take(shown).enumerate() {
             let indent = ((at - before) * (MAX_INDENT / 2) / FULL_INDENT).min(MAX_INDENT / 2) * 2;
             before = at;
@@ -1223,14 +1239,15 @@ fn column_window(size: Size, shown: usize) -> Rectangle {
 }
 
 /// Distance of the turn order column from the right edge, and its width:
-/// room for a tag set in up to `MAX_INDENT`, edge to edge.
+/// a tag, a pixel, the cursor (3 pixels) and a pixel after it. Later turns
+/// are set in up to `MAX_INDENT` within that.
 const COLUMN_LEFT: i32 = COLUMN_WIDTH as i32 + 2;
-const COLUMN_WIDTH: u32 = TAG.width + MAX_INDENT;
+const COLUMN_WIDTH: u32 = TAG.width + 5;
 /// A fighter's tag in the turn order: a face.
 const TAG: Size = Size::new(16, 10);
 /// How far a turn is set in at most, in pixels, and how long after the one
 /// before it comes for that: as long as a turn takes at speed 6.
-const MAX_INDENT: u32 = 8;
+const MAX_INDENT: u32 = 4;
 const FULL_INDENT: u32 = TURN / 6;
 const PARTY_TAG: Rgb565 = Rgb565::new(8, 26, 28);
 const ENEMY_TAG: Rgb565 = Rgb565::new(20, 10, 6);

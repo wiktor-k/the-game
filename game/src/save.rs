@@ -38,6 +38,19 @@ pub struct Save {
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
     pub party: Party,
+    /// Counts saves in any slot: the highest is the latest. Saves from
+    /// before it was kept have 0.
+    pub order: u32,
+}
+
+/// The slot with the latest save, if any.
+pub fn latest(saves: &[Option<Save>; SLOTS]) -> Option<usize> {
+    // The first of equals: the last of them backwards.
+    (0..SLOTS)
+        .rev()
+        .filter_map(|i| Some((i, saves[i].as_ref()?.order)))
+        .max_by_key(|&(_, order)| order)
+        .map(|(i, _)| i)
 }
 
 const DIRS: [Dir; 4] = [Dir::Down, Dir::Up, Dir::Left, Dir::Right];
@@ -129,6 +142,7 @@ impl Save {
                 }
             }
         }
+        w.put(&self.order.to_le_bytes());
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -193,6 +207,8 @@ impl Save {
                 });
             }
         }
+        // Last, so older saves without it still load.
+        let order = r.u32().unwrap_or(0);
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -203,6 +219,7 @@ impl Save {
             flags,
             inventory,
             party,
+            order,
         })
     }
 }
@@ -255,20 +272,25 @@ const JUMP: u32 = 24;
 const HOP: u32 = 3;
 
 impl Slots {
-    pub fn load() -> Self {
-        Self {
-            mode: Mode::Load,
+    /// To load a save or start a new game, the cursor on the latest save.
+    pub fn load(saves: &[Option<Save>; SLOTS]) -> Self {
+        Self::new(Mode::Load, saves)
+    }
+
+    /// To save, the cursor on the latest save.
+    pub fn save(saves: &[Option<Save>; SLOTS]) -> Self {
+        Self::new(Mode::Save, saves)
+    }
+
+    fn new(mode: Mode, saves: &[Option<Save>; SLOTS]) -> Self {
+        let mut slots = Self {
+            mode,
             cursor: 0,
             asking: None,
             ticks: 0,
-        }
-    }
-
-    pub fn save() -> Self {
-        Self {
-            mode: Mode::Save,
-            ..Self::load()
-        }
+        };
+        slots.cursor = latest(saves).map_or(0, |slot| slots.first() + slot);
+        slots
     }
 
     /// Rows before the slots.
@@ -465,6 +487,7 @@ mod tests {
             flags,
             inventory,
             party,
+            order: 7,
         }
     }
 
@@ -483,6 +506,21 @@ mod tests {
         assert_eq!(back.party[1].level, 7);
         assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
         assert_eq!(back.party[0].gear, save.party[0].gear);
+        assert_eq!(back.order, 7);
+    }
+
+    #[test]
+    fn the_cursor_starts_on_the_latest_save() {
+        let at = |order| Some(Save { order, ..save() });
+        let mut saves = [None, None, None];
+        assert_eq!(Slots::load(&saves).cursor, 0, "on New Game");
+        assert_eq!(Slots::save(&saves).cursor, 0);
+        saves = [at(1), None, at(2)];
+        assert_eq!(Slots::load(&saves).slot(), Some(2));
+        assert_eq!(Slots::save(&saves).slot(), Some(2));
+        // Older saves don't count: the first of them.
+        saves = [None, at(0), at(0)];
+        assert_eq!(Slots::save(&saves).slot(), Some(1));
     }
 
     #[test]

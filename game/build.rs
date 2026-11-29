@@ -36,6 +36,9 @@ mod audio;
 
 /// Must match `MAX_NPCS` in `src/lib.rs`.
 const MAX_NPCS: usize = 32;
+/// Longest item name: what fits next to the icon and the count in the item
+/// list, and in a "Got" note.
+const MAX_ITEM_NAME: usize = 11;
 
 const TILE: u32 = 16;
 
@@ -56,6 +59,13 @@ fn main() {
     };
     let items = fs::read_to_string("items.lisp").unwrap();
     ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
+    for item in &ctx.items {
+        assert!(
+            item.name.len() <= MAX_ITEM_NAME,
+            "items.lisp: {:?} is longer than {MAX_ITEM_NAME} letters, too long for the item list",
+            item.name
+        );
+    }
     let party = fs::read_to_string("party.lisp").unwrap();
     ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
     let monsters = fs::read_to_string("monsters.lisp").unwrap();

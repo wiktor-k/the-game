@@ -1,6 +1,7 @@
 ; Items: (item id "Name" "icon" effect "Description" (price n))
 ;
 ; - id: name used in scripts, e.g. (give onigiri)
+; - Name: up to 11 letters, what fits in the item list.
 ; - icon: image in assets/ninja-adventure/Items
 ; - effect: (heal hp), (heal all), key: kept for scripts, not used up, or
 ;   gear, worn by one party member and raising one of attack, defense or
@@ -77,6 +78,6 @@
 (item cyclops-eye "Cyclops Eye" "Resource/GemRed.png" (accessory (defense 2) (counter 25))
   "Now and then it strikes back.")
 
-(item Master-Obliterator "Master-Obliterator" "Projectile/Dynamite.png" (weapon (attack 3) (critical 8))
+(item Master-Obliterator "Obliterator" "Projectile/Dynamite.png" (weapon (attack 3) (critical 8))
   "A short, straight ninja blade."
   (price 80))
