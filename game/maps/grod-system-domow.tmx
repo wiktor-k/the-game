@@ -483,7 +483,7 @@
 (on talk
   (face player)
   (if met-Slime-y
-    (say &quot;Back again?NOW YOU GET ME TO THE SQUAD!?I am boring....&quot;)
+    (say &quot;Back again?NOW YOU GET ME TO THE SQUAD!?I am bored....&quot;)
     (do
       (say &quot;hello&quot;
            &quot;You going to fun place?&quot;)

@@ -39,5 +39,5 @@
         (silver-cup
           (say "The cup shimmers like the village pond...")
           (sound revive)
-          (warp village cave-door))))
+          (warp village entrance))))
     ("Nothing")))
