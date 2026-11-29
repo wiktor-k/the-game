@@ -52,6 +52,7 @@ pub enum Op {
     Choice(&'static str, u16),
     Join(u16),
     Hide,
+    Heal,
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
@@ -363,6 +364,11 @@ impl Npc {
                     }
                 }
                 Op::Hide => self.hidden = true,
+                Op::Heal => {
+                    for stats in world.party.iter_mut() {
+                        (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);
+                    }
+                }
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }

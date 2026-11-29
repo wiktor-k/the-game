@@ -629,11 +629,9 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
-                let prop = object.get_tile().is_some() && object.properties.contains_key("script");
-                if prop
-                    || ["sprite", "animal", "monster"]
-                        .iter()
-                        .any(|key| object.properties.contains_key(*key))
+                if ["sprite", "animal", "monster", "script", "script-file"]
+                    .iter()
+                    .any(|key| object.properties.contains_key(*key))
                 {
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
@@ -727,17 +725,20 @@ fn convert_npc(
             let (monster, sprite) = ctx.monster(id)?;
             (sprite, Some(monster))
         }
-        (None, None, None) if object.get_tile().is_some() => {
+        (None, None, None) => match object.get_tile() {
             // A tile object: the tile is the sprite.
-            let tile = object.get_tile().unwrap();
-            let n = ctx
-                .atlas
-                .add(tile.get_tileset(), tile.id(), &mut ctx.images);
-            (format!("Sprite::Tile({n})"), None)
-        }
+            Some(tile) => {
+                let n = ctx
+                    .atlas
+                    .add(tile.get_tileset(), tile.id(), &mut ctx.images);
+                (format!("Sprite::Tile({n})"), None)
+            }
+            // Just a script: something to talk to, drawn with tiles.
+            None => ("Sprite::Hidden".into(), None),
+        },
         _ => {
             return Err(
-                "needs one string property: sprite (a character), animal or monster".into(),
+                "needs at most one string property: sprite (a character), animal or monster".into(),
             );
         }
     };

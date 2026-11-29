@@ -143,6 +143,7 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing |
 | `(join character)` | adds a character from `party.lisp` to the party |
 | `(hide)` | removes the NPC from the map until it's entered again |
+| `(heal)` | restores everyone's HP and MP |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(use item …)` | asks the player to pick an item: these on top, the rest greyed out; goes on if one is picked, ends the script otherwise |
@@ -166,7 +167,9 @@ hides itself when blown up, or the locked door in the maze below it:
 
 A point object with a `sign` property is something to read: pressing A
 while facing it shows the text. Draw the sign (or statue) with tiles and
-put collision under it; the object itself is invisible.
+put collision under it; the object itself is invisible. A point object with
+just a `script` is the same, with a script instead of a text: Ben's bed
+asks whether to rest, and `(heal)`s the party.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
@@ -301,11 +304,14 @@ It notices the player two tiles off (`reach`); beating it sets its
 
 Touching a monster, or coming within its `reach`, starts a battle on the
 spot, like in Chrono Trigger: monsters within three tiles join in, and the
-party fights right where it stands. The camera moves so the party is clear of the battle windows, and
+party spreads out where it stands, the others stepping out beside the
+player and everyone facing the way the player faces the monsters (they
+fall back in line after). The camera moves so the party is clear of the
+battle windows, and
 each monster walks to the nearest spot where it can be seen: on screen, out
 from under windows, tree tops and roofs. Turns come in an order set by
 speed, like Final Fantasy X's. The column on the right shows the next ones
-as tags, the top of each fighter's sprite on blue for the party and red for
+as tags, each fighter's face on blue for the party and red for
 monsters: the current turn has the cursor, fast fighters show up more
 often, and each tag is set in more the longer it comes after the one
 before. While choosing a target, its tags light up. On a party member's turn
@@ -327,7 +333,7 @@ it gets away. The poses come from each character's `SeparateAnim` folder
 `game/assets/ninja-adventure/FX`.
 
 Winning gives EXP and gold; levels add HP, MP, attack, defence and every
-other level speed. Beaten monsters are gone until the map is entered again.
+other level speed, and heal completely. Beaten monsters are gone until the map is entered again.
 Losing ends the game; A starts over in the village with the party healed,
 items and progress kept. After running away, touching a monster does
 nothing for two seconds.

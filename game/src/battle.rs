@@ -205,8 +205,9 @@ pub struct Battle {
     phase: Phase,
     popups: heapless::Vec<Popup, 6>,
     message: Message,
-    /// Where each party member stands.
+    /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
+    party_from: [Point; MAX_PARTY],
     results: heapless::Vec<Message, 4>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
@@ -225,6 +226,7 @@ impl Battle {
         npcs: &[Npc],
         party: &Party,
         spots: &[Point],
+        party_from: &[Point],
         seed: u32,
     ) -> Self {
         let mut enemies = heapless::Vec::new();
@@ -248,6 +250,10 @@ impl Battle {
         for (spot, &given) in at.iter_mut().zip(spots) {
             *spot = given;
         }
+        let mut from = at;
+        for (from, &given) in from.iter_mut().zip(party_from) {
+            *from = given;
+        }
         let mut battle = Self {
             enemies,
             wait: [0; MAX_PARTY + MAX_ENEMIES],
@@ -257,6 +263,7 @@ impl Battle {
             flash: 0,
             message: Message::new(),
             spots: at,
+            party_from: from,
             results: heapless::Vec::new(),
             rng: seed | 1,
         };
@@ -770,14 +777,20 @@ impl Battle {
                 look.pose = Pose::Cheer;
             }
         }
-        if let (Phase::Gather(t), Fighter::Enemy(e)) = (self.phase, who) {
-            let enemy = &self.enemies[e];
-            if enemy.ambush {
-                look.visible = t >= AMBUSH_SHOWS;
-            } else if enemy.from != enemy.at {
+        // Everyone walks to where they fight; an ambush appears there.
+        if let Phase::Gather(t) = self.phase {
+            let (from, at) = match who {
+                Fighter::Enemy(e) if self.enemies[e].ambush => {
+                    look.visible = t >= AMBUSH_SHOWS;
+                    (self.enemies[e].at, self.enemies[e].at)
+                }
+                Fighter::Enemy(e) => (self.enemies[e].from, self.enemies[e].at),
+                Fighter::Party(m) => (self.party_from[m], self.spots[m]),
+            };
+            if from != at {
                 let left = i32::from(GATHER_TICKS - t);
-                look.offset = (enemy.from - enemy.at) * left / i32::from(GATHER_TICKS);
-                look.face = Some(Dir::towards(enemy.from, enemy.at));
+                look.offset = (from - at) * left / i32::from(GATHER_TICKS);
+                look.face = Some(Dir::towards(from, at));
                 look.walk = u32::from(t) + 1;
             }
         }
@@ -1007,15 +1020,14 @@ impl Battle {
             };
             let tag = Rectangle::new(inside + Point::new(indent as i32, y), TAG);
             d.fill_solid(&tag, color)?;
-            // Head and shoulders: the middle of the first frame, from its
-            // first row with anything in it.
+            // The face: the middle of the first frame, from a quarter of
+            // the way down what's drawn in it, edge to edge.
             if let Sprite::Character(sheet) | Sprite::Big(sheet) = sprite {
-                let size = sprite.size();
-                let frame = Rectangle::new(Point::zero(), Size::new(size, size));
+                let size = sprite.size() as i32;
+                let frame = Rectangle::new(Point::zero(), Size::new(size as u32, size as u32));
                 let top = sheet.top(frame);
-                let left = size as i32 / 2 - 8;
-                let head = Rectangle::new(Point::new(left, top), Size::new(16, TAG.height - 2));
-                sheet.draw(d, head, tag.top_left + Point::new(1, 1))?;
+                let face = Point::new(size / 2 - 8, top + (size - top) / 4);
+                sheet.draw(d, Rectangle::new(face, TAG), tag.top_left)?;
             }
             if i == 0 {
                 // ◀, pointing at the tag.
@@ -1167,10 +1179,10 @@ fn column_window(size: Size, shown: usize) -> Rectangle {
 
 /// Distance of the turn order column from the right edge, and its width:
 /// room for a tag, set in up to `MAX_INDENT`, and the cursor.
-const COLUMN_LEFT: i32 = 34;
-const COLUMN_WIDTH: u32 = 32;
-/// A fighter's tag in the turn order.
-const TAG: Size = Size::new(18, 10);
+const COLUMN_LEFT: i32 = 32;
+const COLUMN_WIDTH: u32 = 30;
+/// A fighter's tag in the turn order: a face.
+const TAG: Size = Size::new(16, 10);
 /// How far a turn is set in at most, in pixels, and how long after the one
 /// before it comes for that: as long as a turn takes at speed 6.
 const MAX_INDENT: u32 = 8;

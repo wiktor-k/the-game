@@ -203,10 +203,11 @@ impl Stats {
             self.exp -= self.next;
             self.level += 1;
             self.next = u32::from(self.level) * 20;
+            // A new level heals completely.
             self.max_hp += 10;
-            self.hp += 10;
+            self.hp = self.max_hp;
             self.max_mp += 2;
-            self.mp += 2;
+            self.mp = self.max_mp;
             self.attack += 2;
             self.defense += 1;
             self.speed += u16::from(self.level.is_multiple_of(2));

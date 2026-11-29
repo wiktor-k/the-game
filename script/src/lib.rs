@@ -72,6 +72,8 @@ pub enum Op {
     Join(u16),
     /// Removes the NPC from the map.
     Hide,
+    /// Restores everyone's HP and MP.
+    Heal,
     /// Plays a sound effect.
     Sound(u16),
     /// Opens a shop selling these items.
@@ -122,6 +124,7 @@ impl Op {
             Op::Choice(text, target) => format!("Op::Choice({text:?}, {target})"),
             Op::Join(member) => format!("Op::Join({member})"),
             Op::Hide => "Op::Hide".into(),
+            Op::Heal => "Op::Heal".into(),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::Use(items) => format!("Op::Use(&{items:?})"),
@@ -673,6 +676,10 @@ impl Compiler<'_> {
             "hide" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Hide);
+            }
+            "heal" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Heal);
             }
             "use" => {
                 arity(1..=MAX_WARES)?;

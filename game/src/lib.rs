@@ -56,6 +56,12 @@ const SPEED: i32 = SUBPX;
 const MAX_NPCS: usize = 32;
 /// Party members walk this many steps (pixels walked) behind each other.
 const FOLLOW_GAP: usize = 16;
+/// How far the party spreads out for a battle: to the side, and back.
+const SPREAD: i32 = 24;
+const BACK: i32 = 6;
+/// How fast someone out of line catches up, in sub-pixels per tick: twice
+/// the walking speed.
+const CATCH_UP: i32 = 2 * SPEED;
 /// The player's last steps, enough for everyone following.
 /// Steps run back after fleeing a battle, two a tick.
 const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
@@ -228,6 +234,7 @@ impl Game {
     /// Everyone following gathers on the player, e.g. after a warp.
     fn reset_trail(&mut self) {
         self.trail.clear();
+        self.followers.clear();
         self.record_step();
         self.update_followers(false);
     }
@@ -300,8 +307,20 @@ impl Game {
                 });
             }
             let f = &mut self.followers[i];
-            (f.pos, f.dir, f.level, f.sprite) = (step.pos, step.dir, step.level, sprite);
-            f.walk = if walking { f.walk + 1 } else { 0 };
+            (f.level, f.sprite) = (step.level, sprite);
+            // Out of line, like after a battle: walk back into it.
+            let d = step.pos - f.pos;
+            if d.x.abs().max(d.y.abs()) > CATCH_UP {
+                f.dir = Dir::towards(f.pos, step.pos);
+                f.pos += Point::new(
+                    d.x.clamp(-CATCH_UP, CATCH_UP),
+                    d.y.clamp(-CATCH_UP, CATCH_UP),
+                );
+                f.walk += 1;
+            } else {
+                (f.pos, f.dir) = (step.pos, step.dir);
+                f.walk = if walking { f.walk + 1 } else { 0 };
+            }
         }
     }
 
@@ -622,18 +641,18 @@ impl Game {
         }
     }
 
-    /// Whether NPC `i` can walk in a straight line from `from` to `to` (top
-    /// left corners of its sprite) and stand there in plain sight: no walls,
-    /// props or other NPCs in the way, nothing drawn over it.
-    fn can_walk(&self, i: usize, from: Point, to: Point) -> bool {
-        let npc = &self.npcs[i];
-        let level = npc.actor.level;
-        if self.map.is_covered(&npc.actor.bounds_at(to), level) {
+    /// Whether `actor` (NPC `me`, if it is one) can walk in a straight line
+    /// from `from` to `to` (top left corners of its sprite) and stand there
+    /// in plain sight: no walls, props or other NPCs in the way, nothing
+    /// drawn over it.
+    fn can_walk(&self, actor: &Actor, me: Option<usize>, from: Point, to: Point) -> bool {
+        let level = actor.level;
+        if self.map.is_covered(&actor.bounds_at(to), level) {
             return false;
         }
         let others = |hitbox: &Rectangle| {
             self.npcs.iter().enumerate().any(|(j, other)| {
-                j != i
+                Some(j) != me
                     && other.present()
                     && other.actor.level == level
                     && overlaps(&other.actor.hitbox(), hitbox)
@@ -642,9 +661,43 @@ impl Game {
         let d = to - from;
         let steps = d.x.abs().max(d.y.abs()) / 4 + 1;
         (0..=steps).all(|k| {
-            let hitbox = npc.actor.hitbox_at((from + d * k / steps) * actor::SUBPX);
+            let hitbox = actor.hitbox_at((from + d * k / steps) * actor::SUBPX);
             !self.map.is_blocked(&hitbox, level) && !others(&hitbox)
         })
+    }
+
+    /// Spreads the party out to fight monsters at `foe`, like in Chrono
+    /// Trigger: everyone after the player steps out to a side and a little
+    /// back, where there's room and not in the way of `avoid`. Returns where
+    /// everyone stood.
+    fn spread_out(&mut self, foe: Point, avoid: &[Rectangle]) -> heapless::Vec<Point, MAX_PARTY> {
+        let from: heapless::Vec<Point, MAX_PARTY> = core::iter::once(&self.player)
+            .chain(&self.followers)
+            .map(Actor::px)
+            .collect();
+        let forward = Dir::towards(self.player.feet(), foe).delta();
+        let side = Point::new(-forward.y, forward.x);
+        let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
+            avoid.iter().copied().collect();
+        let _ = taken.push(Rectangle::new(from[0], SPRITE));
+        for i in 0..self.followers.len() {
+            // Right, then left.
+            let sign = if i % 2 == 0 { 1 } else { -1 };
+            let want = from[0] + side * (sign * SPREAD) - forward * BACK;
+            let start = from[i + 1];
+            let follower = &self.followers[i];
+            let spot = rings(4, 3)
+                .map(|d| want + d)
+                .find(|&at| {
+                    let sprite = Rectangle::new(at, SPRITE);
+                    taken.iter().all(|t| !overlaps(t, &sprite))
+                        && self.can_walk(follower, None, start, at)
+                })
+                .unwrap_or(start);
+            let _ = taken.push(Rectangle::new(spot, SPRITE));
+            self.followers[i].pos = spot * actor::SUBPX;
+        }
+        from
     }
 
     /// A monster NPC close enough to attack: right next to the player, or
@@ -676,6 +729,12 @@ impl Game {
                 let _ = foes.push(i);
             }
         }
+        let foe = self.npcs[first].actor.feet();
+        let monsters: heapless::Vec<Rectangle, MAX_ENEMIES> = foes
+            .iter()
+            .map(|&i| self.npcs[i].actor.bounds_at(self.npcs[i].actor.px()))
+            .collect();
+        let party_from = self.spread_out(foe, &monsters);
         // Everyone in view: the camera moves to show the party clear of
         // the windows, the monsters walk to the nearest spot in view.
         let view = self.view.get();
@@ -725,7 +784,7 @@ impl Game {
                     let sprite = self.npcs[i].actor.bounds_at(at);
                     shows(&sprite, camera)
                         && taken.iter().all(|t| !overlaps(&t.offset(GAP), &sprite))
-                        && self.can_walk(i, start, at)
+                        && self.can_walk(&self.npcs[i].actor, Some(i), start, at)
                 })
                 .unwrap_or(start);
             let _ = taken.push(self.npcs[i].actor.bounds_at(spot));
@@ -736,11 +795,11 @@ impl Game {
             npc.dir = Dir::towards(spot, self.player.px());
             npc.walk = 0;
         }
-        // Everyone turns to the monsters, right where they stand.
-        let center = self.npcs[first].actor.feet();
+        // Everyone turns the way the player faces the monsters.
+        let facing = Dir::towards(self.player.feet(), foe);
         let mut spots: heapless::Vec<Point, MAX_PARTY> = heapless::Vec::new();
         for actor in core::iter::once(&mut self.player).chain(self.followers.iter_mut()) {
-            actor.dir = Dir::towards(actor.feet(), center);
+            actor.dir = facing;
             actor.walk = 0;
             let _ = spots.push(actor.px());
         }
@@ -751,6 +810,7 @@ impl Game {
             &self.npcs,
             &self.party,
             &spots,
+            &party_from,
             self.rng,
         ));
         for &i in &foes {
@@ -1172,6 +1232,51 @@ mod tests {
             .find(|npc| npc.def.name == "Rin")
             .expect("Rin");
         assert!(rin.hidden, "Rin is still there with Rin in the party");
+    }
+
+    /// Ben's bed heals everyone, for free; so does a new level.
+    #[test]
+    fn rest_in_bens_bed() {
+        let tap = |game: &mut Game, b: Buttons| {
+            game.update(b);
+            press(game, Buttons::default(), 2);
+        };
+        let a = Buttons {
+            a: true,
+            ..Default::default()
+        };
+        let mut game = Game::with_map(
+            Map::new(&assets::HOUSE1),
+            Point::new(6 * 16 + 8, 2 * 16 + 14),
+        );
+        game.player.dir = Dir::Right;
+        let _ = game.party.push(Stats::new(1));
+        for stats in game.party.iter_mut() {
+            (stats.hp, stats.mp) = (1, 0);
+        }
+        tap(&mut game, a); // "Rest a while?"
+        for _ in 0..20 {
+            if game
+                .dialogue
+                .as_ref()
+                .is_some_and(|d| d.choosing(game.view.get().width))
+            {
+                break;
+            }
+            tap(&mut game, a);
+        }
+        tap(&mut game, a); // "Yes, please."
+        assert!(
+            game.party
+                .iter()
+                .all(|s| s.hp == s.max_hp && s.mp == s.max_mp)
+        );
+
+        let hiro = &mut game.party[0];
+        hiro.hp = 1;
+        let next = hiro.next;
+        assert!(hiro.gain_exp(next) > 0);
+        assert_eq!(hiro.hp, hiro.max_hp);
     }
 
     #[test]
@@ -1905,10 +2010,10 @@ mod battle_tests {
         assert!(game.npcs[0].present());
     }
 
-    /// Rin walks behind the player into the monster: the battle starts with
-    /// her where she was, turned to it.
+    /// Rin walks behind the player into the monster: when the battle starts
+    /// she steps out beside him, a little back, and turns to it.
     #[test]
-    fn the_party_fights_where_it_stands() {
+    fn the_party_spreads_out_to_fight() {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(14, 46));
         let _ = game.party.push(Stats::new(1));
         let right = Buttons {
@@ -1922,14 +2027,36 @@ mod battle_tests {
             }
         }
         let battle = game.battle.as_ref().expect("no battle");
-        let rin = &game.followers[0];
+        let (rin, hiro) = (&game.followers[0], game.player.px());
         assert_eq!(battle.spot(1), rin.px());
-        assert_eq!(
-            rin.px().x,
-            game.player.px().x - FOLLOW_GAP as i32,
-            "not a step behind"
-        );
+        assert_eq!(rin.px() - hiro, Point::new(-BACK, SPREAD), "not beside him");
         assert_eq!(rin.dir, Dir::Right);
+        // She walks there from a step behind him.
+        let look = battle.look(Fighter::Party(1), &game.party);
+        assert_eq!(
+            rin.px() + look.offset,
+            hiro - Point::new(FOLLOW_GAP as i32, 0)
+        );
+
+        // Back in line after the battle, walking.
+        gather(&mut game);
+        for _ in 0..2000 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        let out = game.followers[0].px();
+        game.update(Buttons::default());
+        assert!(game.followers[0].px() != out && game.followers[0].walk > 0);
+        for _ in 0..40 {
+            game.update(Buttons::default());
+        }
+        let rin = game.followers[0].px();
+        assert!(
+            (rin - game.player.px()).x.abs() <= FOLLOW_GAP as i32 && rin.y == game.player.px().y
+        );
     }
 
     /// Hiro steps in, the hit lands, he steps back.
