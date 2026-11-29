@@ -151,13 +151,15 @@ pub enum Op {
     },
     /// A monster's actions, each ending its script: a strike at someone in
     /// the party, or the one who attacked it; a weaker bite that heals it
-    /// as much; a spell; healing a hurt one of its side, itself too;
-    /// bringing the fallen others back. The last two only if there's
-    /// anyone to heal or bring back, else the script goes on.
+    /// as much; a spell; healing a hurt one of its side, itself too, or
+    /// all of them; bringing the fallen others back. Healing and reviving
+    /// only if there's anyone to heal or bring back, else the script goes
+    /// on.
     Attack,
     Drain,
     Spell(Spell, u16),
     HealAlly(u16),
+    HealAllies(u16),
     Revive,
     /// A monster's: it may leave `item` behind, `chance` in a hundred.
     Drop {
@@ -235,6 +237,7 @@ impl Op {
             Op::Drain => "Op::Drain".into(),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::HealAlly(hp) => format!("Op::HealAlly({hp})"),
+            Op::HealAllies(hp) => format!("Op::HealAllies({hp})"),
             Op::Revive => "Op::Revive".into(),
             Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
             Op::OneOf(n) => format!("Op::OneOf({n})"),
@@ -307,6 +310,8 @@ pub enum Effect {
     HealFull,
     /// So much HP to everyone in the party.
     HealAll(u16),
+    /// A fallen party member back on their feet with so much HP.
+    Revive(u16),
     /// Not used up: kept for scripts to check and take.
     Key,
     /// Gets the party away from a battle.
@@ -361,6 +366,7 @@ impl Effect {
             Effect::Heal(hp) => format!("Effect::Heal({hp})"),
             Effect::HealFull => "Effect::HealFull".into(),
             Effect::HealAll(hp) => format!("Effect::HealAll({hp})"),
+            Effect::Revive(hp) => format!("Effect::Revive({hp})"),
             Effect::Key => "Effect::Key".into(),
             Effect::Flee => "Effect::Flee".into(),
             Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
@@ -423,7 +429,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal full), (heal-all hp), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -436,6 +442,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(full, _)], _) if full == "full" => Effect::HealFull,
                 ("heal-all", [hp], _) => Effect::HealAll(int(hp, 1..=9999)? as u16),
+                ("revive", [hp], _) => Effect::Revive(int(hp, 1..=9999)? as u16),
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
@@ -750,7 +757,7 @@ struct Compiler<'a> {
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
     "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "ice", "thunder",
-    "heal", "revive", "drop",
+    "heal", "heal-all", "revive", "drop",
 ];
 
 impl Compiler<'_> {
@@ -878,7 +885,7 @@ impl Compiler<'_> {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
         let battle = [
-            "attack", "drain", "fire", "ice", "thunder", "revive", "drop",
+            "attack", "drain", "fire", "ice", "thunder", "heal-all", "revive", "drop",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -902,6 +909,11 @@ impl Compiler<'_> {
             "heal" if self.monster => {
                 arity(1..=1)?;
                 self.ops.push(Op::HealAlly(int(&args[0], 1..=9999)? as u16));
+            }
+            "heal-all" => {
+                arity(1..=1)?;
+                self.ops
+                    .push(Op::HealAllies(int(&args[0], 1..=9999)? as u16));
             }
             "drop" => {
                 arity(2..=2)?;
@@ -1524,7 +1536,7 @@ mod tests {
         );
         let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
                  (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
-                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)))
+                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)) (heal-all 4))
                  (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
         let boss = &monsters_of(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
@@ -1537,6 +1549,7 @@ mod tests {
         assert!(script.ops.contains(&Op::Revive));
         assert!(script.ops.contains(&Op::Spell(Spell::Fire, 20)));
         assert!(script.ops.contains(&Op::HealAlly(9)));
+        assert!(script.ops.contains(&Op::HealAllies(4)));
         assert_eq!(
             Op::Spell(Spell::Ice, 5).to_rust(),
             "Op::Spell(Spell::Ice, 5)"
@@ -1719,6 +1732,8 @@ mod tests {
         assert_eq!(items[1].effect, Effect::HealFull);
         let all = super::items(r#"(item tea "Tea" "t.png" (heal-all 20) "Warm.")"#).unwrap();
         assert_eq!(all[0].effect.to_rust(), "Effect::HealAll(20)");
+        let up = super::items(r#"(item herb "Herb" "h.png" (revive 30) "Wakes.")"#).unwrap();
+        assert_eq!(up[0].effect.to_rust(), "Effect::Revive(30)");
         assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
         assert!(
             super::items(r#"(item x "X" "x.png" (fly) "")"#)

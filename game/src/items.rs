@@ -27,6 +27,9 @@ pub enum Effect {
     HealFull,
     /// So much HP to everyone in the party, see [`use_on`].
     HealAll(u16),
+    /// A fallen one back on their feet with so much HP; other healing
+    /// doesn't reach the fallen.
+    Revive(u16),
     /// Kept for a script to take, like the dynamite.
     Key,
     /// Gets the party away from a battle, not a boss's.
@@ -112,6 +115,7 @@ impl ItemDef {
             Effect::Heal(hp) => write!(w, "Restores {hp} HP"),
             Effect::HealFull => w.write_str("Restores all HP"),
             Effect::HealAll(hp) => write!(w, "Everyone +{hp} HP"),
+            Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
             Effect::Key => w.write_str("Key item"),
             Effect::Flee => w.write_str("Escape a battle"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
@@ -269,6 +273,14 @@ impl Stats {
         let heal = match ITEMS[item].effect {
             Effect::Heal(hp) | Effect::HealAll(hp) => hp,
             Effect::HealFull => self.max_hp,
+            Effect::Revive(hp) => {
+                let after = if self.hp == 0 {
+                    hp.min(self.max_hp)
+                } else {
+                    self.hp
+                };
+                return Some(("HP", self.hp, after));
+            }
             Effect::Equip(slot, stat, _) => {
                 let mut geared = *self;
                 geared.gear[slot as usize] = Some(item as u16);
@@ -276,7 +288,12 @@ impl Stats {
             }
             Effect::Key | Effect::Flee | Effect::Spell(..) => return None,
         };
-        Some(("HP", self.hp, self.hp.saturating_add(heal).min(self.max_hp)))
+        // The fallen need reviving first.
+        let after = match self.hp {
+            0 => 0,
+            hp => hp.saturating_add(heal).min(self.max_hp),
+        };
+        Some(("HP", self.hp, after))
     }
 
     /// What putting on gear `item` takes off, if that raised a different
@@ -315,7 +332,11 @@ impl Stats {
             inventory[item] -= 1;
             let _ = message.push_str("Equipped.");
         } else if after == now {
-            let _ = message.push_str("HP is full.");
+            let _ = message.push_str(match ITEMS[item].effect {
+                Effect::Revive(_) => "Still standing.",
+                _ if now == 0 => "Needs reviving first.",
+                _ => "HP is full.",
+            });
         } else {
             self.hp = after;
             inventory[item] -= 1;

@@ -228,9 +228,11 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
 
-Healing items are food, from an apple (6 HP, `(heal 6)`) to honey (all of
-it, `(heal full)`); the medipack, `(heal-all 40)`, gives everyone in the
-party 40 HP, with no one to choose.
+Healing items are always food, from `Items/Food`: from an apple (6 HP,
+`(heal 6)`) to honey (all of it, `(heal full)`); roast meat,
+`(heal-all 40)`, gives everyone in the party 40 HP, with no one to choose.
+Food doesn't reach the fallen: a revive herb, `(revive 30)`, brings one
+back with 30 HP.
 Apples are cheap, and most monsters leave one behind every other time.
 Items with `flee`, like the smoke bomb, get the party away from a battle;
 spells, `(fire n)`, `(ice n)` and `(thunder n)`, deal n damage to one
@@ -373,7 +375,8 @@ which is what the monster does:
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
 much (white and green numbers); spells, the same as items':
 `(fire n)`, `(ice n)`, `(thunder n)`; `(heal n)`, n HP back to a hurt one
-of its side at random, itself too; `(revive)`, bringing back the others
+of its side at random, itself too, or `(heal-all n)` to each hurt one;
+`(revive)`, bringing back the others
 that fell. Heal and revive only happen if there's anyone to heal or bring
 back; else the script goes on. `(say "text")` puts up a battle message.
 Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
@@ -423,7 +426,8 @@ top, whichever is further from everyone; Y moves it, and messages with
 it): Attack
 (choose a monster), Item (choose food in the item picker, then who gets
 it, which shows their HP before and after, where the commands go; or a
-scroll, then the monster). A smoke bomb from the item picker gets
+scroll, then the monster) or Defend (twice the defense until their next
+turn; spells don't care). A smoke bomb from the item picker gets
 everyone away, except from a boss: there it isn't used up. There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in

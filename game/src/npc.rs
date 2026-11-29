@@ -79,6 +79,7 @@ pub enum Op {
     Drain,
     Spell(Spell, u16),
     HealAlly(u16),
+    HealAllies(u16),
     Revive,
     Drop {
         item: u16,
@@ -511,6 +512,7 @@ impl Npc {
                 | Op::Drain
                 | Op::Spell(..)
                 | Op::HealAlly(_)
+                | Op::HealAllies(_)
                 | Op::Revive
                 | Op::Drop { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,

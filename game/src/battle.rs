@@ -48,8 +48,9 @@ enum Deed {
     Attack,
     Drain,
     Spell(Spell, u16),
-    /// Healing a hurt one of its side by so much.
+    /// Healing a hurt one of its side by so much, or all of them.
     Heal(u16),
+    HealAll(u16),
     Revive,
 }
 
@@ -92,7 +93,7 @@ const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
-const COMMANDS: [&str; 2] = ["Attack", "Item"];
+const COMMANDS: [&str; 3] = ["Attack", "Item", "Defend"];
 const COMMANDS_WIDTH: u32 = 52;
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
@@ -196,7 +197,7 @@ pub enum Pose {
 enum Phase {
     /// The monsters walking into view, and ticks since the start.
     Gather(u16),
-    /// A party member chooses: Attack or Item.
+    /// A party member chooses: Attack, Item or Defend.
     Command(usize),
     /// Choosing whom to attack, or to cast the spell `item` at.
     Target {
@@ -244,6 +245,9 @@ pub struct Battle {
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
+    /// Party members defending, a bit each: twice the defense until their
+    /// next turn.
+    guarding: u8,
     /// Whether the menu and messages are at the top, not the bottom; Y
     /// moves them.
     pub panel_top: bool,
@@ -299,6 +303,7 @@ impl Battle {
             phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
             flash: 0,
+            guarding: 0,
             panel_top: false,
             sparring: false,
             items: None,
@@ -327,6 +332,11 @@ impl Battle {
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
+    }
+
+    #[cfg(test)]
+    pub fn set_enemy_hp(&mut self, i: usize, hp: u16) {
+        self.enemies[i].hp = hp;
     }
 
     /// Makes monster `i` another kind, for trying out scripts.
@@ -424,6 +434,9 @@ impl Battle {
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
+        if let Fighter::Party(m) = next {
+            self.guarding &= !(1 << m);
+        }
         self.message.clear();
         self.phase = match next {
             Fighter::Party(_) => Phase::Command(0),
@@ -502,14 +515,20 @@ impl Battle {
                 }
                 if pressed.a {
                     sound = Some(Sfx::Cursor);
-                    self.phase = if cursor == 0 {
-                        Phase::Target {
+                    self.phase = match cursor {
+                        0 => Phase::Target {
                             enemy: self.targets().next().unwrap_or(0),
                             item: None,
+                        },
+                        1 => {
+                            self.items = Some(Menu::pick(CONSUMABLES));
+                            Phase::Item
                         }
-                    } else {
-                        self.items = Some(Menu::pick(CONSUMABLES));
-                        Phase::Item
+                        _ => {
+                            self.guarding |= 1 << member;
+                            self.say(format_args!("{} defends.", party[member].name));
+                            Phase::Show(SHOW_TICKS)
+                        }
                     };
                 }
             }
@@ -655,6 +674,11 @@ impl Battle {
                     let before = party[who].hp;
                     let message = party[who].use_item(inventory, item);
                     let healed = party[who].hp - before;
+                    // Back on their feet: their turns come again.
+                    if before == 0 && healed > 0 {
+                        let fighter = Fighter::Party(who);
+                        self.wait[Self::slot(fighter)] = self.delay(fighter, party);
+                    }
                     if healed > 0 {
                         self.popup(self.spots[who], healed, true);
                         sound = Some(Sfx::Heal);
@@ -817,6 +841,9 @@ impl Battle {
                 Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
                 // Only with someone to heal or bring back.
                 Op::HealAlly(hp) if self.hurt().next().is_some() => return Some(Deed::Heal(hp)),
+                Op::HealAllies(hp) if self.hurt().next().is_some() => {
+                    return Some(Deed::HealAll(hp));
+                }
                 Op::Revive if self.fallen_others(e) != 0 => return Some(Deed::Revive),
                 Op::Say(text) => self.say(format_args!("{text}")),
                 Op::Drop { item, chance } => {
@@ -885,18 +912,26 @@ impl Battle {
             }
             return (Phase::Act(Act::Revive { revived }, 0), Some(Sfx::Revive));
         }
-        if let Deed::Heal(hp) = deed {
-            let hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
-            let Some(&o) = hurt.get(self.roll() as usize % hurt.len().max(1)) else {
+        if let Deed::Heal(hp) | Deed::HealAll(hp) = deed {
+            let mut hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
+            if hurt.is_empty() {
                 return (self.after_act(), None);
-            };
-            let enemy = &mut self.enemies[o];
-            let healed = hp.min(enemy.def.hp - enemy.hp);
-            enemy.hp += healed;
-            self.popup(self.over(Fighter::Enemy(o)), healed, true);
+            }
+            if let Deed::Heal(_) = deed {
+                let one = hurt[self.roll() as usize % hurt.len()];
+                hurt.retain(|&o| o == one);
+            }
+            let mut healed = 0;
+            for o in hurt {
+                let enemy = &mut self.enemies[o];
+                let gained = hp.min(enemy.def.hp - enemy.hp);
+                enemy.hp += gained;
+                self.popup(self.over(Fighter::Enemy(o)), gained, true);
+                healed |= 1 << o;
+            }
             let heal = Act::Heal {
                 party: 0,
-                enemies: 1 << o,
+                enemies: healed,
             };
             return (Phase::Act(heal, 0), Some(Sfx::Heal));
         }
@@ -908,7 +943,12 @@ impl Battle {
             None => alive[(self.roll() as usize) % alive.len()],
         };
         let attack = self.enemies[e].def.attack;
-        let defense = party[target].get(Stat::Defense);
+        let guard = if self.guarding & 1 << target != 0 {
+            2
+        } else {
+            1
+        };
+        let defense = party[target].get(Stat::Defense).saturating_mul(guard);
         match deed {
             Deed::Spell(spell, damage) => {
                 let cast = Act::Spell {

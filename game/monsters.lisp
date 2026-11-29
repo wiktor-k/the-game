@@ -18,7 +18,8 @@
 ;   chance in a hundred; an action is one last thing before it's gone.
 ; Actions: (attack); (drain), a weaker bite that heals it as much; spells,
 ; (fire n), (ice n) and (thunder n), n damage whatever the defense; (heal n),
-; n HP back to a hurt one of its side, itself too, at random; (revive),
+; n HP back to a hurt one of its side, itself too, at random, or (heal-all n)
+; to each hurt one; (revive),
 ; bringing the fallen others back. Heal and revive only happen if there's
 ; anyone to heal or bring back; else the script goes on.
 ; (say "text") puts up a battle message. Conditions, with if, when, unless,

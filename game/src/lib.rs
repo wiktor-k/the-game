@@ -3226,6 +3226,69 @@ mod battle_tests {
         assert_eq!(game.inventory[medipack], 0);
     }
 
+    /// Defending, twice the defense until the next turn: a slime's bites
+    /// go from a few HP to one each.
+    #[test]
+    fn defending_halves_the_bites() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let hero = &mut game.party[0];
+        // A slime bites for 8 to 12, less half the defense: 2 to 6 HP, 1
+        // when defending.
+        (hero.max_hp, hero.hp, hero.defense) = (999, 999, 12);
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        fight_until(&mut game, &[down, down, A], |game| game.party[0].hp <= 996);
+        assert_eq!(game.party[0].hp, 996, "bitten hard while defending");
+    }
+
+    /// A monster can heal everyone hurt on its side at once.
+    #[test]
+    fn monsters_heal_all() {
+        let cave3 = &assets::CAVE3;
+        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 60));
+        game.party[0].defense = 999;
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        for _ in 0..200 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(up);
+        }
+        // The Cyclops heals all, its two Flams hurt.
+        static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAllies(10), crate::npc::Op::Attack];
+        let cyclops = assets::MONSTERS.iter().position(|m| m.name == "Cyclops");
+        let healer = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &OPS,
+            turn: Some(0),
+            attacked: None,
+            ..assets::MONSTERS[cyclops.unwrap()]
+        }));
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, healer);
+        battle.set_enemy_hp(1, 1);
+        battle.set_enemy_hp(2, 1);
+        let hp = |game: &Game, e| game.battle.as_ref().unwrap().enemy_hp(e);
+        // Defend until it does.
+        fight_until(&mut game, &[down, down, A], |game| hp(game, 1) > 1);
+        assert_eq!((hp(&game, 1), hp(&game, 2)), (11, 11));
+    }
+
     /// A monster heals a hurt one of its side, itself too.
     #[test]
     fn monsters_heal() {
@@ -3883,6 +3946,29 @@ mod item_tests {
         }
         tap(&mut game, A);
         assert_eq!(game.inventory[medipack], 1, "used at full HP");
+    }
+
+    /// Food doesn't reach the fallen; a revive herb does, and only them.
+    #[test]
+    fn reviving_the_fallen() {
+        let id = |id| assets::ITEM_IDS.iter().position(|&i| i == id).unwrap();
+        let (onigiri, herb) = (id("onigiri"), id("revive-herb"));
+        let Effect::Revive(hp) = ITEMS[herb].effect else {
+            panic!("the herb doesn't revive");
+        };
+        let mut inventory = [0; assets::ITEM_COUNT];
+        (inventory[onigiri], inventory[herb]) = (1, 2);
+        let mut rin = Stats::new(1);
+        rin.hp = 0;
+        assert_eq!(
+            rin.use_item(&mut inventory, onigiri),
+            "Needs reviving first."
+        );
+        assert_eq!((rin.hp, inventory[onigiri]), (0, 1));
+        rin.use_item(&mut inventory, herb);
+        assert_eq!((rin.hp, inventory[herb]), (hp, 1));
+        assert_eq!(rin.use_item(&mut inventory, herb), "Still standing.");
+        assert_eq!(inventory[herb], 1);
     }
 
     /// The items that are worn in `slot`, with what they add.

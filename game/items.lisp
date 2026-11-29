@@ -4,7 +4,8 @@
 ; - Name: up to 11 letters, what fits in the item list.
 ; - icon: image in assets/ninja-adventure/Items
 ; - effect: (heal hp), (heal full): all of one's HP, (heal-all hp): hp to
-;   everyone in the party, flee: gets the party away from a battle
+;   everyone in the party, (revive hp): a fallen one back up with hp (other
+;   healing doesn't reach the fallen), flee: gets the party away from a battle
 ;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
 ;   (thunder n), n damage whatever its defense, key: kept for scripts, not
 ;   used up, or gear, worn by one party member and raising one of attack,
@@ -20,7 +21,8 @@
 ; - price: optional; what shops ask for it, and they buy it back for half.
 ;   Shops don't sell or buy items without one, like key items.
 
-; Food heals.
+; Food heals, and brings back the fallen: healing items are always food,
+; from Items/Food, never potions or the like.
 
 (item onigiri "Onigiri" "Food/Onigiri.png" (heal 10)
   "A rice ball."
@@ -54,9 +56,13 @@
   "A jar of honey."
   (price 120))
 
-(item medipack "Medipack" "Potion/Medipack.png" (heal-all 40)
-  "Bandages for all."
+(item roast-meat "Roast Meat" "Food/Meat.png" (heal-all 40)
+  "Plenty to share."
   (price 100))
+
+(item revive-herb "Revive Herb" "Food/TeaLeaf.png" (revive 30)
+  "Bitter, but it wakes."
+  (price 150))
 
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 
