@@ -735,7 +735,9 @@ impl Battle {
         if !matches!(self.phase, Phase::Fled(_)) {
             for (m, stats) in party.iter().enumerate() {
                 let at = self.spots[m] + self.look(Fighter::Party(m), party).offset;
-                let frame = Rectangle::new(at + Point::new(0, 16), Size::new(16, 4));
+                // A pixel below the sprite, a pixel in from its sides so
+                // neighbours' bars don't touch.
+                let frame = Rectangle::new(at + Point::new(1, 17), Size::new(14, 4));
                 d.fill_solid(&frame, Rgb565::BLACK)?;
                 let max = u32::from(stats.max_hp.max(1));
                 let hp = u32::from(stats.hp);
@@ -744,7 +746,7 @@ impl Battle {
                     1 => YELLOW,
                     _ => ui::GREEN,
                 };
-                let full = (hp * 14).div_ceil(max);
+                let full = (hp * 12).div_ceil(max);
                 let bar = Rectangle::new(frame.top_left + Point::new(1, 1), Size::new(full, 2));
                 d.fill_solid(&bar, color)?;
             }
