@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="47">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="55">
  <properties>
   <property name="music" value="4 - Village"/>
  </properties>
@@ -15,6 +15,7 @@
  <tileset firstgid="2855" source="tilesets/element.tsx"/>
  <tileset firstgid="3095" source="tilesets/village-abandoned.tsx"/>
  <tileset firstgid="3335" source="tilesets/collision.tsx"/>
+ <tileset firstgid="3336" source="tilesets/dungeon.tsx"/>
  <layer id="1" name="ground" width="40" height="40">
   <data encoding="csv">
 245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,
@@ -459,6 +460,33 @@
     <property name="to" value="entrance"/>
    </properties>
   </object>
+  <object id="47" gid="3364" x="287.725" y="477.681" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (leave MIKSEN))</property>
+   </properties>
+  </object>
+  <object id="48" gid="3363" x="257.678" y="510.891" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (leave Knight))</property>
+   </properties>
+  </object>
+  <object id="49" gid="3366" x="319.354" y="511.682" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (leave rin))</property>
+   </properties>
+  </object>
+  <object id="50" gid="3367" x="289.307" y="500.612" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (leave hiro))</property>
+   </properties>
+  </object>
+  <object id="52" x="179.491" y="673.684" width="1.58142" height="0.790709"/>
+  <object id="53" x="272" y="368" width="0.794663" height="0.470472"/>
+  <object id="54" x="272.795" y="368.866" width="1.58142" height="0.790709"/>
  </objectgroup>
  <objectgroup color="#00aa00" id="12" name="npcs" tintcolor="#55aa00" offsetx="21.3491" offsety="-8.6978">
   <properties>
