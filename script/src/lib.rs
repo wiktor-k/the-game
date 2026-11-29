@@ -303,6 +303,8 @@ pub enum Effect {
     HealAll,
     /// Not used up: kept for scripts to check and take.
     Key,
+    /// Gets the party away from a battle.
+    Flee,
     /// Worn in a slot, raising a stat.
     Equip(Slot, Stat, u16),
 }
@@ -330,6 +332,7 @@ impl Effect {
             Effect::Heal(hp) => format!("Effect::Heal({hp})"),
             Effect::HealAll => "Effect::HealAll".into(),
             Effect::Key => "Effect::Key".into(),
+            Effect::Flee => "Effect::Flee".into(),
             Effect::Equip(slot, stat, n) => {
                 format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
             }
@@ -389,7 +392,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal all), key, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal all), key, flee, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -398,6 +401,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut critical, mut counter) = (0, 0);
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
+            Expr::Symbol(flee, _) if flee == "flee" => Effect::Flee,
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
@@ -1608,8 +1612,10 @@ mod tests {
         assert!(
             super::items(r#"(item x "X" "x.png" (fly) "")"#)
                 .unwrap_err()
-                .starts_with("line 1: expected (heal hp), (heal all), key, or gear")
+                .starts_with("line 1: expected (heal hp), (heal all), key, flee, or gear")
         );
+        let bomb = super::items(r#"(item bomb "Bomb" "b.png" flee "Poof.")"#).unwrap();
+        assert_eq!(bomb[0].effect.to_rust(), "Effect::Flee");
         let katana = &super::items(
             r#"(item katana "Katana" "k.png" (weapon (attack 4)) "Sharp.")
                (item boots "Boots" "b.png" (accessory (speed 2)) "Fast.")"#,

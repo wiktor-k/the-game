@@ -3,9 +3,10 @@
 ; - id: name used in scripts, e.g. (give onigiri)
 ; - Name: up to 11 letters, what fits in the item list.
 ; - icon: image in assets/ninja-adventure/Items
-; - effect: (heal hp), (heal all), key: kept for scripts, not used up, or
-;   gear, worn by one party member and raising one of attack, defense or
-;   speed: (weapon (attack n)), (armor (defense n)), (accessory (speed n)).
+; - effect: (heal hp), (heal all), flee: gets the party away from a battle
+;   (not a boss's), key: kept for scripts, not used up, or gear, worn by
+;   one party member and raising one of attack, defense or speed:
+;   (weapon (attack n)), (armor (defense n)), (accessory (speed n)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5. Any gear may
@@ -49,6 +50,12 @@
 (item honey "Honey" "Food/Honey.png" (heal all)
   "A jar of honey."
   (price 120))
+
+; Smoke bombs are the way out of a battle.
+
+(item smoke-bomb "Smoke Bomb" "Projectile/Bomb.png" flee
+  "Vanish in a puff."
+  (price 15))
 
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key
   "Clears rubble.")

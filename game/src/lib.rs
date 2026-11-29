@@ -2593,8 +2593,9 @@ mod battle_tests {
         assert!(game.battle.is_none());
     }
 
-    /// The Cyclops plays its own music and can't be run from. Beaten, it
-    /// leaves a chest where it stood, also when coming back.
+    /// The Cyclops plays its own music and can't be fled from with a
+    /// smoke bomb. Beaten, it leaves a chest where it stood, also when
+    /// coming back.
     #[test]
     fn the_cyclops_cant_be_fled_and_leaves_a_chest() {
         let cave3 = &assets::CAVE3;
@@ -2625,18 +2626,24 @@ mod battle_tests {
         let music = AudioEvent::Music(music.expect("boss music"));
         assert!(game.take_audio().contains(&music));
 
-        // Run: down twice, A. Never works.
+        // Item, the smoke bomb: never works, and isn't used up.
+        let bomb = assets::ITEM_IDS
+            .iter()
+            .position(|&id| id == "smoke-bomb")
+            .unwrap();
+        game.inventory[bomb] = 1;
         let mut tries = 0;
         while tries < 5 {
             if game.battle.as_ref().is_some_and(|b| b.commanding()) {
-                for input in [down, Buttons::default(), down, Buttons::default(), A] {
+                for input in [down, Buttons::default(), A, Buttons::default(), A] {
                     game.update(input);
                 }
                 tries += 1;
             }
             game.update(Buttons::default());
-            assert!(game.battle.is_some(), "ran from the boss");
+            assert!(game.battle.is_some(), "fled from the boss");
         }
+        assert_eq!(game.inventory[bomb], 1, "the smoke bomb was used up");
         for _ in 0..2000 {
             if game.battle.is_none() {
                 break;
@@ -2841,17 +2848,22 @@ mod battle_tests {
         play(&mut game, &[A, down, A], |game| flams_alive(game) == 0);
         assert_ne!(battle(&game).message(), "Counter: Fire!");
 
-        // Pass (Run never works here) until they're back, wearing the
-        // Cyclops Eye: now and then it strikes back.
+        // Pass (a smoke bomb never works here) until they're back,
+        // wearing the Cyclops Eye: now and then it strikes back.
         let eye = assets::ITEM_IDS
             .iter()
             .position(|&id| id == "cyclops-eye")
             .unwrap();
+        let bomb = assets::ITEM_IDS
+            .iter()
+            .position(|&id| id == "smoke-bomb")
+            .unwrap();
+        game.inventory[bomb] = 1;
         game.party[0].gear[Slot::Accessory as usize] = Some(eye as u16);
         game.party[0].attack = 1;
         let countered = core::cell::Cell::new(false);
         let said = core::cell::RefCell::new(Vec::new());
-        let turns = play(&mut game, &[down, down, A], |game| {
+        let turns = play(&mut game, &[down, A, A], |game| {
             let message = battle(game).message();
             countered.set(countered.get() || message == "Counter!");
             let mut said = said.borrow_mut();
@@ -3105,7 +3117,7 @@ mod battle_tests {
     }
 
     #[test]
-    fn running_away_gives_a_moment_to_leave() {
+    fn a_smoke_bomb_gives_a_moment_to_leave() {
         let down = Buttons {
             down: true,
             ..Buttons::default()
@@ -3114,45 +3126,44 @@ mod battle_tests {
             right: true,
             ..Buttons::default()
         };
-        for _ in 0..10 {
-            // Walk into the monster from the left.
-            let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
-            for _ in 0..100 {
-                if game.battle.is_some() {
-                    break;
-                }
-                game.update(right);
+        let none = Buttons::default();
+        // Walk into the monster from the left.
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let bomb = assets::ITEM_IDS
+            .iter()
+            .position(|&id| id == "smoke-bomb")
+            .unwrap();
+        game.inventory[bomb] = 1;
+        for _ in 0..100 {
+            if game.battle.is_some() {
+                break;
             }
-            let start = game.player.feet();
-            // Run: down twice, A; tries until it works.
-            for _ in 0..200 {
-                let battle = game.battle.as_ref().unwrap();
-                if battle.commanding() {
-                    game.update(down);
-                    game.update(Buttons::default());
-                    game.update(down);
-                    game.update(Buttons::default());
-                    game.update(A);
-                }
-                game.update(Buttons::default());
-                if game.battle.is_none() {
-                    break;
+            game.update(right);
+        }
+        let start = game.player.feet();
+        // Item, the smoke bomb: always works.
+        for _ in 0..200 {
+            if game.battle.as_ref().unwrap().commanding() {
+                for input in [down, none, A, none, A] {
+                    game.update(input);
                 }
             }
+            game.update(none);
             if game.battle.is_none() {
-                // Ran back the way they came, and no new battle for now
-                // even when walking right back.
-                assert!(game.player.feet().x < start.x - 16);
-                assert_eq!(game.player.dir, Dir::Left);
-                for _ in 0..20 {
-                    game.update(right);
-                }
-                assert!(game.battle.is_none());
-                assert!(!game.npcs[0].hidden);
-                return;
+                break;
             }
         }
-        panic!("never got away");
+        assert!(game.battle.is_none(), "never got away");
+        assert_eq!(game.inventory[bomb], 0, "the smoke bomb wasn't used up");
+        // Ran back the way they came, and no new battle for now even when
+        // walking right back.
+        assert!(game.player.feet().x < start.x - 16);
+        assert_eq!(game.player.dir, Dir::Left);
+        for _ in 0..20 {
+            game.update(right);
+        }
+        assert!(game.battle.is_none());
+        assert!(!game.npcs[0].hidden);
     }
 }
 

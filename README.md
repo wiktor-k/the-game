@@ -229,6 +229,8 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 
 Healing items are food, from an apple (6 HP) to honey (all of it).
 Apples are cheap, and most monsters leave one behind every other time.
+Items with `flee`, like the smoke bomb, get the party away from a battle;
+they're used only there (the menu shows them grey).
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one, like key items, can't be bought
@@ -412,7 +414,9 @@ longer it comes after it; the column grows with them. While choosing a target, i
 top, whichever is further from everyone; Y moves it, and messages with
 it): Attack
 (choose a monster), Item (choose food in the item picker, then who gets
-it, which shows their HP before and after) or Run (works three times in four, never against a boss). There's no
+it, which shows their HP before and after, where the commands go). A
+smoke bomb from the item picker gets everyone away, except from a boss:
+there it isn't used up. There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in
 white, healing in green.

@@ -693,7 +693,7 @@ impl Menu {
         let picking = self.tab == Tab::Use;
         let unusable = match self.tab {
             Tab::Use => n >= usable,
-            Tab::Items => matches!(def.effect, Effect::Key),
+            Tab::Items => !def.usable(),
             Tab::Buy => gold < u32::from(def.price.unwrap_or(0)),
             _ => false,
         };

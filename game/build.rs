@@ -236,9 +236,9 @@ fn main() {
     // Saves name things, so they still load after the lists change.
     let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
-    // What can be used in battle: food.
+    // What can be used in battle: food and smoke bombs.
     let consumables: Vec<usize> = (ctx.items.iter().enumerate())
-        .filter(|(_, i)| matches!(i.effect, script::Effect::Heal(_) | script::Effect::HealAll))
+        .filter(|(_, i)| !matches!(i.effect, script::Effect::Key | script::Effect::Equip(..)))
         .map(|(n, _)| n)
         .collect();
     writeln!(code, "pub static CONSUMABLES: &[u16] = &{consumables:?};").unwrap();

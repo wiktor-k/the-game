@@ -101,7 +101,7 @@
     <property name="script">(on talk
   (face player)
   (say "Welcome! Have a look around.")
-  (shop apple onigiri cookie yakitori noodles honey ninjaku katana chain-mail)
+  (shop apple onigiri cookie yakitori noodles honey smoke-bomb ninjaku katana chain-mail)
   (say "Come again, and mind the monsters!"))</property>
     <property name="sprite" value="Villager4"/>
    </properties>

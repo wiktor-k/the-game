@@ -15,7 +15,7 @@ use crate::{
         ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{MAX_COUNT, MAX_PARTY, Message, Party, Slot, Stat},
+    items::{Effect, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
     ui::{self, CHAR, GREY, WHITE},
@@ -78,7 +78,9 @@ pub(crate) const STRIKE_TICKS: u16 = STEP_IN + HOLD + 8;
 const LUNGE: i32 = 8;
 /// A beaten monster blinks, then goes up in smoke.
 pub(crate) const BLINK: u16 = 12;
-const VANISH_TICKS: u16 = BLINK + 6 * FX_FRAME;
+const VANISH_TICKS: u16 = BLINK + SMOKE_FRAMES * FX_FRAME;
+/// Frames in the puff of smoke.
+const SMOKE_FRAMES: u16 = 6;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
 /// Fire: a burst of flame on the target, the damage lands halfway in.
 /// It hits half again as hard as a strike.
@@ -88,10 +90,9 @@ const FIRE_TICKS: u16 = 8 * FX_FRAME;
 const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
-/// Ticks the party runs off for when it gets away.
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
-const COMMANDS: [&str; 3] = ["Attack", "Item", "Run"];
+const COMMANDS: [&str; 2] = ["Attack", "Item"];
 const COMMANDS_WIDTH: u32 = 52;
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
@@ -193,7 +194,7 @@ pub enum Pose {
 enum Phase {
     /// The monsters walking into view, and ticks since the start.
     Gather(u16),
-    /// A party member chooses: Attack, Item or Run.
+    /// A party member chooses: Attack or Item.
     Command(usize),
     /// Choosing whom to attack: index into the enemies.
     Target(usize),
@@ -490,24 +491,11 @@ impl Battle {
                 }
                 if pressed.a {
                     sound = Some(Sfx::Cursor);
-                    self.phase = match cursor {
-                        0 => Phase::Target(self.targets().next().unwrap_or(0)),
-                        1 => {
-                            self.items = Some(Menu::pick(CONSUMABLES));
-                            Phase::Item
-                        }
-                        _ => {
-                            // Works three times in four, never from a boss.
-                            let boss = self.enemies.iter().any(|e| e.def.boss);
-                            if !boss && !self.roll().is_multiple_of(4) {
-                                self.say(format_args!("Got away!"));
-                                sound = Some(Sfx::Door);
-                                Phase::Fled(FLEE_TICKS)
-                            } else {
-                                self.say(format_args!("Can't get away!"));
-                                Phase::Show(SHOW_TICKS)
-                            }
-                        }
+                    self.phase = if cursor == 0 {
+                        Phase::Target(self.targets().next().unwrap_or(0))
+                    } else {
+                        self.items = Some(Menu::pick(CONSUMABLES));
+                        Phase::Item
                     };
                 }
             }
@@ -555,6 +543,20 @@ impl Battle {
                 let menu = self.items.get_or_insert_with(|| Menu::pick(CONSUMABLES));
                 let no_saves = core::array::from_fn(|_| None);
                 match menu.update(pressed, inventory, party, gold, &no_saves) {
+                    // A smoke bomb gets everyone away, but not from a boss.
+                    Action::Picked(Some(item)) if ITEMS[item].effect == Effect::Flee => {
+                        self.items = None;
+                        if self.enemies.iter().any(|e| e.def.boss) {
+                            self.say(format_args!("Can't get away!"));
+                            sound = Some(Sfx::Denied);
+                            self.phase = Phase::Show(SHOW_TICKS);
+                        } else {
+                            inventory[item] -= 1;
+                            self.say(format_args!("Got away!"));
+                            sound = Some(Sfx::Door);
+                            self.phase = Phase::Fled(FLEE_TICKS);
+                        }
+                    }
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
                         self.phase = Phase::ItemTarget { item, member };
@@ -1158,6 +1160,15 @@ impl Battle {
                     let _ = effects.push((&FX_RING, 32, at, t));
                 }
             }
+            // The smoke bomb's puff where the party stood, sped up to
+            // clear before they're gone.
+            Phase::Fled(left) => {
+                let t = (FLEE_TICKS - left) * SMOKE_FRAMES * FX_FRAME / FLEE_TICKS;
+                for m in 0..party.len() {
+                    let at = self.body(Fighter::Party(m)).center();
+                    let _ = effects.push((&FX_SMOKE, 32, at, t));
+                }
+            }
             Phase::Gather(t) => {
                 for e in enemies.filter(|&e| self.enemies[e].ambush) {
                     let at = self.body(Fighter::Enemy(e)).center();
@@ -1305,14 +1316,8 @@ impl Battle {
         if let Phase::ItemTarget { item, member } = self.phase
             && let Some(stats) = party.get(member)
         {
-            // Next to where the commands go.
-            let commands = menu(COMMANDS.len(), COMMANDS_WIDTH);
-            let mut area = message_window(size, 2, top);
-            area.top_left.y = if top {
-                commands.top_left.y + commands.size.height as i32 + 2
-            } else {
-                commands.top_left.y - area.size.height as i32 - 2
-            };
+            // Where the commands go.
+            let area = message_window(size, 2, top);
             ui::window(d, &area)?;
             let at = area.top_left + Point::new(5, 4);
             ui::text(d, stats.name, at, WHITE)?;

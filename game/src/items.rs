@@ -26,6 +26,8 @@ pub enum Effect {
     HealAll,
     /// Kept for a script to take, like the dynamite.
     Key,
+    /// Gets the party away from a battle, not a boss's.
+    Flee,
     /// Worn in a slot, raising a stat.
     Equip(Slot, Stat, u16),
 }
@@ -71,7 +73,7 @@ impl Stat {
 impl ItemDef {
     /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
-        self.effect != Effect::Key
+        !matches!(self.effect, Effect::Key | Effect::Flee)
     }
 
     /// What a shop pays for one.
@@ -86,6 +88,7 @@ impl ItemDef {
             Effect::Heal(hp) => write!(w, "Restores {hp} HP"),
             Effect::HealAll => w.write_str("Restores all HP"),
             Effect::Key => w.write_str("Key item"),
+            Effect::Flee => w.write_str("Escape a battle"),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };
     }
@@ -235,7 +238,7 @@ impl Stats {
     }
 
     /// What item `item` would do: the stat it changes, its value now and
-    /// after. `None` for keys.
+    /// after. `None` for keys and smoke bombs.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
         let heal = match ITEMS[item].effect {
             Effect::Heal(hp) => hp,
@@ -245,7 +248,7 @@ impl Stats {
                 geared.gear[slot as usize] = Some(item as u16);
                 return Some((stat.label(), self.get(stat), geared.get(stat)));
             }
-            Effect::Key => return None,
+            Effect::Key | Effect::Flee => return None,
         };
         Some(("HP", self.hp, self.hp.saturating_add(heal).min(self.max_hp)))
     }
