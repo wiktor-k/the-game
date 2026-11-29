@@ -19,12 +19,24 @@ pub const GREEN: Rgb565 = Rgb565::new(10, 63, 10);
 pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
 const FILL: Rgb565 = Rgb565::new(3, 10, 14);
+const LINES: Rgb565 = Rgb565::new(2, 8, 11);
 const SHADE: Rgb565 = Rgb565::new(1, 5, 8);
 
 pub fn window<D: DrawTarget<Color = Rgb565>>(d: &mut D, area: &Rectangle) -> Result<(), D::Error> {
     d.fill_solid(area, BORDER)?;
     d.fill_solid(&area.offset(-1), SHADE)?;
-    d.fill_solid(&area.offset(-2), FILL)
+    backdrop(d, &area.offset(-2))
+}
+
+/// What windows are filled with: blue, with a darker diagonal line every
+/// four pixels, lined up from one window to the next.
+pub fn backdrop<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+) -> Result<(), D::Error> {
+    d.fill_solid(area, FILL)?;
+    let lines = area.points().filter(|p| (p.x + p.y).rem_euclid(4) == 0);
+    d.draw_iter(lines.map(|p| Pixel(p, LINES)))
 }
 
 /// Draws `text` with its top-left corner at `at`.

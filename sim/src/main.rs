@@ -23,9 +23,9 @@ use embedded_graphics_simulator::{
 use game::{Buttons, Game, SLOTS, TICKS_PER_SECOND, audio::Mixer};
 use sdl2::{
     GameControllerSubsystem,
+    audio::{AudioCallback, AudioDevice, AudioSpecDesired},
     controller::{Axis, Button, GameController},
 };
-use tinyaudio::{OutputDevice, OutputDeviceParameters, run_output_device};
 
 fn main() {
     let size = std::env::args()
@@ -84,25 +84,37 @@ fn main() {
     }
 }
 
-/// Plays what the mixer makes; without a sound device the game runs silent.
-fn start_sound(mixer: Arc<Mutex<Mixer>>) -> Option<OutputDevice> {
-    let params = OutputDeviceParameters {
-        sample_rate: 44_100,
-        channels_count: 2,
-        channel_sample_count: 1024,
+/// Hands SDL what the mixer makes, at the rate it asks for.
+struct Sound {
+    mixer: Arc<Mutex<Mixer>>,
+    rate: u32,
+}
+
+impl AudioCallback for Sound {
+    type Channel = i16;
+
+    fn callback(&mut self, out: &mut [i16]) {
+        self.mixer.lock().unwrap().render(out, self.rate);
+    }
+}
+
+/// Plays what the mixer makes, through the simulator's own SDL; without a
+/// sound device the game runs silent.
+fn start_sound(mixer: Arc<Mutex<Mixer>>) -> Option<AudioDevice<Sound>> {
+    let desired = AudioSpecDesired {
+        freq: Some(44_100),
+        channels: Some(1),
+        samples: Some(1024),
     };
-    let mut samples = Vec::new();
-    let device = run_output_device(params, move |data| {
-        samples.resize(data.len() / 2, 0);
-        mixer
-            .lock()
-            .unwrap()
-            .render(&mut samples, params.sample_rate as u32);
-        for (frame, &s) in data.chunks_exact_mut(2).zip(&samples) {
-            frame.fill(f32::from(s) / 32768.0);
-        }
+    let device = sdl2::init().and_then(|sdl| sdl.audio()).and_then(|audio| {
+        audio.open_playback(None, &desired, |spec| Sound {
+            mixer,
+            rate: spec.freq as u32,
+        })
     });
-    device.inspect_err(|e| eprintln!("no sound: {e}")).ok()
+    let device = device.inspect_err(|e| eprintln!("no sound: {e}")).ok()?;
+    device.resume();
+    Some(device)
 }
 
 fn set_key(buttons: &mut Buttons, key: Keycode, pressed: bool) {

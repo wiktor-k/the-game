@@ -408,7 +408,7 @@
   </object>
   <object id="17" name="chest" x="232" y="382">
    <properties>
-    <property name="chest" value="medipack"/>
+    <property name="chest" value="honey"/>
     <property name="level" type="int" value="1"/>
    </properties>
    <point/>
@@ -430,8 +430,8 @@
     (do
       (say &quot;Ah, a visitor! I'm Ben. There's a bridge down south.&quot;
            &quot;You can walk over it... or under it, along the river bank.&quot;
-           &quot;You look tired. Take this potion. Press X to open your bag.&quot;)
-      (give potion)
+           &quot;You look tired. Take this yakitori. Press X to open your bag.&quot;)
+      (give yakitori)
       (set met-old-man))))</property>
     <property name="sprite" value="OldMan"/>
    </properties>

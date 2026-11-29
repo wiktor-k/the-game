@@ -228,16 +228,16 @@
 
 (on talk
   (set seen-rubble)
-  (if (has dynamite)
-    (ask "Use the dynamite?"
-      ("Light it!"
-        (take dynamite)
-        (sound boom)
-        (set rubble-cleared)
-        (hide)
-        (say "BOOM! The rubble is gone. Stairs lead down into the dark."))
-      ("Not yet."))
-    (say "Rubble blocks the stairs down. Fists won't move this.")))</property>
+  (say "Rubble blocks the stairs down. Fists won't move this."))
+
+(on touch
+  (set seen-rubble)
+  (use dynamite)
+  (take dynamite)
+  (sound boom)
+  (set rubble-cleared)
+  (hide)
+  (say "BOOM! The rubble is gone. Stairs lead down into the dark."))</property>
    </properties>
   </object>
   <object id="9" name="slime" x="104" y="302">

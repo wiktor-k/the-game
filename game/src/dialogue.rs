@@ -25,7 +25,13 @@ pub struct Dialogue {
     choices: heapless::Vec<&'static str, MAX_CHOICES>,
     choice: usize,
     answer: Option<usize>,
+    /// Ticks until the last choice, the one that backs out, is picked
+    /// after B; 0 when B wasn't pressed.
+    cancelling: u8,
 }
+
+/// How long B shows the cursor on the last choice before picking it.
+const CANCEL_TICKS: u8 = 12;
 
 impl Dialogue {
     pub fn new(text: &'static str, speaker: Option<usize>) -> Self {
@@ -46,6 +52,7 @@ impl Dialogue {
             choices,
             choice: 0,
             answer: None,
+            cancelling: 0,
         }
     }
 
@@ -59,9 +66,15 @@ impl Dialogue {
         self.answer
     }
 
-    /// Reveals the next character.
+    /// Reveals the next character, or picks the last choice after B.
     pub fn update(&mut self) {
         self.shown = self.shown.saturating_add(1);
+        if self.cancelling > 0 {
+            self.cancelling -= 1;
+            if self.cancelling == 0 {
+                self.answer = Some(self.choice);
+            }
+        }
     }
 
     /// Whether the choices are up, waiting for the player: the question is
@@ -76,6 +89,9 @@ impl Dialogue {
 
     /// Moves the cursor among the choices; returns whether it moved.
     pub fn move_choice(&mut self, down: bool) -> bool {
+        if self.cancelling > 0 {
+            return false;
+        }
         let before = self.choice;
         self.choice = if down {
             (self.choice + 1).min(self.choices.len().saturating_sub(1))
@@ -104,6 +120,20 @@ impl Dialogue {
             // A question stays until its NPC takes the answer.
             self.choices.is_empty()
         }
+    }
+
+    /// Handles a press of B: like A, but on a question it moves the cursor
+    /// to the last choice, which backs out, and picks it a moment later.
+    /// Returns `true` when the text is done.
+    pub fn cancel(&mut self, width: u32) -> bool {
+        if !self.choosing(width) {
+            return self.advance(width);
+        }
+        if self.cancelling == 0 {
+            self.choice = self.choices.len() - 1;
+            self.cancelling = CANCEL_TICKS;
+        }
+        false
     }
 
     fn last_page(&self, columns: usize) -> bool {
@@ -250,5 +280,25 @@ mod tests {
         assert_eq!(d.page, 1);
         d.shown = usize::MAX;
         assert!(d.advance(120), "last page done");
+    }
+
+    /// B reads on like A; on a question it jumps to the last choice and
+    /// picks it a moment later.
+    #[test]
+    fn b_backs_out() {
+        let mut d = Dialogue::new("Hello.", None);
+        assert!(!d.cancel(120), "B shows the whole page");
+        assert!(d.cancel(120), "B closes it");
+
+        let choices = heapless::Vec::from_slice(&["Yes", "Maybe", "No"]).unwrap();
+        let mut d = Dialogue::ask("Well?", None, choices);
+        d.shown = usize::MAX;
+        assert!(!d.cancel(120));
+        assert_eq!((d.choice, d.answer), (2, None), "picked right away");
+        assert!(!d.move_choice(false), "moved while backing out");
+        for _ in 0..CANCEL_TICKS {
+            d.update();
+        }
+        assert_eq!(d.answer, Some(2));
     }
 }

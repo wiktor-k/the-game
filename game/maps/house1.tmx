@@ -101,7 +101,7 @@
     <property name="script">(on talk
   (face player)
   (if met-old-man
-    (say "Ben gave you one of his potions? He must like you.")
+    (say "Ben gave you some of his yakitori? He must like you.")
     (say "Ben's out in the garden, telling the cabbages about the bridge again.")))</property>
     <property name="sprite" value="OldWoman"/>
    </properties>

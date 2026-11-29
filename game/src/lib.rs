@@ -186,7 +186,7 @@ pub struct Game {
     shift_to: Point,
     /// Notes like "Got 1 Big Sword", shown one after another, and how long
     /// the first one has been up.
-    notes: heapless::Deque<Message, 4>,
+    notes: heapless::Deque<(Message, Option<usize>), 4>,
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<&'static [u16]>,
@@ -207,6 +207,9 @@ pub struct Game {
     play_ticks: u32,
     /// The leader asleep in a bed, a script's `(sleep)`.
     sleep: Option<Sleep>,
+    /// Where Y put the dialogue box: at the top, or not; out of the
+    /// player's way until then, and again after walking on.
+    dialogue_top: Option<bool>,
 }
 
 impl Default for Game {
@@ -252,9 +255,6 @@ impl Game {
         };
         self.to_store = Some((slot, save.encode()));
         self.saves[slot] = Some(save);
-        let mut note = Message::new();
-        let _ = write!(note, "Saved");
-        let _ = self.notes.push_back(note);
         self.play(Sfx::Item);
     }
 
@@ -267,9 +267,10 @@ impl Game {
     /// Starts over from `save`, or a new game; the saves stay.
     fn start(&mut self, save: Option<Save>) {
         let saves = core::mem::take(&mut self.saves);
-        let scale = self.scale;
+        // Buttons still held from choosing don't press anything again.
+        let (scale, prev) = (self.scale, self.prev);
         *self = Self::new();
-        (self.saves, self.scale) = (saves, scale);
+        (self.saves, self.scale, self.prev) = (saves, scale, prev);
         if let Some(save) = save {
             (self.flags, self.inventory) = (save.flags, save.inventory);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
@@ -334,6 +335,15 @@ impl Game {
         self.sleep.is_some_and(|s| s.ticks < SLEEP_TICKS - GET_UP)
     }
 
+    /// Whether the dialogue box goes at the top: where Y put it, or out of
+    /// the player's way.
+    fn dialogue_top(&self) -> bool {
+        let view = self.view.get();
+        let player_y = self.player.px().y + 8 - self.camera(view).y;
+        self.dialogue_top
+            .unwrap_or(player_y > view.height as i32 / 2)
+    }
+
     /// What a choice on the slot screen does.
     fn on_slots(&mut self, action: SlotAction) {
         match action {
@@ -342,10 +352,7 @@ impl Game {
             SlotAction::NewGame => self.start(None),
             SlotAction::Load(slot) => self.start(self.saves[slot].clone()),
             SlotAction::Delete(slot) => self.delete_save(slot),
-            SlotAction::Save(slot) => {
-                self.save_to(slot);
-                (self.slots, self.saving) = (None, false);
-            }
+            SlotAction::Save(slot) => self.save_to(slot),
             SlotAction::Close => {
                 (self.slots, self.saving) = (None, false);
                 self.play(Sfx::Close);
@@ -392,6 +399,7 @@ impl Game {
             saving: false,
             play_ticks: 0,
             sleep: None,
+            dialogue_top: None,
         };
         game.start_music();
         game.reset_trail();
@@ -624,15 +632,12 @@ impl Game {
                         self.play(Sfx::Close);
                     }
                 }
-                Action::Save(slot) => {
-                    self.save_to(slot);
-                    self.menu = None;
-                }
+                Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
             }
             return;
         }
-        if pressed.x {
+        if pressed.x && self.dialogue.is_none() {
             self.menu = Some(Menu::new(self.map.safe()));
             self.play(Sfx::Open);
             return;
@@ -655,6 +660,18 @@ impl Game {
             && let Some(dialogue) = &mut self.dialogue
             && dialogue.move_choice(pressed.down)
         {
+            self.play(Sfx::Cursor);
+        }
+        // B reads on too; on a question it backs out with the last choice.
+        if pressed.b
+            && let Some(dialogue) = &mut self.dialogue
+            && dialogue.cancel(width)
+        {
+            self.dialogue = None;
+        }
+        // Y moves the box between the top and the bottom.
+        if pressed.y && self.dialogue.is_some() {
+            self.dialogue_top = Some(!self.dialogue_top());
             self.play(Sfx::Cursor);
         }
         // A reads on through the text, or talks to whoever is in front.
@@ -682,6 +699,7 @@ impl Game {
         let walking = self.player.pos != before;
         if walking {
             self.record_step();
+            self.dialogue_top = None;
         }
         // Walking into something with a `touch` section, like a locked
         // door, runs it once per bump.
@@ -731,7 +749,7 @@ impl Game {
             if now > was {
                 let mut note = Message::new();
                 let _ = write!(note, "Got {} {}", now - was, assets::ITEMS[item].name);
-                let _ = self.notes.push_back(note);
+                let _ = self.notes.push_back((note, Some(item)));
                 gained = true;
             }
         }
@@ -939,11 +957,20 @@ impl Game {
         // Everyone in view: the camera moves to show the party clear of
         // the windows, the monsters walk to the nearest spot in view.
         let view = self.view.get();
-        let windows = battle::windows(view);
         let party: heapless::Vec<Rectangle, MAX_PARTY> = core::iter::once(&self.player)
             .chain(&self.followers)
             .map(|a| Rectangle::new(a.px(), SPRITE))
             .collect();
+        // The menu and messages go at the top or the bottom, away from
+        // everyone; Y moves them.
+        let middle = party
+            .iter()
+            .chain(&monsters)
+            .map(|r| r.center().y)
+            .sum::<i32>()
+            / (party.len() + monsters.len()) as i32;
+        let panel_top = middle - self.camera(view).y > view.height as i32 / 2;
+        let windows = battle::windows(view, panel_top);
         let center = self.player.px() + Point::new(8, 8);
         let shows = |sprite: &Rectangle, camera: Point| {
             let on_screen = sprite.translate(-camera);
@@ -1005,7 +1032,7 @@ impl Game {
             let _ = spots.push(actor.px());
         }
         self.dialogue = None;
-        self.battle = Some(Battle::new(
+        let mut battle = Battle::new(
             &foes,
             &from,
             &self.npcs,
@@ -1013,7 +1040,9 @@ impl Game {
             &spots,
             &party_from,
             self.rng,
-        ));
+        );
+        battle.panel_top = panel_top;
+        self.battle = Some(battle);
         for &i in &foes {
             self.npcs[i].lurking = false;
         }
@@ -1233,23 +1262,24 @@ impl Game {
         }
 
         if let Some(dialogue) = &self.dialogue {
-            // Keep the box out of the player's way.
-            let player_y = self.player.px().y + 8 - view.top_left.y;
-            dialogue.draw(&mut screen, player_y > size.height as i32 / 2, self.tick)?;
+            dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
-        if let Some(note) = self.notes.front() {
-            // Always at the top, over a dialogue that's there too.
-            let width = note.len() as u32 * ui::CHAR.width + 10;
+        if let Some((note, item)) = self.notes.front() {
+            // Always at the top, over a dialogue that's there too; the
+            // item's icon first.
+            let icon = item.map(|i| assets::ITEMS[i].icon);
+            let room = icon.map_or(0, |icon| icon.size().width + 3);
+            let width = note.len() as u32 * ui::CHAR.width + 10 + room;
             let height = ui::CHAR.height + 8;
             let x = (size.width.saturating_sub(width) / 2) as i32;
             let area = Rectangle::new(Point::new(x, 4), Size::new(width, height));
             ui::window(&mut screen, &area)?;
-            ui::text(
-                &mut screen,
-                note,
-                area.top_left + Point::new(5, 4),
-                ui::WHITE,
-            )?;
+            if let Some(icon) = icon {
+                let y = (height as i32 - icon.size().height as i32) / 2;
+                icon.draw_all(&mut screen, area.top_left + Point::new(5, y))?;
+            }
+            let at = area.top_left + Point::new(5 + room as i32, 4);
+            ui::text(&mut screen, note, at, ui::WHITE)?;
         }
 
         if let Some(battle) = &self.battle {
@@ -1484,7 +1514,7 @@ mod tests {
         tap(&mut game, PRESS_A); // the first slot
         let (slot, bytes) = game.take_save().expect("nothing to store");
         assert_eq!(slot, 0);
-        assert!(game.menu.is_none(), "menu still open");
+        assert!(game.menu.is_some(), "menu closed after saving");
 
         let mut game = Game::boot([&bytes, &[], &[]]);
         assert!(game.slots.is_some(), "no load screen");
@@ -1550,10 +1580,31 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(game.slots.is_some(), "no save screen");
         tap(&mut game, PRESS_A); // the first slot, empty
-        assert!(game.slots.is_none());
+        assert!(game.slots.is_some(), "closed after saving");
         let (slot, bytes) = game.take_save().expect("nothing to store");
         assert_eq!(slot, 0);
         assert_eq!(Save::decode(&bytes).map(|s| s.map), Some(game.map.index()));
+        let b = Buttons {
+            b: true,
+            ..Default::default()
+        };
+        tap(&mut game, b);
+        assert!(game.slots.is_none(), "didn't close");
+
+        // Loading it, A still held from choosing the slot doesn't talk to
+        // the orb again.
+        let mut game = Game::boot([&bytes, &[], &[]]);
+        tap(
+            &mut game,
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..10 {
+            game.update(PRESS_A);
+        }
+        assert!(game.slots.is_none(), "the save screen came up again");
     }
 
     /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,
@@ -1727,26 +1778,31 @@ mod tests {
             up: true,
             ..Default::default()
         };
-        press(&mut game, up, 10); // bump into the rubble
         let rubble = game
             .npcs
             .iter()
             .position(|npc| npc.def.name == "rubble")
             .expect("rubble");
-
-        tap(&mut game, a);
-        read_all(&mut game);
-        assert!(!game.npcs[rubble].hidden, "cleared without dynamite");
-
         let dynamite = ITEMS
             .iter()
             .position(|item| item.name == "Dynamite")
             .expect("dynamite");
-        game.inventory[dynamite] = 1;
-        tap(&mut game, a);
+        let b = Buttons {
+            b: true,
+            ..Default::default()
+        };
+        press(&mut game, up, 10); // bump into the rubble: what to use?
+        assert!(game.menu.is_some(), "no item picker");
+        tap(&mut game, b); // nothing fits
         read_all(&mut game);
+        assert!(!game.npcs[rubble].hidden, "cleared without dynamite");
+
+        game.inventory[dynamite] = 1;
+        press(&mut game, Buttons::default(), 2);
+        press(&mut game, up, 10);
+        assert!(game.menu.is_some(), "no item picker");
         game.take_audio();
-        tap(&mut game, a); // "Light it!"
+        tap(&mut game, a); // the dynamite
         read_all(&mut game);
         assert!(game.npcs[rubble].hidden, "rubble still there");
         assert_eq!(game.inventory[dynamite], 0);
@@ -2092,7 +2148,7 @@ mod battle_tests {
         );
         let view = game.view.get();
         let camera = game.camera(view);
-        let windows = battle::windows(view);
+        let windows = battle::windows(view, game.battle.as_ref().unwrap().panel_top);
         let fighters = [game.player.px(), game.followers[0].px(), at];
         for at in fighters {
             let on_screen = sprite(at).translate(-camera);
@@ -2101,6 +2157,19 @@ mod battle_tests {
                 "{at:?} is under a window"
             );
         }
+    }
+
+    /// Y moves the menu and messages to the other edge of the screen.
+    #[test]
+    fn y_moves_the_battle_menu() {
+        let mut game = fight(0);
+        gather(&mut game);
+        let top = game.battle.as_ref().unwrap().panel_top;
+        game.update(Buttons {
+            y: true,
+            ..Buttons::default()
+        });
+        assert_eq!(game.battle.as_ref().unwrap().panel_top, !top);
     }
 
     #[test]
@@ -2221,6 +2290,12 @@ mod battle_tests {
         }
         assert!(game.battle.is_none(), "battle didn't end");
         assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
+        // It always leaves its eye behind.
+        let eye = assets::ITEM_IDS
+            .iter()
+            .position(|&id| id == "cyclops-eye")
+            .unwrap();
+        assert_eq!(game.inventory[eye], 1);
 
         let warp = assets::CAVE2
             .warps
@@ -2317,10 +2392,22 @@ mod battle_tests {
         play(&mut game, &[A, down, A], |game| flams_alive(game) == 0);
         assert_ne!(battle(&game).message(), "Counter: Fire!");
 
-        // Pass (Run never works here) until they're back.
-        let turns = play(&mut game, &[down, down, A], |game| flams_alive(game) == 2);
+        // Pass (Run never works here) until they're back, wearing the
+        // Cyclops Eye: now and then it strikes back.
+        let eye = assets::ITEM_IDS
+            .iter()
+            .position(|&id| id == "cyclops-eye")
+            .unwrap();
+        game.party[0].gear[Slot::Accessory as usize] = Some(eye as u16);
+        game.party[0].attack = 1;
+        let countered = core::cell::Cell::new(false);
+        let turns = play(&mut game, &[down, down, A], |game| {
+            countered.set(countered.get() || battle(game).message() == "Counter!");
+            flams_alive(game) == 2
+        });
         assert_eq!(battle(&game).message(), "Revive!");
         assert!(turns >= 4, "back after {turns} turns");
+        assert!(countered.get(), "the Cyclops Eye never struck back");
         assert!(game.npcs.iter().all(|n| !n.hidden || n.def.chest.is_some()));
     }
 
@@ -2892,7 +2979,10 @@ mod item_tests {
                 && audio.contains(&AudioEvent::Sfx(Sfx::Talk))
         );
         let note = std::format!("Got 2 {}", ITEMS[0].name);
-        assert_eq!(game.notes.front().map(|n| n.as_str()), Some(note.as_str()));
+        assert_eq!(
+            game.notes.front().map(|n| n.0.as_str()),
+            Some(note.as_str())
+        );
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
         assert!(matches!(
@@ -2913,7 +3003,7 @@ mod item_tests {
         // Left alone, a note goes away by itself.
         let _ = game
             .notes
-            .push_back(Message::try_from("Got 1 Potion").unwrap());
+            .push_back((Message::try_from("Got 1 Onigiri").unwrap(), None));
         for _ in 0..NOTE_TICKS {
             game.update(Buttons::default());
         }
