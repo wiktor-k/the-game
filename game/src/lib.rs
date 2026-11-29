@@ -3194,6 +3194,38 @@ mod battle_tests {
         assert_eq!(game.inventory[scroll], 0, "the scroll wasn't used up");
     }
 
+    /// Something that heals all, in battle: no one to choose, everyone
+    /// gets it.
+    #[test]
+    fn heal_all_in_battle() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let _ = game.party.push(Stats::new(1));
+        let medipack = assets::ITEMS
+            .iter()
+            .position(|item| matches!(item.effect, crate::items::Effect::HealAll(_)))
+            .unwrap();
+        game.inventory[medipack] = 1;
+        for stats in &mut game.party {
+            (stats.hp, stats.defense) = (1, 999);
+        }
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        // Item, the medipack.
+        fight_until(&mut game, &[down, A, A], |game| {
+            game.party.iter().all(|s| s.hp > 1)
+        });
+        assert_eq!(game.inventory[medipack], 0);
+    }
+
     /// A monster heals a hurt one of its side, itself too.
     #[test]
     fn monsters_heal() {
@@ -3822,6 +3854,35 @@ mod item_tests {
         tap(&mut game, A);
         assert_eq!(game.inventory[potion], 1);
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Denied)));
+    }
+
+    /// Something that heals all, from the menu: everyone gets it, whoever
+    /// has the cursor; at full HP it stays.
+    #[test]
+    fn heal_all_in_the_menu() {
+        let medipack = ITEMS
+            .iter()
+            .position(|item| matches!(item.effect, Effect::HealAll(_)))
+            .expect("an item that heals all");
+        let Effect::HealAll(heal) = ITEMS[medipack].effect else {
+            unreachable!()
+        };
+        let mut game = Game::new();
+        let _ = game.party.push(Stats::new(1));
+        game.inventory[medipack] = 2;
+        game.party[0].hp = 1;
+        game.party[1].hp = game.party[1].max_hp - 1;
+        tap(&mut game, X);
+        tap(&mut game, A);
+        tap(&mut game, A);
+        assert_eq!(game.party[0].hp, 1 + heal);
+        assert_eq!(game.party[1].hp, game.party[1].max_hp);
+        assert_eq!(game.inventory[medipack], 1);
+        for stats in &mut game.party {
+            stats.hp = stats.max_hp;
+        }
+        tap(&mut game, A);
+        assert_eq!(game.inventory[medipack], 1, "used at full HP");
     }
 
     /// The items that are worn in `slot`, with what they add.

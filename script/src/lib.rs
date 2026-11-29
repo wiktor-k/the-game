@@ -303,7 +303,10 @@ impl Flags {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
     Heal(u16),
-    HealAll,
+    /// All of one's HP.
+    HealFull,
+    /// So much HP to everyone in the party.
+    HealAll(u16),
     /// Not used up: kept for scripts to check and take.
     Key,
     /// Gets the party away from a battle.
@@ -356,7 +359,8 @@ impl Effect {
     pub fn to_rust(&self) -> String {
         match self {
             Effect::Heal(hp) => format!("Effect::Heal({hp})"),
-            Effect::HealAll => "Effect::HealAll".into(),
+            Effect::HealFull => "Effect::HealFull".into(),
+            Effect::HealAll(hp) => format!("Effect::HealAll({hp})"),
             Effect::Key => "Effect::Key".into(),
             Effect::Flee => "Effect::Flee".into(),
             Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
@@ -419,7 +423,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal all), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal full), (heal-all hp), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -430,7 +434,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(flee, _) if flee == "flee" => Effect::Flee,
             _ => match form(effect)? {
-                ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
+                ("heal", [Expr::Symbol(full, _)], _) if full == "full" => Effect::HealFull,
+                ("heal-all", [hp], _) => Effect::HealAll(int(hp, 1..=9999)? as u16),
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
@@ -1326,7 +1331,7 @@ mod tests {
 
     const ITEMS: &str = r#"
         (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
-        (item medipack "Medipack" "Potion/Medipack.png" (heal all) "Restores all HP.")"#;
+        (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")"#;
 
     const CHARACTERS: &str = r#"
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
@@ -1711,12 +1716,14 @@ mod tests {
     #[test]
     fn item_list() {
         let items = items(ITEMS).unwrap();
-        assert_eq!(items[1].effect, Effect::HealAll);
+        assert_eq!(items[1].effect, Effect::HealFull);
+        let all = super::items(r#"(item tea "Tea" "t.png" (heal-all 20) "Warm.")"#).unwrap();
+        assert_eq!(all[0].effect.to_rust(), "Effect::HealAll(20)");
         assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
         assert!(
             super::items(r#"(item x "X" "x.png" (fly) "")"#)
                 .unwrap_err()
-                .starts_with("line 1: expected (heal hp), (heal all), (fire n)")
+                .starts_with("line 1: expected (heal hp), (heal full), (heal-all hp)")
         );
         let bomb = super::items(r#"(item bomb "Bomb" "b.png" flee "Poof.")"#).unwrap();
         assert_eq!(bomb[0].effect.to_rust(), "Effect::Flee");

@@ -16,7 +16,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     assets::{CHARACTERS, GOLD, ITEMS, Sfx},
-    items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
+    items::{self, Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
@@ -407,7 +407,7 @@ impl Menu {
         let mut sound = (chosen != target).then_some(Sfx::Cursor);
         if pressed.a {
             let left = inventory[item];
-            self.message = party[chosen].use_item(inventory, item);
+            self.message = items::use_on(party, chosen, inventory, item);
             self.message_ticks = MESSAGE_TICKS;
             sound = Some(match ITEMS[item].effect {
                 Effect::Equip(..) => Sfx::Equip,
@@ -643,12 +643,14 @@ impl Menu {
             sprite.draw_tile(d, (0, 0), Point::new(left, y + 2))?;
             let text_at = Point::new(left + 20, y);
             ui::text(d, stats.name, text_at, WHITE)?;
+            // Only the one with the cursor shows what it would become, or
+            // everyone, for what heals all.
+            let all = matches!(ITEMS[item].effect, Effect::HealAll(_));
             if let Some((label, now, after)) = stats.effect_of(item) {
-                // Only the one with the cursor shows what it would become.
-                let after = (i == target).then_some(after);
+                let after = (i == target || all).then_some(after);
                 ui::change(d, text_at + Point::new(0, line), label, now, after)?;
             }
-            if i == target {
+            if i == target && !all {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
                 if let Some((old, label, now, after)) = replaced {
                     let at = Point::new(left + 20, y + row);

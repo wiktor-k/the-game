@@ -3,7 +3,8 @@
 ; - id: name used in scripts, e.g. (give onigiri)
 ; - Name: up to 11 letters, what fits in the item list.
 ; - icon: image in assets/ninja-adventure/Items
-; - effect: (heal hp), (heal all), flee: gets the party away from a battle
+; - effect: (heal hp), (heal full): all of one's HP, (heal-all hp): hp to
+;   everyone in the party, flee: gets the party away from a battle
 ;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
 ;   (thunder n), n damage whatever its defense, key: kept for scripts, not
 ;   used up, or gear, worn by one party member and raising one of attack,
@@ -49,9 +50,13 @@
   "Fresh river fish."
   (price 90))
 
-(item honey "Honey" "Food/Honey.png" (heal all)
+(item honey "Honey" "Food/Honey.png" (heal full)
   "A jar of honey."
   (price 120))
+
+(item medipack "Medipack" "Potion/Medipack.png" (heal-all 40)
+  "Bandages for all."
+  (price 100))
 
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 

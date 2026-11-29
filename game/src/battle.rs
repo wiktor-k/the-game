@@ -15,7 +15,7 @@ use crate::{
         FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{Effect, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
+    items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
     ui::{self, CHAR, GREY, WHITE},
@@ -155,8 +155,9 @@ enum Act {
         critical: bool,
         drain: bool,
     },
-    /// `who` was healed: sparkles.
-    Heal { who: Fighter },
+    /// Those healed, a bit each in the party and among the monsters:
+    /// sparkles.
+    Heal { party: u8, enemies: u8 },
     /// Monster `i` was beaten: it blinks, then goes up in smoke.
     Vanish(usize),
     /// `who` casts `spell` at `target`, without stepping in.
@@ -593,6 +594,32 @@ impl Battle {
                             self.phase = Phase::Fled(FLEE_TICKS);
                         }
                     }
+                    // Food for everyone: no one to choose.
+                    Action::Picked(Some(item))
+                        if matches!(ITEMS[item].effect, Effect::HealAll(_)) =>
+                    {
+                        let before: heapless::Vec<u16, MAX_PARTY> =
+                            party.iter().map(|s| s.hp).collect();
+                        items::use_on(party, member, inventory, item);
+                        let mut healed = 0;
+                        for (m, &hp) in before.iter().enumerate() {
+                            if party[m].hp > hp {
+                                self.popup(self.spots[m], party[m].hp - hp, true);
+                                healed |= 1 << m;
+                            }
+                        }
+                        if healed == 0 {
+                            sound = Some(Sfx::Denied);
+                        } else {
+                            self.items = None;
+                            sound = Some(Sfx::Heal);
+                            let heal = Act::Heal {
+                                party: healed,
+                                enemies: 0,
+                            };
+                            self.phase = Phase::Act(heal, 0);
+                        }
+                    }
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
                         self.phase = if let Effect::Spell(..) = ITEMS[item].effect {
@@ -631,8 +658,11 @@ impl Battle {
                     if healed > 0 {
                         self.popup(self.spots[who], healed, true);
                         sound = Some(Sfx::Heal);
-                        let who = Fighter::Party(who);
-                        self.phase = Phase::Act(Act::Heal { who }, 0);
+                        let heal = Act::Heal {
+                            party: 1 << who,
+                            enemies: 0,
+                        };
+                        self.phase = Phase::Act(heal, 0);
                     } else {
                         self.message = message;
                         sound = Some(Sfx::Denied);
@@ -863,9 +893,12 @@ impl Battle {
             let enemy = &mut self.enemies[o];
             let healed = hp.min(enemy.def.hp - enemy.hp);
             enemy.hp += healed;
-            let who = Fighter::Enemy(o);
-            self.popup(self.over(who), healed, true);
-            return (Phase::Act(Act::Heal { who }, 0), Some(Sfx::Heal));
+            self.popup(self.over(Fighter::Enemy(o)), healed, true);
+            let heal = Act::Heal {
+                party: 0,
+                enemies: 1 << o,
+            };
+            return (Phase::Act(heal, 0), Some(Sfx::Heal));
         }
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
@@ -1229,9 +1262,24 @@ impl Battle {
                 };
                 let _ = effects.push((sheet, 32, self.body(target).center(), t - STEP_IN));
             }
-            Phase::Act(Act::Heal { who }, t) => {
-                let at = self.body(who).center();
-                let _ = effects.push((&FX_SPARK, 32, at, t));
+            Phase::Act(
+                Act::Heal {
+                    party: in_party,
+                    enemies: among_enemies,
+                },
+                t,
+            ) => {
+                let healed = (0..MAX_PARTY)
+                    .filter(|&m| in_party & 1 << m != 0)
+                    .map(Fighter::Party)
+                    .chain(
+                        enemies
+                            .filter(|&e| among_enemies & 1 << e != 0)
+                            .map(Fighter::Enemy),
+                    );
+                for who in healed {
+                    let _ = effects.push((&FX_SPARK, 32, self.body(who).center(), t));
+                }
             }
             Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
                 let at = self.body(Fighter::Enemy(e)).center();

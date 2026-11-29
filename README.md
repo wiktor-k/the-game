@@ -228,7 +228,9 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
 
-Healing items are food, from an apple (6 HP) to honey (all of it).
+Healing items are food, from an apple (6 HP, `(heal 6)`) to honey (all of
+it, `(heal full)`); the medipack, `(heal-all 40)`, gives everyone in the
+party 40 HP, with no one to choose.
 Apples are cheap, and most monsters leave one behind every other time.
 Items with `flee`, like the smoke bomb, get the party away from a battle;
 spells, `(fire n)`, `(ice n)` and `(thunder n)`, deal n damage to one

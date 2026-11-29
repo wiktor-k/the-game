@@ -23,7 +23,10 @@ pub struct ItemDef {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     Heal(u16),
-    HealAll,
+    /// All of one's HP.
+    HealFull,
+    /// So much HP to everyone in the party, see [`use_on`].
+    HealAll(u16),
     /// Kept for a script to take, like the dynamite.
     Key,
     /// Gets the party away from a battle, not a boss's.
@@ -107,7 +110,8 @@ impl ItemDef {
     pub fn write_effect(&self, w: &mut impl Write) {
         let _ = match self.effect {
             Effect::Heal(hp) => write!(w, "Restores {hp} HP"),
-            Effect::HealAll => w.write_str("Restores all HP"),
+            Effect::HealFull => w.write_str("Restores all HP"),
+            Effect::HealAll(hp) => write!(w, "Everyone +{hp} HP"),
             Effect::Key => w.write_str("Key item"),
             Effect::Flee => w.write_str("Escape a battle"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
@@ -263,8 +267,8 @@ impl Stats {
     /// after. `None` for what's only for battles, and keys.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
         let heal = match ITEMS[item].effect {
-            Effect::Heal(hp) => hp,
-            Effect::HealAll => self.max_hp,
+            Effect::Heal(hp) | Effect::HealAll(hp) => hp,
+            Effect::HealFull => self.max_hp,
             Effect::Equip(slot, stat, _) => {
                 let mut geared = *self;
                 geared.gear[slot as usize] = Some(item as u16);
@@ -293,7 +297,8 @@ impl Stats {
         Some((old, lost.label(), self.get(lost), geared.get(lost)))
     }
 
-    /// Uses one of item `item` from `inventory`, if it would do anything.
+    /// Uses one of item `item` from `inventory`, if it would do anything;
+    /// one that heals all, only on this one: see [`use_on`].
     pub fn use_item(&mut self, inventory: &mut [u8], item: usize) -> Message {
         let mut message = Message::new();
         if inventory[item] == 0 {
@@ -318,4 +323,30 @@ impl Stats {
         }
         message
     }
+}
+
+/// Uses one of item `item` from `inventory` on party member `who`, or on
+/// everyone if it heals all, if it would do anything: what to say after.
+pub fn use_on(party: &mut [Stats], who: usize, inventory: &mut [u8], item: usize) -> Message {
+    let Effect::HealAll(_) = ITEMS[item].effect else {
+        return party[who].use_item(inventory, item);
+    };
+    let mut message = Message::new();
+    if inventory[item] == 0 {
+        return message;
+    }
+    let mut healed = false;
+    for stats in party.iter_mut() {
+        if let Some((_, now, after)) = stats.effect_of(item) {
+            stats.hp = after;
+            healed |= after > now;
+        }
+    }
+    if healed {
+        inventory[item] -= 1;
+        let _ = message.push_str("Everyone feels better.");
+    } else {
+        let _ = message.push_str("HP is full.");
+    }
+    message
 }
