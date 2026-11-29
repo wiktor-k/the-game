@@ -66,6 +66,9 @@
 (item gold-cup "Gold Cup" "Treasure/GoldCup.png" key
   "Proof of a hero.")
 
+(item silver-cup "Silver Cup" "Treasure/SilverCup.png" key
+  "It smells of home.")
+
 (item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A ninja's blade."
   (price 80))

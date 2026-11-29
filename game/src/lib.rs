@@ -1736,7 +1736,7 @@ mod tests {
     }
 
     /// Offered an apple, the frog heals the party, sparkling, and eats it;
-    /// offered the Gold Cup, it sends them to Grod and they keep the cup.
+    /// offered a cup, it sends them to Grod or the village and they keep it.
     #[test]
     fn offerings_to_the_frog() {
         let down = Buttons {
@@ -1775,6 +1775,23 @@ mod tests {
             game.update(Buttons::default());
         }
         assert_eq!(assets::MAPS[game.map.index()].id, "grod");
+        assert_eq!(game.inventory[cup], 1, "the cup is gone");
+
+        // The Silver Cup, from the cave's frog: back to the village.
+        let cup = item("silver-cup");
+        let mut game = at_the_frog(&assets::CAVE2);
+        game.inventory[cup] = 1;
+        until_choosing(&mut game, 20);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // Offer
+        tap(&mut game, PRESS_A); // the cup
+        for _ in 0..200 {
+            if game.dialogue.is_some() {
+                tap(&mut game, PRESS_A);
+            }
+            game.update(Buttons::default());
+        }
+        assert_eq!(assets::MAPS[game.map.index()].id, "village");
         assert_eq!(game.inventory[cup], 1, "the cup is gone");
     }
 

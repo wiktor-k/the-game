@@ -937,11 +937,43 @@ impl Compiler<'_> {
             }
             "use" => {
                 arity(1..=MAX_WARES)?;
-                let items = args
-                    .iter()
-                    .map(|arg| self.item(arg))
-                    .collect::<Result<_, _>>()?;
-                self.ops.push(Op::Use(items));
+                // The items, for (picked …) to check after, or a branch for
+                // each: (use (apple commands…) (cookie commands…)).
+                if !args.iter().all(|arg| matches!(arg, Expr::List(..))) {
+                    let items = args
+                        .iter()
+                        .map(|arg| self.item(arg))
+                        .collect::<Result<_, _>>()?;
+                    self.ops.push(Op::Use(items));
+                    return Ok(());
+                }
+                let mut branches = Vec::new();
+                for arg in args {
+                    let Expr::List(parts, line) = arg else {
+                        unreachable!()
+                    };
+                    let Some((item, body)) = parts.split_first() else {
+                        return Err(format!("line {line}: expected (item commands…)"));
+                    };
+                    branches.push((self.item(item)?, body));
+                }
+                self.ops
+                    .push(Op::Use(branches.iter().map(|&(item, _)| item).collect()));
+                let end = self.label();
+                for (item, body) in branches {
+                    let next = self.label();
+                    self.ops.push(Op::JumpIfPicked {
+                        item,
+                        value: false,
+                        target: next,
+                    });
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
+                    self.ops.push(Op::Jump(end));
+                    self.place(next);
+                }
+                self.place(end);
             }
             "fight" => {
                 arity(2..=2)?;
@@ -1547,6 +1579,26 @@ mod tests {
         state.picked = 1;
         assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
         assert!(err("(on talk (warp grod))").contains("wrong number of arguments"));
+    }
+
+    #[test]
+    fn offering_an_item_runs_its_branch() {
+        let src = r#"(on talk
+            (use (potion (take potion) (say "Yum.")) (medipack (say "Ouch.")))
+            (say "Bye."))"#;
+        let mut state = State {
+            items: [1, 1],
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["Yum.", "Bye."]);
+        assert_eq!(state.items, [0, 1]);
+        state.picked = 1;
+        assert_eq!(talk(src, &mut state), ["Ouch.", "Bye."]);
+        // Nothing picked: no branch.
+        state.picked = 2;
+        assert_eq!(talk(src, &mut state), ["Bye."]);
+        assert!(err("(on talk (use (potion) medipack))").contains("expected a name"));
+        assert!(err("(on talk (use ()))").contains("expected (item commands…)"));
     }
 
     #[test]
