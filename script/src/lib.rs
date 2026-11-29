@@ -76,6 +76,9 @@ pub enum Op {
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(Vec<u16>),
+    /// Asks the player to pick one of these items from the bag; the script
+    /// goes on if they do and stops if they don't.
+    Use(Vec<u16>),
 }
 
 impl Op {
@@ -121,6 +124,7 @@ impl Op {
             Op::Hide => "Op::Hide".into(),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
+            Op::Use(items) => format!("Op::Use(&{items:?})"),
         }
     }
 }
@@ -131,6 +135,8 @@ pub struct Script {
     pub ops: Vec<Op>,
     pub start: Option<usize>,
     pub talk: Option<usize>,
+    /// Runs when the player walks into it.
+    pub touch: Option<usize>,
 }
 
 /// Flag names, numbered in order of first use.
@@ -402,12 +408,17 @@ pub struct Monster {
     /// What beating one gives the party.
     pub exp: u16,
     pub gold: u16,
+    /// A track for its battles instead of the usual one.
+    pub music: Option<String>,
+    /// A boss: there's no running from it.
+    pub boss: bool,
 }
 
 /// Reads the monster list.
 ///
 /// ```text
 /// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
+/// (monster cyclops "Cyclops" "DemonCyclop" (hp 600) ... (music "34  - Fight") (boss))
 /// ```
 pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
     let mut monsters: Vec<Monster> = Vec::new();
@@ -432,9 +443,19 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
             speed: 0,
             exp: 0,
             gold: 0,
+            music: None,
+            boss: false,
         };
         for expr in stats {
             let (stat, value) = match form(expr)? {
+                ("music", [track], _) => {
+                    m.music = Some(string(track)?.to_owned());
+                    continue;
+                }
+                ("boss", [], _) => {
+                    m.boss = true;
+                    continue;
+                }
                 ("hp", [n], _) => (&mut m.hp, n),
                 ("attack", [n], _) => (&mut m.attack, n),
                 ("defense", [n], _) => (&mut m.defense, n),
@@ -484,7 +505,12 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         let entry = match (head, section) {
             ("on", Some("start")) => &mut script.start,
             ("on", Some("talk")) => &mut script.talk,
-            _ => return Err(format!("line {line}: expected (on start …) or (on talk …)")),
+            ("on", Some("touch")) => &mut script.touch,
+            _ => {
+                return Err(format!(
+                    "line {line}: expected (on start …), (on talk …) or (on touch …)"
+                ));
+            }
         };
         if entry.is_some() {
             return Err(format!("line {line}: section defined twice"));
@@ -632,6 +658,14 @@ impl Compiler<'_> {
             "hide" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Hide);
+            }
+            "use" => {
+                arity(1..=MAX_WARES)?;
+                let items = args
+                    .iter()
+                    .map(|arg| self.item(arg))
+                    .collect::<Result<_, _>>()?;
+                self.ops.push(Op::Use(items));
             }
             "shop" => {
                 arity(1..=MAX_WARES)?;
@@ -994,6 +1028,10 @@ mod tests {
                 .unwrap_err()
                 .contains("luck")
         );
+        let boss =
+            &monsters(r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss))"#).unwrap()[0];
+        assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
+        assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
         assert!(
             err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
         );
@@ -1046,6 +1084,20 @@ mod tests {
         state.items[1] = 2;
         assert_eq!(talk(src, &mut state), ["traded"]);
         assert_eq!(state.items, [1, 0]);
+    }
+
+    #[test]
+    fn doors_ask_for_an_item_when_walked_into() {
+        let script = compile(
+            "(on touch (use potion) (take potion))",
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap();
+        assert_eq!(script.touch, Some(0));
+        assert_eq!(script.ops[0], Op::Use(vec![0]));
+        assert_eq!(Op::Use(vec![1]).to_rust(), "Op::Use(&[1])");
+        assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
     }
 
     #[test]
@@ -1119,7 +1171,7 @@ mod tests {
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …) or (on talk …)"
+            "line 1: expected (on start …), (on talk …) or (on touch …)"
         );
         assert_eq!(
             err("(on talk (wait))"),

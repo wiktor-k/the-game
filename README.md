@@ -44,7 +44,7 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   properties `map` (file name without `.tmx`) and `to` (a point in that map).
   Stepping in fades to the other map. Don't put the arrival point on a warp;
   `cargo test` checks that every arrival is free, and that every map, warp
-  and chest can be walked to from the start.
+  and chest can be walked to from the start, up ladders and over bridges.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -53,7 +53,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   level while its feet are inside. The bridge in `village.tmx` shows the idea:
   its span is on level 1, `level 1` zones sit on its ends and `level 0` zones
   just beyond them, and level 1 collision keeps the player on the deck. On
-  the river bank below, the player walks under it.
+  the river bank below, the player walks under it. The maze below the mine
+  (`cave2.tmx`) has more: ledges on level 1, reached by ladders, with
+  bridges over the corridors.
 - Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
 - Music: a map property `music` names a track in
   `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
@@ -97,11 +99,15 @@ object, placed where its feet are. Properties:
   file relative to the map.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
+- `when`: a flag; the NPC (or chest) is only there while it's set.
+- `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
+  after the map is entered again.
 
-Scripts are S-expressions with up to two sections. `start` runs from the
+Scripts are S-expressions with up to three sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
 hides itself is never seen); `talk` runs instead while the player talks to the NPC (A while
-facing it), then `start` carries on where it was. Scripts run alongside the
+facing it), `touch` when the player walks into it, then `start` carries on
+where it was. Scripts run alongside the
 game, so the text box never stops anything: A shows the rest of the text or
 the next page, and walking away closes it, like in Chrono Trigger.
 
@@ -130,12 +136,24 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(hide)` | removes the NPC from the map until it's entered again |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
+| `(use item …)` | asks the player to pick an item: these on top, the rest greyed out; goes on if one is picked, ends the script otherwise |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
 is an NPC drawn as that tile: a prop like the rubble in the cave, which
-hides itself when blown up.
+hides itself when blown up, or the locked door in the maze below it:
+
+```lisp
+(on start
+  (when stairs-unlocked (hide)))
+(on touch
+  (use small-key)
+  (take small-key)
+  (sound door)
+  (set stairs-unlocked)
+  (hide))
+```
 
 A point object with a `sign` property is something to read: pressing A
 while facing it shows the text. Draw the sign (or statue) with tiles and
@@ -263,6 +281,11 @@ The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`. In
 a map, a point object with a `monster` property naming one places it; a
 `script` makes it wander, like any NPC.
 
+A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
+plus `(music "track")` for its own battle music and `(boss)`: no running
+away. The Cyclops in the mine's deepest hall is one; beating it sets its
+`defeated` flag, which brings out a chest (`when`) where it stood.
+
 Touching a monster starts a battle on the spot, like in Chrono Trigger:
 monsters within three tiles join in, and the party fights right where it
 stands. The camera moves so the party is clear of the battle windows, and
@@ -275,7 +298,7 @@ often, and each tag is set in more the longer it comes after the one
 before. While choosing a target, its tags light up. On a party member's turn
 (marked with a ▼ over them), from the window at the bottom left: Attack
 (choose a monster), Item (choose an item, then who gets it, which shows
-their HP before and after) or Run (works three times in four). There's no
+their HP before and after) or Run (works three times in four, never against a boss). There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in
 white, healing in green.
@@ -296,9 +319,11 @@ Losing ends the game; A starts over in the village with the party healed,
 items and progress kept. After running away, touching a monster does
 nothing for two seconds.
 
-The mine has two levels. Rubble blocks the stairs to the second; the woman
+The mine has three levels. Rubble blocks the stairs to the second; the woman
 walking around the village square gives you dynamite once you've seen it.
-Below are snakes and a skull guarding a chest.
+The second is a maze: the Small Key for the locked stairs down lies at the
+end of the ledges, the Big Sword at the end of a tunnel hidden behind the
+rock. The third is the Demon Cyclops' hall.
 
 ## Web
 

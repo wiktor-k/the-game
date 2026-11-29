@@ -23,6 +23,7 @@ use std::{
 const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
 const ANIMALS: &str = "assets/ninja-adventure/Actor/Animal";
 const MONSTERS: &str = "assets/ninja-adventure/Actor/Monster";
+const BOSSES: &str = "assets/ninja-adventure/Actor/Boss";
 const FX: &str = "assets/ninja-adventure/FX";
 /// Music while fighting, in `audio::AUDIO`'s Musics.
 const BATTLE_MUSIC: &str = "17 - Fight";
@@ -123,11 +124,15 @@ fn main() {
         let sprite = ctx
             .monster_sheet(&m.sprite)
             .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let music = m.music.as_deref().map(|track| {
+            ctx.track(track)
+                .unwrap_or_else(|e| panic!("monsters.lisp: {e}"))
+        });
         writeln!(
             code,
-            "    MonsterDef {{ name: {:?}, sprite: &{sprite}, hp: {}, attack: {}, \
-             defense: {}, speed: {}, exp: {}, gold: {} }},",
-            m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold
+            "    MonsterDef {{ name: {:?}, sprite: {sprite}, hp: {}, attack: {}, \
+             defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {} }},",
+            m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold, m.boss
         )
         .unwrap();
     }
@@ -312,8 +317,22 @@ impl Context {
     /// Name of the static for a character's sprite sheet.
     /// Name of the static for a monster's sprite sheet: the picture in its
     /// folder that isn't `Faceset.png`.
+    /// The sprite of monster `name`: a sheet in its folder in `MONSTERS`, or
+    /// a boss's `Idle.png` in `BOSSES`. Returns the expression for it.
     fn monster_sheet(&mut self, name: &str) -> Result<String, String> {
-        let missing = || format!("no monster \"{name}\" in {MONSTERS}");
+        let static_name = format!(
+            "SPRITE_MONSTER_{}",
+            name.to_uppercase().replace(['-', ' '], "_")
+        );
+        if let Some(boss) = folder(BOSSES, name) {
+            let idle = boss.join("Idle.png");
+            if !idle.exists() {
+                return Err(format!("no Idle.png in {}", boss.display()));
+            }
+            self.sheets.insert(static_name.clone(), idle);
+            return Ok(format!("Sprite::Big(&{static_name})"));
+        }
+        let missing = || format!("no monster \"{name}\" in {MONSTERS} or {BOSSES}");
         let dir = folder(MONSTERS, name).ok_or_else(missing)?;
         let entries = fs::read_dir(&dir).map_err(|_| missing())?;
         let mut sheets: Vec<PathBuf> = entries
@@ -327,13 +346,11 @@ impl Context {
         let sheet = sheets
             .first()
             .ok_or_else(|| format!("no sprite sheet in {}", dir.display()))?;
-        let name = name.to_uppercase().replace(['-', ' '], "_");
-        let sprite = format!("SPRITE_MONSTER_{name}");
-        self.sheets.insert(sprite.clone(), sheet.clone());
-        Ok(sprite)
+        self.sheets.insert(static_name.clone(), sheet.clone());
+        Ok(format!("Sprite::Character(&{static_name})"))
     }
 
-    /// Index of a monster and its sprite sheet static.
+    /// Index of a monster and its sprite.
     fn monster(&mut self, id: &str) -> Result<(u16, String), String> {
         let Some(i) = self.monsters.iter().position(|m| m.id == id) else {
             let known: Vec<&str> = self.monsters.iter().map(|m| m.id.as_str()).collect();
@@ -704,8 +721,8 @@ fn convert_npc(
             (format!("Sprite::Animal(&{sheet})"), None)
         }
         (None, None, Some(StringValue(id))) => {
-            let (monster, sheet) = ctx.monster(id)?;
-            (format!("Sprite::Character(&{sheet})"), Some(monster))
+            let (monster, sprite) = ctx.monster(id)?;
+            (sprite, Some(monster))
         }
         (None, None, None) if object.get_tile().is_some() => {
             // A tile object: the tile is the sprite.
@@ -745,16 +762,9 @@ fn convert_npc(
         Some(_) => (object.x as i32 + 8, object.y as i32 - 2),
         None => (object.x as i32, object.y as i32),
     };
-    Ok(npc_def(
-        &object.name,
-        &sprite,
-        None,
-        monster,
-        feet,
-        level,
-        facing,
-        &script,
-    ))
+    npc_def(
+        object, ctx, &sprite, None, monster, feet, level, facing, &script,
+    )
 }
 
 /// A warp: a rectangle with properties `map` (file name without extension)
@@ -813,8 +823,9 @@ fn convert_chest(
     let script = ctx.compile(&source)?;
     let opened = ctx.flags.id(&flag);
     let feet = (object.x as i32, object.y as i32);
-    Ok(npc_def(
-        &object.name,
+    npc_def(
+        object,
+        ctx,
         "Sprite::Chest { open: false }",
         Some(opened),
         None,
@@ -822,7 +833,7 @@ fn convert_chest(
         level,
         "Down",
         &script,
-    ))
+    )
 }
 
 /// A sign: an object with a `sign` property, the text shown when the player
@@ -833,8 +844,9 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
     };
     let script = ctx.compile(&format!("(on talk (say {text:?}))"))?;
     let feet = (object.x as i32, object.y as i32);
-    Ok(npc_def(
-        &object.name,
+    npc_def(
+        object,
+        ctx,
         "Sprite::Hidden",
         None,
         None,
@@ -842,13 +854,16 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
         level,
         "Down",
         &script,
-    ))
+    )
 }
 
-/// A `NpcDef` expression.
+/// A `NpcDef` expression. Also reads the object's optional `when` (a flag:
+/// only there while it's set) and, for monsters, `defeated` (a flag set when
+/// it's beaten; gone for good then).
 #[allow(clippy::too_many_arguments)] // one per field
 fn npc_def(
-    name: &str,
+    object: &tiled::Object,
+    ctx: &mut Context,
     sprite: &str,
     chest: Option<u16>,
     monster: Option<u16>,
@@ -856,16 +871,29 @@ fn npc_def(
     level: u8,
     facing: &str,
     script: &script::Script,
-) -> String {
+) -> Result<String, String> {
+    let name = &object.name;
+    let mut flag = |key: &str| match object.properties.get(key) {
+        Some(tiled::PropertyValue::StringValue(flag)) => Ok(Some(ctx.flags.id(flag))),
+        None => Ok(None),
+        _ => Err(format!("{key} must be a string, a flag's name")),
+    };
+    let when = flag("when")?;
+    let defeated = flag("defeated")?;
+    if defeated.is_some() && monster.is_none() {
+        return Err("only monsters can be defeated".into());
+    }
     let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
-    format!(
+    Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
-         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?} }}",
+         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, \
+         when: {when:?}, defeated: {defeated:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
-    )
+        script.touch,
+    ))
 }
 
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),

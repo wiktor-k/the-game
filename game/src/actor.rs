@@ -58,6 +58,20 @@ pub enum Sprite {
     Hidden,
     /// A map tile (index into the atlas), for props like rubble.
     Tile(u16),
+    /// A boss: square frames side by side, as tall as the sheet, played in
+    /// a loop; drawn centred on and standing at the bottom of the usual
+    /// 16×16 square.
+    Big(&'static Sheet),
+}
+
+impl Sprite {
+    /// Width and height of what's drawn.
+    pub fn size(self) -> u32 {
+        match self {
+            Sprite::Big(sheet) => sheet.size().height,
+            _ => 16,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -95,12 +109,28 @@ impl Actor {
         self.hitbox_at(self.pos)
     }
 
-    fn hitbox_at(&self, pos: Point) -> Rectangle {
+    /// The hitbox for the sprite's top-left corner at `pos` in sub-pixels.
+    pub fn hitbox_at(&self, pos: Point) -> Rectangle {
         let shape = match self.sprite {
             Sprite::Tile(_) => PROP_HITBOX,
+            // The lower third of a boss, two thirds of its width.
+            Sprite::Big(_) => {
+                let size = self.sprite.size() as i32;
+                let (w, h) = (size * 2 / 3, size / 3);
+                Rectangle::new(Point::new(8 - w / 2, 16 - h), Size::new(w as u32, h as u32))
+            }
             _ => HITBOX,
         };
         shape.translate(Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX)))
+    }
+
+    /// Where the sprite is drawn with its usual 16×16 square at `px`.
+    pub fn bounds_at(&self, px: Point) -> Rectangle {
+        let size = self.sprite.size() as i32;
+        Rectangle::new(
+            px + Point::new(8 - size / 2, 16 - size),
+            Size::new(size as u32, size as u32),
+        )
     }
 
     /// Centre of the hitbox, in pixels.
@@ -159,6 +189,14 @@ impl Actor {
                     self.walk / 8 % frames
                 };
                 sheet.draw_tile(d, (column, frame as i32), self.px())
+            }
+            Sprite::Big(sheet) => {
+                let size = sheet.size().height;
+                let frames = (sheet.size().width / size).max(1);
+                let frame = self.walk / 8 % frames;
+                let src =
+                    Rectangle::new(Point::new((frame * size) as i32, 0), Size::new(size, size));
+                sheet.draw(d, src, self.bounds_at(self.px()).top_left)
             }
             Sprite::Animal(sheet) => {
                 let frame = if self.walk == 0 { 0 } else { self.walk / 8 % 2 };

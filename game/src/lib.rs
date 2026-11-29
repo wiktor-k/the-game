@@ -36,7 +36,7 @@ use dialogue::Dialogue;
 use items::{MAX_PARTY, Message, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
-use npc::{Npc, World};
+use npc::{Npc, Pick, World};
 pub use scaled::Scaled;
 
 /// Logic updates per second.
@@ -167,6 +167,11 @@ pub struct Game {
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<&'static [u16]>,
+    /// An item a script asks the player to pick, like a key for a door.
+    pick: Pick,
+    /// The NPC the player is walking into, to run its `touch` section once
+    /// per bump.
+    bumped: Option<usize>,
 }
 
 impl Default for Game {
@@ -211,6 +216,8 @@ impl Game {
             notes: heapless::Deque::new(),
             note_ticks: 0,
             shop: None,
+            pick: Pick::None,
+            bumped: None,
         };
         game.start_music();
         game.reset_trail();
@@ -374,6 +381,14 @@ impl Game {
                         if outcome == Outcome::Fled {
                             self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
                         }
+                        // Beaten monsters with a `defeated` flag stay gone.
+                        if outcome == Outcome::Won {
+                            for npc in self.npcs.iter().filter(|npc| npc.hidden) {
+                                if let Some(flag) = npc.def.defeated {
+                                    self.flags[usize::from(flag)] = true;
+                                }
+                            }
+                        }
                         if let Some(track) = self.music {
                             let _ = self.audio.push(AudioEvent::Music(track));
                         }
@@ -399,6 +414,13 @@ impl Game {
                 Action::Close => {
                     (self.menu, self.shop) = (None, None);
                     self.play(Sfx::Close);
+                }
+                Action::Picked(picked) => {
+                    self.menu = None;
+                    self.pick = Pick::Picked(picked);
+                    if !picked {
+                        self.play(Sfx::Close);
+                    }
                 }
             }
             return;
@@ -454,6 +476,19 @@ impl Game {
         if walking {
             self.record_step();
         }
+        // Walking into something with a `touch` section, like a locked
+        // door, runs it once per bump.
+        let pushing = input.up || input.down || input.left || input.right;
+        let bumped = (pushing && !walking && self.dialogue.is_none())
+            .then(|| self.npc_in_front())
+            .flatten()
+            .filter(|&i| self.npcs[i].def.touch.is_some());
+        if let Some(i) = bumped
+            && self.bumped != Some(i)
+        {
+            self.npcs[i].touch();
+        }
+        self.bumped = bumped;
         self.update_followers(walking);
         if let Some(warp) = self.map.warp_at(self.player.feet()) {
             self.player.walk = 0;
@@ -463,11 +498,18 @@ impl Game {
         }
         let members = self.party.len();
         self.update_npcs();
-        // A script opened a shop; it waits until the shop closes.
+        // A script opened a shop; it waits until the shop closes. Or it
+        // asks for an item, like a door for its key.
         if let Some(wares) = self.shop
             && self.menu.is_none()
         {
             self.menu = Some(Menu::shop(wares));
+            self.play(Sfx::Open);
+        }
+        if let Pick::Asking(wanted) = self.pick
+            && self.menu.is_none()
+        {
+            self.menu = Some(Menu::pick(wanted));
             self.play(Sfx::Open);
         }
         // Whatever came in gets a note, e.g. "Got 1 Big Sword".
@@ -514,6 +556,12 @@ impl Game {
         fighter: Option<Fighter>,
     ) -> Result<(), D::Error> {
         let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
+            // Bosses breathe even standing still.
+            if let Sprite::Big(_) = actor.sprite {
+                let mut shown = *actor;
+                shown.walk = self.tick + 1;
+                return shown.draw(d);
+            }
             return actor.draw(d);
         };
         let look = battle.look(fighter, &self.party);
@@ -580,7 +628,7 @@ impl Game {
     fn can_walk(&self, i: usize, from: Point, to: Point) -> bool {
         let npc = &self.npcs[i];
         let level = npc.actor.level;
-        if self.map.is_covered(&Rectangle::new(to, SPRITE), level) {
+        if self.map.is_covered(&npc.actor.bounds_at(to), level) {
             return false;
         }
         let others = |hitbox: &Rectangle| {
@@ -594,7 +642,7 @@ impl Game {
         let d = to - from;
         let steps = d.x.abs().max(d.y.abs()) / 4 + 1;
         (0..=steps).all(|k| {
-            let hitbox = actor::HITBOX.translate(from + d * k / steps);
+            let hitbox = npc.actor.hitbox_at((from + d * k / steps) * actor::SUBPX);
             !self.map.is_blocked(&hitbox, level) && !others(&hitbox)
         })
     }
@@ -656,13 +704,13 @@ impl Game {
             let spot = rings(4, MONSTER_REACH)
                 .map(|d| start + d)
                 .find(|&at| {
-                    let sprite = Rectangle::new(at, SPRITE);
+                    let sprite = self.npcs[i].actor.bounds_at(at);
                     shows(&sprite, camera)
                         && taken.iter().all(|t| !overlaps(&t.offset(GAP), &sprite))
                         && self.can_walk(i, start, at)
                 })
                 .unwrap_or(start);
-            let _ = taken.push(Rectangle::new(spot, SPRITE));
+            let _ = taken.push(self.npcs[i].actor.bounds_at(spot));
             let _ = from.push(start);
             let npc = &mut self.npcs[i].actor;
             npc.pos = spot * actor::SUBPX;
@@ -687,7 +735,13 @@ impl Game {
             self.rng,
         ));
         self.play(Sfx::Encounter);
-        let _ = self.audio.push(AudioEvent::Music(assets::BATTLE_MUSIC));
+        // A boss brings its own music.
+        let music = foes
+            .iter()
+            .filter_map(|&i| self.npcs[i].def.monster)
+            .find_map(|m| assets::MONSTERS[usize::from(m)].music)
+            .unwrap_or(assets::BATTLE_MUSIC);
+        let _ = self.audio.push(AudioEvent::Music(music));
     }
 
     /// After losing: back where the game starts, everyone healed, everything
@@ -715,6 +769,7 @@ impl Game {
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.dialogue = None;
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
+        (self.pick, self.bumped) = (Pick::None, None);
         self.start_music();
         self.reset_trail();
         self.settle();
@@ -756,6 +811,17 @@ impl Game {
     }
 
     fn update_npcs(&mut self) {
+        // Some are only there while a flag is set, some gone once it is.
+        for npc in &mut self.npcs {
+            if let Some(flag) = npc.def.when {
+                npc.hidden = !self.flags[usize::from(flag)];
+            }
+            if let Some(flag) = npc.def.defeated
+                && self.flags[usize::from(flag)]
+            {
+                npc.hidden = true;
+            }
+        }
         // Hidden NPCs are on a level nobody else is.
         let presence = |npc: &Npc| {
             (
@@ -778,6 +844,7 @@ impl Game {
                 party: &mut self.party,
                 sounds: &mut sounds,
                 shop: &mut self.shop,
+                pick: &mut self.pick,
                 player: &self.player,
                 actors: &actors,
             };
@@ -1217,7 +1284,7 @@ mod tests {
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(
             game.map.size_px(),
-            Size::new(26, 20) * 16,
+            Map::new(&assets::CAVE2).size_px(),
             "not in the lower cave"
         );
     }
@@ -1448,6 +1515,9 @@ mod battle_tests {
             ops: &[],
             start: None,
             talk: None,
+            touch: None,
+            when: None,
+            defeated: None,
         }]));
         Box::leak(Box::new(MapData {
             width: 8,
@@ -1611,6 +1681,68 @@ mod battle_tests {
         // Doesn't start again: the monster is gone.
         game.update(Buttons::default());
         assert!(game.battle.is_none());
+    }
+
+    /// The Cyclops plays its own music and can't be run from. Beaten, it
+    /// leaves a chest where it stood, also when coming back.
+    #[test]
+    fn the_cyclops_cant_be_fled_and_leaves_a_chest() {
+        let cave3 = &assets::CAVE3;
+        let cyclops = cave3.npcs.iter().position(|n| n.defeated.is_some());
+        let chest = cave3.npcs.iter().position(|n| n.when.is_some());
+        let (cyclops, chest) = (cyclops.unwrap(), chest.unwrap());
+        let start = cave3.npcs[cyclops].feet + Point::new(0, 40);
+        let mut game = Game::with_map(Map::new(cave3), start);
+        assert!(game.npcs[chest].hidden, "chest before the fight");
+        let hero = &mut game.party[0];
+        (hero.attack, hero.max_hp, hero.hp) = (200, 9999, 9999);
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        for _ in 0..60 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(up);
+        }
+        assert!(game.battle.is_some(), "no battle");
+        let music = assets::MONSTERS[usize::from(game.npcs[cyclops].def.monster.unwrap())].music;
+        let music = AudioEvent::Music(music.expect("boss music"));
+        assert!(game.take_audio().contains(&music));
+
+        // Run: down twice, A. Never works.
+        let mut tries = 0;
+        while tries < 5 {
+            if game.battle.as_ref().is_some_and(|b| b.commanding()) {
+                for input in [down, Buttons::default(), down, Buttons::default(), A] {
+                    game.update(input);
+                }
+                tries += 1;
+            }
+            game.update(Buttons::default());
+            assert!(game.battle.is_some(), "ran from the boss");
+        }
+        for _ in 0..2000 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "battle didn't end");
+        assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
+
+        let warp = assets::CAVE2
+            .warps
+            .iter()
+            .find(|w| core::ptr::eq(assets::MAPS[usize::from(w.map)], cave3));
+        game.enter(warp.unwrap());
+        assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
     }
 
     /// Rin walks behind the player into the monster: the battle starts with
@@ -1940,6 +2072,9 @@ mod npc_tests {
                 ops: &[Op::FacePlayer, Op::Say("Hello there, traveller!"), Op::End],
                 start: None,
                 talk: Some(0),
+                touch: None,
+                when: None,
+                defeated: None,
             },
             NpcDef {
                 name: "walker",
@@ -1952,6 +2087,9 @@ mod npc_tests {
                 ops: &[Op::Walk(Dir::Down, 4), Op::End],
                 start: Some(0),
                 talk: None,
+                touch: None,
+                when: None,
+                defeated: None,
             },
         ],
         // Right below the talker, facing up.
@@ -2073,6 +2211,9 @@ mod item_tests {
             ],
             start: None,
             talk: Some(0),
+            touch: None,
+            when: None,
+            defeated: None,
         }],
     };
 
@@ -2157,6 +2298,68 @@ mod item_tests {
         }],
         ..CHEST_MAP
     };
+
+    /// A door that wants the first key item: walking into it asks for it.
+    static DOOR_MAP: MapData = MapData {
+        npcs: &[NpcDef {
+            name: "door",
+            sprite: Sprite::Tile(1),
+            chest: None,
+            ops: &[
+                Op::Use(&[KEY as u16]),
+                Op::Take(KEY as u16, 1),
+                Op::Hide,
+                Op::End,
+            ],
+            talk: None,
+            touch: Some(0),
+            ..CHEST_MAP.npcs[0]
+        }],
+        ..CHEST_MAP
+    };
+    /// The first key item.
+    const KEY: usize = {
+        let mut i = 0;
+        while !matches!(ITEMS[i].effect, Effect::Key) {
+            i += 1;
+        }
+        i
+    };
+
+    #[test]
+    fn a_locked_door_asks_for_its_key() {
+        let up = Buttons { up: true, ..NONE };
+        let walk_into = |game: &mut Game| {
+            for _ in 0..20 {
+                game.update(up);
+            }
+        };
+        // Without the key: everything's greyed out, A does nothing, B leaves.
+        let mut game = Game::with_map(Map::new(&DOOR_MAP), Point::new(40, 46));
+        game.inventory[0] = 1;
+        walk_into(&mut game);
+        assert!(game.menu.is_some(), "no item picker");
+        tap(&mut game, A);
+        assert!(game.menu.is_some());
+        // B while still pushing up: no new picker until the next bump.
+        game.update(Buttons { b: true, ..up });
+        assert!(game.menu.is_none());
+        assert!(!game.npcs[0].hidden);
+        walk_into(&mut game);
+        assert!(game.menu.is_none(), "the picker came back by itself");
+        // With the key, after stepping back: A opens the door.
+        game.inventory[KEY] = 1;
+        for _ in 0..10 {
+            game.update(Buttons { down: true, ..NONE });
+        }
+        walk_into(&mut game);
+        assert!(game.menu.is_some());
+        tap(&mut game, A);
+        tap(&mut game, NONE);
+        assert!(game.menu.is_none());
+        assert!(game.npcs[0].hidden, "the door is still there");
+        assert_eq!(game.inventory[KEY], 0);
+    }
 
     #[test]
     fn shops_buy_and_sell() {

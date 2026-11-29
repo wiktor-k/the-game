@@ -27,6 +27,8 @@ enum Tab {
     Buy,
     Sell,
     Status,
+    /// Picking an item a script asks for.
+    Use,
 }
 
 impl Tab {
@@ -36,12 +38,14 @@ impl Tab {
             Tab::Buy => "Buy",
             Tab::Sell => "Sell",
             Tab::Status => "Status",
+            Tab::Use => "Use what?",
         }
     }
 }
 
 const MENU_TABS: [Tab; 2] = [Tab::Items, Tab::Status];
 const SHOP_TABS: [Tab; 3] = [Tab::Buy, Tab::Sell, Tab::Status];
+const USE_TABS: [Tab; 1] = [Tab::Use];
 
 /// Height of an item row in pixels.
 const ROW: i32 = 12;
@@ -57,11 +61,15 @@ pub enum Action {
     Play(Sfx),
     /// Close the menu.
     Close,
+    /// Close the item picker: whether one was picked.
+    Picked(bool),
 }
 
 pub struct Menu {
     /// A shop's wares, or `None` for the menu.
     wares: Option<&'static [u16]>,
+    /// The items a script asks the player to pick from, see [`Menu::pick`].
+    wanted: Option<&'static [u16]>,
     tab: Tab,
     /// Position in the tab's list, see [`Menu::row`].
     cursor: usize,
@@ -82,6 +90,7 @@ impl Menu {
     pub fn new() -> Self {
         Self {
             wares: None,
+            wanted: None,
             tab: Tab::Items,
             cursor: 0,
             target: None,
@@ -102,12 +111,33 @@ impl Menu {
         }
     }
 
+    /// Picking one of `wanted`, like a key for a locked door: they come
+    /// first in the bag's list, and everything else is greyed out.
+    pub fn pick(wanted: &'static [u16]) -> Self {
+        Self {
+            wanted: Some(wanted),
+            tab: Tab::Use,
+            ..Self::new()
+        }
+    }
+
     fn tabs(&self) -> &'static [Tab] {
-        if self.wares.is_some() {
+        if self.wanted.is_some() {
+            &USE_TABS
+        } else if self.wares.is_some() {
             &SHOP_TABS
         } else {
             &MENU_TABS
         }
+    }
+
+    /// The wanted items the player has, see [`Menu::pick`].
+    fn usable(&self, inventory: &[u8]) -> usize {
+        let wanted = self.wanted.unwrap_or_default();
+        wanted
+            .iter()
+            .filter(|&&item| inventory[usize::from(item)] > 0)
+            .count()
     }
 
     /// Item `n` of the current tab's list: what the player has, the shop's
@@ -118,6 +148,17 @@ impl Menu {
             Tab::Buy => self.wares?.get(n).map(|&item| usize::from(item)),
             Tab::Sell => sellable(inventory).nth(n),
             Tab::Status => None,
+            Tab::Use => {
+                let wanted = self.wanted.unwrap_or_default();
+                let is_wanted = |item: usize| wanted.iter().any(|&w| usize::from(w) == item);
+                let first = wanted
+                    .iter()
+                    .map(|&w| usize::from(w))
+                    .filter(|&i| inventory[i] > 0);
+                first
+                    .chain(owned(inventory).filter(|&i| !is_wanted(i)))
+                    .nth(n)
+            }
         }
     }
 
@@ -127,6 +168,7 @@ impl Menu {
             Tab::Buy => self.wares.map_or(0, <[u16]>::len),
             Tab::Sell => sellable(inventory).count(),
             Tab::Status => 0,
+            Tab::Use => owned(inventory).count(),
         }
     }
 
@@ -145,6 +187,9 @@ impl Menu {
         gold: &mut u32,
     ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
+        if self.tab == Tab::Use {
+            return self.choose_use(pressed, inventory);
+        }
         if pressed.x {
             return Action::Close;
         }
@@ -211,6 +256,34 @@ impl Menu {
             });
         }
         sound.map_or(Action::None, Action::Play)
+    }
+
+    /// The item picker: up and down move among the wanted items the player
+    /// has, A picks one, B (or X) gives up.
+    fn choose_use(&mut self, pressed: Buttons, inventory: &[u8]) -> Action {
+        if pressed.b || pressed.x {
+            return Action::Picked(false);
+        }
+        let usable = self.usable(inventory);
+        if pressed.a {
+            return if usable > 0 {
+                Action::Picked(true)
+            } else {
+                Action::Play(Sfx::Denied)
+            };
+        }
+        let before = self.cursor;
+        if pressed.up {
+            self.cursor = self.cursor.saturating_sub(1);
+        }
+        if pressed.down {
+            self.cursor += 1;
+        }
+        self.cursor = self.cursor.min(usable.saturating_sub(1));
+        if self.cursor != before {
+            return Action::Play(Sfx::Cursor);
+        }
+        Action::None
     }
 
     /// Buys one of `item`, if there's gold and room for it.
@@ -504,24 +577,29 @@ impl Menu {
     ) -> Result<(), D::Error> {
         let (left, right) = (body.top_left.x, body.bottom_right().unwrap().x);
         let line = CHAR.height as i32;
-        let shop = self.tab != Tab::Items;
+        let shop = matches!(self.tab, Tab::Buy | Tab::Sell);
         let lines = if shop { 3 } else { 2 };
         let bottom = body.bottom_right().unwrap().y - lines * line;
         divider(d, area, bottom - 4)?;
 
         let mut s = heapless::String::<12>::new();
         let top = body.top_left.y;
-        let coin = GOLD.size();
-        let coin_at = Point::new(
-            6 + (12 - coin.width as i32) / 2,
-            (ROW - coin.height as i32) / 2,
-        );
-        GOLD.draw_all(d, Point::new(left, top) + coin_at)?;
-        ui::text(d, "Gold", Point::new(left + 20, top), GREY)?;
-        let _ = write!(s, "{gold}");
-        ui::text_right(d, &s, Point::new(right, top), WHITE)?;
+        // Gold on top, but not when picking an item to use.
+        let picking = self.tab == Tab::Use;
+        if !picking {
+            let coin = GOLD.size();
+            let coin_at = Point::new(
+                6 + (12 - coin.width as i32) / 2,
+                (ROW - coin.height as i32) / 2,
+            );
+            GOLD.draw_all(d, Point::new(left, top) + coin_at)?;
+            ui::text(d, "Gold", Point::new(left + 20, top), GREY)?;
+            let _ = write!(s, "{gold}");
+            ui::text_right(d, &s, Point::new(right, top), WHITE)?;
+        }
+        let usable = self.usable(inventory);
 
-        let list_top = top + ROW;
+        let list_top = if picking { top } else { top + ROW };
         let visible = ((bottom - 6 - list_top) / ROW).max(1) as usize;
         let first = (self.cursor + 1).saturating_sub(visible);
         for n in first..first + visible {
@@ -530,10 +608,10 @@ impl Menu {
             };
             let y = list_top + (n - first) as i32 * ROW;
             let def = &ITEMS[item];
+            let mut color = if picking && n >= usable { GREY } else { WHITE };
             draw_icon(d, item, Point::new(left, y), ROW)?;
-            ui::text(d, def.name, Point::new(left + 20, y), WHITE)?;
+            ui::text(d, def.name, Point::new(left + 20, y), color)?;
             s.clear();
-            let mut color = WHITE;
             match self.tab {
                 Tab::Buy => {
                     let price = def.price.unwrap_or(0);
@@ -547,7 +625,7 @@ impl Menu {
                 }
             }
             ui::text_right(d, &s, Point::new(right, y), color)?;
-            if n == self.cursor {
+            if n == self.cursor && (!picking || usable > 0) {
                 ui::arrow(d, Point::new(left + 3, y + 4), false)?;
             }
         }
@@ -556,7 +634,7 @@ impl Menu {
         let middle = (left + right) / 2;
         if first > 0 {
             // Between "Gold" and the amount.
-            ui::more(d, Point::new(middle, top + 4), true)?;
+            ui::more(d, Point::new(middle, list_top - 8), true)?;
         }
         if first + visible < self.rows(inventory) {
             ui::more(d, Point::new(middle, bottom - 4), false)?;
@@ -576,6 +654,9 @@ impl Menu {
         let selected = self.row(inventory, self.cursor);
         if self.message_ticks > 0 {
             return text(d, &self.message, 0);
+        }
+        if picking && usable == 0 {
+            return text(d, "Nothing here fits.", 0);
         }
         let Some(item) = selected else {
             return text(

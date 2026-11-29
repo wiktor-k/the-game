@@ -55,6 +55,20 @@ pub enum Op {
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
+    /// Asks the player to pick one of these items; goes on if they do,
+    /// stops if they don't.
+    Use(&'static [u16]),
+}
+
+/// A script asking the player to pick an item from the bag, see
+/// [`Op::Use`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    None,
+    /// Waiting for the player to pick one of these.
+    Asking(&'static [u16]),
+    /// Whether they picked one.
+    Picked(bool),
 }
 
 /// An NPC as placed in Tiled.
@@ -72,9 +86,14 @@ pub struct NpcDef {
     pub level: u8,
     pub dir: Dir,
     pub ops: &'static [Op],
-    /// Where the `start` and `talk` sections begin.
+    /// Where the `start`, `talk` and `touch` sections begin.
     pub start: Option<u16>,
     pub talk: Option<u16>,
+    pub touch: Option<u16>,
+    /// Only there while this flag is set, like a chest that appears.
+    pub when: Option<u16>,
+    /// For monsters: a flag set when it's beaten; gone for good then.
+    pub defeated: Option<u16>,
 }
 
 /// What a script sees and changes outside its own NPC.
@@ -89,6 +108,8 @@ pub struct World<'a> {
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     /// A shop a script opened, while it's open.
     pub shop: &'a mut Option<&'static [u16]>,
+    /// An item a script asks the player to pick.
+    pub pick: &'a mut Pick,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -106,6 +127,8 @@ enum Wait {
     Ask(u16),
     /// Until the shop closes.
     Shop,
+    /// Until the player picks an item, or doesn't.
+    Pick,
     Done,
 }
 
@@ -158,6 +181,13 @@ impl Npc {
         }
     }
 
+    /// The player walked into it: runs its `touch` section, like talking.
+    pub fn touch(&mut self) {
+        if self.talk.is_none() && self.def.touch.is_some() {
+            self.talk = Some(Thread::new(self.def.touch));
+        }
+    }
+
     pub fn stop_talking(&mut self) {
         self.talk = None;
     }
@@ -206,6 +236,17 @@ impl Npc {
                     break;
                 }
                 Wait::Shop if world.shop.is_some() => break,
+                Wait::Pick => match *world.pick {
+                    Pick::Asking(_) => break,
+                    Pick::Picked(picked) => {
+                        *world.pick = Pick::None;
+                        if !picked {
+                            thread.wait = Wait::Done;
+                            break;
+                        }
+                    }
+                    Pick::None => {}
+                },
                 Wait::Ask(at) => match world.dialogue.as_ref() {
                     Some(d) if d.speaker == Some(me) => {
                         let Some(answer) = d.answer() else { break };
@@ -311,6 +352,14 @@ impl Npc {
                 Op::Hide => self.hidden = true,
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
+                }
+                Op::Use(items) => {
+                    if world.dialogue.is_some() || *world.pick != Pick::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.pick = Pick::Asking(items);
+                    thread.wait = Wait::Pick;
                 }
                 Op::Shop(wares) => {
                     if world.dialogue.is_some() || world.shop.is_some() {

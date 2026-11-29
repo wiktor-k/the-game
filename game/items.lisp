@@ -26,6 +26,12 @@
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key
   "Clears rubble. Stand well back.")
 
+(item small-key "Small Key" "Treasure/SilverKey.png" key
+  "Opens a locked door.")
+
+(item gold-cup "Gold Cup" "Treasure/GoldCup.png" key
+  "From the Demon Cyclops' hall. Proof of a true hero.")
+
 (item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A short, straight ninja blade."
   (price 80))

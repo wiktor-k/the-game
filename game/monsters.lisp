@@ -2,7 +2,10 @@
 ; give it a script to make it wander. Touching one starts a battle.
 ;
 ; (monster id "Name" "Sprite" (hp n) (attack n) (defense n) (speed n) (exp n) (gold n))
-; - Sprite: a folder in assets/ninja-adventure/Actor/Monster.
+; - Sprite: a folder in assets/ninja-adventure/Actor/Monster, or for a boss in
+;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
+; - (music "track"): optional, a track for its battles instead of the usual.
+; - (boss): optional, there's no running from it.
 ; - speed: how often its turn comes, compared with the party's.
 ; - exp, gold: what beating it gives the party.
 
@@ -11,3 +14,5 @@
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (exp 16) (gold 8))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (exp 24) (gold 12))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (exp 20) (gold 10))
+(monster cyclops "Cyclops" "DemonCyclop" (hp 450) (attack 26) (defense 12) (speed 8) (exp 300) (gold 400)
+  (music "34  - Fight") (boss))

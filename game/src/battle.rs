@@ -9,8 +9,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    actor::Dir,
-    assets::{CHARACTERS, FX_CLAW, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx, Sheet},
+    actor::{Dir, Sprite},
+    assets::{CHARACTERS, FX_CLAW, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx},
     dialogue::lines,
     items::{MAX_PARTY, Message, Party, Slot, Stat},
     npc::Npc,
@@ -20,13 +20,17 @@ use crate::{
 /// A kind of monster, from `monsters.lisp`.
 pub struct MonsterDef {
     pub name: &'static str,
-    pub sprite: &'static Sheet,
+    pub sprite: Sprite,
     pub hp: u16,
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
     pub exp: u16,
     pub gold: u16,
+    /// A track for its battles instead of the usual one.
+    pub music: Option<u8>,
+    /// No running from a boss.
+    pub boss: bool,
 }
 
 /// Most monsters in one battle.
@@ -400,7 +404,9 @@ impl Battle {
                         0 => Phase::Target(self.targets().next().unwrap_or(0)),
                         1 => Phase::Item(0),
                         _ => {
-                            if !self.roll().is_multiple_of(4) {
+                            // Works three times in four, never from a boss.
+                            let boss = self.enemies.iter().any(|e| e.def.boss);
+                            if !boss && !self.roll().is_multiple_of(4) {
                                 self.say(format_args!("Got away!"));
                                 sound = Some(Sfx::Door);
                                 Phase::Fled(FLEE_TICKS)
@@ -590,8 +596,7 @@ impl Battle {
             Fighter::Enemy(e) => {
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
-                let at = enemy.at;
-                self.popup(at, damage, false);
+                self.popup(self.over(target), damage, false);
                 Sfx::Slash
             }
             Fighter::Party(m) => {
@@ -608,6 +613,26 @@ impl Battle {
             Fighter::Party(m) => self.spots[m],
             Fighter::Enemy(e) => self.enemies[e].at,
         }
+    }
+
+    /// What a fighter's sprite covers: 16×16 at [`Battle::at`], or a boss
+    /// standing on that square.
+    fn body(&self, who: Fighter) -> Rectangle {
+        let size = match who {
+            Fighter::Party(_) => 16,
+            Fighter::Enemy(e) => self.enemies[e].def.sprite.size() as i32,
+        };
+        Rectangle::new(
+            self.at(who) + Point::new(8 - size / 2, 16 - size),
+            Size::new(size as u32, size as u32),
+        )
+    }
+
+    /// Where numbers and cursors go over a fighter's head: the top left of
+    /// a 16-wide square centred on top of its sprite.
+    fn over(&self, who: Fighter) -> Point {
+        let body = self.body(who);
+        Point::new(body.center().x - 8, body.top_left.y)
     }
 
     /// Whether a critical hit is flashing the screen.
@@ -753,7 +778,7 @@ impl Battle {
         }
         let above = |at: Point| at + Point::new(8, -3);
         match self.phase {
-            Phase::Target(t) => ui::arrow(d, above(self.enemies[t].at), true)?,
+            Phase::Target(t) => ui::arrow(d, above(self.over(Fighter::Enemy(t))), true)?,
             Phase::ItemTarget { member, .. } => ui::arrow(d, above(self.spots[member]), true)?,
             Phase::Command(_) | Phase::Item(_) => {
                 if let Fighter::Party(i) = self.turn {
@@ -763,7 +788,7 @@ impl Battle {
             _ => {}
         }
         // The effect playing: frame `n` of a sheet of 32×32 frames, centred
-        // on a sprite.
+        // on a sprite's middle.
         let effect = match self.phase {
             Phase::Act(Act::Strike { who, target, .. }, t) if t >= STEP_IN => {
                 let sheet = if matches!(who, Fighter::Party(_)) {
@@ -771,11 +796,13 @@ impl Battle {
                 } else {
                     &FX_CLAW
                 };
-                Some((sheet, self.at(target), t - STEP_IN))
+                Some((sheet, self.body(target).center(), t - STEP_IN))
             }
-            Phase::Act(Act::Heal { who }, t) => Some((&FX_SPARK, self.spots[who], t)),
+            Phase::Act(Act::Heal { who }, t) => {
+                Some((&FX_SPARK, self.body(Fighter::Party(who)).center(), t))
+            }
             Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
-                Some((&FX_SMOKE, self.enemies[e].at, t - BLINK))
+                Some((&FX_SMOKE, self.body(Fighter::Enemy(e)).center(), t - BLINK))
             }
             _ => None,
         };
@@ -783,7 +810,7 @@ impl Battle {
             let frame = i32::from(t / FX_FRAME);
             if frame < sheet.size().width as i32 / 32 {
                 let src = Rectangle::new(Point::new(frame * 32, 0), Size::new(32, 32));
-                sheet.draw(d, src, at - Point::new(8, 8))?;
+                sheet.draw(d, src, at - Point::new(16, 16))?;
             }
         }
         let mut text = heapless::String::<6>::new();
@@ -837,7 +864,7 @@ impl Battle {
             };
             let (sprite, color) = match fighter {
                 Fighter::Party(m) => (
-                    CHARACTERS[usize::from(party[m].character)].sprite,
+                    Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
                     PARTY_TAG,
                 ),
                 Fighter::Enemy(e) => (self.enemies[e].def.sprite, ENEMY_TAG),
@@ -849,11 +876,16 @@ impl Battle {
             };
             let tag = Rectangle::new(inside + Point::new(indent as i32, y), TAG);
             d.fill_solid(&tag, color)?;
-            // Head and shoulders: from the first row with anything in it.
-            let frame = Rectangle::new(Point::zero(), Size::new(16, 16));
-            let top = sprite.top(frame);
-            let head = Rectangle::new(Point::new(0, top), Size::new(16, TAG.height - 2));
-            sprite.draw(d, head, tag.top_left + Point::new(1, 1))?;
+            // Head and shoulders: the middle of the first frame, from its
+            // first row with anything in it.
+            if let Sprite::Character(sheet) | Sprite::Big(sheet) = sprite {
+                let size = sprite.size();
+                let frame = Rectangle::new(Point::zero(), Size::new(size, size));
+                let top = sheet.top(frame);
+                let left = size as i32 / 2 - 8;
+                let head = Rectangle::new(Point::new(left, top), Size::new(16, TAG.height - 2));
+                sheet.draw(d, head, tag.top_left + Point::new(1, 1))?;
+            }
             if i == 0 {
                 // ◀, pointing at the tag.
                 let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);

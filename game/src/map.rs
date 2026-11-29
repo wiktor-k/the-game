@@ -172,59 +172,63 @@ mod tests {
         }
     }
 
-    /// Walking tile by tile on the ground from where the game starts, through
-    /// warps, reaches every map, every warp, and a spot next to every chest
-    /// on the ground. Coarse (NPCs and levels above 0 are ignored), but it
-    /// catches walled-off doors and chests.
+    /// Walking tile by tile from where the game starts, through warps and
+    /// ladders, reaches every map, every warp, and a spot next to every
+    /// chest on its level. Coarse (NPCs are ignored), but it catches
+    /// walled-off doors and chests.
     #[test]
     fn everything_is_reachable() {
         use std::collections::{HashSet, VecDeque};
         let tile = |p: Point| (p.x.div_euclid(TILE), p.y.div_euclid(TILE));
-        let free = |map: usize, (tx, ty): (i32, i32)| {
+        let center = |(tx, ty): (i32, i32)| Point::new(tx * TILE + 8, ty * TILE + 12);
+        let free = |map: &Map, (tx, ty): (i32, i32), level| {
             let hitbox = Rectangle::new(Point::new(tx * TILE + 3, ty * TILE + 8), Size::new(10, 7));
-            !Map::new(assets::MAPS[map]).is_blocked(&hitbox, 0)
+            !map.is_blocked(&hitbox, level)
         };
-        let start = (assets::START_MAP, tile(assets::START));
+        let start = (assets::START_MAP, tile(assets::START), 0);
         let mut seen = HashSet::from([start]);
         let mut queue = VecDeque::from([start]);
-        while let Some((map, (tx, ty))) = queue.pop_front() {
-            let mut next = vec![
-                (map, (tx + 1, ty)),
-                (map, (tx - 1, ty)),
-                (map, (tx, ty + 1)),
-                (map, (tx, ty - 1)),
-            ];
-            let center = Point::new(tx * TILE + 8, ty * TILE + 12);
-            if let Some(warp) = Map::new(assets::MAPS[map]).warp_at(center) {
-                next.push((usize::from(warp.map), tile(warp.to)));
+        while let Some((i, (tx, ty), level)) = queue.pop_front() {
+            let map = Map::new(assets::MAPS[i]);
+            let mut next = vec![];
+            for t in [(tx + 1, ty), (tx - 1, ty), (tx, ty + 1), (tx, ty - 1)] {
+                if free(&map, t, level) {
+                    let to = map.zone_level(center(t)).filter(|&l| free(&map, t, l));
+                    next.push((i, t, to.unwrap_or(level)));
+                }
+            }
+            if let Some(warp) = map.warp_at(center((tx, ty))) {
+                let to = Map::new(assets::MAPS[usize::from(warp.map)]);
+                let level = to.zone_level(warp.to).unwrap_or(0);
+                next.push((usize::from(warp.map), tile(warp.to), level));
             }
             for n in next {
-                if free(n.0, n.1) && seen.insert(n) {
+                if seen.insert(n) {
                     queue.push_back(n);
                 }
             }
         }
+        let reached = |i: usize, t: (i32, i32), level: Option<u8>| {
+            seen.iter()
+                .any(|&(m, at, l)| m == i && at == t && level.is_none_or(|level| level == l))
+        };
         for (i, data) in assets::MAPS.iter().enumerate() {
             assert!(
-                seen.iter().any(|&(map, _)| map == i),
+                seen.iter().any(|&(map, _, _)| map == i),
                 "map {i} can't be reached"
             );
             for warp in data.warps {
                 let at = tile(warp.area.center());
                 assert!(
-                    seen.contains(&(i, at)),
+                    reached(i, at, None),
                     "map {i}: warp at tile {at:?} can't be reached"
                 );
             }
-            for npc in data
-                .npcs
-                .iter()
-                .filter(|npc| npc.chest.is_some() && npc.level == 0)
-            {
+            for npc in data.npcs.iter().filter(|npc| npc.chest.is_some()) {
                 let (tx, ty) = tile(npc.feet);
                 let near = [(tx + 1, ty), (tx - 1, ty), (tx, ty + 1), (tx, ty - 1)];
                 assert!(
-                    near.iter().any(|&t| seen.contains(&(i, t))),
+                    near.iter().any(|&t| reached(i, t, Some(npc.level))),
                     "map {i}: chest at tile {:?} can't be reached",
                     (tx, ty)
                 );
