@@ -69,7 +69,15 @@ fn main() {
     let party = fs::read_to_string("party.lisp").unwrap();
     ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
     let monsters = fs::read_to_string("monsters.lisp").unwrap();
-    ctx.monsters = script::monsters(&monsters).unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+    let defs = script::Defs {
+        items: &ctx.items,
+        characters: &ctx.characters,
+        sounds: &ctx.sounds,
+        monsters: &[],
+        dir: None,
+    };
+    ctx.monsters = script::monsters(&monsters, &mut ctx.flags, defs)
+        .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
     let mut code = String::new();
     writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
     for c in ctx.characters.clone() {
@@ -138,21 +146,13 @@ fn main() {
             ctx.track(track)
                 .unwrap_or_else(|e| panic!("monsters.lisp: {e}"))
         });
-        let drops: Vec<(u16, u8)> = m
-            .drops
-            .iter()
-            .map(|(item, chance)| {
-                let i = ctx.items.iter().position(|it| it.id == *item);
-                let i = i
-                    .unwrap_or_else(|| panic!("monsters.lisp: {} drops unknown item {item}", m.id));
-                (i as u16, *chance)
-            })
-            .collect();
+        let script = &m.script;
+        let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
-             counter: {}, revive: {}, drain: {}, drops: &{drops:?} }},",
+             ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -161,9 +161,10 @@ fn main() {
             m.exp,
             m.gold,
             m.boss,
-            m.counter,
-            m.revive,
-            m.drain
+            ops.join(", "),
+            script.turn,
+            script.attacked,
+            script.dead,
         )
         .unwrap();
     }

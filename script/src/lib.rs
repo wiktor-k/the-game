@@ -80,6 +80,28 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if a roll coming in under `percent` in a hundred
+    /// equals `value`.
+    JumpIfChance {
+        percent: u8,
+        value: bool,
+        target: usize,
+    },
+    /// A monster's: jump to `target` if being alone equals `value`: the
+    /// others there were have all fallen, and with `turns` above 0, this is
+    /// its `turns`th turn like that.
+    JumpIfAlone {
+        turns: u8,
+        value: bool,
+        target: usize,
+    },
+    /// A monster's: jump to `target` if its HP being under `percent` of
+    /// its most equals `value`.
+    JumpIfHpBelow {
+        percent: u8,
+        value: bool,
+        target: usize,
+    },
     /// Goes on with one of the next this many ops, `Jump`s, at random.
     OneOf(u16),
     /// A tile's step in a free direction, at random, staying this many tiles
@@ -126,6 +148,19 @@ pub enum Op {
     Fight {
         npc: String,
         monster: u16,
+    },
+    /// A monster's actions, each ending its script: a strike at someone in
+    /// the party, or the one who attacked it; a weaker bite that heals it
+    /// as much; fire, half again as strong; bringing the fallen others back
+    /// (only if there are any, else the script goes on).
+    Attack,
+    Drain,
+    Fire,
+    Revive,
+    /// A monster's: it may leave `item` behind, `chance` in a hundred.
+    Drop {
+        item: u16,
+        chance: u8,
     },
 }
 
@@ -175,6 +210,30 @@ impl Op {
             Op::JumpIfFull { value, target } => {
                 format!("Op::JumpIfFull {{ value: {value}, target: {target} }}")
             }
+            Op::JumpIfChance {
+                percent,
+                value,
+                target,
+            } => format!(
+                "Op::JumpIfChance {{ percent: {percent}, value: {value}, target: {target} }}"
+            ),
+            Op::JumpIfAlone {
+                turns,
+                value,
+                target,
+            } => format!("Op::JumpIfAlone {{ turns: {turns}, value: {value}, target: {target} }}"),
+            Op::JumpIfHpBelow {
+                percent,
+                value,
+                target,
+            } => format!(
+                "Op::JumpIfHpBelow {{ percent: {percent}, value: {value}, target: {target} }}"
+            ),
+            Op::Attack => "Op::Attack".into(),
+            Op::Drain => "Op::Drain".into(),
+            Op::Fire => "Op::Fire".into(),
+            Op::Revive => "Op::Revive".into(),
+            Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
             Op::OneOf(n) => format!("Op::OneOf({n})"),
             Op::Wander(n) => format!("Op::Wander({n})"),
             Op::TakePicked => "Op::TakePicked".into(),
@@ -201,13 +260,18 @@ impl Op {
 }
 
 /// A compiled script: ops and where its sections start.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Script {
     pub ops: Vec<Op>,
     pub start: Option<usize>,
     pub talk: Option<usize>,
     /// Runs when the player walks into it.
     pub touch: Option<usize>,
+    /// A monster's: deciding its turn, what it does when attacked, and as
+    /// it falls.
+    pub turn: Option<usize>,
+    pub attacked: Option<usize>,
+    pub dead: Option<usize>,
 }
 
 /// Flag names, numbered in order of first use.
@@ -488,25 +552,18 @@ pub struct Monster {
     pub music: Option<String>,
     /// A boss: there's no running from it.
     pub boss: bool,
-    /// Answers every attack on it with Fire while others fight beside it.
-    pub counter: bool,
-    /// On this many of its turns after the others fell, it brings them
-    /// back (0: never).
-    pub revive: u8,
-    /// Chance in a hundred that its turn drains HP: a weaker bite that heals
-    /// it as much.
-    pub drain: u8,
-    /// Items it may leave behind, with chances in a hundred.
-    pub drops: Vec<(String, u8)>,
+    /// What it does: `(on turn …)`, `(on attacked …)`, `(on dead …)`.
+    pub script: Script,
 }
 
 /// Reads the monster list.
 ///
 /// ```text
 /// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
-/// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss) (counter) (revive 5))
+/// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss)
+///   (on turn (when (alone 5) (revive)) (attack)))
 /// ```
-pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
+pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>, String> {
     let mut monsters: Vec<Monster> = Vec::new();
     for expr in read(src)? {
         let (head, args, line) = form(&expr)?;
@@ -531,36 +588,21 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
             gold: 0,
             music: None,
             boss: false,
-            counter: false,
-            revive: 0,
-            drain: 0,
-            drops: Vec::new(),
+            script: Script::default(),
         };
+        let mut sections = Vec::new();
         for expr in stats {
             let (stat, value) = match form(expr)? {
+                ("on", _, _) => {
+                    sections.push(expr.clone());
+                    continue;
+                }
                 ("music", [track], _) => {
                     m.music = Some(string(track)?.to_owned());
                     continue;
                 }
                 ("boss", [], _) => {
                     m.boss = true;
-                    continue;
-                }
-                ("counter", [], _) => {
-                    m.counter = true;
-                    continue;
-                }
-                ("revive", [n], _) => {
-                    m.revive = int(n, 1..=99)? as u8;
-                    continue;
-                }
-                ("drain", [n], _) => {
-                    m.drain = int(n, 1..=100)? as u8;
-                    continue;
-                }
-                ("drop", [item, chance], _) => {
-                    m.drops
-                        .push((symbol(item)?.to_owned(), int(chance, 1..=100)? as u8));
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),
@@ -578,6 +620,7 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
                 "line {line}: {id} needs (hp n) and (speed n) above 0"
             ));
         }
+        m.script = compile_monster(&sections, flags, defs).map_err(|e| format!("{id}: {e}"))?;
         monsters.push(m);
     }
     Ok(monsters)
@@ -600,6 +643,25 @@ pub const MAX_WARES: usize = 16;
 
 /// Compiles a script.
 pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
+    compile_with(flags, defs, false, |c, script| {
+        c.sections(script, src, defs.dir, 0)
+    })
+}
+
+/// Compiles a monster's sections, `(on turn …)`, `(on attacked …)` and
+/// `(on dead …)`.
+fn compile_monster(sections: &[Expr], flags: &mut Flags, defs: Defs) -> Result<Script, String> {
+    compile_with(flags, defs, true, |c, script| {
+        sections.iter().try_for_each(|expr| c.section(script, expr))
+    })
+}
+
+fn compile_with(
+    flags: &mut Flags,
+    defs: Defs,
+    monster: bool,
+    sections: impl FnOnce(&mut Compiler, &mut Script) -> Result<(), String>,
+) -> Result<Script, String> {
     let mut c = Compiler {
         ops: Vec::new(),
         labels: Vec::new(),
@@ -608,9 +670,10 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         characters: defs.characters,
         sounds: defs.sounds,
         monsters: defs.monsters,
+        monster,
     };
     let mut script = Script::default();
-    c.sections(&mut script, src, defs.dir, 0)?;
+    sections(&mut c, &mut script)?;
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for op in &mut script.ops {
@@ -621,6 +684,9 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         | Op::JumpIfPicked { target, .. }
         | Op::JumpIfWon { target, .. }
         | Op::JumpIfFull { target, .. }
+        | Op::JumpIfChance { target, .. }
+        | Op::JumpIfAlone { target, .. }
+        | Op::JumpIfHpBelow { target, .. }
         | Op::Choice(_, target) = op
         {
             *target = c.labels[*target];
@@ -638,7 +704,14 @@ struct Compiler<'a> {
     characters: &'a [Character],
     sounds: &'a [String],
     monsters: &'a [Monster],
+    /// Compiling a monster's script: battle commands only.
+    monster: bool,
 }
+
+/// What a monster's script can do.
+const MONSTER_COMMANDS: &[&str] = &[
+    "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "revive", "drop",
+];
 
 impl Compiler<'_> {
     /// Number of the character named by `expr`.
@@ -704,26 +777,41 @@ impl Compiler<'_> {
                     .map_err(|e| format!("{file}: {e}"))?;
                 continue;
             }
-            let section = args.first().and_then(|arg| symbol(arg).ok());
-            let entry = match (head, section) {
-                ("on", Some("start")) => &mut script.start,
-                ("on", Some("talk")) => &mut script.talk,
-                ("on", Some("touch")) => &mut script.touch,
-                _ => {
-                    return Err(format!(
-                        "line {line}: expected (on start …), (on talk …), (on touch …) or (include \"file\")"
-                    ));
-                }
-            };
-            if entry.is_some() {
-                return Err(format!("line {line}: section defined twice"));
-            }
-            *entry = Some(self.ops.len());
-            for stmt in &args[1..] {
-                self.stmt(stmt)?;
-            }
-            self.ops.push(Op::End);
+            self.section(script, &expr)?;
         }
+        Ok(())
+    }
+
+    /// Compiles one `(on name …)` section into `script`.
+    fn section(&mut self, script: &mut Script, expr: &Expr) -> Result<(), String> {
+        let (head, args, line) = form(expr)?;
+        let section = args.first().and_then(|arg| symbol(arg).ok());
+        let entry = match (head, section, self.monster) {
+            ("on", Some("start"), false) => &mut script.start,
+            ("on", Some("talk"), false) => &mut script.talk,
+            ("on", Some("touch"), false) => &mut script.touch,
+            ("on", Some("turn"), true) => &mut script.turn,
+            ("on", Some("attacked"), true) => &mut script.attacked,
+            ("on", Some("dead"), true) => &mut script.dead,
+            (.., true) => {
+                return Err(format!(
+                    "line {line}: expected (on turn …), (on attacked …) or (on dead …)"
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "line {line}: expected (on start …), (on talk …), (on touch …) or (include \"file\")"
+                ));
+            }
+        };
+        if entry.is_some() {
+            return Err(format!("line {line}: section defined twice"));
+        }
+        *entry = Some(self.ops.len());
+        for stmt in &args[1..] {
+            self.stmt(stmt)?;
+        }
+        self.ops.push(Op::End);
         Ok(())
     }
 
@@ -745,7 +833,30 @@ impl Compiler<'_> {
                 Err(format!("line {line}: wrong number of arguments for {head}"))
             }
         };
+        let for_monsters = MONSTER_COMMANDS.contains(&head);
+        if self.monster && !for_monsters {
+            return Err(format!("line {line}: monsters can't ({head} …)"));
+        }
+        let battle = ["attack", "drain", "fire", "revive", "drop"].contains(&head);
+        if !self.monster && battle {
+            return Err(format!("line {line}: ({head} …) is for monsters"));
+        }
         match head {
+            "attack" | "drain" | "fire" | "revive" => {
+                arity(0..=0)?;
+                self.ops.push(match head {
+                    "attack" => Op::Attack,
+                    "drain" => Op::Drain,
+                    "fire" => Op::Fire,
+                    _ => Op::Revive,
+                });
+            }
+            "drop" => {
+                arity(2..=2)?;
+                let item = self.item(&args[0])?;
+                let chance = int(&args[1], 1..=100)? as u8;
+                self.ops.push(Op::Drop { item, chance });
+            }
             "say" => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
@@ -999,6 +1110,34 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("chance", [n]) => {
+                self.ops.push(Op::JumpIfChance {
+                    percent: int(n, 1..=100)? as u8,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("alone", [] | [_]) if self.monster => {
+                let turns = match args {
+                    [n] => int(n, 1..=99)? as u8,
+                    _ => 0,
+                };
+                self.ops.push(Op::JumpIfAlone {
+                    turns,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("hp-below", [n]) if self.monster => {
+                self.ops.push(Op::JumpIfHpBelow {
+                    percent: int(n, 1..=100)? as u8,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("party-full", []) => {
                 self.ops.push(Op::JumpIfFull {
                     value: when,
@@ -1040,7 +1179,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (picked …), (won), (party-full), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (won), (party-full), (chance n), for monsters (alone), (alone n) and (hp-below n), (not …), (and …) or (or …)"
             )),
         }
     }
@@ -1116,17 +1255,23 @@ mod tests {
 
     /// The test lists, leaked: tests only.
     fn defs() -> Defs<'static> {
-        Defs {
+        let defs = Defs {
             items: Box::leak(items(ITEMS).unwrap().into_boxed_slice()),
             characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
             sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
-            monsters: Box::leak(
-                monsters(r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#)
-                    .unwrap()
-                    .into_boxed_slice(),
-            ),
+            monsters: &[],
             dir: None,
+        };
+        let slime = r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#;
+        let monsters = monsters(slime, &mut Flags::default(), defs).unwrap();
+        Defs {
+            monsters: Box::leak(monsters.into_boxed_slice()),
+            ..defs
         }
+    }
+
+    fn monsters_of(src: &str) -> Result<Vec<Monster>, String> {
+        monsters(src, &mut Flags::default(), defs())
     }
 
     #[derive(Default)]
@@ -1282,28 +1427,40 @@ mod tests {
                 .unwrap_err()
                 .contains("speed")
         );
-        let slime =
-            &monsters(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (exp 6))"#).unwrap()[0];
+        let slime = &monsters_of(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (exp 6))"#)
+            .unwrap()[0];
         assert_eq!(
             (slime.hp, slime.speed, slime.exp, slime.gold),
             (30, 6, 6, 0)
         );
         assert!(
-            monsters(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#)
+            monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#)
                 .unwrap_err()
                 .contains("luck")
         );
-        let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss) (counter) (revive 5)
-                 (drain 40) (drop eye 100) (drop nut 30))"#;
-        let boss = &monsters(src).unwrap()[0];
+        let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
+                 (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
+                 (on attacked (unless (alone) (fire)))
+                 (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
+        let boss = &monsters_of(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
-        assert_eq!((boss.counter, boss.revive, boss.drain), (true, 5, 40));
-        assert_eq!(
-            boss.drops,
-            [("eye".to_owned(), 100), ("nut".to_owned(), 30)]
-        );
+        let script = &boss.script;
+        assert!(script.turn.is_some() && script.attacked.is_some() && script.dead.is_some());
+        assert!(script.ops.contains(&Op::Drop {
+            item: 0,
+            chance: 100
+        }));
+        assert!(script.ops.contains(&Op::Revive));
         assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
-        assert_eq!((slime.counter, slime.revive), (false, 0));
+        assert_eq!(slime.script, Script::default());
+        let monster_err = |script: &str| {
+            let src = format!(r#"(monster b "B" "B" (hp 9) (speed 1) {script})"#);
+            monsters_of(&src).unwrap_err()
+        };
+        assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
+        assert!(monster_err("(on talk (say \"Hi\"))").contains("expected (on turn"));
+        assert!(err("(on talk (attack))").contains("is for monsters"));
+        assert!(err("(on talk (when (alone) (say \"x\")))").contains("expected a flag"));
         assert!(
             err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
         );

@@ -163,7 +163,7 @@ someone talks.
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` (the last `(fight …)`), `(party-full)`, `(not …)`, `(and …)`, `(or …)` |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` (the last `(fight …)`), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
@@ -338,23 +338,56 @@ everyone arrives together.
 `game/monsters.lisp` lists the monsters:
 
 ```lisp
-(monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3)
-  (drop onigiri 30))
+(monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4)
+  (on turn
+    (if (chance 40) (do (say "Drain!") (drain)) (attack)))
+  (on dead (drop apple 50) (drop onigiri 25)))
 ```
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
 (or a character's, for a monster that looks like a person). In a map, a
 point object with a `monster` property naming one places it; a `sprite`
-gives it other looks, a `script` makes it wander, like any NPC. Each
-`(drop item chance)` is an item it may leave behind, chance in a hundred;
-after winning, each gets a "Got" note.
+gives it other looks, a `script` makes it wander, like any NPC.
+
+What a monster does in battle is a script too, with the same `if`, `when`,
+`unless`, `do`, `one-of` and `say` as an NPC's, but run differently: it
+decides, it doesn't wait. Each section runs from the top until an action,
+which is what the monster does:
+
+| Section | |
+| ------- | - |
+| `(on turn …)` | its turn; without an action (or a script), it attacks |
+| `(on attacked …)` | after someone in the party strikes it: an action is its answer, at whoever struck, and doesn't use up its turn |
+| `(on dead …)` | as it falls: `(drop item chance)` leaves an item behind, chance in a hundred (after winning, each gets a "Got" note); an action is one last thing before it's gone, like the skull's last bite |
+
+Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
+much (white and green numbers); `(fire)`, half again as strong as its
+attack; `(revive)`, bringing back the others that fell, if there are any
+(else the script goes on). `(say "text")` puts up a battle message.
+Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
+the others it fought beside have all fallen; `(alone n)`, and it's its nth
+turn like that; `(hp-below n)`, under n in a hundred of its HP.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
-away. `(counter)` answers every attack on it with Fire while others fight
-beside it, a free action that doesn't use up its turn; `(revive n)` brings
-the others back on its nth turn after they all fell. The Cyclops in the
-mine's deepest hall has both, and two Flams: fell them first, then hurry.
+away. The Cyclops in the mine's deepest hall fights beside two Flams: hit
+it while they stand and it answers with fire. Once they've fallen it counts
+down, "Four...", "Three...", a number a turn, and brings them back on its
+fifth turn alone; fell them first, then hurry:
+
+```lisp
+(on turn
+  (when (alone 1) (say "Four..."))
+  (when (alone 2) (say "Three..."))
+  (when (alone 3) (say "Two..."))
+  (when (alone 4) (say "One..."))
+  (when (alone 5) (say "Rise, my Flams!") (revive))
+  (attack))
+(on attacked
+  (unless (alone) (say "Counter: Fire!") (fire)))
+(on dead (drop cyclops-eye 100))
+```
+
 It notices the player two tiles off (`reach`); beating it sets its
 `defeated` flag, which brings out a chest (`when`) where it stood, and it
 always drops the Cyclops Eye: an accessory whose hidden `(counter 25)`
@@ -380,8 +413,7 @@ it): Attack
 it, which shows their HP before and after) or Run (works three times in four, never against a boss). There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in
-white, healing in green. A bat's bite sometimes drains (`(drain n)` in
-`monsters.lisp`): half the damage, and the bat heals as much.
+white, healing in green.
 
 Fighters step in to strike, with a slash or claw over the target, which
 flinches. Now and then a party member lands a critical hit: twice the

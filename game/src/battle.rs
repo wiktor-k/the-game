@@ -17,7 +17,7 @@ use crate::{
     dialogue::lines,
     items::{MAX_COUNT, MAX_PARTY, Message, Party, Slot, Stat},
     menu::{Action, Menu},
-    npc::Npc,
+    npc::{Npc, Op},
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -34,17 +34,26 @@ pub struct MonsterDef {
     pub music: Option<u8>,
     /// No running from a boss.
     pub boss: bool,
-    /// Answers every attack on it with Fire while others fight beside it.
-    pub counter: bool,
-    /// On this many of its turns after the others fell, it brings them
-    /// back (0: never).
-    pub revive: u8,
-    /// Chance in a hundred that its turn drains HP: a weaker bite that heals
-    /// it as much.
-    pub drain: u8,
-    /// Items it may leave behind: index into `ITEMS`, chance in a hundred.
-    pub drops: &'static [(u16, u8)],
+    /// Its script, and where its sections start: deciding its turn, what
+    /// it does when attacked, and as it falls.
+    pub ops: &'static [Op],
+    pub turn: Option<u16>,
+    pub attacked: Option<u16>,
+    pub dead: Option<u16>,
 }
+
+/// What a monster's script decided to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Deed {
+    Attack,
+    Drain,
+    Fire,
+    Revive,
+}
+
+/// Most ops a monster's script runs to decide, against loops that never
+/// do.
+const MAX_STEPS: usize = 256;
 
 /// Most monsters in one battle.
 pub const MAX_ENEMIES: usize = 4;
@@ -222,6 +231,10 @@ pub struct Battle {
     /// What the monsters left behind as (item, how many), for "Got" notes
     /// once the battle is over.
     pub drops: heapless::Vec<(usize, u8), 4>,
+    /// What fallen monsters left behind so far, the party's if it wins.
+    dropped: [u8; ITEM_COUNT],
+    /// A fallen monster doing one last thing, to vanish after.
+    dying: Option<usize>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
@@ -288,6 +301,8 @@ impl Battle {
             party_from: from,
             results: heapless::Vec::new(),
             drops: heapless::Vec::new(),
+            dropped: [0; ITEM_COUNT],
+            dying: None,
             rng: seed | 1,
         };
         for i in 0..MAX_PARTY + MAX_ENEMIES {
@@ -622,20 +637,29 @@ impl Battle {
                         }
                         if ticks >= STRIKE_TICKS {
                             self.phase = match (who, target) {
-                                // Beaten. A sparring partner stays put.
-                                (_, Fighter::Enemy(e))
-                                    if self.enemies[e].hp == 0 && self.sparring =>
-                                {
-                                    sound = Some(Sfx::Defeat);
-                                    Phase::Show(AFTER)
-                                }
+                                // Beaten: what it leaves behind, maybe one
+                                // last thing, then it's gone.
                                 (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
                                     sound = Some(Sfx::Defeat);
-                                    Phase::Act(Act::Vanish(e), 0)
+                                    let killer = match who {
+                                        Fighter::Party(m) => Some(m),
+                                        Fighter::Enemy(_) => None,
+                                    };
+                                    match self.decide(e, self.enemies[e].def.dead) {
+                                        Some(deed) => {
+                                            self.dying = Some(e);
+                                            let (phase, deed_sound) =
+                                                self.deed(e, deed, killer, party, npcs);
+                                            sound = deed_sound.or(sound);
+                                            phase
+                                        }
+                                        None => self.fell(e),
+                                    }
                                 }
                                 // Gear that strikes back, now and then.
                                 (Fighter::Enemy(e), Fighter::Party(m))
                                     if party[m].hp > 0
+                                        && self.enemies[e].hp > 0
                                         && self.roll() % 100 < u32::from(party[m].counter()) =>
                                 {
                                     self.say(format_args!("Counter!"));
@@ -650,20 +674,19 @@ impl Battle {
                                     };
                                     Phase::Act(strike, 0)
                                 }
-                                (Fighter::Party(m), Fighter::Enemy(e)) if self.counters(e) => {
-                                    self.say(format_args!("Counter: Fire!"));
-                                    sound = Some(Sfx::Fire);
-                                    let attack = self.enemies[e].def.attack;
-                                    let defense = party[m].get(Stat::Defense);
-                                    let damage = self.damage(attack + attack / 2, defense);
-                                    let fire = Act::Fire {
-                                        who: e,
-                                        target: m,
-                                        damage,
-                                    };
-                                    Phase::Act(fire, 0)
+                                // What the monster does when attacked.
+                                (Fighter::Party(m), Fighter::Enemy(e)) => {
+                                    match self.decide(e, self.enemies[e].def.attacked) {
+                                        Some(deed) => {
+                                            let (phase, deed_sound) =
+                                                self.deed(e, deed, Some(m), party, npcs);
+                                            sound = deed_sound;
+                                            phase
+                                        }
+                                        None => self.after_act(),
+                                    }
                                 }
-                                _ => Phase::Show(AFTER),
+                                _ => self.after_act(),
                             };
                         }
                     }
@@ -672,10 +695,10 @@ impl Battle {
                             sound = Some(self.land(Fighter::Party(target), damage, party));
                         }
                         if ticks >= FIRE_TICKS {
-                            self.phase = Phase::Show(AFTER);
+                            self.phase = self.after_act();
                         }
                     }
-                    Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = Phase::Show(AFTER),
+                    Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = self.after_act(),
                     Act::Revive { .. } => {}
                     Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = Phase::Show(AFTER),
                     Act::Heal { .. } => {}
@@ -708,26 +731,115 @@ impl Battle {
         (Outcome::Fighting, sound)
     }
 
-    /// Whether monster `e` answers an attack: it counters, and others
-    /// still fight beside it.
-    fn counters(&self, e: usize) -> bool {
-        self.enemies[e].def.counter
-            && (0..self.enemies.len()).any(|o| o != e && self.enemies[o].hp > 0)
+    /// Whether monster `e` is alone: there were others, and they've all
+    /// fallen.
+    fn alone(&self, e: usize) -> bool {
+        let count = self.enemies.len();
+        count > 1 && (0..count).all(|o| o == e || self.enemies[o].hp == 0)
     }
 
-    /// The monster `i` goes for someone in the party, or, on its
-    /// `revive`th turn alone, brings the others back.
+    /// The others that have fallen beside monster `e`, a bit each.
+    fn fallen_others(&self, e: usize) -> u8 {
+        (0..self.enemies.len())
+            .filter(|&o| o != e && self.enemies[o].hp == 0)
+            .fold(0, |mask, o| mask | 1 << o)
+    }
+
+    /// Monster `i`'s turn, as its script decides; it attacks if there's no
+    /// script.
     fn enemy_turn(&mut self, i: usize, party: &Party, npcs: &mut [Npc]) -> Option<Sfx> {
-        let count = self.enemies.len();
-        let revived = (0..count)
-            .filter(|&o| o != i && self.enemies[o].hp == 0)
-            .fold(0u8, |mask, o| mask | 1 << o);
-        // Alone: there were others, and they've all fallen.
-        let alone = count > 1 && revived.count_ones() as usize == count - 1;
+        let alone = self.alone(i);
         let enemy = &mut self.enemies[i];
-        enemy.alone = if alone { enemy.alone + 1 } else { 0 };
-        if enemy.def.revive > 0 && enemy.alone >= enemy.def.revive {
-            enemy.alone = 0;
+        enemy.alone = if alone {
+            enemy.alone.saturating_add(1)
+        } else {
+            0
+        };
+        let deed = self
+            .decide(i, self.enemies[i].def.turn)
+            .unwrap_or(Deed::Attack);
+        let (phase, sound) = self.deed(i, deed, None, party, npcs);
+        self.phase = phase;
+        sound
+    }
+
+    /// Runs monster `e`'s script from `start`: saying things, leaving
+    /// things behind, until it decides what to do, if anything.
+    fn decide(&mut self, e: usize, start: Option<u16>) -> Option<Deed> {
+        let def = self.enemies[e].def;
+        let mut pc = usize::from(start?);
+        for _ in 0..MAX_STEPS {
+            let op = *def.ops.get(pc)?;
+            pc += 1;
+            let jump = |pc: &mut usize, yes: bool, value: bool, target: u16| {
+                if yes == value {
+                    *pc = usize::from(target);
+                }
+            };
+            match op {
+                Op::Attack => return Some(Deed::Attack),
+                Op::Drain => return Some(Deed::Drain),
+                Op::Fire => return Some(Deed::Fire),
+                // Only with someone to bring back.
+                Op::Revive if self.fallen_others(e) != 0 => return Some(Deed::Revive),
+                Op::Say(text) => self.say(format_args!("{text}")),
+                Op::Drop { item, chance } => {
+                    if self.roll() % 100 < u32::from(chance) {
+                        let n = &mut self.dropped[usize::from(item)];
+                        *n = n.saturating_add(1);
+                    }
+                }
+                Op::Jump(target) => pc = usize::from(target),
+                Op::JumpIfChance {
+                    percent,
+                    value,
+                    target,
+                } => {
+                    let yes = self.roll() % 100 < u32::from(percent);
+                    jump(&mut pc, yes, value, target);
+                }
+                Op::JumpIfAlone {
+                    turns,
+                    value,
+                    target,
+                } => {
+                    let enemy = &self.enemies[e];
+                    let yes = self.alone(e) && (turns == 0 || enemy.alone == turns);
+                    jump(&mut pc, yes, value, target);
+                }
+                Op::JumpIfHpBelow {
+                    percent,
+                    value,
+                    target,
+                } => {
+                    let hp = u32::from(self.enemies[e].hp) * 100;
+                    jump(
+                        &mut pc,
+                        hp < u32::from(def.hp) * u32::from(percent),
+                        value,
+                        target,
+                    );
+                }
+                Op::End => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// What monster `e` doing `deed` to party member `target` (or anyone
+    /// still standing) takes: the act and its sound.
+    fn deed(
+        &mut self,
+        e: usize,
+        deed: Deed,
+        target: Option<usize>,
+        party: &Party,
+        npcs: &mut [Npc],
+    ) -> (Phase, Option<Sfx>) {
+        if deed == Deed::Revive {
+            let revived = self.fallen_others(e);
+            self.enemies[e].alone = 0;
             for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
                 let enemy = &mut self.enemies[o];
                 enemy.hp = enemy.def.hp;
@@ -735,28 +847,59 @@ impl Battle {
                 let fighter = Fighter::Enemy(o);
                 self.wait[Self::slot(fighter)] = self.delay(fighter, party);
             }
-            self.say(format_args!("Revive!"));
-            self.phase = Phase::Act(Act::Revive { revived }, 0);
-            return Some(Sfx::Revive);
+            return (Phase::Act(Act::Revive { revived }, 0), Some(Sfx::Revive));
         }
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
-        let target = alive[(self.roll() as usize) % alive.len()];
-        let damage = self.damage(self.enemies[i].def.attack, party[target].get(Stat::Defense));
-        // Draining: half the damage, back to it.
-        let drain = self.roll() % 100 < u32::from(self.enemies[i].def.drain);
-        if drain {
-            self.say(format_args!("Drain!"));
-        }
-        let strike = Act::Strike {
-            who: Fighter::Enemy(i),
-            target: Fighter::Party(target),
-            damage: if drain { damage.div_ceil(2) } else { damage },
-            critical: false,
-            drain,
+        let target = match target.filter(|&m| party[m].hp > 0) {
+            Some(m) => m,
+            None if alive.is_empty() => return (self.after_act(), None),
+            None => alive[(self.roll() as usize) % alive.len()],
         };
-        self.phase = Phase::Act(strike, 0);
-        None
+        let attack = self.enemies[e].def.attack;
+        let defense = party[target].get(Stat::Defense);
+        match deed {
+            Deed::Fire => {
+                let damage = self.damage(attack + attack / 2, defense);
+                let fire = Act::Fire {
+                    who: e,
+                    target,
+                    damage,
+                };
+                (Phase::Act(fire, 0), Some(Sfx::Fire))
+            }
+            _ => {
+                // Draining: half the damage, back to it.
+                let drain = deed == Deed::Drain;
+                let damage = self.damage(attack, defense);
+                let strike = Act::Strike {
+                    who: Fighter::Enemy(e),
+                    target: Fighter::Party(target),
+                    damage: if drain { damage.div_ceil(2) } else { damage },
+                    critical: false,
+                    drain,
+                };
+                (Phase::Act(strike, 0), None)
+            }
+        }
+    }
+
+    /// What comes after an act: a monster that did one last thing falls.
+    fn after_act(&mut self) -> Phase {
+        match self.dying.take() {
+            Some(e) => self.fell(e),
+            None => Phase::Show(AFTER),
+        }
+    }
+
+    /// Monster `e` falls: it goes up in smoke, but a sparring partner
+    /// stays put.
+    fn fell(&self, e: usize) -> Phase {
+        if self.sparring {
+            Phase::Show(AFTER)
+        } else {
+            Phase::Act(Act::Vanish(e), 0)
+        }
     }
 
     /// A strike lands: the damage, its number, its sound.
@@ -919,15 +1062,8 @@ impl Battle {
         let mut line = Message::new();
         let _ = write!(line, "Won! {exp} EXP, {found} gold");
         let _ = self.results.push(line);
-        // What they left behind, each by its chance.
-        let mut dropped = [0u8; ITEM_COUNT];
-        for e in 0..self.enemies.len() {
-            for &(item, chance) in self.enemies[e].def.drops {
-                if self.roll() % 100 < u32::from(chance) {
-                    dropped[usize::from(item)] += 1;
-                }
-            }
-        }
+        // What they left behind as they fell.
+        let dropped = self.dropped;
         for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
             inventory[item] = (inventory[item] + n).min(MAX_COUNT);
             let _ = self.drops.push((item, n));
