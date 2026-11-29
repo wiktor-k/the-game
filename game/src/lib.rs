@@ -1147,7 +1147,8 @@ impl Game {
         self.birds = birds::spawn(self.map.birds());
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
-        self.dialogue = None;
+        // A new game's morning in bed doesn't come along to a save.
+        (self.dialogue, self.sleep) = (None, None);
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
         (self.pick, self.bumped) = (Pick::None, None);
         self.start_music();
@@ -1491,6 +1492,12 @@ fn rings(step: i32, rings: i32) -> impl Iterator<Item = Point> {
     })
 }
 
+/// A game in the village, outside Ben's house, without the morning at home.
+#[cfg(test)]
+fn in_the_village() -> Game {
+    Game::with_map(Map::new(&assets::VILLAGE), Point::new(72, 110))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1639,7 +1646,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let mut game = Game::new();
+        let mut game = in_the_village();
         press(&mut game, down, 20);
         (game.gold, game.inventory[1]) = (77, 3);
         let (feet, party) = (game.player.feet(), game.party.len());
@@ -1744,6 +1751,151 @@ mod tests {
             tap(game, PRESS_A);
         }
         panic!("no choices");
+    }
+
+    /// Standing next to `name` on `map`, off to its `side`, facing it; a
+    /// new game's morning in bed over.
+    fn next_to(map: &'static assets::MapData, name: &str, side: Dir, facing: Dir) -> Game {
+        let npc = map.npcs.iter().find(|n| n.name == name).unwrap();
+        let mut game = Game::with_map(Map::new(map), npc.feet + side.delta() * 12);
+        (game.sleep, game.dialogue) = (None, None);
+        game.player.dir = facing;
+        game
+    }
+
+    fn has(game: &Game, item: &str) -> u8 {
+        game.inventory[item_index(item)]
+    }
+
+    /// A new game: in the dark, Mom's good morning, then the Hero gets out
+    /// of bed; not again on coming back in.
+    #[test]
+    fn a_new_game_starts_with_a_good_morning() {
+        let mut game = Game::new();
+        let spawn = game.player.pos;
+        assert_eq!(assets::MAPS[game.map.index()].id, "house4");
+        assert_eq!(game.light(), 0, "not dark");
+        assert_eq!(
+            game.dialogue.as_ref().map(|d| d.text),
+            Some("Good morning, Hero!")
+        );
+        press(&mut game, Buttons::default(), 60);
+        assert_eq!(game.light(), 0, "light before reading");
+        assert!(game.in_bed());
+        tap(&mut game, PRESS_A);
+        press(&mut game, Buttons::default(), SLEEP_TICKS.into());
+        assert!(game.sleep.is_none() && game.light() == 8, "still in bed");
+        assert_eq!(game.player.pos, spawn);
+        let home = game.map.index() as u8;
+        game.enter(&Warp {
+            area: Rectangle::zero(),
+            map: home,
+            to: assets::START,
+            facing: None,
+        });
+        assert!(
+            game.sleep.is_none() && game.dialogue.is_none(),
+            "morning again"
+        );
+    }
+
+    /// Mom gives the Hero an allowance, once.
+    #[test]
+    fn mom_gives_an_allowance_once() {
+        let mut game = next_to(&assets::HOUSE4, "Mom", Dir::Down, Dir::Up);
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("allowance"));
+        assert_eq!(game.gold, 200);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(game.gold, 200, "paid twice");
+    }
+
+    /// The elder gives a permit for the mine, and smoke bombs, only to one
+    /// with the Silver Cup and Rin along; he keeps neither.
+    #[test]
+    fn the_elder_gives_a_permit() {
+        let mut game = next_to(&assets::HOUSE5, "Elder", Dir::Down, Dir::Up);
+        tap(&mut game, PRESS_A);
+        let words = said(&mut game, 10);
+        assert!(words.contains("dangerous to go alone") && words.contains("Silver Cup"));
+        assert_eq!(has(&game, "permit"), 0);
+        // The cup, not yet Rin.
+        game.inventory[item_index("silver-cup")] = 1;
+        tap(&mut game, PRESS_A);
+        let words = said(&mut game, 10);
+        assert!(words.contains("dangerous to go alone") && !words.contains("token"));
+        assert_eq!(has(&game, "permit"), 0);
+        let _ = game.party.push(Stats::new(1));
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(has(&game, "permit"), 1);
+        assert_eq!(has(&game, "smoke-bomb"), 3);
+        assert_eq!(has(&game, "silver-cup"), 1);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(has(&game, "smoke-bomb"), 3, "more bombs");
+    }
+
+    /// The guard at the mine lets in only those with a permit, stepping
+    /// aside for good.
+    #[test]
+    fn the_guard_wants_a_permit() {
+        let mut game = next_to(&assets::VILLAGE, "guard", Dir::Down, Dir::Up);
+        let guard = game
+            .npcs
+            .iter()
+            .position(|n| !n.hidden && n.def.name == "guard");
+        let guard = guard.unwrap();
+        let door = game.npcs[guard].actor.feet();
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("permit"));
+        assert_eq!(game.npcs[guard].actor.feet(), door, "stepped aside");
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        press(&mut game, up, 40);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(assets::MAPS[game.map.index()].id, "village", "got past");
+        game.player.dir = Dir::Up;
+        game.inventory[item_index("permit")] = 1;
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        press(&mut game, Buttons::default(), 30);
+        assert_ne!(game.npcs[guard].actor.feet(), door, "still in the way");
+        press(&mut game, up, 40);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(assets::MAPS[game.map.index()].id, "cave");
+        // Back out: the guard stands aside.
+        let game = Game::with_map(Map::new(&assets::VILLAGE), door + Point::new(0, 16));
+        let mut game = game;
+        game.flags[assets::FLAG_NAMES
+            .iter()
+            .position(|&f| f == "guard-moved")
+            .unwrap()] = true;
+        game.npcs = npcs(&game.map);
+        game.settle();
+        let present: Vec<Point> = game
+            .npcs
+            .iter()
+            .filter(|n| n.present() && n.def.name == "guard")
+            .map(|n| n.actor.feet())
+            .collect();
+        assert_eq!(present.len(), 1);
+        assert_ne!(present[0], door);
+    }
+
+    /// The jar in the elder's house has an apple in it, once.
+    #[test]
+    fn the_elders_jar_has_an_apple() {
+        let mut game = next_to(&assets::HOUSE5, "jar", Dir::Up, Dir::Down);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 5);
+        assert_eq!(has(&game, "apple"), 1);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 5);
+        assert_eq!(has(&game, "apple"), 1);
     }
 
     /// Standing below the stone frog of `map`, facing it.
@@ -2312,7 +2464,7 @@ mod tests {
 
     #[test]
     fn doors_lead_into_houses_and_back() {
-        let mut game = Game::new();
+        let mut game = in_the_village();
         assert!(
             matches!(game.take_audio()[..], [AudioEvent::Music(_)]),
             "no village music"
@@ -2358,7 +2510,7 @@ mod tests {
 
     #[test]
     fn the_party_follows_in_the_players_steps() {
-        let mut game = Game::new();
+        let mut game = in_the_village();
         let _ = game.party.push(Stats::new(1));
         // Nobody wandering into the way.
         for npc in &mut game.npcs {
@@ -2411,10 +2563,7 @@ mod tests {
             30,
         );
         press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_ne!(
-            game.map.size_px(),
-            Map::new(assets::MAPS[assets::START_MAP]).size_px()
-        );
+        assert_ne!(game.map.size_px(), Map::new(&assets::VILLAGE).size_px());
         assert_eq!(game.followers[0].pos, game.player.pos);
     }
 
@@ -3944,7 +4093,7 @@ mod item_tests {
             .iter()
             .position(|item| item.effect == Effect::Flee)
             .unwrap();
-        let mut game = Game::new();
+        let mut game = in_the_village();
         game.inventory[bomb] = 2;
         tap(&mut game, X);
         tap(&mut game, A);
@@ -3972,7 +4121,7 @@ mod item_tests {
             .iter()
             .position(|item| matches!(item.effect, Effect::Heal(_)))
             .expect("a healing item");
-        let mut game = Game::new();
+        let mut game = in_the_village();
         game.inventory[potion] = 1;
         game.party[0].hp = 1;
         tap(&mut game, X);
@@ -4004,7 +4153,7 @@ mod item_tests {
         let Effect::HealAll(heal) = ITEMS[medipack].effect else {
             unreachable!()
         };
-        let mut game = Game::new();
+        let mut game = in_the_village();
         let _ = game.party.push(Stats::new(1));
         game.inventory[medipack] = 2;
         game.party[0].hp = 1;
@@ -4119,7 +4268,7 @@ mod item_tests {
     #[test]
     fn gear_goes_on_from_items_and_off_from_status() {
         let (weapon, _) = gear(Slot::Weapon)[0];
-        let mut game = Game::new();
+        let mut game = in_the_village();
         game.party[0].unequip(&mut [0; assets::ITEM_COUNT], Slot::Weapon);
         game.inventory[weapon] = 1;
         tap(&mut game, X);
@@ -4169,7 +4318,7 @@ mod item_tests {
 
     #[test]
     fn b_backs_out_of_the_party_window() {
-        let mut game = Game::new();
+        let mut game = in_the_village();
         game.inventory[0] = 1;
         game.party[0].hp = 1;
         tap(&mut game, X);
@@ -4188,7 +4337,7 @@ mod item_tests {
 
     #[test]
     fn menu_pauses_the_game() {
-        let mut game = Game::new();
+        let mut game = in_the_village();
         tap(&mut game, X);
         let before = game.player.pos;
         for _ in 0..30 {

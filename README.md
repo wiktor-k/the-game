@@ -211,6 +211,16 @@ Dojo Blade and takes the sword off the wall (`unless`), losing just gets
 the hero mocked. The chickens' pen has a gate; a chicken given a cookie
 lays an egg every other time or so.
 
+A new game starts in the Hero's home (`house4.tmx`), in bed: the screen is
+dark while Mom says good morning (the bed's `(wake)`), then it fades in and
+he gets up; the bed is for resting like Ben's. Mom gives him a 200 gold
+allowance, once. A guard (`Knight`) blocks the mine: entry requires a
+permit. The elder (`house5.tmx`) gives one, with three smoke bombs, only
+to a hero with the Silver Cup and Rin in the party ("it's dangerous to go
+alone"); shown it, the guard steps aside for good (`guard-moved`: one
+guard object with `unless`, one beside the door with `when`). The jar in
+the elder's house has an apple.
+
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
 the counter.

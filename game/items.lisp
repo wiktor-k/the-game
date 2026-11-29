@@ -96,6 +96,9 @@
 (item silver-cup "Silver Cup" "Treasure/SilverCup.png" key
   "It smells of home.")
 
+(item permit "Permit" "Other/Letter.png" key
+  "The elder's seal: into the mine.")
+
 (item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A ninja's blade."
   (price 80))

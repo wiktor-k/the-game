@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="6">
+ <properties>
+  <property name="name" value="Hero's Home"/>
+  <property name="music" value="4 - Village"/>
+ </properties>
+ <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
+ <tileset firstgid="485" source="tilesets/element.tsx"/>
+ <tileset firstgid="725" source="tilesets/bed.tsx"/>
+ <tileset firstgid="893" source="tilesets/house.tsx"/>
+ <tileset firstgid="1652" source="tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="9" height="8">
+  <data encoding="csv">
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35,
+35,35,35,35,35,35,35,35,35
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="8">
+  <data encoding="csv">
+375,378,378,378,378,378,378,378,379,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,0,0,0,0,389,
+385,0,0,0,651,0,0,0,389,
+415,418,418,416,0,417,418,418,419
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,12,13,14,0,0,0,
+0,0,0,34,35,36,0,0,0,
+0,0,0,56,57,58,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,779,0,598,0,492,490,597,0,
+0,793,0,614,0,0,0,613,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,647,648,649,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,486,0,0,0,0,0,503,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,655,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="collision" width="9" height="8" opacity="0.5">
+  <data encoding="csv">
+1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,0,1652,0,1652,1652,1652,1652,
+1652,1652,0,1652,0,0,0,1652,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,0,0,1652,1652,1652,0,0,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,1652,0,0,0,0,0,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652
+</data>
+ </layer>
+ <objectgroup id="7" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to village" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="village"/>
+    <property name="to" value="house4-door"/>
+   </properties>
+  </object>
+  <object id="3" name="spawn" x="24" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+ <objectgroup id="8" name="npcs">
+  <object id="4" name="bed" x="24" y="46">
+   <properties>
+    <property name="script">(on start
+  (unless woke-up
+    (set woke-up)
+    (wake)
+    (say "Good morning, Hero!")))
+
+(on talk
+  (ask "Your own bed. Rest a while?"
+    ("Yes, please."
+      (sleep)
+      (heal)
+      (say "You wake up rested. Everyone is in top shape."))
+    ("Not now.")))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="5" name="Mom" x="104" y="46">
+   <properties>
+    <property name="script">(on talk
+  (face player)
+  (if got-allowance
+    (one-of
+      (say "Be careful out there, dear.")
+      (say "Did you eat your breakfast?")
+      (say "The elder asked about you. Go and say hello."))
+    (do
+      (say "Here's your allowance. Don't spend it all at once!")
+      (give gold 200)
+      (set got-allowance))))</property>
+    <property name="sprite" value="Princess"/>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

@@ -418,7 +418,7 @@
   <object id="36" name="to village" x="-0.790709" y="627.823" width="642.056" height="12.6513">
    <properties>
     <property name="map" value="village"/>
-    <property name="to" value="spawn"/>
+    <property name="to" value="house1-door"/>
    </properties>
   </object>
   <object id="28" name="gość" x="364.517" y="268.841">
