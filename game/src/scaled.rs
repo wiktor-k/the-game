@@ -1,5 +1,46 @@
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
+/// Draw target that darkens everything: `light` eighths of the colours, for
+/// fading out and in.
+pub struct Dim<'a, D> {
+    pub inner: &'a mut D,
+    pub light: u8,
+}
+
+fn dim(color: Rgb565, light: u8) -> Rgb565 {
+    if light >= 8 {
+        return color;
+    }
+    let part = |c: u8| (u16::from(c) * u16::from(light) / 8) as u8;
+    Rgb565::new(part(color.r()), part(color.g()), part(color.b()))
+}
+
+impl<D: DrawTarget<Color = Rgb565>> Dimensions for Dim<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
+    }
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Dim<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let light = self.light;
+        let pixels = pixels
+            .into_iter()
+            .map(|Pixel(p, c)| Pixel(p, dim(c, light)));
+        self.inner.draw_iter(pixels)
+    }
+
+    fn fill_solid(&mut self, area: &Rectangle, color: Self::Color) -> Result<(), Self::Error> {
+        self.inner.fill_solid(area, dim(color, self.light))
+    }
+}
+
 /// Draw target that enlarges every logical pixel to `scale`×`scale` physical pixels.
 ///
 /// Its size is the physical size divided by `scale`, so code drawing into it

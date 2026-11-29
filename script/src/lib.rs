@@ -76,6 +76,8 @@ pub enum Op {
     Heal,
     /// Opens the save screen.
     Save,
+    /// The leader sleeps in this bed: the screen fades out and back in.
+    Sleep,
     /// Plays a sound effect.
     Sound(u16),
     /// Opens a shop selling these items.
@@ -128,6 +130,7 @@ impl Op {
             Op::Hide => "Op::Hide".into(),
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
+            Op::Sleep => "Op::Sleep".into(),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::Use(items) => format!("Op::Use(&{items:?})"),
@@ -687,6 +690,10 @@ impl Compiler<'_> {
             "save" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Save);
+            }
+            "sleep" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Sleep);
             }
             "use" => {
                 arity(1..=MAX_WARES)?;

@@ -146,6 +146,7 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(join character)` | adds a character from `party.lisp` to the party |
 | `(hide)` | removes the NPC from the map until it's entered again |
 | `(heal)` | restores everyone's HP and MP |
+| `(sleep)` | the leader lies down in this bed (the object is at its foot) while the others wait out of sight; the screen fades out to a chime and back in, then they get up where they were. The script waits until then |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(save)` | opens the save screen; the script waits until it's closed |
@@ -172,7 +173,7 @@ A point object with a `sign` property is something to read: pressing A
 while facing it shows the text. Draw the sign (or statue) with tiles and
 put collision under it; the object itself is invisible. A point object with
 just a `script` is the same, with a script instead of a text: Ben's bed
-asks whether to rest, and `(heal)`s the party.
+asks whether to rest, then `(sleep)`s and `(heal)`s the party.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under

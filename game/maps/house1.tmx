@@ -112,8 +112,8 @@
     <property name="script">(on talk
   (ask "Ben's bed. Rest a while?"
     ("Yes, please."
+      (sleep)
       (heal)
-      (sound heal)
       (say "You wake up rested. Everyone is in top shape."))
     ("Not now.")))</property>
    </properties>

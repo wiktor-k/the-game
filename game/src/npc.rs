@@ -55,6 +55,8 @@ pub enum Op {
     Heal,
     /// Opens the save screen; waits until it's closed.
     Save,
+    /// The leader sleeps in this bed; waits until they're up.
+    Sleep,
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
@@ -118,11 +120,26 @@ pub struct World<'a> {
     pub shop: &'a mut Option<&'static [u16]>,
     /// The save screen a script opened, while it's open.
     pub saving: &'a mut bool,
+    /// The leader asleep in a bed, while they are.
+    pub sleep: &'a mut Option<Sleep>,
     /// An item a script asks the player to pick.
     pub pick: &'a mut Pick,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
+}
+
+/// A script's `(sleep)`: the leader lies down in the bed, the screen fades
+/// out and back in to a chime, and they get up again.
+#[derive(Clone, Copy, Debug)]
+pub struct Sleep {
+    /// The bed: where the NPC with the script stands, at its foot.
+    pub bed: Point,
+    /// Where the leader got in from, in sub-pixels, facing which way.
+    pub from: Point,
+    pub dir: Dir,
+    /// Ticks since they lay down.
+    pub ticks: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,6 +156,8 @@ enum Wait {
     Shop,
     /// Until the save screen closes.
     Save,
+    /// Until the leader is up again.
+    Sleep,
     /// Until the player picks an item, or doesn't.
     Pick,
     Done,
@@ -257,6 +276,7 @@ impl Npc {
                 }
                 Wait::Shop if world.shop.is_some() => break,
                 Wait::Save if *world.saving => break,
+                Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Pick => match *world.pick {
                     Pick::Asking(_) => break,
                     Pick::Picked(picked) => {
@@ -402,6 +422,19 @@ impl Npc {
                     }
                     *world.saving = true;
                     thread.wait = Wait::Save;
+                }
+                Op::Sleep => {
+                    if world.dialogue.is_some() || world.sleep.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.sleep = Some(Sleep {
+                        bed: self.actor.px(),
+                        from: world.player.pos,
+                        dir: world.player.dir,
+                        ticks: 0,
+                    });
+                    thread.wait = Wait::Sleep;
                 }
             }
         }

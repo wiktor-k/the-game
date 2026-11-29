@@ -37,9 +37,10 @@ use dialogue::Dialogue;
 use items::{MAX_PARTY, Message, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
-use npc::{Npc, Pick, World};
+use npc::{Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
+use scaled::Dim;
 pub use scaled::Scaled;
 
 /// Logic updates per second.
@@ -61,6 +62,17 @@ const SPEED: i32 = SUBPX;
 const MAX_NPCS: usize = 32;
 /// Party members walk this many steps (pixels walked) behind each other.
 const FOLLOW_GAP: usize = 16;
+/// Asleep: a moment in bed, the fade out, dark while the chime plays, the
+/// fade in, a moment in bed, getting up, in ticks.
+const IN_BED: u16 = 30;
+const FADE: u16 = 30;
+const DARK: u16 = 120;
+const GET_UP: u16 = 16;
+const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_UP;
+/// How far into the bed the leader lies, from the top of its second tile,
+/// and how much of them shows: the head.
+const TUCK: i32 = 3;
+const HEAD: u32 = 9;
 /// How far the party spreads out for a battle: to the side, and back.
 const SPREAD: i32 = 24;
 const BACK: i32 = 6;
@@ -193,6 +205,8 @@ pub struct Game {
     saving: bool,
     /// Play time, in ticks.
     play_ticks: u32,
+    /// The leader asleep in a bed, a script's `(sleep)`.
+    sleep: Option<Sleep>,
 }
 
 impl Default for Game {
@@ -271,6 +285,55 @@ impl Game {
         self.play(Sfx::Open);
     }
 
+    /// The leader lies in bed, the screen fades out to the chime and back in,
+    /// and they get up and walk back where they got in from.
+    fn update_sleep(&mut self) {
+        let Some(sleep) = &mut self.sleep else {
+            return;
+        };
+        sleep.ticks += 1;
+        let (t, from, dir) = (sleep.ticks, sleep.from, sleep.dir);
+        // Tucked in, the head on the pillow above the foot of the bed.
+        let pillow = (sleep.bed - Point::new(0, map::TILE - TUCK)) * actor::SUBPX;
+        let up = SLEEP_TICKS - GET_UP;
+        (self.player.pos, self.player.dir, self.player.walk) = if t < up {
+            (pillow, Dir::Down, 0)
+        } else {
+            let walked = i32::from(t - up);
+            let pos = pillow + (from - pillow) * walked / i32::from(GET_UP);
+            (pos, Dir::towards(pillow, from), u32::from(t - up) + 1)
+        };
+        if t == IN_BED + FADE {
+            self.play(Sfx::Rest);
+        }
+        if t >= SLEEP_TICKS {
+            (self.player.pos, self.player.dir, self.player.walk) = (from, dir, 0);
+            self.sleep = None;
+        }
+    }
+
+    /// How light the screen is, in eighths: darker while asleep.
+    fn light(&self) -> u8 {
+        let Some(sleep) = &self.sleep else {
+            return 8;
+        };
+        // In bed, fading out, dark, fading in, in bed again.
+        let t = sleep.ticks.saturating_sub(IN_BED);
+        let dark = if t < FADE {
+            t
+        } else if t < FADE + DARK {
+            FADE
+        } else {
+            (2 * FADE + DARK).saturating_sub(t)
+        };
+        (8 - 8 * dark / FADE) as u8
+    }
+
+    /// Whether the leader lies in bed, tucked in.
+    fn in_bed(&self) -> bool {
+        self.sleep.is_some_and(|s| s.ticks < SLEEP_TICKS - GET_UP)
+    }
+
     /// What a choice on the slot screen does.
     fn on_slots(&mut self, action: SlotAction) {
         match action {
@@ -328,6 +391,7 @@ impl Game {
             slots: None,
             saving: false,
             play_ticks: 0,
+            sleep: None,
         };
         game.start_music();
         game.reset_trail();
@@ -474,6 +538,12 @@ impl Game {
             return;
         }
         self.play_ticks = self.play_ticks.saturating_add(1);
+
+        // Asleep: nothing else happens.
+        if self.sleep.is_some() {
+            self.update_sleep();
+            return;
+        }
 
         // A quarter of the way each tick, at least a pixel.
         if !self.notes.is_empty() {
@@ -698,6 +768,13 @@ impl Game {
         actor: &Actor,
         fighter: Option<Fighter>,
     ) -> Result<(), D::Error> {
+        if fighter == Some(Fighter::Party(0))
+            && self.in_bed()
+            && let Sprite::Character(sheet) = actor.sprite
+        {
+            let head = Rectangle::new(Point::zero(), Size::new(16, HEAD));
+            return sheet.draw(d, head, actor.px());
+        }
         let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
             // Bosses breathe even standing still.
             if let Sprite::Big(_) = actor.sprite {
@@ -1038,6 +1115,7 @@ impl Game {
                 sounds: &mut sounds,
                 shop: &mut self.shop,
                 saving: &mut self.saving,
+                sleep: &mut self.sleep,
                 pick: &mut self.pick,
                 player: &self.player,
                 actors: &actors,
@@ -1080,7 +1158,11 @@ impl Game {
             return slots.draw_screen(&mut screen, &self.saves);
         }
         let scale = SCALES[self.scale];
-        let mut screen = Scaled::new(target, scale);
+        let mut dim = Dim {
+            inner: target,
+            light: self.light(),
+        };
+        let mut screen = Scaled::new(&mut dim, scale);
         let size = screen.size();
         self.view.set(size);
         let view = Rectangle::new(self.camera(size), size);
@@ -1096,8 +1178,11 @@ impl Game {
         let mut actors: heapless::Vec<(&Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }> =
             heapless::Vec::new();
         let _ = actors.push((&self.player, Some(Fighter::Party(0))));
+        // The others wait out of sight while the leader sleeps.
         for (i, follower) in self.followers.iter().enumerate() {
-            let _ = actors.push((follower, Some(Fighter::Party(i + 1))));
+            if self.sleep.is_none() {
+                let _ = actors.push((follower, Some(Fighter::Party(i + 1))));
+            }
         }
         for (i, npc) in self
             .npcs
@@ -1471,7 +1556,9 @@ mod tests {
         assert_eq!(Save::decode(&bytes).map(|s| s.map), Some(game.map.index()));
     }
 
-    /// Ben's bed heals everyone, for free; so does a new level.
+    /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,
+    /// while the screen fades out and back in, then gets up where they
+    /// stood. A new level heals too.
     #[test]
     fn rest_in_bens_bed() {
         let tap = |game: &mut Game, b: Buttons| {
@@ -1502,7 +1589,19 @@ mod tests {
             }
             tap(&mut game, a);
         }
+        let bed = game.npcs.iter().find(|n| n.def.name == "bed").unwrap();
+        let (stood, bed) = (game.player.pos, bed.actor.px());
         tap(&mut game, a); // "Yes, please."
+        assert!(game.in_bed(), "not in bed");
+        assert_eq!(game.player.px(), bed - Point::new(0, map::TILE - TUCK));
+        let mut darkest = 8;
+        for _ in 0..SLEEP_TICKS {
+            darkest = darkest.min(game.light());
+            game.update(Buttons::default());
+        }
+        assert_eq!(darkest, 0, "never dark");
+        assert!(game.sleep.is_none() && game.light() == 8, "still asleep");
+        assert_eq!(game.player.pos, stood);
         assert!(
             game.party
                 .iter()
