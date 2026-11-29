@@ -230,8 +230,9 @@ Whatever comes in, from a chest or a script's `(give …)`, gets a note like
 first, before it talks to anyone or opens anything.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
-right switch between Items and Status, B or X closes it. The gold sits at
-the end of the description under the list; below the list, a faded part of
+right switch between Items and Status, B or X closes it. Under the list:
+the item's description (scrolling if it doesn't fit), what it does, e.g.
+"Restores 10 HP" or "Weapon ATK +3", and the gold on the right; below the list, a faded part of
 the next row shows it goes on, and a small triangle when it goes on above. A on an item opens
 a window over the list with the party and their stat the item changes;
 for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
@@ -253,15 +254,15 @@ script carries on once the player leaves it:
 ```lisp
 (on talk
   (say "Welcome! Have a look around.")
-  (shop potion onigiri medipack ninjaku katana chain-mail)
+  (shop onigiri cookie ninjaku katana chain-mail)
   (say "Come again!"))
 ```
 
 The shop works like the menu, with three tabs: Buy, Sell and Status. A on
 Buy buys one of the item with the cursor (prices the gold can't cover are
-grey); for gear, what it would do for each of the party shows below, e.g.
-"Hiro ATK: 12 → 13". Sell lists what the player has that has a price and
-sells one for half. Status is the menu's, to take gear off and sell it.
+grey). Sell lists what the player has that has a price, with what a shop
+pays (half), and sells one. In both, how many the player has shows left of
+the gold. Status is the menu's, to take gear off and sell it.
 The shopkeeper in the village's middle house sells the basics.
 
 ## Party

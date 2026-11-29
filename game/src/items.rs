@@ -83,6 +83,17 @@ impl ItemDef {
     pub fn consumable(&self) -> bool {
         matches!(self.effect, Effect::Heal(_) | Effect::HealAll)
     }
+
+    /// What it does, e.g. "Restores 10 HP" or "Weapon ATK +4"; hidden
+    /// effects stay hidden.
+    pub fn write_effect(&self, w: &mut impl Write) {
+        let _ = match self.effect {
+            Effect::Heal(hp) => write!(w, "Restores {hp} HP"),
+            Effect::HealAll => w.write_str("Restores all HP"),
+            Effect::Key => w.write_str("Key item"),
+            Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
+        };
+    }
 }
 
 /// Most of one item the player can carry.

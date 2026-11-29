@@ -16,7 +16,6 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     assets::{CHARACTERS, GOLD, ITEMS, Sfx},
-    dialogue::split_line,
     items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
@@ -56,6 +55,10 @@ const USE_TABS: [Tab; 1] = [Tab::Use];
 const ROW: i32 = 12;
 /// The most an item icon takes, wide or high.
 const ICON: u32 = 16;
+/// How long a line too long to fit stays still at each end, and how long it
+/// takes to scroll a pixel.
+const MARQUEE_HOLD: u32 = 60;
+const MARQUEE_TICKS: u32 = 2;
 /// Room for the line with what taking off a piece of gear does.
 const EXTRA: i32 = 11;
 /// How long a message like "+30 HP" stays, in ticks.
@@ -94,6 +97,9 @@ pub struct Menu {
     pick: Option<usize>,
     message: Message,
     message_ticks: u16,
+    /// How long the same item has been under the cursor, for lines that
+    /// scroll.
+    shown_ticks: u32,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
 }
@@ -113,6 +119,7 @@ impl Menu {
             pick: None,
             message: Message::new(),
             message_ticks: 0,
+            shown_ticks: 0,
         }
     }
 
@@ -196,6 +203,24 @@ impl Menu {
 
     /// Handles a tick with the buttons newly `pressed`.
     pub fn update(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        party: &mut [Stats],
+        gold: &mut u32,
+        saves: &[Option<Save>; save::SLOTS],
+    ) -> Action {
+        let shown = (self.tab, self.row(inventory, self.cursor));
+        let action = self.step(pressed, inventory, party, gold, saves);
+        self.shown_ticks = if (self.tab, self.row(inventory, self.cursor)) == shown {
+            self.shown_ticks.wrapping_add(1)
+        } else {
+            0
+        };
+        action
+    }
+
+    fn step(
         &mut self,
         pressed: Buttons,
         inventory: &mut [u8],
@@ -498,16 +523,14 @@ impl Menu {
             }
             Tab::Status => {
                 if let Some(stats) = party.get(self.member) {
-                    draw_status(d, &area, &body, stats, self.slot)?;
-                }
-                if party.len() > 1 {
                     let mut page = heapless::String::<8>::new();
-                    let _ = write!(page, "{}/{}", self.member + 1, party.len());
-                    // On the name's line: the shop's tabs fill the top one.
-                    ui::text_right(d, &page, Point::new(right, body.top_left.y), GREY)?;
+                    if party.len() > 1 {
+                        let _ = write!(page, "{}/{}", self.member + 1, party.len());
+                    }
+                    draw_status(d, &area, &body, stats, self.slot, &page)?;
                 }
             }
-            _ => self.draw_list(d, &area, &body, inventory, party, gold)?,
+            _ => self.draw_list(d, &area, &body, inventory, gold)?,
         }
         if let Some(target) = self.target
             && let Some(item) = self.row(inventory, self.cursor)
@@ -629,9 +652,14 @@ impl Menu {
         draw_icon(d, item, at, ROW, ICON)?;
         let mut s = heapless::String::<12>::new();
         match self.tab {
+            // In a shop, the price; how many there are is under the list.
             Tab::Buy => {
                 let _ = write!(s, "{}", def.price.unwrap_or(0));
                 ui::text(d, def.name, at + Point::new(20, 0), WHITE)?;
+            }
+            Tab::Sell => {
+                let _ = write!(s, "{}", def.sell_price().unwrap_or(0));
+                ui::text(d, def.name, at + Point::new(20, 0), color)?;
             }
             _ => {
                 let _ = write!(s, "x{}", inventory[item]);
@@ -651,40 +679,18 @@ impl Menu {
         area: &Rectangle,
         body: &Rectangle,
         inventory: &[u8],
-        party: &[Stats],
         gold: u32,
     ) -> Result<(), D::Error> {
         let (left, right) = (body.top_left.x, body.bottom_right().unwrap().x);
         let line = CHAR.height as i32;
         let shop = matches!(self.tab, Tab::Buy | Tab::Sell);
-        // Below the list: two lines when picking an item to use, else three
-        // with the gold at the end of the last; in a shop, a line for each
-        // of the party and the gold.
+        // Below the list: the description, what the item does and, unless
+        // picking an item to use, how many there are in a shop and the gold.
         let picking = self.tab == Tab::Use;
-        let lines = if picking {
-            2
-        } else if shop {
-            3.max(party.len() as i32 + 1)
-        } else {
-            3
-        };
+        let lines = if picking { 2 } else { 3 };
         let bottom = body.bottom_right().unwrap().y - lines * line;
         divider(d, area, bottom - 4)?;
         let at = |i: i32| Point::new(left, bottom + i * line);
-
-        let mut s = heapless::String::<12>::new();
-        // The coin and the amount, at the end of the last line; how many
-        // columns they take, a space before them included.
-        let gold_columns = if picking {
-            0
-        } else {
-            let _ = write!(s, "{gold}");
-            let y = at(lines - 1).y;
-            ui::text_right(d, &s, Point::new(right, y), WHITE)?;
-            let width = s.len() as u32 * CHAR.width + 2 + GOLD.size().width;
-            GOLD.draw_all(d, Point::new(right - width as i32, y + 2))?;
-            width.div_ceil(CHAR.width) as usize + 1
-        };
         let usable = self.usable(inventory);
 
         let list_top = body.top_left.y;
@@ -723,82 +729,75 @@ impl Menu {
             ui::more(d, Point::new(middle, bottom - 4), false)?;
         }
 
-        let columns = ((right - left) / CHAR.width as i32).max(1) as usize;
-        let text = |d: &mut D, text: &str, from: i32| {
-            let mut rest = text;
-            for i in from..lines {
-                if rest.is_empty() {
-                    break;
-                }
-                // The last line leaves room for the gold.
-                let room = if i == lines - 1 {
-                    columns.saturating_sub(gold_columns).max(1)
-                } else {
-                    columns
-                };
-                let (line, next) = split_line(rest, room);
-                ui::text(d, line, at(i), WHITE)?;
-                rest = next;
-            }
-            Ok(())
-        };
+        let width = (right - left) as u32;
         let selected = self.row(inventory, self.cursor);
-        if self.message_ticks > 0 {
-            return text(d, &self.message, 0);
-        }
-        if picking && usable == 0 {
-            return text(d, "Nothing here fits.", 0);
-        }
-        let Some(item) = selected else {
-            return text(
-                d,
-                if shop {
-                    "Nothing to sell."
-                } else {
-                    "No items."
-                },
-                0,
-            );
+        let first_line = if self.message_ticks > 0 {
+            self.message.as_str()
+        } else if picking && usable == 0 {
+            "Nothing here fits."
+        } else if let Some(item) = selected {
+            ITEMS[item].description
+        } else if shop {
+            "Nothing to sell."
+        } else {
+            "No items."
         };
-        let def = &ITEMS[item];
-        match self.tab {
-            // Gear: what it would do for each of the party.
-            Tab::Buy if matches!(def.effect, Effect::Equip(..)) => {
-                for (i, stats) in party.iter().take(lines as usize).enumerate() {
-                    let name: heapless::String<4> = stats.name.chars().take(4).collect();
-                    ui::text(d, &name, at(i as i32), WHITE)?;
-                    if let Some((label, now, after)) = stats.effect_of(item) {
-                        let change_at = at(i as i32) + Point::new(5 * CHAR.width as i32, 0);
-                        ui::change(d, change_at, label, now, Some(after))?;
-                    }
-                }
-                Ok(())
-            }
-            Tab::Buy => {
-                text(d, def.description, 0)?;
-                s.clear();
-                let _ = write!(s, "Have {}", inventory[item]);
-                ui::text(d, &s, at(2), GREY)
-            }
-            Tab::Sell => {
-                let mut sells = heapless::String::<20>::new();
-                let _ = write!(sells, "Sells for {}", def.sell_price().unwrap_or(0));
-                ui::text(d, &sells, at(0), GREY)?;
-                text(d, def.description, 1)
-            }
-            _ => text(d, def.description, 0),
+        self.marquee(d, first_line, at(0), width)?;
+        let mut s = heapless::String::<24>::new();
+        if let Some(item) = selected {
+            ITEMS[item].write_effect(&mut s);
+            self.marquee(d, &s, at(1), width)?;
         }
+        if picking {
+            return Ok(());
+        }
+        let y = at(2).y;
+        if let (true, Some(item)) = (shop, selected) {
+            s.clear();
+            let _ = write!(s, "Have {}", inventory[item]);
+            ui::text(d, &s, at(2), GREY)?;
+        }
+        // The gold: a coin and the amount, on the right.
+        s.clear();
+        let _ = write!(s, "{gold}");
+        ui::text_right(d, &s, Point::new(right, y), WHITE)?;
+        let coin_x = right - (s.len() as u32 * CHAR.width + 2 + GOLD.size().width) as i32;
+        GOLD.draw_all(d, Point::new(coin_x, y + 2))
+    }
+
+    /// One line of `text` at `at`, scrolling back and forth if it's wider
+    /// than `width`: still for a moment at each end.
+    fn marquee<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        text: &str,
+        at: Point,
+        width: u32,
+    ) -> Result<(), D::Error> {
+        let over = (text.len() as u32 * CHAR.width).saturating_sub(width);
+        let period = 2 * MARQUEE_HOLD + over * MARQUEE_TICKS;
+        let offset =
+            ((self.shown_ticks % period).saturating_sub(MARQUEE_HOLD) / MARQUEE_TICKS).min(over);
+        let line = Rectangle::new(at, Size::new(width, CHAR.height));
+        ui::text(
+            &mut d.clipped(&line),
+            text,
+            at - Point::new(offset as i32, 0),
+            WHITE,
+        )
     }
 }
 
 /// A character: sprite, name, level, stats, and their gear below, with the
-/// cursor on the `slot` being chosen.
+/// cursor on the `slot` being chosen; `page` like "1/3" for which one of the
+/// party it is.
 fn draw_status<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     body: &Rectangle,
     stats: &Stats,
     slot: Option<usize>,
+    page: &str,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
     let line = CHAR.height as i32 + 1;
@@ -824,23 +823,27 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         WHITE,
         format_args!("EXP {}/{}", stats.exp, stats.next),
     )?;
-    // Two columns: HP, MP; attack, defence, speed with gear.
+    // Two columns: HP, MP and the page, where it doesn't run into anything;
+    // attack, defence, speed with gear.
     let rows = [
         (
             format_args!("HP {}/{}", stats.hp, stats.max_hp),
+            WHITE,
             Stat::Attack,
         ),
         (
             format_args!("MP {}/{}", stats.mp, stats.max_mp),
+            WHITE,
             Stat::Defense,
         ),
-        (format_args!(""), Stat::Speed),
+        (format_args!("{page}"), GREY, Stat::Speed),
     ];
     let right = body.bottom_right().map_or(left, |p| p.x);
-    for (n, (left_column, stat)) in rows.into_iter().enumerate() {
+    for (n, (left_column, color, stat)) in rows.into_iter().enumerate() {
         let y = top + (n as i32 + 2) * line;
-        text(d, Point::new(left, y), WHITE, left_column)?;
-        let label = Point::new(right - 7 * CHAR.width as i32, y);
+        text(d, Point::new(left, y), color, left_column)?;
+        // "HP 999/999" fits on the left; two digits after the label.
+        let label = Point::new(right - 6 * CHAR.width as i32, y);
         ui::text(d, stat.label(), label, WHITE)?;
         let mut value = heapless::String::<6>::new();
         let _ = write!(value, "{}", stats.get(stat));
@@ -1014,4 +1017,29 @@ fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
         .enumerate()
         .filter(|(_, n)| **n > 0)
         .map(|(item, _)| item)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::ITEM_COUNT;
+
+    #[test]
+    fn long_lines_scroll_from_the_start_for_each_item() {
+        let mut menu = Menu::new(false);
+        let mut inventory = [0; ITEM_COUNT];
+        (inventory[0], inventory[1]) = (1, 1);
+        let mut party = [Stats::new(0)];
+        let saves = core::array::from_fn(|_| None);
+        let mut update = |menu: &mut Menu, pressed| {
+            menu.update(pressed, &mut inventory, &mut party, &mut 0, &saves);
+        };
+        let none = Buttons::default();
+        for _ in 0..10 {
+            update(&mut menu, none);
+        }
+        assert_eq!(menu.shown_ticks, 10);
+        update(&mut menu, Buttons { down: true, ..none });
+        assert_eq!(menu.shown_ticks, 0);
+    }
 }
