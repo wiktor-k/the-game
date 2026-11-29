@@ -39,8 +39,9 @@ const TURN: u32 = 1200;
 const SHOW_TICKS: u16 = 40;
 /// Ticks a damage or healing number floats.
 const POPUP_TICKS: u16 = 40;
-/// Most turns shown in the turn order column.
-const PREVIEW: usize = 10;
+/// Turns shown in the turn order column: enough to see who's fast, few
+/// enough to leave the field in view.
+const PREVIEW: usize = 5;
 /// Ticks per frame of an effect (32×32 frames side by side).
 const FX_FRAME: u16 = 4;
 /// A strike: the attacker steps in, the hit lands, a pause, back.
@@ -817,16 +818,8 @@ impl Battle {
         // they come after the one before. Whoever is being chosen as a target
         // lights up, to see when they act.
         let order = self.turn_order(party);
-        let room =
-            (party_area.top_left.y - 2 - 6 - TAG.height as i32 - 3) / (TAG.height as i32 + 1);
-        let shown = order.len().min(room.max(0) as usize + 1);
-        let column = Rectangle::new(
-            Point::new(size.width as i32 - COLUMN_LEFT, 2),
-            Size::new(
-                COLUMN_WIDTH,
-                6 + TAG.height + 3 + (shown as u32 - 1) * (TAG.height + 1),
-            ),
-        );
+        let shown = order.len();
+        let column = column_window(size, shown);
         ui::window(d, &column)?;
         let chosen = match self.phase {
             Phase::Target(e) => Some(Fighter::Enemy(e)),
@@ -981,16 +974,23 @@ impl Battle {
 /// at the top, only the first line counts.
 pub fn windows(size: Size, members: usize) -> [Rectangle; 4] {
     let party = party_window(size, members);
-    let column = Rectangle::with_corners(
-        Point::new(size.width as i32 - COLUMN_LEFT, 2),
-        Point::new(size.width as i32 - 3, party.top_left.y),
-    );
     [
         party,
-        column,
+        column_window(size, PREVIEW),
         menu_window(&party, COMMANDS.len(), COMMANDS_WIDTH),
         message_window(size, 1),
     ]
+}
+
+/// The turn order column, with `shown` turns.
+fn column_window(size: Size, shown: usize) -> Rectangle {
+    Rectangle::new(
+        Point::new(size.width as i32 - COLUMN_LEFT, 2),
+        Size::new(
+            COLUMN_WIDTH,
+            6 + TAG.height + 3 + (shown.max(1) as u32 - 1) * (TAG.height + 1),
+        ),
+    )
 }
 
 /// Distance of the turn order column from the right edge, and its width:
