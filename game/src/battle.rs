@@ -93,7 +93,7 @@ const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
-const COMMANDS: [&str; 3] = ["Attack", "Item", "Defend"];
+const COMMANDS: [&str; 3] = ["Attack", "Defend", "Use"];
 const COMMANDS_WIDTH: u32 = 52;
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
@@ -197,7 +197,7 @@ pub enum Pose {
 enum Phase {
     /// The monsters walking into view, and ticks since the start.
     Gather(u16),
-    /// A party member chooses: Attack, Item or Defend.
+    /// A party member chooses: Attack, Defend or Use (an item).
     Command(usize),
     /// Choosing whom to attack, or to cast the spell `item` at.
     Target {
@@ -521,13 +521,13 @@ impl Battle {
                             item: None,
                         },
                         1 => {
-                            self.items = Some(Menu::pick(CONSUMABLES));
-                            Phase::Item
-                        }
-                        _ => {
                             self.guarding |= 1 << member;
                             self.say(format_args!("{} defends.", party[member].name));
                             Phase::Show(SHOW_TICKS)
+                        }
+                        _ => {
+                            self.items = Some(Menu::pick(CONSUMABLES));
+                            Phase::Item
                         }
                     };
                 }
@@ -652,7 +652,7 @@ impl Battle {
                     }
                     Action::Picked(None) => {
                         self.items = None;
-                        self.phase = Phase::Command(1);
+                        self.phase = Phase::Command(2);
                     }
                     Action::Play(sfx) => sound = Some(sfx),
                     _ => {}

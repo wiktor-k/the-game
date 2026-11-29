@@ -424,10 +424,10 @@ longer it comes after it; the column grows with them. While choosing a target, i
 (marked with a ▼ over them), from the window at the bottom left (or the
 top, whichever is further from everyone; Y moves it, and messages with
 it): Attack
-(choose a monster), Item (choose food in the item picker, then who gets
+(choose a monster), Defend (twice the defense until their next turn;
+spells don't care) or Use (choose food in the item picker, then who gets
 it, which shows their HP before and after, where the commands go; or a
-scroll, then the monster) or Defend (twice the defense until their next
-turn; spells don't care). A smoke bomb from the item picker gets
+scroll, then the monster). A smoke bomb from the item picker gets
 everyone away, except from a boss: there it isn't used up. There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in

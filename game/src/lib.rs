@@ -2643,7 +2643,7 @@ mod battle_tests {
         let music = AudioEvent::Music(music.expect("boss music"));
         assert!(game.take_audio().contains(&music));
 
-        // Item, the smoke bomb: never works, and isn't used up.
+        // Use, the smoke bomb: never works, and isn't used up.
         let bomb = assets::ITEM_IDS
             .iter()
             .position(|&id| id == "smoke-bomb")
@@ -2652,7 +2652,7 @@ mod battle_tests {
         let mut tries = 0;
         while tries < 5 {
             if game.battle.as_ref().is_some_and(|b| b.commanding()) {
-                for input in [down, Buttons::default(), A, Buttons::default(), A] {
+                for input in [up, Buttons::default(), A, Buttons::default(), A] {
                     game.update(input);
                 }
                 tries += 1;
@@ -2748,17 +2748,17 @@ mod battle_tests {
             up: true,
             ..Buttons::default()
         };
-        // Item, then back; the same with an item picked.
+        // Use (up from Attack), then back; the same with an item picked.
         let b = Buttons {
             b: true,
             ..Buttons::default()
         };
-        for input in [down, A, b, A, A, b, b] {
+        for input in [up, A, b, A, A, b, b] {
             game.update(input);
             game.update(Buttons::default());
         }
         assert!(game.battle.as_ref().unwrap().commanding(), "can't go back");
-        // Item; the key, greyed out: nothing; the onigiri; the hero.
+        // Use; the key, greyed out: nothing; the onigiri; the hero.
         for input in [A, down, A, up, A, A] {
             game.update(input);
             game.update(Buttons::default());
@@ -2865,22 +2865,17 @@ mod battle_tests {
         play(&mut game, &[A, down, A], |game| flams_alive(game) == 0);
         assert_ne!(battle(&game).message(), "Counter: Fire!");
 
-        // Pass (a smoke bomb never works here) until they're back,
-        // wearing the Cyclops Eye: now and then it strikes back.
+        // Defend until they're back, wearing the Cyclops Eye: now and then
+        // it strikes back.
         let eye = assets::ITEM_IDS
             .iter()
             .position(|&id| id == "cyclops-eye")
             .unwrap();
-        let bomb = assets::ITEM_IDS
-            .iter()
-            .position(|&id| id == "smoke-bomb")
-            .unwrap();
-        game.inventory[bomb] = 1;
         game.party[0].gear[Slot::Accessory as usize] = Some(eye as u16);
         game.party[0].attack = 1;
         let countered = core::cell::Cell::new(false);
         let said = core::cell::RefCell::new(Vec::new());
-        let turns = play(&mut game, &[down, A, A], |game| {
+        let turns = play(&mut game, &[down, A], |game| {
             let message = battle(game).message();
             countered.set(countered.get() || message == "Counter!");
             let mut said = said.borrow_mut();
@@ -2901,7 +2896,7 @@ mod battle_tests {
         assert!(turns >= 4, "back after {turns} turns");
         // A chance in four each time: if not yet, then soon.
         if !countered.get() {
-            play(&mut game, &[down, A, A], |game| {
+            play(&mut game, &[down, A], |game| {
                 battle(game).message() == "Counter!"
             });
         }
@@ -3171,8 +3166,8 @@ mod battle_tests {
             right: true,
             ..Buttons::default()
         };
-        let down = Buttons {
-            down: true,
+        let up = Buttons {
+            up: true,
             ..Buttons::default()
         };
         let b = Buttons {
@@ -3183,8 +3178,8 @@ mod battle_tests {
             game.update(right);
         }
         let hp = game.battle.as_ref().unwrap().enemy_hp(0);
-        // Item, the scroll, back out, the scroll again, at the snake.
-        fight_until(&mut game, &[down, A, A, b, A, A], |game| {
+        // Use, the scroll, back out, the scroll again, at the snake.
+        fight_until(&mut game, &[up, A, A, b, A, A], |game| {
             game.battle.as_ref().unwrap().enemy_hp(0) < hp
         });
         let crate::items::Effect::Spell(_, damage) = assets::ITEMS[scroll].effect else {
@@ -3212,15 +3207,15 @@ mod battle_tests {
             right: true,
             ..Buttons::default()
         };
-        let down = Buttons {
-            down: true,
+        let up = Buttons {
+            up: true,
             ..Buttons::default()
         };
         while game.battle.is_none() {
             game.update(right);
         }
-        // Item, the medipack.
-        fight_until(&mut game, &[down, A, A], |game| {
+        // Use, the roast meat.
+        fight_until(&mut game, &[up, A, A], |game| {
             game.party.iter().all(|s| s.hp > 1)
         });
         assert_eq!(game.inventory[medipack], 0);
@@ -3246,7 +3241,7 @@ mod battle_tests {
         while game.battle.is_none() {
             game.update(right);
         }
-        fight_until(&mut game, &[down, down, A], |game| game.party[0].hp <= 996);
+        fight_until(&mut game, &[down, A], |game| game.party[0].hp <= 996);
         assert_eq!(game.party[0].hp, 996, "bitten hard while defending");
     }
 
@@ -3285,7 +3280,7 @@ mod battle_tests {
         battle.set_enemy_hp(2, 1);
         let hp = |game: &Game, e| game.battle.as_ref().unwrap().enemy_hp(e);
         // Defend until it does.
-        fight_until(&mut game, &[down, down, A], |game| hp(game, 1) > 1);
+        fight_until(&mut game, &[down, A], |game| hp(game, 1) > 1);
         assert_eq!((hp(&game, 1), hp(&game, 2)), (11, 11));
     }
 
@@ -3318,8 +3313,8 @@ mod battle_tests {
 
     #[test]
     fn a_smoke_bomb_gives_a_moment_to_leave() {
-        let down = Buttons {
-            down: true,
+        let up = Buttons {
+            up: true,
             ..Buttons::default()
         };
         let right = Buttons {
@@ -3341,10 +3336,10 @@ mod battle_tests {
             game.update(right);
         }
         let start = game.player.feet();
-        // Item, the smoke bomb: always works.
+        // Use, the smoke bomb: always works.
         for _ in 0..200 {
             if game.battle.as_ref().unwrap().commanding() {
-                for input in [down, none, A, none, A] {
+                for input in [up, none, A, none, A] {
                     game.update(input);
                 }
             }
