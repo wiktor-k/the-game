@@ -267,8 +267,12 @@ Touching a monster starts a battle on the spot, like in Chrono Trigger:
 monsters within three tiles join in, and the party fights right where it
 stands. The camera moves so the party is clear of the battle windows, and
 each monster walks to the nearest spot where it can be seen: on screen, out
-from under windows, tree tops and roofs. Turns come in an order set by speed, like Final Fantasy
-X's; the column on the right shows the next ones. On a party member's turn:
+from under windows, tree tops and roofs. Turns come in an order set by
+speed, like Final Fantasy X's. The column on the right shows the next ones
+as tags, the top of each fighter's sprite on blue for the party and red for
+monsters: the current turn has the cursor, fast fighters show up more
+often, and each tag is set in more the longer it comes after the one
+before. While choosing a target, its tags light up. On a party member's turn:
 Attack (choose a monster), Item (choose an item, then who gets it) or Run
 (works three times in four). Damage floats over heads in white, healing in
 green.

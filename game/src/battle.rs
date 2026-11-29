@@ -40,7 +40,7 @@ const SHOW_TICKS: u16 = 40;
 /// Ticks a damage or healing number floats.
 const POPUP_TICKS: u16 = 40;
 /// Most turns shown in the turn order column.
-const PREVIEW: usize = 8;
+const PREVIEW: usize = 10;
 /// Ticks per frame of an effect (32×32 frames side by side).
 const FX_FRAME: u16 = 4;
 /// A strike: the attacker steps in, the hit lands, a pause, back.
@@ -296,16 +296,17 @@ impl Battle {
             .min_by_key(|&f| wait[Self::slot(f)])
     }
 
-    /// The next turns, starting with the current one.
-    pub fn turn_order(&self, party: &Party) -> heapless::Vec<Fighter, PREVIEW> {
+    /// The next turns, starting with the current one, with how long from
+    /// now each comes.
+    pub fn turn_order(&self, party: &Party) -> heapless::Vec<(Fighter, u32), PREVIEW> {
         let mut order = heapless::Vec::new();
-        let _ = order.push(self.turn);
+        let _ = order.push((self.turn, 0));
         let mut wait = self.wait;
         while !order.is_full() {
             let Some(next) = self.first(&wait, party) else {
                 break;
             };
-            let _ = order.push(next);
+            let _ = order.push((next, wait[Self::slot(next)]));
             wait[Self::slot(next)] += self.delay(next, party);
         }
         order
@@ -817,25 +818,66 @@ impl Battle {
             }
         }
 
-        // Who's next, as a column of little sprites on the right.
-        let room = (party_area.top_left.y - 4) / 17;
+        // Who's next, as a column of tags on the right: the top of each
+        // fighter's sprite on blue for the party, red for monsters. The
+        // current turn has the cursor; the rest are set in more the longer
+        // they come after the one before. Whoever is being chosen as a target
+        // lights up, to see when they act.
         let order = self.turn_order(party);
-        let shown = order.len().min(room.max(1) as usize);
+        let room =
+            (party_area.top_left.y - 2 - 6 - TAG.height as i32 - 3) / (TAG.height as i32 + 1);
+        let shown = order.len().min(room.max(0) as usize + 1);
         let column = Rectangle::new(
             Point::new(size.width as i32 - COLUMN_LEFT, 2),
-            Size::new(22, shown as u32 * 17 + 5),
+            Size::new(
+                COLUMN_WIDTH,
+                6 + TAG.height + 3 + (shown as u32 - 1) * (TAG.height + 1),
+            ),
         );
         ui::window(d, &column)?;
-        for (i, fighter) in order.iter().take(shown).enumerate() {
-            let sprite = match *fighter {
-                Fighter::Party(m) => CHARACTERS[usize::from(party[m].character)].sprite,
-                Fighter::Enemy(e) => self.enemies[e].def.sprite,
+        let chosen = match self.phase {
+            Phase::Target(e) => Some(Fighter::Enemy(e)),
+            Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
+            _ => None,
+        };
+        let inside = column.top_left + Point::new(3, 3);
+        let mut before = 0;
+        for (i, &(fighter, at)) in order.iter().take(shown).enumerate() {
+            let indent = ((at - before) * (MAX_INDENT / 2) / FULL_INDENT).min(MAX_INDENT / 2) * 2;
+            before = at;
+            let y = if i == 0 {
+                0
+            } else {
+                TAG.height as i32 + 3 + (i as i32 - 1) * (TAG.height as i32 + 1)
             };
-            sprite.draw_tile(
-                d,
-                (0, 0),
-                column.top_left + Point::new(3, 3 + i as i32 * 17),
-            )?;
+            let (sprite, color) = match fighter {
+                Fighter::Party(m) => (
+                    CHARACTERS[usize::from(party[m].character)].sprite,
+                    PARTY_TAG,
+                ),
+                Fighter::Enemy(e) => (self.enemies[e].def.sprite, ENEMY_TAG),
+            };
+            let color = if Some(fighter) == chosen {
+                CHOSEN_TAG
+            } else {
+                color
+            };
+            let tag = Rectangle::new(inside + Point::new(indent as i32, y), TAG);
+            d.fill_solid(&tag, color)?;
+            // Head and shoulders: from the first row with anything in it.
+            let frame = Rectangle::new(Point::zero(), Size::new(16, 16));
+            let top = sprite.top(frame);
+            let head = Rectangle::new(Point::new(0, top), Size::new(16, TAG.height - 2));
+            sprite.draw(d, head, tag.top_left + Point::new(1, 1))?;
+            if i == 0 {
+                // ◀, pointing at the tag.
+                let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);
+                for x in 0..3 {
+                    let line =
+                        Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
+                    d.fill_solid(&line, WHITE)?;
+                }
+            }
         }
 
         // Commands, items, or a message, above the party.
@@ -958,8 +1000,19 @@ pub fn windows(size: Size, members: usize) -> [Rectangle; 4] {
     ]
 }
 
-/// Distance of the turn order column from the right edge.
-const COLUMN_LEFT: i32 = 24;
+/// Distance of the turn order column from the right edge, and its width:
+/// room for a tag, set in up to `MAX_INDENT`, and the cursor.
+const COLUMN_LEFT: i32 = 34;
+const COLUMN_WIDTH: u32 = 32;
+/// A fighter's tag in the turn order.
+const TAG: Size = Size::new(18, 10);
+/// How far a turn is set in at most, in pixels, and how long after the one
+/// before it comes for that: as long as a turn takes at speed 6.
+const MAX_INDENT: u32 = 8;
+const FULL_INDENT: u32 = TURN / 6;
+const PARTY_TAG: Rgb565 = Rgb565::new(8, 26, 28);
+const ENEMY_TAG: Rgb565 = Rgb565::new(20, 10, 6);
+const CHOSEN_TAG: Rgb565 = Rgb565::new(28, 52, 8);
 
 /// The party, a line each, at the bottom.
 fn party_window(size: Size, members: usize) -> Rectangle {
@@ -983,7 +1036,10 @@ fn menu_window(party: &Rectangle, entries: usize, width: u32) -> Rectangle {
 fn message_window(size: Size, rows: usize) -> Rectangle {
     Rectangle::new(
         Point::new(2, 2),
-        Size::new(size.width.saturating_sub(30), rows as u32 * CHAR.height + 8),
+        Size::new(
+            size.width.saturating_sub(COLUMN_LEFT as u32 + 4),
+            rows as u32 * CHAR.height + 8,
+        ),
     )
 }
 

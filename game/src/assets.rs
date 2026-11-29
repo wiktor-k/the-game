@@ -80,6 +80,21 @@ impl Sheet {
         d.draw_iter(pixels)
     }
 
+    /// The first row of `src` with anything drawn in it, counted from its
+    /// top; 0 if it's empty.
+    pub fn top(&self, src: Rectangle) -> i32 {
+        let drawn = |y: i32| {
+            (src.top_left.x..src.top_left.x + src.size.width as i32).any(|x| {
+                let i = (y as usize * self.width as usize + x as usize) * 2;
+                u16::from_le_bytes([self.data[i], self.data[i + 1]]) != TRANSPARENT
+            })
+        };
+        let rows = src.top_left.y..src.top_left.y + src.size.height as i32;
+        rows.clone()
+            .find(|&y| drawn(y))
+            .map_or(0, |y| y - rows.start)
+    }
+
     /// Draws a 16×16 tile given in tile coordinates of the sheet.
     pub fn draw_tile<D: DrawTarget<Color = Rgb565>>(
         &self,

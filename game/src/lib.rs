@@ -1718,7 +1718,7 @@ mod battle_tests {
         game.update(Buttons::default());
         gather(&mut game);
         let order = game.battle.as_ref().unwrap().turn_order(&game.party);
-        let count = |f: Fighter| order.iter().filter(|&&o| o == f).count();
+        let count = |f: Fighter| order.iter().filter(|&&(o, _)| o == f).count();
         let (rin, hiro, slime) = (
             count(Fighter::Party(1)),
             count(Fighter::Party(0)),
@@ -1728,6 +1728,9 @@ mod battle_tests {
             rin >= hiro && hiro > slime,
             "Rin {rin}, Hiro {hiro}, slime {slime}"
         );
+        // Each with how long from now it comes, in order.
+        assert_eq!(order[0].1, 0);
+        assert!(order.windows(2).all(|pair| pair[0].1 <= pair[1].1));
     }
 
     #[test]
