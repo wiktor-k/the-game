@@ -16,7 +16,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     assets::{CHARACTERS, GOLD, ITEMS, Sfx},
-    dialogue::lines as lines_of,
+    dialogue::split_line,
     items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
@@ -54,6 +54,8 @@ const USE_TABS: [Tab; 1] = [Tab::Use];
 
 /// Height of an item row in pixels.
 const ROW: i32 = 12;
+/// The most an item icon takes, wide or high.
+const ICON: u32 = 16;
 /// Room for the line with what taking off a piece of gear does.
 const EXTRA: i32 = 11;
 /// How long a message like "+30 HP" stays, in ticks.
@@ -578,7 +580,7 @@ impl Menu {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
                 if let Some((old, label, now, after)) = replaced {
                     let at = Point::new(left + 20, y + row);
-                    draw_icon(d, old, Point::new(left - 4, at.y), line)?;
+                    draw_icon(d, old, Point::new(left - 4, at.y), line, ICON)?;
                     ui::change(d, at, label, now, Some(after))?;
                     y += extra;
                 }
@@ -624,7 +626,7 @@ impl Menu {
             _ => false,
         };
         let color = if unusable { GREY } else { WHITE };
-        draw_icon(d, item, at, ROW)?;
+        draw_icon(d, item, at, ROW, ICON)?;
         let mut s = heapless::String::<12>::new();
         match self.tab {
             Tab::Buy => {
@@ -655,28 +657,37 @@ impl Menu {
         let (left, right) = (body.top_left.x, body.bottom_right().unwrap().x);
         let line = CHAR.height as i32;
         let shop = matches!(self.tab, Tab::Buy | Tab::Sell);
-        let lines = if shop { 3 } else { 2 };
+        // Below the list: two lines when picking an item to use, else three
+        // with the gold at the end of the last; in a shop, a line for each
+        // of the party and the gold.
+        let picking = self.tab == Tab::Use;
+        let lines = if picking {
+            2
+        } else if shop {
+            3.max(party.len() as i32 + 1)
+        } else {
+            3
+        };
         let bottom = body.bottom_right().unwrap().y - lines * line;
         divider(d, area, bottom - 4)?;
+        let at = |i: i32| Point::new(left, bottom + i * line);
 
         let mut s = heapless::String::<12>::new();
-        let top = body.top_left.y;
-        // Gold on top, but not when picking an item to use.
-        let picking = self.tab == Tab::Use;
-        if !picking {
-            let coin = GOLD.size();
-            let coin_at = Point::new(
-                6 + (12 - coin.width as i32) / 2,
-                (ROW - coin.height as i32) / 2,
-            );
-            GOLD.draw_all(d, Point::new(left, top) + coin_at)?;
-            ui::text(d, "Gold", Point::new(left + 20, top), GREY)?;
+        // The coin and the amount, at the end of the last line; how many
+        // columns they take, a space before them included.
+        let gold_columns = if picking {
+            0
+        } else {
             let _ = write!(s, "{gold}");
-            ui::text_right(d, &s, Point::new(right, top), WHITE)?;
-        }
+            let y = at(lines - 1).y;
+            ui::text_right(d, &s, Point::new(right, y), WHITE)?;
+            let width = s.len() as u32 * CHAR.width + 2 + GOLD.size().width;
+            GOLD.draw_all(d, Point::new(right - width as i32, y + 2))?;
+            width.div_ceil(CHAR.width) as usize + 1
+        };
         let usable = self.usable(inventory);
 
-        let list_top = if picking { top } else { top + ROW };
+        let list_top = body.top_left.y;
         let visible = ((bottom - 6 - list_top) / ROW).max(1) as usize;
         let first = (self.cursor + 1).saturating_sub(visible);
         for n in first..first + visible {
@@ -688,8 +699,8 @@ impl Menu {
         // of the next row, faded.
         let middle = (left + right) / 2;
         if first > 0 {
-            // Between "Gold" and the amount.
-            ui::more(d, Point::new(middle, list_top - 8), true)?;
+            // On the divider under the tabs.
+            ui::more(d, Point::new(middle, list_top - 4), true)?;
         }
         let y = list_top + visible as i32 * ROW;
         let room = Rectangle::with_corners(Point::new(left, y), Point::new(right, bottom - 6));
@@ -712,14 +723,22 @@ impl Menu {
             ui::more(d, Point::new(middle, bottom - 4), false)?;
         }
 
-        let at = |i: i32| Point::new(left, bottom + i * line);
         let columns = ((right - left) / CHAR.width as i32).max(1) as usize;
         let text = |d: &mut D, text: &str, from: i32| {
-            for (i, l) in lines_of(text, columns)
-                .take((lines - from) as usize)
-                .enumerate()
-            {
-                ui::text(d, l, at(from + i as i32), WHITE)?;
+            let mut rest = text;
+            for i in from..lines {
+                if rest.is_empty() {
+                    break;
+                }
+                // The last line leaves room for the gold.
+                let room = if i == lines - 1 {
+                    columns.saturating_sub(gold_columns).max(1)
+                } else {
+                    columns
+                };
+                let (line, next) = split_line(rest, room);
+                ui::text(d, line, at(i), WHITE)?;
+                rest = next;
             }
             Ok(())
         };
@@ -827,14 +846,15 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         let _ = write!(value, "{}", stats.get(stat));
         ui::text_right(d, &value, Point::new(right, y), WHITE)?;
     }
-    let gear_top = top + 5 * line + 4;
+    // Rows a bit apart and the icons a bit smaller, so they don't overlap.
+    let gear_top = top + 5 * line + 3;
     divider(d, area, gear_top - 3)?;
     for (n, &kind) in SLOTS.iter().enumerate() {
-        let y = gear_top + n as i32 * line;
+        let y = gear_top + n as i32 * ROW;
         match stats.worn(kind) {
             Some(item) => {
                 let def = &ITEMS[item];
-                draw_icon(d, item, Point::new(left, y), line)?;
+                draw_icon(d, item, Point::new(left, y), ROW, ROW as u32)?;
                 text(
                     d,
                     Point::new(left + 20, y),
@@ -911,7 +931,7 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
         match item {
             None => ui::text(d, "Remove", Point::new(left + 12, y), GREY)?,
             Some(item) => {
-                draw_icon(d, item, Point::new(left - 6, y), ROW)?;
+                draw_icon(d, item, Point::new(left - 6, y), ROW, ICON)?;
                 ui::text(d, ITEMS[item].name, Point::new(left + 12, y), WHITE)?;
                 let mut count = heapless::String::<4>::new();
                 let _ = write!(count, "x{}", inventory[item]);
@@ -938,28 +958,30 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     }
     if let Some((old, label, now, after)) = replaced {
         let at = at + Point::new(0, line + 1);
-        draw_icon(d, old, Point::new(left - 6, at.y), line)?;
+        draw_icon(d, old, Point::new(left - 6, at.y), line, ICON)?;
         ui::change(d, at, label, now, Some(after))?;
     }
     Ok(())
 }
 
 /// Item `item`'s icon centred in the 12 pixels after `at.x + 6`, on a row
-/// `row` pixels high at `at.y`.
+/// `row` pixels high at `at.y`; shrunk to fit in `side` × `side`.
 fn draw_icon<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     item: usize,
     at: Point,
     row: i32,
+    side: u32,
 ) -> Result<(), D::Error> {
     let icon = ITEMS[item].icon;
-    let size = icon.size();
+    let max = Size::new(side, side);
+    let size = icon.fit_size(max);
     let icon_at = at
         + Point::new(
             6 + (12 - size.width as i32) / 2,
             (row - size.height as i32) / 2 - 1,
         );
-    icon.draw_all(d, icon_at)
+    icon.draw_fit(d, icon_at, max)
 }
 
 pub(crate) fn divider<D: DrawTarget<Color = Rgb565>>(

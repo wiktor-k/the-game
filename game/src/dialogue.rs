@@ -241,19 +241,25 @@ pub fn lines(text: &str, columns: usize) -> impl Iterator<Item = &str> {
         if rest.is_empty() {
             return None;
         }
-        let window = &rest[..rest.len().min(columns + 1)];
-        let (line, next) = if let Some(newline) = window.find('\n') {
-            (&rest[..newline], newline + 1)
-        } else if rest.len() <= columns {
-            (rest, rest.len())
-        } else if let Some(space) = window.rfind(' ') {
-            (&rest[..space], space + 1)
-        } else {
-            (&rest[..columns], columns)
-        };
-        rest = &rest[next..];
+        let (line, next) = split_line(rest, columns);
+        rest = next;
         Some(line)
     })
+}
+
+/// The first line of `text` as by [`lines`], and the text after it.
+pub fn split_line(text: &str, columns: usize) -> (&str, &str) {
+    let window = &text[..text.len().min(columns + 1)];
+    let (end, next) = if let Some(newline) = window.find('\n') {
+        (newline, newline + 1)
+    } else if text.len() <= columns {
+        (text.len(), text.len())
+    } else if let Some(space) = window.rfind(' ') {
+        (space, space + 1)
+    } else {
+        (columns, columns)
+    };
+    (&text[..end], &text[next..])
 }
 
 #[cfg(test)]

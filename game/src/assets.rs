@@ -80,6 +80,41 @@ impl Sheet {
         d.draw_iter(pixels)
     }
 
+    /// Draws the whole image shrunk to fit in `max` if it's bigger, keeping
+    /// its proportions, with its top-left corner at `dest`.
+    pub fn draw_fit<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        dest: Point,
+        max: Size,
+    ) -> Result<(), D::Error> {
+        let (size, shrunk) = (self.size(), self.fit_size(max));
+        let pixels = Rectangle::new(Point::zero(), shrunk)
+            .points()
+            .filter_map(|p| {
+                // The nearest pixel; pixel art stays crisp.
+                let x = p.x as u32 * size.width / shrunk.width;
+                let y = p.y as u32 * size.height / shrunk.height;
+                let i = (y * self.width + x) as usize * 2;
+                let raw = u16::from_le_bytes([self.data[i], self.data[i + 1]]);
+                (raw != TRANSPARENT).then(|| Pixel(dest + p, RawU16::new(raw).into()))
+            });
+        d.draw_iter(pixels)
+    }
+
+    /// The size of the image shrunk to fit in `max`, keeping its
+    /// proportions; its own size if it fits.
+    pub fn fit_size(&self, max: Size) -> Size {
+        let size = self.size();
+        // The side that needs shrinking the most decides.
+        let (from, to) = if size.width * max.height > max.width * size.height {
+            (size.width, size.width.min(max.width))
+        } else {
+            (size.height, size.height.min(max.height))
+        };
+        Size::new(size.width * to / from, size.height * to / from)
+    }
+
     /// The first row of `src` with anything drawn in it, counted from its
     /// top; 0 if it's empty.
     pub fn top(&self, src: Rectangle) -> i32 {
@@ -187,3 +222,17 @@ pub fn draw_tile<D: DrawTarget<Color = Rgb565>>(
 }
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shrinks_to_fit_keeping_proportions() {
+        static DATA: [u8; 16 * 12 * 2] = [0; 16 * 12 * 2];
+        let sheet = Sheet::new(16, &DATA);
+        assert_eq!(sheet.fit_size(Size::new(12, 12)), Size::new(12, 9));
+        assert_eq!(sheet.fit_size(Size::new(16, 6)), Size::new(8, 6));
+        assert_eq!(sheet.fit_size(Size::new(20, 20)), Size::new(16, 12));
+    }
+}

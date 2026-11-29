@@ -226,12 +226,13 @@ A chest is an object with a `chest` property naming the item in it, plus an
 optional `count` and `level`; like NPCs, use a point object. It gives its
 item once and stays open (a flag `chest:<map>:<object id>` remembers it).
 Whatever comes in, from a chest or a script's `(give …)`, gets a note like
-"Got 1 Big Sword" at the top of the screen for two seconds. A puts it away
+"Got 1 Big Sword", with its icon, at the top of the screen for two seconds. A puts it away
 first, before it talks to anyone or opens anything.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
-right switch between Items and Status, B or X closes it. The gold sits on
-top of the items; small triangles show when a list goes on above or below. A on an item opens
+right switch between Items and Status, B or X closes it. The gold sits at
+the end of the description under the list; below the list, a faded part of
+the next row shows it goes on, and a small triangle when it goes on above. A on an item opens
 a window over the list with the party and their stat the item changes;
 for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
 (green if it goes up, red if down), and if the gear it would take off

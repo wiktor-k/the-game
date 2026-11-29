@@ -34,7 +34,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
-use items::{MAX_PARTY, Message, Party, Slot, Stats};
+use items::{MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
 use npc::{Npc, Pick, Sleep, World};
@@ -184,9 +184,9 @@ pub struct Game {
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
     shift_to: Point,
-    /// Notes like "Got 1 Big Sword", shown one after another, and how long
-    /// the first one has been up.
-    notes: heapless::Deque<(Message, Option<usize>), 4>,
+    /// Notes like "Got 1 Big Sword" as (item, how many), shown one after
+    /// another, and how long the first one has been up.
+    notes: heapless::Deque<(usize, u8), 4>,
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<&'static [u16]>,
@@ -747,9 +747,7 @@ impl Game {
         let mut gained = false;
         for (item, (&now, &was)) in self.inventory.iter().zip(&had).enumerate() {
             if now > was {
-                let mut note = Message::new();
-                let _ = write!(note, "Got {} {}", now - was, assets::ITEMS[item].name);
-                let _ = self.notes.push_back((note, Some(item)));
+                let _ = self.notes.push_back((item, now - was));
                 gained = true;
             }
         }
@@ -1264,22 +1262,24 @@ impl Game {
         if let Some(dialogue) = &self.dialogue {
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
-        if let Some((note, item)) = self.notes.front() {
-            // Always at the top, over a dialogue that's there too; the
-            // item's icon first.
-            let icon = item.map(|i| assets::ITEMS[i].icon);
-            let room = icon.map_or(0, |icon| icon.size().width + 3);
-            let width = note.len() as u32 * ui::CHAR.width + 10 + room;
+        if let Some(&(item, count)) = self.notes.front() {
+            // Always at the top, over a dialogue that's there too: "Got 1",
+            // the item's icon and its name, as in the item list.
+            let mut got = heapless::String::<8>::new();
+            let _ = write!(got, "Got {count}");
+            let (icon, name) = (assets::ITEMS[item].icon, assets::ITEMS[item].name);
+            let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
+            let name_x = icon_x + icon.size().width as i32 + 2;
+            let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
             let height = ui::CHAR.height + 8;
             let x = (size.width.saturating_sub(width) / 2) as i32;
             let area = Rectangle::new(Point::new(x, 4), Size::new(width, height));
             ui::window(&mut screen, &area)?;
-            if let Some(icon) = icon {
-                let y = (height as i32 - icon.size().height as i32) / 2;
-                icon.draw_all(&mut screen, area.top_left + Point::new(5, y))?;
-            }
-            let at = area.top_left + Point::new(5 + room as i32, 4);
-            ui::text(&mut screen, note, at, ui::WHITE)?;
+            let text_at = |x| area.top_left + Point::new(x, 4);
+            ui::text(&mut screen, &got, text_at(5), ui::WHITE)?;
+            let icon_y = (height as i32 - icon.size().height as i32) / 2;
+            icon.draw_all(&mut screen, area.top_left + Point::new(icon_x, icon_y))?;
+            ui::text(&mut screen, name, text_at(name_x), ui::WHITE)?;
         }
 
         if let Some(battle) = &self.battle {
@@ -2978,11 +2978,7 @@ mod item_tests {
             audio.contains(&AudioEvent::Sfx(Sfx::Item))
                 && audio.contains(&AudioEvent::Sfx(Sfx::Talk))
         );
-        let note = std::format!("Got 2 {}", ITEMS[0].name);
-        assert_eq!(
-            game.notes.front().map(|n| n.0.as_str()),
-            Some(note.as_str())
-        );
+        assert_eq!(game.notes.front(), Some(&(0, 2)));
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
         assert!(matches!(
@@ -3001,9 +2997,7 @@ mod item_tests {
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);
         // Left alone, a note goes away by itself.
-        let _ = game
-            .notes
-            .push_back((Message::try_from("Got 1 Onigiri").unwrap(), None));
+        let _ = game.notes.push_back((0, 1));
         for _ in 0..NOTE_TICKS {
             game.update(Buttons::default());
         }

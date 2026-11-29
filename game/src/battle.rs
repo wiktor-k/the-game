@@ -1040,16 +1040,11 @@ impl Battle {
             Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
             _ => None,
         };
-        let inside = column.top_left + Point::new(COLUMN_PAD, COLUMN_PAD);
         let mut before = 0;
         for (i, &(fighter, at)) in order.iter().take(shown).enumerate() {
             let indent = ((at - before) * (MAX_INDENT / 2) / FULL_INDENT).min(MAX_INDENT / 2) * 2;
             before = at;
-            let y = if i == 0 {
-                0
-            } else {
-                TAG.height as i32 + NOW_GAP + (i as i32 - 1) * TAG.height as i32
-            };
+            let y = i as i32 * TAG.height as i32;
             let (sprite, color) = match fighter {
                 Fighter::Party(m) => (
                     Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
@@ -1062,7 +1057,7 @@ impl Battle {
             } else {
                 color
             };
-            let tag = Rectangle::new(inside + Point::new(indent as i32, y), TAG);
+            let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
             d.fill_solid(&tag, color)?;
             // The face: the middle of the first frame, from a quarter of
             // the way down what's drawn in it, edge to edge.
@@ -1221,20 +1216,16 @@ pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
 
 /// The turn order column, with `shown` turns.
 fn column_window(size: Size, shown: usize) -> Rectangle {
-    let tags = TAG.height * shown.max(1) as u32 + NOW_GAP as u32;
     Rectangle::new(
         Point::new(size.width as i32 - COLUMN_LEFT, 2),
-        Size::new(COLUMN_WIDTH, tags + 2 * COLUMN_PAD as u32),
+        Size::new(COLUMN_WIDTH, TAG.height * shown.max(1) as u32),
     )
 }
 
 /// Distance of the turn order column from the right edge, and its width:
-/// room for a tag, set in up to `MAX_INDENT`, around it `COLUMN_PAD`.
-const COLUMN_LEFT: i32 = 30;
-const COLUMN_WIDTH: u32 = 2 * COLUMN_PAD as u32 + TAG.width + MAX_INDENT;
-const COLUMN_PAD: i32 = 2;
-/// The gap between the turn now and the ones after it.
-const NOW_GAP: i32 = 2;
+/// room for a tag set in up to `MAX_INDENT`, edge to edge.
+const COLUMN_LEFT: i32 = COLUMN_WIDTH as i32 + 2;
+const COLUMN_WIDTH: u32 = TAG.width + MAX_INDENT;
 /// A fighter's tag in the turn order: a face.
 const TAG: Size = Size::new(16, 10);
 /// How far a turn is set in at most, in pixels, and how long after the one
