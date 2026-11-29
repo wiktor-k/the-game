@@ -81,13 +81,22 @@ fn main() {
     let mut code = String::new();
     writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
     for c in ctx.characters.clone() {
-        let sprite = ctx
-            .sprite(&c.sprite)
-            .unwrap_or_else(|e| panic!("party.lisp: {e}"));
+        // A character's looks, or a monster's: one without poses of its own
+        // strikes, falls and cheers as it stands.
+        let (sprite, posed) = match ctx.sprite(&c.sprite) {
+            Ok(sheet) => (sheet, true),
+            Err(e) => match ctx.monster_static(&c.sprite) {
+                Ok(sheet) => (sheet, false),
+                Err(_) => panic!("party.lisp: {e}, nor in {MONSTERS}"),
+            },
+        };
         let id = c.id.to_uppercase().replace('-', "_");
         let dir = Path::new(CHARACTERS).join(&c.sprite);
         // Battle poses: attacking (four directions), down, cheering.
         let mut pose = |name: &str, file: &str| {
+            if !posed {
+                return sprite.clone();
+            }
             let path = dir.join("SeparateAnim").join(file);
             assert!(path.exists(), "party.lisp: {} is missing", path.display());
             let name = format!("POSE_{id}_{name}");
@@ -381,9 +390,6 @@ impl Context {
         u8::try_from(i).map_err(|_| "too many music tracks".into())
     }
 
-    /// Name of the static for a character's sprite sheet.
-    /// Name of the static for a monster's sprite sheet: the picture in its
-    /// folder that isn't `Faceset.png`.
     /// The sprite of monster `name`: a sheet in its folder in `MONSTERS`, or
     /// a boss's `Idle.png` in `BOSSES`. Returns the expression for it.
     fn monster_sheet(&mut self, name: &str) -> Result<String, String> {
@@ -400,11 +406,23 @@ impl Context {
             return Ok(format!("Sprite::Big(&{static_name})"));
         }
         let missing = || format!("no monster \"{name}\" in {MONSTERS}, {BOSSES} or {CHARACTERS}");
-        let Some(dir) = folder(MONSTERS, name) else {
+        let sheet = match self.monster_static(name) {
+            Ok(sheet) => sheet,
             // A monster that looks like a person.
-            let sheet = self.sprite(name).map_err(|_| missing())?;
-            return Ok(format!("Sprite::Character(&{sheet})"));
+            Err(_) => self.sprite(name).map_err(|_| missing())?,
         };
+        Ok(format!("Sprite::Character(&{sheet})"))
+    }
+
+    /// The static for the walking sheet in monster `name`'s folder in
+    /// `MONSTERS`: the picture in it that isn't `Faceset.png`.
+    fn monster_static(&mut self, name: &str) -> Result<String, String> {
+        let static_name = format!(
+            "SPRITE_MONSTER_{}",
+            name.to_uppercase().replace(['-', ' '], "_")
+        );
+        let missing = || format!("no monster \"{name}\" in {MONSTERS}");
+        let dir = folder(MONSTERS, name).ok_or_else(missing)?;
         let entries = fs::read_dir(&dir).map_err(|_| missing())?;
         let mut sheets: Vec<PathBuf> = entries
             .map(|e| e.unwrap().path())
@@ -418,7 +436,7 @@ impl Context {
             .first()
             .ok_or_else(|| format!("no sprite sheet in {}", dir.display()))?;
         self.sheets.insert(static_name.clone(), sheet.clone());
-        Ok(format!("Sprite::Character(&{static_name})"))
+        Ok(static_name)
     }
 
     /// Index of a monster and its sprite.
@@ -443,6 +461,7 @@ impl Context {
         }
     }
 
+    /// The static for character `character`'s walking sheet.
     fn sprite(&mut self, character: &str) -> Result<String, String> {
         let path = folder(CHARACTERS, character)
             .map(|dir| dir.join("SpriteSheet.png"))

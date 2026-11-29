@@ -310,7 +310,9 @@ with `(leave id)`:
 ```
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
-its sprite walks on the map and shows in the menu. Stats are without gear;
+its sprite walks on the map and shows in the menu. It can be a monster's
+from `Actor/Monster` too, like `Skull`; those have no poses of their own,
+so they strike, fall and cheer as they stand. Stats are without gear;
 `(gear …)` lists what they start with on. The party holds three
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
 `(party-full)` first. Rin, in the dojo, is the example: she asks to come
