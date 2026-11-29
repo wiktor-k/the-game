@@ -2628,10 +2628,6 @@ mod battle_tests {
             up: true,
             ..Buttons::default()
         };
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
         for _ in 0..60 {
             if game.battle.is_some() {
                 break;
