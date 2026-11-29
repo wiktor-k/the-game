@@ -156,7 +156,7 @@ enum Phase {
     Show(u16),
     /// An action playing out, and ticks since it started.
     Act(Act, u16),
-    /// A monster's turn, announced; it strikes when this runs out.
+    /// A monster's turn: a moment before it strikes.
     Windup(u16),
     /// Results, one line at a time.
     Won(usize),
@@ -325,11 +325,8 @@ impl Battle {
         self.message.clear();
         self.phase = match next {
             Fighter::Party(_) => Phase::Command(0),
-            Fighter::Enemy(i) => {
-                let name = self.enemies[i].def.name;
-                self.say(format_args!("{name} attacks!"));
-                Phase::Windup(SHOW_TICKS / 2)
-            }
+            // The strike itself shows who attacks whom.
+            Fighter::Enemy(_) => Phase::Windup(SHOW_TICKS / 2),
         };
     }
 
@@ -519,13 +516,13 @@ impl Battle {
                 self.phase = Phase::Act(act, ticks);
                 match act {
                     Act::Strike {
-                        who,
                         target,
                         damage,
                         critical,
+                        ..
                     } => {
                         if ticks == STEP_IN {
-                            sound = Some(self.land(who, target, damage, party));
+                            sound = Some(self.land(target, damage, party));
                             if critical {
                                 self.flash = FLASH_TICKS;
                             }
@@ -587,7 +584,7 @@ impl Battle {
     }
 
     /// A strike lands: the damage, its number, its sound.
-    fn land(&mut self, who: Fighter, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
+    fn land(&mut self, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
         match target {
             Fighter::Enemy(e) => {
                 let enemy = &mut self.enemies[e];
@@ -599,10 +596,6 @@ impl Battle {
             Fighter::Party(m) => {
                 party[m].hp = party[m].hp.saturating_sub(damage);
                 self.popup(self.spots[m], damage, false);
-                if let Fighter::Enemy(e) = who {
-                    let name = self.enemies[e].def.name;
-                    self.say(format_args!("{name} hits {}!", party[m].name));
-                }
                 Sfx::Hit
             }
         }
