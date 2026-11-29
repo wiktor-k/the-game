@@ -495,7 +495,7 @@
       (hide))
     (&quot;Not now.&quot;
       (say &quot;okay...&quot;))))</property>
-    <property name="sprite" value="Knight"/>
+    <property name="sprite" value="slime2"/>
    </properties>
    <point/>
   </object>

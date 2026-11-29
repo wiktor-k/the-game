@@ -58,11 +58,6 @@
   (on dead (drop cyclops-eye 100)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (exp 600) (gold 800)
   (music "34  - Fight") (boss)
-  (on turn
-    (when (alone 5) (revive))
-    (attack))
-  (on attacked
-    (unless (alone) (fire)))
   (on dead (drop small-key 100)))
 
 (monster YellowsBat "bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (exp 30) (gold 10))
