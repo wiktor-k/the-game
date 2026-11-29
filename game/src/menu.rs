@@ -159,7 +159,7 @@ impl Menu {
     }
 
     /// The wanted items the player has, see [`Menu::pick`].
-    fn usable(&self, inventory: &[u8]) -> usize {
+    pub(crate) fn usable(&self, inventory: &[u8]) -> usize {
         let wanted = self.wanted.unwrap_or_default();
         wanted
             .iter()
@@ -504,6 +504,44 @@ impl Menu {
         gold: u32,
         saves: &[Option<Save>; save::SLOTS],
     ) -> Result<(), D::Error> {
+        // What's under a popup window is dimmed.
+        let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
+        let popup = self.target.is_some() || (self.slot.is_some() && self.pick.is_some()) || asking;
+        let (area, body) = if popup {
+            let mut dim = Dim {
+                inner: &mut *d,
+                light: ui::POPUP_LIGHT,
+            };
+            self.draw_under(&mut dim, inventory, party, gold, saves)?
+        } else {
+            self.draw_under(d, inventory, party, gold, saves)?
+        };
+        if let Some(slots) = self.slots.as_ref().filter(|_| asking) {
+            slots.draw_question(d, &body)?;
+        }
+        if let Some(target) = self.target
+            && let Some(item) = self.row(inventory, self.cursor)
+        {
+            self.draw_targets(d, &area, item, inventory[item], party, target)?;
+        }
+        if let (Some(slot), Some(pick), Some(stats)) =
+            (self.slot, self.pick, party.get(self.member))
+        {
+            draw_gear(d, &area, inventory, stats, SLOTS[slot], pick)?;
+        }
+        Ok(())
+    }
+
+    /// The window and the tab in it, without popups; the window and the
+    /// tab's part of it.
+    fn draw_under<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        inventory: &[u8],
+        party: &[Stats],
+        gold: u32,
+        saves: &[Option<Save>; save::SLOTS],
+    ) -> Result<(Rectangle, Rectangle), D::Error> {
         let size = d.bounding_box().size;
         let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
         ui::window(d, &area)?;
@@ -526,7 +564,7 @@ impl Menu {
         match self.tab {
             Tab::Save => {
                 if let Some(slots) = &self.slots {
-                    slots.draw(d, &body, saves)?;
+                    slots.draw_rows(d, &body, saves)?;
                 }
             }
             Tab::Status => {
@@ -540,17 +578,7 @@ impl Menu {
             }
             _ => self.draw_list(d, &area, &body, inventory, party, gold)?,
         }
-        if let Some(target) = self.target
-            && let Some(item) = self.row(inventory, self.cursor)
-        {
-            self.draw_targets(d, &area, item, inventory[item], party, target)?;
-        }
-        if let (Some(slot), Some(pick), Some(stats)) =
-            (self.slot, self.pick, party.get(self.member))
-        {
-            draw_gear(d, &area, inventory, stats, SLOTS[slot], pick)?;
-        }
-        Ok(())
+        Ok((area, body))
     }
 
     /// The party window, stacked over the items: a row per character with

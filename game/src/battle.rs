@@ -221,6 +221,8 @@ pub struct Battle {
     /// Whether the menu and messages are at the top, not the bottom; Y
     /// moves them.
     pub panel_top: bool,
+    /// A script's fight: losing it isn't game over.
+    pub sparring: bool,
 }
 
 impl Battle {
@@ -229,8 +231,9 @@ impl Battle {
     /// any number, for the dice.
     /// A battle with the monsters `foes` (indices into `npcs`, where they
     /// already stand), which walked there `from`, and the party at `spots`.
+    /// A battle against `foes`: NPCs and the monsters they are.
     pub fn new(
-        foes: &[usize],
+        foes: &[(usize, u16)],
         from: &[Point],
         npcs: &[Npc],
         party: &Party,
@@ -239,10 +242,7 @@ impl Battle {
         seed: u32,
     ) -> Self {
         let mut enemies = heapless::Vec::new();
-        for (&npc, &from) in foes.iter().zip(from).take(MAX_ENEMIES) {
-            let Some(monster) = npcs[npc].def.monster else {
-                continue;
-            };
+        for (&(npc, monster), &from) in foes.iter().zip(from).take(MAX_ENEMIES) {
             let def = &MONSTERS[usize::from(monster)];
             let at = npcs[npc].actor.px();
             let _ = enemies.push(Enemy {
@@ -272,6 +272,7 @@ impl Battle {
             popups: heapless::Vec::new(),
             flash: 0,
             panel_top: false,
+            sparring: false,
             message: Message::new(),
             spots: at,
             party_from: from,
@@ -571,7 +572,7 @@ impl Battle {
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;
-                    sound = Some(Sfx::GameOver);
+                    sound = (!self.sparring).then_some(Sfx::GameOver);
                 } else {
                     self.next_turn(party);
                 }
@@ -1163,7 +1164,8 @@ impl Battle {
                 ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
             }
         }
-        if self.phase == Phase::Lost {
+        let game_over = self.phase == Phase::Lost && !self.sparring;
+        if game_over {
             let area = Rectangle::new(
                 Point::new(10, size.height as i32 / 2 - 16),
                 Size::new(size.width.saturating_sub(20), 2 * line as u32 + 12),
@@ -1186,7 +1188,7 @@ impl Battle {
                 GREY,
             )?;
         }
-        if !self.message.is_empty() && !matches!(self.phase, Phase::Lost | Phase::Won(_)) {
+        if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
             self.message_box(d, &self.message)?;
         }
         Ok(())

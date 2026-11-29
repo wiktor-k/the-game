@@ -18,6 +18,8 @@ pub const GREY: Rgb565 = Rgb565::new(18, 37, 22);
 pub const GREEN: Rgb565 = Rgb565::new(10, 63, 10);
 pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
+/// How light what's under a popup window is, in eighths.
+pub const POPUP_LIGHT: u8 = 5;
 const FILL: Rgb565 = Rgb565::new(3, 10, 14);
 const LINES: Rgb565 = Rgb565::new(2, 8, 11);
 const SHADE: Rgb565 = Rgb565::new(1, 5, 8);

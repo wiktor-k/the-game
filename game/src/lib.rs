@@ -37,7 +37,7 @@ use dialogue::Dialogue;
 use items::{MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
-use npc::{Npc, Pick, Sleep, World};
+use npc::{Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
 use scaled::Dim;
@@ -214,6 +214,8 @@ pub struct Game {
     sleep: Option<Sleep>,
     /// Ticks since a script healed the party, while it sparkles.
     healing: Option<u16>,
+    /// A battle a script asked for, while it's on, and how it went.
+    fight: Fight,
     /// Where Y put the dialogue box: at the top, or not; out of the
     /// player's way until then, and again after walking on.
     dialogue_top: Option<bool>,
@@ -410,6 +412,7 @@ impl Game {
             play_ticks: 0,
             sleep: None,
             healing: None,
+            fight: Fight::None,
             dialogue_top: None,
         };
         game.start_music();
@@ -600,9 +603,23 @@ impl Game {
             if outcome != Outcome::Fighting {
                 self.battle = None;
                 self.shift_to = Point::zero();
+                // A script's fight: whoever it was stays, and losing isn't
+                // the end.
+                let scripted = matches!(self.fight, Fight::Asking { .. });
+                if let Fight::Asking { npc, .. } = self.fight {
+                    self.fight = Fight::Fought(outcome == Outcome::Won);
+                    for foe in self.npcs.iter_mut().filter(|n| n.def.name == npc) {
+                        foe.hidden = false;
+                    }
+                    if outcome == Outcome::Lost {
+                        for stats in self.party.iter_mut() {
+                            stats.hp = stats.hp.max(1);
+                        }
+                    }
+                }
                 match outcome {
                     // Lost: the load screen, to go on from a save.
-                    Outcome::Lost => self.slots = Some(Slots::load(&self.saves)),
+                    Outcome::Lost if !scripted => self.slots = Some(Slots::load(&self.saves)),
                     _ => {
                         if outcome == Outcome::Fled {
                             self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
@@ -761,6 +778,20 @@ impl Game {
             self.menu = Some(Menu::pick(wanted));
             self.play(Sfx::Open);
         }
+        // A script picks a fight: with the NPC it names, if it's there.
+        if let Fight::Asking { npc, monster } = self.fight
+            && self.battle.is_none()
+        {
+            match self
+                .npcs
+                .iter()
+                .position(|n| n.def.name == npc && n.present())
+            {
+                Some(i) => self.start_battle(i, monster),
+                None => self.fight = Fight::Fought(false),
+            }
+            return;
+        }
         // A save point.
         if self.saving && self.slots.is_none() {
             self.slots = Some(Slots::save(&self.saves));
@@ -780,8 +811,8 @@ impl Game {
         }
         if self.encounter_cooldown > 0 {
             self.encounter_cooldown -= 1;
-        } else if let Some(monster) = self.monster_near() {
-            self.start_battle(monster);
+        } else if let Some((npc, monster)) = self.monster_near() {
+            self.start_battle(npc, monster);
         }
 
         if let Some(dialogue) = &mut self.dialogue {
@@ -943,37 +974,37 @@ impl Game {
 
     /// A monster NPC close enough to attack: right next to the player, or
     /// within its reach. Lurking ones too.
-    fn monster_near(&self) -> Option<usize> {
+    fn monster_near(&self) -> Option<(usize, u16)> {
         let player = self.player.hitbox();
-        self.npcs.iter().position(|npc| {
+        self.npcs.iter().enumerate().find_map(|(i, npc)| {
             let reach = 2 + i32::from(npc.def.reach) * map::TILE;
-            npc.def.monster.is_some()
-                && !npc.hidden
+            let near = !npc.hidden
                 && npc.actor.level == self.player.level
-                && overlaps(&npc.actor.hitbox().offset(reach), &player)
+                && overlaps(&npc.actor.hitbox().offset(reach), &player);
+            npc.def.monster.filter(|_| near).map(|m| (i, m))
         })
     }
 
-    /// A battle against the monster NPC `first` and the ones near it.
-    fn start_battle(&mut self, first: usize) {
+    /// A battle against NPC `first` as `monster`, and the monsters near it.
+    fn start_battle(&mut self, first: usize, monster: u16) {
         let center = self.npcs[first].actor.feet();
-        let mut foes: heapless::Vec<usize, MAX_ENEMIES> = heapless::Vec::new();
-        let _ = foes.push(first);
+        let mut foes: heapless::Vec<(usize, u16), MAX_ENEMIES> = heapless::Vec::new();
+        let _ = foes.push((first, monster));
         for (i, npc) in self.npcs.iter().enumerate() {
             let d = npc.actor.feet() - center;
-            if i != first
-                && npc.def.monster.is_some()
+            if let Some(monster) = npc.def.monster
+                && i != first
                 && !npc.hidden
                 && npc.actor.level == self.player.level
                 && d.x * d.x + d.y * d.y <= JOIN_DISTANCE * JOIN_DISTANCE
             {
-                let _ = foes.push(i);
+                let _ = foes.push((i, monster));
             }
         }
         let foe = self.npcs[first].actor.feet();
         let monsters: heapless::Vec<Rectangle, MAX_ENEMIES> = foes
             .iter()
-            .map(|&i| self.npcs[i].actor.bounds_at(self.npcs[i].actor.px()))
+            .map(|&(i, _)| self.npcs[i].actor.bounds_at(self.npcs[i].actor.px()))
             .collect();
         let party_from = self.spread_out(foe, &monsters);
         // Everyone in view: the camera moves to show the party clear of
@@ -1031,7 +1062,7 @@ impl Game {
         let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
             party.iter().copied().collect();
         let mut from: heapless::Vec<Point, MAX_ENEMIES> = heapless::Vec::new();
-        for &i in &foes {
+        for &(i, _) in &foes {
             let start = self.npcs[i].actor.px();
             let spot = rings(4, MONSTER_REACH)
                 .map(|d| start + d)
@@ -1069,16 +1100,16 @@ impl Game {
             self.rng,
         );
         battle.panel_top = panel_top;
+        battle.sparring = matches!(self.fight, Fight::Asking { .. });
         self.battle = Some(battle);
-        for &i in &foes {
+        for &(i, _) in &foes {
             self.npcs[i].lurking = false;
         }
         self.play(Sfx::Encounter);
         // A boss brings its own music.
         let music = foes
             .iter()
-            .filter_map(|&i| self.npcs[i].def.monster)
-            .find_map(|m| assets::MONSTERS[usize::from(m)].music)
+            .find_map(|&(_, m)| assets::MONSTERS[usize::from(m)].music)
             .unwrap_or(assets::BATTLE_MUSIC);
         let _ = self.audio.push(AudioEvent::Music(music));
     }
@@ -1138,6 +1169,9 @@ impl Game {
             if let Some(flag) = npc.def.when {
                 npc.hidden = !self.flags[usize::from(flag)];
             }
+            if let Some(flag) = npc.def.unless {
+                npc.hidden = self.flags[usize::from(flag)];
+            }
             if let Some(flag) = npc.def.defeated
                 && self.flags[usize::from(flag)]
             {
@@ -1176,6 +1210,8 @@ impl Game {
                 pick: &mut self.pick,
                 warp: &mut warp,
                 healed: &mut healed,
+                fight: &mut self.fight,
+                rng: &mut self.rng,
                 player: &self.player,
                 actors: &actors,
             };
@@ -1713,6 +1749,149 @@ mod tests {
         assert_eq!(game.inventory[cup], 1, "the cup is gone");
     }
 
+    fn item_index(id: &str) -> usize {
+        assets::ITEM_IDS.iter().position(|&i| i == id).unwrap()
+    }
+
+    /// Everything said until the dialogue closes, A going on, at most `n`
+    /// taps.
+    fn said(game: &mut Game, n: usize) -> std::string::String {
+        let mut said = std::string::String::new();
+        for _ in 0..n {
+            let Some(dialogue) = &game.dialogue else {
+                break;
+            };
+            said += dialogue.text;
+            tap(game, PRESS_A);
+        }
+        said
+    }
+
+    /// A cookie offered to the frog gets eaten and its fortune read; key
+    /// items other than the Gold Cup can't be offered.
+    #[test]
+    fn the_frog_reads_cookies() {
+        let down = Buttons {
+            down: true,
+            ..Default::default()
+        };
+        let (cookie, key) = (item_index("cookie"), item_index("small-key"));
+        let mut game = at_the_frog(&assets::VILLAGE);
+        (game.inventory[cookie], game.inventory[key]) = (1, 1);
+        until_choosing(&mut game, 20);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // Offer
+        let menu = game.menu.as_ref().expect("no item to pick");
+        assert_eq!(menu.usable(&game.inventory), 1, "the key's on offer");
+        tap(&mut game, PRESS_A); // the cookie
+        game.update(Buttons::default());
+        assert!(said(&mut game, 20).contains("fortune:"));
+        assert_eq!((game.inventory[cookie], game.inventory[key]), (0, 1));
+    }
+
+    /// Fights `game`'s battle out with A, at most `n` times.
+    fn fight_it_out(game: &mut Game, n: usize) {
+        for _ in 0..n {
+            if game.battle.is_none() {
+                return;
+            }
+            game.update(PRESS_A);
+            game.update(Buttons::default());
+        }
+        panic!("the battle didn't end");
+    }
+
+    /// Touching the sword on the dojo wall, the master fights for it:
+    /// losing gets mocked, not game over; winning gets the sword off the
+    /// wall.
+    #[test]
+    fn the_master_fights_for_his_sword() {
+        let dojo = &assets::HOUSE3;
+        let sword = dojo.npcs.iter().position(|n| n.name == "sword").unwrap();
+        let monk = dojo.npcs.iter().position(|n| n.name == "monk").unwrap();
+        let below = dojo.npcs[sword].feet + Point::new(0, 14);
+        let up = Buttons {
+            up: true,
+            ..Default::default()
+        };
+        let blade = item_index("dojo-blade");
+        let fight = |strong: bool| {
+            let mut game = Game::with_map(Map::new(dojo), below);
+            let hero = &mut game.party[0];
+            if strong {
+                (hero.attack, hero.max_hp, hero.hp) = (500, 9999, 9999);
+            } else {
+                (hero.attack, hero.defense, hero.hp) = (1, 0, 1);
+            }
+            for _ in 0..30 {
+                game.update(up);
+                if game.dialogue.is_some() {
+                    break;
+                }
+            }
+            until_choosing(&mut game, 20);
+            tap(&mut game, PRESS_A); // I want it!
+            for _ in 0..20 {
+                if game.battle.is_some() {
+                    break;
+                }
+                tap(&mut game, PRESS_A);
+            }
+            assert!(game.battle.is_some(), "no fight");
+            fight_it_out(&mut game, 3000);
+            game
+        };
+
+        let mut game = fight(false);
+        assert!(game.slots.is_none(), "game over");
+        assert!(game.party[0].hp > 0);
+        assert!(!game.npcs[monk].hidden, "the master's gone");
+        assert!(said(&mut game, 20).starts_with("Master:"), "no mocking");
+        assert_eq!(game.inventory[blade], 0);
+        assert!(!game.npcs[sword].hidden);
+
+        let mut game = fight(true);
+        assert!(!game.npcs[monk].hidden, "the master's gone");
+        said(&mut game, 20);
+        assert_eq!(game.inventory[blade], 1);
+        assert!(
+            game.npcs
+                .iter()
+                .filter(|n| n.def.name == "sword")
+                .all(|n| n.hidden)
+        );
+    }
+
+    /// A chicken given cookies lays an egg now and then.
+    #[test]
+    fn chickens_lay_eggs_for_cookies() {
+        let village = &assets::VILLAGE;
+        let hen = village.npcs.iter().find(|n| n.name == "hen").unwrap();
+        let (cookie, egg) = (item_index("cookie"), item_index("egg"));
+        let mut game = Game::with_map(Map::new(village), hen.feet + Point::new(0, 12));
+        game.inventory[cookie] = 10;
+        let i = game.npcs.iter().position(|n| n.def.name == "hen").unwrap();
+        for _ in 0..10 {
+            // It walks about: next to it, facing it.
+            let feet = game.npcs[i].actor.feet();
+            game.player = Actor::new(
+                Sprite::Character(NINJA),
+                &game.map,
+                feet + Point::new(0, 12),
+                0,
+                Dir::Up,
+            );
+            until_choosing(&mut game, 10);
+            tap(&mut game, PRESS_A); // Here you go.
+            said(&mut game, 10);
+        }
+        assert_eq!(game.inventory[cookie], 0);
+        assert!(
+            (1..10).contains(&game.inventory[egg]),
+            "always or never an egg"
+        );
+    }
+
     /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,
     /// while the screen fades out and back in, then gets up where they
     /// stood. A new level heals too.
@@ -2160,6 +2339,7 @@ mod battle_tests {
             talk: None,
             touch: None,
             when: None,
+            unless: None,
             defeated: None,
             reach: u8::from(ambush),
             ambush,
@@ -2899,6 +3079,7 @@ mod npc_tests {
                 talk: Some(0),
                 touch: None,
                 when: None,
+                unless: None,
                 defeated: None,
                 reach: 0,
                 ambush: false,
@@ -2916,6 +3097,7 @@ mod npc_tests {
                 talk: None,
                 touch: None,
                 when: None,
+                unless: None,
                 defeated: None,
                 reach: 0,
                 ambush: false,
@@ -3044,6 +3226,7 @@ mod item_tests {
             talk: Some(0),
             touch: None,
             when: None,
+            unless: None,
             defeated: None,
             reach: 0,
             ambush: false,

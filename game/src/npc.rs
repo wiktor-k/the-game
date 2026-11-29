@@ -51,6 +51,12 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    JumpIfWon {
+        value: bool,
+        target: u16,
+    },
+    /// Goes on with one of the next this many ops, at random.
+    OneOf(u16),
     Jump(u16),
     End,
     Ask(&'static str),
@@ -70,6 +76,27 @@ pub enum Op {
     Use(&'static [u16]),
     /// Takes the player to `SCRIPT_WARPS[n]`.
     Warp(u16),
+    /// Takes one of what was picked, see [`Op::Use`].
+    TakePicked,
+    /// A battle against the NPC named `npc` as monster `monster`; waits
+    /// until it's over. Losing it isn't the end.
+    Fight {
+        npc: &'static str,
+        monster: u16,
+    },
+}
+
+/// A script's battle, see [`Op::Fight`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fight {
+    None,
+    /// Waiting for it to start and end.
+    Asking {
+        npc: &'static str,
+        monster: u16,
+    },
+    /// Whether the party won.
+    Fought(bool),
 }
 
 /// A script asking the player to pick an item from the bag, see
@@ -104,6 +131,8 @@ pub struct NpcDef {
     pub touch: Option<u16>,
     /// Only there while this flag is set, like a chest that appears.
     pub when: Option<u16>,
+    /// Gone while this flag is set, like a prize taken.
+    pub unless: Option<u16>,
     /// For monsters: a flag set when it's beaten; gone for good then.
     pub defeated: Option<u16>,
     /// For monsters: how close (in tiles) the player can come before it
@@ -135,6 +164,10 @@ pub struct World<'a> {
     pub warp: &'a mut Option<&'static Warp>,
     /// Set when a script heals the party, to show it.
     pub healed: &'a mut bool,
+    /// A battle a script asks for.
+    pub fight: &'a mut Fight,
+    /// For `(one-of …)`.
+    pub rng: &'a mut u32,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -171,6 +204,8 @@ enum Wait {
     Sleep,
     /// Until the player picks an item, or doesn't.
     Pick,
+    /// Until the battle is over.
+    Fight,
     Done,
 }
 
@@ -207,6 +242,8 @@ pub struct Npc {
     talk: Option<Thread>,
     /// What the player last picked when the script asked, see [`Op::Use`].
     picked: Option<u16>,
+    /// Whether the party won the script's last battle, see [`Op::Fight`].
+    won: bool,
 }
 
 impl Npc {
@@ -219,6 +256,7 @@ impl Npc {
             start: Thread::new(def.start),
             talk: None,
             picked: None,
+            won: false,
         }
     }
 
@@ -302,6 +340,14 @@ impl Npc {
                         }
                     }
                     Pick::None => {}
+                },
+                Wait::Fight => match *world.fight {
+                    Fight::Asking { .. } => break,
+                    Fight::Fought(won) => {
+                        *world.fight = Fight::None;
+                        self.won = won;
+                    }
+                    Fight::None => {}
                 },
                 Wait::Ask(at) => match world.dialogue.as_ref() {
                     Some(d) if d.speaker == Some(me) => {
@@ -388,6 +434,19 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfWon { value, target } => {
+                    if self.won == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::OneOf(n) => {
+                    // xorshift
+                    let rng = &mut *world.rng;
+                    *rng ^= *rng << 13;
+                    *rng ^= *rng >> 17;
+                    *rng ^= *rng << 5;
+                    thread.pc += (*rng % u32::from(n.max(1))) as u16;
+                }
                 Op::Jump(target) => thread.pc = target,
                 Op::End => thread.wait = Wait::Done,
                 Op::Ask(text) => {
@@ -422,6 +481,20 @@ impl Npc {
                     *world.healed = true;
                 }
                 Op::Warp(n) => *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]),
+                Op::TakePicked => {
+                    if let Some(item) = self.picked {
+                        let n = &mut world.inventory[usize::from(item)];
+                        *n = n.saturating_sub(1);
+                    }
+                }
+                Op::Fight { npc, monster } => {
+                    if world.dialogue.is_some() || *world.fight != Fight::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.fight = Fight::Asking { npc, monster };
+                    thread.wait = Wait::Fight;
+                }
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }

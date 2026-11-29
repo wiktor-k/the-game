@@ -69,6 +69,13 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if having won the last `Fight` equals `value`.
+    JumpIfWon {
+        value: bool,
+        target: usize,
+    },
+    /// Goes on with one of the next this many ops, `Jump`s, at random.
+    OneOf(u16),
     Jump(usize),
     End,
     /// Shows the text with a choice of the `Choice`s right after it, then
@@ -97,6 +104,14 @@ pub enum Op {
     Warp {
         map: String,
         point: String,
+    },
+    /// Takes one of the item picked by the last `Use`.
+    TakePicked,
+    /// A battle against the NPC with this name on the map, as this monster;
+    /// losing it isn't the end of the game.
+    Fight {
+        npc: String,
+        monster: u16,
     },
 }
 
@@ -140,6 +155,14 @@ impl Op {
                 value,
                 target,
             } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
+            Op::JumpIfWon { value, target } => {
+                format!("Op::JumpIfWon {{ value: {value}, target: {target} }}")
+            }
+            Op::OneOf(n) => format!("Op::OneOf({n})"),
+            Op::TakePicked => "Op::TakePicked".into(),
+            Op::Fight { npc, monster } => {
+                format!("Op::Fight {{ npc: {npc:?}, monster: {monster} }}")
+            }
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
             Op::Ask(text) => format!("Op::Ask({text:?})"),
@@ -539,6 +562,9 @@ pub struct Defs<'a> {
     pub characters: &'a [Character],
     /// Sound effects, as `(sound name)` names them.
     pub sounds: &'a [String],
+    pub monsters: &'a [Monster],
+    /// Where `(include "file")` finds files.
+    pub dir: Option<&'a std::path::Path>,
 }
 
 /// Most items one shop sells.
@@ -553,30 +579,10 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         items: defs.items,
         characters: defs.characters,
         sounds: defs.sounds,
+        monsters: defs.monsters,
     };
     let mut script = Script::default();
-    for expr in read(src)? {
-        let (head, args, line) = form(&expr)?;
-        let section = args.first().and_then(|arg| symbol(arg).ok());
-        let entry = match (head, section) {
-            ("on", Some("start")) => &mut script.start,
-            ("on", Some("talk")) => &mut script.talk,
-            ("on", Some("touch")) => &mut script.touch,
-            _ => {
-                return Err(format!(
-                    "line {line}: expected (on start …), (on talk …) or (on touch …)"
-                ));
-            }
-        };
-        if entry.is_some() {
-            return Err(format!("line {line}: section defined twice"));
-        }
-        *entry = Some(c.ops.len());
-        for stmt in &args[1..] {
-            c.stmt(stmt)?;
-        }
-        c.ops.push(Op::End);
-    }
+    c.sections(&mut script, src, defs.dir, 0)?;
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for op in &mut script.ops {
@@ -585,6 +591,7 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         | Op::JumpIfHas { target, .. }
         | Op::JumpIfMember { target, .. }
         | Op::JumpIfPicked { target, .. }
+        | Op::JumpIfWon { target, .. }
         | Op::Choice(_, target) = op
         {
             *target = c.labels[*target];
@@ -601,6 +608,7 @@ struct Compiler<'a> {
     items: &'a [Item],
     characters: &'a [Character],
     sounds: &'a [String],
+    monsters: &'a [Monster],
 }
 
 impl Compiler<'_> {
@@ -640,6 +648,54 @@ impl Compiler<'_> {
     fn item_count(&self, args: &[Expr]) -> Result<(u16, u8), String> {
         let count = args.get(1).map_or(Ok(1), |n| int(n, 1..=99))?;
         Ok((self.item(&args[0])?, count as u8))
+    }
+
+    /// Compiles the sections in `src` into `script`; `(include "file")`
+    /// brings in the sections of a file in `dir`.
+    fn sections(
+        &mut self,
+        script: &mut Script,
+        src: &str,
+        dir: Option<&std::path::Path>,
+        depth: usize,
+    ) -> Result<(), String> {
+        for expr in read(src)? {
+            let (head, args, line) = form(&expr)?;
+            if head == "include" {
+                let ([file], Some(dir)) = (args, dir) else {
+                    return Err(format!("line {line}: expected (include \"file\")"));
+                };
+                let file = string(file)?;
+                if depth >= 4 {
+                    return Err(format!("line {line}: {file} includes too deep"));
+                }
+                let src = std::fs::read_to_string(dir.join(file))
+                    .map_err(|e| format!("line {line}: {file}: {e}"))?;
+                self.sections(script, &src, Some(dir), depth + 1)
+                    .map_err(|e| format!("{file}: {e}"))?;
+                continue;
+            }
+            let section = args.first().and_then(|arg| symbol(arg).ok());
+            let entry = match (head, section) {
+                ("on", Some("start")) => &mut script.start,
+                ("on", Some("talk")) => &mut script.talk,
+                ("on", Some("touch")) => &mut script.touch,
+                _ => {
+                    return Err(format!(
+                        "line {line}: expected (on start …), (on talk …), (on touch …) or (include \"file\")"
+                    ));
+                }
+            };
+            if entry.is_some() {
+                return Err(format!("line {line}: section defined twice"));
+            }
+            *entry = Some(self.ops.len());
+            for stmt in &args[1..] {
+                self.stmt(stmt)?;
+            }
+            self.ops.push(Op::End);
+        }
+        Ok(())
     }
 
     fn label(&mut self) -> usize {
@@ -694,6 +750,9 @@ impl Compiler<'_> {
                     Op::Clear(flag)
                 });
             }
+            "take" if args.len() == 1 && symbol(&args[0]) == Ok("picked") => {
+                self.ops.push(Op::TakePicked);
+            }
             "give" | "take" => {
                 arity(1..=2)?;
                 let (item, count) = self.item_count(args)?;
@@ -735,6 +794,32 @@ impl Compiler<'_> {
                     .map(|arg| self.item(arg))
                     .collect::<Result<_, _>>()?;
                 self.ops.push(Op::Use(items));
+            }
+            "fight" => {
+                arity(2..=2)?;
+                let id = symbol(&args[1])?;
+                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
+                    return Err(format!("line {line}: unknown monster {id}"));
+                };
+                self.ops.push(Op::Fight {
+                    npc: symbol(&args[0])?.to_owned(),
+                    monster: monster as u16,
+                });
+            }
+            "one-of" => {
+                arity(1..=255)?;
+                let end = self.label();
+                self.ops.push(Op::OneOf(args.len() as u16));
+                let labels: Vec<usize> = args.iter().map(|_| self.label()).collect();
+                for &label in &labels {
+                    self.ops.push(Op::Jump(label));
+                }
+                for (label, stmt) in labels.into_iter().zip(args) {
+                    self.place(label);
+                    self.stmt(stmt)?;
+                    self.ops.push(Op::Jump(end));
+                }
+                self.place(end);
             }
             "warp" => {
                 arity(2..=2)?;
@@ -877,6 +962,13 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("won", []) => {
+                self.ops.push(Op::JumpIfWon {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("picked", [item]) => {
                 let item = self.item(item)?;
                 self.ops.push(Op::JumpIfPicked {
@@ -904,7 +996,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (picked …), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (won), (not …), (and …) or (or …)"
             )),
         }
     }
@@ -984,6 +1076,12 @@ mod tests {
             items: Box::leak(items(ITEMS).unwrap().into_boxed_slice()),
             characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
             sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
+            monsters: Box::leak(
+                monsters(r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#)
+                    .unwrap()
+                    .into_boxed_slice(),
+            ),
+            dir: None,
         }
     }
 
@@ -996,6 +1094,10 @@ mod tests {
         answer: usize,
         /// The item picked when asked to.
         picked: u16,
+        /// Whether fights are won.
+        won: bool,
+        /// Which of `(one-of …)` happens.
+        one_of: usize,
     }
 
     /// Runs a section, ignoring movement, and returns what was said.
@@ -1043,6 +1145,16 @@ mod tests {
                 } => ((state.picked == *item) == *value).then_some(*target),
                 Op::Warp { map, point } => {
                     said.push(format!("warp {map} {point}"));
+                    None
+                }
+                Op::JumpIfWon { value, target } => (state.won == *value).then_some(*target),
+                Op::OneOf(n) => Some(pc + 1 + state.one_of.min(usize::from(*n) - 1)),
+                Op::TakePicked => {
+                    state.items[state.picked as usize] -= 1;
+                    None
+                }
+                Op::Fight { npc, .. } => {
+                    said.push(format!("fight {npc}"));
                     None
                 }
                 Op::Ask(text) => {
@@ -1220,6 +1332,47 @@ mod tests {
     }
 
     #[test]
+    fn fights_one_of_and_taking_what_was_picked() {
+        let src = r#"(on talk
+            (use potion medipack)
+            (take picked)
+            (fight sensei slime)
+            (if (won) (say "You win.") (one-of (say "Ha!") (say "Weak!"))))"#;
+        let mut state = State {
+            items: [1, 1],
+            picked: 1,
+            won: true,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["fight sensei", "You win."]);
+        assert_eq!(state.items, [1, 0]);
+        (state.won, state.one_of, state.items) = (false, 1, [1, 1]);
+        assert_eq!(talk(src, &mut state), ["fight sensei", "Weak!"]);
+        assert_eq!(
+            err("(on talk (fight sensei dragon))"),
+            "line 1: unknown monster dragon"
+        );
+        assert!(err("(include \"x.lisp\")").contains("expected (include"));
+    }
+
+    #[test]
+    fn include_brings_in_a_files_sections() {
+        let dir = std::env::temp_dir().join(format!("script-include-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("talk.lisp"), r#"(on talk (say "Hi"))"#).unwrap();
+        let defs = Defs {
+            dir: Some(&dir),
+            ..defs()
+        };
+        let src = r#"(on start (wait 1)) (include "talk.lisp")"#;
+        let script = compile(src, &mut Flags::default(), defs).unwrap();
+        assert!(script.start.is_some() && script.talk.is_some());
+        let twice = r#"(include "talk.lisp") (include "talk.lisp")"#;
+        assert!(compile(twice, &mut Flags::default(), defs).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn shops_sell_priced_items() {
         let script = compile("(on talk (shop potion))", &mut Flags::default(), defs()).unwrap();
         assert!(script.ops.contains(&Op::Shop(vec![0])));
@@ -1292,7 +1445,7 @@ mod tests {
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …), (on talk …) or (on touch …)"
+            "line 1: expected (on start …), (on talk …), (on touch …) or (include \"file\")"
         );
         assert_eq!(
             err("(on talk (wait))"),

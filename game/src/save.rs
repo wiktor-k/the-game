@@ -14,6 +14,7 @@ use crate::{
     actor::Dir,
     assets::{CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, ITEM_COUNT, ITEM_IDS, MAPS, Sfx},
     items::{self, Party, Stats},
+    scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -359,12 +360,30 @@ impl Slots {
     }
 
     /// The whole screen: the slots in a window, under "Save where?" when
-    /// saving.
+    /// saving; dimmed under a question.
     pub fn draw_screen<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         saves: &[Option<Save>; SLOTS],
     ) -> Result<(), D::Error> {
+        let body = if self.asking() {
+            let mut dim = Dim {
+                inner: &mut *d,
+                light: ui::POPUP_LIGHT,
+            };
+            self.draw_window(&mut dim, saves)?
+        } else {
+            self.draw_window(d, saves)?
+        };
+        self.draw_question(d, &body)
+    }
+
+    /// The window with the slots; where they are.
+    fn draw_window<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        saves: &[Option<Save>; SLOTS],
+    ) -> Result<Rectangle, D::Error> {
         let size = d.bounding_box().size;
         d.clear(Rgb565::BLACK)?;
         let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
@@ -379,11 +398,12 @@ impl Slots {
             Point::new(area.top_left.x + 6, top),
             area.bottom_right().unwrap_or_default() - Point::new(6, 4),
         );
-        self.draw(d, &body, saves)
+        self.draw_rows(d, &body, saves)?;
+        Ok(body)
     }
 
-    /// The rows, in `body`, and the question over them.
-    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+    /// The rows, in `body`.
+    pub fn draw_rows<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         body: &Rectangle,
@@ -430,6 +450,15 @@ impl Slots {
             }
             y += ROW;
         }
+        Ok(())
+    }
+
+    /// The question, if asking, over the rows in `body`.
+    pub fn draw_question<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        body: &Rectangle,
+    ) -> Result<(), D::Error> {
         if let Some((ask, yes)) = self.asking {
             let question = match ask {
                 Ask::Delete(_) => "Delete it?",

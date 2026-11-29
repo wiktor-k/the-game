@@ -103,10 +103,14 @@ object, placed where its feet are. Properties:
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
   the side, facing right, and mirrored when they walk left.
 - `script`: the script, as a multi-line text property; or `script-file`, a
-  file relative to the map.
+  file relative to the map. In a script, `(include "file")` brings in the
+  sections of a file next to the map: the chickens walk each their own way
+  and share `(include "chicken.lisp")` for talking.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
 - `when`: a flag; the NPC (or chest) is only there while it's set.
+- `unless`: a flag; the NPC is gone while it's set, like the sword on the
+  dojo wall once won.
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again.
 - `reach`: for monsters, how close in tiles the player can come before it
@@ -144,7 +148,7 @@ someone talks.
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
-| `(give item n)`, `(take item n)` | `n` is optional, 1 by default |
+| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)` | adds a character from `party.lisp` to the party |
 | `(hide)` | removes the NPC from the map until it's entered again |
@@ -155,7 +159,9 @@ someone talks.
 | `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick an item: these on top, the rest greyed out; goes on if one is picked, ends the script otherwise |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(not …)`, `(and …)`, `(or …)` |
+| `(one-of …)` | does one of the commands in it, at random |
+| `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` (the last `(fight …)`), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
@@ -181,8 +187,15 @@ asks whether to rest, then `(sleep)`s and `(heal)`s the party (they sparkle).
 A rectangle with just a `script` is in the way and there to talk to all
 over it, so it needs no collision: the stone frogs in the village and by the
 stairs to the boss share `game/maps/frog.lisp` (a `script-file`). They say
-something wise, then offer to save, or to take an offering: an apple heals
-the party and gets eaten, the Gold Cup takes them to Grod and stays theirs.
+something wise, then offer to save, or to take an offering. They eat food:
+an apple heals the party, a cookie's fortune gets read out (one of ten).
+The Gold Cup takes the party to Grod and stays theirs.
+
+Touching the sword on the dojo wall (two tile objects sharing
+`dojo-sword.lisp`), the master offers to fight for it: winning gets the
+Dojo Blade and takes the sword off the wall (`unless`), losing just gets
+the hero mocked. The chickens' pen has a gate; a chicken given a cookie
+lays an egg every other time or so.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
@@ -242,7 +255,7 @@ right switch between Items and Status, B or X closes it. Under the list:
 the item's description (scrolling if it doesn't fit), what it does, e.g.
 "Restores 10 HP" or "Weapon ATK +3", and the gold on the right; below the list, a faded part of
 the next row shows it goes on, and a small triangle when it goes on above. A on an item opens
-a window over the list with the party and their stat the item changes;
+a window over the list (what's under a window like this is dimmed) with the party and their stat the item changes;
 for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
 (green if it goes up, red if down), and if the gear it would take off
 raised another stat, a line for that too, marked with that piece's icon;

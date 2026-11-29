@@ -185,6 +185,19 @@ mod tests {
         }
     }
 
+    /// Scripts only pick fights with NPCs on their map.
+    #[test]
+    fn fights_are_with_someone_there() {
+        for map in assets::MAPS {
+            for op in map.npcs.iter().flat_map(|npc| npc.ops) {
+                if let crate::npc::Op::Fight { npc, .. } = op {
+                    let there = map.npcs.iter().any(|n| n.name == *npc);
+                    assert!(there, "{}: (fight {npc} …), but no {npc}", map.id);
+                }
+            }
+        }
+    }
+
     /// Walking tile by tile from where the game starts, through warps and
     /// ladders, reaches every map, every warp, and a spot next to every
     /// chest on its level. Scripts' warps count once their map is reached.

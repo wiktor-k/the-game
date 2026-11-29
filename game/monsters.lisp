@@ -27,6 +27,8 @@
   (drop apple 50) (drop yakitori 25))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (exp 30) (gold 15)
   (drop apple 50) (drop noodles 20))
+; Sparring in the dojo; looks like the master.
+(monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (exp 40) (gold 0))
 (monster cyclops "Cyclops" "DemonCyclop" (hp 350) (attack 26) (defense 12) (speed 6) (exp 300) (gold 400)
   (music "34  - Fight") (boss) (counter) (revive 5)
   (drop cyclops-eye 100))

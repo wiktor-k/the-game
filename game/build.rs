@@ -339,11 +339,14 @@ struct Context {
 
 impl Context {
     /// Compiles a script against the items, characters and sounds.
-    fn compile(&mut self, src: &str) -> Result<script::Script, String> {
+    /// `(include "file")` finds files in `dir`.
+    fn compile(&mut self, src: &str, dir: Option<&Path>) -> Result<script::Script, String> {
         let defs = script::Defs {
             items: &self.items,
             characters: &self.characters,
             sounds: &self.sounds,
+            monsters: &self.monsters,
+            dir,
         };
         script::compile(src, &mut self.flags, defs)
     }
@@ -853,7 +856,7 @@ fn convert_npc(
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
-    let script = ctx.compile(&source)?;
+    let script = ctx.compile(&source, Some(dir))?;
     // Tile objects' y is their bottom edge, feet are just above it.
     let feet = match object.get_tile() {
         Some(_) => (object.x as i32 + 8, object.y as i32 - 2),
@@ -918,7 +921,7 @@ fn convert_chest(
     let source = format!(
         "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}))))"
     );
-    let script = ctx.compile(&source)?;
+    let script = ctx.compile(&source, None)?;
     let opened = ctx.flags.id(&flag);
     let feet = (object.x as i32, object.y as i32);
     npc_def(
@@ -957,7 +960,7 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
     let Some(tiled::PropertyValue::StringValue(text)) = object.properties.get("sign") else {
         return Err("sign must be a string".into());
     };
-    let script = ctx.compile(&format!("(on talk (say {text:?}))"))?;
+    let script = ctx.compile(&format!("(on talk (say {text:?}))"), None)?;
     let (sprite, feet) = hidden(object);
     npc_def(
         object, ctx, &sprite, None, None, feet, level, "Down", &script,
@@ -986,6 +989,7 @@ fn npc_def(
         _ => Err(format!("{key} must be a string, a flag's name")),
     };
     let when = flag("when")?;
+    let unless = flag("unless")?;
     let defeated = flag("defeated")?;
     let reach = match object.properties.get("reach") {
         Some(tiled::PropertyValue::IntValue(n)) => u8::try_from(*n).map_err(|_| "bad reach")?,
@@ -1023,7 +1027,7 @@ fn npc_def(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, \
-         when: {when:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",
+         when: {when:?}, unless: {unless:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",
         ops.join(", "),
         script.start,
         script.talk,

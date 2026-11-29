@@ -26,6 +26,10 @@
   "Crisp and sweet."
   (price 5))
 
+(item egg "Egg" "Food/SeedLargeWhite.png" (heal 15)
+  "Fresh and warm."
+  (price 10))
+
 (item cookie "Cookie" "Food/FortuneCookie.png" (heal 20)
   "Its fortune: 'Rest is a weapon too.'"
   (price 20))
@@ -66,6 +70,9 @@
 (item big-sword "Big Sword" "Weapons/BigSword/Sprite.png" (weapon (attack 8))
   "Heavy, hits hard."
   (price 400))
+
+(item dojo-blade "Dojo Blade" "Weapons/Sword2/Sprite.png" (weapon (attack 6) (critical 12))
+  "The master's own sword.")
 
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4))
   "Iron-ring armor."
