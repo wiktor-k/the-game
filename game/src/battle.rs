@@ -723,8 +723,32 @@ impl Battle {
         sound
     }
 
-    /// Cursors and numbers floating over heads, in map coordinates.
-    pub fn draw_world<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+    /// Cursors, the party's health bars and numbers floating over heads,
+    /// in map coordinates.
+    pub fn draw_world<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+    ) -> Result<(), D::Error> {
+        // A bar under each of the party: green, yellow below half, red
+        // below a quarter. Not while running off.
+        if !matches!(self.phase, Phase::Fled(_)) {
+            for (m, stats) in party.iter().enumerate() {
+                let at = self.spots[m] + self.look(Fighter::Party(m), party).offset;
+                let frame = Rectangle::new(at + Point::new(0, 16), Size::new(16, 4));
+                d.fill_solid(&frame, Rgb565::BLACK)?;
+                let max = u32::from(stats.max_hp.max(1));
+                let hp = u32::from(stats.hp);
+                let color = match hp * 4 / max {
+                    0 => ui::RED,
+                    1 => YELLOW,
+                    _ => ui::GREEN,
+                };
+                let full = (hp * 14).div_ceil(max);
+                let bar = Rectangle::new(frame.top_left + Point::new(1, 1), Size::new(full, 2));
+                d.fill_solid(&bar, color)?;
+            }
+        }
         let above = |at: Point| at + Point::new(8, -3);
         match self.phase {
             Phase::Target(t) => ui::arrow(d, above(self.enemies[t].at), true)?,
@@ -773,7 +797,7 @@ impl Battle {
         Ok(())
     }
 
-    /// Windows: turn order, the party, commands and messages.
+    /// Windows: turn order, commands and messages.
     pub fn draw_ui<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -783,34 +807,7 @@ impl Battle {
         let size = d.bounding_box().size;
         let line = CHAR.height as i32;
 
-        // The party at the bottom.
-        let party_area = party_window(size, party.len());
-        ui::window(d, &party_area)?;
         let mut s = heapless::String::<12>::new();
-        for (i, stats) in party.iter().enumerate() {
-            let y = party_area.top_left.y + 4 + i as i32 * line;
-            let color = if stats.hp == 0 { GREY } else { WHITE };
-            ui::text(
-                d,
-                stats.name,
-                Point::new(party_area.top_left.x + 9, y),
-                color,
-            )?;
-            s.clear();
-            let _ = write!(s, "{}/{}", stats.hp, stats.max_hp);
-            let right = party_area.top_left.x + party_area.size.width as i32 - 5;
-            ui::text_right(d, &s, Point::new(right, y), color)?;
-            let pointed = match self.phase {
-                Phase::ItemTarget { member, .. } => member == i,
-                Phase::Command(_) | Phase::Target(_) | Phase::Item(_) => {
-                    self.turn == Fighter::Party(i)
-                }
-                _ => false,
-            };
-            if pointed {
-                ui::arrow(d, Point::new(party_area.top_left.x + 6, y + 4), false)?;
-            }
-        }
 
         // Who's next, as a column of tags on the right: the top of each
         // fighter's sprite on blue for the party, red for monsters. The
@@ -866,8 +863,8 @@ impl Battle {
             }
         }
 
-        // Commands, items, or a message, above the party.
-        let menu = |entries: usize, width: u32| menu_window(&party_area, entries, width);
+        // Commands or items at the bottom left, or a message.
+        let menu = |entries: usize, width: u32| menu_window(size, entries, width);
         match self.phase {
             Phase::Command(cursor) => {
                 let area = menu(COMMANDS.len(), COMMANDS_WIDTH);
@@ -918,30 +915,42 @@ impl Battle {
                     self.message_box(d, text)?;
                 }
             }
-            Phase::Lost => {
-                let area = Rectangle::new(
-                    Point::new(10, size.height as i32 / 2 - 16),
-                    Size::new(size.width.saturating_sub(20), 2 * line as u32 + 12),
-                );
-                ui::window(d, &area)?;
-                let center = |text: &str, y: i32| {
-                    let width = (text.len() as u32 * CHAR.width) as i32;
-                    Point::new(area.top_left.x + (area.size.width as i32 - width) / 2, y)
-                };
-                ui::text(
-                    d,
-                    "GAME OVER",
-                    center("GAME OVER", area.top_left.y + 5),
-                    WHITE,
-                )?;
-                ui::text(
-                    d,
-                    "A: try again",
-                    center("A: try again", area.top_left.y + 5 + line + 2),
-                    GREY,
-                )?;
-            }
             _ => {}
+        }
+        // Who gets the item, and what it would do for them.
+        if let Phase::ItemTarget { item, member } = self.phase
+            && let Some(stats) = party.get(member)
+        {
+            let area = message_window(size, 2);
+            ui::window(d, &area)?;
+            let at = area.top_left + Point::new(5, 4);
+            ui::text(d, stats.name, at, WHITE)?;
+            if let Some((label, now, after)) = stats.effect_of(item) {
+                ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
+            }
+        }
+        if self.phase == Phase::Lost {
+            let area = Rectangle::new(
+                Point::new(10, size.height as i32 / 2 - 16),
+                Size::new(size.width.saturating_sub(20), 2 * line as u32 + 12),
+            );
+            ui::window(d, &area)?;
+            let center = |text: &str, y: i32| {
+                let width = (text.len() as u32 * CHAR.width) as i32;
+                Point::new(area.top_left.x + (area.size.width as i32 - width) / 2, y)
+            };
+            ui::text(
+                d,
+                "GAME OVER",
+                center("GAME OVER", area.top_left.y + 5),
+                WHITE,
+            )?;
+            ui::text(
+                d,
+                "A: try again",
+                center("A: try again", area.top_left.y + 5 + line + 2),
+                GREY,
+            )?;
         }
         if !self.message.is_empty() && !matches!(self.phase, Phase::Lost | Phase::Won(_)) {
             self.message_box(d, &self.message)?;
@@ -969,15 +978,13 @@ impl Battle {
     }
 }
 
-/// Where the windows are on a screen of `size`, with a party of `members`:
-/// fighters standing there would be hidden. Of messages, which come and go
+/// Where the windows are on a screen of `size`: fighters standing there
+/// would be hidden. Of messages, which come and go
 /// at the top, only the first line counts.
-pub fn windows(size: Size, members: usize) -> [Rectangle; 4] {
-    let party = party_window(size, members);
+pub fn windows(size: Size) -> [Rectangle; 3] {
     [
-        party,
         column_window(size, PREVIEW),
-        menu_window(&party, COMMANDS.len(), COMMANDS_WIDTH),
+        menu_window(size, COMMANDS.len(), COMMANDS_WIDTH),
         message_window(size, 1),
     ]
 }
@@ -1006,21 +1013,14 @@ const FULL_INDENT: u32 = TURN / 6;
 const PARTY_TAG: Rgb565 = Rgb565::new(8, 26, 28);
 const ENEMY_TAG: Rgb565 = Rgb565::new(20, 10, 6);
 const CHOSEN_TAG: Rgb565 = Rgb565::new(28, 52, 8);
+/// A health bar between a half and a quarter full.
+const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 
-/// The party, a line each, at the bottom.
-fn party_window(size: Size, members: usize) -> Rectangle {
-    let (line, rows) = (CHAR.height as i32, members.max(1) as i32);
-    Rectangle::new(
-        Point::new(2, size.height as i32 - rows * line - 10),
-        Size::new(size.width.saturating_sub(4), (rows * line + 8) as u32),
-    )
-}
-
-/// Commands or items, `entries` lines, just above the party.
-fn menu_window(party: &Rectangle, entries: usize, width: u32) -> Rectangle {
+/// Commands or items, `entries` lines, at the bottom left.
+fn menu_window(size: Size, entries: usize, width: u32) -> Rectangle {
     let line = CHAR.height as i32;
     Rectangle::new(
-        Point::new(2, party.top_left.y - entries as i32 * line - 9),
+        Point::new(2, size.height as i32 - entries as i32 * line - 10),
         Size::new(width, (entries as i32 * line + 8) as u32),
     )
 }

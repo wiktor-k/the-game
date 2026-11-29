@@ -629,7 +629,7 @@ impl Game {
         // Everyone in view: the camera moves to show the party clear of
         // the windows, the monsters walk to the nearest spot in view.
         let view = self.view.get();
-        let windows = battle::windows(view, self.party.len());
+        let windows = battle::windows(view);
         let party: heapless::Vec<Rectangle, MAX_PARTY> = core::iter::once(&self.player)
             .chain(&self.followers)
             .map(|a| Rectangle::new(a.px(), SPRITE))
@@ -862,7 +862,7 @@ impl Game {
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
         if let Some(battle) = &self.battle {
-            battle.draw_world(&mut world)?;
+            battle.draw_world(&mut world, &self.party)?;
         }
 
         if let Some((_, ticks)) = self.transition {
@@ -1537,7 +1537,7 @@ mod battle_tests {
         );
         let view = game.view.get();
         let camera = game.camera(view);
-        let windows = battle::windows(view, game.party.len());
+        let windows = battle::windows(view);
         let fighters = [game.player.px(), game.followers[0].px(), at];
         for at in fighters {
             let on_screen = sprite(at).translate(-camera);

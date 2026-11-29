@@ -1,5 +1,6 @@
 //! Windows and text, in the style of Chrono Trigger's blue windows.
 
+use core::{cmp::Ordering, fmt::Write};
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::Rgb565,
@@ -105,4 +106,36 @@ pub fn more<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point, up: bool) -> Re
         d.fill_solid(&Rectangle::new(start, Size::new(width as u32, 1)), WHITE)?;
     }
     Ok(())
+}
+
+/// "HP: 85", and with `after` " → 95", the new value green if it goes up
+/// and red if down.
+pub fn change<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    label: &str,
+    now: u16,
+    after: Option<u16>,
+) -> Result<(), D::Error> {
+    let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
+    let mut s = heapless::String::<8>::new();
+    let _ = write!(s, "{label}:");
+    text(d, &s, at, GREY)?;
+    let at = at + column(s.len() + 1);
+    s.clear();
+    let _ = write!(s, "{now}");
+    text(d, &s, at, WHITE)?;
+    let Some(after) = after else {
+        return Ok(());
+    };
+    let at = at + column(s.len() + 1);
+    right_arrow(d, at, WHITE)?;
+    let color = match after.cmp(&now) {
+        Ordering::Greater => GREEN,
+        Ordering::Less => RED,
+        Ordering::Equal => WHITE,
+    };
+    s.clear();
+    let _ = write!(s, "{after}");
+    text(d, &s, at + column(2), color)
 }

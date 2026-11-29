@@ -272,10 +272,13 @@ speed, like Final Fantasy X's. The column on the right shows the next ones
 as tags, the top of each fighter's sprite on blue for the party and red for
 monsters: the current turn has the cursor, fast fighters show up more
 often, and each tag is set in more the longer it comes after the one
-before. While choosing a target, its tags light up. On a party member's turn:
-Attack (choose a monster), Item (choose an item, then who gets it) or Run
-(works three times in four). Damage floats over heads in white, healing in
-green.
+before. While choosing a target, its tags light up. On a party member's turn
+(marked with a ▼ over them), from the window at the bottom left: Attack
+(choose a monster), Item (choose an item, then who gets it, which shows
+their HP before and after) or Run (works three times in four). There's no
+party window: a bar under each of the party shows their health, green, then
+yellow below half and red below a quarter. Damage floats over heads in
+white, healing in green.
 
 Fighters step in to strike, with a slash or claw over the target, which
 flinches. Now and then a party member lands a critical hit: twice the

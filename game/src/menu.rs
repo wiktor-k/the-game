@@ -9,7 +9,7 @@
 //! the bag, with Remove on top: A puts the piece on (or takes it off), B
 //! goes back.
 
-use core::{cmp::Ordering, fmt::Write};
+use core::fmt::Write;
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -18,7 +18,7 @@ use crate::{
     assets::{CHARACTERS, GOLD, ITEMS, Sfx},
     dialogue::lines as lines_of,
     items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
-    ui::{self, CHAR, GREEN, GREY, RED, WHITE},
+    ui::{self, CHAR, GREY, WHITE},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -466,14 +466,14 @@ impl Menu {
             if let Some((label, now, after)) = stats.effect_of(item) {
                 // Only the one with the cursor shows what it would become.
                 let after = (i == target).then_some(after);
-                draw_change(d, text_at + Point::new(0, line), label, now, after)?;
+                ui::change(d, text_at + Point::new(0, line), label, now, after)?;
             }
             if i == target {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
                 if let Some((old, label, now, after)) = replaced {
                     let at = Point::new(left + 20, y + row);
                     draw_icon(d, old, Point::new(left - 4, at.y), line)?;
-                    draw_change(d, at, label, now, Some(after))?;
+                    ui::change(d, at, label, now, Some(after))?;
                     y += extra;
                 }
             }
@@ -597,7 +597,7 @@ impl Menu {
                     ui::text(d, &name, at(i as i32), WHITE)?;
                     if let Some((label, now, after)) = stats.effect_of(item) {
                         let change_at = at(i as i32) + Point::new(5 * CHAR.width as i32, 0);
-                        draw_change(d, change_at, label, now, Some(after))?;
+                        ui::change(d, change_at, label, now, Some(after))?;
                     }
                 }
                 Ok(())
@@ -781,46 +781,14 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     }
     let at = Point::new(left + 12, bottom + 3);
     if let Some((label, now, after)) = change {
-        draw_change(d, at, label, now, Some(after))?;
+        ui::change(d, at, label, now, Some(after))?;
     }
     if let Some((old, label, now, after)) = replaced {
         let at = at + Point::new(0, line + 1);
         draw_icon(d, old, Point::new(left - 6, at.y), line)?;
-        draw_change(d, at, label, now, Some(after))?;
+        ui::change(d, at, label, now, Some(after))?;
     }
     Ok(())
-}
-
-/// "HP: 85", and with `after` " → 95", the new value green if it goes up
-/// and red if down.
-fn draw_change<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    label: &str,
-    now: u16,
-    after: Option<u16>,
-) -> Result<(), D::Error> {
-    let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
-    let mut s = heapless::String::<8>::new();
-    let _ = write!(s, "{label}:");
-    ui::text(d, &s, at, GREY)?;
-    let at = at + column(s.len() + 1);
-    s.clear();
-    let _ = write!(s, "{now}");
-    ui::text(d, &s, at, WHITE)?;
-    let Some(after) = after else {
-        return Ok(());
-    };
-    let at = at + column(s.len() + 1);
-    ui::right_arrow(d, at, WHITE)?;
-    let color = match after.cmp(&now) {
-        Ordering::Greater => GREEN,
-        Ordering::Less => RED,
-        Ordering::Equal => WHITE,
-    };
-    s.clear();
-    let _ = write!(s, "{after}");
-    ui::text(d, &s, at + column(2), color)
 }
 
 /// Item `item`'s icon centred in the 12 pixels after `at.x + 6`, on a row
