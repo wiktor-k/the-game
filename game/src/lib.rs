@@ -2899,7 +2899,12 @@ mod battle_tests {
             .collect();
         assert_eq!(count, ["Four...", "Three...", "Two...", "One..."]);
         assert!(turns >= 4, "back after {turns} turns");
-        assert!(countered.get(), "the Cyclops Eye never struck back");
+        // A chance in four each time: if not yet, then soon.
+        if !countered.get() {
+            play(&mut game, &[down, A, A], |game| {
+                battle(game).message() == "Counter!"
+            });
+        }
         assert!(game.npcs.iter().all(|n| !n.hidden || n.def.chest.is_some()));
     }
 
@@ -3131,6 +3136,89 @@ mod battle_tests {
         assert!(game.slots.is_none());
         assert_eq!(game.player.feet(), Game::new().player.feet());
         assert_eq!(game.party[0].hp, Stats::new(0).hp);
+    }
+
+    /// Plays turns with `inputs` on the party's, until `done`.
+    fn fight_until(game: &mut Game, inputs: &[Buttons], done: impl Fn(&Game) -> bool) {
+        for _ in 0..5000 {
+            if done(game) {
+                return;
+            }
+            if game.battle.as_ref().unwrap().commanding() {
+                for &input in inputs {
+                    game.update(input);
+                    game.update(Buttons::default());
+                }
+            }
+            game.update(Buttons::default());
+        }
+        panic!("never done");
+    }
+
+    /// A scroll casts its spell at the monster chosen: its damage, whatever
+    /// the defense. Backing out of choosing keeps it.
+    #[test]
+    fn scrolls_cast_spells() {
+        let snake = assets::MONSTERS.iter().position(|m| m.name == "Snake");
+        let mut game = Game::with_map(Map::new(arena(snake.unwrap() as u16)), Point::new(16, 46));
+        let scroll = assets::ITEM_IDS
+            .iter()
+            .position(|&id| id == "fire-scroll")
+            .unwrap();
+        game.inventory[scroll] = 1;
+        game.party[0].defense = 999;
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        let hp = game.battle.as_ref().unwrap().enemy_hp(0);
+        // Item, the scroll, back out, the scroll again, at the snake.
+        fight_until(&mut game, &[down, A, A, b, A, A], |game| {
+            game.battle.as_ref().unwrap().enemy_hp(0) < hp
+        });
+        let crate::items::Effect::Spell(_, damage) = assets::ITEMS[scroll].effect else {
+            panic!("not a spell");
+        };
+        assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), hp - damage);
+        assert_eq!(game.inventory[scroll], 0, "the scroll wasn't used up");
+    }
+
+    /// A monster heals a hurt one of its side, itself too.
+    #[test]
+    fn monsters_heal() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        game.party[0].defense = 999;
+        game.party[0].attack = 1;
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAlly(10), crate::npc::Op::Attack];
+        let healer = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &OPS,
+            turn: Some(0),
+            ..assets::MONSTERS[0]
+        }));
+        game.battle.as_mut().unwrap().set_def(0, healer);
+        let full = assets::MONSTERS[0].hp;
+        let hp = |game: &Game| game.battle.as_ref().unwrap().enemy_hp(0);
+        // Struck for 1, it heals itself back to full.
+        fight_until(&mut game, &[A, A], |game| hp(game) < full);
+        fight_until(&mut game, &[], |game| hp(game) == full);
     }
 
     #[test]

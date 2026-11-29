@@ -231,7 +231,10 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 Healing items are food, from an apple (6 HP) to honey (all of it).
 Apples are cheap, and most monsters leave one behind every other time.
 Items with `flee`, like the smoke bomb, get the party away from a battle;
-they're used only there (the menu shows them grey).
+spells, `(fire n)`, `(ice n)` and `(thunder n)`, deal n damage to one
+monster, whatever its defense, each with its own animation and sound.
+Both are used only in battle (the menu shows them grey). The scrolls cast
+them (fire 30, ice 40, thunder 50); monsters drop them now and then.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one, like key items, can't be bought
@@ -366,9 +369,11 @@ which is what the monster does:
 | `(on dead …)` | as it falls: `(drop item chance)` leaves an item behind, chance in a hundred (after winning, each gets a "Got" note); an action is one last thing before it's gone, like the skull's last bite |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
-much (white and green numbers); `(fire)`, half again as strong as its
-attack; `(revive)`, bringing back the others that fell, if there are any
-(else the script goes on). `(say "text")` puts up a battle message.
+much (white and green numbers); spells, the same as items':
+`(fire n)`, `(ice n)`, `(thunder n)`; `(heal n)`, n HP back to a hurt one
+of its side at random, itself too; `(revive)`, bringing back the others
+that fell. Heal and revive only happen if there's anyone to heal or bring
+back; else the script goes on. `(say "text")` puts up a battle message.
 Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
 the others it fought beside have all fallen; `(alone n)`, and it's its nth
 turn like that; `(hp-below n)`, under n in a hundred of its HP.
@@ -389,7 +394,7 @@ fifth turn alone; fell them first, then hurry:
   (when (alone 5) (say "Rise, my Flams!") (revive))
   (attack))
 (on attacked
-  (unless (alone) (say "Counter: Fire!") (fire)))
+  (unless (alone) (say "Counter: Fire!") (fire 40)))
 (on dead (drop cyclops-eye 100))
 ```
 
@@ -415,9 +420,9 @@ longer it comes after it; the column grows with them. While choosing a target, i
 top, whichever is further from everyone; Y moves it, and messages with
 it): Attack
 (choose a monster), Item (choose food in the item picker, then who gets
-it, which shows their HP before and after, where the commands go). A
-smoke bomb from the item picker gets everyone away, except from a boss:
-there it isn't used up. There's no
+it, which shows their HP before and after, where the commands go; or a
+scroll, then the monster). A smoke bomb from the item picker gets
+everyone away, except from a boss: there it isn't used up. There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in
 white, healing in green.

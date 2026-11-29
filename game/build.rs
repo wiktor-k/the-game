@@ -182,7 +182,8 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
-    // Battle effects: frames side by side, 32×32 but for the fire's 25×30.
+    // Battle effects: frames side by side, 32×32 but for the fire's 25×30
+    // and the thunder's 20×28.
     for (name, file) in [
         ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
         ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
@@ -190,6 +191,8 @@ fn main() {
         ("FX_SMOKE", "Smoke/Smoke/SpriteSheet.png"),
         ("FX_FIRE", "Elemental/Flam/SpriteSheet.png"),
         ("FX_RING", "Magic/Circle/SpriteSheetOrange.png"),
+        ("FX_ICE", "Elemental/Ice/SpriteSheetB.png"),
+        ("FX_THUNDER", "Elemental/Thunder/SpriteSheet.png"),
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }

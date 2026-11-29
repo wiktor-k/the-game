@@ -30,6 +30,27 @@ pub enum Effect {
     Flee,
     /// Worn in a slot, raising a stat.
     Equip(Slot, Stat, u16),
+    /// In battle, a spell at one monster.
+    Spell(Spell, u16),
+}
+
+/// So much damage to one foe, whatever its defense, each with its own look
+/// and sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spell {
+    Fire,
+    Ice,
+    Thunder,
+}
+
+impl Spell {
+    pub fn name(self) -> &'static str {
+        match self {
+            Spell::Fire => "fire",
+            Spell::Ice => "ice",
+            Spell::Thunder => "thunder",
+        }
+    }
 }
 
 /// Where gear is worn, one piece each.
@@ -73,7 +94,7 @@ impl Stat {
 impl ItemDef {
     /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
-        !matches!(self.effect, Effect::Key | Effect::Flee)
+        !matches!(self.effect, Effect::Key | Effect::Flee | Effect::Spell(..))
     }
 
     /// What a shop pays for one.
@@ -89,6 +110,7 @@ impl ItemDef {
             Effect::HealAll => w.write_str("Restores all HP"),
             Effect::Key => w.write_str("Key item"),
             Effect::Flee => w.write_str("Escape a battle"),
+            Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };
     }
@@ -238,7 +260,7 @@ impl Stats {
     }
 
     /// What item `item` would do: the stat it changes, its value now and
-    /// after. `None` for keys and smoke bombs.
+    /// after. `None` for what's only for battles, and keys.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
         let heal = match ITEMS[item].effect {
             Effect::Heal(hp) => hp,
@@ -248,7 +270,7 @@ impl Stats {
                 geared.gear[slot as usize] = Some(item as u16);
                 return Some((stat.label(), self.get(stat), geared.get(stat)));
             }
-            Effect::Key | Effect::Flee => return None,
+            Effect::Key | Effect::Flee | Effect::Spell(..) => return None,
         };
         Some(("HP", self.hp, self.hp.saturating_add(heal).min(self.max_hp)))
     }

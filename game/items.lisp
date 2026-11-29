@@ -4,9 +4,11 @@
 ; - Name: up to 11 letters, what fits in the item list.
 ; - icon: image in assets/ninja-adventure/Items
 ; - effect: (heal hp), (heal all), flee: gets the party away from a battle
-;   (not a boss's), key: kept for scripts, not used up, or gear, worn by
-;   one party member and raising one of attack, defense or speed:
-;   (weapon (attack n)), (armor (defense n)), (accessory (speed n)).
+;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
+;   (thunder n), n damage whatever its defense, key: kept for scripts, not
+;   used up, or gear, worn by one party member and raising one of attack,
+;   defense or speed: (weapon (attack n)), (armor (defense n)),
+;   (accessory (speed n)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5. Any gear may
@@ -50,6 +52,20 @@
 (item honey "Honey" "Food/Honey.png" (heal all)
   "A jar of honey."
   (price 120))
+
+; Scrolls cast a spell in battle; monsters drop them now and then.
+
+(item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 30)
+  "Warm to the touch."
+  (price 40))
+
+(item ice-scroll "Ice Scroll" "Scroll/ScrollIce.png" (ice 40)
+  "Frost on the edges."
+  (price 60))
+
+(item thunder-scroll "Bolt Scroll" "Scroll/ScrollThunder.png" (thunder 50)
+  "It crackles."
+  (price 80))
 
 ; Smoke bombs are the way out of a battle.
 

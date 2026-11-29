@@ -151,11 +151,13 @@ pub enum Op {
     },
     /// A monster's actions, each ending its script: a strike at someone in
     /// the party, or the one who attacked it; a weaker bite that heals it
-    /// as much; fire, half again as strong; bringing the fallen others back
-    /// (only if there are any, else the script goes on).
+    /// as much; a spell; healing a hurt one of its side, itself too;
+    /// bringing the fallen others back. The last two only if there's
+    /// anyone to heal or bring back, else the script goes on.
     Attack,
     Drain,
-    Fire,
+    Spell(Spell, u16),
+    HealAlly(u16),
     Revive,
     /// A monster's: it may leave `item` behind, `chance` in a hundred.
     Drop {
@@ -231,7 +233,8 @@ impl Op {
             ),
             Op::Attack => "Op::Attack".into(),
             Op::Drain => "Op::Drain".into(),
-            Op::Fire => "Op::Fire".into(),
+            Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
+            Op::HealAlly(hp) => format!("Op::HealAlly({hp})"),
             Op::Revive => "Op::Revive".into(),
             Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
             Op::OneOf(n) => format!("Op::OneOf({n})"),
@@ -307,6 +310,29 @@ pub enum Effect {
     Flee,
     /// Worn in a slot, raising a stat.
     Equip(Slot, Stat, u16),
+    /// In battle, a spell at one foe.
+    Spell(Spell, u16),
+}
+
+/// A spell: so much damage to one foe, whatever its defense, with its own
+/// look and sound. The names match the game's `items::Spell`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spell {
+    Fire,
+    Ice,
+    Thunder,
+}
+
+impl Spell {
+    /// The spell named `name` in scripts, e.g. `fire`.
+    fn named(name: &str) -> Option<Spell> {
+        match name {
+            "fire" => Some(Spell::Fire),
+            "ice" => Some(Spell::Ice),
+            "thunder" => Some(Spell::Thunder),
+            _ => None,
+        }
+    }
 }
 
 /// Where gear is worn; the names match the game's `items::Slot`.
@@ -333,6 +359,7 @@ impl Effect {
             Effect::HealAll => "Effect::HealAll".into(),
             Effect::Key => "Effect::Key".into(),
             Effect::Flee => "Effect::Flee".into(),
+            Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
             Effect::Equip(slot, stat, n) => {
                 format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
             }
@@ -392,7 +419,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal all), key, flee, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal all), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -405,6 +432,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(all, _)], _) if all == "all" => Effect::HealAll,
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
+                (name, [n], _) if let Some(spell) = Spell::named(name) => {
+                    Effect::Spell(spell, int(n, 1..=9999)? as u16)
+                }
                 (slot @ ("weapon" | "armor" | "accessory"), [raise, extra @ ..], _) => {
                     let slot = match slot {
                         "weapon" => Slot::Weapon,
@@ -714,7 +744,8 @@ struct Compiler<'a> {
 
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
-    "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "revive", "drop",
+    "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "ice", "thunder",
+    "heal", "revive", "drop",
 ];
 
 impl Compiler<'_> {
@@ -841,19 +872,31 @@ impl Compiler<'_> {
         if self.monster && !for_monsters {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
-        let battle = ["attack", "drain", "fire", "revive", "drop"].contains(&head);
+        let battle = [
+            "attack", "drain", "fire", "ice", "thunder", "revive", "drop",
+        ]
+        .contains(&head);
         if !self.monster && battle {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
         match head {
-            "attack" | "drain" | "fire" | "revive" => {
+            "attack" | "drain" | "revive" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
                     "attack" => Op::Attack,
                     "drain" => Op::Drain,
-                    "fire" => Op::Fire,
                     _ => Op::Revive,
                 });
+            }
+            _ if let Some(spell) = Spell::named(head) => {
+                arity(1..=1)?;
+                self.ops
+                    .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
+            }
+            // A monster heals one of its side; an NPC, the party.
+            "heal" if self.monster => {
+                arity(1..=1)?;
+                self.ops.push(Op::HealAlly(int(&args[0], 1..=9999)? as u16));
             }
             "drop" => {
                 arity(2..=2)?;
@@ -1476,7 +1519,7 @@ mod tests {
         );
         let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
                  (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
-                 (on attacked (unless (alone) (fire)))
+                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)))
                  (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
         let boss = &monsters_of(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
@@ -1487,6 +1530,12 @@ mod tests {
             chance: 100
         }));
         assert!(script.ops.contains(&Op::Revive));
+        assert!(script.ops.contains(&Op::Spell(Spell::Fire, 20)));
+        assert!(script.ops.contains(&Op::HealAlly(9)));
+        assert_eq!(
+            Op::Spell(Spell::Ice, 5).to_rust(),
+            "Op::Spell(Spell::Ice, 5)"
+        );
         assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
         assert_eq!(slime.script, Script::default());
         let monster_err = |script: &str| {
@@ -1496,6 +1545,9 @@ mod tests {
         assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
         assert!(monster_err("(on talk (say \"Hi\"))").contains("expected (on turn"));
         assert!(err("(on talk (attack))").contains("is for monsters"));
+        assert!(err("(on talk (thunder 3))").contains("is for monsters"));
+        assert!(monster_err("(on turn (fire))").contains("wrong number"));
+        assert!(monster_err("(on turn (heal))").contains("wrong number"));
         assert!(err("(on talk (when (alone) (say \"x\")))").contains("expected a flag"));
         assert!(
             err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
@@ -1664,10 +1716,16 @@ mod tests {
         assert!(
             super::items(r#"(item x "X" "x.png" (fly) "")"#)
                 .unwrap_err()
-                .starts_with("line 1: expected (heal hp), (heal all), key, flee, or gear")
+                .starts_with("line 1: expected (heal hp), (heal all), (fire n)")
         );
         let bomb = super::items(r#"(item bomb "Bomb" "b.png" flee "Poof.")"#).unwrap();
         assert_eq!(bomb[0].effect.to_rust(), "Effect::Flee");
+        let scroll = super::items(r#"(item s "Scroll" "s.png" (thunder 50) "Zap.")"#).unwrap();
+        assert_eq!(scroll[0].effect, Effect::Spell(Spell::Thunder, 50));
+        assert_eq!(
+            scroll[0].effect.to_rust(),
+            "Effect::Spell(Spell::Thunder, 50)"
+        );
         let katana = &super::items(
             r#"(item katana "Katana" "k.png" (weapon (attack 4)) "Sharp.")
                (item boots "Boots" "b.png" (accessory (speed 2)) "Fast.")"#,

@@ -8,7 +8,7 @@ use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{SCRIPT_WARPS, SFX_ALL, Sfx, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
-    items::{MAX_COUNT, Party, SLOTS, Stats},
+    items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
 };
 
@@ -77,7 +77,8 @@ pub enum Op {
     },
     Attack,
     Drain,
-    Fire,
+    Spell(Spell, u16),
+    HealAlly(u16),
     Revive,
     Drop {
         item: u16,
@@ -508,7 +509,8 @@ impl Npc {
                 | Op::JumpIfHpBelow { .. }
                 | Op::Attack
                 | Op::Drain
-                | Op::Fire
+                | Op::Spell(..)
+                | Op::HealAlly(_)
                 | Op::Revive
                 | Op::Drop { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,
