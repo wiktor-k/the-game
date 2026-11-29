@@ -11,4 +11,4 @@
 
 (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku))
 (character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana))
-(character MIXEN "MIXEN" "NinjaBlue" (hp 200 200) (mp 20 20) (attack 20) (defense 16) (speed 18) (gear BigSword))
+(character MIKSEN "MIKSEN" "NinjaBlue" (hp 200 200) (mp 20 20) (attack 20) (defense 16) (speed 18) (gear big-sword))

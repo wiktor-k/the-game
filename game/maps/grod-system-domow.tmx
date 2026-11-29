@@ -455,11 +455,11 @@
     (do
       (say &quot;I am a jus a traveler who want to defeat KING OF THE SLIMES&quot;
            &quot;You going to defeat KING OF THE SLIMES?&quot;)
-      (set met-MIXEN)))
+      (set met-MIKSEN)))
   (ask &quot;Want me to come along?&quot;
     (&quot;Yes, join me!&quot;
       (say &quot;We defeat king of the slimes&quot;)
-      (join MIXEN)
+      (join MIKSEN)
       (hide))
     (&quot;Not now.&quot;
       (say &quot;I will be waiting here&quot;))))</property>
