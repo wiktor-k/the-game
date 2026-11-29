@@ -780,7 +780,10 @@ impl Menu {
         }
 
         let width = (right - left) as u32;
-        let selected = self.row(inventory, self.cursor);
+        // With nothing that fits there's no cursor, so no item to describe.
+        let selected = self
+            .row(inventory, self.cursor)
+            .filter(|_| !picking || usable > 0);
         if let Some(item) = selected
             && self.compare
             && self.message_ticks == 0
