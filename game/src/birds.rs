@@ -1,0 +1,215 @@
+//! Birds: they peck the ground at their spots on the map, fly off when the
+//! player comes near, drawn above everything, and later land on one of the
+//! spots again.
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{actor::SUBPX, assets::Sheet, map::TILE};
+
+/// A spot where a bird pecks the ground, and the bird: two 16×16 frames
+/// side by side, seen from the side facing right, like an animal's.
+pub struct BirdDef {
+    pub feet: Point,
+    pub sheet: &'static Sheet,
+}
+
+/// Most birds on a map.
+pub const MAX_BIRDS: usize = 8;
+/// How near the player comes before a bird flies off, in pixels.
+const SHY: i32 = 2 * TILE + 8;
+/// How long a bird flies off for, in ticks, and how fast, in subpixels a
+/// tick.
+const FLIGHT: u16 = 150;
+const SPEED: i32 = 24;
+/// How long it's gone for at least, and at most more.
+const AWAY: u32 = 300;
+const AWAY_MORE: u32 = 900;
+/// How long landing takes, from how far off to the side and how high, in
+/// pixels; how far from the player it lands at least.
+const LANDING: u16 = 100;
+const FAR: i32 = 96;
+const HIGH: i32 = 80;
+const LAND_AWAY: i32 = 5 * TILE;
+/// Ticks a peck takes, and a wing beat.
+const PECK: u16 = 12;
+const FLAP: u16 = 4;
+
+#[derive(Clone, Copy)]
+enum State {
+    Pecking,
+    /// Flying off at this speed, subpixels a tick.
+    Flying(Point),
+    Away,
+    /// Coming down on a spot, from where it started, in subpixels.
+    Landing {
+        from: Point,
+        to: Point,
+    },
+}
+
+pub struct Bird {
+    sheet: &'static Sheet,
+    /// Where its feet are on the ground, in subpixels, and how high it is
+    /// above them, in pixels.
+    at: Point,
+    height: i32,
+    flip: bool,
+    state: State,
+    /// Ticks in the state; when the next thing happens; pecking until.
+    t: u16,
+    next: u16,
+    peck: u16,
+    /// Its own numbers, so birds don't change the game's.
+    rng: u32,
+}
+
+/// A bird on each of the map's spots.
+pub fn spawn(defs: &'static [BirdDef]) -> heapless::Vec<Bird, MAX_BIRDS> {
+    defs.iter()
+        .map(|def| Bird {
+            sheet: def.sheet,
+            at: def.feet * SUBPX,
+            height: 0,
+            flip: false,
+            state: State::Pecking,
+            t: 0,
+            next: 0,
+            peck: 0,
+            rng: ((def.feet.x as u32) << 16 ^ def.feet.y as u32) | 1,
+        })
+        .collect()
+}
+
+impl Bird {
+    /// A tick, with the player's feet at `player` and the map's spots
+    /// `defs`; whether it took off.
+    pub fn update(&mut self, player: Point, defs: &[BirdDef]) -> bool {
+        self.t = self.t.saturating_add(1);
+        let feet = self.at / SUBPX;
+        let near = (feet - player).x.abs() < SHY && (feet - player).y.abs() < SHY;
+        match self.state {
+            State::Pecking | State::Landing { .. } if near => {
+                let away = feet - player;
+                let length = (away.x * away.x + away.y * away.y).isqrt();
+                let speed = match length {
+                    0 => Point::new(SPEED, 0),
+                    _ => away * SPEED / length,
+                };
+                self.flip = speed.x < 0;
+                self.enter(State::Flying(speed));
+                return true;
+            }
+            State::Pecking if self.t >= self.next => {
+                match self.roll() % 3 {
+                    0 => self.peck = self.t + PECK,
+                    1 => self.flip = !self.flip,
+                    _ => {}
+                }
+                self.next = self.t + 20 + (self.roll() % 70) as u16;
+            }
+            State::Pecking => {}
+            State::Flying(speed) => {
+                self.at += speed;
+                self.height = (self.height + 1).min(HIGH);
+                if self.t >= FLIGHT {
+                    self.enter(State::Away);
+                    self.next = (AWAY + self.roll() % AWAY_MORE) as u16;
+                }
+            }
+            State::Away if self.t >= self.next && !defs.is_empty() => {
+                let spot = defs[self.roll() as usize % defs.len()].feet;
+                let off = spot - player;
+                if off.x.abs().max(off.y.abs()) >= LAND_AWAY {
+                    let side = if self.roll().is_multiple_of(2) { FAR } else { -FAR };
+                    let from = (spot + Point::new(side, 0)) * SUBPX;
+                    self.flip = side > 0;
+                    self.enter(State::Landing {
+                        from,
+                        to: spot * SUBPX,
+                    });
+                } else {
+                    // Somewhere else, in a while.
+                    self.next = self.t + 60;
+                }
+            }
+            State::Away => {}
+            State::Landing { from, to } => {
+                let (t, all) = (i32::from(self.t), i32::from(LANDING));
+                self.at = from + (to - from) * t / all;
+                self.height = HIGH * (all - t) / all;
+                if self.t >= LANDING {
+                    self.enter(State::Pecking);
+                    self.next = 30;
+                }
+            }
+        }
+        false
+    }
+
+    fn enter(&mut self, state: State) {
+        self.state = state;
+        self.t = 0;
+    }
+
+    fn roll(&mut self) -> u32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        self.rng
+    }
+
+    /// Draws it if it's on the ground (`air` false) or in the air (`air`
+    /// true), `d` in map coordinates.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        air: bool,
+    ) -> Result<(), D::Error> {
+        let frame = match self.state {
+            State::Pecking if !air => u16::from(self.t < self.peck),
+            State::Flying(_) | State::Landing { .. } if air => (self.t / FLAP) % 2,
+            _ => return Ok(()),
+        };
+        let src = Rectangle::new(Point::new(i32::from(frame) * 16, 0), Size::new(16, 16));
+        let at = self.at / SUBPX - Point::new(8, 14 + self.height);
+        self.sheet.draw_flipped(d, src, at, self.flip)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets;
+
+    /// The village's birds fly off when the player comes near, and land
+    /// again, away from the player.
+    #[test]
+    fn birds_fly_off_and_land_again() {
+        let defs = assets::VILLAGE.birds;
+        let mut birds = spawn(defs);
+        assert!(!birds.is_empty(), "no birds in the village");
+        let bird = &mut birds[0];
+        let home = defs[0].feet;
+        assert!(
+            !bird.update(home + Point::new(0, 3 * TILE), defs),
+            "flew off from afar"
+        );
+        assert!(bird.update(home + Point::new(0, TILE), defs), "stayed");
+        let player = home + Point::new(0, TILE);
+        let mut landed = None;
+        for _ in 0..5000 {
+            bird.update(player, defs);
+            if matches!(bird.state, State::Pecking) {
+                landed = Some(bird.at / SUBPX);
+                break;
+            }
+        }
+        let landed = landed.expect("never landed");
+        let off = landed - player;
+        assert!(
+            off.x.abs().max(off.y.abs()) >= LAND_AWAY,
+            "landed by the player"
+        );
+        assert!(defs.iter().any(|d| d.feet == landed), "landed off a spot");
+    }
+}

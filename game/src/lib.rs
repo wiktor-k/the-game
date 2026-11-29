@@ -10,6 +10,7 @@ mod adpcm;
 mod assets;
 pub mod audio;
 mod battle;
+mod birds;
 mod dialogue;
 mod items;
 mod map;
@@ -149,6 +150,7 @@ pub struct Game {
     map: Map,
     player: Actor,
     npcs: heapless::Vec<Npc, MAX_NPCS>,
+    birds: heapless::Vec<birds::Bird, { birds::MAX_BIRDS }>,
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
@@ -377,6 +379,7 @@ impl Game {
         let mut game = Self {
             player: Actor::new(Sprite::Character(NINJA), &map, feet, 0, Dir::Down),
             npcs: npcs(&map),
+            birds: birds::spawn(map.birds()),
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
@@ -764,6 +767,15 @@ impl Game {
         }
         let members = self.party.len();
         self.update_npcs();
+        let feet = self.player.feet();
+        let defs = self.map.birds();
+        if self
+            .birds
+            .iter_mut()
+            .fold(false, |off, b| b.update(feet, defs) | off)
+        {
+            self.play(Sfx::Bird);
+        }
         // A script opened a shop; it waits until the shop closes. Or it
         // asks for an item, like a door for its key.
         if let Some(wares) = self.shop
@@ -1118,6 +1130,7 @@ impl Game {
     fn enter(&mut self, warp: &Warp) {
         self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
         self.npcs = npcs(&self.map);
+        self.birds = birds::spawn(self.map.birds());
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.dialogue = None;
@@ -1311,9 +1324,16 @@ impl Game {
         actors.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
         let mut actors = actors.into_iter().peekable();
         let mut world = screen.translated(-view.top_left);
+        let birds = self.birds.iter().filter(|_| self.battle.is_none());
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
+            // Birds on the ground: under everyone, under tree tops.
+            if level == 0 {
+                for bird in birds.clone() {
+                    bird.draw(&mut world, false)?;
+                }
+            }
             while let Some((actor, fighter)) =
                 actors.next_if(|(a, _)| usize::from(a.level) <= level)
             {
@@ -1324,6 +1344,10 @@ impl Game {
             self.draw_actor(&mut world, actor, fighter)?;
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
+        // Birds in the air, over everything.
+        for bird in birds {
+            bird.draw(&mut world, true)?;
+        }
         // Sparkles on the party when a script heals it.
         if let Some(t) = self.healing {
             for actor in core::iter::once(&self.player).chain(&self.followers) {
@@ -2380,6 +2404,7 @@ mod battle_tests {
             id: "test",
             name: "Test",
             npcs,
+            birds: &[],
         }))
     }
 
@@ -3103,6 +3128,7 @@ mod level_tests {
         id: "test",
         name: "Test",
         npcs: &[],
+        birds: &[],
     };
 
     fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
@@ -3170,6 +3196,7 @@ mod npc_tests {
     static OPEN: [u8; 64] = [0; 64];
 
     static NPC_MAP: MapData = MapData {
+        birds: &[],
         width: 8,
         height: 8,
         levels: &[Level {
@@ -3242,6 +3269,33 @@ mod npc_tests {
         game
     }
 
+    /// `(leave …)` takes a character out of the party, gear and all into
+    /// the bag, but never the leader.
+    #[test]
+    fn leaving_the_party() {
+        static OPS: [Op; 3] = [Op::Leave(1), Op::Leave(0), Op::End];
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: Box::leak(Box::new([NpcDef {
+                ops: &OPS,
+                ..NPC_MAP.npcs[0]
+            }])),
+            ..NPC_MAP
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+        game.player.dir = Dir::Up;
+        let _ = game.party.push(Stats::new(1));
+        let gear = game.party[1].worn(Slot::Weapon).expect("Rin comes armed");
+        let had = game.inventory[gear];
+        game.update(NONE);
+        assert_eq!(game.followers.len(), 1);
+        game.update(A);
+        game.update(NONE);
+        assert_eq!(game.party.len(), 1, "the leader left, or Rin didn't");
+        assert_eq!(game.party[0].character, 0);
+        assert_eq!(game.inventory[gear], had + 1, "her gear's gone");
+        assert!(game.followers.is_empty(), "still following");
+    }
+
     #[test]
     fn a_talks_and_closes_the_text() {
         let mut game = game();
@@ -3306,6 +3360,7 @@ mod item_tests {
     /// A chest with two of item 0 that flag 0 remembers as open, like the
     /// ones `build.rs` makes.
     static CHEST_MAP: MapData = MapData {
+        birds: &[],
         width: 8,
         height: 8,
         levels: &[Level {
@@ -3414,6 +3469,7 @@ mod item_tests {
     /// A shopkeeper selling the first item, with something to say before
     /// and after.
     static SHOP_MAP: MapData = MapData {
+        birds: &[],
         npcs: &[NpcDef {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
@@ -3431,6 +3487,7 @@ mod item_tests {
 
     /// A door that wants the first key item: walking into it asks for it.
     static DOOR_MAP: MapData = MapData {
+        birds: &[],
         npcs: &[NpcDef {
             name: "door",
             sprite: Sprite::Tile(1),

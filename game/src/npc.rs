@@ -8,7 +8,7 @@ use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{SCRIPT_WARPS, SFX_ALL, Sfx, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
-    items::{MAX_COUNT, Party, Stats},
+    items::{MAX_COUNT, Party, SLOTS, Stats},
     map::{Map, TILE},
 };
 
@@ -65,7 +65,11 @@ pub enum Op {
     Ask(&'static str),
     Choice(&'static str, u16),
     Join(u16),
+    /// Takes a character out of the party, never the leader; their gear goes
+    /// in the bag.
+    Leave(u16),
     Hide,
+    Show,
     Heal,
     /// Opens the save screen; waits until it's closed.
     Save,
@@ -500,7 +504,17 @@ impl Npc {
                         let _ = world.party.push(Stats::new(member));
                     }
                 }
+                Op::Leave(member) => {
+                    let party = &mut *world.party;
+                    if let Some(i) = (1..party.len()).find(|&i| party[i].character == member) {
+                        for slot in SLOTS {
+                            party[i].unequip(world.inventory, slot);
+                        }
+                        party.remove(i);
+                    }
+                }
                 Op::Hide => self.hidden = true,
+                Op::Show => self.hidden = false,
                 Op::Heal => {
                     for stats in world.party.iter_mut() {
                         (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);

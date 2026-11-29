@@ -11,6 +11,7 @@ use crate::{
     actor::{Dir, HITBOX, Sprite},
     audio::Sound,
     battle::MonsterDef,
+    birds::BirdDef,
     items::{CharacterDef, Effect, ItemDef, Poses, Slot, Stat},
     npc::{NpcDef, Op},
 };
@@ -156,6 +157,8 @@ pub struct MapData {
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],
+    /// Where birds peck the ground.
+    pub birds: &'static [BirdDef],
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
     /// File name, without `.tmx`: what saves call it.

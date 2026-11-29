@@ -152,8 +152,8 @@ someone talks.
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
-| `(join character)` | adds a character from `party.lisp` to the party |
-| `(hide)` | removes the NPC from the map until it's entered again |
+| `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (never the leader; their gear goes in the bag, and joining again starts them afresh) |
+| `(hide)`, `(show)` | removes the NPC from the map until it's entered again, or brings it back |
 | `(heal)` | restores everyone's HP and MP |
 | `(sleep)` | the leader lies down in this bed (the object is at its foot) while the others wait out of sight; the screen fades out to a chime and back in, then they get up where they were. The script waits until then |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
@@ -180,6 +180,12 @@ hides itself when blown up, or the locked door in the maze below it:
   (set stairs-unlocked)
   (hide))
 ```
+
+A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
+a spot where a bird pecks the ground. Coming within about two tiles scares
+it off: it flies away from the player, above everything, and a while later
+lands on one of the map's bird spots, one away from the player. The village
+has four.
 
 A point object with a `sign` property is something to read: pressing A
 while facing it shows the text. Draw the sign (or statue) with tiles and
@@ -296,7 +302,8 @@ The shopkeeper in the village's middle house sells the basics.
 ## Party
 
 `game/party.lisp` lists the characters who can be in the party; the first
-one starts in it, scripts add others with `(join id)`:
+one starts in it, scripts add others with `(join id)` and take them out
+with `(leave id)`:
 
 ```lisp
 (character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana))

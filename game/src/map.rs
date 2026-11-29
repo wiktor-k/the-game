@@ -46,6 +46,10 @@ impl Map {
         self.data.npcs
     }
 
+    pub fn birds(&self) -> &'static [crate::birds::BirdDef] {
+        self.data.birds
+    }
+
     pub fn level_count(&self) -> usize {
         self.data.levels.len()
     }

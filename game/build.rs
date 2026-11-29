@@ -491,6 +491,8 @@ struct MapParts {
     warps: Vec<(i32, i32, u32, u32, String, String)>,
     /// `NpcDef` expressions.
     npcs: Vec<String>,
+    /// `BirdDef` expressions.
+    birds: Vec<String>,
     /// Directory of the map, for script files.
     dir: PathBuf,
     /// File name without extension.
@@ -535,6 +537,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         points: HashMap::new(),
         warps: Vec::new(),
         npcs: Vec::new(),
+        birds: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
         name: path.file_stem().unwrap().to_string_lossy().into_owned(),
         title: match map.properties.get("name") {
@@ -614,6 +617,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     zones: &[{}],
     warps: &[{}],
     npcs: &[{}],
+    birds: &[{}],
     music: {:?},
     id: {:?},
     name: {:?},
@@ -627,6 +631,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         zones.join(", "),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
+        parts.birds.join(",\n        "),
         parts.music,
         parts.name,
         parts.title,
@@ -747,6 +752,14 @@ fn add_layer(
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
+                } else if let Some(tiled::PropertyValue::StringValue(name)) =
+                    object.properties.get("bird")
+                {
+                    let sheet = ctx.animal(name).map_err(|e| format!("bird: {e}"))?;
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    parts.birds.push(format!(
+                        "BirdDef {{ feet: Point::new({x}, {y}), sheet: &{sheet} }}"
+                    ));
                 } else if object.properties.contains_key("sign") {
                     let sign = convert_sign(&object, level, ctx)
                         .map_err(|e| format!("sign \"{}\": {e}", object.name))?;

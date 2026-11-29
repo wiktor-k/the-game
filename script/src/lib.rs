@@ -87,8 +87,13 @@ pub enum Op {
     Choice(String, usize),
     /// Adds a character to the party.
     Join(u16),
+    /// Takes a character out of the party, but never the leader; their gear
+    /// goes in the bag.
+    Leave(u16),
     /// Removes the NPC from the map.
     Hide,
+    /// Brings it back.
+    Show,
     /// Restores everyone's HP and MP.
     Heal,
     /// Opens the save screen.
@@ -172,7 +177,9 @@ impl Op {
             Op::Ask(text) => format!("Op::Ask({text:?})"),
             Op::Choice(text, target) => format!("Op::Choice({text:?}, {target})"),
             Op::Join(member) => format!("Op::Join({member})"),
+            Op::Leave(member) => format!("Op::Leave({member})"),
             Op::Hide => "Op::Hide".into(),
+            Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
             Op::Sleep => "Op::Sleep".into(),
@@ -778,14 +785,18 @@ impl Compiler<'_> {
                 arity(0..=0)?;
                 self.ops.push(Op::End);
             }
-            "join" => {
+            "join" | "leave" => {
                 arity(1..=1)?;
                 let member = self.character(&args[0])?;
-                self.ops.push(Op::Join(member));
+                self.ops.push(match head {
+                    "join" => Op::Join(member),
+                    _ => Op::Leave(member),
+                });
             }
-            "hide" => {
+            "hide" | "show" => {
                 arity(0..=0)?;
-                self.ops.push(Op::Hide);
+                self.ops
+                    .push(if head == "hide" { Op::Hide } else { Op::Show });
             }
             "heal" => {
                 arity(0..=0)?;
@@ -1184,6 +1195,10 @@ mod tests {
                     state.party.push(*member);
                     None
                 }
+                Op::Leave(member) => {
+                    state.party.retain(|m| m != member);
+                    None
+                }
                 Op::Jump(target) => Some(*target),
                 Op::End => return said,
                 _ => None,
@@ -1221,6 +1236,8 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["Join?", "Great.", "Bye."]);
         assert_eq!(state.party, [1]);
         assert_eq!(talk(src, &mut state), ["Let's go!"]);
+        talk("(on talk (leave rin))", &mut state);
+        assert!(state.party.is_empty());
     }
 
     #[test]
