@@ -69,8 +69,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
 
 ## Simulator
 
-Needs SDL2, and ALSA on Linux for sound (`apt install libsdl2-dev
-libasound2-dev`, `brew install sdl2`). Without a sound device it runs silent.
+Needs SDL2 (`apt install libsdl2-dev`, `brew install sdl2`), for the window,
+sound and game controllers. Without a sound device it runs silent.
 
 ```sh
 cargo run              # 240x240, like the Pico-LCD-1.3

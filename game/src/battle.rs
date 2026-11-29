@@ -1034,7 +1034,7 @@ impl Battle {
         let order = self.turn_order(party);
         let shown = order.len();
         let column = column_window(size, shown);
-        d.fill_solid(&column, ui::FILL)?;
+        ui::backdrop(d, &column)?;
         let chosen = match self.phase {
             Phase::Target(e) => Some(Fighter::Enemy(e)),
             Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
