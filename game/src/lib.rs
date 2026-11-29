@@ -53,15 +53,15 @@ const ZOOM_HOLD: u32 = TICKS_PER_SECOND;
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
 /// Most NPCs on a map, `build.rs` checks it.
-const MAX_NPCS: usize = 16;
+const MAX_NPCS: usize = 32;
 /// Party members walk this many steps (pixels walked) behind each other.
 const FOLLOW_GAP: usize = 16;
 /// The player's last steps, enough for everyone following.
 /// Steps run back after fleeing a battle, two a tick.
 const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
-/// How far the camera may move to show a battle, and a monster walk to be
-/// seen, in steps of four pixels.
-const CAMERA_REACH: i32 = 12;
+/// How far the camera may move to show a battle, in steps of two pixels,
+/// and a monster walk to be seen, in steps of four.
+const CAMERA_REACH: i32 = 24;
 const MONSTER_REACH: i32 = 16;
 /// How long a note like "Got 1 Big Sword" stays up.
 const NOTE_TICKS: u32 = 2 * TICKS_PER_SECOND;
@@ -527,7 +527,7 @@ impl Game {
         }
         if self.encounter_cooldown > 0 {
             self.encounter_cooldown -= 1;
-        } else if let Some(monster) = self.monster_touching() {
+        } else if let Some(monster) = self.monster_near() {
             self.start_battle(monster);
         }
 
@@ -634,7 +634,7 @@ impl Game {
         let others = |hitbox: &Rectangle| {
             self.npcs.iter().enumerate().any(|(j, other)| {
                 j != i
-                    && !other.hidden
+                    && other.present()
                     && other.actor.level == level
                     && overlaps(&other.actor.hitbox(), hitbox)
             })
@@ -647,14 +647,16 @@ impl Game {
         })
     }
 
-    /// A monster NPC right next to the player.
-    fn monster_touching(&self) -> Option<usize> {
+    /// A monster NPC close enough to attack: right next to the player, or
+    /// within its reach. Lurking ones too.
+    fn monster_near(&self) -> Option<usize> {
         let player = self.player.hitbox();
         self.npcs.iter().position(|npc| {
+            let reach = 2 + i32::from(npc.def.reach) * map::TILE;
             npc.def.monster.is_some()
                 && !npc.hidden
                 && npc.actor.level == self.player.level
-                && overlaps(&npc.actor.hitbox().offset(2), &player)
+                && overlaps(&npc.actor.hitbox().offset(reach), &player)
         })
     }
 
@@ -689,11 +691,27 @@ impl Game {
             screen.intersection(&on_screen) == on_screen
                 && windows.iter().all(|w| !overlaps(w, &on_screen))
         };
-        self.shift_to = rings(4, CAMERA_REACH)
-            .find(|&shift| {
+        // The party in view, and as much as can be of the monster touched
+        // where it stands (a message may come over it now and then): a
+        // boss is too big to walk into view.
+        let actor = &self.npcs[first].actor;
+        let touched = actor.bounds_at(actor.px());
+        let area = |r: Rectangle| r.size.width * r.size.height;
+        let hidden = |camera: Point| {
+            let on_screen = touched.translate(-camera);
+            let seen = Rectangle::new(Point::zero(), view).intersection(&on_screen);
+            let covered: u32 = windows[..2]
+                .iter()
+                .map(|w| area(w.intersection(&seen)))
+                .sum();
+            area(on_screen) - area(seen) + covered
+        };
+        self.shift_to = rings(2, CAMERA_REACH)
+            .filter(|&shift| {
                 let camera = self.camera_at(center + shift, view);
                 party.iter().all(|sprite| shows(sprite, camera))
             })
+            .min_by_key(|&shift| hidden(self.camera_at(center + shift, view)))
             .unwrap_or_default();
         let camera = self.camera_at(center + self.shift_to, view);
         let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
@@ -711,7 +729,8 @@ impl Game {
                 })
                 .unwrap_or(start);
             let _ = taken.push(self.npcs[i].actor.bounds_at(spot));
-            let _ = from.push(start);
+            // An ambush springs right where it's seen.
+            let _ = from.push(if self.npcs[i].lurking { spot } else { start });
             let npc = &mut self.npcs[i].actor;
             npc.pos = spot * actor::SUBPX;
             npc.dir = Dir::towards(spot, self.player.px());
@@ -734,6 +753,9 @@ impl Game {
             &spots,
             self.rng,
         ));
+        for &i in &foes {
+            self.npcs[i].lurking = false;
+        }
         self.play(Sfx::Encounter);
         // A boss brings its own music.
         let music = foes
@@ -804,7 +826,7 @@ impl Game {
         let blocked = |area: &Rectangle| {
             map.is_blocked(area, level)
                 || npcs.iter().any(|npc| {
-                    !npc.hidden && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
+                    npc.present() && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
                 })
         };
         p.move_by(map, delta, blocked);
@@ -826,7 +848,11 @@ impl Game {
         let presence = |npc: &Npc| {
             (
                 npc.actor.hitbox(),
-                if npc.hidden { u8::MAX } else { npc.actor.level },
+                if npc.present() {
+                    npc.actor.level
+                } else {
+                    u8::MAX
+                },
             )
         };
         let mut sounds = heapless::Vec::new();
@@ -864,7 +890,7 @@ impl Game {
         let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
         let at = |reach: Point| {
             self.npcs.iter().position(|npc| {
-                !npc.hidden
+                npc.present()
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(reach)
             })
@@ -899,7 +925,12 @@ impl Game {
         for (i, follower) in self.followers.iter().enumerate() {
             let _ = actors.push((follower, Some(Fighter::Party(i + 1))));
         }
-        for (i, npc) in self.npcs.iter().enumerate().filter(|(_, npc)| !npc.hidden) {
+        for (i, npc) in self
+            .npcs
+            .iter()
+            .enumerate()
+            .filter(|(_, npc)| npc.present())
+        {
             let enemy = self
                 .battle
                 .as_ref()
@@ -1504,6 +1535,15 @@ mod battle_tests {
 
     /// The same, with `above` layers.
     fn arena_under(monster: u16, above: &'static [&'static [u16]]) -> &'static MapData {
+        arena_with(monster, above, false)
+    }
+
+    /// The same, the monster lying in ambush, a tile's reach.
+    fn arena_with(
+        monster: u16,
+        above: &'static [&'static [u16]],
+        ambush: bool,
+    ) -> &'static MapData {
         let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
             name: "foe",
             sprite: Sprite::Character(NINJA),
@@ -1518,6 +1558,8 @@ mod battle_tests {
             touch: None,
             when: None,
             defeated: None,
+            reach: u8::from(ambush),
+            ambush,
         }]));
         Box::leak(Box::new(MapData {
             width: 8,
@@ -1743,6 +1785,124 @@ mod battle_tests {
             .find(|w| core::ptr::eq(assets::MAPS[usize::from(w.map)], cave3));
         game.enter(warp.unwrap());
         assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
+    }
+
+    /// Walking up to the Cyclops from the stairs: it attacks from two
+    /// tiles off, and its two Flams join in.
+    #[test]
+    fn the_cyclops_attacks_from_afar_with_its_flams() {
+        let cave3 = &assets::CAVE3;
+        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 100));
+        let cyclops = game.npcs.iter().position(|n| n.def.reach > 0).unwrap();
+        for _ in 0..200 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(Buttons {
+                up: true,
+                ..Buttons::default()
+            });
+        }
+        let battle = game.battle.as_ref().expect("no battle");
+        let gap =
+            game.npcs[cyclops].actor.hitbox().top_left.y + 16 - game.player.hitbox().top_left.y;
+        assert!(gap.abs() >= map::TILE, "only {gap} pixels apart");
+        assert_eq!(battle.enemy_count(), 3);
+    }
+
+    /// While its Flams stand, every hit on the Cyclops brings a Fire back
+    /// at the attacker; hits on the Flams don't. On its fifth turn after
+    /// they fell, it revives them.
+    #[test]
+    fn the_cyclops_counters_and_revives_its_flams() {
+        let cave3 = &assets::CAVE3;
+        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 60));
+        let hero = &mut game.party[0];
+        (hero.attack, hero.max_hp, hero.hp) = (30, 9999, 9999);
+        for _ in 0..200 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(Buttons {
+                up: true,
+                ..Buttons::default()
+            });
+        }
+        assert!(game.battle.is_some(), "no battle");
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        let none = Buttons::default();
+        fn battle(game: &Game) -> &crate::battle::Battle {
+            game.battle.as_ref().unwrap()
+        }
+        /// Plays the hero's turns with `inputs` until `done`; returns how
+        /// many turns that took.
+        fn play(game: &mut Game, inputs: &[Buttons], done: impl Fn(&Game) -> bool) -> usize {
+            let mut turns = 0;
+            for _ in 0..5000 {
+                if done(game) {
+                    return turns;
+                }
+                if battle(game).commanding() {
+                    turns += 1;
+                    for &input in inputs {
+                        game.update(input);
+                        game.update(Buttons::default());
+                    }
+                }
+                game.update(Buttons::default());
+            }
+            panic!("never done");
+        }
+        // The Cyclops is the first monster, the Flams the next.
+        fn flams_alive(game: &Game) -> usize {
+            (1..3).filter(|&e| battle(game).enemy_hp(e) > 0).count()
+        }
+        let hp = game.party[0].hp;
+        play(&mut game, &[A, A], |game| {
+            battle(game).message() == "Counter: Fire!"
+        });
+        for _ in 0..crate::battle::STRIKE_TICKS * 2 {
+            game.update(none);
+        }
+        assert!(game.party[0].hp < hp, "the Fire didn't burn");
+
+        // Strong enough to fell a Flam at a blow: no Fire back.
+        game.party[0].attack = 200;
+        play(&mut game, &[A, down, A], |game| flams_alive(game) == 0);
+        assert_ne!(battle(&game).message(), "Counter: Fire!");
+
+        // Pass (Run never works here) until they're back.
+        let turns = play(&mut game, &[down, down, A], |game| flams_alive(game) == 2);
+        assert_eq!(battle(&game).message(), "Revive!");
+        assert!(turns >= 4, "back after {turns} turns");
+        assert!(game.npcs.iter().all(|n| !n.hidden || n.def.chest.is_some()));
+    }
+
+    /// A monster in ambush is nowhere to be seen until the player comes
+    /// within its reach; then it jumps out.
+    #[test]
+    fn an_ambush_springs_when_passing_by() {
+        let mut game = Game::with_map(Map::new(arena_with(0, &[], true)), Point::new(14, 46));
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "sprang from afar");
+        assert!(!game.npcs[0].present(), "seen before it sprang");
+        for _ in 0..60 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(Buttons {
+                right: true,
+                ..Buttons::default()
+            });
+        }
+        assert!(game.battle.is_some(), "never sprang");
+        assert!(game.player.feet().x < 40, "sprang only when touched");
+        assert!(game.npcs[0].present());
     }
 
     /// Rin walks behind the player into the monster: the battle starts with
@@ -2075,6 +2235,8 @@ mod npc_tests {
                 touch: None,
                 when: None,
                 defeated: None,
+                reach: 0,
+                ambush: false,
             },
             NpcDef {
                 name: "walker",
@@ -2090,6 +2252,8 @@ mod npc_tests {
                 touch: None,
                 when: None,
                 defeated: None,
+                reach: 0,
+                ambush: false,
             },
         ],
         // Right below the talker, facing up.
@@ -2214,6 +2378,8 @@ mod item_tests {
             touch: None,
             when: None,
             defeated: None,
+            reach: 0,
+            ambush: false,
         }],
     };
 

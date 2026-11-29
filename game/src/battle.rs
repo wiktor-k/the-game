@@ -10,7 +10,10 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     actor::{Dir, Sprite},
-    assets::{CHARACTERS, FX_CLAW, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx},
+    assets::{
+        CHARACTERS, FX_CLAW, FX_FIRE, FX_RING, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx,
+        Sheet,
+    },
     dialogue::lines,
     items::{MAX_PARTY, Message, Party, Slot, Stat},
     npc::Npc,
@@ -31,6 +34,11 @@ pub struct MonsterDef {
     pub music: Option<u8>,
     /// No running from a boss.
     pub boss: bool,
+    /// Answers every attack on it with Fire while others fight beside it.
+    pub counter: bool,
+    /// On this many of its turns after the others fell, it brings them
+    /// back (0: never).
+    pub revive: u8,
 }
 
 /// Most monsters in one battle.
@@ -58,6 +66,12 @@ const LUNGE: i32 = 8;
 pub(crate) const BLINK: u16 = 12;
 const VANISH_TICKS: u16 = BLINK + 6 * FX_FRAME;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
+/// Fire: a burst of flame on the target, the damage lands halfway in.
+/// It hits half again as hard as a strike.
+const FIRE_LAND: u16 = 3 * FX_FRAME;
+const FIRE_TICKS: u16 = 8 * FX_FRAME;
+/// The fallen come back in a ring of light.
+const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
 /// Ticks the party runs off for when it gets away.
@@ -71,6 +85,8 @@ const BASE_CRITICAL: u32 = 5;
 const FLASH_TICKS: u16 = 4;
 /// How long the monsters take to walk into view when a battle starts.
 pub(crate) const GATHER_TICKS: u16 = 20;
+/// An ambush appears this far into its puff of smoke.
+const AMBUSH_SHOWS: u16 = 2 * FX_FRAME;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fighter {
@@ -95,6 +111,10 @@ struct Enemy {
     at: Point,
     /// Where it walked from when the battle started.
     from: Point,
+    /// Sprang from an ambush: appears in a puff of smoke.
+    ambush: bool,
+    /// Its turns since the others fell, for `revive`.
+    alone: u8,
 }
 
 struct Popup {
@@ -120,6 +140,14 @@ enum Act {
     Heal { who: usize },
     /// Monster `i` was beaten: it blinks, then goes up in smoke.
     Vanish(usize),
+    /// Monster `who` burns party member `target`, without stepping in.
+    Fire {
+        who: usize,
+        target: usize,
+        damage: u16,
+    },
+    /// The monsters in the bit mask `revived` are back.
+    Revive { revived: u8 },
 }
 
 /// How to draw a fighter right now.
@@ -212,6 +240,8 @@ impl Battle {
                 hp: def.hp,
                 at,
                 from,
+                ambush: npcs[npc].lurking,
+                alone: 0,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -246,6 +276,16 @@ impl Battle {
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
+    }
+
+    #[cfg(test)]
+    pub fn enemy_count(&self) -> usize {
+        self.enemies.len()
+    }
+
+    #[cfg(test)]
+    pub fn message(&self) -> &str {
+        &self.message
     }
 
     /// Where party member `i` stands.
@@ -515,7 +555,7 @@ impl Battle {
             Phase::Windup(ticks) if ticks > 0 => self.phase = Phase::Windup(ticks - 1),
             Phase::Windup(_) => {
                 if let Fighter::Enemy(i) = self.turn {
-                    self.enemy_turn(i, party);
+                    sound = self.enemy_turn(i, party, npcs);
                 }
             }
             Phase::Act(act, ticks) => {
@@ -523,10 +563,10 @@ impl Battle {
                 self.phase = Phase::Act(act, ticks);
                 match act {
                     Act::Strike {
+                        who,
                         target,
                         damage,
                         critical,
-                        ..
                     } => {
                         if ticks == STEP_IN {
                             sound = Some(self.land(target, damage, party));
@@ -535,15 +575,38 @@ impl Battle {
                             }
                         }
                         if ticks >= STRIKE_TICKS {
-                            self.phase = match target {
-                                Fighter::Enemy(e) if self.enemies[e].hp == 0 => {
+                            self.phase = match (who, target) {
+                                (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
                                     sound = Some(Sfx::Defeat);
                                     Phase::Act(Act::Vanish(e), 0)
+                                }
+                                (Fighter::Party(m), Fighter::Enemy(e)) if self.counters(e) => {
+                                    self.say(format_args!("Counter: Fire!"));
+                                    sound = Some(Sfx::Fire);
+                                    let attack = self.enemies[e].def.attack;
+                                    let defense = party[m].get(Stat::Defense);
+                                    let damage = self.damage(attack + attack / 2, defense);
+                                    let fire = Act::Fire {
+                                        who: e,
+                                        target: m,
+                                        damage,
+                                    };
+                                    Phase::Act(fire, 0)
                                 }
                                 _ => Phase::Show(AFTER),
                             };
                         }
                     }
+                    Act::Fire { target, damage, .. } => {
+                        if ticks == FIRE_LAND {
+                            sound = Some(self.land(Fighter::Party(target), damage, party));
+                        }
+                        if ticks >= FIRE_TICKS {
+                            self.phase = Phase::Show(AFTER);
+                        }
+                    }
+                    Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = Phase::Show(AFTER),
+                    Act::Revive { .. } => {}
                     Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = Phase::Show(AFTER),
                     Act::Heal { .. } => {}
                     Act::Vanish(e) => {
@@ -575,8 +638,37 @@ impl Battle {
         (Outcome::Fighting, sound)
     }
 
-    /// The monster `i` goes for someone in the party.
-    fn enemy_turn(&mut self, i: usize, party: &Party) {
+    /// Whether monster `e` answers an attack: it counters, and others
+    /// still fight beside it.
+    fn counters(&self, e: usize) -> bool {
+        self.enemies[e].def.counter
+            && (0..self.enemies.len()).any(|o| o != e && self.enemies[o].hp > 0)
+    }
+
+    /// The monster `i` goes for someone in the party, or, on its
+    /// `revive`th turn alone, brings the others back.
+    fn enemy_turn(&mut self, i: usize, party: &Party, npcs: &mut [Npc]) -> Option<Sfx> {
+        let count = self.enemies.len();
+        let revived = (0..count)
+            .filter(|&o| o != i && self.enemies[o].hp == 0)
+            .fold(0u8, |mask, o| mask | 1 << o);
+        // Alone: there were others, and they've all fallen.
+        let alone = count > 1 && revived.count_ones() as usize == count - 1;
+        let enemy = &mut self.enemies[i];
+        enemy.alone = if alone { enemy.alone + 1 } else { 0 };
+        if enemy.def.revive > 0 && enemy.alone >= enemy.def.revive {
+            enemy.alone = 0;
+            for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
+                let enemy = &mut self.enemies[o];
+                enemy.hp = enemy.def.hp;
+                npcs[enemy.npc].hidden = false;
+                let fighter = Fighter::Enemy(o);
+                self.wait[Self::slot(fighter)] = self.delay(fighter, party);
+            }
+            self.say(format_args!("Revive!"));
+            self.phase = Phase::Act(Act::Revive { revived }, 0);
+            return Some(Sfx::Revive);
+        }
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
         let target = alive[(self.roll() as usize) % alive.len()];
@@ -588,6 +680,7 @@ impl Battle {
             critical: false,
         };
         self.phase = Phase::Act(strike, 0);
+        None
     }
 
     /// A strike lands: the damage, its number, its sound.
@@ -679,7 +772,9 @@ impl Battle {
         }
         if let (Phase::Gather(t), Fighter::Enemy(e)) = (self.phase, who) {
             let enemy = &self.enemies[e];
-            if enemy.from != enemy.at {
+            if enemy.ambush {
+                look.visible = t >= AMBUSH_SHOWS;
+            } else if enemy.from != enemy.at {
                 let left = i32::from(GATHER_TICKS - t);
                 look.offset = (enemy.from - enemy.at) * left / i32::from(GATHER_TICKS);
                 look.face = Some(Dir::towards(enemy.from, enemy.at));
@@ -715,6 +810,19 @@ impl Battle {
                 }
                 Act::Vanish(e) if who == Fighter::Enemy(e) => {
                     look.visible = t < BLINK && (t / 2).is_multiple_of(2);
+                }
+                Act::Fire { target, .. }
+                    if who == Fighter::Party(target) && (FIRE_LAND..FIRE_LAND + 8).contains(&t) =>
+                {
+                    look.visible = (t / 2).is_multiple_of(2);
+                    look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+                }
+                Act::Revive { revived } => {
+                    if let Fighter::Enemy(e) = who
+                        && revived & 1 << e != 0
+                    {
+                        look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
+                    }
                 }
                 _ => {}
             }
@@ -787,30 +895,53 @@ impl Battle {
             }
             _ => {}
         }
-        // The effect playing: frame `n` of a sheet of 32×32 frames, centred
-        // on a sprite's middle.
-        let effect = match self.phase {
+        // The effects playing: frame `n` of a sheet of frames this wide,
+        // centred on a sprite's middle.
+        let mut effects: heapless::Vec<(&Sheet, u32, Point, u16), MAX_ENEMIES> =
+            heapless::Vec::new();
+        let enemies = 0..self.enemies.len();
+        match self.phase {
             Phase::Act(Act::Strike { who, target, .. }, t) if t >= STEP_IN => {
                 let sheet = if matches!(who, Fighter::Party(_)) {
                     &FX_SLASH
                 } else {
                     &FX_CLAW
                 };
-                Some((sheet, self.body(target).center(), t - STEP_IN))
+                let _ = effects.push((sheet, 32, self.body(target).center(), t - STEP_IN));
             }
             Phase::Act(Act::Heal { who }, t) => {
-                Some((&FX_SPARK, self.body(Fighter::Party(who)).center(), t))
+                let at = self.body(Fighter::Party(who)).center();
+                let _ = effects.push((&FX_SPARK, 32, at, t));
             }
             Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
-                Some((&FX_SMOKE, self.body(Fighter::Enemy(e)).center(), t - BLINK))
+                let at = self.body(Fighter::Enemy(e)).center();
+                let _ = effects.push((&FX_SMOKE, 32, at, t - BLINK));
             }
-            _ => None,
-        };
-        if let Some((sheet, at, t)) = effect {
+            Phase::Act(Act::Fire { target, .. }, t) => {
+                let at = self.body(Fighter::Party(target)).center();
+                let _ = effects.push((&FX_FIRE, 25, at, t));
+            }
+            Phase::Act(Act::Revive { revived }, t) => {
+                for e in enemies.filter(|&e| revived & 1 << e != 0) {
+                    let at = self.body(Fighter::Enemy(e)).center();
+                    let _ = effects.push((&FX_RING, 32, at, t));
+                }
+            }
+            Phase::Gather(t) => {
+                for e in enemies.filter(|&e| self.enemies[e].ambush) {
+                    let at = self.body(Fighter::Enemy(e)).center();
+                    let _ = effects.push((&FX_SMOKE, 32, at, t));
+                }
+            }
+            _ => {}
+        }
+        for (sheet, width, at, t) in effects {
             let frame = i32::from(t / FX_FRAME);
-            if frame < sheet.size().width as i32 / 32 {
-                let src = Rectangle::new(Point::new(frame * 32, 0), Size::new(32, 32));
-                sheet.draw(d, src, at - Point::new(16, 16))?;
+            let size = Size::new(width, sheet.size().height);
+            if frame < (sheet.size().width / width) as i32 {
+                let src = Rectangle::new(Point::new(frame * width as i32, 0), size);
+                let half = Point::new(size.width as i32 / 2, size.height as i32 / 2);
+                sheet.draw(d, src, at - half)?;
             }
         }
         let mut text = heapless::String::<6>::new();

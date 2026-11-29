@@ -106,6 +106,11 @@ object, placed where its feet are. Properties:
 - `when`: a flag; the NPC (or chest) is only there while it's set.
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again.
+- `reach`: for monsters, how close in tiles the player can come before it
+  attacks (default 0: touching it).
+- `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
+  out in a puff of smoke. Give it a `reach` so it springs as the player
+  passes.
 
 Scripts are S-expressions with up to three sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
@@ -287,12 +292,16 @@ a map, a point object with a `monster` property naming one places it; a
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
-away. The Cyclops in the mine's deepest hall is one; beating it sets its
+away. `(counter)` answers every attack on it with Fire while others fight
+beside it, a free action that doesn't use up its turn; `(revive n)` brings
+the others back on its nth turn after they all fell. The Cyclops in the
+mine's deepest hall has both, and two Flams: fell them first, then hurry.
+It notices the player two tiles off (`reach`); beating it sets its
 `defeated` flag, which brings out a chest (`when`) where it stood.
 
-Touching a monster starts a battle on the spot, like in Chrono Trigger:
-monsters within three tiles join in, and the party fights right where it
-stands. The camera moves so the party is clear of the battle windows, and
+Touching a monster, or coming within its `reach`, starts a battle on the
+spot, like in Chrono Trigger: monsters within three tiles join in, and the
+party fights right where it stands. The camera moves so the party is clear of the battle windows, and
 each monster walks to the nearest spot where it can be seen: on screen, out
 from under windows, tree tops and roofs. Turns come in an order set by
 speed, like Final Fantasy X's. The column on the right shows the next ones
@@ -327,7 +336,8 @@ The mine has three levels. Rubble blocks the stairs to the second; the woman
 walking around the village square gives you dynamite once you've seen it.
 The second is a maze: the Small Key for the locked stairs down lies at the
 end of the ledges, the Big Sword at the end of a tunnel hidden behind the
-rock. The third is the Demon Cyclops' hall.
+rock, and monsters lie in ambush along the way. The third is the Demon
+Cyclops' hall.
 
 ## Web
 

@@ -94,6 +94,11 @@ pub struct NpcDef {
     pub when: Option<u16>,
     /// For monsters: a flag set when it's beaten; gone for good then.
     pub defeated: Option<u16>,
+    /// For monsters: how close (in tiles) the player can come before it
+    /// attacks; 0 means touching.
+    pub reach: u8,
+    /// For monsters: unseen until it attacks.
+    pub ambush: bool,
 }
 
 /// What a script sees and changes outside its own NPC.
@@ -158,6 +163,8 @@ pub struct Npc {
     pub actor: Actor,
     /// Gone from the map: not drawn, not in the way, can't be talked to.
     pub hidden: bool,
+    /// An ambush not sprung yet: like hidden, but it attacks.
+    pub lurking: bool,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -169,9 +176,15 @@ impl Npc {
             def,
             actor: Actor::new(def.sprite, map, def.feet, def.level, def.dir),
             hidden: false,
+            lurking: def.ambush,
             start: Thread::new(def.start),
             talk: None,
         }
+    }
+
+    /// Drawn, in the way, there to talk to.
+    pub fn present(&self) -> bool {
+        !self.hidden && !self.lurking
     }
 
     /// Starts the talk section, if there is one and it isn't running.

@@ -412,13 +412,18 @@ pub struct Monster {
     pub music: Option<String>,
     /// A boss: there's no running from it.
     pub boss: bool,
+    /// Answers every attack on it with Fire while others fight beside it.
+    pub counter: bool,
+    /// On this many of its turns after the others fell, it brings them
+    /// back (0: never).
+    pub revive: u8,
 }
 
 /// Reads the monster list.
 ///
 /// ```text
 /// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
-/// (monster cyclops "Cyclops" "DemonCyclop" (hp 600) ... (music "34  - Fight") (boss))
+/// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss) (counter) (revive 5))
 /// ```
 pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
     let mut monsters: Vec<Monster> = Vec::new();
@@ -445,6 +450,8 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
             gold: 0,
             music: None,
             boss: false,
+            counter: false,
+            revive: 0,
         };
         for expr in stats {
             let (stat, value) = match form(expr)? {
@@ -454,6 +461,14 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
                 }
                 ("boss", [], _) => {
                     m.boss = true;
+                    continue;
+                }
+                ("counter", [], _) => {
+                    m.counter = true;
+                    continue;
+                }
+                ("revive", [n], _) => {
+                    m.revive = int(n, 1..=99)? as u8;
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),
@@ -1028,10 +1043,13 @@ mod tests {
                 .unwrap_err()
                 .contains("luck")
         );
-        let boss =
-            &monsters(r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss))"#).unwrap()[0];
+        let src =
+            r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss) (counter) (revive 5))"#;
+        let boss = &monsters(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
+        assert_eq!((boss.counter, boss.revive), (true, 5));
         assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
+        assert_eq!((slime.counter, slime.revive), (false, 0));
         assert!(
             err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
         );

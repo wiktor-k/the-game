@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="11" nextobjectid="24">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="11" nextobjectid="30">
  <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
  <tileset firstgid="375" source="tilesets/water.tsx"/>
  <tileset firstgid="851" source="tilesets/relief.tsx"/>
@@ -449,6 +449,56 @@
     (walk left 6)
     (wait 20)))</property>
     <property name="level" type="int" value="1"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="24" name="snake" x="440" y="462">
+   <properties>
+    <property name="monster" value="snake"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="ambush" type="bool" value="true"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="25" name="snake" x="456" y="478">
+   <properties>
+    <property name="monster" value="snake"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="ambush" type="bool" value="true"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="26" name="skull" x="280" y="286">
+   <properties>
+    <property name="monster" value="skull"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="ambush" type="bool" value="true"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="27" name="snake" x="296" y="318">
+   <properties>
+    <property name="monster" value="snake"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="ambush" type="bool" value="true"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="28" name="bat" x="488" y="286">
+   <properties>
+    <property name="monster" value="bat"/>
+    <property name="level" type="int" value="1"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="ambush" type="bool" value="true"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="29" name="bat" x="504" y="302">
+   <properties>
+    <property name="monster" value="bat"/>
+    <property name="level" type="int" value="1"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="ambush" type="bool" value="true"/>
    </properties>
    <point/>
   </object>

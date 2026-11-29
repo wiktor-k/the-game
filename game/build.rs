@@ -35,7 +35,7 @@ const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
 mod audio;
 
 /// Must match `MAX_NPCS` in `src/lib.rs`.
-const MAX_NPCS: usize = 16;
+const MAX_NPCS: usize = 32;
 
 const TILE: u32 = 16;
 
@@ -131,8 +131,9 @@ fn main() {
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, sprite: {sprite}, hp: {}, attack: {}, \
-             defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {} }},",
-            m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold, m.boss
+             defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
+             counter: {}, revive: {} }},",
+            m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold, m.boss, m.counter, m.revive
         )
         .unwrap();
     }
@@ -141,12 +142,14 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
-    // Battle effects: 32×32 frames side by side.
+    // Battle effects: frames side by side, 32×32 but for the fire's 25×30.
     for (name, file) in [
         ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
         ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
         ("FX_SPARK", "Magic/Circle/SpriteSheetSpark.png"),
         ("FX_SMOKE", "Smoke/Smoke/SpriteSheet.png"),
+        ("FX_FIRE", "Elemental/Flam/SpriteSheet.png"),
+        ("FX_RING", "Magic/Circle/SpriteSheetOrange.png"),
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }
@@ -880,15 +883,25 @@ fn npc_def(
     };
     let when = flag("when")?;
     let defeated = flag("defeated")?;
-    if defeated.is_some() && monster.is_none() {
-        return Err("only monsters can be defeated".into());
+    let reach = match object.properties.get("reach") {
+        Some(tiled::PropertyValue::IntValue(n)) => u8::try_from(*n).map_err(|_| "bad reach")?,
+        None => 0,
+        _ => return Err("reach must be an int, in tiles".into()),
+    };
+    let ambush = match object.properties.get("ambush") {
+        Some(tiled::PropertyValue::BoolValue(b)) => *b,
+        None => false,
+        _ => return Err("ambush must be a bool".into()),
+    };
+    if monster.is_none() && (defeated.is_some() || reach > 0 || ambush) {
+        return Err("only monsters can have defeated, reach or ambush".into());
     }
     let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, \
-         when: {when:?}, defeated: {defeated:?} }}",
+         when: {when:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",
         ops.join(", "),
         script.start,
         script.talk,
