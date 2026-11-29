@@ -2038,6 +2038,22 @@ mod tests {
             tap(&mut game, a);
         }
 
+        // With a full party she stays, and says so.
+        let mut full = game.party.clone();
+        while !full.is_full() {
+            let _ = full.push(Stats::new(2));
+        }
+        let alone = core::mem::replace(&mut game.party, full);
+        ask(&mut game);
+        tap(&mut game, a); // "Yes, join me!"
+        assert!(game.dialogue.as_ref().is_some_and(|d| d.text.contains("full")));
+        while game.dialogue.is_some() {
+            tap(&mut game, a);
+        }
+        assert!(game.party.iter().all(|s| s.name != "Rin"), "joined a full party");
+        assert!(!game.npcs[rin].hidden, "gone without joining");
+        game.party = alone;
+
         ask(&mut game);
         game.take_audio();
         tap(&mut game, a); // "Yes, join me!", she says a line and joins

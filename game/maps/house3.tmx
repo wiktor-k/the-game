@@ -111,9 +111,11 @@
       (set met-rin)))
   (ask "Want me to come along?"
     ("Yes, join me!"
-      (say "Finally, something that hits back! Lead the way.")
-      (join rin)
-      (hide))
+      (if (party-full)
+        (say "Your party's full. Make some room and come back.")
+        (do (say "Finally, something that hits back! Lead the way.")
+            (join rin)
+            (hide))))
     ("Not now."
       (say "Suit yourself. I'll be here, punching wood."))))</property>
     <property name="sprite" value="Samurai"/>

@@ -55,6 +55,10 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    JumpIfFull {
+        value: bool,
+        target: u16,
+    },
     /// Goes on with one of the next this many ops, at random.
     OneOf(u16),
     /// A tile's step in a free direction, at random, staying this many
@@ -458,6 +462,11 @@ impl Npc {
                 }
                 Op::JumpIfWon { value, target } => {
                     if self.won == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfFull { value, target } => {
+                    if world.party.is_full() == value {
                         thread.pc = target;
                     }
                 }

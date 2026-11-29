@@ -74,6 +74,12 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if the party having no room for more equals
+    /// `value`.
+    JumpIfFull {
+        value: bool,
+        target: usize,
+    },
     /// Goes on with one of the next this many ops, `Jump`s, at random.
     OneOf(u16),
     /// A tile's step in a free direction, at random, staying this many tiles
@@ -165,6 +171,9 @@ impl Op {
             } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
             Op::JumpIfWon { value, target } => {
                 format!("Op::JumpIfWon {{ value: {value}, target: {target} }}")
+            }
+            Op::JumpIfFull { value, target } => {
+                format!("Op::JumpIfFull {{ value: {value}, target: {target} }}")
             }
             Op::OneOf(n) => format!("Op::OneOf({n})"),
             Op::Wander(n) => format!("Op::Wander({n})"),
@@ -611,6 +620,7 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         | Op::JumpIfMember { target, .. }
         | Op::JumpIfPicked { target, .. }
         | Op::JumpIfWon { target, .. }
+        | Op::JumpIfFull { target, .. }
         | Op::Choice(_, target) = op
         {
             *target = c.labels[*target];
@@ -989,6 +999,13 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("party-full", []) => {
+                self.ops.push(Op::JumpIfFull {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("won", []) => {
                 self.ops.push(Op::JumpIfWon {
                     value: when,
@@ -1023,7 +1040,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (picked …), (won), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (won), (party-full), (not …), (and …) or (or …)"
             )),
         }
     }
@@ -1175,6 +1192,9 @@ mod tests {
                     None
                 }
                 Op::JumpIfWon { value, target } => (state.won == *value).then_some(*target),
+                Op::JumpIfFull { value, target } => {
+                    ((state.party.len() >= 3) == *value).then_some(*target)
+                }
                 Op::OneOf(n) => Some(pc + 1 + state.one_of.min(usize::from(*n) - 1)),
                 Op::TakePicked => {
                     state.items[state.picked as usize] -= 1;
@@ -1238,6 +1258,10 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["Let's go!"]);
         talk("(on talk (leave rin))", &mut state);
         assert!(state.party.is_empty());
+        let full = r#"(on talk (if (party-full) (say "No room.") (join rin)))"#;
+        state.party = vec![0, 2, 3];
+        assert_eq!(talk(full, &mut state), ["No room."]);
+        assert_eq!(state.party, [0, 2, 3]);
     }
 
     #[test]

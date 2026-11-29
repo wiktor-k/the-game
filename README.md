@@ -163,7 +163,7 @@ someone talks.
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` (the last `(fight …)`), `(not …)`, `(and …)`, `(or …)` |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` (the last `(fight …)`), `(party-full)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
@@ -311,16 +311,21 @@ with `(leave id)`:
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
 its sprite walks on the map and shows in the menu. Stats are without gear;
-`(gear …)` lists what they start with on. Rin, in the
-dojo, is the example: she asks to come along, joins if you say yes, and
-hides from the dojo from then on:
+`(gear …)` lists what they start with on. The party holds three
+(`MAX_PARTY`); `(join …)` with no room does nothing, so check
+`(party-full)` first. Rin, in the dojo, is the example: she asks to come
+along, joins if you say yes and there's room, and hides from the dojo from
+then on:
 
 ```lisp
 (on start
   (when (in-party rin) (hide)))
 (on talk
   (ask "Want me to come along?"
-    ("Yes, join me!" (say "Lead the way.") (join rin) (hide))
+    ("Yes, join me!"
+      (if (party-full)
+        (say "Your party's full. Make some room and come back.")
+        (do (say "Lead the way.") (join rin) (hide))))
     ("Not now." (say "Suit yourself."))))
 ```
 
