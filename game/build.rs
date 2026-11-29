@@ -229,6 +229,21 @@ fn main() {
     for map in &maps {
         code += &map_code(map, &maps);
     }
+    // Where scripts' `(warp map point)` go, numbered as the ops have them.
+    let warps: Vec<String> = ctx
+        .warps
+        .iter()
+        .map(|(map, point)| {
+            warp_code((0, 0, 0, 0), map, point, &maps)
+                .unwrap_or_else(|e| panic!("a script's (warp {map} {point}): {e}"))
+        })
+        .collect();
+    writeln!(
+        code,
+        "pub static SCRIPT_WARPS: &[Warp] = &[{}];",
+        warps.join(", ")
+    )
+    .unwrap();
     let names: Vec<String> = maps
         .iter()
         .map(|m| format!("&{}", m.static_name()))
@@ -318,6 +333,8 @@ struct Context {
     sounds: Vec<String>,
     /// Music tracks used by maps, indices into `TRACKS`.
     music: Vec<String>,
+    /// Map and point of each script's `(warp …)`, see `SCRIPT_WARPS`.
+    warps: Vec<(String, String)>,
 }
 
 impl Context {
@@ -566,21 +583,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         .warps
         .iter()
         .map(|(x, y, w, h, map, point)| {
-            let Some(target) = maps.iter().position(|m| m.name == *map) else {
-                fail(&format!("warp to unknown map {map}"));
-            };
-            let Some(((tx, ty), facing)) = maps[target].points.get(point) else {
-                fail(&format!("warp to {map}: it has no point named \"{point}\""));
-            };
-            let facing = match facing.as_deref().map(direction) {
-                Some(Ok(dir)) => format!("Some(Dir::{dir})"),
-                Some(Err(e)) => fail(&format!("point {point} in {map}: {e}")),
-                None => "None".into(),
-            };
-            format!(
-                "Warp {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), map: {target}, \
-                 to: Point::new({tx}, {ty}), facing: {facing} }}"
-            )
+            warp_code((*x, *y, *w, *h), map, point, maps).unwrap_or_else(|e| fail(&e))
         })
         .collect();
     format!(
@@ -609,6 +612,33 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.name,
         parts.title,
     )
+}
+
+/// Rust code for a `Warp` from the area at `x, y` sized `w × h` to the point
+/// named `point` in `map`.
+fn warp_code(
+    (x, y, w, h): (i32, i32, u32, u32),
+    map: &str,
+    point: &str,
+    maps: &[MapParts],
+) -> Result<String, String> {
+    let target = maps
+        .iter()
+        .position(|m| m.name == map)
+        .ok_or_else(|| format!("warp to unknown map {map}"))?;
+    let ((tx, ty), facing) = maps[target]
+        .points
+        .get(point)
+        .ok_or_else(|| format!("warp to {map}: it has no point named \"{point}\""))?;
+    let facing = match facing.as_deref().map(direction) {
+        Some(Ok(dir)) => format!("Some(Dir::{dir})"),
+        Some(Err(e)) => return Err(format!("point {point} in {map}: {e}")),
+        None => "None".into(),
+    };
+    Ok(format!(
+        "Warp {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), map: {target}, \
+         to: Point::new({tx}, {ty}), facing: {facing} }}"
+    ))
 }
 
 /// "left" → "Left".
@@ -795,7 +825,7 @@ fn convert_npc(
                 (format!("Sprite::Tile({n})"), None)
             }
             // Just a script: something to talk to, drawn with tiles.
-            None => ("Sprite::Hidden".into(), None),
+            None => (hidden(object).0, None),
         },
         _ => {
             return Err(
@@ -827,6 +857,7 @@ fn convert_npc(
     // Tile objects' y is their bottom edge, feet are just above it.
     let feet = match object.get_tile() {
         Some(_) => (object.x as i32 + 8, object.y as i32 - 2),
+        None if sprite.starts_with("Sprite::Hidden") => hidden(object).1,
         None => (object.x as i32, object.y as i32),
     };
     npc_def(
@@ -903,6 +934,23 @@ fn convert_chest(
     )
 }
 
+/// Something invisible to talk to, drawn by the map: a point, or a
+/// rectangle that's in the way and there to talk to all over. Its sprite
+/// and feet.
+fn hidden(object: &tiled::Object) -> (String, (i32, i32)) {
+    let (x, y) = (object.x as i32, object.y as i32);
+    match object.shape {
+        tiled::ObjectShape::Rect { width, height } => {
+            let (w, h) = (width as i32, height as i32);
+            (
+                format!("Sprite::Hidden(Size::new({w}, {h}))"),
+                (x + w / 2, y + h - 2),
+            )
+        }
+        _ => ("Sprite::Hidden(HITBOX.size)".into(), (x, y)),
+    }
+}
+
 /// A sign: an object with a `sign` property, the text shown when the player
 /// reads it. The sign itself is drawn by the map.
 fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<String, String> {
@@ -910,17 +958,9 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
         return Err("sign must be a string".into());
     };
     let script = ctx.compile(&format!("(on talk (say {text:?}))"))?;
-    let feet = (object.x as i32, object.y as i32);
+    let (sprite, feet) = hidden(object);
     npc_def(
-        object,
-        ctx,
-        "Sprite::Hidden",
-        None,
-        None,
-        feet,
-        level,
-        "Down",
-        &script,
+        object, ctx, &sprite, None, None, feet, level, "Down", &script,
     )
 }
 
@@ -960,7 +1000,25 @@ fn npc_def(
     if monster.is_none() && (defeated.is_some() || reach > 0 || ambush) {
         return Err("only monsters can have defeated, reach or ambush".into());
     }
-    let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
+    let ops: Vec<String> = script
+        .ops
+        .iter()
+        .map(|op| match op {
+            // Numbered here, resolved once all maps are read.
+            script::Op::Warp { map, point } => {
+                let key = (map.clone(), point.clone());
+                let n = match ctx.warps.iter().position(|w| *w == key) {
+                    Some(n) => n,
+                    None => {
+                        ctx.warps.push(key);
+                        ctx.warps.len() - 1
+                    }
+                };
+                format!("Op::Warp({n})")
+            }
+            _ => op.to_rust(),
+        })
+        .collect();
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \

@@ -86,6 +86,8 @@ const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
 /// and a monster walk to be seen, in steps of four.
 const CAMERA_REACH: i32 = 24;
 const MONSTER_REACH: i32 = 16;
+/// How long the party sparkles after a script heals it.
+const HEAL_TICKS: u16 = 48;
 /// Room a battle's camera leaves above the monster touched if it can: a
 /// damage number's height, and a bit.
 const HEADROOM: i32 = 14;
@@ -210,6 +212,8 @@ pub struct Game {
     play_ticks: u32,
     /// The leader asleep in a bed, a script's `(sleep)`.
     sleep: Option<Sleep>,
+    /// Ticks since a script healed the party, while it sparkles.
+    healing: Option<u16>,
     /// Where Y put the dialogue box: at the top, or not; out of the
     /// player's way until then, and again after walking on.
     dialogue_top: Option<bool>,
@@ -405,6 +409,7 @@ impl Game {
             saving: false,
             play_ticks: 0,
             sleep: None,
+            healing: None,
             dialogue_top: None,
         };
         game.start_music();
@@ -544,6 +549,7 @@ impl Game {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
+        self.healing = self.healing.map(|t| t + 1).filter(|&t| t < HEAL_TICKS);
 
         // The load or save screen stops everything else.
         if let Some(slots) = &mut self.slots {
@@ -644,8 +650,8 @@ impl Game {
                 }
                 Action::Picked(picked) => {
                     self.menu = None;
-                    self.pick = Pick::Picked(picked);
-                    if !picked {
+                    self.pick = Pick::Picked(picked.map(|item| item as u16));
+                    if picked.is_none() {
                         self.play(Sfx::Close);
                     }
                 }
@@ -1155,6 +1161,7 @@ impl Game {
         for npc in &self.npcs {
             let _ = actors.push(presence(npc));
         }
+        let (mut warp, mut healed) = (None, false);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -1167,6 +1174,8 @@ impl Game {
                 saving: &mut self.saving,
                 sleep: &mut self.sleep,
                 pick: &mut self.pick,
+                warp: &mut warp,
+                healed: &mut healed,
                 player: &self.player,
                 actors: &actors,
             };
@@ -1175,6 +1184,13 @@ impl Game {
         }
         for sfx in sounds {
             self.play(sfx);
+        }
+        if healed {
+            self.healing = Some(0);
+        }
+        if let Some(warp) = warp {
+            self.player.walk = 0;
+            self.transition = Some((warp, 0));
         }
     }
 
@@ -1268,6 +1284,13 @@ impl Game {
             self.draw_actor(&mut world, actor, fighter)?;
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
+        // Sparkles on the party when a script heals it.
+        if let Some(t) = self.healing {
+            for actor in core::iter::once(&self.player).chain(&self.followers) {
+                let at = actor.px() + Point::new(8, 8);
+                battle::draw_effect(&mut world, &assets::FX_SPARK, 32, at, t / 2)?;
+            }
+        }
         if let Some(battle) = &self.battle {
             battle.draw_world(&mut world, &self.party)?;
         }
@@ -1594,16 +1617,36 @@ mod tests {
         );
     }
 
-    /// The save point by the locked door opens the save screen.
-    #[test]
-    fn the_save_point_saves() {
-        let cave2 = &assets::CAVE2;
-        let point = cave2.npcs.iter().find(|n| n.name == "save point").unwrap();
-        // Standing below it.
-        let below = Point::new(point.feet.x + 8, point.feet.y + 14);
-        let mut game = Game::with_map(Map::new(cave2), below);
+    /// Up to `n` taps of A until the dialogue offers its choices.
+    fn until_choosing(game: &mut Game, n: usize) {
+        for _ in 0..n {
+            if game
+                .dialogue
+                .as_ref()
+                .is_some_and(|d| d.choosing(game.view.get().width))
+            {
+                return;
+            }
+            tap(game, PRESS_A);
+        }
+        panic!("no choices");
+    }
+
+    /// Standing below the stone frog of `map`, facing it.
+    fn at_the_frog(map: &'static assets::MapData) -> Game {
+        let frog = map.npcs.iter().find(|n| n.name == "frog").unwrap();
+        let below = Point::new(frog.feet.x, frog.feet.y + 10);
+        let mut game = Game::with_map(Map::new(map), below);
         game.player.dir = Dir::Up;
-        tap(&mut game, PRESS_A);
+        game
+    }
+
+    /// The stone frog by the stairs to the boss saves, after a word.
+    #[test]
+    fn the_frog_saves() {
+        let mut game = at_the_frog(&assets::CAVE2);
+        until_choosing(&mut game, 20);
+        tap(&mut game, PRESS_A); // Save
         assert!(game.slots.is_some(), "no save screen");
         tap(&mut game, PRESS_A); // the first slot, empty
         assert!(game.slots.is_some(), "closed after saving");
@@ -1618,12 +1661,56 @@ mod tests {
         assert!(game.slots.is_none(), "didn't close");
 
         // Loading it, A still held from choosing the slot doesn't talk to
-        // the orb again.
+        // the frog again.
         let mut game = Game::boot([&bytes, &[], &[]]);
         for _ in 0..10 {
             game.update(PRESS_A);
         }
         assert!(game.slots.is_none(), "the save screen came up again");
+        assert!(game.dialogue.is_none(), "talking to the frog again");
+    }
+
+    /// Offered an apple, the frog heals the party, sparkling, and eats it;
+    /// offered the Gold Cup, it sends them to Grod and they keep the cup.
+    #[test]
+    fn offerings_to_the_frog() {
+        let down = Buttons {
+            down: true,
+            ..Default::default()
+        };
+        let item = |id| assets::ITEM_IDS.iter().position(|&i| i == id).unwrap();
+        let (apple, cup) = (item("apple"), item("gold-cup"));
+        let mut game = at_the_frog(&assets::VILLAGE);
+        game.inventory[apple] = 2;
+        game.party[0].hp = 1;
+        until_choosing(&mut game, 20);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // Offer
+        assert!(game.menu.is_some(), "no item to pick");
+        tap(&mut game, PRESS_A); // the apple
+        let mut sparkled = false;
+        for _ in 0..HEAL_TICKS * 2 {
+            sparkled |= game.healing.is_some();
+            game.update(Buttons::default());
+        }
+        assert!(sparkled, "no sparkles");
+        assert_eq!(game.party[0].hp, game.party[0].max_hp);
+        assert_eq!(game.inventory[apple], 1, "the frog didn't eat it");
+
+        let mut game = at_the_frog(&assets::VILLAGE);
+        game.inventory[cup] = 1;
+        until_choosing(&mut game, 20);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // Offer
+        tap(&mut game, PRESS_A); // the cup
+        for _ in 0..200 {
+            if game.dialogue.is_some() {
+                tap(&mut game, PRESS_A);
+            }
+            game.update(Buttons::default());
+        }
+        assert_eq!(assets::MAPS[game.map.index()].id, "grod");
+        assert_eq!(game.inventory[cup], 1, "the cup is gone");
     }
 
     /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,

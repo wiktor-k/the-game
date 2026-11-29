@@ -54,8 +54,10 @@ pub enum Sprite {
     Chest {
         open: bool,
     },
-    /// Nothing drawn: signs and other things drawn by the map.
-    Hidden,
+    /// Nothing drawn: signs and other things drawn by the map. In the way
+    /// and there to talk to over this size, the feet at the middle of its
+    /// bottom.
+    Hidden(Size),
     /// A map tile (index into the atlas), for props like rubble.
     Tile(u16),
     /// A boss: square frames side by side, as tall as the sheet, played in
@@ -113,6 +115,10 @@ impl Actor {
     pub fn hitbox_at(&self, pos: Point) -> Rectangle {
         let shape = match self.sprite {
             Sprite::Tile(_) => PROP_HITBOX,
+            Sprite::Hidden(size) => Rectangle::new(
+                Point::new(8 - size.width as i32 / 2, 16 - size.height as i32),
+                size,
+            ),
             // The lower third of a boss, two thirds of its width.
             Sprite::Big(_) => {
                 let size = self.sprite.size() as i32;
@@ -209,7 +215,7 @@ impl Actor {
                 let src = Rectangle::new(Point::new(16 * open as i32, 0), Size::new(16, 14));
                 CHEST.draw(d, src, self.px() + Point::new(0, 2))
             }
-            Sprite::Hidden => Ok(()),
+            Sprite::Hidden(_) => Ok(()),
             Sprite::Tile(n) => crate::assets::draw_tile(d, n, self.px(), 0),
         }
     }

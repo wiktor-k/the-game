@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="29">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="31">
  <properties>
   <property name="name" value="Hinoki Village"/>
   <property name="music" value="4 - Village"/>
@@ -127,7 +127,7 @@
 0,0,0,0,0,0,0,3180,1275,1298,1275,1298,0,0,0,0,0,0,0,0,0,2810,2811,2812,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1280,0,2887,0,0,0,0,1280,0,0,0,0,
 0,0,0,0,0,0,0,0,1795,1795,0,1795,1795,0,0,0,0,0,0,0,0,0,0,0,0,0,1280,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2064,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2064,0,2282,2283,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,2887,0,0,0,0,2067,0,0,0,2066,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -231,7 +231,7 @@
 1051,1052,0,1586,1587,1588,1589,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1569,1570,1571,0,0,2249,2250,0,0,0,1051,1052,
-1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1602,1603,1604,0,0,2282,2283,0,0,0,0,1051,
+1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1602,1603,1604,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,1049,1050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,1557,1558,1559,1560,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
@@ -379,12 +379,6 @@
   <object id="15" name="level 0" x="208" y="432" width="32" height="16"/>
   <object id="16" name="spawn" x="72" y="110">
    <point/>
-  </object>
-  <object id="28" name="to grod" x="370.023" y="118.078" width="26.7735" height="18.5355">
-   <properties>
-    <property name="map" value="grod"/>
-    <property name="to" value="entrance"/>
-   </properties>
   </object>
  </objectgroup>
  <objectgroup id="12" name="npcs">
@@ -562,6 +556,18 @@
 
 (on talk
   (say &quot;Cluck?&quot;))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="29" name="frog" x="368" y="112" width="32" height="16">
+   <properties>
+    <property name="script-file" type="file" value="frog.lisp"/>
+   </properties>
+  </object>
+  <object id="30" name="apples" x="440" y="126">
+   <properties>
+    <property name="chest" value="apple"/>
+    <property name="count" type="int" value="3"/>
    </properties>
    <point/>
   </object>

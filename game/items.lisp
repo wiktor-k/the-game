@@ -22,6 +22,10 @@
   "A rice ball."
   (price 12))
 
+(item apple "Apple" "Food/SeedBig3.png" (heal 6)
+  "Crisp and sweet."
+  (price 5))
+
 (item cookie "Cookie" "Food/FortuneCookie.png" (heal 20)
   "Its fortune: 'Rest is a weapon too.'"
   (price 20))

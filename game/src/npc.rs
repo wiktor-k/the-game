@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{SFX_ALL, Sfx},
+    assets::{SCRIPT_WARPS, SFX_ALL, Sfx, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, Stats},
     map::{Map, TILE},
@@ -46,6 +46,11 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    JumpIfPicked {
+        item: u16,
+        value: bool,
+        target: u16,
+    },
     Jump(u16),
     End,
     Ask(&'static str),
@@ -63,6 +68,8 @@ pub enum Op {
     /// Asks the player to pick one of these items; goes on if they do,
     /// stops if they don't.
     Use(&'static [u16]),
+    /// Takes the player to `SCRIPT_WARPS[n]`.
+    Warp(u16),
 }
 
 /// A script asking the player to pick an item from the bag, see
@@ -72,8 +79,8 @@ pub enum Pick {
     None,
     /// Waiting for the player to pick one of these.
     Asking(&'static [u16]),
-    /// Whether they picked one.
-    Picked(bool),
+    /// The one they picked, if they did.
+    Picked(Option<u16>),
 }
 
 /// An NPC as placed in Tiled.
@@ -124,6 +131,10 @@ pub struct World<'a> {
     pub sleep: &'a mut Option<Sleep>,
     /// An item a script asks the player to pick.
     pub pick: &'a mut Pick,
+    /// Where a script sends the player.
+    pub warp: &'a mut Option<&'static Warp>,
+    /// Set when a script heals the party, to show it.
+    pub healed: &'a mut bool,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -194,6 +205,8 @@ pub struct Npc {
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
+    /// What the player last picked when the script asked, see [`Op::Use`].
+    picked: Option<u16>,
 }
 
 impl Npc {
@@ -205,6 +218,7 @@ impl Npc {
             lurking: def.ambush,
             start: Thread::new(def.start),
             talk: None,
+            picked: None,
         }
     }
 
@@ -281,7 +295,8 @@ impl Npc {
                     Pick::Asking(_) => break,
                     Pick::Picked(picked) => {
                         *world.pick = Pick::None;
-                        if !picked {
+                        self.picked = picked;
+                        if picked.is_none() {
                             thread.wait = Wait::Done;
                             break;
                         }
@@ -364,6 +379,15 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfPicked {
+                    item,
+                    value,
+                    target,
+                } => {
+                    if (self.picked == Some(item)) == value {
+                        thread.pc = target;
+                    }
+                }
                 Op::Jump(target) => thread.pc = target,
                 Op::End => thread.wait = Wait::Done,
                 Op::Ask(text) => {
@@ -395,7 +419,9 @@ impl Npc {
                     for stats in world.party.iter_mut() {
                         (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);
                     }
+                    *world.healed = true;
                 }
+                Op::Warp(n) => *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]),
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }

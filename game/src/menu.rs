@@ -71,8 +71,8 @@ pub enum Action {
     Play(Sfx),
     /// Close the menu.
     Close,
-    /// Close the item picker: whether one was picked.
-    Picked(bool),
+    /// Close the item picker, with the item picked if one was.
+    Picked(Option<usize>),
     /// Save in a slot, or empty it.
     Save(usize),
     Delete(usize),
@@ -325,14 +325,13 @@ impl Menu {
     /// has, A picks one, B (or X) gives up.
     fn choose_use(&mut self, pressed: Buttons, inventory: &[u8]) -> Action {
         if pressed.b || pressed.x {
-            return Action::Picked(false);
+            return Action::Picked(None);
         }
         let usable = self.usable(inventory);
         if pressed.a {
-            return if usable > 0 {
-                Action::Picked(true)
-            } else {
-                Action::Play(Sfx::Denied)
+            return match self.row(inventory, self.cursor) {
+                Some(item) if usable > 0 => Action::Picked(Some(item)),
+                _ => Action::Play(Sfx::Denied),
             };
         }
         let before = self.cursor;
@@ -734,8 +733,8 @@ impl Menu {
             gold,
             usable,
         )?;
-        // Too little of it to see: the triangle then.
-        if room.size.height < 3 && next < self.rows(inventory) {
+        // And a triangle on the divider below.
+        if next < self.rows(inventory) {
             ui::more(d, Point::new(middle, bottom - 4), false)?;
         }
 

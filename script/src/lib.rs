@@ -62,6 +62,13 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if the item picked by the last `Use` being `item`
+    /// equals `value`.
+    JumpIfPicked {
+        item: u16,
+        value: bool,
+        target: usize,
+    },
     Jump(usize),
     End,
     /// Shows the text with a choice of the `Choice`s right after it, then
@@ -85,6 +92,12 @@ pub enum Op {
     /// Asks the player to pick one of these items from the bag; the script
     /// goes on if they do and stops if they don't.
     Use(Vec<u16>),
+    /// Takes the player to the point named in a map (file name without
+    /// `.tmx`), as a warp object does. The build resolves the names.
+    Warp {
+        map: String,
+        point: String,
+    },
 }
 
 impl Op {
@@ -122,6 +135,11 @@ impl Op {
             } => {
                 format!("Op::JumpIfMember {{ member: {member}, value: {value}, target: {target} }}")
             }
+            Op::JumpIfPicked {
+                item,
+                value,
+                target,
+            } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
             Op::Ask(text) => format!("Op::Ask({text:?})"),
@@ -134,6 +152,7 @@ impl Op {
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::Use(items) => format!("Op::Use(&{items:?})"),
+            Op::Warp { .. } => unreachable!("the build numbers warps once it knows the maps"),
         }
     }
 }
@@ -565,6 +584,7 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
         | Op::JumpIf { target, .. }
         | Op::JumpIfHas { target, .. }
         | Op::JumpIfMember { target, .. }
+        | Op::JumpIfPicked { target, .. }
         | Op::Choice(_, target) = op
         {
             *target = c.labels[*target];
@@ -716,6 +736,13 @@ impl Compiler<'_> {
                     .collect::<Result<_, _>>()?;
                 self.ops.push(Op::Use(items));
             }
+            "warp" => {
+                arity(2..=2)?;
+                self.ops.push(Op::Warp {
+                    map: symbol(&args[0])?.to_owned(),
+                    point: symbol(&args[1])?.to_owned(),
+                });
+            }
             "shop" => {
                 arity(1..=MAX_WARES)?;
                 let mut wares = Vec::new();
@@ -850,6 +877,15 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("picked", [item]) => {
+                let item = self.item(item)?;
+                self.ops.push(Op::JumpIfPicked {
+                    item,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("not", [inner]) => self.cond(inner, !when, target),
             ("and" | "or", [init @ .., last]) => {
                 // `and` is decided early by a false part, `or` by a true one.
@@ -868,7 +904,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             _ => Err(format!(
-                "line {line}: expected a flag, (has …), (in-party …), (not …), (and …) or (or …)"
+                "line {line}: expected a flag, (has …), (in-party …), (picked …), (not …), (and …) or (or …)"
             )),
         }
     }
@@ -958,6 +994,8 @@ mod tests {
         party: Vec<u16>,
         /// Answer to questions.
         answer: usize,
+        /// The item picked when asked to.
+        picked: u16,
     }
 
     /// Runs a section, ignoring movement, and returns what was said.
@@ -998,6 +1036,15 @@ mod tests {
                     value,
                     target,
                 } => (state.party.contains(member) == *value).then_some(*target),
+                Op::JumpIfPicked {
+                    item,
+                    value,
+                    target,
+                } => ((state.picked == *item) == *value).then_some(*target),
+                Op::Warp { map, point } => {
+                    said.push(format!("warp {map} {point}"));
+                    None
+                }
                 Op::Ask(text) => {
                     said.push(text.clone());
                     match &script.ops[pc + 1 + state.answer] {
@@ -1154,6 +1201,22 @@ mod tests {
         assert_eq!(script.ops[0], Op::Use(vec![0]));
         assert_eq!(Op::Use(vec![1]).to_rust(), "Op::Use(&[1])");
         assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
+    }
+
+    #[test]
+    fn offering_an_item_branches_on_which() {
+        let src = r#"(on talk
+            (use potion medipack)
+            (if (picked potion) (do (take potion) (say "Yum.")) (warp grod entrance)))"#;
+        let mut state = State {
+            items: [1, 1],
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["Yum."]);
+        assert_eq!(state.items, [0, 1]);
+        state.picked = 1;
+        assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
+        assert!(err("(on talk (warp grod))").contains("wrong number of arguments"));
     }
 
     #[test]

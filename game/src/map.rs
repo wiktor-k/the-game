@@ -187,8 +187,9 @@ mod tests {
 
     /// Walking tile by tile from where the game starts, through warps and
     /// ladders, reaches every map, every warp, and a spot next to every
-    /// chest on its level. Coarse (NPCs are ignored), but it catches
-    /// walled-off doors and chests.
+    /// chest on its level. Scripts' warps count once their map is reached.
+    /// Coarse (NPCs are ignored), but it catches walled-off doors and
+    /// chests.
     #[test]
     fn everything_is_reachable() {
         use std::collections::{HashSet, VecDeque};
@@ -201,9 +202,20 @@ mod tests {
         let start = (assets::START_MAP, tile(assets::START), 0);
         let mut seen = HashSet::from([start]);
         let mut queue = VecDeque::from([start]);
+        let mut scripted = HashSet::new();
         while let Some((i, (tx, ty), level)) = queue.pop_front() {
             let map = Map::new(assets::MAPS[i]);
             let mut next = vec![];
+            if scripted.insert(i) {
+                for op in map.npcs().iter().flat_map(|npc| npc.ops) {
+                    if let crate::npc::Op::Warp(n) = op {
+                        let warp = &assets::SCRIPT_WARPS[usize::from(*n)];
+                        let to = Map::new(assets::MAPS[usize::from(warp.map)]);
+                        let level = to.zone_level(warp.to).unwrap_or(0);
+                        next.push((usize::from(warp.map), tile(warp.to), level));
+                    }
+                }
+            }
             for t in [(tx + 1, ty), (tx - 1, ty), (tx, ty + 1), (tx, ty - 1)] {
                 if free(&map, t, level) {
                     let to = map.zone_level(center(t)).filter(|&l| free(&map, t, l));

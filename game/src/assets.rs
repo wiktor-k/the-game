@@ -8,7 +8,7 @@ use embedded_graphics::{
 
 #[allow(unused_imports)] // used by the generated code
 use crate::{
-    actor::{Dir, Sprite},
+    actor::{Dir, HITBOX, Sprite},
     audio::Sound,
     battle::MonsterDef,
     items::{CharacterDef, Effect, ItemDef, Poses, Slot, Stat},

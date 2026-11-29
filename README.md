@@ -154,7 +154,8 @@ someone talks.
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick an item: these on top, the rest greyed out; goes on if one is picked, ends the script otherwise |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(not …)`, `(and …)`, `(or …)` |
+| `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
@@ -176,7 +177,12 @@ A point object with a `sign` property is something to read: pressing A
 while facing it shows the text. Draw the sign (or statue) with tiles and
 put collision under it; the object itself is invisible. A point object with
 just a `script` is the same, with a script instead of a text: Ben's bed
-asks whether to rest, then `(sleep)`s and `(heal)`s the party.
+asks whether to rest, then `(sleep)`s and `(heal)`s the party (they sparkle).
+A rectangle with just a `script` is in the way and there to talk to all
+over it, so it needs no collision: the stone frogs in the village and by the
+stairs to the boss share `game/maps/frog.lisp` (a `script-file`). They say
+something wise, then offer to save, or to take an offering: an apple heals
+the party and gets eaten, the Gold Cup takes them to Grod and stays theirs.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
@@ -199,7 +205,8 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
 
-Healing items are food, from onigiri (10 HP) to honey (all of it).
+Healing items are food, from an apple (6 HP) to honey (all of it).
+Apples are cheap, and most monsters leave one behind every other time.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one, like key items, can't be bought
@@ -376,9 +383,9 @@ the latest save, if there's one. Up and down choose, A starts or loads; Y
 (S on a keyboard) deletes a save, after asking.
 
 Where there are no monsters on the map (the village, the houses) the menu
-has a Save tab with the same slots. In dungeons there are save points: a
-prop whose script is `(on talk (save))`, like the orb by the locked door in
-the mine. Saving over a slot asks first; the slots stay up after saving.
+has a Save tab with the same slots. Elsewhere there are save points:
+anything whose script runs `(save)`, like the stone frog by the stairs to
+the boss. Saving over a slot asks first; the slots stay up after saving.
 
 A save holds the flags, items, gold, party and where the player stands,
 naming things by hashes of their names, so it still loads after

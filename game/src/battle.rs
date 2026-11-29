@@ -995,13 +995,7 @@ impl Battle {
             _ => {}
         }
         for (sheet, width, at, t) in effects {
-            let frame = i32::from(t / FX_FRAME);
-            let size = Size::new(width, sheet.size().height);
-            if frame < (sheet.size().width / width) as i32 {
-                let src = Rectangle::new(Point::new(frame * width as i32, 0), size);
-                let half = Point::new(size.width as i32 / 2, size.height as i32 / 2);
-                sheet.draw(d, src, at - half)?;
-            }
+            draw_effect(d, sheet, width, at, t)?;
         }
         Ok(())
     }
@@ -1217,6 +1211,25 @@ impl Battle {
         }
         Ok(())
     }
+}
+
+/// Frame `t / FX_FRAME` of an effect `sheet` of `width`-wide frames,
+/// centred on `at`; nothing once it's over.
+pub fn draw_effect<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    sheet: &Sheet,
+    width: u32,
+    at: Point,
+    t: u16,
+) -> Result<(), D::Error> {
+    let frame = i32::from(t / FX_FRAME);
+    let size = Size::new(width, sheet.size().height);
+    if frame < (sheet.size().width / width) as i32 {
+        let src = Rectangle::new(Point::new(frame * width as i32, 0), size);
+        let half = Point::new(size.width as i32 / 2, size.height as i32 / 2);
+        sheet.draw(d, src, at - half)?;
+    }
+    Ok(())
 }
 
 /// Where the windows are on a screen of `size`: fighters standing there
