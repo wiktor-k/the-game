@@ -1818,18 +1818,6 @@ mod tests {
         assert_eq!((game.inventory[cookie], game.inventory[key]), (0, 1));
     }
 
-    /// Fights `game`'s battle out with A, at most `n` times.
-    fn fight_it_out(game: &mut Game, n: usize) {
-        for _ in 0..n {
-            if game.battle.is_none() {
-                return;
-            }
-            game.update(PRESS_A);
-            game.update(Buttons::default());
-        }
-        panic!("the battle didn't end");
-    }
-
     /// Touching the sword on the dojo wall, the master fights for it:
     /// losing gets mocked, not game over; winning gets the sword off the
     /// wall.
