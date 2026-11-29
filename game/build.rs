@@ -152,8 +152,18 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
-             counter: {}, revive: {}, drops: &{drops:?} }},",
-            m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold, m.boss, m.counter, m.revive
+             counter: {}, revive: {}, drain: {}, drops: &{drops:?} }},",
+            m.name,
+            m.hp,
+            m.attack,
+            m.defense,
+            m.speed,
+            m.exp,
+            m.gold,
+            m.boss,
+            m.counter,
+            m.revive,
+            m.drain
         )
         .unwrap();
     }
@@ -216,6 +226,12 @@ fn main() {
     // Saves name things, so they still load after the lists change.
     let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
+    // What can be used in battle: food.
+    let consumables: Vec<usize> = (ctx.items.iter().enumerate())
+        .filter(|(_, i)| matches!(i.effect, script::Effect::Heal(_) | script::Effect::HealAll))
+        .map(|(n, _)| n)
+        .collect();
+    writeln!(code, "pub static CONSUMABLES: &[u16] = &{consumables:?};").unwrap();
     let ids: Vec<&str> = ctx.characters.iter().map(|c| c.id.as_str()).collect();
     writeln!(code, "pub static CHARACTER_IDS: &[&str] = &{ids:?};").unwrap();
 

@@ -79,11 +79,6 @@ impl ItemDef {
         self.price.map(|price| (price / 2).max(1))
     }
 
-    /// Whether it's used up, like a potion; only those work in battle.
-    pub fn consumable(&self) -> bool {
-        matches!(self.effect, Effect::Heal(_) | Effect::HealAll)
-    }
-
     /// What it does, e.g. "Restores 10 HP" or "Weapon ATK +4"; hidden
     /// effects stay hidden.
     pub fn write_effect(&self, w: &mut impl Write) {

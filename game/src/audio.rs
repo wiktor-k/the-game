@@ -96,7 +96,13 @@ impl Mixer {
     pub fn handle(&mut self, event: AudioEvent) {
         match event {
             AudioEvent::Music(track) => {
-                self.music = TRACKS.get(usize::from(track)).map(|s| Voice::new(s, true));
+                // The track playing already goes on.
+                let sound = TRACKS.get(usize::from(track));
+                let playing = self.music.as_ref().map(|v| v.sound);
+                let same = matches!((sound, playing), (Some(a), Some(b)) if core::ptr::eq(a, b));
+                if !same {
+                    self.music = sound.map(|s| Voice::new(s, true));
+                }
             }
             AudioEvent::Sfx(sfx) => {
                 // Restart the same sound if it's playing, else take a free
@@ -168,6 +174,17 @@ mod tests {
             loudness(&mut mixer, rate); // skip a quiet intro
             assert!(loudness(&mut mixer, rate) > 100, "silent at {rate} Hz");
         }
+    }
+
+    #[test]
+    fn the_same_music_goes_on() {
+        let mut mixer = Mixer::new();
+        mixer.handle(AudioEvent::Music(0));
+        loudness(&mut mixer, 16_000);
+        let at = mixer.music.as_ref().map(|v| v.pos);
+        assert!(at > Some(0));
+        mixer.handle(AudioEvent::Music(0));
+        assert_eq!(mixer.music.as_ref().map(|v| v.pos), at, "started over");
     }
 
     #[test]

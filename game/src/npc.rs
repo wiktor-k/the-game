@@ -57,6 +57,9 @@ pub enum Op {
     },
     /// Goes on with one of the next this many ops, at random.
     OneOf(u16),
+    /// A tile's step in a free direction, at random, staying this many
+    /// tiles from where the NPC started.
+    Wander(u8),
     Jump(u16),
     End,
     Ask(&'static str),
@@ -84,6 +87,17 @@ pub enum Op {
         npc: &'static str,
         monster: u16,
     },
+}
+
+/// The ways to wander.
+const WANDER: [Dir; 4] = [Dir::Up, Dir::Right, Dir::Down, Dir::Left];
+
+/// The next of `rng`'s numbers, xorshift.
+fn roll(rng: &mut u32) -> u32 {
+    *rng ^= *rng << 13;
+    *rng ^= *rng >> 17;
+    *rng ^= *rng << 5;
+    *rng
 }
 
 /// A script's battle, see [`Op::Fight`].
@@ -244,13 +258,17 @@ pub struct Npc {
     picked: Option<u16>,
     /// Whether the party won the script's last battle, see [`Op::Fight`].
     won: bool,
+    /// Where it started, see [`Op::Wander`].
+    home: Point,
 }
 
 impl Npc {
     pub fn new(def: &'static NpcDef, map: &Map) -> Self {
+        let actor = Actor::new(def.sprite, map, def.feet, def.level, def.dir);
         Self {
             def,
-            actor: Actor::new(def.sprite, map, def.feet, def.level, def.dir),
+            home: actor.feet(),
+            actor,
             hidden: false,
             lurking: def.ambush,
             start: Thread::new(def.start),
@@ -439,13 +457,22 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
-                Op::OneOf(n) => {
-                    // xorshift
-                    let rng = &mut *world.rng;
-                    *rng ^= *rng << 13;
-                    *rng ^= *rng >> 17;
-                    *rng ^= *rng << 5;
-                    thread.pc += (*rng % u32::from(n.max(1))) as u16;
+                Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,
+                Op::Wander(tiles) => {
+                    let reach = i32::from(tiles) * TILE;
+                    let first = roll(world.rng) as usize;
+                    let free = (0..4).map(|k| WANDER[(first + k) % 4]).find(|dir| {
+                        let step = dir.delta() * TILE;
+                        let away = self.actor.feet() + step - self.home;
+                        let to = self.actor.hitbox().translate(step);
+                        away.x.abs() <= reach
+                            && away.y.abs() <= reach
+                            && !world.map.is_blocked(&to, self.actor.level)
+                    });
+                    if let Some(dir) = free {
+                        self.actor.dir = dir;
+                        thread.wait = Wait::Walk(dir, TILE * SUBPX);
+                    }
                 }
                 Op::Jump(target) => thread.pc = target,
                 Op::End => thread.wait = Wait::Done,

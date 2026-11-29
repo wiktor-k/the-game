@@ -435,10 +435,13 @@
    <properties>
     <property name="script">(on start
   (loop
-    (walk right 4)
-    (wait 90)
-    (walk left 4)
-    (wait 90)))
+    (wander 3)
+    (one-of
+      (wait 40)
+      (wait 90)
+      (do (wander 3) (wait 30))
+      (do (face left) (wait 50) (face right) (wait 50))
+      (do (face down) (wait 120)))))
 
 (on talk
   (face player)
@@ -465,11 +468,13 @@
     <property name="script">(on start
   (loop
     (face up)
-    (wait 50)
-    (walk right 1)
+    (wait 40)
+    (wander 1)
     (face up)
-    (wait 50)
-    (walk left 1)))
+    (one-of
+      (wait 30)
+      (wait 60)
+      (do (face left) (wait 15) (face right) (wait 15) (face up) (wait 30)))))
 
 (on talk
   (face player)
@@ -493,10 +498,13 @@
    <properties>
     <property name="script">(on start
   (loop
-    (walk left 2)
-    (wait 40)
-    (walk right 2)
-    (wait 40)))
+    (wander 3)
+    (one-of
+      (wait 10)
+      (wait 25)
+      (wait 60)
+      (do (wander 3) (wander 3))
+      (do (face left) (wait 30) (face right) (wait 30)))))
 
 (on talk
   (face player)
@@ -510,10 +518,12 @@
     <property name="animal" value="Dog"/>
     <property name="script">(on start
   (loop
-    (walk right 3)
-    (wait 60)
-    (walk left 3)
-    (wait 120)))
+    (wander 4)
+    (one-of
+      (wait 15)
+      (wait 40)
+      (wait 120)
+      (do (wander 4) (wander 4) (wander 4)))))
 
 (on talk
   (face player)
@@ -534,24 +544,20 @@
     <property name="animal" value="Chicken/White"/>
     <property name="script">(on start
   (loop
-    (walk right 2)
-    (wait 30)
-    (walk left 2)
-    (wait 50)))
+    (wander 2)
+    (one-of (wait 20) (wait 50) (wait 90))))
 
 (include &quot;chicken.lisp&quot;)</property>
    </properties>
    <point/>
   </object>
-  <object id="27" name="rooster" x="104" y="302">
+  <object id="27" name="rooster" x="104" y="286">
    <properties>
     <property name="animal" value="Chicken/Brown"/>
     <property name="script">(on start
   (loop
-    (walk right 1)
-    (wait 30)
-    (walk left 1)
-    (wait 50)))
+    (wander 1)
+    (one-of (wait 30) (wait 60) (wait 100))))
 
 (include &quot;chicken.lisp&quot;)</property>
    </properties>

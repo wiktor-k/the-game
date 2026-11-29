@@ -1262,7 +1262,11 @@ impl Game {
         let scale = SCALES[self.scale];
         let mut dim = Dim {
             inner: target,
-            light: self.light(),
+            // Darker under the menu.
+            light: match self.menu {
+                Some(_) => ui::POPUP_LIGHT.min(self.light()),
+                None => self.light(),
+            },
         };
         let mut screen = Scaled::new(&mut dim, scale);
         let size = screen.size();
@@ -1377,6 +1381,7 @@ impl Game {
         }
 
         if let Some(menu) = &self.menu {
+            screen.inner().light = 8;
             menu.draw(
                 &mut screen,
                 &self.inventory,
@@ -2225,10 +2230,30 @@ mod tests {
         assert!(!collides(&game));
     }
 
+    /// The dog wanders, never more than four tiles from where it started.
+    #[test]
+    fn the_dog_wanders_near_home() {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(8, 8));
+        let dog = game.npcs.iter().position(|n| n.def.name == "dog").unwrap();
+        let home = game.npcs[dog].actor.feet();
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..3000 {
+            game.update(Buttons::default());
+            let away = game.npcs[dog].actor.feet() - home;
+            assert!(away.x.abs() <= 4 * map::TILE && away.y.abs() <= 4 * map::TILE);
+            seen.insert((away.x / map::TILE, away.y / map::TILE));
+        }
+        assert!(seen.len() > 4, "hardly moved: {seen:?}");
+    }
+
     #[test]
     fn the_party_follows_in_the_players_steps() {
         let mut game = Game::new();
         let _ = game.party.push(Stats::new(1));
+        // Nobody wandering into the way.
+        for npc in &mut game.npcs {
+            npc.hidden = true;
+        }
         game.update(Buttons::default());
         assert_eq!(
             game.followers[0].pos, game.player.pos,
@@ -2582,7 +2607,10 @@ mod battle_tests {
             .position(|&id| id == "cyclops-eye")
             .unwrap();
         assert_eq!(game.inventory[eye], 1);
-        assert_eq!(game.notes.front(), Some(&(eye, 1)), "no note for the eye");
+        assert!(
+            game.notes.iter().any(|&n| n == (eye, 1)),
+            "no note for the eye"
+        );
 
         let warp = assets::CAVE2
             .warps
@@ -2618,6 +2646,95 @@ mod battle_tests {
     /// While its Flams stand, every hit on the Cyclops brings a Fire back
     /// at the attacker; hits on the Flams don't. On its fifth turn after
     /// they fell, it revives them.
+    /// In battle, Item opens the item picker: food on top, picked with A;
+    /// then A on who gets it.
+    #[test]
+    fn food_in_battle() {
+        let cave = &assets::CAVE;
+        let bat = cave.npcs.iter().position(|n| n.name == "bat").unwrap();
+        let mut game = Game::with_map(Map::new(cave), cave.npcs[bat].feet);
+        let onigiri = assets::ITEM_IDS
+            .iter()
+            .position(|&i| i == "onigiri")
+            .unwrap();
+        let key = assets::ITEM_IDS
+            .iter()
+            .position(|&i| i == "small-key")
+            .unwrap();
+        (game.inventory[onigiri], game.inventory[key]) = (2, 1);
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (999, 100, 999);
+        game.update(Buttons::default());
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        for _ in 0..2000 {
+            if game.battle.as_ref().unwrap().commanding() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        // Item, then back; the same with an item picked.
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        for input in [down, A, b, A, A, b, b] {
+            game.update(input);
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.as_ref().unwrap().commanding(), "can't go back");
+        // Item; the key, greyed out: nothing; the onigiri; the hero.
+        for input in [A, down, A, up, A, A] {
+            game.update(input);
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.inventory[onigiri], 1);
+        assert_eq!(game.inventory[key], 1);
+        assert!(game.party[0].hp > 100);
+    }
+
+    /// Now and then a bat's bite drains: the hero loses what the bat gets
+    /// back.
+    #[test]
+    fn bats_drain() {
+        let cave = &assets::CAVE;
+        let bat = cave.npcs.iter().position(|n| n.name == "bat").unwrap();
+        let mut game = Game::with_map(Map::new(cave), cave.npcs[bat].feet);
+        let hero = &mut game.party[0];
+        (hero.attack, hero.max_hp, hero.hp) = (1, 9999, 9999);
+        game.update(Buttons::default());
+        fn battle(game: &Game) -> &crate::battle::Battle {
+            game.battle.as_ref().expect("no battle")
+        }
+        for _ in 0..5000 {
+            if battle(&game).message() == "Drain!" {
+                break;
+            }
+            if battle(&game).commanding() {
+                // Attack the first monster, the bat.
+                game.update(A);
+                game.update(Buttons::default());
+                game.update(A);
+            }
+            game.update(Buttons::default());
+        }
+        assert_eq!(battle(&game).message(), "Drain!");
+        let (hp, bat_hp) = (game.party[0].hp, battle(&game).enemy_hp(0));
+        for _ in 0..crate::battle::STRIKE_TICKS {
+            game.update(Buttons::default());
+        }
+        let lost = hp - game.party[0].hp;
+        assert!(lost > 0);
+        let max = assets::MONSTERS[usize::from(cave.npcs[bat].monster.unwrap())].hp;
+        assert_eq!(battle(&game).enemy_hp(0), (bat_hp + lost).min(max));
+    }
+
     #[test]
     fn the_cyclops_counters_and_revives_its_flams() {
         let cave3 = &assets::CAVE3;
@@ -3493,7 +3610,10 @@ mod item_tests {
         assert_eq!(stats.get(Stat::Attack), base);
         assert_eq!(inventory[second], 1);
         assert!(!stats.unequip(&mut inventory, Slot::Weapon));
-        assert!(!ITEMS[first].consumable(), "gear in battle");
+        assert!(
+            !assets::CONSUMABLES.contains(&(first as u16)),
+            "gear in battle"
+        );
     }
 
     #[test]

@@ -10,6 +10,8 @@
 ;   as strong as its attack) while others fight beside it.
 ; - (revive n): optional, on its nth turn after the others fell it brings
 ;   them back.
+; - (drain n): optional, chance in a hundred that its turn is a weaker bite
+;   that heals it by as much.
 ; - (drop item chance): optional, any number: an item it may leave behind,
 ;   chance in a hundred.
 ; - speed: how often its turn comes, compared with the party's.
@@ -18,7 +20,7 @@
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3)
   (drop apple 50) (drop onigiri 30))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4)
-  (drop apple 50) (drop onigiri 25))
+  (drain 40) (drop apple 50) (drop onigiri 25))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (exp 16) (gold 8)
   (drop apple 50) (drop yakitori 20))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (exp 24) (gold 12)

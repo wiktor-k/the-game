@@ -11,11 +11,12 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CHARACTERS, FX_CLAW, FX_FIRE, FX_RING, FX_SLASH, FX_SMOKE, FX_SPARK, ITEM_COUNT, ITEMS,
-        MONSTERS, Sfx, Sheet,
+        CHARACTERS, CONSUMABLES, FX_CLAW, FX_FIRE, FX_RING, FX_SLASH, FX_SMOKE, FX_SPARK,
+        ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
     items::{MAX_COUNT, MAX_PARTY, Message, Party, Slot, Stat},
+    menu::{Action, Menu},
     npc::Npc,
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -38,6 +39,9 @@ pub struct MonsterDef {
     /// On this many of its turns after the others fell, it brings them
     /// back (0: never).
     pub revive: u8,
+    /// Chance in a hundred that its turn drains HP: a weaker bite that heals
+    /// it as much.
+    pub drain: u8,
     /// Items it may leave behind: index into `ITEMS`, chance in a hundred.
     pub drops: &'static [(u16, u8)],
 }
@@ -132,12 +136,14 @@ struct Popup {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
     /// `who` strikes `target`; the damage lands `STEP_IN` ticks in, with a
-    /// flash of the screen if it's a critical hit.
+    /// flash of the screen if it's a critical hit. A monster's bite that
+    /// drains heals it by the damage.
     Strike {
         who: Fighter,
         target: Fighter,
         damage: u16,
         critical: bool,
+        drain: bool,
     },
     /// Party member `who` was healed: sparkles.
     Heal { who: usize },
@@ -183,7 +189,8 @@ enum Phase {
     /// Choosing whom to attack: index into the enemies.
     Target(usize),
     /// Choosing an item, then who gets it.
-    Item(usize),
+    /// Choosing an item, with `Battle::items`.
+    Item,
     ItemTarget {
         item: usize,
         member: usize,
@@ -223,6 +230,8 @@ pub struct Battle {
     pub panel_top: bool,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
+    /// The item picker, while choosing an item and who gets it.
+    items: Option<Menu>,
 }
 
 impl Battle {
@@ -273,6 +282,7 @@ impl Battle {
             flash: 0,
             panel_top: false,
             sparring: false,
+            items: None,
             message: Message::new(),
             spots: at,
             party_from: from,
@@ -467,7 +477,10 @@ impl Battle {
                     sound = Some(Sfx::Cursor);
                     self.phase = match cursor {
                         0 => Phase::Target(self.targets().next().unwrap_or(0)),
-                        1 => Phase::Item(0),
+                        1 => {
+                            self.items = Some(Menu::pick(CONSUMABLES));
+                            Phase::Item
+                        }
                         _ => {
                             // Works three times in four, never from a boss.
                             let boss = self.enemies.iter().any(|e| e.def.boss);
@@ -518,24 +531,25 @@ impl Battle {
                             damage
                         },
                         critical,
+                        drain: false,
                     };
                     self.phase = Phase::Act(strike, 0);
                 }
             }
-            Phase::Item(cursor) => {
-                let owned = owned(inventory).count();
-                let moved = step(cursor, pressed, owned.max(1));
-                if moved != cursor {
-                    sound = Some(Sfx::Cursor);
-                }
-                self.phase = Phase::Item(moved);
-                if pressed.b {
-                    self.phase = Phase::Command(1);
-                } else if pressed.a
-                    && let Some(item) = owned_nth(inventory, moved)
-                {
-                    sound = Some(Sfx::Cursor);
-                    self.phase = Phase::ItemTarget { item, member };
+            Phase::Item => {
+                let menu = self.items.get_or_insert_with(|| Menu::pick(CONSUMABLES));
+                let no_saves = core::array::from_fn(|_| None);
+                match menu.update(pressed, inventory, party, gold, &no_saves) {
+                    Action::Picked(Some(item)) => {
+                        sound = Some(Sfx::Cursor);
+                        self.phase = Phase::ItemTarget { item, member };
+                    }
+                    Action::Picked(None) => {
+                        self.items = None;
+                        self.phase = Phase::Command(1);
+                    }
+                    Action::Play(sfx) => sound = Some(sfx),
+                    _ => {}
                 }
             }
             Phase::ItemTarget {
@@ -548,8 +562,9 @@ impl Battle {
                 }
                 self.phase = Phase::ItemTarget { item, member: who };
                 if pressed.b {
-                    self.phase = Phase::Item(0);
+                    self.phase = Phase::Item;
                 } else if pressed.a {
+                    self.items = None;
                     let before = party[who].hp;
                     let message = party[who].use_item(inventory, item);
                     let healed = party[who].hp - before;
@@ -592,11 +607,17 @@ impl Battle {
                         target,
                         damage,
                         critical,
+                        drain,
                     } => {
                         if ticks == STEP_IN {
                             sound = Some(self.land(target, damage, party));
                             if critical {
                                 self.flash = FLASH_TICKS;
+                            }
+                            if let (true, Fighter::Enemy(e)) = (drain, who) {
+                                let enemy = &mut self.enemies[e];
+                                enemy.hp = (enemy.hp + damage).min(enemy.def.hp);
+                                self.popup(self.over(who), damage, true);
                             }
                         }
                         if ticks >= STRIKE_TICKS {
@@ -618,6 +639,7 @@ impl Battle {
                                         target: Fighter::Enemy(e),
                                         damage,
                                         critical: false,
+                                        drain: false,
                                     };
                                     Phase::Act(strike, 0)
                                 }
@@ -714,11 +736,17 @@ impl Battle {
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
         let target = alive[(self.roll() as usize) % alive.len()];
         let damage = self.damage(self.enemies[i].def.attack, party[target].get(Stat::Defense));
+        // Draining: half the damage, back to it.
+        let drain = self.roll() % 100 < u32::from(self.enemies[i].def.drain);
+        if drain {
+            self.say(format_args!("Drain!"));
+        }
         let strike = Act::Strike {
             who: Fighter::Enemy(i),
             target: Fighter::Party(target),
-            damage,
+            damage: if drain { damage.div_ceil(2) } else { damage },
             critical: false,
+            drain,
         };
         self.phase = Phase::Act(strike, 0);
         None
@@ -948,7 +976,7 @@ impl Battle {
         match self.phase {
             Phase::Target(t) => ui::arrow(d, above(self.over(Fighter::Enemy(t))), true)?,
             Phase::ItemTarget { member, .. } => ui::arrow(d, above(self.spots[member]), true)?,
-            Phase::Command(_) | Phase::Item(_) => {
+            Phase::Command(_) | Phase::Item => {
                 if let Fighter::Party(i) = self.turn {
                     ui::arrow(d, above(self.spots[i]), true)?;
                 }
@@ -1034,8 +1062,6 @@ impl Battle {
         let size = d.bounding_box().size;
         let line = CHAR.height as i32;
 
-        let mut s = heapless::String::<12>::new();
-
         // Who's next, as a column of tags on the right: the top of each
         // fighter's sprite on blue for the party, red for monsters. The
         // current turn has the cursor; the rest are set in more the longer
@@ -1043,18 +1069,26 @@ impl Battle {
         // lights up, to see when they act.
         let order = self.turn_order(party);
         let shown = order.len();
-        let column = column_window(size, shown);
+        // Each turn a pixel or more right of the one before: the longer it
+        // comes after it, the more. The column grows with them.
+        let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
+        let mut before = order.first().map_or(0, |&(_, at)| at);
+        let mut x = 0;
+        for (i, &(_, at)) in order.iter().enumerate() {
+            if i > 0 {
+                x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
+            }
+            before = at;
+            let _ = offsets.push(x);
+        }
+        let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
         ui::backdrop(d, &column)?;
         let chosen = match self.phase {
             Phase::Target(e) => Some(Fighter::Enemy(e)),
             Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
             _ => None,
         };
-        // The first turn is never set in, for the cursor to fit next to it.
-        let mut before = order.first().map_or(0, |&(_, at)| at);
-        for (i, &(fighter, at)) in order.iter().take(shown).enumerate() {
-            let indent = ((at - before) * (MAX_INDENT / 2) / FULL_INDENT).min(MAX_INDENT / 2) * 2;
-            before = at;
+        for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
             let y = i as i32 * TAG.height as i32;
             let (sprite, color) = match fighter {
                 Fighter::Party(m) => (
@@ -1109,33 +1143,12 @@ impl Battle {
                 let name = self.enemies[t].def.name;
                 self.message_box(d, name)?;
             }
-            Phase::Item(cursor) | Phase::ItemTarget { item: cursor, .. } => {
-                let (cursor, picked) = match self.phase {
-                    Phase::ItemTarget { item, .. } => {
-                        (owned(inventory).position(|i| i == item).unwrap_or(0), true)
-                    }
-                    _ => (cursor, false),
-                };
-                let visible = 3;
-                let width = size.width.saturating_sub(30).min(110);
-                let area = menu(visible, width);
-                ui::window(d, &area)?;
-                let first = (cursor + 1).saturating_sub(visible);
-                let mut any = false;
-                for (row, item) in owned(inventory).enumerate().skip(first).take(visible) {
-                    any = true;
-                    let at = area.top_left + Point::new(10, 4 + (row - first) as i32 * line);
-                    ui::text(d, ITEMS[item].name, at, if picked { GREY } else { WHITE })?;
-                    s.clear();
-                    let _ = write!(s, "x{}", inventory[item]);
-                    let right = area.top_left.x + area.size.width as i32 - 5;
-                    ui::text_right(d, &s, Point::new(right, at.y), WHITE)?;
-                    if row == cursor {
-                        ui::arrow(d, at + Point::new(-3, 4), false)?;
-                    }
-                }
-                if !any {
-                    ui::text(d, "No items.", area.top_left + Point::new(10, 4), GREY)?;
+            // The item picker over everything; it's out of the way while
+            // choosing who gets the item.
+            Phase::Item => {
+                if let Some(items) = &self.items {
+                    let no_saves = core::array::from_fn(|_| None);
+                    items.draw(d, inventory, party, 0, &no_saves)?;
                 }
             }
             Phase::Won(line) => {
@@ -1149,13 +1162,13 @@ impl Battle {
         if let Phase::ItemTarget { item, member } = self.phase
             && let Some(stats) = party.get(member)
         {
-            // Next to the items.
-            let items = menu(3, 0);
+            // Next to where the commands go.
+            let commands = menu(COMMANDS.len(), COMMANDS_WIDTH);
             let mut area = message_window(size, 2, top);
             area.top_left.y = if top {
-                items.top_left.y + items.size.height as i32 + 2
+                commands.top_left.y + commands.size.height as i32 + 2
             } else {
-                items.top_left.y - area.size.height as i32 - 2
+                commands.top_left.y - area.size.height as i32 - 2
             };
             ui::window(d, &area)?;
             let at = area.top_left + Point::new(5, 4);
@@ -1239,31 +1252,31 @@ pub fn draw_effect<D: DrawTarget<Color = Rgb565>>(
 /// at the top, only the first line counts.
 pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
     [
-        column_window(size, PREVIEW),
+        column_window(size, COLUMN_MAX, PREVIEW),
         menu_window(size, COMMANDS.len(), COMMANDS_WIDTH, top),
         message_window(size, 1, top),
     ]
 }
 
-/// The turn order column, with `shown` turns.
-fn column_window(size: Size, shown: usize) -> Rectangle {
+/// The turn order column, `width` wide with `shown` turns, at the top right.
+fn column_window(size: Size, width: u32, shown: usize) -> Rectangle {
     Rectangle::new(
-        Point::new(size.width as i32 - COLUMN_LEFT, 2),
-        Size::new(COLUMN_WIDTH, TAG.height * shown.max(1) as u32),
+        Point::new(size.width as i32 - width as i32 - 2, 2),
+        Size::new(width, TAG.height * shown.max(1) as u32),
     )
 }
 
-/// Distance of the turn order column from the right edge, and its width:
-/// a tag, a pixel, the cursor (3 pixels) and a pixel after it. Later turns
-/// are set in up to `MAX_INDENT` within that.
-const COLUMN_LEFT: i32 = COLUMN_WIDTH as i32 + 2;
-const COLUMN_WIDTH: u32 = TAG.width + 5;
+/// The turn order column's width: at least a tag, a pixel, the cursor (3
+/// pixels) and a pixel after it; at most with every later turn `MAX_STEP`
+/// right of the one before.
+const COLUMN_MIN: u32 = TAG.width + 5;
+const COLUMN_MAX: u32 = TAG.width + (PREVIEW as u32 - 1) * MAX_STEP;
 /// A fighter's tag in the turn order: a face.
 const TAG: Size = Size::new(16, 10);
-/// How far a turn is set in at most, in pixels, and how long after the one
-/// before it comes for that: as long as a turn takes at speed 6.
-const MAX_INDENT: u32 = 4;
-const FULL_INDENT: u32 = TURN / 6;
+/// How far right of the one before a turn is at most, in pixels, and how
+/// long after it it comes for that: as long as a turn takes at speed 6.
+const MAX_STEP: u32 = 3;
+const FULL_STEP: u32 = TURN / 6;
 const PARTY_TAG: Rgb565 = Rgb565::new(8, 26, 28);
 const ENEMY_TAG: Rgb565 = Rgb565::new(20, 10, 6);
 const CHOSEN_TAG: Rgb565 = Rgb565::new(28, 52, 8);
@@ -1294,7 +1307,7 @@ fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
     let height = rows as u32 * CHAR.height + 8;
     Rectangle::new(
         Point::new(2, edge(size, height, top)),
-        Size::new(size.width.saturating_sub(COLUMN_LEFT as u32 + 4), height),
+        Size::new(size.width.saturating_sub(COLUMN_MAX + 6), height),
     )
 }
 
@@ -1308,13 +1321,4 @@ fn step(cursor: usize, pressed: Buttons, count: usize) -> usize {
     } else {
         cursor.min(count - 1)
     }
-}
-
-/// Items usable in battle that the party has.
-fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    (0..inventory.len()).filter(|&i| inventory[i] > 0 && ITEMS[i].consumable())
-}
-
-fn owned_nth(inventory: &[u8], n: usize) -> Option<usize> {
-    owned(inventory).nth(n)
 }

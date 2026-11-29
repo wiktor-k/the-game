@@ -55,6 +55,11 @@ impl<'a, D: DrawTarget<Color = Rgb565>> Scaled<'a, D> {
         assert!(scale > 0);
         Self { inner, scale }
     }
+
+    /// What it draws on.
+    pub fn inner(&mut self) -> &mut D {
+        self.inner
+    }
 }
 
 impl<D: DrawTarget<Color = Rgb565>> OriginDimensions for Scaled<'_, D> {

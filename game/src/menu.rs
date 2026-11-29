@@ -258,7 +258,7 @@ impl Menu {
             return self.choose_gear(pressed, inventory, party, SLOTS[slot], pick);
         }
         if let Some(slot) = self.slot {
-            return self.choose_slot(pressed, inventory, slot);
+            return self.choose_slot(pressed, inventory, party.len(), slot);
         }
         if pressed.b {
             return Action::Close;
@@ -327,11 +327,12 @@ impl Menu {
         if pressed.b || pressed.x {
             return Action::Picked(None);
         }
-        let usable = self.usable(inventory);
+        // The cursor goes over the greyed out ones too, but they can't be
+        // picked.
         if pressed.a {
             return match self.row(inventory, self.cursor) {
-                Some(item) if usable > 0 => Action::Picked(Some(item)),
-                _ => Action::Play(Sfx::Denied),
+                Some(item) if self.cursor < self.usable(inventory) => Action::Picked(Some(item)),
+                _ => Action::None,
             };
         }
         let before = self.cursor;
@@ -341,7 +342,7 @@ impl Menu {
         if pressed.down {
             self.cursor += 1;
         }
-        self.cursor = self.cursor.min(usable.saturating_sub(1));
+        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
         if self.cursor != before {
             return Action::Play(Sfx::Cursor);
         }
@@ -424,10 +425,22 @@ impl Menu {
 
     /// Gear on the status screen: up and down choose a slot, A opens what
     /// fits it, B goes back.
-    fn choose_slot(&mut self, pressed: Buttons, inventory: &[u8], slot: usize) -> Action {
+    fn choose_slot(
+        &mut self,
+        pressed: Buttons,
+        inventory: &[u8],
+        members: usize,
+        slot: usize,
+    ) -> Action {
         if pressed.b {
             self.slot = None;
             return Action::Play(Sfx::Close);
+        }
+        // Left and right: the same slot of the others in the party.
+        if (pressed.left || pressed.right) && members > 1 {
+            let step = if pressed.right { 1 } else { members - 1 };
+            self.member = (self.member + step) % members;
+            return Action::Play(Sfx::Cursor);
         }
         let mut chosen = slot;
         if pressed.up {
@@ -861,13 +874,21 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     };
     let sprite = CHARACTERS[usize::from(stats.character)].sprite;
     sprite.draw_tile(d, (0, 0), Point::new(left, top + 1))?;
+    // Name and level, and on the right which of the party: one space less
+    // if they'd run into each other.
     let side = Point::new(left + 20, top);
+    let right = body.bottom_right().map_or(left, |p| p.x);
+    let columns = ((right - side.x) / CHAR.width as i32) as usize;
+    let digits = if stats.level < 10 { 1 } else { 2 };
+    let long = stats.name.len() + 5 + digits + 1 + page.len() > columns;
+    let gap = if long { " " } else { "  " };
     text(
         d,
         side,
         WHITE,
-        format_args!("{}  Lv {}", stats.name, stats.level),
+        format_args!("{}{gap}Lv {}", stats.name, stats.level),
     )?;
+    ui::text_right(d, page, Point::new(right, top), GREY)?;
     let exp = side + Point::new(0, line);
     text(
         d,
@@ -875,25 +896,21 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         WHITE,
         format_args!("EXP {}/{}", stats.exp, stats.next),
     )?;
-    // Two columns: HP, MP and the page, where it doesn't run into anything;
-    // attack, defence, speed with gear.
+    // Two columns: HP, MP; attack, defence, speed with gear.
     let rows = [
         (
             format_args!("HP {}/{}", stats.hp, stats.max_hp),
-            WHITE,
             Stat::Attack,
         ),
         (
             format_args!("MP {}/{}", stats.mp, stats.max_mp),
-            WHITE,
             Stat::Defense,
         ),
-        (format_args!("{page}"), GREY, Stat::Speed),
+        (format_args!(""), Stat::Speed),
     ];
-    let right = body.bottom_right().map_or(left, |p| p.x);
-    for (n, (left_column, color, stat)) in rows.into_iter().enumerate() {
+    for (n, (left_column, stat)) in rows.into_iter().enumerate() {
         let y = top + (n as i32 + 2) * line;
-        text(d, Point::new(left, y), color, left_column)?;
+        text(d, Point::new(left, y), WHITE, left_column)?;
         // "HP 999/999" fits on the left; two digits after the label.
         let label = Point::new(right - 6 * CHAR.width as i32, y);
         ui::text(d, stat.label(), label, WHITE)?;

@@ -76,6 +76,9 @@ pub enum Op {
     },
     /// Goes on with one of the next this many ops, `Jump`s, at random.
     OneOf(u16),
+    /// A tile's step in a free direction, at random, staying this many tiles
+    /// from where the NPC started.
+    Wander(u8),
     Jump(usize),
     End,
     /// Shows the text with a choice of the `Choice`s right after it, then
@@ -159,6 +162,7 @@ impl Op {
                 format!("Op::JumpIfWon {{ value: {value}, target: {target} }}")
             }
             Op::OneOf(n) => format!("Op::OneOf({n})"),
+            Op::Wander(n) => format!("Op::Wander({n})"),
             Op::TakePicked => "Op::TakePicked".into(),
             Op::Fight { npc, monster } => {
                 format!("Op::Fight {{ npc: {npc:?}, monster: {monster} }}")
@@ -473,6 +477,9 @@ pub struct Monster {
     /// On this many of its turns after the others fell, it brings them
     /// back (0: never).
     pub revive: u8,
+    /// Chance in a hundred that its turn drains HP: a weaker bite that heals
+    /// it as much.
+    pub drain: u8,
     /// Items it may leave behind, with chances in a hundred.
     pub drops: Vec<(String, u8)>,
 }
@@ -510,6 +517,7 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
             boss: false,
             counter: false,
             revive: 0,
+            drain: 0,
             drops: Vec::new(),
         };
         for expr in stats {
@@ -528,6 +536,10 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
                 }
                 ("revive", [n], _) => {
                     m.revive = int(n, 1..=99)? as u8;
+                    continue;
+                }
+                ("drain", [n], _) => {
+                    m.drain = int(n, 1..=100)? as u8;
                     continue;
                 }
                 ("drop", [item, chance], _) => {
@@ -805,6 +817,10 @@ impl Compiler<'_> {
                     npc: symbol(&args[0])?.to_owned(),
                     monster: monster as u16,
                 });
+            }
+            "wander" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Wander(int(&args[0], 1..=16)? as u8));
             }
             "one-of" => {
                 arity(1..=255)?;
@@ -1237,10 +1253,10 @@ mod tests {
                 .contains("luck")
         );
         let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss) (counter) (revive 5)
-                 (drop eye 100) (drop nut 30))"#;
+                 (drain 40) (drop eye 100) (drop nut 30))"#;
         let boss = &monsters(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
-        assert_eq!((boss.counter, boss.revive), (true, 5));
+        assert_eq!((boss.counter, boss.revive, boss.drain), (true, 5, 40));
         assert_eq!(
             boss.drops,
             [("eye".to_owned(), 100), ("nut".to_owned(), 30)]

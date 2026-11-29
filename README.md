@@ -60,7 +60,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
 - Music: a map property `music` names a track in
   `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
   `4 - Village`. Maps without one keep the music that's playing (houses keep
-  the village's). Copy more tracks from the pack as needed.
+  the village's), and so do maps with the track that's playing already: it
+  goes on rather than starting over. Copy more tracks from the pack as needed.
 - A map property `name` is what save slots call the place, e.g. `Hinoki
   Village` (default: the file name).
 - Not supported: infinite maps, flipped or rotated tiles, image collection
@@ -145,6 +146,7 @@ someone talks.
 | ------- | - |
 | `(say "text" …)` | a text box per string, `\n` breaks the line |
 | `(walk dir tiles)` | `dir` is `up`, `down`, `left` or `right`; waits while blocked |
+| `(wander tiles)` | a tile's step in a free direction, at random, never more than `tiles` from where the NPC started: the villagers, the dog and the chickens loop it with `(one-of …)` pauses and looks around |
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
@@ -157,7 +159,7 @@ someone talks.
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(save)` | opens the save screen; the script waits until it's closed |
-| `(use item …)` | asks the player to pick an item: these on top, the rest greyed out; goes on if one is picked, ends the script otherwise |
+| `(use item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
@@ -187,9 +189,10 @@ asks whether to rest, then `(sleep)`s and `(heal)`s the party (they sparkle).
 A rectangle with just a `script` is in the way and there to talk to all
 over it, so it needs no collision: the stone frogs in the village and by the
 stairs to the boss share `game/maps/frog.lisp` (a `script-file`). They say
-something wise, then offer to save, or to take an offering. They eat food:
-an apple heals the party, a cookie's fortune gets read out (one of ten).
-The Gold Cup takes the party to Grod and stays theirs.
+something wise, then offer to save, or to take an offering, only one that
+does something: an apple heals the party, a cookie's fortune gets read out
+(one of ten), both get eaten; the Gold Cup takes the party to Grod and
+stays theirs.
 
 Touching the sword on the dojo wall (two tile objects sharing
 `dojo-sword.lisp`), the master offers to fight for it: winning gets the
@@ -255,14 +258,16 @@ right switch between Items and Status, B or X closes it. Under the list:
 the item's description (scrolling if it doesn't fit), what it does, e.g.
 "Restores 10 HP" or "Weapon ATK +3", and the gold on the right; below the list, a faded part of
 the next row shows it goes on, and a small triangle when it goes on above. A on an item opens
-a window over the list (what's under a window like this is dimmed) with the party and their stat the item changes;
+a window over the list (what's under a window like this is dimmed, as is
+the map under the menu) with the party and their stat the item changes;
 for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
 (green if it goes up, red if down), and if the gear it would take off
 raised another stat, a line for that too, marked with that piece's icon;
 A again uses it, or puts the gear on, on the character with the cursor (what they had on goes back
 in the bag); B goes back. The party holds up to three characters
-(`MAX_PARTY`); up and down page through them on the Status tab, which shows
-their gear: A moves to it, and A on a slot lists the pieces in the bag that
+(`MAX_PARTY`); up and down page through them on the Status tab (left and
+right too once on the gear), which shows their gear: A moves to it, and A
+on a slot lists the pieces in the bag that
 fit it, with Remove (grey) on top and what the choice would do below, e.g.
 "ATK: 17 → 12"; A puts the piece on (or takes it off), B goes back. Gear
 can't be changed in battle.
@@ -354,16 +359,17 @@ from under windows, tree tops and roofs. Turns come in an order set by
 speed, like Final Fantasy X's. The column on the right shows the next ones
 as tags, each fighter's face on blue for the party and red for
 monsters: the current turn has the cursor, fast fighters show up more
-often, and each tag is set in more the longer it comes after the one
-before. While choosing a target, its tags light up. On a party member's turn
+often, and each tag is a pixel or more right of the one before, more the
+longer it comes after it; the column grows with them. While choosing a target, its tags light up. On a party member's turn
 (marked with a ▼ over them), from the window at the bottom left (or the
 top, whichever is further from everyone; Y moves it, and messages with
 it): Attack
-(choose a monster), Item (choose an item, then who gets it, which shows
-their HP before and after) or Run (works three times in four, never against a boss). There's no
+(choose a monster), Item (choose food in the item picker, then who gets
+it, which shows their HP before and after) or Run (works three times in four, never against a boss). There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in
-white, healing in green.
+white, healing in green. A bat's bite sometimes drains (`(drain n)` in
+`monsters.lisp`): half the damage, and the bat heals as much.
 
 Fighters step in to strike, with a slash or claw over the target, which
 flinches. Now and then a party member lands a critical hit: twice the
