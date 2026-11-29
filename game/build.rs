@@ -192,6 +192,11 @@ fn main() {
     code += "];\n";
     code += &held_code;
     writeln!(code, "pub const ITEM_COUNT: usize = {};", ctx.items.len()).unwrap();
+    // Saves name things, so they still load after the lists change.
+    let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
+    writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
+    let ids: Vec<&str> = ctx.characters.iter().map(|c| c.id.as_str()).collect();
+    writeln!(code, "pub static CHARACTER_IDS: &[&str] = &{ids:?};").unwrap();
 
     let mut maps: Vec<PathBuf> = fs::read_dir("maps")
         .unwrap()
@@ -245,8 +250,9 @@ fn main() {
     }
     writeln!(
         code,
-        "pub const FLAG_COUNT: usize = {};",
-        ctx.flags.names().len()
+        "pub const FLAG_COUNT: usize = {};\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
+        ctx.flags.names().len(),
+        ctx.flags.names()
     )
     .unwrap();
 
@@ -419,6 +425,8 @@ struct MapParts {
     dir: PathBuf,
     /// File name without extension.
     name: String,
+    /// What the map is called in the game, like "Hinoki Village".
+    title: String,
     flipped: bool,
     /// Index into `TRACKS`; maps without music keep playing what's on.
     music: Option<u8>,
@@ -459,6 +467,18 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         npcs: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
         name: path.file_stem().unwrap().to_string_lossy().into_owned(),
+        title: match map.properties.get("name") {
+            Some(tiled::PropertyValue::StringValue(name)) => name.clone(),
+            None => {
+                // "grod" → "Grod".
+                let stem = path.file_stem().unwrap().to_string_lossy();
+                let mut chars = stem.chars();
+                chars
+                    .next()
+                    .map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
+            }
+            _ => fail("name must be a string"),
+        },
         flipped: false,
         music: match map.properties.get("music") {
             Some(tiled::PropertyValue::StringValue(name)) => {
@@ -539,6 +559,8 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     warps: &[{}],
     npcs: &[{}],
     music: {:?},
+    id: {:?},
+    name: {:?},
 }};
 ",
         parts.static_name(),
@@ -550,6 +572,8 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.music,
+        parts.name,
+        parts.title,
     )
 }
 

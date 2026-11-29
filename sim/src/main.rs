@@ -6,8 +6,12 @@
 //!
 //! A game controller (Xbox and others SDL knows): d-pad or left stick =
 //! joystick, stick press = joystick press, A/B/X/Y = A/B/X/Y, Start = X.
+//!
+//! Saves go to `~/.the-game/save1.bin` … `save3.bin`.
 
 use std::{
+    fs,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -16,7 +20,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 use embedded_graphics_simulator::{
     OutputSettingsBuilder, SimulatorDisplay, SimulatorEvent, Window, sdl2::Keycode,
 };
-use game::{Buttons, Game, TICKS_PER_SECOND, audio::Mixer};
+use game::{Buttons, Game, SLOTS, TICKS_PER_SECOND, audio::Mixer};
 use sdl2::{
     GameControllerSubsystem,
     controller::{Axis, Button, GameController},
@@ -37,7 +41,10 @@ fn main() {
     let mixer = Arc::new(Mutex::new(Mixer::new()));
     let _sound = start_sound(mixer.clone());
 
-    let mut game = Game::new();
+    let saves = saves_dir();
+    let stored: [Vec<u8>; SLOTS] =
+        std::array::from_fn(|slot| fs::read(save_file(&saves, slot)).unwrap_or_default());
+    let mut game = Game::boot(stored.each_ref().map(Vec::as_slice));
     let mut buttons = Buttons::default();
     let mut pad = Pad::new();
     let tick = Duration::from_secs(1) / TICKS_PER_SECOND;
@@ -50,6 +57,9 @@ fn main() {
         }
         while next_tick <= Instant::now() {
             game.update(input);
+            if let Some((slot, bytes)) = game.take_save() {
+                store(&saves, slot, &bytes);
+            }
             let mut mixer = mixer.lock().unwrap();
             for event in game.take_audio() {
                 mixer.handle(event);
@@ -109,6 +119,30 @@ fn set_key(buttons: &mut Buttons, key: Keycode, pressed: bool) {
         _ => return,
     };
     *button = pressed;
+}
+
+fn saves_dir() -> PathBuf {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    home.map(PathBuf::from)
+        .unwrap_or_default()
+        .join(".the-game")
+}
+
+fn save_file(dir: &Path, slot: usize) -> PathBuf {
+    dir.join(format!("save{}.bin", slot + 1))
+}
+
+/// Writes a save, or deletes it if there are no bytes.
+fn store(dir: &Path, slot: usize, bytes: &[u8]) {
+    let file = save_file(dir, slot);
+    let done = if bytes.is_empty() {
+        fs::remove_file(&file)
+    } else {
+        fs::create_dir_all(dir).and_then(|()| fs::write(&file, bytes))
+    };
+    if let Err(e) = done {
+        eprintln!("{}: {e}", file.display());
+    }
 }
 
 /// The first game controller plugged in. SDL updates its state while the

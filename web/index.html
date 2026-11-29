@@ -46,7 +46,7 @@
     <button data-bit="6" data-pos="s">B</button>
   </div>
 </div>
-<p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · hold Space: zoom</p>
+<p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · S: delete a save · hold Space: zoom</p>
 <p>
   <button id="sound">sound: on</button> ·
   <button id="zoom">zoom</button> ·
@@ -78,7 +78,28 @@
   const wasmUrl = deployed ? `web.wasm?${commit.textContent}` : 'web.wasm';
   const { instance } = await WebAssembly.instantiateStreaming(fetch(wasmUrl));
   const wasm = instance.exports;
+  // Saves live in the browser's storage, in base64.
+  const saveKey = slot => `save${slot + 1}`;
+  for (let slot = 0; slot < wasm.save_slots(); slot++) {
+    let text = null;
+    try { text = localStorage.getItem(saveKey(slot)); } catch {}
+    if (!text) continue;
+    const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    // Room first: making it can grow the memory, which replaces its buffer.
+    const ptr = wasm.slot_buffer(slot, bytes.length);
+    new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+  }
   wasm.init(w, h);
+  const storeSaves = () => {
+    for (let slot; (slot = wasm.take_save()) >= 0;) {
+      const ptr = wasm.saved_ptr(), len = wasm.saved_len();
+      const bytes = new Uint8Array(wasm.memory.buffer, ptr, len);
+      try {
+        if (bytes.length) localStorage.setItem(saveKey(slot), btoa(String.fromCharCode(...bytes)));
+        else localStorage.removeItem(saveKey(slot));
+      } catch {}
+    }
+  };
 
   const canvas = document.getElementById('screen');
   canvas.width = w;
@@ -213,6 +234,7 @@
       tapped = 0;
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, ptr, w * h * 4);
       ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
+      storeSaves();
     }
     pumpAudio();
     requestAnimationFrame(loop);

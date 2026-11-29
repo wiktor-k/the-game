@@ -2,10 +2,8 @@
 
 ## Important
 
-- **Save to flash**: flags, inventory, stats, current map and position, in a
-  reserved sector at the end of the 4 MB flash. Needs a version number, and
-  item and flag numbers that stay stable when `items.lisp` or scripts change
-  (e.g. store names or hashes instead of positions).
+- Test saving on the hardware: that erasing a flash sector only blips the
+  sound.
 
 ## Later
 

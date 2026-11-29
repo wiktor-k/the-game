@@ -1,0 +1,506 @@
+//! Saving: what a save holds, its bytes, and the screen to pick a slot.
+//!
+//! A save names items, flags, characters and the map by hashes of their
+//! names, so it still loads after `items.lisp`, the scripts or the maps
+//! change; whatever is gone is left out. The platform stores the bytes:
+//! flash on the device, the browser's storage, files for the simulator.
+
+use core::fmt::Write as _;
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{
+    Buttons, TICKS_PER_SECOND,
+    actor::Dir,
+    assets::{CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, ITEM_COUNT, ITEM_IDS, MAPS, Sfx},
+    items::{self, Party, Stats},
+    ui::{self, CHAR, GREY, WHITE},
+};
+
+/// Save slots.
+pub const SLOTS: usize = 3;
+/// Most bytes a save takes.
+pub const SAVE_SIZE: usize = 2048;
+/// "TG", then the version of the format.
+const HEADER: [u8; 3] = [b'T', b'G', 1];
+
+/// Where the game stands, to come back to.
+#[derive(Clone)]
+pub struct Save {
+    /// Play time, in ticks.
+    pub ticks: u32,
+    /// Index into `MAPS`, and where on it.
+    pub map: usize,
+    pub feet: Point,
+    pub level: u8,
+    pub dir: Dir,
+    pub gold: u32,
+    pub flags: [bool; FLAG_COUNT],
+    pub inventory: [u8; ITEM_COUNT],
+    pub party: Party,
+}
+
+const DIRS: [Dir; 4] = [Dir::Down, Dir::Up, Dir::Left, Dir::Right];
+
+/// FNV-1a.
+fn hash(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |h, &b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// The one of `names` that hashes to `h`.
+fn find<'a>(names: impl IntoIterator<Item = &'a str>, h: u32) -> Option<usize> {
+    names
+        .into_iter()
+        .position(|name| hash(name.as_bytes()) == h)
+}
+
+struct Writer(heapless::Vec<u8, SAVE_SIZE>);
+
+impl Writer {
+    fn put(&mut self, bytes: &[u8]) {
+        let _ = self.0.extend_from_slice(bytes);
+    }
+    fn name(&mut self, name: &str) {
+        self.put(&hash(name.as_bytes()).to_le_bytes());
+    }
+}
+
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, rest) = self.0.split_first_chunk::<N>()?;
+        self.0 = rest;
+        Some(*head)
+    }
+    fn u8(&mut self) -> Option<u8> {
+        self.take().map(u8::from_le_bytes)
+    }
+    fn u16(&mut self) -> Option<u16> {
+        self.take().map(u16::from_le_bytes)
+    }
+    fn u32(&mut self) -> Option<u32> {
+        self.take().map(u32::from_le_bytes)
+    }
+}
+
+impl Save {
+    /// The bytes to store: header, length, the save, a checksum.
+    pub fn encode(&self) -> heapless::Vec<u8, SAVE_SIZE> {
+        let mut w = Writer(heapless::Vec::new());
+        w.put(&HEADER);
+        w.put(&[0, 0]); // the length, once known
+        w.put(&self.ticks.to_le_bytes());
+        w.name(MAPS[self.map].id);
+        w.put(&(self.feet.x as i16).to_le_bytes());
+        w.put(&(self.feet.y as i16).to_le_bytes());
+        let dir = DIRS.iter().position(|&d| d == self.dir).unwrap_or(0);
+        w.put(&[self.level, dir as u8]);
+        w.put(&self.gold.to_le_bytes());
+        let flags = || (0..FLAG_COUNT).filter(|&f| self.flags[f]);
+        w.put(&(flags().count() as u16).to_le_bytes());
+        for f in flags() {
+            w.name(FLAG_NAMES[f]);
+        }
+        let items = || (0..ITEM_COUNT).filter(|&i| self.inventory[i] > 0);
+        w.put(&[items().count() as u8]);
+        for i in items() {
+            w.name(ITEM_IDS[i]);
+            w.put(&[self.inventory[i]]);
+        }
+        w.put(&[self.party.len() as u8]);
+        for s in &self.party {
+            w.name(CHARACTER_IDS[usize::from(s.character)]);
+            w.put(&[s.level]);
+            for n in [s.hp, s.max_hp, s.mp, s.max_mp] {
+                w.put(&n.to_le_bytes());
+            }
+            w.put(&s.exp.to_le_bytes());
+            w.put(&s.next.to_le_bytes());
+            for n in [s.attack, s.defense, s.speed] {
+                w.put(&n.to_le_bytes());
+            }
+            for piece in s.gear {
+                match piece {
+                    Some(item) => w.name(ITEM_IDS[usize::from(item)]),
+                    None => w.put(&[0; 4]),
+                }
+            }
+        }
+        let len = (w.0.len() + 4) as u16;
+        w.0[3..5].copy_from_slice(&len.to_le_bytes());
+        let sum = hash(&w.0);
+        w.put(&sum.to_le_bytes());
+        w.0
+    }
+
+    /// The save in `bytes`; `None` if there's none, it's damaged or its map
+    /// is gone. Anything after it, like the rest of an erased flash sector,
+    /// is ignored.
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let len = usize::from(u16::from_le_bytes([*bytes.get(3)?, *bytes.get(4)?]));
+        let (body, sum) = bytes.get(..len)?.split_last_chunk::<4>()?;
+        if body.get(..3)? != HEADER || hash(body) != u32::from_le_bytes(*sum) {
+            return None;
+        }
+        let mut r = Reader(&body[5..]);
+        let ticks = r.u32()?;
+        let map = find(MAPS.iter().map(|m| m.id), r.u32()?)?;
+        let feet = Point::new(i32::from(r.u16()? as i16), i32::from(r.u16()? as i16));
+        let level = r.u8()?;
+        let dir = *DIRS.get(usize::from(r.u8()?))?;
+        let gold = r.u32()?;
+        let mut flags = [false; FLAG_COUNT];
+        for _ in 0..r.u16()? {
+            if let Some(f) = find(FLAG_NAMES, r.u32()?) {
+                flags[f] = true;
+            }
+        }
+        let mut inventory = [0; ITEM_COUNT];
+        for _ in 0..r.u8()? {
+            let (item, count) = (r.u32()?, r.u8()?);
+            if let Some(i) = find(ITEM_IDS, item) {
+                inventory[i] = count;
+            }
+        }
+        let mut party = Party::new();
+        for _ in 0..r.u8()? {
+            let character = find(CHARACTER_IDS.iter().copied(), r.u32()?);
+            let level = r.u8()?;
+            let [hp, max_hp, mp, max_mp] = [r.u16()?, r.u16()?, r.u16()?, r.u16()?];
+            let (exp, next) = (r.u32()?, r.u32()?);
+            let [attack, defense, speed] = [r.u16()?, r.u16()?, r.u16()?];
+            let mut gear = [None; items::SLOTS.len()];
+            for piece in &mut gear {
+                *piece = find(ITEM_IDS, r.u32()?).map(|i| i as u16);
+            }
+            if let Some(c) = character {
+                let _ = party.push(Stats {
+                    level,
+                    hp,
+                    max_hp,
+                    mp,
+                    max_mp,
+                    exp,
+                    next,
+                    attack,
+                    defense,
+                    speed,
+                    gear,
+                    ..Stats::new(c as u16)
+                });
+            }
+        }
+        (!party.is_empty()).then_some(Self {
+            ticks,
+            map,
+            feet,
+            level,
+            dir,
+            gold,
+            flags,
+            inventory,
+            party,
+        })
+    }
+}
+
+/// What the slot screen is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    /// New Game, or a save to go on from: when the game starts or is lost.
+    Load,
+    Save,
+}
+
+/// What the slot screen wants done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotAction {
+    None,
+    Play(Sfx),
+    NewGame,
+    Load(usize),
+    Save(usize),
+    Delete(usize),
+    Close,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    Delete(usize),
+    Overwrite(usize),
+}
+
+/// The save slots: up and down choose, A loads or saves, Y deletes, after
+/// asking. Each shows the party, the place and the play time; the party
+/// of the slot with the cursor jumps for joy.
+pub struct Slots {
+    mode: Mode,
+    /// Row with the cursor: New Game first when loading, then the slots.
+    cursor: usize,
+    /// A question about a slot, and whether Yes has the cursor.
+    asking: Option<(Ask, bool)>,
+    /// Ticks since it opened, for the jumping.
+    ticks: u32,
+}
+
+/// A slot's height: the party, then the place.
+const ROW: i32 = 30;
+/// New Game's height.
+const NEW_GAME: i32 = 14;
+/// How long a jump takes, in ticks, and how high it goes.
+const JUMP: u32 = 24;
+const HOP: u32 = 3;
+
+impl Slots {
+    pub fn load() -> Self {
+        Self {
+            mode: Mode::Load,
+            cursor: 0,
+            asking: None,
+            ticks: 0,
+        }
+    }
+
+    pub fn save() -> Self {
+        Self {
+            mode: Mode::Save,
+            ..Self::load()
+        }
+    }
+
+    /// Rows before the slots.
+    fn first(&self) -> usize {
+        usize::from(self.mode == Mode::Load)
+    }
+
+    /// The slot with the cursor, if it's on one.
+    fn slot(&self) -> Option<usize> {
+        self.cursor.checked_sub(self.first())
+    }
+
+    /// Whether it's asking about a slot.
+    pub fn asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
+    pub fn update(&mut self, pressed: Buttons, saves: &[Option<Save>; SLOTS]) -> SlotAction {
+        self.ticks = self.ticks.wrapping_add(1);
+        if let Some((ask, yes)) = self.asking {
+            if pressed.up || pressed.down {
+                self.asking = Some((ask, !yes));
+                return SlotAction::Play(Sfx::Cursor);
+            }
+            if pressed.b || pressed.a && !yes {
+                self.asking = None;
+                return SlotAction::Play(Sfx::Close);
+            }
+            if pressed.a {
+                self.asking = None;
+                return match ask {
+                    Ask::Delete(slot) => SlotAction::Delete(slot),
+                    Ask::Overwrite(slot) => SlotAction::Save(slot),
+                };
+            }
+            return SlotAction::None;
+        }
+        if pressed.up || pressed.down {
+            let rows = self.first() + SLOTS;
+            self.cursor = (self.cursor + if pressed.down { 1 } else { rows - 1 }) % rows;
+            return SlotAction::Play(Sfx::Cursor);
+        }
+        let filled = self.slot().filter(|&slot| saves[slot].is_some());
+        if pressed.y
+            && let Some(slot) = filled
+        {
+            self.asking = Some((Ask::Delete(slot), false));
+            return SlotAction::Play(Sfx::Open);
+        }
+        if pressed.a {
+            return match (self.mode, self.slot(), filled) {
+                (Mode::Load, None, _) => SlotAction::NewGame,
+                (Mode::Load, _, Some(slot)) => SlotAction::Load(slot),
+                (Mode::Save, _, Some(slot)) => {
+                    self.asking = Some((Ask::Overwrite(slot), false));
+                    SlotAction::Play(Sfx::Open)
+                }
+                (Mode::Save, Some(slot), None) => SlotAction::Save(slot),
+                _ => SlotAction::Play(Sfx::Denied),
+            };
+        }
+        if pressed.b && self.mode == Mode::Save {
+            return SlotAction::Close;
+        }
+        SlotAction::None
+    }
+
+    /// The whole screen: the slots in a window, under "Save where?" when
+    /// saving.
+    pub fn draw_screen<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        saves: &[Option<Save>; SLOTS],
+    ) -> Result<(), D::Error> {
+        let size = d.bounding_box().size;
+        d.clear(Rgb565::BLACK)?;
+        let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+        ui::window(d, &area)?;
+        let mut top = area.top_left.y + 4;
+        if self.mode == Mode::Save {
+            ui::text(d, "Save where?", area.top_left + Point::new(6, 5), WHITE)?;
+            crate::menu::divider(d, &area, top + 13)?;
+            top += 16;
+        }
+        let body = Rectangle::with_corners(
+            Point::new(area.top_left.x + 6, top),
+            area.bottom_right().unwrap_or_default() - Point::new(6, 4),
+        );
+        self.draw(d, &body, saves)
+    }
+
+    /// The rows, in `body`, and the question over them.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        body: &Rectangle,
+        saves: &[Option<Save>; SLOTS],
+    ) -> Result<(), D::Error> {
+        let left = body.top_left.x + 4;
+        let right = body.top_left.x + body.size.width as i32;
+        let mut y = body.top_left.y;
+        if self.mode == Mode::Load {
+            ui::text(d, "New Game", Point::new(left, y + 2), WHITE)?;
+            if self.cursor == 0 {
+                ui::arrow(d, Point::new(left - 3, y + 6), false)?;
+            }
+            y += NEW_GAME;
+        }
+        for (slot, save) in saves.iter().enumerate() {
+            let chosen = self.slot() == Some(slot);
+            match save {
+                Some(save) => {
+                    for (k, stats) in save.party.iter().enumerate() {
+                        let character = &CHARACTERS[usize::from(stats.character)];
+                        let at = Point::new(left + k as i32 * 18, y + HOP as i32);
+                        if chosen {
+                            // Each a little after the one before.
+                            let t = (self.ticks + k as u32 * JUMP / 3) % JUMP;
+                            let up = 4 * HOP * t * (JUMP - t) / (JUMP * JUMP);
+                            let at = at - Point::new(0, up as i32);
+                            character.poses.cheer.draw_tile(d, (0, 0), at)?;
+                        } else {
+                            character.sprite.draw_tile(d, (0, 0), at)?;
+                        }
+                    }
+                    let mut time = heapless::String::<8>::new();
+                    let minutes = save.ticks / TICKS_PER_SECOND / 60;
+                    let _ = write!(time, "{}:{:02}", minutes / 60, minutes % 60);
+                    ui::text_right(d, &time, Point::new(right, y + 6), WHITE)?;
+                    let place = MAPS[save.map].name;
+                    ui::text(d, place, Point::new(left, y + 19), GREY)?;
+                }
+                None => ui::text(d, "Empty", Point::new(left, y + 10), GREY)?,
+            }
+            if chosen {
+                ui::arrow(d, Point::new(left - 3, y + 14), false)?;
+            }
+            y += ROW;
+        }
+        if let Some((ask, yes)) = self.asking {
+            let question = match ask {
+                Ask::Delete(_) => "Delete it?",
+                Ask::Overwrite(_) => "Save over it?",
+            };
+            let line = CHAR.height as i32;
+            let size = Size::new(
+                question.len() as u32 * CHAR.width + 16,
+                3 * line as u32 + 10,
+            );
+            let center = body.center();
+            let area = Rectangle::new(
+                center - Point::new(size.width as i32 / 2, size.height as i32 / 2),
+                size,
+            );
+            ui::window(d, &area)?;
+            let at = area.top_left + Point::new(8, 5);
+            ui::text(d, question, at, WHITE)?;
+            for (i, answer) in ["Yes", "No"].into_iter().enumerate() {
+                let at = at + Point::new(6, line * (i as i32 + 1));
+                ui::text(d, answer, at, WHITE)?;
+                if (i == 0) == yes {
+                    ui::arrow(d, at + Point::new(-3, 4), false)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn save() -> Save {
+        let mut party = Party::new();
+        let _ = party.push(Stats::new(0));
+        let _ = party.push(Stats {
+            level: 7,
+            hp: 33,
+            gear: [None; items::SLOTS.len()],
+            ..Stats::new(1)
+        });
+        let mut inventory = [0; ITEM_COUNT];
+        inventory[1] = 4;
+        let mut flags = [false; FLAG_COUNT];
+        flags[FLAG_COUNT - 1] = true;
+        Save {
+            ticks: 12345,
+            map: 2,
+            feet: Point::new(100, -3),
+            level: 1,
+            dir: Dir::Left,
+            gold: 99,
+            flags,
+            inventory,
+            party,
+        }
+    }
+
+    #[test]
+    fn a_save_comes_back_as_it_was() {
+        let save = save();
+        let mut bytes = save.encode();
+        // As erased flash after it.
+        let _ = bytes.extend_from_slice(&[0xff; 100]);
+        let back = Save::decode(&bytes).expect("didn't load");
+        assert_eq!(back.encode(), save.encode());
+        assert_eq!(
+            (back.map, back.feet, back.dir),
+            (2, Point::new(100, -3), Dir::Left)
+        );
+        assert_eq!(back.party[1].level, 7);
+        assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
+        assert_eq!(back.party[0].gear, save.party[0].gear);
+    }
+
+    #[test]
+    fn damaged_or_missing_saves_are_empty() {
+        let mut bytes = save().encode();
+        assert!(Save::decode(&[]).is_none());
+        assert!(Save::decode(&[0xff; SAVE_SIZE]).is_none());
+        bytes[10] ^= 1;
+        assert!(Save::decode(&bytes).is_none());
+    }
+
+    #[test]
+    fn everything_fits() {
+        let mut save = save();
+        save.flags = [true; FLAG_COUNT];
+        save.inventory = [99; ITEM_COUNT];
+        while save.party.push(Stats::new(0)).is_ok() {}
+        // Room for many more flags than there are now.
+        assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);
+    }
+}

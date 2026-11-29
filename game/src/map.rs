@@ -29,6 +29,19 @@ impl Map {
         self.data.music
     }
 
+    /// Its index into `MAPS` (0 for maps that aren't there, like tests').
+    pub fn index(&self) -> usize {
+        assets::MAPS
+            .iter()
+            .position(|m| core::ptr::eq(*m, self.data))
+            .unwrap_or(0)
+    }
+
+    /// Whether the game can be saved from the menu here: no monsters.
+    pub fn safe(&self) -> bool {
+        self.data.npcs.iter().all(|npc| npc.monster.is_none())
+    }
+
     pub fn npcs(&self) -> &'static [crate::npc::NpcDef] {
         self.data.npcs
     }

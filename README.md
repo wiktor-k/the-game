@@ -61,6 +61,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
   `4 - Village`. Maps without one keep the music that's playing (houses keep
   the village's). Copy more tracks from the pack as needed.
+- A map property `name` is what save slots call the place, e.g. `Hinoki
+  Village` (default: the file name).
 - Not supported: infinite maps, flipped or rotated tiles, image collection
   tilesets.
 
@@ -146,6 +148,7 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(heal)` | restores everyone's HP and MP |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
+| `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick an item: these on top, the rest greyed out; goes on if one is picked, ends the script otherwise |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
@@ -333,10 +336,9 @@ it gets away. The poses come from each character's `SeparateAnim` folder
 `game/assets/ninja-adventure/FX`.
 
 Winning gives EXP and gold; levels add HP, MP, attack, defence and every
-other level speed, and heal completely. Beaten monsters are gone until the map is entered again.
-Losing ends the game; A starts over in the village with the party healed,
-items and progress kept. After running away, touching a monster does
-nothing for two seconds.
+other level speed, and heal completely. Beaten monsters are gone until the
+map is entered again. Losing ends the game and brings up the load screen.
+After running away, touching a monster does nothing for two seconds.
 
 The mine has three levels. Rubble blocks the stairs to the second; the woman
 walking around the village square gives you dynamite once you've seen it.
@@ -344,6 +346,26 @@ The second is a maze: the Small Key for the locked stairs down lies at the
 end of the ledges, the Big Sword at the end of a tunnel hidden behind the
 rock, and monsters lie in ambush along the way. The third is the Demon
 Cyclops' hall.
+
+## Saving
+
+The game starts on the load screen: New Game, then three save slots, each
+showing the party, the place and the play time; the party of the slot with
+the cursor jumps for joy. Losing brings it up again. Up and down choose, A
+starts or loads; Y (S on a keyboard) deletes a save, after asking.
+
+Where there are no monsters on the map (the village, the houses) the menu
+has a Save tab with the same slots. In dungeons there are save points: a
+prop whose script is `(on talk (save))`, like the orb by the locked door in
+the mine. Saving over a slot asks first.
+
+A save holds the flags, items, gold, party and where the player stands,
+naming things by hashes of their names, so it still loads after
+`items.lisp`, the scripts or the maps change (whatever is gone is left
+out). Each frontend stores it its own way: the device in the last three 4K
+sectors of the flash (`memory.x` keeps the program out of them), the web
+version in the browser's local storage, the simulator in
+`~/.the-game/save1.bin` … `save3.bin`.
 
 ## Web
 

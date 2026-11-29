@@ -1,14 +1,15 @@
 //! WebAssembly build. `index.html` calls these exports on every animation
 //! frame and copies the RGBA image straight out of wasm memory, so no
-//! wasm-bindgen or other glue is needed.
+//! wasm-bindgen or other glue is needed. Saves go the same way, to and from
+//! the browser's storage.
 
-use std::{cell::RefCell, convert::Infallible};
+use std::{cell::RefCell, collections::VecDeque, convert::Infallible};
 
 use embedded_graphics::{
     pixelcolor::{Rgb565, Rgb888},
     prelude::*,
 };
-use game::{Buttons, Game, audio::Mixer};
+use game::{Buttons, Game, SLOTS, audio::Mixer};
 
 /// RGBA image the game draws into.
 struct Screen {
@@ -50,10 +51,31 @@ struct State {
     mixer: Mixer,
     /// Last samples from `audio`.
     samples: Vec<i16>,
+    /// Saves to store, and the one `take_save` handed out.
+    saves: VecDeque<(usize, Vec<u8>)>,
+    saved: Vec<u8>,
 }
 
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+    /// What the save slots hold, until `init`.
+    static STORED: RefCell<[Vec<u8>; SLOTS]> = RefCell::new(Default::default());
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn save_slots() -> u32 {
+    SLOTS as u32
+}
+
+/// Room for `len` bytes of what save slot `slot` holds, to fill before
+/// `init`.
+#[unsafe(no_mangle)]
+pub extern "C" fn slot_buffer(slot: u32, len: u32) -> *mut u8 {
+    STORED.with_borrow_mut(|stored| {
+        let bytes = &mut stored[slot as usize];
+        bytes.resize(len as usize, 0);
+        bytes.as_mut_ptr()
+    })
 }
 
 /// Starts a game on a `width`×`height` screen.
@@ -64,11 +86,14 @@ pub extern "C" fn init(width: u32, height: u32) {
         size: Size::new(width, height),
         rgba,
     };
+    let stored = STORED.take();
     STATE.set(Some(State {
-        game: Game::new(),
+        game: Game::boot(stored.each_ref().map(Vec::as_slice)),
         screen,
         mixer: Mixer::new(),
         samples: Vec::new(),
+        saves: VecDeque::new(),
+        saved: Vec::new(),
     }));
 }
 
@@ -94,12 +119,16 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
             game,
             screen,
             mixer,
+            saves,
             ..
         } = state.as_mut().expect("init must be called first");
         for _ in 0..ticks {
             game.update(input);
             for event in game.take_audio() {
                 mixer.handle(event);
+            }
+            if let Some((slot, bytes)) = game.take_save() {
+                saves.push_back((slot, bytes.to_vec()));
             }
         }
         let Ok(()) = game.draw(screen);
@@ -117,6 +146,36 @@ pub extern "C" fn audio(count: u32, rate: u32) -> *const i16 {
         state.mixer.render(&mut state.samples, rate);
         state.samples.as_ptr()
     })
+}
+
+/// The next save to store: its slot, and its bytes at `saved_ptr` (none
+/// means delete it); -1 when there's nothing to store.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_save() -> i32 {
+    STATE.with_borrow_mut(|state| {
+        let state = state.as_mut().expect("init must be called first");
+        match state.saves.pop_front() {
+            Some((slot, bytes)) => {
+                state.saved = bytes;
+                slot as i32
+            }
+            None => -1,
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn saved_ptr() -> *const u8 {
+    STATE.with_borrow(|state| {
+        state
+            .as_ref()
+            .map_or(std::ptr::null(), |s| s.saved.as_ptr())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn saved_len() -> u32 {
+    STATE.with_borrow(|state| state.as_ref().map_or(0, |s| s.saved.len() as u32))
 }
 
 #[unsafe(no_mangle)]

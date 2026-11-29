@@ -15,6 +15,7 @@ mod items;
 mod map;
 mod menu;
 mod npc;
+mod save;
 mod scaled;
 mod ui;
 
@@ -37,11 +38,15 @@ use items::{MAX_PARTY, Message, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
 use npc::{Npc, Pick, World};
+pub use save::{SAVE_SIZE, SLOTS};
+use save::{Save, SlotAction, Slots};
 pub use scaled::Scaled;
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
 
+/// Height the slot screen needs, in game pixels.
+const SLOTS_HEIGHT: u32 = 120;
 /// Pixel scales cycled with the joystick press.
 const SCALES: [u32; 3] = [1, 2, 3];
 const SCALE_LABELS: [&str; 3] = ["1x", "2x", "3x"];
@@ -178,6 +183,16 @@ pub struct Game {
     /// The NPC the player is walking into, to run its `touch` section once
     /// per bump.
     bumped: Option<usize>,
+    /// What the save slots hold, and a save for the frontend to store, see
+    /// [`Game::take_save`].
+    saves: [Option<Save>; SLOTS],
+    to_store: Option<(usize, heapless::Vec<u8, SAVE_SIZE>)>,
+    /// The load screen, or the save screen a save point opened.
+    slots: Option<Slots>,
+    /// A script waits for the save screen to close.
+    saving: bool,
+    /// Play time, in ticks.
+    play_ticks: u32,
 }
 
 impl Default for Game {
@@ -187,8 +202,92 @@ impl Default for Game {
 }
 
 impl Game {
+    /// A new game, where it starts.
     pub fn new() -> Self {
         Self::with_map(Map::new(assets::MAPS[assets::START_MAP]), assets::START)
+    }
+
+    /// The load screen, with what the frontend stored in each save slot
+    /// (empty or anything unreadable is an empty slot).
+    pub fn boot(stored: [&[u8]; SLOTS]) -> Self {
+        let mut game = Self::new();
+        game.saves = stored.map(Save::decode);
+        game.slots = Some(Slots::load());
+        game
+    }
+
+    /// A save for the frontend to store: the slot and its bytes, none if
+    /// the save was deleted. Check after every update.
+    pub fn take_save(&mut self) -> Option<(usize, heapless::Vec<u8, SAVE_SIZE>)> {
+        self.to_store.take()
+    }
+
+    /// Saves the game in `slot`, as it stands.
+    fn save_to(&mut self, slot: usize) {
+        let save = Save {
+            ticks: self.play_ticks,
+            map: self.map.index(),
+            // As `Actor::new` takes it.
+            feet: self.player.px() + Point::new(8, 14),
+            level: self.player.level,
+            dir: self.player.dir,
+            gold: self.gold,
+            flags: self.flags,
+            inventory: self.inventory,
+            party: self.party.clone(),
+        };
+        self.to_store = Some((slot, save.encode()));
+        self.saves[slot] = Some(save);
+        let mut note = Message::new();
+        let _ = write!(note, "Saved");
+        let _ = self.notes.push_back(note);
+        self.play(Sfx::Item);
+    }
+
+    fn delete_save(&mut self, slot: usize) {
+        self.saves[slot] = None;
+        self.to_store = Some((slot, heapless::Vec::new()));
+        self.play(Sfx::Close);
+    }
+
+    /// Starts over from `save`, or a new game; the saves stay.
+    fn start(&mut self, save: Option<Save>) {
+        let saves = core::mem::take(&mut self.saves);
+        let scale = self.scale;
+        *self = Self::new();
+        (self.saves, self.scale) = (saves, scale);
+        if let Some(save) = save {
+            (self.flags, self.inventory) = (save.flags, save.inventory);
+            (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
+            self.enter(&Warp {
+                area: Rectangle::zero(),
+                map: save.map as u8,
+                to: save.feet,
+                facing: Some(save.dir),
+            });
+            self.player.level = save.level;
+            self.reset_trail();
+        }
+        self.play(Sfx::Open);
+    }
+
+    /// What a choice on the slot screen does.
+    fn on_slots(&mut self, action: SlotAction) {
+        match action {
+            SlotAction::None => {}
+            SlotAction::Play(sfx) => self.play(sfx),
+            SlotAction::NewGame => self.start(None),
+            SlotAction::Load(slot) => self.start(self.saves[slot].clone()),
+            SlotAction::Delete(slot) => self.delete_save(slot),
+            SlotAction::Save(slot) => {
+                self.save_to(slot);
+                (self.slots, self.saving) = (None, false);
+            }
+            SlotAction::Close => {
+                (self.slots, self.saving) = (None, false);
+                self.play(Sfx::Close);
+            }
+        }
     }
 
     /// A new game with the player's feet at `feet`.
@@ -224,6 +323,11 @@ impl Game {
             shop: None,
             pick: Pick::None,
             bumped: None,
+            saves: Default::default(),
+            to_store: None,
+            slots: None,
+            saving: false,
+            play_ticks: 0,
         };
         game.start_music();
         game.reset_trail();
@@ -363,6 +467,14 @@ impl Game {
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
 
+        // The load or save screen stops everything else.
+        if let Some(slots) = &mut self.slots {
+            let action = slots.update(pressed, &self.saves);
+            self.on_slots(action);
+            return;
+        }
+        self.play_ticks = self.play_ticks.saturating_add(1);
+
         // A quarter of the way each tick, at least a pixel.
         if !self.notes.is_empty() {
             self.note_ticks += 1;
@@ -395,7 +507,8 @@ impl Game {
                 self.battle = None;
                 self.shift_to = Point::zero();
                 match outcome {
-                    Outcome::Lost => self.restart(),
+                    // Lost: the load screen, to go on from a save.
+                    Outcome::Lost => self.slots = Some(Slots::load()),
                     _ => {
                         if outcome == Outcome::Fled {
                             self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
@@ -427,7 +540,7 @@ impl Game {
         }
         if let Some(menu) = &mut self.menu {
             let (inventory, party, gold) = (&mut self.inventory, &mut self.party, &mut self.gold);
-            match menu.update(pressed, inventory, party, gold) {
+            match menu.update(pressed, inventory, party, gold, &self.saves) {
                 Action::None => {}
                 Action::Play(sfx) => self.play(sfx),
                 Action::Close => {
@@ -441,11 +554,16 @@ impl Game {
                         self.play(Sfx::Close);
                     }
                 }
+                Action::Save(slot) => {
+                    self.save_to(slot);
+                    self.menu = None;
+                }
+                Action::Delete(slot) => self.delete_save(slot),
             }
             return;
         }
         if pressed.x {
-            self.menu = Some(Menu::new());
+            self.menu = Some(Menu::new(self.map.safe()));
             self.play(Sfx::Open);
             return;
         }
@@ -530,6 +648,12 @@ impl Game {
         {
             self.menu = Some(Menu::pick(wanted));
             self.play(Sfx::Open);
+        }
+        // A save point.
+        if self.saving && self.slots.is_none() {
+            self.slots = Some(Slots::save());
+            self.play(Sfx::Open);
+            return;
         }
         // Whatever came in gets a note, e.g. "Got 1 Big Sword".
         let mut gained = false;
@@ -826,23 +950,6 @@ impl Game {
         let _ = self.audio.push(AudioEvent::Music(music));
     }
 
-    /// After losing: back where the game starts, everyone healed, everything
-    /// else kept (there's no saving yet).
-    fn restart(&mut self) {
-        for stats in &mut self.party {
-            stats.hp = stats.max_hp;
-            stats.mp = stats.max_mp;
-        }
-        let home = Warp {
-            area: Rectangle::zero(),
-            map: assets::START_MAP as u8,
-            to: assets::START,
-            facing: Some(Dir::Down),
-        };
-        self.music = None;
-        self.enter(&home);
-    }
-
     /// Moves the player through `warp` to another map.
     fn enter(&mut self, warp: &Warp) {
         self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
@@ -930,6 +1037,7 @@ impl Game {
                 party: &mut self.party,
                 sounds: &mut sounds,
                 shop: &mut self.shop,
+                saving: &mut self.saving,
                 pick: &mut self.pick,
                 player: &self.player,
                 actors: &actors,
@@ -965,6 +1073,12 @@ impl Game {
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, target: &mut D) -> Result<(), D::Error> {
+        if let Some(slots) = &self.slots {
+            // Big enough for the slots, at most as big as the game.
+            let fits = (target.bounding_box().size.height / SLOTS_HEIGHT).max(1);
+            let mut screen = Scaled::new(target, SCALES[self.scale].min(fits));
+            return slots.draw_screen(&mut screen, &self.saves);
+        }
         let scale = SCALES[self.scale];
         let mut screen = Scaled::new(target, scale);
         let size = screen.size();
@@ -1061,7 +1175,13 @@ impl Game {
         }
 
         if let Some(menu) = &self.menu {
-            menu.draw(&mut screen, &self.inventory, &self.party, self.gold)?;
+            menu.draw(
+                &mut screen,
+                &self.inventory,
+                &self.party,
+                self.gold,
+                &self.saves,
+            )?;
         }
 
         if self.tick < self.label_until {
@@ -1232,6 +1352,123 @@ mod tests {
             .find(|npc| npc.def.name == "Rin")
             .expect("Rin");
         assert!(rin.hidden, "Rin is still there with Rin in the party");
+    }
+
+    fn tap(game: &mut Game, button: Buttons) {
+        game.update(button);
+        press(game, Buttons::default(), 2);
+    }
+
+    const PRESS_A: Buttons = Buttons {
+        a: true,
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        center: false,
+        b: false,
+        x: false,
+        y: false,
+    };
+
+    /// Saving from the menu in the village, then loading that save in a
+    /// new game, comes back to the same place and everything.
+    #[test]
+    fn a_save_comes_back() {
+        let (x, right, down) = (
+            Buttons {
+                x: true,
+                ..Default::default()
+            },
+            Buttons {
+                right: true,
+                ..Default::default()
+            },
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+        );
+        let mut game = Game::new();
+        press(&mut game, down, 20);
+        (game.gold, game.inventory[1]) = (77, 3);
+        let (feet, party) = (game.player.feet(), game.party.len());
+        tap(&mut game, x);
+        tap(&mut game, right);
+        tap(&mut game, right); // Save
+        tap(&mut game, PRESS_A); // the first slot
+        let (slot, bytes) = game.take_save().expect("nothing to store");
+        assert_eq!(slot, 0);
+        assert!(game.menu.is_none(), "menu still open");
+
+        let mut game = Game::boot([&bytes, &[], &[]]);
+        assert!(game.slots.is_some(), "no load screen");
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // that save
+        assert!(game.slots.is_none());
+        assert_eq!(
+            (game.player.feet(), game.gold, game.inventory[1]),
+            (feet, 77, 3)
+        );
+        assert_eq!(game.party.len(), party);
+    }
+
+    #[test]
+    fn saving_from_the_menu_only_where_there_are_no_monsters() {
+        assert!(Map::new(&assets::VILLAGE).safe());
+        assert!(Map::new(&assets::HOUSE1).safe());
+        assert!(!Map::new(&assets::CAVE).safe());
+        assert!(!Map::new(&assets::CAVE2).safe());
+    }
+
+    /// Y deletes a save, after asking; No is the answer at first.
+    #[test]
+    fn a_save_is_deleted_after_asking() {
+        let mut game = Game::new();
+        game.save_to(1);
+        let (_, bytes) = game.take_save().unwrap();
+        let mut game = Game::boot([&[], &bytes, &[]]);
+        let (down, y) = (
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+            Buttons {
+                y: true,
+                ..Default::default()
+            },
+        );
+        tap(&mut game, down);
+        tap(&mut game, down); // the second slot
+        tap(&mut game, y);
+        tap(&mut game, PRESS_A); // No
+        assert!(game.saves[1].is_some() && game.take_save().is_none());
+        tap(&mut game, y);
+        tap(&mut game, down); // Yes
+        tap(&mut game, PRESS_A);
+        assert!(game.saves[1].is_none());
+        assert_eq!(
+            game.take_save().map(|(slot, b)| (slot, b.len())),
+            Some((1, 0))
+        );
+    }
+
+    /// The save point by the locked door opens the save screen.
+    #[test]
+    fn the_save_point_saves() {
+        let cave2 = &assets::CAVE2;
+        let point = cave2.npcs.iter().find(|n| n.name == "save point").unwrap();
+        // Standing below it.
+        let below = Point::new(point.feet.x + 8, point.feet.y + 14);
+        let mut game = Game::with_map(Map::new(cave2), below);
+        game.player.dir = Dir::Up;
+        tap(&mut game, PRESS_A);
+        assert!(game.slots.is_some(), "no save screen");
+        tap(&mut game, PRESS_A); // the first slot, empty
+        assert!(game.slots.is_none());
+        let (slot, bytes) = game.take_save().expect("nothing to store");
+        assert_eq!(slot, 0);
+        assert_eq!(Save::decode(&bytes).map(|s| s.map), Some(game.map.index()));
     }
 
     /// Ben's bed heals everyone, for free; so does a new level.
@@ -1674,6 +1911,8 @@ mod battle_tests {
             zones: &[],
             warps: &[],
             music: None,
+            id: "test",
+            name: "Test",
             npcs,
         }))
     }
@@ -2152,8 +2391,9 @@ mod battle_tests {
         assert!(order.windows(2).all(|pair| pair[0].1 <= pair[1].1));
     }
 
+    /// Losing brings up the load screen; New Game starts over.
     #[test]
-    fn losing_starts_over_in_the_village() {
+    fn losing_brings_up_the_load_screen() {
         let mut game = fight(3);
         game.party[0].hp = 1;
         for _ in 0..2000 {
@@ -2164,11 +2404,12 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "battle didn't end");
-        assert_eq!(
-            game.map.size_px(),
-            Map::new(assets::MAPS[assets::START_MAP]).size_px()
-        );
-        assert_eq!(game.party[0].hp, game.party[0].max_hp);
+        assert!(game.slots.is_some(), "no load screen");
+        game.update(Buttons::default());
+        game.update(A); // New Game
+        assert!(game.slots.is_none());
+        assert_eq!(game.player.feet(), Game::new().player.feet());
+        assert_eq!(game.party[0].hp, Stats::new(0).hp);
     }
 
     #[test]
@@ -2269,6 +2510,8 @@ mod level_tests {
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
         warps: &[],
         music: None,
+        id: "test",
+        name: "Test",
         npcs: &[],
     };
 
@@ -2347,6 +2590,8 @@ mod npc_tests {
         zones: &[],
         warps: &[],
         music: None,
+        id: "test",
+        name: "Test",
         npcs: &[
             NpcDef {
                 name: "talker",
@@ -2479,6 +2724,8 @@ mod item_tests {
         zones: &[],
         warps: &[],
         music: None,
+        id: "test",
+        name: "Test",
         npcs: &[NpcDef {
             name: "chest",
             sprite: Sprite::Chest { open: false },

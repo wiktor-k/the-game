@@ -123,6 +123,10 @@ pub struct MapData {
     pub npcs: &'static [NpcDef],
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
+    /// File name, without `.tmx`: what saves call it.
+    pub id: &'static str,
+    /// What it's called in the game, from the map property `name`.
+    pub name: &'static str,
 }
 
 pub struct Level {

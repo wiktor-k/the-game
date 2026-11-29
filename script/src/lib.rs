@@ -74,6 +74,8 @@ pub enum Op {
     Hide,
     /// Restores everyone's HP and MP.
     Heal,
+    /// Opens the save screen.
+    Save,
     /// Plays a sound effect.
     Sound(u16),
     /// Opens a shop selling these items.
@@ -125,6 +127,7 @@ impl Op {
             Op::Join(member) => format!("Op::Join({member})"),
             Op::Hide => "Op::Hide".into(),
             Op::Heal => "Op::Heal".into(),
+            Op::Save => "Op::Save".into(),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::Use(items) => format!("Op::Use(&{items:?})"),
@@ -680,6 +683,10 @@ impl Compiler<'_> {
             "heal" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Heal);
+            }
+            "save" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Save);
             }
             "use" => {
                 arity(1..=MAX_WARES)?;

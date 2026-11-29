@@ -3,7 +3,8 @@
 //!
 //! Pin assignment: <https://www.waveshare.com/wiki/Pico-LCD-1.3>. Sound goes
 //! to a MAX98357A I2S amplifier on GP26 (DIN), GP27 (BCLK) and GP28 (LRC),
-//! mixed on core 1 so that drawing never starves it.
+//! mixed on core 1 so that drawing never starves it. Saves go in the last
+//! sectors of the flash, one each; `memory.x` keeps the program out.
 
 #![no_std]
 #![no_main]
@@ -12,6 +13,7 @@ use embassy_executor::Spawner;
 use embassy_rp::{
     Peri, bind_interrupts, dma,
     executor::Executor,
+    flash::{Blocking, ERASE_SIZE, Flash},
     gpio::{Input, Level, Output, Pin, Pull},
     multicore::{Stack, spawn_core1},
     peripherals::{DMA_CH0, PIN_26, PIN_27, PIN_28, PIO0},
@@ -30,7 +32,7 @@ use embedded_graphics::{
 };
 use embedded_hal_bus::spi::ExclusiveDevice;
 use game::{
-    Buttons, Game, TICKS_PER_SECOND,
+    Buttons, Game, SAVE_SIZE, SLOTS, TICKS_PER_SECOND,
     audio::{AudioEvent, Mixer, SAMPLE_RATE},
 };
 use mipidsi::{
@@ -50,6 +52,11 @@ const SPI_FREQ: u32 = 37_500_000;
 
 /// Samples per I2S transfer: 32 ms at 16 kHz.
 const AUDIO_BUFFER: usize = 512;
+
+/// The Pico 2's flash, and where the save slots start: a sector each at
+/// the end.
+const FLASH_SIZE: usize = 4 * 1024 * 1024;
+const SAVES: usize = FLASH_SIZE - SLOTS * ERASE_SIZE;
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
@@ -154,7 +161,16 @@ async fn main(_spawner: Spawner) {
     static FRAMEBUFFER: StaticCell<Fb> = StaticCell::new();
     let fb = FRAMEBUFFER.init(Fb::new());
 
-    let mut game = Game::new();
+    // Flash work pauses core 1 (sound) for a moment; only when saving.
+    let mut flash = Flash::<_, Blocking, FLASH_SIZE>::new_blocking(p.FLASH);
+    let sector = |slot: usize| (SAVES + slot * ERASE_SIZE) as u32;
+    let mut game = {
+        let mut stored = [[0; SAVE_SIZE]; SLOTS];
+        for (slot, bytes) in stored.iter_mut().enumerate() {
+            let _ = flash.blocking_read(sector(slot), bytes);
+        }
+        Game::boot(stored.each_ref().map(|bytes| bytes.as_slice()))
+    };
     let tick = Duration::from_hz(TICKS_PER_SECOND.into());
     let mut next_tick = Instant::now();
     loop {
@@ -163,6 +179,13 @@ async fn main(_spawner: Spawner) {
             game.update(pad.read());
             for event in game.take_audio() {
                 let _ = AUDIO.try_send(event);
+            }
+            if let Some((slot, bytes)) = game.take_save() {
+                let at = sector(slot);
+                let _ = flash.blocking_erase(at, at + ERASE_SIZE as u32);
+                if !bytes.is_empty() {
+                    let _ = flash.blocking_write(at, &bytes);
+                }
             }
             next_tick += tick;
         }

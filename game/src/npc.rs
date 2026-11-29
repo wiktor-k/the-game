@@ -53,6 +53,8 @@ pub enum Op {
     Join(u16),
     Hide,
     Heal,
+    /// Opens the save screen; waits until it's closed.
+    Save,
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
@@ -114,6 +116,8 @@ pub struct World<'a> {
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     /// A shop a script opened, while it's open.
     pub shop: &'a mut Option<&'static [u16]>,
+    /// The save screen a script opened, while it's open.
+    pub saving: &'a mut bool,
     /// An item a script asks the player to pick.
     pub pick: &'a mut Pick,
     pub player: &'a Actor,
@@ -133,6 +137,8 @@ enum Wait {
     Ask(u16),
     /// Until the shop closes.
     Shop,
+    /// Until the save screen closes.
+    Save,
     /// Until the player picks an item, or doesn't.
     Pick,
     Done,
@@ -250,6 +256,7 @@ impl Npc {
                     break;
                 }
                 Wait::Shop if world.shop.is_some() => break,
+                Wait::Save if *world.saving => break,
                 Wait::Pick => match *world.pick {
                     Pick::Asking(_) => break,
                     Pick::Picked(picked) => {
@@ -387,6 +394,14 @@ impl Npc {
                     }
                     *world.shop = Some(wares);
                     thread.wait = Wait::Shop;
+                }
+                Op::Save => {
+                    if world.dialogue.is_some() || *world.saving {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.saving = true;
+                    thread.wait = Wait::Save;
                 }
             }
         }

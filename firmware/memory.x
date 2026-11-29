@@ -1,6 +1,7 @@
 MEMORY {
-    /* Raspberry Pi Pico 2 (W) has 4 MiB of flash. */
-    FLASH : ORIGIN = 0x10000000, LENGTH = 4096K
+    /* Raspberry Pi Pico 2 (W) has 4 MiB of flash; the last three 4K
+       sectors hold the save slots (SAVES in src/main.rs). */
+    FLASH : ORIGIN = 0x10000000, LENGTH = 4096K - 12K
     /* SRAM0-7, striped. SRAM8/9 (4K each at 0x20080000) are unused for now. */
     RAM : ORIGIN = 0x20000000, LENGTH = 512K
 }

@@ -7,7 +7,7 @@
 //! back. Up and down page through the party on the status screen; A there
 //! moves to their gear, where A opens a list of what fits that slot from
 //! the bag, with Remove on top: A puts the piece on (or takes it off), B
-//! goes back.
+//! goes back. Where there are no monsters, a Save tab lists the save slots.
 
 use core::fmt::Write;
 
@@ -18,6 +18,7 @@ use crate::{
     assets::{CHARACTERS, GOLD, ITEMS, Sfx},
     dialogue::lines as lines_of,
     items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
+    save::{self, Save, SlotAction, Slots},
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -29,6 +30,7 @@ enum Tab {
     Status,
     /// Picking an item a script asks for.
     Use,
+    Save,
 }
 
 impl Tab {
@@ -39,11 +41,13 @@ impl Tab {
             Tab::Sell => "Sell",
             Tab::Status => "Status",
             Tab::Use => "Use what?",
+            Tab::Save => "Save",
         }
     }
 }
 
 const MENU_TABS: [Tab; 2] = [Tab::Items, Tab::Status];
+const SAVE_TABS: [Tab; 3] = [Tab::Items, Tab::Status, Tab::Save];
 const SHOP_TABS: [Tab; 3] = [Tab::Buy, Tab::Sell, Tab::Status];
 const USE_TABS: [Tab; 1] = [Tab::Use];
 
@@ -63,6 +67,9 @@ pub enum Action {
     Close,
     /// Close the item picker: whether one was picked.
     Picked(bool),
+    /// Save in a slot, or empty it.
+    Save(usize),
+    Delete(usize),
 }
 
 pub struct Menu {
@@ -84,11 +91,15 @@ pub struct Menu {
     pick: Option<usize>,
     message: Message,
     message_ticks: u16,
+    /// The save slots, where saving is allowed.
+    slots: Option<Slots>,
 }
 
 impl Menu {
-    pub fn new() -> Self {
+    /// The menu; `can_save` adds the Save tab.
+    pub fn new(can_save: bool) -> Self {
         Self {
+            slots: can_save.then(Slots::save),
             wares: None,
             wanted: None,
             tab: Tab::Items,
@@ -107,7 +118,7 @@ impl Menu {
         Self {
             wares: Some(wares),
             tab: Tab::Buy,
-            ..Self::new()
+            ..Self::new(false)
         }
     }
 
@@ -117,7 +128,7 @@ impl Menu {
         Self {
             wanted: Some(wanted),
             tab: Tab::Use,
-            ..Self::new()
+            ..Self::new(false)
         }
     }
 
@@ -126,6 +137,8 @@ impl Menu {
             &USE_TABS
         } else if self.wares.is_some() {
             &SHOP_TABS
+        } else if self.slots.is_some() {
+            &SAVE_TABS
         } else {
             &MENU_TABS
         }
@@ -147,7 +160,7 @@ impl Menu {
             Tab::Items => owned(inventory).nth(n),
             Tab::Buy => self.wares?.get(n).map(|&item| usize::from(item)),
             Tab::Sell => sellable(inventory).nth(n),
-            Tab::Status => None,
+            Tab::Status | Tab::Save => None,
             Tab::Use => {
                 let wanted = self.wanted.unwrap_or_default();
                 let is_wanted = |item: usize| wanted.iter().any(|&w| usize::from(w) == item);
@@ -167,7 +180,7 @@ impl Menu {
             Tab::Items => owned(inventory).count(),
             Tab::Buy => self.wares.map_or(0, <[u16]>::len),
             Tab::Sell => sellable(inventory).count(),
-            Tab::Status => 0,
+            Tab::Status | Tab::Save => 0,
             Tab::Use => owned(inventory).count(),
         }
     }
@@ -185,10 +198,23 @@ impl Menu {
         inventory: &mut [u8],
         party: &mut [Stats],
         gold: &mut u32,
+        saves: &[Option<Save>; save::SLOTS],
     ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
         if self.tab == Tab::Use {
             return self.choose_use(pressed, inventory);
+        }
+        // The slots, unless switching tabs or closing.
+        if self.tab == Tab::Save
+            && let Some(slots) = &mut self.slots
+            && (slots.asking() || !(pressed.left || pressed.right || pressed.b || pressed.x))
+        {
+            return match slots.update(pressed, saves) {
+                SlotAction::Play(sfx) => Action::Play(sfx),
+                SlotAction::Save(slot) => Action::Save(slot),
+                SlotAction::Delete(slot) => Action::Delete(slot),
+                _ => Action::None,
+            };
         }
         if pressed.x {
             return Action::Close;
@@ -440,6 +466,7 @@ impl Menu {
         inventory: &[u8],
         party: &[Stats],
         gold: u32,
+        saves: &[Option<Save>; save::SLOTS],
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
@@ -461,6 +488,11 @@ impl Menu {
             Point::new(right, area.bottom_right().unwrap().y - 4),
         );
         match self.tab {
+            Tab::Save => {
+                if let Some(slots) = &self.slots {
+                    slots.draw(d, &body, saves)?;
+                }
+            }
             Tab::Status => {
                 if let Some(stats) = party.get(self.member) {
                     draw_status(d, &area, &body, stats, self.slot)?;
@@ -890,7 +922,7 @@ fn draw_icon<D: DrawTarget<Color = Rgb565>>(
     icon.draw_all(d, icon_at)
 }
 
-fn divider<D: DrawTarget<Color = Rgb565>>(
+pub(crate) fn divider<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     y: i32,

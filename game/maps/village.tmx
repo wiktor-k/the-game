@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="29">
  <properties>
+  <property name="name" value="Hinoki Village"/>
   <property name="music" value="4 - Village"/>
  </properties>
  <tileset firstgid="1" source="tilesets/floor.tsx"/>
