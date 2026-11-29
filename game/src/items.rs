@@ -377,3 +377,12 @@ pub fn use_on(party: &mut [Stats], who: usize, inventory: &mut [u8], item: usize
     }
     message
 }
+
+/// Something gained, for a note: "Got Potion", "Got Slime card".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gain {
+    /// Index into `ITEMS`.
+    Item(usize),
+    /// Index into `CARDS`.
+    Card(usize),
+}

@@ -11,6 +11,8 @@ mod assets;
 pub mod audio;
 mod battle;
 mod birds;
+mod cards;
+mod case;
 mod dialogue;
 mod items;
 mod map;
@@ -35,7 +37,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
-use items::{MAX_PARTY, Party, Slot, Stats};
+use items::{Gain, MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
 use npc::{Fight, Npc, Pick, Sleep, World};
@@ -158,6 +160,8 @@ pub struct Game {
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
+    /// How many of each card, once there's a Card Case.
+    cards: [u8; assets::CARD_COUNT],
     party: Party,
     dialogue: Option<Dialogue>,
     /// Open menu; the game is paused while it is.
@@ -197,7 +201,7 @@ pub struct Game {
     shift_to: Point,
     /// Notes like "Got Big Sword" as (item, how many), shown one after
     /// another, and how long the first one has been up.
-    notes: heapless::Deque<(usize, u8), 4>,
+    notes: heapless::Deque<(Gain, u8), 4>,
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<&'static [u16]>,
@@ -266,6 +270,7 @@ impl Game {
             gold: self.gold,
             flags: self.flags,
             inventory: self.inventory,
+            cards: self.cards,
             party: self.party.clone(),
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
@@ -290,7 +295,7 @@ impl Game {
         *self = Self::new();
         (self.saves, self.scale, self.prev) = (saves, scale, prev);
         if let Some(save) = save {
-            (self.flags, self.inventory) = (save.flags, save.inventory);
+            (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),
@@ -387,6 +392,7 @@ impl Game {
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
+            cards: [0; assets::CARD_COUNT],
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
             menu: None,
@@ -594,6 +600,7 @@ impl Game {
                 pressed,
                 &mut self.party,
                 &mut self.inventory,
+                &mut self.cards,
                 &mut self.gold,
                 &mut self.npcs,
             );
@@ -711,7 +718,7 @@ impl Game {
             pressed.a = false;
         }
         let page = self.dialogue.as_ref().map(Dialogue::page_id);
-        let had = self.inventory;
+        let (had, had_cards) = (self.inventory, self.cards);
         // While a question waits for an answer, the joystick picks one.
         let width = self.view.get().width;
         let choosing = self.dialogue.as_ref().is_some_and(|d| d.choosing(width));
@@ -828,9 +835,21 @@ impl Game {
         }
         // Whatever came in gets a note, e.g. "Got Big Sword".
         let mut gained = false;
-        for (item, (&now, &was)) in self.inventory.iter().zip(&had).enumerate() {
+        let items = self
+            .inventory
+            .iter()
+            .zip(&had)
+            .map(|(&now, &was)| (now, was));
+        let cards = self
+            .cards
+            .iter()
+            .zip(&had_cards)
+            .map(|(&now, &was)| (now, was));
+        let gains = (items.enumerate().map(|(i, n)| (Gain::Item(i), n)))
+            .chain(cards.enumerate().map(|(c, n)| (Gain::Card(c), n)));
+        for (gain, (now, was)) in gains {
             if now > was {
-                let _ = self.notes.push_back((item, now - was));
+                let _ = self.notes.push_back((gain, now - was));
                 gained = true;
             }
         }
@@ -1248,6 +1267,7 @@ impl Game {
                 map: &self.map,
                 flags: &mut self.flags,
                 inventory: &mut self.inventory,
+                cards: &mut self.cards,
                 gold: &mut self.gold,
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,
@@ -1411,18 +1431,33 @@ impl Game {
             }
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
-        if let Some(&(item, count)) = self.notes.front() {
+        if let Some(&(gain, count)) = self.notes.front() {
             // Always at the top, over a dialogue that's there too: "Got",
             // how many if more than one, the item's icon and its name, as in
-            // the item list.
+            // the item list; or a card's picture, its name and "card".
             let mut got = heapless::String::<8>::new();
             let _ = match count {
                 1 => write!(got, "Got"),
                 _ => write!(got, "Got {count}"),
             };
-            let (icon, name) = (assets::ITEMS[item].icon, assets::ITEMS[item].name);
+            let mut name = heapless::String::<20>::new();
+            let (icon, frame) = match gain {
+                Gain::Item(item) => {
+                    let _ = name.push_str(assets::ITEMS[item].name);
+                    let icon = assets::ITEMS[item].icon;
+                    (icon, Rectangle::new(Point::zero(), icon.size()))
+                }
+                Gain::Card(card) => {
+                    let card = &assets::CARDS[card];
+                    let _ = write!(name, "{} card", card.name);
+                    (
+                        card.sprite,
+                        Rectangle::new(Point::zero(), Size::new(16, 16)),
+                    )
+                }
+            };
             let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
-            let name_x = icon_x + icon.size().width as i32 + 2;
+            let name_x = icon_x + frame.size.width as i32 + 2;
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
             let height = ui::CHAR.height + 8;
             let x = (size.width.saturating_sub(width) / 2) as i32;
@@ -1430,9 +1465,13 @@ impl Game {
             ui::window(&mut screen, &area)?;
             let text_at = |x| area.top_left + Point::new(x, 4);
             ui::text(&mut screen, &got, text_at(5), ui::WHITE)?;
-            let icon_y = (height as i32 - icon.size().height as i32) / 2;
-            icon.draw_all(&mut screen, area.top_left + Point::new(icon_x, icon_y))?;
-            ui::text(&mut screen, name, text_at(name_x), ui::WHITE)?;
+            let icon_y = (height as i32 - frame.size.height as i32) / 2;
+            icon.draw(
+                &mut screen,
+                frame,
+                area.top_left + Point::new(icon_x, icon_y),
+            )?;
+            ui::text(&mut screen, &name, text_at(name_x), ui::WHITE)?;
         }
 
         if let Some(battle) = &self.battle {
@@ -1448,6 +1487,7 @@ impl Game {
             menu.draw(
                 &mut screen,
                 &self.inventory,
+                &self.cards,
                 &self.party,
                 self.gold,
                 &self.saves,
@@ -2955,7 +2995,7 @@ mod battle_tests {
             .unwrap();
         assert_eq!(game.inventory[eye], 1);
         assert!(
-            game.notes.iter().any(|&n| n == (eye, 1)),
+            game.notes.iter().any(|&n| n == (Gain::Item(eye), 1)),
             "no note for the eye"
         );
 
@@ -3541,6 +3581,45 @@ mod battle_tests {
         assert_eq!(game.party[0].hp, 996, "bitten hard while defending");
     }
 
+    /// Cards monsters leave come in only with the Card Case.
+    #[test]
+    fn monsters_leave_cards_for_the_case() {
+        static OPS: [crate::npc::Op; 2] = [
+            crate::npc::Op::DropCard {
+                card: 0,
+                chance: 100,
+            },
+            crate::npc::Op::End,
+        ];
+        for case in [0, 1] {
+            let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+            game.inventory[assets::CARD_CASE] = case;
+            (game.party[0].attack, game.party[0].defense) = (999, 999);
+            let right = Buttons {
+                right: true,
+                ..Buttons::default()
+            };
+            while game.battle.is_none() {
+                game.update(right);
+            }
+            let dropper = Box::leak(Box::new(crate::battle::MonsterDef {
+                ops: &OPS,
+                dead: Some(0),
+                ..assets::MONSTERS[0]
+            }));
+            game.battle.as_mut().unwrap().set_def(0, dropper);
+            for _ in 0..2000 {
+                if game.battle.is_none() {
+                    break;
+                }
+                game.update(A);
+                game.update(Buttons::default());
+            }
+            assert!(game.battle.is_none(), "still fighting");
+            assert_eq!(game.cards[0], case, "with {case} cases");
+        }
+    }
+
     /// A monster can heal everyone hurt on its side at once.
     #[test]
     fn monsters_heal_all() {
@@ -3987,6 +4066,49 @@ mod item_tests {
         }],
     };
 
+    /// Someone who hands over a card.
+    static CARD_GIVER: MapData = MapData {
+        npcs: &[NpcDef {
+            name: "giver",
+            sprite: Sprite::Hidden(Size::new(16, 16)),
+            chest: None,
+            ops: &[Op::GiveCard(0, 2), Op::End],
+            ..CHEST_MAP.npcs[0]
+        }],
+        ..CHEST_MAP
+    };
+
+    /// Without the Card Case no card comes in; with it, they do, with a
+    /// note.
+    #[test]
+    fn cards_need_the_case() {
+        let mut game = Game::with_map(Map::new(&CARD_GIVER), Point::new(40, 38));
+        game.player.dir = Dir::Up;
+        tap(&mut game, A);
+        assert_eq!(game.cards[0], 0, "got a card without the case");
+        assert!(game.notes.is_empty());
+        game.inventory[assets::CARD_CASE] = 1;
+        tap(&mut game, A);
+        assert_eq!(game.cards[0], 2);
+        assert_eq!(game.notes.front(), Some(&(Gain::Card(0), 2)));
+    }
+
+    /// Chests with a card on any map stay shut until there's a case to
+    /// keep it in: their scripts check for it before giving.
+    #[test]
+    fn card_chests_wait_for_the_case() {
+        let chests = assets::MAPS
+            .iter()
+            .flat_map(|m| m.npcs)
+            .filter(|n| n.chest.is_some() && n.ops.iter().any(|op| matches!(op, Op::GiveCard(..))));
+        for chest in chests {
+            let checks = chest.ops.iter().any(|op| {
+                matches!(op, Op::JumpIfHas { item, .. } if usize::from(*item) == assets::CARD_CASE)
+            });
+            assert!(checks, "a card chest opens without the case");
+        }
+    }
+
     fn tap(game: &mut Game, button: Buttons) {
         game.update(button);
         game.update(Buttons::default());
@@ -4022,7 +4144,7 @@ mod item_tests {
             audio.contains(&AudioEvent::Sfx(Sfx::Item))
                 && audio.contains(&AudioEvent::Sfx(Sfx::Talk))
         );
-        assert_eq!(game.notes.front(), Some(&(0, 2)));
+        assert_eq!(game.notes.front(), Some(&(Gain::Item(0), 2)));
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
         assert!(matches!(
@@ -4041,7 +4163,7 @@ mod item_tests {
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);
         // Left alone, a note goes away by itself.
-        let _ = game.notes.push_back((0, 1));
+        let _ = game.notes.push_back((Gain::Item(0), 1));
         for _ in 0..NOTE_TICKS {
             game.update(Buttons::default());
         }

@@ -1,0 +1,67 @@
+; Cards for the card game.
+;
+; (card id "Name" "Sprite" (strength n) (arrows dir ...) "About it.")
+; - id: name used in scripts, e.g. (give slime-card 2), (drop slime-card 5)
+;   in a monster's (on dead ...), or a chest's chest property. Without the
+;   Card Case none come in: chests with a card stay shut until then.
+; - Name: shown in the game, at most 11 letters.
+; - Sprite: a folder in Actor/Character or Actor/Monster; the card shows the
+;   first frame.
+; - strength: 1 to 9, who wins when two cards point at each other.
+; - arrows: which ways it points, of n ne e se s sw w nw. An arrow flips the
+;   card it points at, unless that card points back: then they fight.
+; - About it: a line shown in the Card Case.
+
+; Weak: what Ben's wife starts you with, and what slimes and bats leave.
+
+(card mouse-card "Mouse" "Mouse" (strength 1) (arrows e s)
+  "Small, and quick to run.")
+
+(card slime-card "Slime" "Slime" (strength 1) (arrows n e)
+  "Sticky, but harmless.")
+
+(card larva-card "Larva" "Larva" (strength 1) (arrows s w)
+  "It wriggles.")
+
+(card mushroom-card "Mushroom" "Mushroom" (strength 2) (arrows n s)
+  "Don't eat it.")
+
+(card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
+  "Flaps about in the dark.")
+
+; Middling.
+
+(card snake-card "Snake" "Snake" (strength 3) (arrows n e sw)
+  "Hisses at everyone.")
+
+(card owl-card "Owl" "Owl" (strength 3) (arrows ne se sw nw)
+  "Wise, they say.")
+
+(card eye-card "Eye" "Eye" (strength 3) (arrows n ne e se)
+  "It sees you.")
+
+(card skull-card "Skull" "Skull" (strength 4) (arrows e s w)
+  "It may bite once more.")
+
+(card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
+  "Burns bright, burns out.")
+
+; Strong: from the people who play, and the mine's depths.
+
+(card mom-card "Mom" "Princess" (strength 5) (arrows n e s w nw)
+  "Always right.")
+
+(card elder-card "Elder" "OldMan3" (strength 5) (arrows n ne se sw nw)
+  "Slow, but sees far.")
+
+(card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w)
+  "Rin's own card.")
+
+(card master-card "Master" "Monk" (strength 7) (arrows n ne e s w)
+  "The dojo's pride.")
+
+(card guard-card "Guard" "Knight" (strength 7) (arrows n ne e se s)
+  "None shall pass. Only the guard has one.")
+
+(card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
+  "The mine's one eye.")

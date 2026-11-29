@@ -161,7 +161,7 @@ someone talks.
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
-| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold |
+| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Card Case |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (never the leader; their gear goes in the bag, and joining again starts them afresh) |
 | `(hide)`, `(show)` | removes the NPC from the map until it's entered again, or brings it back |
@@ -481,6 +481,29 @@ end of the ledges, the Big Sword at the end of a tunnel hidden behind the
 rock, and monsters lie in ambush along the way. The third is the Demon
 Cyclops' hall.
 
+## Cards
+
+Cards are for a card game played with the people in the world.
+`game/cards.lisp` lists them:
+
+```lisp
+(card slime-card "Slime" "Slime" (strength 1) (arrows n e)
+  "Sticky, but harmless.")
+```
+
+The third part is a folder in `Actor/Monster` or `Actor/Character`: the card
+shows its first frame. Arrows, of `n ne e se s sw w nw`, are drawn on the
+card's edges and corners; the strength, 1 to 9, at the bottom right.
+
+Cards come from chests (`chest` naming a card), scripts' `(give …)` and
+monsters' `(drop slime-card 5)`, but only once the player has the Card
+Case, a key item: until then none come in, and chests with a card stay
+shut ("You've nothing to keep it in."). Using the Card Case from the bag
+opens it: every kind of card in a grid, five to a row, those not found yet
+as "?", and several of a kind as a pile. The arrows move around it; under
+it are the card's name, how many there are and a line about it; the title
+shows how many kinds have been found. B goes back to the bag.
+
 ## Saving
 
 The game starts on the load screen: New Game, then three save slots, each
@@ -494,7 +517,7 @@ has a Save tab with the same slots. Elsewhere there are save points:
 anything whose script runs `(save)`, like the stone frog by the stairs to
 the boss. Saving over a slot asks first; the slots stay up after saving.
 
-A save holds the flags, items, gold, party and where the player stands,
+A save holds the flags, items, cards, gold, party and where the player stands,
 naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K

@@ -57,6 +57,33 @@ pub fn text<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// How long a line too long to fit stays still at each end, and how long it
+/// takes to scroll a pixel.
+const MARQUEE_HOLD: u32 = 60;
+const MARQUEE_TICKS: u32 = 2;
+
+/// One line of `s` at `at`, scrolling back and forth if it's wider than
+/// `width`: still for a moment at each end. `ticks`: how long it's been
+/// shown.
+pub fn marquee<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    s: &str,
+    at: Point,
+    width: u32,
+    ticks: u32,
+) -> Result<(), D::Error> {
+    let over = (s.len() as u32 * CHAR.width).saturating_sub(width);
+    let period = 2 * MARQUEE_HOLD + over * MARQUEE_TICKS;
+    let offset = ((ticks % period).saturating_sub(MARQUEE_HOLD) / MARQUEE_TICKS).min(over);
+    let line = Rectangle::new(at, Size::new(width, CHAR.height));
+    text(
+        &mut d.clipped(&line),
+        s,
+        at - Point::new(offset as i32, 0),
+        WHITE,
+    )
+}
+
 /// Draws `text` ending at `right`.
 pub fn text_right<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,

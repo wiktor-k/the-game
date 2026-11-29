@@ -27,6 +27,8 @@ const BOSSES: &str = "assets/ninja-adventure/Actor/Boss";
 const FX: &str = "assets/ninja-adventure/FX";
 /// Music while fighting, in `audio::AUDIO`'s Musics.
 const BATTLE_MUSIC: &str = "17 - Fight";
+/// The item that holds cards, by its name in `items.lisp`.
+const CARD_CASE: &str = "card-case";
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
@@ -53,6 +55,7 @@ fn main() {
     println!("cargo:rerun-if-changed=items.lisp");
     println!("cargo:rerun-if-changed=party.lisp");
     println!("cargo:rerun-if-changed=monsters.lisp");
+    println!("cargo:rerun-if-changed=cards.lisp");
     let mut ctx = Context {
         sounds: audio::sfx_names(),
         ..Context::default()
@@ -66,11 +69,28 @@ fn main() {
             item.name
         );
     }
+    let cards = fs::read_to_string("cards.lisp").unwrap();
+    ctx.cards = script::cards(&cards).unwrap_or_else(|e| panic!("cards.lisp: {e}"));
+    for card in &ctx.cards {
+        assert!(
+            !ctx.items.iter().any(|item| item.id == card.id),
+            "cards.lisp: {} is an item's name too",
+            card.id
+        );
+        assert!(
+            card.name.len() <= MAX_ITEM_NAME,
+            "cards.lisp: {:?} is longer than {MAX_ITEM_NAME} letters",
+            card.name
+        );
+    }
+    let case = ctx.items.iter().position(|item| item.id == CARD_CASE);
+    let case = case.unwrap_or_else(|| panic!("items.lisp needs the {CARD_CASE}"));
     let party = fs::read_to_string("party.lisp").unwrap();
     ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
     let monsters = fs::read_to_string("monsters.lisp").unwrap();
     let defs = script::Defs {
         items: &ctx.items,
+        cards: &ctx.cards,
         characters: &ctx.characters,
         sounds: &ctx.sounds,
         monsters: &[],
@@ -196,6 +216,32 @@ fn main() {
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }
+    // Cards, their pictures a character's or monster's sprite.
+    writeln!(code, "pub static CARDS: &[CardDef] = &[").unwrap();
+    for card in ctx.cards.clone() {
+        let sprite = match ctx.sprite(&card.sprite) {
+            Ok(sheet) => sheet,
+            Err(e) => ctx
+                .monster_static(&card.sprite)
+                .unwrap_or_else(|_| panic!("cards.lisp: {e}, nor in {MONSTERS}")),
+        };
+        writeln!(
+            code,
+            "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?} }},",
+            card.name, card.strength, card.arrows, card.about
+        )
+        .unwrap();
+    }
+    code += "];\n";
+    writeln!(code, "pub const CARD_COUNT: usize = {};", ctx.cards.len()).unwrap();
+    let ids: Vec<&str> = ctx.cards.iter().map(|c| c.id.as_str()).collect();
+    writeln!(code, "pub static CARD_IDS: [&str; CARD_COUNT] = {ids:?};").unwrap();
+    writeln!(
+        code,
+        "/// The item that holds cards: without it, none come in."
+    )
+    .unwrap();
+    writeln!(code, "pub const CARD_CASE: usize = {case};").unwrap();
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     let mut held_code = String::new();
     for item in ctx.items.clone() {
@@ -358,6 +404,7 @@ struct Context {
     sheets: std::collections::BTreeMap<String, PathBuf>,
     flags: script::Flags,
     items: Vec<script::Item>,
+    cards: Vec<script::Card>,
     characters: Vec<script::Character>,
     monsters: Vec<script::Monster>,
     /// Sound effect names for scripts.
@@ -433,6 +480,7 @@ impl Context {
     fn compile(&mut self, src: &str, dir: Option<&Path>) -> Result<script::Script, String> {
         let defs = script::Defs {
             items: &self.items,
+            cards: &self.cards,
             characters: &self.characters,
             sounds: &self.sounds,
             monsters: &self.monsters,
@@ -1037,7 +1085,7 @@ fn convert_chest(
     use tiled::PropertyValue::{IntValue, StringValue};
     let props = &object.properties;
     let Some(StringValue(id)) = props.get("chest") else {
-        return Err("chest must name an item".into());
+        return Err("chest must name an item or a card".into());
     };
     let count = match props.get("count") {
         Some(IntValue(n)) if (1..=99).contains(n) => *n,
@@ -1048,14 +1096,21 @@ fn convert_chest(
         Some(IntValue(n)) => u8::try_from(*n).map_err(|_| "bad level")?,
         _ => level,
     };
-    if !ctx.items.iter().any(|item| item.id == *id) {
-        return Err(format!("unknown item {id}"));
+    let card = ctx.cards.iter().any(|card| card.id == *id);
+    if !card && !ctx.items.iter().any(|item| item.id == *id) {
+        return Err(format!("unknown item or card {id}"));
     }
-    // The game notes what came in ("Got 1 Potion").
+    // The game notes what came in ("Got 1 Potion"). A card stays put until
+    // there's a Card Case to keep it in.
     let flag = format!("chest:{map}:{}", object.id());
-    let source = format!(
-        "(on talk (if {flag} (say \"It's empty.\") (do (set {flag}) (give {id} {count}))))"
-    );
+    let take = format!("(do (set {flag}) (give {id} {count}))");
+    let take = match card {
+        true => format!(
+            "(if (has {CARD_CASE}) {take} (say \"A card... You've nothing to keep it in.\"))"
+        ),
+        false => take,
+    };
+    let source = format!("(on talk (if {flag} (say \"It's empty.\") {take}))");
     let script = ctx.compile(&source, None)?;
     let opened = ctx.flags.id(&flag);
     let feet = (object.x as i32, object.y as i32);

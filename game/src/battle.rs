@@ -11,11 +11,11 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CHARACTERS, CONSUMABLES, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
+        CARD_CASE, CARD_COUNT, CHARACTERS, CONSUMABLES, FX_CLAW, FX_FIRE, FX_ICE, FX_RING,
+        FX_SLASH, FX_SMOKE, FX_SPARK, FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
+    items::{self, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
     ui::{self, CHAR, GREY, WHITE},
@@ -237,9 +237,10 @@ pub struct Battle {
     results: heapless::Vec<Message, 8>,
     /// What the monsters left behind as (item, how many), for "Got" notes
     /// once the battle is over.
-    pub drops: heapless::Vec<(usize, u8), 4>,
+    pub drops: heapless::Vec<(Gain, u8), 4>,
     /// What fallen monsters left behind so far, the party's if it wins.
     dropped: [u8; ITEM_COUNT],
+    dropped_cards: [u8; CARD_COUNT],
     /// A fallen monster doing one last thing, to vanish after.
     dying: Option<usize>,
     rng: u32,
@@ -316,6 +317,7 @@ impl Battle {
             results: heapless::Vec::new(),
             drops: heapless::Vec::new(),
             dropped: [0; ITEM_COUNT],
+            dropped_cards: [0; CARD_COUNT],
             dying: None,
             rng: seed | 1,
         };
@@ -497,6 +499,7 @@ impl Battle {
         pressed: Buttons,
         party: &mut Party,
         inventory: &mut [u8],
+        cards: &mut [u8],
         gold: &mut u32,
         npcs: &mut [Npc],
     ) -> (Outcome, Option<Sfx>) {
@@ -678,7 +681,7 @@ impl Battle {
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
                 if self.targets().next().is_none() {
-                    sound = Some(self.win(party, gold, inventory));
+                    sound = Some(self.win(party, gold, inventory, cards));
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;
@@ -829,6 +832,12 @@ impl Battle {
                 Op::Drop { item, chance } => {
                     if self.roll() % 100 < u32::from(chance) {
                         let n = &mut self.dropped[usize::from(item)];
+                        *n = n.saturating_add(1);
+                    }
+                }
+                Op::DropCard { card, chance } => {
+                    if self.roll() % 100 < u32::from(chance) {
+                        let n = &mut self.dropped_cards[usize::from(card)];
                         *n = n.saturating_add(1);
                     }
                 }
@@ -1230,7 +1239,13 @@ impl Battle {
         look
     }
 
-    fn win(&mut self, party: &mut Party, gold: &mut u32, inventory: &mut [u8]) -> Sfx {
+    fn win(
+        &mut self,
+        party: &mut Party,
+        gold: &mut u32,
+        inventory: &mut [u8],
+        cards: &mut [u8],
+    ) -> Sfx {
         let exp: u32 = self.enemies.iter().map(|e| u32::from(e.def.exp)).sum();
         let found: u32 = self.enemies.iter().map(|e| u32::from(e.def.gold)).sum();
         *gold += found;
@@ -1241,7 +1256,14 @@ impl Battle {
         let dropped = self.dropped;
         for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
             inventory[item] = (inventory[item] + n).min(MAX_COUNT);
-            let _ = self.drops.push((item, n));
+            let _ = self.drops.push((Gain::Item(item), n));
+        }
+        // Cards only into a Card Case.
+        let dropped = self.dropped_cards;
+        let found = dropped.iter().enumerate().filter(|(_, n)| **n > 0);
+        for (card, &n) in found.filter(|_| inventory[CARD_CASE] > 0) {
+            cards[card] = (cards[card] + n).min(MAX_COUNT);
+            let _ = self.drops.push((Gain::Card(card), n));
         }
         let mut sound = Sfx::Win;
         for stats in party.iter_mut() {
@@ -1495,7 +1517,7 @@ impl Battle {
             Phase::Item => {
                 if let Some(items) = &self.items {
                     let no_saves = core::array::from_fn(|_| None);
-                    items.draw(d, inventory, party, 0, &no_saves)?;
+                    items.draw(d, inventory, &[], party, 0, &no_saves)?;
                 }
             }
             // As wide as the screen: the turns are gone.

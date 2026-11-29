@@ -15,7 +15,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{CHARACTERS, GOLD, ITEMS, Sfx},
+    assets::{CARD_CASE, CHARACTERS, GOLD, ITEMS, Sfx},
+    case::Case,
     items::{self, Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
@@ -55,10 +56,6 @@ const USE_TABS: [Tab; 1] = [Tab::Use];
 const ROW: i32 = 12;
 /// The most an item icon takes, wide or high.
 const ICON: u32 = 16;
-/// How long a line too long to fit stays still at each end, and how long it
-/// takes to scroll a pixel.
-const MARQUEE_HOLD: u32 = 60;
-const MARQUEE_TICKS: u32 = 2;
 /// Room for the line with what taking off a piece of gear does.
 const EXTRA: i32 = 11;
 /// How long a message like "+30 HP" stays, in ticks.
@@ -109,6 +106,8 @@ pub struct Menu {
     compare: bool,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
+    /// The Card Case, open over the menu.
+    case: Option<Case>,
 }
 
 impl Menu {
@@ -129,6 +128,7 @@ impl Menu {
             message_ticks: 0,
             shown_ticks: 0,
             compare: false,
+            case: None,
         }
     }
 
@@ -256,6 +256,16 @@ impl Menu {
         if pressed.x {
             return Action::Close;
         }
+        if let Some(case) = &mut self.case {
+            if pressed.b {
+                self.case = None;
+                return Action::Play(Sfx::Close);
+            }
+            return match case.update(pressed) {
+                true => Action::Play(Sfx::Cursor),
+                false => Action::None,
+            };
+        }
         if let Some(target) = self.target {
             return self.choose_target(pressed, inventory, party, target);
         }
@@ -312,6 +322,10 @@ impl Menu {
             sound = Some(match self.tab {
                 Tab::Buy => self.buy(item, inventory, gold),
                 Tab::Sell => self.sell(item, inventory, gold),
+                Tab::Items if item == CARD_CASE => {
+                    self.case = Some(Case::default());
+                    Sfx::Open
+                }
                 // Something to use or put on: choose who, or see everyone
                 // it's for, to confirm.
                 _ if (ITEMS[item].usable() || escape) && !party.is_empty() => {
@@ -525,10 +539,14 @@ impl Menu {
         &self,
         d: &mut D,
         inventory: &[u8],
+        cards: &[u8],
         party: &[Stats],
         gold: u32,
         saves: &[Option<Save>; save::SLOTS],
     ) -> Result<(), D::Error> {
+        if let Some(case) = &self.case {
+            return case.draw(d, &window(d), cards);
+        }
         // What's under a popup window is dimmed.
         let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
         let popup = self.target.is_some() || (self.slot.is_some() && self.pick.is_some()) || asking;
@@ -567,8 +585,7 @@ impl Menu {
         gold: u32,
         saves: &[Option<Save>; save::SLOTS],
     ) -> Result<(Rectangle, Rectangle), D::Error> {
-        let size = d.bounding_box().size;
-        let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+        let area = window(d);
         ui::window(d, &area)?;
         let left = area.top_left.x + 6;
         let right = area.top_left.x + area.size.width as i32 - 6;
@@ -712,7 +729,10 @@ impl Menu {
         let picking = self.tab == Tab::Use;
         let unusable = match self.tab {
             Tab::Use => n >= usable,
-            Tab::Items => !def.usable() && !(self.escape && def.effect == Effect::Flee),
+            Tab::Items => {
+                let opens = item == CARD_CASE || (self.escape && def.effect == Effect::Flee);
+                !def.usable() && !opens
+            }
             Tab::Buy => gold < u32::from(def.price.unwrap_or(0)),
             _ => false,
         };
@@ -829,11 +849,11 @@ impl Menu {
         } else {
             "No items."
         };
-        self.marquee(d, first_line, at(0), width)?;
+        ui::marquee(d, first_line, at(0), width, self.shown_ticks)?;
         let mut s = heapless::String::<24>::new();
         if let Some(item) = selected {
             ITEMS[item].write_effect(&mut s);
-            self.marquee(d, &s, at(1), width)?;
+            ui::marquee(d, &s, at(1), width, self.shown_ticks)?;
         }
         if picking {
             return Ok(());
@@ -851,28 +871,12 @@ impl Menu {
         let coin_x = right - (s.len() as u32 * CHAR.width + 2 + GOLD.size().width) as i32;
         GOLD.draw_all(d, Point::new(coin_x, y + 2))
     }
+}
 
-    /// One line of `text` at `at`, scrolling back and forth if it's wider
-    /// than `width`: still for a moment at each end.
-    fn marquee<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        text: &str,
-        at: Point,
-        width: u32,
-    ) -> Result<(), D::Error> {
-        let over = (text.len() as u32 * CHAR.width).saturating_sub(width);
-        let period = 2 * MARQUEE_HOLD + over * MARQUEE_TICKS;
-        let offset =
-            ((self.shown_ticks % period).saturating_sub(MARQUEE_HOLD) / MARQUEE_TICKS).min(over);
-        let line = Rectangle::new(at, Size::new(width, CHAR.height));
-        ui::text(
-            &mut d.clipped(&line),
-            text,
-            at - Point::new(offset as i32, 0),
-            WHITE,
-        )
-    }
+/// Where the menu's window goes on `d`.
+fn window<D: DrawTarget<Color = Rgb565>>(d: &D) -> Rectangle {
+    let size = d.bounding_box().size;
+    Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)))
 }
 
 /// A character: sprite, name, level, stats, and their gear below, with the
@@ -1152,5 +1156,38 @@ mod tests {
         assert!(shop.compare);
         shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
         assert!(!shop.compare);
+    }
+
+    #[test]
+    fn the_card_case_opens_from_the_bag() {
+        let none = Buttons::default();
+        let mut inventory = [0; ITEM_COUNT];
+        inventory[CARD_CASE] = 1;
+        let mut party = [Stats::new(0)];
+        let saves = core::array::from_fn(|_| None);
+        let mut menu = Menu::new(None);
+        let mut update = |menu: &mut Menu, pressed| {
+            menu.update(pressed, &mut inventory, &mut party, &mut 0, &saves)
+        };
+        update(&mut menu, Buttons { a: true, ..none });
+        assert!(menu.case.is_some());
+        // Left and right move around the grid, not between tabs.
+        update(
+            &mut menu,
+            Buttons {
+                right: true,
+                ..none
+            },
+        );
+        assert_eq!(menu.tab, Tab::Items);
+        assert_eq!(
+            update(&mut menu, Buttons { b: true, ..none }),
+            Action::Play(Sfx::Close)
+        );
+        assert!(menu.case.is_none(), "B goes back to the bag");
+        assert_eq!(
+            update(&mut menu, Buttons { b: true, ..none }),
+            Action::Close
+        );
     }
 }

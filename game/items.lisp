@@ -96,6 +96,9 @@
 (item silver-cup "Silver Cup" "Treasure/SilverCup.png" key
   "It smells of home.")
 
+(item card-case "Card Case" "Object/Book.png" key
+  "Holds your cards.")
+
 (item permit "Permit" "Other/Letter.png" key
   "The elder's seal: into the mine.")
 

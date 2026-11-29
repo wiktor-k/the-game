@@ -43,6 +43,8 @@ pub enum Op {
     /// Item and count.
     Give(u16, u8),
     Take(u16, u8),
+    /// A card and how many; only taken in with the Card Case.
+    GiveCard(u16, u8),
     /// Jump to `target` if the flag equals `value`.
     JumpIf {
         flag: u16,
@@ -171,6 +173,11 @@ pub enum Op {
         item: u16,
         chance: u8,
     },
+    /// The same for a card.
+    DropCard {
+        card: u16,
+        chance: u8,
+    },
 }
 
 impl Op {
@@ -185,6 +192,7 @@ impl Op {
             Op::Set(flag) => format!("Op::Set({flag})"),
             Op::Clear(flag) => format!("Op::Clear({flag})"),
             Op::Give(item, count) => format!("Op::Give({item}, {count})"),
+            Op::GiveCard(card, count) => format!("Op::GiveCard({card}, {count})"),
             Op::Take(item, count) => format!("Op::Take({item}, {count})"),
             Op::JumpIf {
                 flag,
@@ -245,6 +253,9 @@ impl Op {
             Op::HealAllies(hp) => format!("Op::HealAllies({hp})"),
             Op::Revive => "Op::Revive".into(),
             Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
+            Op::DropCard { card, chance } => {
+                format!("Op::DropCard {{ card: {card}, chance: {chance} }}")
+            }
             Op::OneOf(n) => format!("Op::OneOf({n})"),
             Op::Wander(n) => format!("Op::Wander({n})"),
             Op::TakePicked => "Op::TakePicked".into(),
@@ -382,6 +393,77 @@ impl Effect {
             }
         }
     }
+}
+
+/// A card for the card game, from `cards.lisp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    /// Name used in scripts, e.g. `(give slime-card)`.
+    pub id: String,
+    /// Name shown in the game.
+    pub name: String,
+    /// A character's or monster's sprite folder, for its picture.
+    pub sprite: String,
+    /// 1 to 9: who wins when two cards point at each other.
+    pub strength: u8,
+    /// Which ways it points, a bit each, clockwise from up: see `ARROWS`.
+    pub arrows: u8,
+    pub about: String,
+}
+
+/// Arrow names, clockwise from up, the bit of each its place.
+pub const ARROWS: [&str; 8] = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+
+/// Parses `cards.lisp`: one `(card id "Name" "Sprite" (strength n)
+/// (arrows dir...) "About it.")` per card.
+pub fn cards(src: &str) -> Result<Vec<Card>, String> {
+    let mut cards: Vec<Card> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let usage = || {
+            format!(
+                "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-9) \
+                 (arrows n ne e se s sw w nw) \"About it.\")"
+            )
+        };
+        let ("card", [id, name, sprite, strength, arrows, about]) = (head, args) else {
+            return Err(usage());
+        };
+        let id = symbol(id)?;
+        if cards.iter().any(|card| card.id == id) {
+            return Err(format!("line {line}: card {id} defined twice"));
+        }
+        let ("strength", [n], _) = form(strength)? else {
+            return Err(usage());
+        };
+        let ("arrows", dirs, _) = form(arrows)? else {
+            return Err(usage());
+        };
+        let mut bits = 0u8;
+        for dir in dirs {
+            let name = symbol(dir)?;
+            let Some(bit) = ARROWS.iter().position(|&a| a == name) else {
+                return Err(format!(
+                    "line {}: {name} isn't an arrow: {}",
+                    dir.line(),
+                    ARROWS.join(" ")
+                ));
+            };
+            bits |= 1 << bit;
+        }
+        if bits == 0 {
+            return Err(format!("line {line}: card {id} needs an arrow"));
+        }
+        cards.push(Card {
+            id: id.to_owned(),
+            name: ascii(string(name)?, name.line())?.to_owned(),
+            sprite: string(sprite)?.to_owned(),
+            strength: int(n, 1..=9)? as u8,
+            arrows: bits,
+            about: ascii(string(about)?, about.line())?.to_owned(),
+        });
+    }
+    Ok(cards)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -683,6 +765,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Defs<'a> {
     pub items: &'a [Item],
+    pub cards: &'a [Card],
     pub characters: &'a [Character],
     /// Sound effects, as `(sound name)` names them.
     pub sounds: &'a [String],
@@ -720,6 +803,7 @@ fn compile_with(
         labels: Vec::new(),
         flags,
         items: defs.items,
+        cards: defs.cards,
         characters: defs.characters,
         sounds: defs.sounds,
         monsters: defs.monsters,
@@ -754,6 +838,7 @@ struct Compiler<'a> {
     labels: Vec<usize>,
     flags: &'a mut Flags,
     items: &'a [Item],
+    cards: &'a [Card],
     characters: &'a [Character],
     sounds: &'a [String],
     monsters: &'a [Monster],
@@ -801,6 +886,15 @@ impl Compiler<'_> {
     }
 
     /// Item and count of `(give item)`, `(give item 2)` and the like.
+    /// Number of the card named by `expr`, if it names one.
+    fn card(&self, expr: &Expr) -> Option<u16> {
+        let id = symbol(expr).ok()?;
+        self.cards
+            .iter()
+            .position(|card| card.id == id)
+            .map(|n| n as u16)
+    }
+
     fn item_count(&self, args: &[Expr]) -> Result<(u16, u8), String> {
         let count = args.get(1).map_or(Ok(1), |n| int(n, 1..=99))?;
         Ok((self.item(&args[0])?, count as u8))
@@ -924,9 +1018,14 @@ impl Compiler<'_> {
             }
             "drop" => {
                 arity(2..=2)?;
-                let item = self.item(&args[0])?;
                 let chance = int(&args[1], 1..=100)? as u8;
-                self.ops.push(Op::Drop { item, chance });
+                self.ops.push(match self.card(&args[0]) {
+                    Some(card) => Op::DropCard { card, chance },
+                    None => Op::Drop {
+                        item: self.item(&args[0])?,
+                        chance,
+                    },
+                });
             }
             "say" => {
                 arity(1..=usize::MAX)?;
@@ -966,6 +1065,11 @@ impl Compiler<'_> {
             }
             "give" if args.len() == 2 && symbol(&args[0]) == Ok("gold") => {
                 self.ops.push(Op::GiveGold(int(&args[1], 1..=9999)? as u16));
+            }
+            "give" if let Some(card) = args.first().and_then(|id| self.card(id)) => {
+                arity(1..=2)?;
+                let count = args.get(1).map_or(Ok(1), |n| int(n, 1..=99))?;
+                self.ops.push(Op::GiveCard(card, count as u8));
             }
             "give" | "take" => {
                 arity(1..=2)?;
@@ -1360,10 +1464,15 @@ mod tests {
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
         (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6) (speed 13))"#;
 
+    const CARDS: &str = r#"
+        (card slime-card "Slime" "Slime" (strength 1) (arrows e s) "Sticky.")
+        (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card.")"#;
+
     /// The test lists, leaked: tests only.
     fn defs() -> Defs<'static> {
         let defs = Defs {
             items: Box::leak(items(ITEMS).unwrap().into_boxed_slice()),
+            cards: Box::leak(cards(CARDS).unwrap().into_boxed_slice()),
             characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
             sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
             monsters: &[],
@@ -1664,6 +1773,32 @@ mod tests {
         state.picked = 1;
         assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
         assert!(err("(on talk (warp grod))").contains("wrong number of arguments"));
+    }
+
+    #[test]
+    fn cards_and_giving_them() {
+        let all = cards(CARDS).unwrap();
+        assert_eq!(all[0].arrows, 0b0001_0100, "e and s");
+        assert_eq!((all[1].strength, all[1].arrows.count_ones()), (6, 6));
+        let err = |src| cards(src).unwrap_err();
+        assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x")"#).contains("1..=9"));
+        assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x")"#).contains("isn't an arrow"));
+        assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x")"#).contains("needs an arrow"));
+        let script = compile(
+            "(on talk (give rin-card) (give slime-card 2) (give potion))",
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap();
+        assert_eq!(
+            &script.ops[..3],
+            &[Op::GiveCard(1, 1), Op::GiveCard(0, 2), Op::Give(0, 1)]
+        );
+        let slime = monsters_of(
+            r#"(monster s "S" "Slime" (hp 5) (speed 3) (on dead (drop slime-card 5)))"#,
+        );
+        let ops = &slime.unwrap()[0].script.ops;
+        assert!(ops.contains(&Op::DropCard { card: 0, chance: 5 }));
     }
 
     #[test]

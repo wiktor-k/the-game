@@ -12,7 +12,10 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons, TICKS_PER_SECOND,
     actor::Dir,
-    assets::{CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, ITEM_COUNT, ITEM_IDS, MAPS, Sfx},
+    assets::{
+        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, ITEM_COUNT,
+        ITEM_IDS, MAPS, Sfx,
+    },
     items::{self, Party, Stats},
     scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
@@ -38,6 +41,7 @@ pub struct Save {
     pub gold: u32,
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
+    pub cards: [u8; CARD_COUNT],
     pub party: Party,
     /// Counts saves in any slot: the highest is the latest. Saves from
     /// before it was kept have 0.
@@ -144,6 +148,12 @@ impl Save {
             }
         }
         w.put(&self.order.to_le_bytes());
+        let cards = || (0..CARD_COUNT).filter(|&c| self.cards[c] > 0);
+        w.put(&[cards().count() as u8]);
+        for c in cards() {
+            w.name(CARD_IDS[c]);
+            w.put(&[self.cards[c]]);
+        }
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -208,8 +218,15 @@ impl Save {
                 });
             }
         }
-        // Last, so older saves without it still load.
+        // Last, so older saves without them still load.
         let order = r.u32().unwrap_or(0);
+        let mut cards = [0; CARD_COUNT];
+        for _ in 0..r.u8().unwrap_or(0) {
+            let (card, count) = (r.u32()?, r.u8()?);
+            if let Some(c) = find(CARD_IDS, card) {
+                cards[c] = count;
+            }
+        }
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -219,6 +236,7 @@ impl Save {
             gold,
             flags,
             inventory,
+            cards,
             party,
             order,
         })
@@ -515,6 +533,7 @@ mod tests {
             gold: 99,
             flags,
             inventory,
+            cards: core::array::from_fn(|c| (c % 3) as u8),
             party,
             order: 7,
         }
@@ -535,6 +554,26 @@ mod tests {
         assert_eq!(back.party[1].level, 7);
         assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
         assert_eq!(back.party[0].gear, save.party[0].gear);
+        assert_eq!(back.order, 7);
+        assert_eq!(back.cards, save.cards);
+    }
+
+    /// Saves from before cards still load, without any.
+    #[test]
+    fn older_saves_have_no_cards() {
+        let save = save();
+        let bytes = save.encode();
+        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
+        // Cut off after the order: the cards' count and entries go.
+        let cards = (0..CARD_COUNT).filter(|&c| save.cards[c] > 0).count();
+        let mut old: heapless::Vec<u8, SAVE_SIZE> =
+            heapless::Vec::from_slice(&bytes[..len - 4 - 1 - 5 * cards]).unwrap();
+        let new_len = (old.len() + 4) as u16;
+        old[3..5].copy_from_slice(&new_len.to_le_bytes());
+        let sum = hash(&old);
+        let _ = old.extend_from_slice(&sum.to_le_bytes());
+        let back = Save::decode(&old).expect("didn't load");
+        assert_eq!(back.cards, [0; CARD_COUNT]);
         assert_eq!(back.order, 7);
     }
 
@@ -566,6 +605,7 @@ mod tests {
         let mut save = save();
         save.flags = [true; FLAG_COUNT];
         save.inventory = [99; ITEM_COUNT];
+        save.cards = [99; CARD_COUNT];
         while save.party.push(Stats::new(0)).is_ok() {}
         // Room for many more flags than there are now.
         assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);

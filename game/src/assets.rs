@@ -12,6 +12,7 @@ use crate::{
     audio::Sound,
     battle::MonsterDef,
     birds::BirdDef,
+    cards::CardDef,
     items::{CharacterDef, Effect, ItemDef, Poses, Slot, Spell, Stat},
     npc::{NpcDef, Op},
 };

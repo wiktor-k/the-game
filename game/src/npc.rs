@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{SCRIPT_WARPS, SFX_ALL, Sfx, Warp},
+    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, Sfx, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
@@ -29,6 +29,8 @@ pub enum Op {
     Set(u16),
     Clear(u16),
     Give(u16, u8),
+    /// A card and how many; only with the Card Case.
+    GiveCard(u16, u8),
     Take(u16, u8),
     JumpIf {
         flag: u16,
@@ -85,6 +87,10 @@ pub enum Op {
         item: u16,
         chance: u8,
     },
+    DropCard {
+        card: u16,
+        chance: u8,
+    },
     /// Goes on with one of the next this many ops, at random.
     OneOf(u16),
     /// A tile's step in a free direction, at random, staying this many
@@ -131,7 +137,7 @@ pub enum Op {
 const WANDER: [Dir; 4] = [Dir::Up, Dir::Right, Dir::Down, Dir::Left];
 
 /// The next of `rng`'s numbers, xorshift.
-fn roll(rng: &mut u32) -> u32 {
+pub(crate) fn roll(rng: &mut u32) -> u32 {
     *rng ^= *rng << 13;
     *rng ^= *rng >> 17;
     *rng ^= *rng << 5;
@@ -200,6 +206,8 @@ pub struct World<'a> {
     pub flags: &'a mut [bool],
     /// How many of each item the player has.
     pub inventory: &'a mut [u8],
+    /// How many of each card the player has.
+    pub cards: &'a mut [u8],
     pub gold: &'a mut u32,
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,
@@ -450,6 +458,11 @@ impl Npc {
                     let n = &mut world.inventory[usize::from(item)];
                     *n = n.saturating_add(count).min(MAX_COUNT);
                 }
+                Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
+                    let n = &mut world.cards[usize::from(card)];
+                    *n = n.saturating_add(count).min(MAX_COUNT);
+                }
+                Op::GiveCard(..) => {}
                 Op::Take(item, count) => {
                     let n = &mut world.inventory[usize::from(item)];
                     *n = n.saturating_sub(count);
@@ -519,7 +532,8 @@ impl Npc {
                 | Op::HealAlly(_)
                 | Op::HealAllies(_)
                 | Op::Revive
-                | Op::Drop { .. } => {}
+                | Op::Drop { .. }
+                | Op::DropCard { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,
                 Op::Wander(tiles) => {
                     let reach = i32::from(tiles) * TILE;
