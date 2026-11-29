@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="14">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="15">
  <properties>
   <property name="name" value="Old Mine"/>
   <property name="music" value="2 - The Cave"/>
@@ -285,6 +285,18 @@
     (wait 30)
     (walk down 1)
     (wait 30)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="14" name="yellow bat" x="200" y="302">
+   <properties>
+    <property name="monster" value="YellowsBat"/>
+    <property name="script">(on start
+  (loop
+    (walk right 2)
+    (wait 25)
+    (walk left 2)
+    (wait 25)))</property>
    </properties>
    <point/>
   </object>
