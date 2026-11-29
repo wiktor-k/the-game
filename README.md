@@ -59,9 +59,10 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
 - Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
 - Music: a map property `music` names a track in
   `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
-  `4 - Village`. Maps without one keep the music that's playing (houses keep
-  the village's), and so do maps with the track that's playing already: it
-  goes on rather than starting over. Copy more tracks from the pack as needed.
+  `4 - Village`. Every map needs one, so a save loaded there plays the right
+  track. A map with the track that's playing already keeps it going rather
+  than starting over (houses have the village's). Copy more tracks from the
+  pack as needed.
 - A map property `name` is what save slots call the place, e.g. `Hinoki
   Village` (default: the file name).
 - Not supported: infinite maps, flipped or rotated tiles, image collection

@@ -1643,6 +1643,36 @@ mod tests {
         assert_eq!(game.party.len(), party);
     }
 
+    /// Loading a save plays the music of the map it was made on.
+    #[test]
+    fn loading_plays_the_maps_music() {
+        let mut game = Game::new();
+        let cave2 = assets::MAPS.iter().position(|m| m.id == "cave2").unwrap();
+        let frog = assets::CAVE2
+            .npcs
+            .iter()
+            .find(|n| n.name == "frog")
+            .unwrap();
+        game.map = Map::new(&assets::CAVE2);
+        game.player = Actor::new(
+            Sprite::Character(NINJA),
+            &game.map,
+            frog.feet + Point::new(0, 16),
+            0,
+            Dir::Up,
+        );
+        game.save_to(0);
+        assert_eq!(game.map.index(), cave2);
+        game.take_audio();
+        game.start(game.saves[0].clone());
+        let music = game.take_audio().into_iter().rev().find_map(|e| match e {
+            AudioEvent::Music(track) => Some(track),
+            _ => None,
+        });
+        assert_eq!(music, assets::CAVE2.music);
+        assert_eq!(assets::CAVE2.music, assets::CAVE.music);
+    }
+
     #[test]
     fn saving_from_the_menu_only_where_there_are_no_monsters() {
         assert!(Map::new(&assets::VILLAGE).safe());

@@ -523,7 +523,8 @@ struct MapParts {
     /// What the map is called in the game, like "Hinoki Village".
     title: String,
     flipped: bool,
-    /// Index into `TRACKS`; maps without music keep playing what's on.
+    /// Index into `TRACKS`; every map has one, the same as the map next
+    /// door's to keep it playing.
     music: Option<u8>,
 }
 
@@ -580,7 +581,9 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(tiled::PropertyValue::StringValue(name)) => {
                 Some(ctx.track(name).unwrap_or_else(|e| fail(&e)))
             }
-            None => None,
+            // Without it, loading a save there would play what the new
+            // game starts with.
+            None => fail("needs a music property"),
             _ => fail("music must be a string"),
         },
     };
