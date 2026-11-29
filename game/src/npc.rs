@@ -59,6 +59,30 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    JumpIfChance {
+        percent: u8,
+        value: bool,
+        target: u16,
+    },
+    /// Monsters' only, like the ones below: see `Battle::decide`.
+    JumpIfAlone {
+        turns: u8,
+        value: bool,
+        target: u16,
+    },
+    JumpIfHpBelow {
+        percent: u8,
+        value: bool,
+        target: u16,
+    },
+    Attack,
+    Drain,
+    Fire,
+    Revive,
+    Drop {
+        item: u16,
+        chance: u8,
+    },
     /// Goes on with one of the next this many ops, at random.
     OneOf(u16),
     /// A tile's step in a free direction, at random, staying this many
@@ -470,6 +494,23 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfChance {
+                    percent,
+                    value,
+                    target,
+                } => {
+                    if (roll(world.rng) % 100 < u32::from(percent)) == value {
+                        thread.pc = target;
+                    }
+                }
+                // Monsters', never in an NPC's script.
+                Op::JumpIfAlone { .. }
+                | Op::JumpIfHpBelow { .. }
+                | Op::Attack
+                | Op::Drain
+                | Op::Fire
+                | Op::Revive
+                | Op::Drop { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,
                 Op::Wander(tiles) => {
                     let reach = i32::from(tiles) * TILE;

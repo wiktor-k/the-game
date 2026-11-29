@@ -2046,11 +2046,18 @@ mod tests {
         let alone = core::mem::replace(&mut game.party, full);
         ask(&mut game);
         tap(&mut game, a); // "Yes, join me!"
-        assert!(game.dialogue.as_ref().is_some_and(|d| d.text.contains("full")));
+        assert!(
+            game.dialogue
+                .as_ref()
+                .is_some_and(|d| d.text.contains("full"))
+        );
         while game.dialogue.is_some() {
             tap(&mut game, a);
         }
-        assert!(game.party.iter().all(|s| s.name != "Rin"), "joined a full party");
+        assert!(
+            game.party.iter().all(|s| s.name != "Rin"),
+            "joined a full party"
+        );
         assert!(!game.npcs[rin].hidden, "gone without joining");
         game.party = alone;
 
@@ -2843,11 +2850,25 @@ mod battle_tests {
         game.party[0].gear[Slot::Accessory as usize] = Some(eye as u16);
         game.party[0].attack = 1;
         let countered = core::cell::Cell::new(false);
+        let said = core::cell::RefCell::new(Vec::new());
         let turns = play(&mut game, &[down, down, A], |game| {
-            countered.set(countered.get() || battle(game).message() == "Counter!");
+            let message = battle(game).message();
+            countered.set(countered.get() || message == "Counter!");
+            let mut said = said.borrow_mut();
+            if !message.is_empty() && said.last().is_none_or(|last: &String| last != message) {
+                said.push(message.into());
+            }
             flams_alive(game) == 2
         });
-        assert_eq!(battle(&game).message(), "Revive!");
+        assert_eq!(battle(&game).message(), "Rise, my Flams!");
+        // It counts down first, one a turn.
+        let said = said.into_inner();
+        let count: Vec<&str> = said
+            .iter()
+            .map(String::as_str)
+            .filter(|m| m.ends_with("..."))
+            .collect();
+        assert_eq!(count, ["Four...", "Three...", "Two...", "One..."]);
         assert!(turns >= 4, "back after {turns} turns");
         assert!(countered.get(), "the Cyclops Eye never struck back");
         assert!(game.npcs.iter().all(|n| !n.hidden || n.def.chest.is_some()));
@@ -2879,6 +2900,49 @@ mod battle_tests {
 
     /// Rin walks behind the player into the monster: when the battle starts
     /// she steps out beside him, a little back, and turns to it.
+    /// A skull's script: now and then, falling, it bites one last time,
+    /// then goes up in smoke.
+    #[test]
+    fn a_falling_skull_may_bite_once_more() {
+        let skull = assets::MONSTERS
+            .iter()
+            .position(|m| m.name == "Skull")
+            .unwrap() as u16;
+        let mut bitten = false;
+        for seed in 0..40 {
+            let mut game = fight(skull);
+            game.battle.as_mut().unwrap().reseed(seed);
+            let hero = &mut game.party[0];
+            (hero.attack, hero.max_hp, hero.hp) = (999, 9999, 9999);
+            for _ in 0..600 {
+                let Some(battle) = &game.battle else { break };
+                if battle.message() == "One last bite!" {
+                    let hp = game.party[0].hp;
+                    for _ in 0..battle::STRIKE_TICKS {
+                        game.update(Buttons::default());
+                    }
+                    assert!(game.party[0].hp < hp, "the last bite missed");
+                    bitten = true;
+                    break;
+                }
+                game.update(A);
+                game.update(Buttons::default());
+            }
+            if bitten {
+                // It's gone after all.
+                for _ in 0..600 {
+                    if game.npcs[0].hidden {
+                        break;
+                    }
+                    game.update(Buttons::default());
+                }
+                assert!(game.npcs[0].hidden, "still standing after its last bite");
+                return;
+            }
+        }
+        panic!("never bit as it fell");
+    }
+
     #[test]
     fn the_party_spreads_out_to_fight() {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(14, 46));
