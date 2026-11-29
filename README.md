@@ -57,6 +57,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   (`cave2.tmx`) has more: ledges on level 1, reached by ladders, with
   bridges over the corridors.
 - Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
+- A map property `exit`, a map and a point like `village cave-door`, makes
+  it a dungeon: a smoke bomb from the menu takes the party there.
 - Music: a map property `music` names a track in
   `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
   `4 - Village`. Every map needs one, so a save loaded there plays the right
@@ -151,12 +153,13 @@ someone talks.
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
-| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got |
+| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (never the leader; their gear goes in the bag, and joining again starts them afresh) |
 | `(hide)`, `(show)` | removes the NPC from the map until it's entered again, or brings it back |
 | `(heal)` | restores everyone's HP and MP |
 | `(sleep)` | the leader lies down in this bed (the object is at its foot) while the others wait out of sight; the screen fades out to a chime and back in, then they get up where they were. The script waits until then |
+| `(wake)` | the leader wakes up in this bed: the screen stays dark while what's said next is read, then fades in and they get up to where they stand. The script goes on right away, so `(wake) (say "Good morning!")` says it in the dark |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(save)` | opens the save screen; the script waits until it's closed |
@@ -235,10 +238,11 @@ Healing items are always food, from `Items/Food`: from an apple (6 HP,
 Food doesn't reach the fallen: a revive herb, `(revive 30)`, brings one
 back with 30 HP.
 Apples are cheap, and most monsters leave one behind every other time.
-Items with `flee`, like the smoke bomb, get the party away from a battle;
-spells, `(fire n)`, `(ice n)` and `(thunder n)`, deal n damage to one
-monster, whatever its defense, each with its own animation and sound.
-Both are used only in battle (the menu shows them grey). The scrolls cast
+Items with `flee`, like the smoke bomb, get the party away from a battle,
+and from the menu out of a dungeon (a map with an `exit`); elsewhere the
+menu shows them grey. Spells, `(fire n)`, `(ice n)` and `(thunder n)`, deal
+n damage to one monster, whatever its defense, each with its own animation
+and sound; they're used only in battle. The scrolls cast
 them (fire 30, ice 40, thunder 50); monsters drop them now and then.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy

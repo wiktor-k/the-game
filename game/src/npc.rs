@@ -105,6 +105,10 @@ pub enum Op {
     Save,
     /// The leader sleeps in this bed; waits until they're up.
     Sleep,
+    /// The leader wakes up in this bed, in the dark until the next words
+    /// are read; goes on right away.
+    Wake,
+    GiveGold(u16),
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
@@ -196,6 +200,7 @@ pub struct World<'a> {
     pub flags: &'a mut [bool],
     /// How many of each item the player has.
     pub inventory: &'a mut [u8],
+    pub gold: &'a mut u32,
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,
     /// Sounds the scripts play this tick.
@@ -576,6 +581,18 @@ impl Npc {
                     *world.healed = true;
                 }
                 Op::Warp(n) => *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]),
+                Op::GiveGold(gold) => {
+                    *world.gold = world.gold.saturating_add(u32::from(gold));
+                    let _ = world.sounds.push(Sfx::Coin);
+                }
+                Op::Wake => {
+                    *world.sleep = Some(Sleep {
+                        bed: self.actor.px(),
+                        from: world.player.pos,
+                        dir: world.player.dir,
+                        ticks: crate::WAKE,
+                    });
+                }
                 Op::TakePicked => {
                     if let Some(item) = self.picked {
                         let n = &mut world.inventory[usize::from(item)];

@@ -117,7 +117,7 @@ impl ItemDef {
             Effect::HealAll(hp) => write!(w, "Everyone +{hp} HP"),
             Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
             Effect::Key => w.write_str("Key item"),
-            Effect::Flee => w.write_str("Escape a battle"),
+            Effect::Flee => w.write_str("Escape battle or mine"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };

@@ -73,6 +73,8 @@ pub enum Action {
     Close,
     /// Close the item picker, with the item picked if one was.
     Picked(Option<usize>),
+    /// Use up a smoke bomb, this item, to get out of the dungeon.
+    Escape(usize),
     /// Save in a slot, or empty it.
     Save(usize),
     Delete(usize),
@@ -88,6 +90,8 @@ pub struct Menu {
     cursor: usize,
     /// While choosing who gets the selected item: index into the party.
     target: Option<usize>,
+    /// In a dungeon, where a smoke bomb gets the party out.
+    pub escape: bool,
     /// Party member on the status screen.
     member: usize,
     /// While choosing gear on the status screen: the slot.
@@ -117,6 +121,7 @@ impl Menu {
             tab: Tab::Items,
             cursor: 0,
             target: None,
+            escape: false,
             member: 0,
             slot: None,
             pick: None,
@@ -303,6 +308,9 @@ impl Menu {
         if pressed.a
             && let Some(item) = self.row(inventory, self.cursor)
         {
+            if self.tab == Tab::Items && self.escape && ITEMS[item].effect == Effect::Flee {
+                return Action::Escape(item);
+            }
             sound = Some(match self.tab {
                 Tab::Buy => self.buy(item, inventory, gold),
                 Tab::Sell => self.sell(item, inventory, gold),
@@ -695,7 +703,7 @@ impl Menu {
         let picking = self.tab == Tab::Use;
         let unusable = match self.tab {
             Tab::Use => n >= usable,
-            Tab::Items => !def.usable(),
+            Tab::Items => !def.usable() && !(self.escape && def.effect == Effect::Flee),
             Tab::Buy => gold < u32::from(def.price.unwrap_or(0)),
             _ => false,
         };

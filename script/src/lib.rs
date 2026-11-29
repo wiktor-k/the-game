@@ -128,6 +128,11 @@ pub enum Op {
     Save,
     /// The leader sleeps in this bed: the screen fades out and back in.
     Sleep,
+    /// The leader wakes up in this bed: the screen, dark until what's said
+    /// next is read, fades in and they get up.
+    Wake,
+    /// Gold for the party.
+    GiveGold(u16),
     /// Plays a sound effect.
     Sound(u16),
     /// Opens a shop selling these items.
@@ -257,6 +262,8 @@ impl Op {
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
             Op::Sleep => "Op::Sleep".into(),
+            Op::Wake => "Op::Wake".into(),
+            Op::GiveGold(gold) => format!("Op::GiveGold({gold})"),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::Use(items) => format!("Op::Use(&{items:?})"),
@@ -957,6 +964,9 @@ impl Compiler<'_> {
             "take" if args.len() == 1 && symbol(&args[0]) == Ok("picked") => {
                 self.ops.push(Op::TakePicked);
             }
+            "give" if args.len() == 2 && symbol(&args[0]) == Ok("gold") => {
+                self.ops.push(Op::GiveGold(int(&args[1], 1..=9999)? as u16));
+            }
             "give" | "take" => {
                 arity(1..=2)?;
                 let (item, count) = self.item_count(args)?;
@@ -991,9 +1001,10 @@ impl Compiler<'_> {
                 arity(0..=0)?;
                 self.ops.push(Op::Save);
             }
-            "sleep" => {
+            "sleep" | "wake" => {
                 arity(0..=0)?;
-                self.ops.push(Op::Sleep);
+                self.ops
+                    .push(if head == "sleep" { Op::Sleep } else { Op::Wake });
             }
             "use" => {
                 arity(1..=MAX_WARES)?;
@@ -1445,6 +1456,10 @@ mod tests {
                     said.push(format!("fight {npc}"));
                     None
                 }
+                Op::GiveGold(gold) => {
+                    said.push(format!("{gold} gold"));
+                    None
+                }
                 Op::Ask(text) => {
                     said.push(text.clone());
                     match &script.ops[pc + 1 + state.answer] {
@@ -1649,6 +1664,17 @@ mod tests {
         state.picked = 1;
         assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
         assert!(err("(on talk (warp grod))").contains("wrong number of arguments"));
+    }
+
+    #[test]
+    fn allowance_once_and_waking_up() {
+        let src = r#"(on talk (unless paid (set paid) (give gold 200)) (say "Be good."))"#;
+        let mut state = State::default();
+        assert_eq!(talk(src, &mut state), ["200 gold", "Be good."]);
+        assert_eq!(talk(src, &mut state), ["Be good."]);
+        let script = compile("(on start (wake))", &mut Flags::default(), defs()).unwrap();
+        assert_eq!(script.ops[0], Op::Wake);
+        assert!(err("(on talk (give gold))").contains("unknown item gold"));
     }
 
     #[test]

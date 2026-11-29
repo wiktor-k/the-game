@@ -70,6 +70,8 @@ const FADE: u16 = 30;
 const DARK: u16 = 120;
 const GET_UP: u16 = 16;
 const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_UP;
+/// Waking up, a script's `(wake)`: in bed, dark, about to fade in.
+pub(crate) const WAKE: u16 = IN_BED + FADE + DARK;
 /// How far into the bed the leader lies, from the top of its second tile,
 /// and how much of them shows: the head.
 const TUCK: i32 = 3;
@@ -565,8 +567,9 @@ impl Game {
         }
         self.play_ticks = self.play_ticks.saturating_add(1);
 
-        // Asleep: nothing else happens.
-        if self.sleep.is_some() {
+        // Asleep: nothing else happens, but for words in the dark, read
+        // before it goes on.
+        if self.sleep.is_some() && self.dialogue.is_none() {
             self.update_sleep();
             return;
         }
@@ -677,12 +680,23 @@ impl Game {
                 }
                 Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
+                // In a puff of smoke, out of the dungeon.
+                Action::Escape(item) => {
+                    if let Some(exit) = self.map.exit() {
+                        self.inventory[item] -= 1;
+                        self.menu = None;
+                        self.play(Sfx::Door);
+                        self.transition = Some((exit, 0));
+                    }
+                }
             }
             return;
         }
         if pressed.x && self.dialogue.is_none() {
             let slots = self.map.safe().then(|| Slots::save(&self.saves));
-            self.menu = Some(Menu::new(slots));
+            let mut menu = Menu::new(slots);
+            menu.escape = self.map.exit().is_some();
+            self.menu = Some(menu);
             self.play(Sfx::Open);
             return;
         }
@@ -1214,6 +1228,7 @@ impl Game {
                 map: &self.map,
                 flags: &mut self.flags,
                 inventory: &mut self.inventory,
+                gold: &mut self.gold,
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,
                 sounds: &mut sounds,
@@ -1370,6 +1385,10 @@ impl Game {
         }
 
         if let Some(dialogue) = &self.dialogue {
+            // Readable in the dark; dimmed under a menu, like the rest.
+            if self.menu.is_none() {
+                screen.inner().light = 8;
+            }
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
         if let Some(&(item, count)) = self.notes.front() {
@@ -2468,6 +2487,7 @@ mod battle_tests {
             zones: &[],
             warps: &[],
             music: None,
+            exit: None,
             id: "test",
             name: "Test",
             npcs,
@@ -3434,6 +3454,7 @@ mod level_tests {
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
         warps: &[],
         music: None,
+        exit: None,
         id: "test",
         name: "Test",
         npcs: &[],
@@ -3516,6 +3537,7 @@ mod npc_tests {
         zones: &[],
         warps: &[],
         music: None,
+        exit: None,
         id: "test",
         name: "Test",
         npcs: &[
@@ -3680,6 +3702,7 @@ mod item_tests {
         zones: &[],
         warps: &[],
         music: None,
+        exit: None,
         id: "test",
         name: "Test",
         npcs: &[NpcDef {
@@ -3911,6 +3934,36 @@ mod item_tests {
         stats.hp = stats.max_hp - 1;
         let full = stats.max_hp;
         assert_eq!(stats.effect_of(potion), Some(("HP", full - 1, full)));
+    }
+
+    /// In the mine, a smoke bomb from the menu takes the party out to the
+    /// village; elsewhere it does nothing.
+    #[test]
+    fn smoke_bombs_leave_the_mine() {
+        let bomb = ITEMS
+            .iter()
+            .position(|item| item.effect == Effect::Flee)
+            .unwrap();
+        let mut game = Game::new();
+        game.inventory[bomb] = 2;
+        tap(&mut game, X);
+        tap(&mut game, A);
+        assert!(game.transition.is_none(), "escaped from the village");
+        assert_eq!(game.inventory[bomb], 2);
+        tap(&mut game, X);
+        tap(&mut game, X);
+
+        let cave2 = &assets::CAVE2;
+        let frog = cave2.npcs.iter().find(|n| n.name == "frog").unwrap();
+        let mut game = Game::with_map(Map::new(cave2), frog.feet + Point::new(0, 16));
+        game.inventory[bomb] = 2;
+        tap(&mut game, X);
+        tap(&mut game, A);
+        for _ in 0..TRANSITION {
+            game.update(Buttons::default());
+        }
+        assert_eq!(assets::MAPS[game.map.index()].id, "village");
+        assert_eq!(game.inventory[bomb], 1);
     }
 
     #[test]

@@ -161,6 +161,8 @@ pub struct MapData {
     pub birds: &'static [BirdDef],
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
+    /// Where a smoke bomb takes the party out of it, for dungeons.
+    pub exit: Option<Warp>,
     /// File name, without `.tmx`: what saves call it.
     pub id: &'static str,
     /// What it's called in the game, from the map property `name`.
@@ -182,6 +184,7 @@ pub struct Zone {
 
 /// When the player's feet enter `area`, the game moves them to `to` (feet,
 /// in pixels) in `MAPS[map]`.
+#[derive(Clone, Copy)]
 pub struct Warp {
     pub area: Rectangle,
     pub map: u8,

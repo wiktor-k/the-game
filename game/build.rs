@@ -526,6 +526,8 @@ struct MapParts {
     /// Index into `TRACKS`; every map has one, the same as the map next
     /// door's to keep it playing.
     music: Option<u8>,
+    /// Map and point a smoke bomb takes the party to, for dungeons.
+    exit: Option<(String, String)>,
 }
 
 impl MapParts {
@@ -586,6 +588,14 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             None => fail("needs a music property"),
             _ => fail("music must be a string"),
         },
+        exit: match map.properties.get("exit") {
+            Some(tiled::PropertyValue::StringValue(exit)) => match exit.split_once(' ') {
+                Some((map, point)) => Some((map.into(), point.into())),
+                None => fail("exit must be a map and a point, like \"village cave-door\""),
+            },
+            None => None,
+            _ => fail("exit must be a string"),
+        },
     };
     parts.level(0);
     for layer in map.layers() {
@@ -634,6 +644,13 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
             warp_code((*x, *y, *w, *h), map, point, maps).unwrap_or_else(|e| fail(&e))
         })
         .collect();
+    let exit = match &parts.exit {
+        Some((map, point)) => {
+            let warp = warp_code((0, 0, 0, 0), map, point, maps).unwrap_or_else(|e| fail(&e));
+            format!("Some({warp})")
+        }
+        None => "None".into(),
+    };
     format!(
         "pub static {}: MapData = MapData {{
     width: {},
@@ -645,6 +662,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     npcs: &[{}],
     birds: &[{}],
     music: {:?},
+    exit: {},
     id: {:?},
     name: {:?},
 }};
@@ -659,6 +677,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
         parts.music,
+        exit,
         parts.name,
         parts.title,
     )

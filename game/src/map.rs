@@ -29,6 +29,11 @@ impl Map {
         self.data.music
     }
 
+    /// Where a smoke bomb takes the party, out of a dungeon.
+    pub fn exit(&self) -> Option<&'static Warp> {
+        self.data.exit.as_ref()
+    }
+
     /// Its index into `MAPS` (0 for maps that aren't there, like tests').
     pub fn index(&self) -> usize {
         assets::MAPS

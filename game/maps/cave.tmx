@@ -3,6 +3,7 @@
  <properties>
   <property name="name" value="Old Mine"/>
   <property name="music" value="2 - The Cave"/>
+  <property name="exit" value="village cave-door"/>
  </properties>
  <tileset firstgid="1" source="tilesets/floor.tsx"/>
  <tileset firstgid="573" source="tilesets/water.tsx"/>
