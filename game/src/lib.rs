@@ -1886,6 +1886,41 @@ mod tests {
         assert_ne!(present[0], door);
     }
 
+    /// Down the path to the bridge, the elder's door is a few steps to the
+    /// right; the bridge still crosses the river.
+    #[test]
+    fn the_elders_house_is_by_the_bridge() {
+        let walk = |game: &mut Game, dir: Dir, ticks: u32| {
+            let input = Buttons {
+                up: dir == Dir::Up,
+                down: dir == Dir::Down,
+                left: dir == Dir::Left,
+                right: dir == Dir::Right,
+                ..Buttons::default()
+            };
+            press(game, input, ticks);
+        };
+        let path = Point::new(13 * 16 + 8, 18 * 16 + 14);
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), path);
+        for npc in &mut game.npcs {
+            npc.hidden = true;
+        }
+        walk(&mut game, Dir::Down, 32);
+        assert_eq!(game.player.level, 0, "on the bridge already");
+        walk(&mut game, Dir::Right, 48);
+        walk(&mut game, Dir::Up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(assets::MAPS[game.map.index()].id, "house5");
+
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), path);
+        for npc in &mut game.npcs {
+            npc.hidden = true;
+        }
+        walk(&mut game, Dir::Down, 32 + 7 * 16);
+        assert_eq!(game.player.level, 0);
+        assert!(game.player.feet().y > 27 * 16, "didn't cross the river");
+    }
+
     /// The jar in the elder's house has an apple in it, once.
     #[test]
     fn the_elders_jar_has_an_apple() {
