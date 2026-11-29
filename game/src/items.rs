@@ -98,6 +98,12 @@ impl Stat {
 }
 
 impl ItemDef {
+    /// Whether it's for the whole party at once, not one of them: then
+    /// everyone standing is pointed at before it's used.
+    pub fn for_all(&self) -> bool {
+        matches!(self.effect, Effect::HealAll(_) | Effect::Flee)
+    }
+
     /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
         !matches!(self.effect, Effect::Key | Effect::Flee | Effect::Spell(..))

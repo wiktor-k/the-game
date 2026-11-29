@@ -245,6 +245,8 @@ pub struct Battle {
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
+    /// Counts up every tick, for what blinks.
+    tick: u16,
     /// Party members defending, a bit each: twice the defense until their
     /// next turn.
     guarding: u8,
@@ -303,6 +305,7 @@ impl Battle {
             phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
             flash: 0,
+            tick: 0,
             guarding: 0,
             panel_top: false,
             sparring: false,
@@ -332,6 +335,13 @@ impl Battle {
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
+    }
+
+    /// Whether someone is choosing who gets an item, or confirming one
+    /// for everyone.
+    #[cfg(test)]
+    pub fn choosing_item(&self) -> bool {
+        matches!(self.phase, Phase::ItemTarget { .. })
     }
 
     #[cfg(test)]
@@ -495,6 +505,7 @@ impl Battle {
         }
         self.popups.retain(|p| p.ticks > 0);
         self.flash = self.flash.saturating_sub(1);
+        self.tick = self.tick.wrapping_add(1);
         // Y moves the menu and messages between the top and the bottom.
         if pressed.y {
             self.panel_top = !self.panel_top;
@@ -599,46 +610,6 @@ impl Battle {
                 let menu = self.items.get_or_insert_with(|| Menu::pick(CONSUMABLES));
                 let no_saves = core::array::from_fn(|_| None);
                 match menu.update(pressed, inventory, party, gold, &no_saves) {
-                    // A smoke bomb gets everyone away, but not from a boss.
-                    Action::Picked(Some(item)) if ITEMS[item].effect == Effect::Flee => {
-                        self.items = None;
-                        if self.enemies.iter().any(|e| e.def.boss) {
-                            self.say(format_args!("Can't get away!"));
-                            sound = Some(Sfx::Denied);
-                            self.phase = Phase::Show(SHOW_TICKS);
-                        } else {
-                            inventory[item] -= 1;
-                            self.say(format_args!("Got away!"));
-                            sound = Some(Sfx::Door);
-                            self.phase = Phase::Fled(FLEE_TICKS);
-                        }
-                    }
-                    // Food for everyone: no one to choose.
-                    Action::Picked(Some(item))
-                        if matches!(ITEMS[item].effect, Effect::HealAll(_)) =>
-                    {
-                        let before: heapless::Vec<u16, MAX_PARTY> =
-                            party.iter().map(|s| s.hp).collect();
-                        items::use_on(party, member, inventory, item);
-                        let mut healed = 0;
-                        for (m, &hp) in before.iter().enumerate() {
-                            if party[m].hp > hp {
-                                self.popup(self.spots[m], party[m].hp - hp, true);
-                                healed |= 1 << m;
-                            }
-                        }
-                        if healed == 0 {
-                            sound = Some(Sfx::Denied);
-                        } else {
-                            self.items = None;
-                            sound = Some(Sfx::Heal);
-                            let heal = Act::Heal {
-                                party: healed,
-                                enemies: 0,
-                            };
-                            self.phase = Phase::Act(heal, 0);
-                        }
-                    }
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
                         self.phase = if let Effect::Spell(..) = ITEMS[item].effect {
@@ -658,17 +629,26 @@ impl Battle {
                     _ => {}
                 }
             }
+            // Who gets it, or everyone, to confirm.
             Phase::ItemTarget {
                 item,
                 member: before,
             } => {
-                let who = step(before, pressed, party.len());
+                let all = ITEMS[item].for_all();
+                let who = if all {
+                    before
+                } else {
+                    step(before, pressed, party.len())
+                };
                 if who != before {
                     sound = Some(Sfx::Cursor);
                 }
                 self.phase = Phase::ItemTarget { item, member: who };
                 if pressed.b {
                     self.phase = Phase::Item;
+                } else if pressed.a && all {
+                    self.items = None;
+                    sound = Some(self.use_on_all(item, party, inventory));
                 } else if pressed.a {
                     self.items = None;
                     let before = party[who].hp;
@@ -973,6 +953,41 @@ impl Battle {
                 (Phase::Act(strike, 0), None)
             }
         }
+    }
+
+    /// Uses `item`, one for the whole party, and the sound of it: a smoke
+    /// bomb gets everyone away, but not from a boss; food for everyone
+    /// heals those it can.
+    fn use_on_all(&mut self, item: usize, party: &mut Party, inventory: &mut [u8]) -> Sfx {
+        if ITEMS[item].effect == Effect::Flee {
+            if self.enemies.iter().any(|e| e.def.boss) {
+                self.say(format_args!("Can't get away!"));
+                self.phase = Phase::Show(SHOW_TICKS);
+                return Sfx::Denied;
+            }
+            inventory[item] -= 1;
+            self.say(format_args!("Got away!"));
+            self.phase = Phase::Fled(FLEE_TICKS);
+            return Sfx::Door;
+        }
+        let before: heapless::Vec<u16, MAX_PARTY> = party.iter().map(|s| s.hp).collect();
+        items::use_on(party, 0, inventory, item);
+        let mut healed = 0;
+        for (m, &hp) in before.iter().enumerate() {
+            if party[m].hp > hp {
+                self.popup(self.spots[m], party[m].hp - hp, true);
+                healed |= 1 << m;
+            }
+        }
+        if healed == 0 {
+            return Sfx::Denied;
+        }
+        let heal = Act::Heal {
+            party: healed,
+            enemies: 0,
+        };
+        self.phase = Phase::Act(heal, 0);
+        Sfx::Heal
     }
 
     /// Living monsters short of their HP.
@@ -1280,6 +1295,14 @@ impl Battle {
             Phase::Target { enemy, .. } => {
                 ui::arrow(d, above(self.over(Fighter::Enemy(enemy))), true)?
             }
+            // Everyone at once, blinking, or one.
+            Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for m in pointed_at(item, party) {
+                        ui::arrow(d, above(self.spots[m]), true)?;
+                    }
+                }
+            }
             Phase::ItemTarget { member, .. } => ui::arrow(d, above(self.spots[member]), true)?,
             Phase::Command(_) | Phase::Item => {
                 if let Fighter::Party(i) = self.turn {
@@ -1397,59 +1420,53 @@ impl Battle {
         // current turn has the cursor; the rest are set in more the longer
         // they come after the one before. Whoever is being chosen as a target
         // lights up, to see when they act.
-        let order = self.turn_order(party);
-        let shown = order.len();
-        // Each turn a pixel or more right of the one before: the longer it
-        // comes after it, the more. The column grows with them.
-        let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
-        let mut before = order.first().map_or(0, |&(_, at)| at);
-        let mut x = 0;
-        for (i, &(_, at)) in order.iter().enumerate() {
-            if i > 0 {
-                x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
+        // Not once it's won.
+        if !matches!(self.phase, Phase::Won(_)) {
+            let order = self.turn_order(party);
+            let shown = order.len();
+            // Each turn a pixel or more right of the one before: the longer it
+            // comes after it, the more. The column grows with them.
+            let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
+            let mut before = order.first().map_or(0, |&(_, at)| at);
+            let mut x = 0;
+            for (i, &(_, at)) in order.iter().enumerate() {
+                if i > 0 {
+                    x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
+                }
+                before = at;
+                let _ = offsets.push(x);
             }
-            before = at;
-            let _ = offsets.push(x);
-        }
-        let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
-        ui::backdrop(d, &column)?;
-        let chosen = match self.phase {
-            Phase::Target { enemy, .. } => Some(Fighter::Enemy(enemy)),
-            Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
-            _ => None,
-        };
-        for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
-            let y = i as i32 * TAG.height as i32;
-            let (sprite, color) = match fighter {
-                Fighter::Party(m) => (
-                    Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
-                    PARTY_TAG,
-                ),
-                Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
+            let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
+            ui::backdrop(d, &column)?;
+            let chosen = |fighter: Fighter| match self.phase {
+                Phase::Target { enemy, .. } => fighter == Fighter::Enemy(enemy),
+                Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
+                    matches!(fighter, Fighter::Party(m) if pointed_at(item, party).contains(&m))
+                }
+                Phase::ItemTarget { member, .. } => fighter == Fighter::Party(member),
+                _ => false,
             };
-            let color = if Some(fighter) == chosen {
-                CHOSEN_TAG
-            } else {
-                color
-            };
-            let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
-            d.fill_solid(&tag, color)?;
-            // The face: the middle of the first frame, from a quarter of
-            // the way down what's drawn in it, edge to edge.
-            if let Sprite::Character(sheet) | Sprite::Big(sheet) = sprite {
-                let size = sprite.size() as i32;
-                let frame = Rectangle::new(Point::zero(), Size::new(size as u32, size as u32));
-                let top = sheet.top(frame);
-                let face = Point::new(size / 2 - 8, top + (size - top) / 4);
-                sheet.draw(d, Rectangle::new(face, TAG), tag.top_left)?;
-            }
-            if i == 0 {
-                // ◀, pointing at the tag.
-                let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);
-                for x in 0..3 {
-                    let line =
-                        Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
-                    d.fill_solid(&line, WHITE)?;
+            for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
+                let y = i as i32 * TAG.height as i32;
+                let (sprite, color) = match fighter {
+                    Fighter::Party(m) => (
+                        Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
+                        PARTY_TAG,
+                    ),
+                    Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
+                };
+                let color = if chosen(fighter) { CHOSEN_TAG } else { color };
+                let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
+                d.fill_solid(&tag, color)?;
+                draw_face(d, sprite, tag.top_left)?;
+                if i == 0 {
+                    // ◀, pointing at the tag.
+                    let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);
+                    for x in 0..3 {
+                        let line =
+                            Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
+                        d.fill_solid(&line, WHITE)?;
+                    }
                 }
             }
         }
@@ -1471,7 +1488,7 @@ impl Battle {
             }
             Phase::Target { enemy, .. } => {
                 let name = self.enemies[enemy].def.name;
-                self.message_box(d, name)?;
+                self.message_box(d, name, false)?;
             }
             // The item picker over everything; it's out of the way while
             // choosing who gets the item.
@@ -1481,24 +1498,45 @@ impl Battle {
                     items.draw(d, inventory, party, 0, &no_saves)?;
                 }
             }
+            // As wide as the screen: the turns are gone.
             Phase::Won(line) => {
                 if let Some(text) = self.results.get(line) {
-                    self.message_box(d, text)?;
+                    self.message_box(d, text, true)?;
                 }
             }
             _ => {}
         }
-        // Who gets the item, and what it would do for them.
-        if let Phase::ItemTarget { item, member } = self.phase
-            && let Some(stats) = party.get(member)
-        {
+        // Who gets the item, and what it would do for them; or for
+        // everyone, a line each, or what it does.
+        if let Phase::ItemTarget { item, member } = self.phase {
+            let def = &ITEMS[item];
+            let rows = match def.effect {
+                Effect::Flee => 1,
+                _ if def.for_all() => party.len(),
+                _ => 2,
+            };
             // Where the commands go.
-            let area = message_window(size, 2, top);
+            let area = message_window(size, rows, top);
             ui::window(d, &area)?;
             let at = area.top_left + Point::new(5, 4);
-            ui::text(d, stats.name, at, WHITE)?;
-            if let Some((label, now, after)) = stats.effect_of(item) {
-                ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
+            if def.effect == Effect::Flee {
+                ui::text(d, def.name, at, WHITE)?;
+            } else if def.for_all() {
+                // A face and the HP before and after, a line each.
+                for (i, stats) in party.iter().enumerate() {
+                    let at = at + Point::new(0, i as i32 * line);
+                    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
+                    draw_face(d, Sprite::Character(sprite), at)?;
+                    if let Some((_, now, after)) = stats.effect_of(item) {
+                        let change = at + Point::new(TAG.width as i32 + 4, 0);
+                        ui::change(d, change, "", now, Some(after))?;
+                    }
+                }
+            } else if let Some(stats) = party.get(member) {
+                ui::text(d, stats.name, at, WHITE)?;
+                if let Some((label, now, after)) = stats.effect_of(item) {
+                    ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
+                }
             }
         }
         let game_over = self.phase == Phase::Lost && !self.sparring;
@@ -1526,23 +1564,31 @@ impl Battle {
             )?;
         }
         if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
-            self.message_box(d, &self.message)?;
+            self.message_box(d, &self.message, false)?;
         }
         Ok(())
     }
 
-    /// A message where the menu goes, in up to two lines.
+    /// A message where the menu goes, in up to two lines; `wide` as wide
+    /// as the screen, without the turns beside it.
     fn message_box<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         text: &str,
+        wide: bool,
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let top = self.panel_top;
-        let columns = (message_window(size, 1, top).size.width.saturating_sub(10) / CHAR.width)
-            .max(1) as usize;
+        let window = |rows| {
+            let mut area = message_window(size, rows, top);
+            if wide {
+                area.size.width = size.width - 2 * area.top_left.x as u32;
+            }
+            area
+        };
+        let columns = (window(1).size.width.saturating_sub(10) / CHAR.width).max(1) as usize;
         let rows = lines(text, columns).take(2).count().max(1);
-        let area = message_window(size, rows, top);
+        let area = window(rows);
         ui::window(d, &area)?;
         for (i, line) in lines(text, columns).take(2).enumerate() {
             let at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
@@ -1668,4 +1714,30 @@ fn step(cursor: usize, pressed: Buttons, count: usize) -> usize {
     } else {
         cursor.min(count - 1)
     }
+}
+
+/// Party members an item for everyone points at, those standing; none for
+/// an item for one.
+fn pointed_at(item: usize, party: &Party) -> heapless::Vec<usize, MAX_PARTY> {
+    let all = ITEMS[item].for_all();
+    (0..party.len())
+        .filter(|&m| all && party[m].hp > 0)
+        .collect()
+}
+
+/// The face of `sprite`, `TAG` big at `at`: the middle of its first frame,
+/// from a quarter of the way down what's drawn in it, edge to edge.
+fn draw_face<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    sprite: Sprite,
+    at: Point,
+) -> Result<(), D::Error> {
+    if let Sprite::Character(sheet) | Sprite::Big(sheet) = sprite {
+        let size = sprite.size() as i32;
+        let frame = Rectangle::new(Point::zero(), Size::new(size as u32, size as u32));
+        let top = sheet.top(frame);
+        let face = Point::new(size / 2 - 8, top + (size - top) / 4);
+        sheet.draw(d, Rectangle::new(face, TAG), at)?;
+    }
+    Ok(())
 }

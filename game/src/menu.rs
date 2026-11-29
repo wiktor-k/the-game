@@ -308,14 +308,13 @@ impl Menu {
         if pressed.a
             && let Some(item) = self.row(inventory, self.cursor)
         {
-            if self.tab == Tab::Items && self.escape && ITEMS[item].effect == Effect::Flee {
-                return Action::Escape(item);
-            }
+            let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
                 Tab::Buy => self.buy(item, inventory, gold),
                 Tab::Sell => self.sell(item, inventory, gold),
-                // Something to use or put on: choose who.
-                _ if ITEMS[item].usable() && !party.is_empty() => {
+                // Something to use or put on: choose who, or see everyone
+                // it's for, to confirm.
+                _ if (ITEMS[item].usable() || escape) && !party.is_empty() => {
                     self.target = Some(0);
                     self.message_ticks = 0;
                     Sfx::Open
@@ -404,15 +403,20 @@ impl Menu {
             return Action::Play(Sfx::Close);
         }
         let mut chosen = target;
-        if pressed.up {
+        let all = ITEMS[item].for_all();
+        if pressed.up && !all {
             chosen = chosen.saturating_sub(1);
         }
-        if pressed.down {
+        if pressed.down && !all {
             chosen += 1;
         }
         chosen = chosen.min(party.len().saturating_sub(1));
         self.target = Some(chosen);
         let mut sound = (chosen != target).then_some(Sfx::Cursor);
+        if pressed.a && ITEMS[item].effect == Effect::Flee {
+            self.target = None;
+            return Action::Escape(item);
+        }
         if pressed.a {
             let left = inventory[item];
             self.message = items::use_on(party, chosen, inventory, item);
@@ -652,11 +656,16 @@ impl Menu {
             let text_at = Point::new(left + 20, y);
             ui::text(d, stats.name, text_at, WHITE)?;
             // Only the one with the cursor shows what it would become, or
-            // everyone, for what heals all.
-            let all = matches!(ITEMS[item].effect, Effect::HealAll(_));
+            // everyone, for what's for everyone: they all get arrows,
+            // blinking, those standing.
+            let all = ITEMS[item].for_all();
             if let Some((label, now, after)) = stats.effect_of(item) {
                 let after = (i == target || all).then_some(after);
                 ui::change(d, text_at + Point::new(0, line), label, now, after)?;
+            }
+            let blink = (self.shown_ticks / u32::from(ui::BLINK_ARROWS)).is_multiple_of(2);
+            if all && stats.hp > 0 && blink {
+                ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
             }
             if i == target && !all {
                 ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;

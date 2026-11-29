@@ -12,6 +12,10 @@ use embedded_graphics::{
 /// Size of a character.
 pub const CHAR: Size = Size::new(6, 10);
 
+/// Arrows pointing at everyone something is for blink on and off this
+/// often, in ticks.
+pub const BLINK_ARROWS: u16 = 6;
+
 pub const WHITE: Rgb565 = Rgb565::WHITE;
 pub const GREY: Rgb565 = Rgb565::new(18, 37, 22);
 /// Numbers going up, like healing, and down.
@@ -133,10 +137,13 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let column = |n: usize| Point::new(n as i32 * CHAR.width as i32, 0);
     let mut s = heapless::String::<8>::new();
-    let _ = write!(s, "{label}:");
-    text(d, &s, at, GREY)?;
-    let at = at + column(s.len() + 1);
-    s.clear();
+    let mut at = at;
+    if !label.is_empty() {
+        let _ = write!(s, "{label}:");
+        text(d, &s, at, GREY)?;
+        at += column(s.len() + 1);
+        s.clear();
+    }
     let _ = write!(s, "{now}");
     text(d, &s, at, WHITE)?;
     let Some(after) = after else {

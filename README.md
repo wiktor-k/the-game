@@ -450,7 +450,10 @@ it): Attack
 (choose a monster), Defend (twice the defense until their next turn;
 spells don't care) or Use (choose food in the item picker, then who gets
 it, which shows their HP before and after, where the commands go; or a
-scroll, then the monster). A smoke bomb from the item picker gets
+scroll, then the monster). Every item is confirmed before it's used: one
+for the whole party, like roast meat or a smoke bomb, points blinking arrows
+at everyone standing and shows what it does for each of them (in the menu
+too); A uses it, B goes back. A smoke bomb from the item picker gets
 everyone away, except from a boss: there it isn't used up. There's no
 party window: a bar under each of the party shows their health, green, then
 yellow below half and red below a quarter. Damage floats over heads in

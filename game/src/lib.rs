@@ -2913,7 +2913,7 @@ mod battle_tests {
         let music = AudioEvent::Music(music.expect("boss music"));
         assert!(game.take_audio().contains(&music));
 
-        // Use, the smoke bomb: never works, and isn't used up.
+        // Use, the smoke bomb, confirmed: never works, and isn't used up.
         let bomb = assets::ITEM_IDS
             .iter()
             .position(|&id| id == "smoke-bomb")
@@ -2922,7 +2922,15 @@ mod battle_tests {
         let mut tries = 0;
         while tries < 5 {
             if game.battle.as_ref().is_some_and(|b| b.commanding()) {
-                for input in [up, Buttons::default(), A, Buttons::default(), A] {
+                for input in [
+                    up,
+                    Buttons::default(),
+                    A,
+                    Buttons::default(),
+                    A,
+                    Buttons::default(),
+                    A,
+                ] {
                     game.update(input);
                 }
                 tries += 1;
@@ -3484,8 +3492,26 @@ mod battle_tests {
         while game.battle.is_none() {
             game.update(right);
         }
-        // Use, the roast meat.
+        // Use, the roast meat: everyone pointed at, nothing yet; back to
+        // the picker; the roast meat again, confirmed.
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
         fight_until(&mut game, &[up, A, A], |game| {
+            game.battle.as_ref().unwrap().choosing_item()
+        });
+        let hp = |game: &Game| game.party.iter().map(|s| s.hp).collect::<Vec<_>>();
+        let before = hp(&game);
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+        assert_eq!(hp(&game), before, "healed unconfirmed");
+        for input in [b, A, A] {
+            game.update(input);
+            game.update(Buttons::default());
+        }
+        fight_until(&mut game, &[up, A, A, A], |game| {
             game.party.iter().all(|s| s.hp > 1)
         });
         assert_eq!(game.inventory[medipack], 0);
@@ -3606,10 +3632,10 @@ mod battle_tests {
             game.update(right);
         }
         let start = game.player.feet();
-        // Use, the smoke bomb: always works.
+        // Use, the smoke bomb, confirmed: always works.
         for _ in 0..200 {
             if game.battle.as_ref().unwrap().commanding() {
-                for input in [up, none, A, none, A] {
+                for input in [up, none, A, none, A, none, A] {
                     game.update(input);
                 }
             }
@@ -4182,6 +4208,8 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(cave2), frog.feet + Point::new(0, 16));
         game.inventory[bomb] = 2;
         tap(&mut game, X);
+        tap(&mut game, A);
+        assert!(game.transition.is_none(), "escaped unconfirmed");
         tap(&mut game, A);
         for _ in 0..TRANSITION {
             game.update(Buttons::default());
