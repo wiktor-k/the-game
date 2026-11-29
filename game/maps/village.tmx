@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="31">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="35">
  <properties>
-  <property name="music" value="4 - Village"/>
   <property name="name" value="Hinoki Village"/>
+  <property name="music" value="4 - Village"/>
  </properties>
  <tileset firstgid="1" source="tilesets/floor.tsx"/>
  <tileset firstgid="573" source="tilesets/water.tsx"/>
@@ -127,7 +127,7 @@
 0,0,0,0,0,0,0,3180,1275,1298,1275,1298,0,0,0,0,0,0,0,0,0,2810,2811,2812,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1280,0,2887,0,0,0,0,1280,0,0,0,0,
 0,0,0,0,0,0,0,0,1795,1795,0,1795,1795,0,0,0,0,0,0,0,0,0,0,0,0,0,1280,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2064,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2064,0,2282,2283,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,2887,0,0,0,0,2067,0,0,0,2066,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -139,7 +139,7 @@
 0,0,0,1795,1795,1795,1795,1795,1795,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,1762,0,0,0,2947,1762,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,1762,0,0,0,0,1762,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,1795,1795,1795,1795,1795,1795,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1795,1795,0,1795,1795,1795,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -231,7 +231,7 @@
 1051,1052,0,1586,1587,1588,1589,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1569,1570,1571,0,0,2249,2250,0,0,0,1051,1052,
-1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1602,1603,1604,0,0,2282,2283,0,0,0,0,1051,
+1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1602,1603,1604,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,1049,1050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,1557,1558,1559,1560,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
@@ -311,7 +311,7 @@
 3335,0,0,3335,3335,3335,3335,3335,3335,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3335,3335,0,3335,
 3335,3335,0,3335,0,0,0,3335,3335,3335,3335,0,0,0,0,0,3335,3335,0,3335,0,0,3335,3335,3335,3335,0,0,3335,3335,
 3335,0,0,3335,0,0,0,0,3335,0,3335,0,0,0,0,0,0,0,0,0,3335,3335,0,0,0,0,0,0,0,3335,
-3335,3335,0,3335,3335,3335,3335,3335,3335,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3335,3335,3335,3335,3335,3335,
+3335,3335,0,3335,3335,0,3335,3335,3335,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3335,3335,3335,3335,3335,3335,
 3335,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3335,
 3335,3335,0,0,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,3335,0,0,3335,3335,
 3335,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3335,
@@ -380,12 +380,6 @@
   <object id="16" name="spawn" x="72" y="110">
    <point/>
   </object>
-  <object id="28" name="to grod" x="370.023" y="118.078" width="26.7735" height="18.5355">
-   <properties>
-    <property name="map" value="grod"/>
-    <property name="to" value="entrance"/>
-   </properties>
-  </object>
  </objectgroup>
  <objectgroup id="12" name="npcs">
   <object id="3" name="mine sign" x="328" y="94">
@@ -441,10 +435,13 @@
    <properties>
     <property name="script">(on start
   (loop
-    (walk right 4)
-    (wait 90)
-    (walk left 4)
-    (wait 90)))
+    (wander 3)
+    (one-of
+      (wait 40)
+      (wait 90)
+      (do (wander 3) (wait 30))
+      (do (face left) (wait 50) (face right) (wait 50))
+      (do (face down) (wait 120)))))
 
 (on talk
   (face player)
@@ -471,11 +468,13 @@
     <property name="script">(on start
   (loop
     (face up)
-    (wait 50)
-    (walk right 1)
+    (wait 40)
+    (wander 1)
     (face up)
-    (wait 50)
-    (walk left 1)))
+    (one-of
+      (wait 30)
+      (wait 60)
+      (do (face left) (wait 15) (face right) (wait 15) (face up) (wait 30)))))
 
 (on talk
   (face player)
@@ -499,10 +498,13 @@
    <properties>
     <property name="script">(on start
   (loop
-    (walk left 2)
-    (wait 40)
-    (walk right 2)
-    (wait 40)))
+    (wander 3)
+    (one-of
+      (wait 10)
+      (wait 25)
+      (wait 60)
+      (do (wander 3) (wander 3))
+      (do (face left) (wait 30) (face right) (wait 30)))))
 
 (on talk
   (face player)
@@ -516,10 +518,12 @@
     <property name="animal" value="Dog"/>
     <property name="script">(on start
   (loop
-    (walk right 3)
-    (wait 60)
-    (walk left 3)
-    (wait 120)))
+    (wander 4)
+    (one-of
+      (wait 15)
+      (wait 40)
+      (wait 120)
+      (do (wander 4) (wander 4) (wander 4)))))
 
 (on talk
   (face player)
@@ -540,48 +544,60 @@
     <property name="animal" value="Chicken/White"/>
     <property name="script">(on start
   (loop
-    (walk right 2)
-    (wait 30)
-    (walk left 2)
-    (wait 50)))
+    (wander 2)
+    (one-of (wait 20) (wait 50) (wait 90))))
 
-(on talk
-  (say &quot;Cluck?&quot;))</property>
+(include &quot;chicken.lisp&quot;)</property>
    </properties>
    <point/>
   </object>
-  <object id="27" name="rooster" x="104" y="302">
+  <object id="27" name="rooster" x="104" y="286">
    <properties>
     <property name="animal" value="Chicken/Brown"/>
     <property name="script">(on start
   (loop
-    (walk right 1)
-    (wait 30)
-    (walk left 1)
-    (wait 50)))
+    (wander 1)
+    (one-of (wait 30) (wait 60) (wait 100))))
 
-(on talk
-  (say &quot;Cluck?&quot;))</property>
+(include &quot;chicken.lisp&quot;)</property>
    </properties>
    <point/>
   </object>
-  <object id="29" name="Hero" x="55.6064" y="120.824">
+  <object id="29" name="frog" x="368" y="112" width="32" height="16">
    <properties>
-    <property name="script">(on start
-  (when (in-party hiro) (hide)))
-(on talk
-(ask &quot;Want me to come along?&quot;
-    (&quot;Yes, join me!&quot;
-      (say &quot;Finally! Lead the way.&quot;)
-      (join hiro)
-      (hide))
-    (&quot;Not now.&quot;
-      (say &quot;Suit yourself.&quot;))))
-</property>
-    <property name="sprite" value="Boy"/>
+    <property name="script-file" type="file" value="frog.lisp"/>
+   </properties>
+  </object>
+  <object id="30" name="apples" x="440" y="126">
+   <properties>
+    <property name="chest" value="apple"/>
+    <property name="count" type="int" value="3"/>
    </properties>
    <point/>
   </object>
-  <object id="30" x="257.333" y="202.808" width="1.58142" height="0.790709"/>
+  <object id="31" name="bird" x="248" y="124">
+   <properties>
+    <property name="bird" value="Parrot/Red"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="32" name="bird" x="344" y="252">
+   <properties>
+    <property name="bird" value="Parrot/Blue"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="33" name="bird" x="424" y="236">
+   <properties>
+    <property name="bird" value="Parrot/Red"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="34" name="bird" x="184" y="252">
+   <properties>
+    <property name="bird" value="Parrot/Blue"/>
+   </properties>
+   <point/>
+  </object>
  </objectgroup>
 </map>
