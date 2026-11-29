@@ -131,6 +131,13 @@ pub enum Op {
         npc: &'static str,
         monster: u16,
     },
+    /// A game of cards against `who`, see `duel`; waits until it's over.
+    Cards {
+        who: &'static str,
+        deck: &'static [u16],
+        skill: u8,
+        friendly: bool,
+    },
 }
 
 /// The ways to wander.
@@ -152,6 +159,13 @@ pub enum Fight {
     Asking {
         npc: &'static str,
         monster: u16,
+    },
+    /// A game of cards, waiting for it to start and end.
+    Cards {
+        who: &'static str,
+        deck: &'static [u16],
+        skill: u8,
+        friendly: bool,
     },
     /// Whether the party won.
     Fought(bool),
@@ -407,7 +421,7 @@ impl Npc {
                     Pick::None => {}
                 },
                 Wait::Fight => match *world.fight {
-                    Fight::Asking { .. } => break,
+                    Fight::Asking { .. } | Fight::Cards { .. } => break,
                     Fight::Fought(won) => {
                         *world.fight = Fight::None;
                         self.won = won;
@@ -619,6 +633,24 @@ impl Npc {
                         break;
                     }
                     *world.fight = Fight::Asking { npc, monster };
+                    thread.wait = Wait::Fight;
+                }
+                Op::Cards {
+                    who,
+                    deck,
+                    skill,
+                    friendly,
+                } => {
+                    if world.dialogue.is_some() || *world.fight != Fight::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.fight = Fight::Cards {
+                        who,
+                        deck,
+                        skill,
+                        friendly,
+                    };
                     thread.wait = Wait::Fight;
                 }
                 Op::Sound(n) => {

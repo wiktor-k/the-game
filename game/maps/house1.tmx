@@ -103,7 +103,24 @@
   (face player)
   (if met-old-man
     (say "Ben gave you some of his yakitori? He must like you.")
-    (say "Ben's out in the garden, telling the cabbages about the bridge again.")))</property>
+    (say "Ben's out in the garden, telling the cabbages about the bridge again."))
+  (unless (has card-case)
+    (say "Do you play cards? Here, take my old Card Case."
+         "There are a few cards in it to start you off.")
+    (give card-case)
+    (give mouse-card)
+    (give slime-card)
+    (give larva-card)
+    (give mushroom-card)
+    (give bat-card)
+    (say "Pick five, then take turns putting them down."
+         "An arrow takes the card it points at,"
+         "unless that one points back: then they fight, and the stronger wins."))
+  (ask "A friendly game?"
+    ("Yes"
+      (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)
+      (if (won) (say "My, you're a natural!") (say "Ha! I've still got it.")))
+    ("Not now")))</property>
     <property name="sprite" value="OldWoman"/>
    </properties>
    <point/>

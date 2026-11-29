@@ -16,6 +16,8 @@ use crate::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, ITEM_COUNT,
         ITEM_IDS, MAPS, Sfx,
     },
+    cards::HAND,
+    duel::Taken,
     items::{self, Party, Stats},
     scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
@@ -42,6 +44,10 @@ pub struct Save {
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
     pub cards: [u8; CARD_COUNT],
+    /// The hand last played at cards, by index into `CARDS`.
+    pub hand: heapless::Vec<u8, HAND>,
+    /// Cards opponents won, to win back: by a hash of who, see [`hash`].
+    pub taken: Taken,
     pub party: Party,
     /// Counts saves in any slot: the highest is the latest. Saves from
     /// before it was kept have 0.
@@ -61,7 +67,7 @@ pub fn latest(saves: &[Option<Save>; SLOTS]) -> Option<usize> {
 const DIRS: [Dir; 4] = [Dir::Down, Dir::Up, Dir::Left, Dir::Right];
 
 /// FNV-1a.
-fn hash(bytes: &[u8]) -> u32 {
+pub fn hash(bytes: &[u8]) -> u32 {
     bytes.iter().fold(0x811c_9dc5, |h, &b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
     })
@@ -154,6 +160,15 @@ impl Save {
             w.name(CARD_IDS[c]);
             w.put(&[self.cards[c]]);
         }
+        w.put(&[self.hand.len() as u8]);
+        for &c in &self.hand {
+            w.name(CARD_IDS[usize::from(c)]);
+        }
+        w.put(&[self.taken.len() as u8]);
+        for &(who, c) in &self.taken {
+            w.put(&who.to_le_bytes());
+            w.name(CARD_IDS[usize::from(c)]);
+        }
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -227,6 +242,19 @@ impl Save {
                 cards[c] = count;
             }
         }
+        let mut hand = heapless::Vec::new();
+        for _ in 0..r.u8().unwrap_or(0) {
+            if let Some(c) = find(CARD_IDS, r.u32()?) {
+                let _ = hand.push(c as u8);
+            }
+        }
+        let mut taken = Taken::new();
+        for _ in 0..r.u8().unwrap_or(0) {
+            let (who, card) = (r.u32()?, r.u32()?);
+            if let Some(c) = find(CARD_IDS, card) {
+                let _ = taken.push((who, c as u8));
+            }
+        }
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -237,6 +265,8 @@ impl Save {
             flags,
             inventory,
             cards,
+            hand,
+            taken,
             party,
             order,
         })
@@ -534,6 +564,8 @@ mod tests {
             flags,
             inventory,
             cards: core::array::from_fn(|c| (c % 3) as u8),
+            hand: heapless::Vec::from_slice(&[1, 2, 1, 4, 5]).unwrap(),
+            taken: Taken::from_slice(&[(hash(b"mira"), 3), (hash(b"guard"), 0)]).unwrap(),
             party,
             order: 7,
         }
@@ -556,6 +588,7 @@ mod tests {
         assert_eq!(back.party[0].gear, save.party[0].gear);
         assert_eq!(back.order, 7);
         assert_eq!(back.cards, save.cards);
+        assert_eq!((back.hand, back.taken), (save.hand, save.taken));
     }
 
     /// Saves from before cards still load, without any.
@@ -564,16 +597,19 @@ mod tests {
         let save = save();
         let bytes = save.encode();
         let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        // Cut off after the order: the cards' count and entries go.
+        // Cut off after the order: the cards, the hand and the cards taken
+        // go, each a count and entries.
         let cards = (0..CARD_COUNT).filter(|&c| save.cards[c] > 0).count();
+        let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len();
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
-            heapless::Vec::from_slice(&bytes[..len - 4 - 1 - 5 * cards]).unwrap();
+            heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;
         old[3..5].copy_from_slice(&new_len.to_le_bytes());
         let sum = hash(&old);
         let _ = old.extend_from_slice(&sum.to_le_bytes());
         let back = Save::decode(&old).expect("didn't load");
         assert_eq!(back.cards, [0; CARD_COUNT]);
+        assert!(back.hand.is_empty() && back.taken.is_empty());
         assert_eq!(back.order, 7);
     }
 
@@ -606,6 +642,8 @@ mod tests {
         save.flags = [true; FLAG_COUNT];
         save.inventory = [99; ITEM_COUNT];
         save.cards = [99; CARD_COUNT];
+        save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
+        save.taken = core::iter::repeat_n((0, 0), crate::duel::TAKEN).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         // Room for many more flags than there are now.
         assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);

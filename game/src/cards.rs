@@ -1,8 +1,5 @@
 //! The card game: cards with arrows and a strength, played on a 4×4 board.
 
-// The rules wait for the board screen.
-#![allow(dead_code)]
-
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{assets::Sheet, ui};
@@ -23,7 +20,7 @@ pub const INK: Rgb565 = Rgb565::new(2, 4, 3);
 const GOLD: Rgb565 = Rgb565::new(31, 52, 8);
 /// Behind a card's picture, by whose it is.
 pub const YOURS: Rgb565 = Rgb565::new(8, 26, 28);
-const THEIRS: Rgb565 = Rgb565::new(20, 10, 6);
+pub const THEIRS: Rgb565 = Rgb565::new(20, 10, 6);
 /// A square with a card not found yet.
 const UNKNOWN: Rgb565 = Rgb565::new(4, 8, 8);
 
@@ -181,7 +178,9 @@ impl Side {
 pub struct Placed {
     /// Index into `CARDS`.
     pub card: u8,
+    /// Whose it is now, and whose hand it came from.
     pub side: Side,
+    pub owner: Side,
     pub strength: u8,
     pub arrows: u8,
 }
@@ -192,6 +191,7 @@ impl Placed {
         Placed {
             card: card as u8,
             side,
+            owner: side,
             strength: def.strength,
             arrows: def.arrows,
         }
@@ -264,14 +264,16 @@ impl Board {
         self.0.iter().filter(|s| theirs(s)).count()
     }
 
-    fn card(&self, at: usize) -> Option<Placed> {
+    pub fn card(&self, at: usize) -> Option<Placed> {
         match self.0[at] {
             Square::Card(p) => Some(p),
             _ => None,
         }
     }
 
-    fn flip(&mut self, at: usize, to: Side, events: &mut Events) {
+    /// Turns the card at `at` over to `to`, noting it in `events` if it
+    /// wasn't `to`'s.
+    pub fn flip(&mut self, at: usize, to: Side, events: &mut Events) {
         if let Square::Card(p) = &mut self.0[at]
             && p.side != to
         {
@@ -394,6 +396,7 @@ mod tests {
         Placed {
             card: 0,
             side,
+            owner: side,
             strength,
             arrows,
         }

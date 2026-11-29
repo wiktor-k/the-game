@@ -27,6 +27,10 @@ const BOSSES: &str = "assets/ninja-adventure/Actor/Boss";
 const FX: &str = "assets/ninja-adventure/FX";
 /// Music while fighting, in `audio::AUDIO`'s Musics.
 const BATTLE_MUSIC: &str = "17 - Fight";
+/// Music for the card game.
+const CARD_MUSIC: &str = "27 - Chill";
+/// A rock on the card game's board.
+const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
 /// Item icons.
@@ -199,9 +203,12 @@ fn main() {
     }
     let battle = ctx.track(BATTLE_MUSIC).unwrap();
     writeln!(code, "];\npub const BATTLE_MUSIC: u8 = {battle};").unwrap();
+    let cards = ctx.track(CARD_MUSIC).unwrap();
+    writeln!(code, "pub const CARD_MUSIC: u8 = {cards};").unwrap();
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
+    ctx.sheets.insert("ROCK".into(), ROCK.into());
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30
     // and the thunder's 20×28.
     for (name, file) in [

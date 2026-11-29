@@ -385,4 +385,6 @@ pub enum Gain {
     Item(usize),
     /// Index into `CARDS`.
     Card(usize),
+    /// Cards of more than one kind at once.
+    Cards,
 }

@@ -14,6 +14,7 @@ mod birds;
 mod cards;
 mod case;
 mod dialogue;
+mod duel;
 mod items;
 mod map;
 mod menu;
@@ -37,6 +38,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
+use duel::{Duel, Taken};
 use items::{Gain, MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
@@ -162,6 +164,12 @@ pub struct Game {
     inventory: [u8; assets::ITEM_COUNT],
     /// How many of each card, once there's a Card Case.
     cards: [u8; assets::CARD_COUNT],
+    /// A game of cards going on, if any; the world waits meanwhile.
+    duel: Option<Duel>,
+    /// The hand last played, to start with next time.
+    hand: heapless::Vec<u8, { cards::HAND }>,
+    /// Cards opponents won, to win back.
+    taken: Taken,
     party: Party,
     dialogue: Option<Dialogue>,
     /// Open menu; the game is paused while it is.
@@ -271,6 +279,8 @@ impl Game {
             flags: self.flags,
             inventory: self.inventory,
             cards: self.cards,
+            hand: self.hand.clone(),
+            taken: self.taken.clone(),
             party: self.party.clone(),
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
@@ -296,6 +306,7 @@ impl Game {
         (self.saves, self.scale, self.prev) = (saves, scale, prev);
         if let Some(save) = save {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
+            (self.hand, self.taken) = (save.hand, save.taken);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),
@@ -393,6 +404,9 @@ impl Game {
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
             cards: [0; assets::CARD_COUNT],
+            duel: None,
+            hand: heapless::Vec::new(),
+            taken: Taken::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
             menu: None,
@@ -579,6 +593,17 @@ impl Game {
         // before it goes on.
         if self.sleep.is_some() && self.dialogue.is_none() {
             self.update_sleep();
+            return;
+        }
+
+        if let Some(duel) = &mut self.duel {
+            let (outcome, sound) = duel.update(pressed, &self.cards);
+            if let Some(sfx) = sound {
+                self.play(sfx);
+            }
+            if outcome != duel::Outcome::Playing {
+                self.end_duel(outcome);
+            }
             return;
         }
 
@@ -813,6 +838,27 @@ impl Game {
             self.menu = Some(Menu::pick(wanted));
             self.play(Sfx::Open);
         }
+        // A script deals cards: the opponent's hand from their deck and
+        // what they won before.
+        if let Fight::Cards {
+            who,
+            deck,
+            skill,
+            friendly,
+        } = self.fight
+            && self.duel.is_none()
+        {
+            let key = save::hash(who.as_bytes());
+            let mut all: heapless::Vec<u16, 64> = deck.iter().copied().collect();
+            for &(_, card) in self.taken.iter().filter(|t| t.0 == key) {
+                let _ = all.push(u16::from(card));
+            }
+            let duel = Duel::new(&all, skill, friendly, &self.cards, &self.hand, self.rng);
+            self.duel = Some(duel);
+            self.play(Sfx::Open);
+            let _ = self.audio.push(AudioEvent::Music(assets::CARD_MUSIC));
+            return;
+        }
         // A script picks a fight: with the NPC it names, if it's there.
         if let Fight::Asking { npc, monster } = self.fight
             && self.battle.is_none()
@@ -845,13 +891,22 @@ impl Game {
             .iter()
             .zip(&had_cards)
             .map(|(&now, &was)| (now, was));
-        let gains = (items.enumerate().map(|(i, n)| (Gain::Item(i), n)))
-            .chain(cards.enumerate().map(|(c, n)| (Gain::Card(c), n)));
-        for (gain, (now, was)) in gains {
-            if now > was {
-                let _ = self.notes.push_back((gain, now - was));
-                gained = true;
-            }
+        let mut gains: heapless::Vec<(Gain, u8), { assets::ITEM_COUNT + assets::CARD_COUNT }> =
+            (items.enumerate().map(|(i, n)| (Gain::Item(i), n)))
+                .chain(cards.enumerate().map(|(c, n)| (Gain::Card(c), n)))
+                .filter(|(_, (now, was))| now > was)
+                .map(|(gain, (now, was))| (gain, now - was))
+                .collect();
+        // Several kinds of cards at once get one note.
+        let is_card = |g: &(Gain, u8)| matches!(g.0, Gain::Card(_));
+        if gains.iter().filter(|g| is_card(g)).count() > 1 {
+            let count = gains.iter().filter(|g| is_card(g)).map(|g| g.1).sum();
+            gains.retain(|g| !is_card(g));
+            let _ = gains.push((Gain::Cards, count));
+        }
+        for gain in gains {
+            let _ = self.notes.push_back(gain);
+            gained = true;
         }
         if gained || self.party.len() > members {
             self.play(Sfx::Item);
@@ -1161,6 +1216,45 @@ impl Game {
         let _ = self.audio.push(AudioEvent::Music(music));
     }
 
+    /// The game of cards is over: a card changes hands, unless it was
+    /// friendly, and the script that dealt goes on.
+    fn end_duel(&mut self, outcome: duel::Outcome) {
+        let Some(duel) = self.duel.take() else {
+            return;
+        };
+        if let Ok(hand) = heapless::Vec::from_slice(duel.hand())
+            && !duel.hand().is_empty()
+        {
+            self.hand = hand;
+        }
+        let who = match self.fight {
+            Fight::Cards { who, .. } => save::hash(who.as_bytes()),
+            _ => 0,
+        };
+        match outcome {
+            duel::Outcome::Won(Some(card)) => {
+                self.cards[card] = self.cards[card].saturating_add(1);
+                let theirs = self.taken.iter().position(|&t| t == (who, card as u8));
+                if let Some(i) = theirs {
+                    self.taken.remove(i);
+                }
+                let _ = self.notes.push_back((Gain::Card(card), 1));
+            }
+            duel::Outcome::Lost(Some(card)) => {
+                self.cards[card] = self.cards[card].saturating_sub(1);
+                if self.taken.is_full() {
+                    self.taken.remove(0);
+                }
+                let _ = self.taken.push((who, card as u8));
+            }
+            _ => {}
+        }
+        self.fight = Fight::Fought(matches!(outcome, duel::Outcome::Won(_)));
+        if let Some(track) = self.music {
+            let _ = self.audio.push(AudioEvent::Music(track));
+        }
+    }
+
     /// Moves the player through `warp` to another map.
     fn enter(&mut self, warp: &Warp) {
         self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
@@ -1327,6 +1421,15 @@ impl Game {
             let mut screen = Scaled::new(target, SCALES[self.scale].min(fits));
             return slots.draw_screen(&mut screen, &self.saves);
         }
+        if let Some(duel) = &self.duel {
+            // As big as fits, in the middle.
+            let size = target.bounding_box().size;
+            let mut screen = Scaled::new(target, (size.width.min(size.height) / 120).max(1));
+            let size = screen.size();
+            ui::backdrop(&mut screen, &Rectangle::new(Point::zero(), size))?;
+            let middle = Point::new(size.width as i32 - 120, size.height as i32 - 120) / 2;
+            return duel.draw(&mut screen.translated(middle), &self.cards);
+        }
         let scale = SCALES[self.scale];
         let mut dim = Dim {
             inner: target,
@@ -1454,6 +1557,11 @@ impl Game {
                         card.sprite,
                         Rectangle::new(Point::zero(), Size::new(16, 16)),
                     )
+                }
+                Gain::Cards => {
+                    let _ = name.push_str("cards");
+                    let icon = assets::ITEMS[assets::CARD_CASE].icon;
+                    (icon, Rectangle::new(Point::zero(), icon.size()))
                 }
             };
             let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
@@ -1868,6 +1976,38 @@ mod tests {
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
         assert_eq!(game.gold, 200, "paid twice");
+    }
+
+    /// Ben's wife gives the Card Case with five cards in it, once, and
+    /// offers a friendly game.
+    #[test]
+    fn bens_wife_deals_cards() {
+        let mut game = next_to(&assets::HOUSE1, "Ben's wife", Dir::Down, Dir::Up);
+        tap(&mut game, PRESS_A);
+        for _ in 0..20 {
+            if game.inventory[assets::CARD_CASE] == 0 {
+                tap(&mut game, PRESS_A);
+            }
+        }
+        assert_eq!(game.cards.iter().sum::<u8>(), 5);
+        assert!(
+            game.notes.iter().any(|n| *n == (Gain::Cards, 5)),
+            "one note for all"
+        );
+        said(&mut game, 12);
+        tap(&mut game, Buttons::default());
+        let Some(duel) = &game.duel else {
+            panic!("no game after saying yes");
+        };
+        assert_eq!(duel.hand(), &[] as &[u8], "not picked yet");
+        assert!(matches!(
+            game.fight,
+            Fight::Cards {
+                friendly: true,
+                skill: 0,
+                ..
+            }
+        ));
     }
 
     /// The elder gives a permit for the mine, and smoke bombs, only to one
@@ -4091,6 +4231,90 @@ mod item_tests {
         tap(&mut game, A);
         assert_eq!(game.cards[0], 2);
         assert_eq!(game.notes.front(), Some(&(Gain::Card(0), 2)));
+    }
+
+    static CARD_PLAYER: MapData = MapData {
+        npcs: &[NpcDef {
+            name: "mira",
+            sprite: Sprite::Hidden(Size::new(16, 16)),
+            chest: None,
+            ops: &[
+                Op::Cards {
+                    who: "mira",
+                    deck: &[1, 2, 3],
+                    skill: 0,
+                    friendly: false,
+                },
+                Op::End,
+            ],
+            ..CHEST_MAP.npcs[0]
+        }],
+        ..CHEST_MAP
+    };
+
+    /// A script deals: the music changes, the game plays out, a card
+    /// changes hands, and the script goes on. A card they win they keep for
+    /// next time.
+    #[test]
+    fn a_game_of_cards_from_a_script() {
+        let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
+        game.player.dir = Dir::Up;
+        game.inventory[assets::CARD_CASE] = 1;
+        game.cards[0] = 5;
+        tap(&mut game, A);
+        assert!(game.duel.is_some());
+        assert!(
+            game.take_audio()
+                .contains(&AudioEvent::Music(assets::CARD_MUSIC))
+        );
+        for _ in 0..10_000 {
+            if game.duel.is_none() {
+                break;
+            }
+            tap(&mut game, A);
+        }
+        assert!(game.duel.is_none(), "never ended");
+        tap(&mut game, NONE);
+        assert_eq!(game.fight, Fight::None, "the script went on");
+        assert_eq!(&game.hand[..], &[0; 5]);
+        let mira = save::hash(b"mira");
+        let total: u8 = game.cards.iter().sum();
+        match total {
+            4 => assert_eq!(&game.taken[..], &[(mira, 0)]),
+            6 => assert!(game.taken.is_empty() && game.cards[1..4].iter().sum::<u8>() == 1),
+            _ => assert_eq!(total, 5, "a draw"),
+        }
+    }
+
+    /// Cards they win go on a list, oldest dropped when it's full, and
+    /// come off it when won back.
+    #[test]
+    fn cards_change_hands() {
+        let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
+        let mira = save::hash(b"mira");
+        let end = |game: &mut Game, outcome| {
+            game.duel = Some(Duel::new(&[1], 0, false, &game.cards, &[], 1));
+            game.fight = Fight::Cards {
+                who: "mira",
+                deck: &[1],
+                skill: 0,
+                friendly: false,
+            };
+            game.end_duel(outcome);
+        };
+        game.cards[0] = 3;
+        end(&mut game, duel::Outcome::Lost(Some(0)));
+        assert_eq!((game.cards[0], &game.taken[..]), (2, &[(mira, 0)][..]));
+        assert_eq!(game.fight, Fight::Fought(false));
+        end(&mut game, duel::Outcome::Won(Some(0)));
+        assert_eq!(game.cards[0], 3);
+        assert!(game.taken.is_empty(), "won back");
+        assert_eq!(game.notes.back(), Some(&(Gain::Card(0), 1)));
+        game.taken = core::iter::repeat_n((7, 1), duel::TAKEN).collect();
+        game.taken[0] = (7, 2);
+        end(&mut game, duel::Outcome::Lost(Some(0)));
+        assert_eq!(game.taken.first(), Some(&(7, 1)), "the oldest went");
+        assert_eq!(game.taken.last(), Some(&(mira, 0)));
     }
 
     /// Chests with a card on any map stay shut until there's a case to

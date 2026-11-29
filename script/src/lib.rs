@@ -156,6 +156,15 @@ pub enum Op {
         npc: String,
         monster: u16,
     },
+    /// A game of cards against `who`, with a hand from `deck` (cards) and
+    /// as well as `skill` (0 to 3) allows; the winner takes a card unless
+    /// it's `friendly`. Waits until it's over.
+    Cards {
+        who: String,
+        deck: Vec<u16>,
+        skill: u8,
+        friendly: bool,
+    },
     /// A monster's actions, each ending its script: a strike at someone in
     /// the party, or the one who attacked it; a weaker bite that heals it
     /// as much; a spell; healing a hurt one of its side, itself too, or
@@ -262,6 +271,14 @@ impl Op {
             Op::Fight { npc, monster } => {
                 format!("Op::Fight {{ npc: {npc:?}, monster: {monster} }}")
             }
+            Op::Cards {
+                who,
+                deck,
+                skill,
+                friendly,
+            } => format!(
+                "Op::Cards {{ who: {who:?}, deck: &{deck:?}, skill: {skill}, friendly: {friendly} }}"
+            ),
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
             Op::Ask(text) => format!("Op::Ask({text:?})"),
@@ -1161,6 +1178,48 @@ impl Compiler<'_> {
                     monster: monster as u16,
                 });
             }
+            // (cards who (deck card…) (skill n) friendly)
+            "cards" => {
+                arity(2..=4)?;
+                let who = symbol(&args[0])?.to_owned();
+                let (mut deck, mut skill, mut friendly) = (Vec::new(), 0, false);
+                for arg in &args[1..] {
+                    match arg {
+                        Expr::Symbol(s, _) if s == "friendly" => friendly = true,
+                        Expr::List(parts, line) => match parts.split_first() {
+                            Some((head, cards)) if symbol(head) == Ok("deck") => {
+                                for card in cards {
+                                    let Some(card) = self.card(card) else {
+                                        return Err(format!("line {line}: unknown card"));
+                                    };
+                                    deck.push(card);
+                                }
+                            }
+                            Some((head, [n])) if symbol(head) == Ok("skill") => {
+                                skill = int(n, 0..=3)? as u8;
+                            }
+                            _ => {
+                                return Err(format!("line {line}: expected (deck …) or (skill n)"));
+                            }
+                        },
+                        other => {
+                            return Err(format!(
+                                "line {}: expected (deck …), (skill n) or friendly",
+                                other.line()
+                            ));
+                        }
+                    }
+                }
+                if deck.is_empty() {
+                    return Err(format!("line {line}: (cards …) needs a (deck …)"));
+                }
+                self.ops.push(Op::Cards {
+                    who,
+                    deck,
+                    skill,
+                    friendly,
+                });
+            }
             "wander" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Wander(int(&args[0], 1..=16)? as u8));
@@ -1565,6 +1624,10 @@ mod tests {
                     said.push(format!("fight {npc}"));
                     None
                 }
+                Op::Cards { who, .. } => {
+                    said.push(format!("cards {who}"));
+                    None
+                }
                 Op::GiveGold(gold) => {
                     said.push(format!("{gold} gold"));
                     None
@@ -1799,6 +1862,43 @@ mod tests {
         );
         let ops = &slime.unwrap()[0].script.ops;
         assert!(ops.contains(&Op::DropCard { card: 0, chance: 5 }));
+    }
+
+    #[test]
+    fn playing_cards() {
+        let script = compile(
+            "(on talk (cards mira (deck slime-card rin-card slime-card) (skill 2) friendly))",
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap();
+        let game = Op::Cards {
+            who: "mira".into(),
+            deck: vec![0, 1, 0],
+            skill: 2,
+            friendly: true,
+        };
+        assert_eq!(script.ops[0], game);
+        assert_eq!(
+            game.to_rust(),
+            r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: 2, friendly: true }"#
+        );
+        let script = compile(
+            "(on talk (cards ben (deck slime-card)))",
+            &mut Flags::default(),
+            defs(),
+        );
+        assert!(matches!(
+            &script.unwrap().ops[0],
+            Op::Cards {
+                skill: 0,
+                friendly: false,
+                ..
+            }
+        ));
+        assert!(err("(on talk (cards ben (skill 1)))").contains("needs a (deck"));
+        assert!(err("(on talk (cards ben (deck potion)))").contains("unknown card"));
+        assert!(err("(on talk (cards ben (deck slime-card) (skill 4)))").contains("0..=3"));
     }
 
     #[test]

@@ -654,7 +654,13 @@
     <property name="facing" value="right"/>
     <property name="script">(on talk
   (face player)
-  (say "Your permit's in order. Be careful down there."))</property>
+  (say "Your permit's in order. Be careful down there.")
+  (when (has card-case)
+    (ask "Standing here is dull. A game of cards?"
+      ("Yes"
+        (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card) (skill 2))
+        (if (won) (say "Well played. You've earned that card.") (say "The guard wins! I'll keep that one.")))
+      ("Not now"))))</property>
     <property name="sprite" value="Knight"/>
     <property name="when" value="guard-moved"/>
    </properties>

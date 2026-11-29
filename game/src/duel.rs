@@ -1,0 +1,783 @@
+//! A game of cards against someone, started by a script: picking a hand
+//! from the Card Case, then taking turns placing cards on the board, their
+//! hand face down on top and the player's below, the score beside the
+//! board. Then, unless it's friendly, the winner takes one of the loser's
+//! cards it flipped.
+
+use core::fmt::Write;
+
+use embedded_graphics::{
+    pixelcolor::Rgb565,
+    prelude::*,
+    primitives::{PrimitiveStyle, Rectangle},
+};
+
+use crate::{
+    Buttons,
+    assets::{CARDS, ROCK, Sfx},
+    cards::{self, Board, Event, Events, HAND, Placed, SIDE, SQUARES, Side, Skill, Square},
+    case::{self, Grid},
+    menu::divider,
+    npc::roll,
+    ui::{self, CHAR, GREY, WHITE},
+};
+
+/// How long each flip is shown, in ticks; a fight's message; the opponent
+/// thinking; who goes first.
+const STEP: u16 = 15;
+const FIGHT: u16 = 45;
+const THINK: u16 = 30;
+const FIRST: u16 = 75;
+
+/// The board: a square's size and the top left corner.
+const CELL: i32 = 20;
+const BOARD: Point = Point::new(20, 20);
+/// Cards in the player's hand, and the backs of theirs.
+const HELD: u32 = 18;
+const BACK: u32 = 16;
+
+const FRAME: Rgb565 = Rgb565::new(7, 10, 3);
+const MAT: Rgb565 = Rgb565::new(22, 42, 13);
+const MAT_EDGE: Rgb565 = Rgb565::new(15, 26, 7);
+const MAT_LINE: Rgb565 = Rgb565::new(20, 39, 11);
+
+/// The most cards opponents keep from winning, oldest dropped first.
+pub const TAKEN: usize = 32;
+/// Cards opponents won, to win back: by a hash of who (`save::hash`).
+pub type Taken = heapless::Vec<(u32, u8), TAKEN>;
+
+/// How it went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Playing,
+    /// Backed out while picking a hand.
+    Quit,
+    /// With the card taken from them, if any.
+    Won(Option<usize>),
+    /// With the card they took, if any.
+    Lost(Option<usize>),
+    Draw,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// Picking a hand in the Card Case's grid.
+    Pick,
+    /// Choosing a card from the hand, then where it goes.
+    Choose,
+    Place,
+    /// Showing what a move did, a flip at a time.
+    Show,
+    /// The opponent about to move.
+    Think,
+    /// The score, until A.
+    Over,
+    /// Choosing one of theirs to take.
+    Take,
+    /// Saying which of the player's they took, until A.
+    Taken,
+}
+
+pub struct Duel {
+    skill: Skill,
+    friendly: bool,
+    phase: Phase,
+    grid: Grid,
+    yours: heapless::Vec<Placed, HAND>,
+    /// The hand picked, to start with next time.
+    picked: heapless::Vec<u8, HAND>,
+    theirs: heapless::Vec<Placed, HAND>,
+    board: Board,
+    /// What's drawn: catching up with `board` an event at a time.
+    shown: Board,
+    events: Events,
+    /// The next of `events` to show.
+    next: usize,
+    turn: Side,
+    /// The card in the player's hand being played.
+    held: usize,
+    /// Where it would go, or which card to take.
+    square: usize,
+    /// Where the last card went.
+    last: usize,
+    message: heapless::String<20>,
+    /// Ticks to the next step, in a phase that moves on by itself.
+    ticks: u16,
+    /// For what blinks.
+    tick: u32,
+    rng: u32,
+    /// How it went, once it's over.
+    result: Outcome,
+    done: bool,
+}
+
+impl Duel {
+    /// A game against someone whose hand comes from `deck` (cards by index
+    /// into `CARDS`). The player's starts as `last`, the hand played last
+    /// time, as far as `owned` still has those cards.
+    pub fn new(
+        deck: &[u16],
+        skill: Skill,
+        friendly: bool,
+        owned: &[u8],
+        last: &[u8],
+        mut rng: u32,
+    ) -> Self {
+        // Each card of the deck at most once, unless it's too small.
+        let mut pool: heapless::Vec<u16, 64> = deck.iter().copied().collect();
+        let mut theirs = heapless::Vec::new();
+        while !theirs.is_full() && !deck.is_empty() {
+            if pool.is_empty() {
+                pool = deck.iter().copied().collect();
+            }
+            let card = pool.swap_remove(roll(&mut rng) as usize % pool.len());
+            let _ = theirs.push(Placed::of(usize::from(card), Side::Them));
+        }
+        let mut duel = Duel {
+            skill,
+            friendly,
+            phase: Phase::Pick,
+            grid: Grid::default(),
+            yours: heapless::Vec::new(),
+            picked: heapless::Vec::new(),
+            theirs,
+            board: Board::new(&[]),
+            shown: Board::new(&[]),
+            events: Events::new(),
+            next: 0,
+            turn: Side::You,
+            held: 0,
+            square: 0,
+            last: 0,
+            message: heapless::String::new(),
+            ticks: 0,
+            tick: 0,
+            rng,
+            result: Outcome::Playing,
+            done: false,
+        };
+        for &card in last {
+            if duel.left(owned, usize::from(card)) > 0 {
+                let _ = duel.yours.push(Placed::of(usize::from(card), Side::You));
+            }
+        }
+        duel
+    }
+
+    /// How many of `card` the player has that aren't in the hand.
+    fn left(&self, owned: &[u8], card: usize) -> u8 {
+        let used = self
+            .yours
+            .iter()
+            .filter(|p| usize::from(p.card) == card)
+            .count();
+        owned[card].saturating_sub(used as u8)
+    }
+
+    /// The hand the player picked, once the game started.
+    pub fn hand(&self) -> &[u8] {
+        &self.picked
+    }
+
+    fn say(&mut self, text: core::fmt::Arguments) {
+        self.message.clear();
+        let _ = self.message.write_fmt(text);
+    }
+
+    /// Handles a tick with the buttons newly `pressed`, `owned` being the
+    /// player's cards.
+    pub fn update(&mut self, pressed: Buttons, owned: &[u8]) -> (Outcome, Option<Sfx>) {
+        self.tick = self.tick.wrapping_add(1);
+        let sound = match self.phase {
+            Phase::Pick => self.pick(pressed, owned),
+            Phase::Choose => self.choose(pressed),
+            Phase::Place => self.place(pressed),
+            Phase::Show => self.show(),
+            Phase::Think => {
+                self.ticks = self.ticks.saturating_sub(1);
+                if self.ticks == 0 {
+                    let (i, at) =
+                        cards::choose(&self.board, &self.theirs, self.skill, &mut self.rng);
+                    let card = self.theirs.remove(i);
+                    self.play(card, at)
+                } else {
+                    None
+                }
+            }
+            Phase::Over if pressed.a => self.settle(),
+            Phase::Take => self.take(pressed),
+            Phase::Taken if pressed.a => {
+                self.done = true;
+                Some(Sfx::Close)
+            }
+            Phase::Over | Phase::Taken => None,
+        };
+        (
+            if self.done {
+                self.result
+            } else {
+                Outcome::Playing
+            },
+            sound,
+        )
+    }
+
+    /// Picking a hand: A adds the card with the cursor, or once there are
+    /// five starts the game; B takes the last one back, or backs out.
+    fn pick(&mut self, pressed: Buttons, owned: &[u8]) -> Option<Sfx> {
+        if pressed.a && self.yours.is_full() {
+            self.start();
+            return Some(Sfx::Open);
+        }
+        if pressed.a {
+            let card = self.grid.cursor;
+            if self.left(owned, card) == 0 {
+                return Some(Sfx::Denied);
+            }
+            let _ = self.yours.push(Placed::of(card, Side::You));
+            return Some(Sfx::Cursor);
+        }
+        if pressed.b {
+            if self.yours.pop().is_none() {
+                (self.result, self.done) = (Outcome::Quit, true);
+            }
+            return Some(Sfx::Close);
+        }
+        self.grid.update(pressed).then_some(Sfx::Cursor)
+    }
+
+    fn start(&mut self) {
+        self.picked = self.yours.iter().map(|p| p.card).collect();
+        self.board = Board::random(&mut self.rng);
+        self.shown = self.board.clone();
+        self.turn = if roll(&mut self.rng).is_multiple_of(2) {
+            Side::You
+        } else {
+            Side::Them
+        };
+        match self.turn {
+            Side::You => self.say(format_args!("You go first.")),
+            Side::Them => self.say(format_args!("They go first.")),
+        }
+        // Who goes first shows, then it's their turn.
+        self.turn = self.turn.other();
+        (self.phase, self.ticks) = (Phase::Show, FIRST);
+        self.events.clear();
+        self.next = 0;
+    }
+
+    /// Left and right choose a card in the hand, A picks it up.
+    fn choose(&mut self, pressed: Buttons) -> Option<Sfx> {
+        if pressed.a {
+            self.phase = Phase::Place;
+            if self.board.0[self.square] != Square::Empty {
+                self.square = self.board.empty().next().unwrap_or(0);
+            }
+            return Some(Sfx::Open);
+        }
+        let before = self.held;
+        if pressed.left {
+            self.held = self.held.saturating_sub(1);
+        }
+        if pressed.right {
+            self.held = (self.held + 1).min(self.yours.len().saturating_sub(1));
+        }
+        (self.held != before).then_some(Sfx::Cursor)
+    }
+
+    /// The arrows move the card over the board, A puts it down on an empty
+    /// square, B puts it back in the hand.
+    fn place(&mut self, pressed: Buttons) -> Option<Sfx> {
+        if pressed.b {
+            self.phase = Phase::Choose;
+            return Some(Sfx::Close);
+        }
+        if pressed.a {
+            if self.board.0[self.square] != Square::Empty {
+                return Some(Sfx::Denied);
+            }
+            let card = self.yours.remove(self.held);
+            self.held = self.held.min(self.yours.len().saturating_sub(1));
+            return self.play(card, self.square);
+        }
+        let (x, y) = (self.square % SIDE, self.square / SIDE);
+        let (x, y) = match () {
+            _ if pressed.left => (x.saturating_sub(1), y),
+            _ if pressed.right => ((x + 1).min(SIDE - 1), y),
+            _ if pressed.up => (x, y.saturating_sub(1)),
+            _ if pressed.down => (x, (y + 1).min(SIDE - 1)),
+            _ => return None,
+        };
+        let before = self.square;
+        self.square = y * SIDE + x;
+        (self.square != before).then_some(Sfx::Cursor)
+    }
+
+    /// Puts `card` down at `at`, to show what it does.
+    fn play(&mut self, card: Placed, at: usize) -> Option<Sfx> {
+        self.shown = self.board.clone();
+        self.shown.0[at] = Square::Card(card);
+        self.events = self.board.place(card, at);
+        self.last = at;
+        self.next = 0;
+        self.message.clear();
+        (self.phase, self.ticks) = (Phase::Show, STEP);
+        Some(Sfx::Talk)
+    }
+
+    /// The events of the last move, one by one, then the next turn.
+    fn show(&mut self) -> Option<Sfx> {
+        self.ticks = self.ticks.saturating_sub(1);
+        if self.ticks > 0 {
+            return None;
+        }
+        let Some(&event) = self.events.get(self.next) else {
+            self.message.clear();
+            self.shown = self.board.clone();
+            self.turn = self.turn.other();
+            return self.next_turn();
+        };
+        self.next += 1;
+        match event {
+            Event::Fight { at, won } => {
+                let strength = |at| self.shown.card(at).map_or(0, |p| p.strength);
+                let (placed, foe) = (strength(self.last), strength(at));
+                if won {
+                    self.say(format_args!("{placed} beats {foe}!"));
+                } else {
+                    self.say(format_args!("{foe} holds off {placed}!"));
+                }
+                self.ticks = FIGHT;
+                Some(Sfx::Slash)
+            }
+            Event::Flip(at) => {
+                if let Some(card) = self.shown.card(at) {
+                    self.shown.flip(at, card.side.other(), &mut Events::new());
+                }
+                self.ticks = STEP;
+                Some(Sfx::Hit)
+            }
+        }
+    }
+
+    fn next_turn(&mut self) -> Option<Sfx> {
+        if self.yours.is_empty() && self.theirs.is_empty() {
+            return self.finish();
+        }
+        match self.turn {
+            Side::You => self.phase = Phase::Choose,
+            Side::Them => (self.phase, self.ticks) = (Phase::Think, THINK),
+        }
+        None
+    }
+
+    fn finish(&mut self) -> Option<Sfx> {
+        let (you, them) = (self.board.count(Side::You), self.board.count(Side::Them));
+        self.phase = Phase::Over;
+        let (outcome, sound) = match you.cmp(&them) {
+            core::cmp::Ordering::Greater => {
+                self.say(format_args!("You win! {you} to {them}"));
+                (Outcome::Won(None), Sfx::Win)
+            }
+            core::cmp::Ordering::Less => {
+                self.say(format_args!("You lose. {you} to {them}"));
+                (Outcome::Lost(None), Sfx::Denied)
+            }
+            core::cmp::Ordering::Equal => {
+                self.say(format_args!("A draw, {you} to {them}"));
+                (Outcome::Draw, Sfx::Close)
+            }
+        };
+        self.result = outcome;
+        Some(sound)
+    }
+
+    /// The loser's cards the winner turned over: what it can take.
+    fn spoils(&self, winner: Side) -> impl Iterator<Item = usize> + '_ {
+        (0..SQUARES).filter(move |&at| {
+            self.board
+                .card(at)
+                .is_some_and(|p| p.side == winner && p.owner != winner)
+        })
+    }
+
+    /// After the score: unless it's friendly or a draw, the player chooses
+    /// a card to take, or the opponent takes one at random.
+    fn settle(&mut self) -> Option<Sfx> {
+        match self.result {
+            _ if self.friendly => self.done = true,
+            Outcome::Won(_) => {
+                let first = self.spoils(Side::You).next();
+                self.square = first.unwrap_or(0);
+                self.phase = Phase::Take;
+                self.say_take();
+                return Some(Sfx::Open);
+            }
+            Outcome::Lost(_) => {
+                let spoils: heapless::Vec<usize, SQUARES> = self.spoils(Side::Them).collect();
+                if let Some(&at) = spoils.get(roll(&mut self.rng) as usize % spoils.len().max(1))
+                    && let Some(card) = self.board.card(at)
+                {
+                    let card = usize::from(card.card);
+                    self.result = Outcome::Lost(Some(card));
+                    self.say(format_args!("Lost {}.", CARDS[card].name));
+                }
+                self.phase = Phase::Taken;
+                return Some(Sfx::Denied);
+            }
+            _ => self.done = true,
+        }
+        Some(Sfx::Close)
+    }
+
+    fn say_take(&mut self) {
+        if let Some(card) = self.board.card(self.square) {
+            self.say(format_args!("Take {}?", CARDS[usize::from(card.card)].name));
+        }
+    }
+
+    /// The arrows go from one card the player can take to the next, A
+    /// takes it.
+    fn take(&mut self, pressed: Buttons) -> Option<Sfx> {
+        if pressed.a {
+            let card = self.board.card(self.square).map(|p| usize::from(p.card));
+            (self.result, self.done) = (Outcome::Won(card), true);
+            return Some(Sfx::Item);
+        }
+        let spoils: heapless::Vec<usize, SQUARES> = self.spoils(Side::You).collect();
+        let n = spoils.len();
+        let at = spoils.iter().position(|&s| s == self.square).unwrap_or(0);
+        let at = match () {
+            _ if pressed.right || pressed.down => (at + 1) % n.max(1),
+            _ if pressed.left || pressed.up => (at + n.max(1) - 1) % n.max(1),
+            _ => return None,
+        };
+        self.square = spoils.get(at).copied().unwrap_or(self.square);
+        self.say_take();
+        Some(Sfx::Cursor)
+    }
+
+    /// Draws it all on `d`, 120×120; `owned` are the player's cards.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        owned: &[u8],
+    ) -> Result<(), D::Error> {
+        let screen = Rectangle::new(Point::zero(), Size::new(120, 120));
+        ui::backdrop(d, &screen)?;
+        if self.phase == Phase::Pick {
+            return self.draw_pick(d, owned);
+        }
+        self.draw_board(d)?;
+        // Their hand face down on top, the player's below.
+        let n = self.theirs.len() as i32;
+        let step = BACK as i32 + 2;
+        let first = 60 - (n * step - 2) / 2;
+        for i in 0..n {
+            let at = Point::new(first + i * step, 1);
+            cards::draw_back(d, at, Size::new(BACK, BACK))?;
+        }
+        let choosing = matches!(self.phase, Phase::Choose | Phase::Place);
+        for (i, &card) in self.yours.iter().enumerate() {
+            let y = if choosing && i == self.held { 100 } else { 102 };
+            cards::draw_face(d, card, hand_spot(self.yours.len(), i, y), HELD)?;
+        }
+        // The score, cards on the board and in hand: theirs on the left.
+        for (side, x, hand) in [
+            (Side::Them, 3, self.theirs.len()),
+            (Side::You, 104, self.yours.len()),
+        ] {
+            let badge = Rectangle::new(Point::new(x, 52), Size::new(13, 15));
+            d.fill_solid(&badge, cards::INK)?;
+            let color = if side == Side::You {
+                cards::YOURS
+            } else {
+                cards::THEIRS
+            };
+            d.fill_solid(&badge.offset(-1), color)?;
+            let mut s = heapless::String::<2>::new();
+            let _ = write!(s, "{}", self.shown.count(side) + hand);
+            let width = (s.len() as u32 * CHAR.width) as i32;
+            ui::text(d, &s, Point::new(x + (13 - width + 1) / 2, 54), WHITE)?;
+        }
+        let blink = (self.tick / u32::from(ui::BLINK_ARROWS)).is_multiple_of(2);
+        let outline = |d: &mut D, at: usize, grow: i32| {
+            let area = square(at).offset(grow);
+            area.into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+                .draw(d)
+        };
+        // The card where it would go, and what it would flip, blinking.
+        if let (Phase::Place, Some(&card)) = (self.phase, self.yours.get(self.held)) {
+            if self.board.0[self.square] == Square::Empty {
+                cards::draw_face(d, card, square(self.square).top_left, CELL as u32)?;
+                let mut after = self.board.clone();
+                for event in after.place(card, self.square) {
+                    if let (Event::Flip(at), true) = (event, blink) {
+                        outline(d, at, 0)?;
+                    }
+                }
+            }
+            outline(d, self.square, 1)?;
+        }
+        if self.phase == Phase::Take {
+            for at in self.spoils(Side::You).filter(|_| blink) {
+                outline(d, at, 0)?;
+            }
+            outline(d, self.square, 1)?;
+        }
+        if !self.message.is_empty() {
+            let area = Rectangle::new(Point::zero(), Size::new(screen.size.width, 18));
+            ui::window(d, &area)?;
+            let width = (self.message.len() as u32 * CHAR.width) as i32;
+            let x = (area.size.width as i32 - width) / 2;
+            ui::text(d, &self.message, Point::new(x, 4), WHITE)?;
+        }
+        Ok(())
+    }
+
+    fn draw_board<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        let side = SIDE as u32 * CELL as u32;
+        let frame = Rectangle::new(BOARD - Point::new(2, 2), Size::new(side + 4, side + 4));
+        d.fill_solid(&frame, FRAME)?;
+        for at in 0..SQUARES {
+            let area = square(at);
+            d.fill_solid(&area, MAT_EDGE)?;
+            d.fill_solid(&area.offset(-1), MAT)?;
+            for y in (3..CELL - 2).step_by(3) {
+                let line = Size::new(CELL as u32 - 4, 1);
+                d.fill_solid(
+                    &Rectangle::new(area.top_left + Point::new(2, y), line),
+                    MAT_LINE,
+                )?;
+            }
+            match self.shown.0[at] {
+                Square::Empty => {}
+                Square::Rock => ROCK.draw_all(d, area.top_left + Point::new(2, 2))?,
+                Square::Card(card) => cards::draw_face(d, card, area.top_left, CELL as u32)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Picking a hand: the Card Case's grid, the cards left of each, and
+    /// the hand so far below.
+    fn draw_pick<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        owned: &[u8],
+    ) -> Result<(), D::Error> {
+        let area = Rectangle::new(Point::zero(), Size::new(120, 101));
+        ui::window(d, &area)?;
+        let (left, right, top) = (6, 114, 4);
+        ui::text(d, "Your hand", Point::new(left, top), WHITE)?;
+        let mut s = heapless::String::<4>::new();
+        let _ = write!(s, "{}/{HAND}", self.yours.len());
+        ui::text_right(d, &s, Point::new(right, top), GREY)?;
+        divider(d, &area, top + 11)?;
+        let mut counts = [0; crate::assets::CARD_COUNT];
+        for (card, count) in counts.iter_mut().enumerate() {
+            *count = self.left(owned, card);
+        }
+        let bottom = self
+            .grid
+            .draw(d, &area, top + 15, top + 12, owned, &counts)?;
+        let card = self.grid.cursor;
+        let enough = owned.iter().map(|&n| usize::from(n)).sum::<usize>() >= HAND;
+        if self.yours.is_full() {
+            ui::text(d, "A to play", Point::new(left, bottom + 2), WHITE)?;
+        } else if !enough {
+            ui::text(d, "Too few cards", Point::new(left, bottom + 2), GREY)?;
+        } else {
+            case::draw_name(
+                d,
+                card,
+                owned[card] > 0,
+                counts[card],
+                (left, right, bottom + 2),
+            )?;
+        }
+        for i in 0..HAND {
+            let at = hand_spot(HAND, i, 102);
+            match self.yours.get(i) {
+                Some(&card) => cards::draw_face(d, card, at, HELD)?,
+                None => {
+                    let dots = Rectangle::new(at, Size::new(HELD, HELD))
+                        .points()
+                        .filter(|p| {
+                            let edge = p.x == at.x
+                                || p.y == at.y
+                                || p.x == at.x + HELD as i32 - 1
+                                || p.y == at.y + HELD as i32 - 1;
+                            edge && (p.x + p.y) % 2 == 0
+                        });
+                    d.draw_iter(dots.map(|p| Pixel(p, GREY)))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Square `at` of the board on the screen.
+fn square(at: usize) -> Rectangle {
+    let (x, y) = ((at % SIDE) as i32, (at / SIDE) as i32);
+    Rectangle::new(
+        BOARD + Point::new(x, y) * CELL,
+        Size::new(CELL as u32, CELL as u32),
+    )
+}
+
+/// Where card `i` of a hand of `n` goes, side by side in the middle, its
+/// top at `y`.
+fn hand_spot(n: usize, i: usize, y: i32) -> Point {
+    let step = HELD as i32 + 1;
+    let first = 60 - (n as i32 * step - 1) / 2;
+    Point::new(first + i as i32 * step, y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::CARD_COUNT;
+
+    const NONE: Buttons = Buttons {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        center: false,
+        a: false,
+        b: false,
+        x: false,
+        y: false,
+    };
+    const A: Buttons = Buttons { a: true, ..NONE };
+    const B: Buttons = Buttons { b: true, ..NONE };
+    const RIGHT: Buttons = Buttons {
+        right: true,
+        ..NONE
+    };
+
+    /// Two of each of the first cards.
+    fn owned() -> [u8; CARD_COUNT] {
+        core::array::from_fn(|c| if c < 5 { 2 } else { 0 })
+    }
+
+    /// Plays to the end pressing A, which picks whatever comes first, and
+    /// right when there's none left of a card.
+    fn play_out(duel: &mut Duel, owned: &[u8]) -> Outcome {
+        for _ in 0..10_000 {
+            let (outcome, sound) = duel.update(A, owned);
+            if outcome != Outcome::Playing {
+                return outcome;
+            }
+            let next = if sound == Some(Sfx::Denied) {
+                RIGHT
+            } else {
+                NONE
+            };
+            duel.update(next, owned);
+        }
+        panic!("never ended, in {:?}", duel.phase);
+    }
+
+    #[test]
+    fn picking_a_hand() {
+        let owned = owned();
+        let mut duel = Duel::new(&[5, 6], 0, true, &owned, &[], 1);
+        duel.update(A, &owned);
+        duel.update(A, &owned);
+        assert_eq!(
+            duel.update(A, &owned).1,
+            Some(Sfx::Denied),
+            "only two of them"
+        );
+        assert_eq!(duel.yours.len(), 2);
+        duel.update(B, &owned);
+        assert_eq!(duel.yours.len(), 1, "B takes one back");
+        duel.update(B, &owned);
+        assert_eq!(
+            duel.update(B, &owned).0,
+            Outcome::Quit,
+            "B with none backs out"
+        );
+        // The last hand comes back, as far as the cards are still there.
+        let duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 0, 1, 7], 1);
+        let hand: heapless::Vec<u8, HAND> = duel.yours.iter().map(|p| p.card).collect();
+        assert_eq!(&hand[..], &[0, 0, 1]);
+        // Their hand, from their deck: each card once while there are
+        // enough.
+        let mut theirs: heapless::Vec<u8, HAND> = duel.theirs.iter().map(|p| p.card).collect();
+        assert_eq!(&theirs[..], &[5; HAND], "too small a deck repeats");
+        let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], 0, true, &owned, &[], 1);
+        theirs = duel.theirs.iter().map(|p| p.card).collect();
+        theirs.sort_unstable();
+        assert!(theirs.windows(2).all(|w| w[0] != w[1]), "{theirs:?}");
+    }
+
+    #[test]
+    fn a_whole_game() {
+        let owned = owned();
+        for (seed, skill) in [(1, 0), (2, 1), (3, 2), (4, 3)] {
+            let mut duel = Duel::new(&[5, 6, 7, 8, 9], skill, true, &owned, &[], seed);
+            let outcome = play_out(&mut duel, &owned);
+            assert_eq!(
+                duel.board.empty().count(),
+                SQUARES - cards::ROCKS - 2 * HAND
+            );
+            let (you, them) = (duel.board.count(Side::You), duel.board.count(Side::Them));
+            let expected = match you.cmp(&them) {
+                core::cmp::Ordering::Greater => Outcome::Won(None),
+                core::cmp::Ordering::Less => Outcome::Lost(None),
+                core::cmp::Ordering::Equal => Outcome::Draw,
+            };
+            assert_eq!(outcome, expected, "friendly: nothing taken");
+            assert_eq!(duel.shown, duel.board, "everything shown");
+            assert_eq!(duel.hand(), &[0, 0, 1, 1, 2]);
+        }
+    }
+
+    /// A finished game, `you` of the board's cards the player's.
+    fn over(you: usize) -> Duel {
+        let owned = owned();
+        let mut duel = Duel::new(&[5], 2, false, &owned, &[], 9);
+        duel.board = Board::new(&[]);
+        for at in 0..2 * HAND {
+            let owner = if at % 2 == 0 { Side::You } else { Side::Them };
+            let mut card = Placed::of(at % 5, owner);
+            card.side = if at < you { Side::You } else { Side::Them };
+            duel.board.0[at] = Square::Card(card);
+        }
+        duel.shown = duel.board.clone();
+        duel.finish();
+        duel
+    }
+
+    #[test]
+    fn the_winner_takes_a_card_it_flipped() {
+        let owned = owned();
+        // Theirs at 1, 3 and 5 are now the player's: one of those.
+        let mut duel = over(6);
+        assert_eq!(duel.result, Outcome::Won(None));
+        duel.update(A, &owned);
+        assert_eq!((duel.phase, duel.square), (Phase::Take, 1));
+        duel.update(RIGHT, &owned);
+        duel.update(RIGHT, &owned);
+        assert_eq!(duel.square, 5);
+        duel.update(RIGHT, &owned);
+        assert_eq!(duel.square, 1, "round again");
+        assert_eq!(duel.update(A, &owned).0, Outcome::Won(Some(1)));
+        // Losing: they take one of the player's they flipped, at 4, 6 or 8.
+        let mut duel = over(4);
+        duel.update(A, &owned);
+        let Outcome::Lost(Some(card)) = duel.result else {
+            panic!("took nothing: {:?}", duel.result);
+        };
+        assert!([4, 1, 3].contains(&card), "the cards at 4, 6 and 8");
+        assert_eq!(duel.phase, Phase::Taken, "says which");
+        assert_eq!(duel.update(A, &owned).0, Outcome::Lost(Some(card)));
+        // A draw: nothing.
+        let mut duel = over(5);
+        assert_eq!(duel.update(A, &owned).0, Outcome::Draw);
+    }
+}

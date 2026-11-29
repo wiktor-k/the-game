@@ -15,6 +15,7 @@ use crate::{
     assets::{CARD_COUNT, CARDS},
     cards::{self, Placed, Side},
     menu::divider,
+    scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -25,15 +26,17 @@ const CARD: u32 = 21;
 /// Rows of cards shown at once.
 const ROWS: usize = 3;
 
+/// The grid of cards and its cursor, for the Card Case and for picking a
+/// hand.
 #[derive(Default)]
-pub struct Case {
+pub struct Grid {
     /// Index into `CARDS`.
-    cursor: usize,
+    pub cursor: usize,
     /// How long the card with the cursor has been, for the line about it.
     shown_ticks: u32,
 }
 
-impl Case {
+impl Grid {
     /// Moves the cursor around the grid; whether it moved.
     pub fn update(&mut self, pressed: Buttons) -> bool {
         let before = self.cursor;
@@ -59,6 +62,102 @@ impl Case {
         moved
     }
 
+    /// The rows that fit, centred in `area` from `top`: `left` of each card
+    /// to use, those with none left of the `owned` dimmed. The more
+    /// triangles go on `above` and on the bottom edge, returned.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        area: &Rectangle,
+        top: i32,
+        above: i32,
+        owned: &[u8],
+        left: &[u8],
+    ) -> Result<i32, D::Error> {
+        let width = COLUMNS as i32 * CELL - 1;
+        let grid_left = area.top_left.x + (area.size.width as i32 - width) / 2;
+        let row = self.cursor / COLUMNS;
+        let first = row.saturating_sub(ROWS - 1);
+        let shown = (first * COLUMNS..CARD_COUNT).take(ROWS * COLUMNS);
+        for i in shown {
+            let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS - first) as i32);
+            let at = Point::new(grid_left + column * CELL, top + row * CELL);
+            if owned[i] > 0 && left[i] == 0 {
+                let mut dim = Dim {
+                    inner: &mut *d,
+                    light: ui::POPUP_LIGHT,
+                };
+                draw_pile(&mut dim, i, 1, at)?;
+            } else {
+                draw_pile(d, i, if owned[i] > 0 { left[i] } else { 0 }, at)?;
+            }
+        }
+        let at = Point::new(
+            grid_left + (self.cursor % COLUMNS) as i32 * CELL,
+            top + (row - first) as i32 * CELL,
+        );
+        let cursor = Rectangle::new(at - Point::new(1, 1), Size::new(CARD + 2, CARD + 2));
+        cursor
+            .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+            .draw(d)?;
+        let middle = area.center().x;
+        let bottom = top + ROWS as i32 * CELL + 1;
+        if first > 0 {
+            ui::more(d, Point::new(middle, above), true)?;
+        }
+        if (first + ROWS) * COLUMNS < CARD_COUNT {
+            ui::more(d, Point::new(middle, bottom), false)?;
+        }
+        Ok(bottom)
+    }
+
+    /// A line about the card with the cursor, at `at`, scrolling if it's
+    /// wider than `width`.
+    pub fn draw_about<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        owned: &[u8],
+        at: Point,
+        width: u32,
+    ) -> Result<(), D::Error> {
+        let about = match owned[self.cursor] {
+            0 => "Not found yet.",
+            _ => CARDS[self.cursor].about,
+        };
+        ui::marquee(d, about, at, width, self.shown_ticks)
+    }
+}
+
+/// The name of the card with the cursor, "?" if none were found, and on the
+/// right `count` like "x2", from `left` to `right` at `y`.
+pub fn draw_name<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    card: usize,
+    found: bool,
+    count: u8,
+    (left, right, y): (i32, i32, i32),
+) -> Result<(), D::Error> {
+    if !found {
+        return ui::text(d, "?", Point::new(left, y), WHITE);
+    }
+    ui::text(d, CARDS[card].name, Point::new(left, y), WHITE)?;
+    let mut s = heapless::String::<4>::new();
+    let _ = write!(s, "x{count}");
+    ui::text_right(d, &s, Point::new(right, y), WHITE)
+}
+
+/// The Card Case, opened from the bag.
+#[derive(Default)]
+pub struct Case {
+    grid: Grid,
+}
+
+impl Case {
+    /// Moves the cursor around the grid; whether it moved.
+    pub fn update(&mut self, pressed: Buttons) -> bool {
+        self.grid.update(pressed)
+    }
+
     /// Fills `area`, a window, with how many of each card there are in
     /// `cards`.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
@@ -77,59 +176,18 @@ impl Case {
         let _ = write!(s, "{found}/{CARD_COUNT}");
         ui::text_right(d, &s, Point::new(right, top), GREY)?;
         divider(d, area, top + 12)?;
-
-        let grid_top = top + 16;
-        let width = COLUMNS as i32 * CELL - 1;
-        let grid_left = area.top_left.x + (area.size.width as i32 - width) / 2;
-        let row = self.cursor / COLUMNS;
-        let first = row.saturating_sub(ROWS - 1);
-        for (i, &count) in cards
-            .iter()
-            .enumerate()
-            .skip(first * COLUMNS)
-            .take(ROWS * COLUMNS)
-        {
-            let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS - first) as i32);
-            let at = Point::new(grid_left + column * CELL, grid_top + row * CELL);
-            draw_pile(d, i, count, at)?;
-        }
-        let at = Point::new(
-            grid_left + (self.cursor % COLUMNS) as i32 * CELL,
-            grid_top + (row - first) as i32 * CELL,
-        );
-        let cursor = Rectangle::new(at - Point::new(1, 1), Size::new(CARD + 2, CARD + 2));
-        cursor
-            .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
-            .draw(d)?;
-
-        let middle = area.center().x;
-        let bottom = grid_top + ROWS as i32 * CELL + 1;
-        divider(d, area, bottom)?;
-        if first > 0 {
-            ui::more(d, Point::new(middle, top + 12), true)?;
-        }
-        if (first + ROWS) * COLUMNS < CARD_COUNT {
-            ui::more(d, Point::new(middle, bottom), false)?;
-        }
-        let line = CHAR.height as i32;
-        let (name, about) = match cards[self.cursor] {
-            0 => ("?", "Not found yet."),
-            n => {
-                s.clear();
-                let _ = write!(s, "x{n}");
-                ui::text_right(d, &s, Point::new(right, bottom + 3), WHITE)?;
-                (CARDS[self.cursor].name, CARDS[self.cursor].about)
-            }
-        };
-        ui::text(d, name, Point::new(left, bottom + 3), WHITE)?;
-        let width = (right - left) as u32;
-        ui::marquee(
+        divider(d, area, top + 16 + ROWS as i32 * CELL + 1)?;
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
+        let card = self.grid.cursor;
+        draw_name(
             d,
-            about,
-            Point::new(left, bottom + 3 + line),
-            width,
-            self.shown_ticks,
-        )
+            card,
+            cards[card] > 0,
+            cards[card],
+            (left, right, bottom + 3),
+        )?;
+        let at = Point::new(left, bottom + 3 + CHAR.height as i32);
+        self.grid.draw_about(d, cards, at, (right - left) as u32)
     }
 }
 
