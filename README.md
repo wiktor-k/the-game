@@ -96,7 +96,8 @@ object, placed where its feet are. Properties:
 
 - `sprite`: a character folder in `game/assets/ninja-adventure/Actor/Character`
   (`AllPreview.png` there shows them all), e.g. `OldMan` (or `oldman`:
-  folder names match in any case).
+  folder names match in any case). Or a monster's, for a friendly one, e.g.
+  `Slime`.
 - `animal`: instead of `sprite`, a 32×16 sheet in
   `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
@@ -119,8 +120,10 @@ beginning, its first steps before the map is even shown (so an NPC that
 hides itself is never seen); `talk` runs instead while the player talks to the NPC (A while
 facing it), `touch` when the player walks into it, then `start` carries on
 where it was. Scripts run alongside the
-game, so the text box never stops anything: A shows the rest of the text or
-the next page, and walking away closes it, like in Chrono Trigger.
+game, so the text box never stops anything: A (or B) shows the rest of the
+text or the next page, Y moves the box between the top and the bottom, and
+walking away closes it, like in Chrono Trigger. The menu doesn't open while
+someone talks.
 
 ```lisp
 (on start
@@ -142,7 +145,7 @@ the next page, and walking away closes it, like in Chrono Trigger.
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default |
-| `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing |
+| `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)` | adds a character from `party.lisp` to the party |
 | `(hide)` | removes the NPC from the map until it's entered again |
 | `(heal)` | restores everyone's HP and MP |
@@ -192,16 +195,19 @@ items are numbers. Text is ASCII only for now.
 an icon from `game/assets/ninja-adventure/Items` and what it does:
 
 ```lisp
-(item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
+(item yakitori "Yakitori" "Food/Yakitori.png" (heal 30) "Restores 30 HP." (price 30))
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
+
+Healing items are food, from onigiri (10 HP) to honey (all of it).
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one, like key items, can't be bought
 or sold.
 
-Key items, like the dynamite, aren't used up from the menu or in battle;
-scripts check for them with `(has …)` and take them with `(take …)`.
+Key items, like the dynamite, aren't used up from the menu or in battle
+(the menu shows them grey); scripts check for them with `(has …)`, ask for
+them with `(use …)` and take them with `(take …)`.
 
 Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
 or `speed`):
@@ -290,12 +296,16 @@ everyone arrives together.
 `game/monsters.lisp` lists the monsters:
 
 ```lisp
-(monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
+(monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3)
+  (drop onigiri 30))
 ```
 
-The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`. In
-a map, a point object with a `monster` property naming one places it; a
-`script` makes it wander, like any NPC.
+The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
+(or a character's, for a monster that looks like a person). In a map, a
+point object with a `monster` property naming one places it; a `sprite`
+gives it other looks, a `script` makes it wander, like any NPC. Each
+`(drop item chance)` is an item it may leave behind, chance in a hundred;
+winning lists what was found.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
@@ -304,7 +314,9 @@ beside it, a free action that doesn't use up its turn; `(revive n)` brings
 the others back on its nth turn after they all fell. The Cyclops in the
 mine's deepest hall has both, and two Flams: fell them first, then hurry.
 It notices the player two tiles off (`reach`); beating it sets its
-`defeated` flag, which brings out a chest (`when`) where it stood.
+`defeated` flag, which brings out a chest (`when`) where it stood, and it
+always drops the Cyclops Eye: an accessory whose hidden `(counter 25)`
+strikes back at a monster that hits its wearer, one time in four.
 
 Touching a monster, or coming within its `reach`, starts a battle on the
 spot, like in Chrono Trigger: monsters within three tiles join in, and the
@@ -319,7 +331,9 @@ as tags, each fighter's face on blue for the party and red for
 monsters: the current turn has the cursor, fast fighters show up more
 often, and each tag is set in more the longer it comes after the one
 before. While choosing a target, its tags light up. On a party member's turn
-(marked with a ▼ over them), from the window at the bottom left: Attack
+(marked with a ▼ over them), from the window at the bottom left (or the
+top, whichever is further from everyone; Y moves it, and messages with
+it): Attack
 (choose a monster), Item (choose an item, then who gets it, which shows
 their HP before and after) or Run (works three times in four, never against a boss). There's no
 party window: a bar under each of the party shows their health, green, then
@@ -358,7 +372,7 @@ starts or loads; Y (S on a keyboard) deletes a save, after asking.
 Where there are no monsters on the map (the village, the houses) the menu
 has a Save tab with the same slots. In dungeons there are save points: a
 prop whose script is `(on talk (save))`, like the orb by the locked door in
-the mine. Saving over a slot asks first.
+the mine. Saving over a slot asks first; the slots stay up after saving.
 
 A save holds the flags, items, gold, party and where the player stands,
 naming things by hashes of their names, so it still loads after

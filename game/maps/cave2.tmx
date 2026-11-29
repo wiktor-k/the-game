@@ -333,14 +333,14 @@
   </object>
   <object id="12" name="chest" x="72" y="398">
    <properties>
-    <property name="chest" value="medipack"/>
+    <property name="chest" value="honey"/>
     <property name="level" type="int" value="1"/>
    </properties>
    <point/>
   </object>
   <object id="13" name="chest" x="104" y="270">
    <properties>
-    <property name="chest" value="potion"/>
+    <property name="chest" value="yakitori"/>
     <property name="count" type="int" value="2"/>
    </properties>
    <point/>
@@ -354,7 +354,7 @@
   </object>
   <object id="15" name="chest" x="488" y="462">
    <properties>
-    <property name="chest" value="potion"/>
+    <property name="chest" value="yakitori"/>
    </properties>
    <point/>
   </object>

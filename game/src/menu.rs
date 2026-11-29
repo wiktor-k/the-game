@@ -19,6 +19,7 @@ use crate::{
     dialogue::lines as lines_of,
     items::{Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     save::{self, Save, SlotAction, Slots},
+    scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -598,6 +599,50 @@ impl Menu {
     /// Gold, the tab's list of items, and below it a message or what the
     /// item with the cursor is: its description, or in the shop what it
     /// sells for, or what it would do for each of the party.
+    /// Row `n` of the list, its top left at `at`: icon, name, count or
+    /// price, the cursor. Grey if it can't be used or bought.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_row<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        n: usize,
+        at: Point,
+        right: i32,
+        inventory: &[u8],
+        gold: u32,
+        usable: usize,
+    ) -> Result<(), D::Error> {
+        let Some(item) = self.row(inventory, n) else {
+            return Ok(());
+        };
+        let def = &ITEMS[item];
+        let picking = self.tab == Tab::Use;
+        let unusable = match self.tab {
+            Tab::Use => n >= usable,
+            Tab::Items => matches!(def.effect, Effect::Key),
+            Tab::Buy => gold < u32::from(def.price.unwrap_or(0)),
+            _ => false,
+        };
+        let color = if unusable { GREY } else { WHITE };
+        draw_icon(d, item, at, ROW)?;
+        let mut s = heapless::String::<12>::new();
+        match self.tab {
+            Tab::Buy => {
+                let _ = write!(s, "{}", def.price.unwrap_or(0));
+                ui::text(d, def.name, at + Point::new(20, 0), WHITE)?;
+            }
+            _ => {
+                let _ = write!(s, "x{}", inventory[item]);
+                ui::text(d, def.name, at + Point::new(20, 0), color)?;
+            }
+        }
+        ui::text_right(d, &s, Point::new(right, at.y), color)?;
+        if n == self.cursor && (!picking || usable > 0) {
+            ui::arrow(d, at + Point::new(3, 4), false)?;
+        }
+        Ok(())
+    }
+
     fn draw_list<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -635,40 +680,35 @@ impl Menu {
         let visible = ((bottom - 6 - list_top) / ROW).max(1) as usize;
         let first = (self.cursor + 1).saturating_sub(visible);
         for n in first..first + visible {
-            let Some(item) = self.row(inventory, n) else {
-                break;
-            };
             let y = list_top + (n - first) as i32 * ROW;
-            let def = &ITEMS[item];
-            let mut color = if picking && n >= usable { GREY } else { WHITE };
-            draw_icon(d, item, Point::new(left, y), ROW)?;
-            ui::text(d, def.name, Point::new(left + 20, y), color)?;
-            s.clear();
-            match self.tab {
-                Tab::Buy => {
-                    let price = def.price.unwrap_or(0);
-                    let _ = write!(s, "{price}");
-                    if gold < u32::from(price) {
-                        color = GREY;
-                    }
-                }
-                _ => {
-                    let _ = write!(s, "x{}", inventory[item]);
-                }
-            }
-            ui::text_right(d, &s, Point::new(right, y), color)?;
-            if n == self.cursor && (!picking || usable > 0) {
-                ui::arrow(d, Point::new(left + 3, y + 4), false)?;
-            }
+            self.draw_row(d, n, Point::new(left, y), right, inventory, gold, usable)?;
         }
 
-        // Triangles when there's more of the list above or below.
+        // A triangle when there's more of the list above; below, what fits
+        // of the next row, faded.
         let middle = (left + right) / 2;
         if first > 0 {
             // Between "Gold" and the amount.
             ui::more(d, Point::new(middle, list_top - 8), true)?;
         }
-        if first + visible < self.rows(inventory) {
+        let y = list_top + visible as i32 * ROW;
+        let room = Rectangle::with_corners(Point::new(left, y), Point::new(right, bottom - 6));
+        let mut faded = Dim {
+            inner: &mut d.clipped(&room),
+            light: 4,
+        };
+        let next = first + visible;
+        self.draw_row(
+            &mut faded,
+            next,
+            Point::new(left, y),
+            right,
+            inventory,
+            gold,
+            usable,
+        )?;
+        // Too little of it to see: the triangle then.
+        if room.size.height < 3 && next < self.rows(inventory) {
             ui::more(d, Point::new(middle, bottom - 4), false)?;
         }
 

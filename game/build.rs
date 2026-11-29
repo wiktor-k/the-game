@@ -121,18 +121,28 @@ fn main() {
     }
     writeln!(code, "];\npub static MONSTERS: &[MonsterDef] = &[").unwrap();
     for m in ctx.monsters.clone() {
-        let sprite = ctx
-            .monster_sheet(&m.sprite)
+        // Its looks go with its NPCs; here they only need to exist.
+        ctx.monster_sheet(&m.sprite)
             .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
         let music = m.music.as_deref().map(|track| {
             ctx.track(track)
                 .unwrap_or_else(|e| panic!("monsters.lisp: {e}"))
         });
+        let drops: Vec<(u16, u8)> = m
+            .drops
+            .iter()
+            .map(|(item, chance)| {
+                let i = ctx.items.iter().position(|it| it.id == *item);
+                let i = i
+                    .unwrap_or_else(|| panic!("monsters.lisp: {} drops unknown item {item}", m.id));
+                (i as u16, *chance)
+            })
+            .collect();
         writeln!(
             code,
-            "    MonsterDef {{ name: {:?}, sprite: {sprite}, hp: {}, attack: {}, \
+            "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
-             counter: {}, revive: {} }},",
+             counter: {}, revive: {}, drops: &{drops:?} }},",
             m.name, m.hp, m.attack, m.defense, m.speed, m.exp, m.gold, m.boss, m.counter, m.revive
         )
         .unwrap();
@@ -180,12 +190,13 @@ fn main() {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, critical: {} }},",
+             price: {:?}, critical: {}, counter: {} }},",
             item.name,
             item.effect.to_rust(),
             item.description,
             item.price,
-            item.critical
+            item.critical,
+            item.counter
         )
         .unwrap();
     }
@@ -341,8 +352,12 @@ impl Context {
             self.sheets.insert(static_name.clone(), idle);
             return Ok(format!("Sprite::Big(&{static_name})"));
         }
-        let missing = || format!("no monster \"{name}\" in {MONSTERS} or {BOSSES}");
-        let dir = folder(MONSTERS, name).ok_or_else(missing)?;
+        let missing = || format!("no monster \"{name}\" in {MONSTERS}, {BOSSES} or {CHARACTERS}");
+        let Some(dir) = folder(MONSTERS, name) else {
+            // A monster that looks like a person.
+            let sheet = self.sprite(name).map_err(|_| missing())?;
+            return Ok(format!("Sprite::Character(&{sheet})"));
+        };
         let entries = fs::read_dir(&dir).map_err(|_| missing())?;
         let mut sheets: Vec<PathBuf> = entries
             .map(|e| e.unwrap().path())
@@ -370,6 +385,15 @@ impl Context {
         };
         let sprite = self.monster_sheet(&self.monsters[i].sprite.clone())?;
         Ok((i as u16, sprite))
+    }
+
+    /// A sprite for an NPC: a character, or else a monster or boss, for a
+    /// friendly one. Returns a `Sprite`.
+    fn npc_sprite(&mut self, name: &str) -> Result<String, String> {
+        match self.sprite(name) {
+            Ok(sheet) => Ok(format!("Sprite::Character(&{sheet})")),
+            Err(e) => self.monster_sheet(name).map_err(|_| e),
+        }
     }
 
     fn sprite(&mut self, character: &str) -> Result<String, String> {
@@ -738,8 +762,11 @@ fn convert_npc(
         props.get("animal"),
         props.get("monster"),
     ) {
-        (Some(StringValue(name)), None, None) => {
-            (format!("Sprite::Character(&{})", ctx.sprite(name)?), None)
+        (Some(StringValue(name)), None, None) => (ctx.npc_sprite(name)?, None),
+        // A monster that looks like someone else.
+        (Some(StringValue(name)), None, Some(StringValue(id))) => {
+            let (monster, _) = ctx.monster(id)?;
+            (ctx.npc_sprite(name)?, Some(monster))
         }
         (None, Some(StringValue(name)), None) => {
             let sheet = ctx.animal(name)?;
@@ -762,7 +789,9 @@ fn convert_npc(
         },
         _ => {
             return Err(
-                "needs at most one string property: sprite (a character), animal or monster".into(),
+                "needs one string property: sprite (a character, or a monster's looks), animal \
+                 or monster, which may take a sprite too"
+                    .into(),
             );
         }
     };

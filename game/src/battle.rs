@@ -11,11 +11,11 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CHARACTERS, FX_CLAW, FX_FIRE, FX_RING, FX_SLASH, FX_SMOKE, FX_SPARK, ITEMS, MONSTERS, Sfx,
-        Sheet,
+        CHARACTERS, FX_CLAW, FX_FIRE, FX_RING, FX_SLASH, FX_SMOKE, FX_SPARK, ITEM_COUNT, ITEMS,
+        MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{MAX_PARTY, Message, Party, Slot, Stat},
+    items::{MAX_COUNT, MAX_PARTY, Message, Party, Slot, Stat},
     npc::Npc,
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -23,7 +23,6 @@ use crate::{
 /// A kind of monster, from `monsters.lisp`.
 pub struct MonsterDef {
     pub name: &'static str,
-    pub sprite: Sprite,
     pub hp: u16,
     pub attack: u16,
     pub defense: u16,
@@ -39,6 +38,8 @@ pub struct MonsterDef {
     /// On this many of its turns after the others fell, it brings them
     /// back (0: never).
     pub revive: u8,
+    /// Items it may leave behind: index into `ITEMS`, chance in a hundred.
+    pub drops: &'static [(u16, u8)],
 }
 
 /// Most monsters in one battle.
@@ -113,6 +114,8 @@ struct Enemy {
     from: Point,
     /// Sprang from an ambush: appears in a puff of smoke.
     ambush: bool,
+    /// How it looks: its NPC's sprite, which may not be its kind's.
+    sprite: Sprite,
     /// Its turns since the others fell, for `revive`.
     alone: u8,
 }
@@ -208,10 +211,13 @@ pub struct Battle {
     /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
-    results: heapless::Vec<Message, 4>,
+    results: heapless::Vec<Message, 8>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
+    /// Whether the menu and messages are at the top, not the bottom; Y
+    /// moves them.
+    pub panel_top: bool,
 }
 
 impl Battle {
@@ -244,6 +250,7 @@ impl Battle {
                 from,
                 ambush: npcs[npc].lurking,
                 alone: 0,
+                sprite: npcs[npc].actor.sprite,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -261,6 +268,7 @@ impl Battle {
             phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
             flash: 0,
+            panel_top: false,
             message: Message::new(),
             spots: at,
             party_from: from,
@@ -432,6 +440,11 @@ impl Battle {
         }
         self.popups.retain(|p| p.ticks > 0);
         self.flash = self.flash.saturating_sub(1);
+        // Y moves the menu and messages between the top and the bottom.
+        if pressed.y {
+            self.panel_top = !self.panel_top;
+            return (Outcome::Fighting, Some(Sfx::Cursor));
+        }
 
         let member = match self.turn {
             Fighter::Party(i) => i,
@@ -550,7 +563,7 @@ impl Battle {
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
                 if self.targets().next().is_none() {
-                    sound = Some(self.win(party, gold));
+                    sound = Some(self.win(party, gold, inventory));
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;
@@ -586,6 +599,22 @@ impl Battle {
                                 (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
                                     sound = Some(Sfx::Defeat);
                                     Phase::Act(Act::Vanish(e), 0)
+                                }
+                                // Gear that strikes back, now and then.
+                                (Fighter::Enemy(e), Fighter::Party(m))
+                                    if party[m].hp > 0
+                                        && self.roll() % 100 < u32::from(party[m].counter()) =>
+                                {
+                                    self.say(format_args!("Counter!"));
+                                    let attack = party[m].get(Stat::Attack);
+                                    let damage = self.damage(attack, self.enemies[e].def.defense);
+                                    let strike = Act::Strike {
+                                        who: Fighter::Party(m),
+                                        target: Fighter::Enemy(e),
+                                        damage,
+                                        critical: false,
+                                    };
+                                    Phase::Act(strike, 0)
                                 }
                                 (Fighter::Party(m), Fighter::Enemy(e)) if self.counters(e) => {
                                     self.say(format_args!("Counter: Fire!"));
@@ -720,7 +749,7 @@ impl Battle {
     fn body(&self, who: Fighter) -> Rectangle {
         let size = match who {
             Fighter::Party(_) => 16,
-            Fighter::Enemy(e) => self.enemies[e].def.sprite.size() as i32,
+            Fighter::Enemy(e) => self.enemies[e].sprite.size() as i32,
         };
         Rectangle::new(
             self.at(who) + Point::new(8 - size / 2, 16 - size),
@@ -843,13 +872,28 @@ impl Battle {
         look
     }
 
-    fn win(&mut self, party: &mut Party, gold: &mut u32) -> Sfx {
+    fn win(&mut self, party: &mut Party, gold: &mut u32, inventory: &mut [u8]) -> Sfx {
         let exp: u32 = self.enemies.iter().map(|e| u32::from(e.def.exp)).sum();
         let found: u32 = self.enemies.iter().map(|e| u32::from(e.def.gold)).sum();
         *gold += found;
         let mut line = Message::new();
         let _ = write!(line, "Won! {exp} EXP, {found} gold");
         let _ = self.results.push(line);
+        // What they left behind, each by its chance.
+        let mut dropped = [0u8; ITEM_COUNT];
+        for e in 0..self.enemies.len() {
+            for &(item, chance) in self.enemies[e].def.drops {
+                if self.roll() % 100 < u32::from(chance) {
+                    dropped[usize::from(item)] += 1;
+                }
+            }
+        }
+        for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
+            inventory[item] = (inventory[item] + n).min(MAX_COUNT);
+            let mut line = Message::new();
+            let _ = write!(line, "Found {n} {}", ITEMS[item].name);
+            let _ = self.results.push(line);
+        }
         let mut sound = Sfx::Win;
         for stats in party.iter_mut() {
             if stats.hp == 0 {
@@ -990,13 +1034,13 @@ impl Battle {
         let order = self.turn_order(party);
         let shown = order.len();
         let column = column_window(size, shown);
-        ui::window(d, &column)?;
+        d.fill_solid(&column, ui::FILL)?;
         let chosen = match self.phase {
             Phase::Target(e) => Some(Fighter::Enemy(e)),
             Phase::ItemTarget { member, .. } => Some(Fighter::Party(member)),
             _ => None,
         };
-        let inside = column.top_left + Point::new(3, 3);
+        let inside = column.top_left + Point::new(COLUMN_PAD, COLUMN_PAD);
         let mut before = 0;
         for (i, &(fighter, at)) in order.iter().take(shown).enumerate() {
             let indent = ((at - before) * (MAX_INDENT / 2) / FULL_INDENT).min(MAX_INDENT / 2) * 2;
@@ -1004,14 +1048,14 @@ impl Battle {
             let y = if i == 0 {
                 0
             } else {
-                TAG.height as i32 + 3 + (i as i32 - 1) * (TAG.height as i32 + 1)
+                TAG.height as i32 + NOW_GAP + (i as i32 - 1) * TAG.height as i32
             };
             let (sprite, color) = match fighter {
                 Fighter::Party(m) => (
                     Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
                     PARTY_TAG,
                 ),
-                Fighter::Enemy(e) => (self.enemies[e].def.sprite, ENEMY_TAG),
+                Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
             };
             let color = if Some(fighter) == chosen {
                 CHOSEN_TAG
@@ -1040,8 +1084,9 @@ impl Battle {
             }
         }
 
-        // Commands or items at the bottom left, or a message.
-        let menu = |entries: usize, width: u32| menu_window(size, entries, width);
+        // Commands or items, or a message, at the bottom left or the top.
+        let top = self.panel_top;
+        let menu = |entries: usize, width: u32| menu_window(size, entries, width, top);
         match self.phase {
             Phase::Command(cursor) => {
                 let area = menu(COMMANDS.len(), COMMANDS_WIDTH);
@@ -1098,7 +1143,14 @@ impl Battle {
         if let Phase::ItemTarget { item, member } = self.phase
             && let Some(stats) = party.get(member)
         {
-            let area = message_window(size, 2);
+            // Next to the items.
+            let items = menu(3, 0);
+            let mut area = message_window(size, 2, top);
+            area.top_left.y = if top {
+                items.top_left.y + items.size.height as i32 + 2
+            } else {
+                items.top_left.y - area.size.height as i32 - 2
+            };
             ui::window(d, &area)?;
             let at = area.top_left + Point::new(5, 4);
             ui::text(d, stats.name, at, WHITE)?;
@@ -1135,17 +1187,18 @@ impl Battle {
         Ok(())
     }
 
-    /// A message at the top left, left of the turn order, in up to two lines.
+    /// A message where the menu goes, in up to two lines.
     fn message_box<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         text: &str,
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
-        let columns =
-            (message_window(size, 1).size.width.saturating_sub(10) / CHAR.width).max(1) as usize;
+        let top = self.panel_top;
+        let columns = (message_window(size, 1, top).size.width.saturating_sub(10) / CHAR.width)
+            .max(1) as usize;
         let rows = lines(text, columns).take(2).count().max(1);
-        let area = message_window(size, rows);
+        let area = message_window(size, rows, top);
         ui::window(d, &area)?;
         for (i, line) in lines(text, columns).take(2).enumerate() {
             let at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
@@ -1158,29 +1211,30 @@ impl Battle {
 /// Where the windows are on a screen of `size`: fighters standing there
 /// would be hidden. Of messages, which come and go
 /// at the top, only the first line counts.
-pub fn windows(size: Size) -> [Rectangle; 3] {
+pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
     [
         column_window(size, PREVIEW),
-        menu_window(size, COMMANDS.len(), COMMANDS_WIDTH),
-        message_window(size, 1),
+        menu_window(size, COMMANDS.len(), COMMANDS_WIDTH, top),
+        message_window(size, 1, top),
     ]
 }
 
 /// The turn order column, with `shown` turns.
 fn column_window(size: Size, shown: usize) -> Rectangle {
+    let tags = TAG.height * shown.max(1) as u32 + NOW_GAP as u32;
     Rectangle::new(
         Point::new(size.width as i32 - COLUMN_LEFT, 2),
-        Size::new(
-            COLUMN_WIDTH,
-            6 + TAG.height + 3 + (shown.max(1) as u32 - 1) * (TAG.height + 1),
-        ),
+        Size::new(COLUMN_WIDTH, tags + 2 * COLUMN_PAD as u32),
     )
 }
 
 /// Distance of the turn order column from the right edge, and its width:
-/// room for a tag, set in up to `MAX_INDENT`, and the cursor.
-const COLUMN_LEFT: i32 = 32;
-const COLUMN_WIDTH: u32 = 30;
+/// room for a tag, set in up to `MAX_INDENT`, around it `COLUMN_PAD`.
+const COLUMN_LEFT: i32 = 30;
+const COLUMN_WIDTH: u32 = 2 * COLUMN_PAD as u32 + TAG.width + MAX_INDENT;
+const COLUMN_PAD: i32 = 2;
+/// The gap between the turn now and the ones after it.
+const NOW_GAP: i32 = 2;
 /// A fighter's tag in the turn order: a face.
 const TAG: Size = Size::new(16, 10);
 /// How far a turn is set in at most, in pixels, and how long after the one
@@ -1193,23 +1247,31 @@ const CHOSEN_TAG: Rgb565 = Rgb565::new(28, 52, 8);
 /// A health bar between a half and a quarter full.
 const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 
-/// Commands or items, `entries` lines, at the bottom left.
-fn menu_window(size: Size, entries: usize, width: u32) -> Rectangle {
-    let line = CHAR.height as i32;
+/// Commands or items, `entries` lines, at the bottom left, or the top.
+fn menu_window(size: Size, entries: usize, width: u32, top: bool) -> Rectangle {
+    let height = entries as u32 * CHAR.height + 8;
     Rectangle::new(
-        Point::new(2, size.height as i32 - entries as i32 * line - 10),
-        Size::new(width, (entries as i32 * line + 8) as u32),
+        Point::new(2, edge(size, height, top)),
+        Size::new(width, height),
     )
 }
 
-/// A message of `rows` lines at the top left, left of the turn order.
-fn message_window(size: Size, rows: usize) -> Rectangle {
+/// Where a window `height` tall starts, against the top or the bottom.
+fn edge(size: Size, height: u32, top: bool) -> i32 {
+    if top {
+        2
+    } else {
+        size.height as i32 - height as i32 - 2
+    }
+}
+
+/// A message of `rows` lines at the bottom left, or the top left of the
+/// turn order.
+fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
+    let height = rows as u32 * CHAR.height + 8;
     Rectangle::new(
-        Point::new(2, 2),
-        Size::new(
-            size.width.saturating_sub(COLUMN_LEFT as u32 + 4),
-            rows as u32 * CHAR.height + 8,
-        ),
+        Point::new(2, edge(size, height, top)),
+        Size::new(size.width.saturating_sub(COLUMN_LEFT as u32 + 4), height),
     )
 }
 

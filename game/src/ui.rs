@@ -18,7 +18,7 @@ pub const GREY: Rgb565 = Rgb565::new(18, 37, 22);
 pub const GREEN: Rgb565 = Rgb565::new(10, 63, 10);
 pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
-const FILL: Rgb565 = Rgb565::new(3, 10, 14);
+pub const FILL: Rgb565 = Rgb565::new(3, 10, 14);
 const SHADE: Rgb565 = Rgb565::new(1, 5, 8);
 
 pub fn window<D: DrawTarget<Color = Rgb565>>(d: &mut D, area: &Rectangle) -> Result<(), D::Error> {

@@ -226,6 +226,8 @@ pub struct Item {
     pub price: Option<u16>,
     /// Hidden, for weapons: added chance in a hundred of a critical hit.
     pub critical: u8,
+    /// Hidden, for gear: chance in a hundred of striking back when hit.
+    pub counter: u8,
 }
 
 /// Reads the item list; an item's number is its position in it.
@@ -263,11 +265,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             format!(
                 "line {}: expected (heal hp), (heal all), key, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
-                 a weapon may add (critical n)",
+                 a weapon may add (critical n), any gear (counter n)",
                 effect.line()
             )
         };
-        let mut critical = 0;
+        let (mut critical, mut counter) = (0, 0);
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             _ => match form(effect)? {
@@ -279,14 +281,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         "armor" => Slot::Armor,
                         _ => Slot::Accessory,
                     };
-                    // A weapon may add to the chance of critical hits.
-                    match (slot, extra) {
-                        (_, []) => {}
-                        (Slot::Weapon, [chance]) => match form(chance)? {
-                            ("critical", [n], _) => critical = int(n, 0..=100)? as u8,
+                    // A weapon may add to the chance of critical hits, any
+                    // gear a chance to strike back.
+                    for chance in extra {
+                        match (slot, form(chance)?) {
+                            (Slot::Weapon, ("critical", [n], _)) => {
+                                critical = int(n, 0..=100)? as u8;
+                            }
+                            (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
                             _ => return Err(wrong()),
-                        },
-                        _ => return Err(wrong()),
+                        }
                     }
                     let (stat, [n], _) = form(raise)? else {
                         return Err(wrong());
@@ -311,6 +315,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             description: text(description)?.to_owned(),
             price,
             critical,
+            counter,
         });
     }
     if items.len() > usize::from(u16::MAX) {
@@ -426,6 +431,8 @@ pub struct Monster {
     /// On this many of its turns after the others fell, it brings them
     /// back (0: never).
     pub revive: u8,
+    /// Items it may leave behind, with chances in a hundred.
+    pub drops: Vec<(String, u8)>,
 }
 
 /// Reads the monster list.
@@ -461,6 +468,7 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
             boss: false,
             counter: false,
             revive: 0,
+            drops: Vec::new(),
         };
         for expr in stats {
             let (stat, value) = match form(expr)? {
@@ -478,6 +486,11 @@ pub fn monsters(src: &str) -> Result<Vec<Monster>, String> {
                 }
                 ("revive", [n], _) => {
                     m.revive = int(n, 1..=99)? as u8;
+                    continue;
+                }
+                ("drop", [item, chance], _) => {
+                    m.drops
+                        .push((symbol(item)?.to_owned(), int(chance, 1..=100)? as u8));
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),
@@ -1064,11 +1077,15 @@ mod tests {
                 .unwrap_err()
                 .contains("luck")
         );
-        let src =
-            r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss) (counter) (revive 5))"#;
+        let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss) (counter) (revive 5)
+                 (drop eye 100) (drop nut 30))"#;
         let boss = &monsters(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
         assert_eq!((boss.counter, boss.revive), (true, 5));
+        assert_eq!(
+            boss.drops,
+            [("eye".to_owned(), 100), ("nut".to_owned(), 30)]
+        );
         assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
         assert_eq!((slime.counter, slime.revive), (false, 0));
         assert!(
@@ -1179,6 +1196,8 @@ mod tests {
         assert!(super::items(r#"(item x "X" "x.png" (armor (luck 2)) "")"#).is_err());
         let sharp = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (critical 15)) "")"#);
         assert_eq!(sharp.unwrap()[0].critical, 15);
+        let charm = super::items(r#"(item c "C" "c.png" (accessory (defense 2) (counter 25)) "")"#);
+        assert_eq!(charm.unwrap()[0].counter, 25);
         assert!(
             super::items(r#"(item r "R" "r.png" (armor (defense 2) (critical 5)) "")"#).is_err()
         );

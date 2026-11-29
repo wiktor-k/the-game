@@ -16,6 +16,8 @@ pub struct ItemDef {
     pub price: Option<u16>,
     /// Hidden, for weapons: added chance in a hundred of a critical hit.
     pub critical: u8,
+    /// Hidden, for gear: chance in a hundred of striking back when hit.
+    pub counter: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +183,16 @@ impl Stats {
     /// The item worn in `slot`.
     pub fn worn(&self, slot: Slot) -> Option<usize> {
         self.gear[slot as usize].map(usize::from)
+    }
+
+    /// Chance in a hundred that their gear strikes back when they're hit.
+    pub fn counter(&self) -> u8 {
+        let chances = self
+            .gear
+            .iter()
+            .flatten()
+            .map(|&i| ITEMS[usize::from(i)].counter);
+        chances.fold(0, u8::saturating_add).min(100)
     }
 
     /// Takes off what's in `slot`, back into `inventory`. Whether there was
