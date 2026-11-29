@@ -10,4 +10,6 @@ publish.workspace = true
 game = { path = "../game" }
 embedded-graphics.workspace = true
 embedded-graphics-simulator = "0.8.0"
+# The simulator's own SDL, for game controllers; keep the versions in step.
+sdl2 = "0.38"
 tinyaudio = "2"

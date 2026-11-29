@@ -83,6 +83,10 @@ cargo run -- 320x240   # any other screen size
 | Enter      | X (menu)                                          |
 | Esc        | quit                                              |
 
+A game controller works too (Xbox and the others SDL knows): d-pad or left
+stick for the joystick, stick press for the joystick press, A/B/X/Y for
+A/B/X/Y, and Start for X (menu).
+
 ## NPCs and scripts
 
 An object with a `sprite` or `animal` property is an NPC; use a point

@@ -3,6 +3,9 @@
 //!
 //! Keys: arrows = joystick, Space = joystick press (cycles pixel scale),
 //! Z/X/A/S = buttons A/B/X/Y, Enter = X (menu), Esc = quit.
+//!
+//! A game controller (Xbox and others SDL knows): d-pad or left stick =
+//! joystick, stick press = joystick press, A/B/X/Y = A/B/X/Y, Start = X.
 
 use std::{
     sync::{Arc, Mutex},
@@ -14,6 +17,10 @@ use embedded_graphics_simulator::{
     OutputSettingsBuilder, SimulatorDisplay, SimulatorEvent, Window, sdl2::Keycode,
 };
 use game::{Buttons, Game, TICKS_PER_SECOND, audio::Mixer};
+use sdl2::{
+    GameControllerSubsystem,
+    controller::{Axis, Button, GameController},
+};
 use tinyaudio::{OutputDevice, OutputDeviceParameters, run_output_device};
 
 fn main() {
@@ -32,12 +39,17 @@ fn main() {
 
     let mut game = Game::new();
     let mut buttons = Buttons::default();
+    let mut pad = Pad::new();
     let tick = Duration::from_secs(1) / TICKS_PER_SECOND;
     let mut next_tick = Instant::now();
 
     loop {
+        let mut input = buttons;
+        if let Some(pad) = &mut pad {
+            pad.read(&mut input);
+        }
         while next_tick <= Instant::now() {
-            game.update(buttons);
+            game.update(input);
             let mut mixer = mixer.lock().unwrap();
             for event in game.take_audio() {
                 mixer.handle(event);
@@ -97,6 +109,56 @@ fn set_key(buttons: &mut Buttons, key: Keycode, pressed: bool) {
         _ => return,
     };
     *button = pressed;
+}
+
+/// The first game controller plugged in. SDL updates its state while the
+/// window reads its events.
+struct Pad {
+    subsystem: GameControllerSubsystem,
+    controller: Option<GameController>,
+}
+
+impl Pad {
+    fn new() -> Option<Self> {
+        let subsystem = sdl2::init().and_then(|sdl| sdl.game_controller());
+        let subsystem = subsystem
+            .inspect_err(|e| eprintln!("no game controllers: {e}"))
+            .ok()?;
+        Some(Self {
+            subsystem,
+            controller: None,
+        })
+    }
+
+    /// Adds what's held on the controller to `buttons`.
+    fn read(&mut self, buttons: &mut Buttons) {
+        // Plugged in, or a new one after the old one was pulled out.
+        let attached = self
+            .controller
+            .as_ref()
+            .is_some_and(GameController::attached);
+        if !attached {
+            let count = self.subsystem.num_joysticks().unwrap_or(0);
+            self.controller = (0..count)
+                .filter(|&i| self.subsystem.is_game_controller(i))
+                .find_map(|i| self.subsystem.open(i).ok());
+        }
+        let Some(pad) = &self.controller else {
+            return;
+        };
+        // Past half way counts as pushed.
+        const TILT: i16 = 16_384;
+        let (x, y) = (pad.axis(Axis::LeftX), pad.axis(Axis::LeftY));
+        buttons.up |= pad.button(Button::DPadUp) || y < -TILT;
+        buttons.down |= pad.button(Button::DPadDown) || y > TILT;
+        buttons.left |= pad.button(Button::DPadLeft) || x < -TILT;
+        buttons.right |= pad.button(Button::DPadRight) || x > TILT;
+        buttons.center |= pad.button(Button::LeftStick);
+        buttons.a |= pad.button(Button::A);
+        buttons.b |= pad.button(Button::B);
+        buttons.x |= pad.button(Button::X) || pad.button(Button::Start);
+        buttons.y |= pad.button(Button::Y);
+    }
 }
 
 fn parse_size(s: &str) -> Option<Size> {

@@ -1759,6 +1759,7 @@ dependencies = [
  "embedded-graphics",
  "embedded-graphics-simulator",
  "game",
+ "sdl2",
  "tinyaudio",
 ]
 
