@@ -75,18 +75,36 @@ impl Map {
             .unwrap_or(&levels[levels.len() - 1])
     }
 
-    /// Whether the tile blocks the player on `level`. Outside the map is solid.
-    fn is_solid(&self, tx: i32, ty: i32, level: u8) -> bool {
+    /// What the tile blocks on `level`: 0 nothing, 1 all of it (also
+    /// outside the map), n the part drawn in `SHAPES[n - 2]`.
+    fn collision(&self, tx: i32, ty: i32, level: u8) -> u8 {
         let (Ok(x), Ok(y)) = (u32::try_from(tx), u32::try_from(ty)) else {
-            return true;
+            return 1;
         };
         let (w, h) = (self.data.width, self.data.height);
-        x >= w || y >= h || self.level(level).collision[(y * w + x) as usize] != 0
+        if x >= w || y >= h {
+            return 1;
+        }
+        self.level(level).collision[(y * w + x) as usize]
     }
 
-    /// Whether `area` (in pixels) overlaps a tile that is solid on `level`.
+    /// Whether `area` (in pixels) overlaps anything solid on `level`, to
+    /// the pixel for partly solid tiles.
     pub fn is_blocked(&self, area: &Rectangle, level: u8) -> bool {
-        tiles(area).any(|(tx, ty)| self.is_solid(tx, ty, level))
+        tiles(area).any(|(tx, ty)| match self.collision(tx, ty, level) {
+            0 => false,
+            1 => true,
+            shape => {
+                let mask = &assets::SHAPES[usize::from(shape - 2)];
+                // The part of `area` on this tile, in its pixels.
+                let at = area.top_left - Point::new(tx, ty) * TILE;
+                let (x0, y0) = (at.x.max(0), at.y.max(0));
+                let x1 = (at.x + area.size.width as i32).min(TILE);
+                let y1 = (at.y + area.size.height as i32).min(TILE);
+                let columns = ((1u32 << x1) - (1u32 << x0)) as u16;
+                (y0..y1).any(|y| mask[y as usize] & columns != 0)
+            }
+        })
     }
 
     /// Whether anything is drawn over `area` for someone on `level`: an
@@ -178,8 +196,9 @@ mod tests {
     #[test]
     fn outside_is_solid() {
         let map = Map::new(assets::MAPS[0]);
-        assert!(map.is_solid(-1, 0, 0));
-        assert!(map.is_solid(0, 1000, 0));
+        let pixel = |x, y| Rectangle::new(Point::new(x, y), Size::new(1, 1));
+        assert!(map.is_blocked(&pixel(-1, 0), 0));
+        assert!(map.is_blocked(&pixel(0, 1000 * TILE), 0));
     }
 
     #[test]
@@ -192,6 +211,22 @@ mod tests {
             }
             assert!(data.above.iter().all(|layer| layer.len() == len));
         }
+    }
+
+    /// The pond's edges are solid only where the water is: the top half of
+    /// its top edge is grass to walk on, the corners only their corner.
+    #[test]
+    fn pond_edges_are_partly_solid() {
+        let map = Map::new(&assets::VILLAGE);
+        let hitbox = |x, y| Rectangle::new(Point::new(x, y), Size::new(10, 7));
+        // Its top edge is row 12, from x 19 to 24.
+        let (edge, top) = (20 * TILE, 12 * TILE);
+        assert!(!map.is_blocked(&hitbox(edge + 3, top), 0));
+        assert!(map.is_blocked(&hitbox(edge + 3, top + 9), 0));
+        // The top left corner tile: free but for its bottom right corner.
+        let corner = 19 * TILE;
+        assert!(!map.is_blocked(&hitbox(corner, top + 6), 0));
+        assert!(map.is_blocked(&hitbox(corner + 6, top + 9), 0));
     }
 
     /// Scripts only pick fights with NPCs on their map.

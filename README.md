@@ -37,6 +37,14 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   row's tops cover the trunks behind them.
 - Tiles on the `collision` layer block movement. Any tile works; the red one
   from `collision.tsx` is meant for it. The layer isn't drawn in the game.
+  For edges that are only partly solid, like Chrono Trigger's, use the
+  shapes in `collision-shapes.tsx` (add it to the map as an external
+  tileset): halves, quarters, all but a quarter, diagonal halves and corner
+  triangles. Whatever is drawn on a collision tile is solid, to the pixel,
+  flipped and rotated as placed, so more shapes are just more pixels in
+  `collision-shapes.png`. The pond, the river banks and the mine's pools use
+  them. Walking straight into a wall's edge by up to 4 pixels slips past it
+  (sliding along diagonals), but not around people or chests.
 - Named point objects mark places: `spawn` (in exactly one map) is where
   the game starts, others are where warps arrive. An optional string
   property `facing` (`up`, `down`, `left`, `right`) turns the player.

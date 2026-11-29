@@ -273,6 +273,8 @@ fn main() {
         warps.join(", ")
     )
     .unwrap();
+    // Rows of 16 pixels, bit x for pixel x.
+    writeln!(code, "pub static SHAPES: &[[u16; 16]] = &{:?};", ctx.shapes).unwrap();
     let names: Vec<String> = maps
         .iter()
         .map(|m| format!("&{}", m.static_name()))
@@ -364,9 +366,68 @@ struct Context {
     music: Vec<String>,
     /// Map and point of each script's `(warp …)`, see `SCRIPT_WARPS`.
     warps: Vec<(String, String)>,
+    /// Partly solid collision tiles, see `SHAPES`.
+    shapes: Vec<[u16; 16]>,
+    /// The width of each collision tileset's image, and which of its
+    /// pixels are drawn.
+    solid: HashMap<PathBuf, (u32, Vec<bool>)>,
 }
 
 impl Context {
+    /// What a tile on a collision layer blocks: 1 for all of it, 0 for
+    /// none, or 2 and up for the part drawn on a tile from a `collision…`
+    /// tileset, flipped as placed: `SHAPES[n - 2]`.
+    fn collision_code(&mut self, tile: &tiled::LayerTile) -> Result<u8, String> {
+        let tileset = tile.get_tileset();
+        if !tileset.name.starts_with("collision") {
+            return Ok(1);
+        }
+        let path = &tileset
+            .image
+            .as_ref()
+            .ok_or("collision tilesets need an image")?
+            .source;
+        let (width, solid) = self
+            .solid
+            .entry(path.clone())
+            .or_insert_with(|| solid_pixels(path));
+        let (columns, id) = (tileset.columns, tile.id());
+        let mut mask = [0u16; 16];
+        for (y, row) in (0..16).zip(&mut mask) {
+            for x in 0..16 {
+                // Where the pixel is on the tile as drawn, before flipping.
+                let (mut sx, mut sy) = (x, y);
+                if tile.flip_v {
+                    sy = 15 - sy;
+                }
+                if tile.flip_h {
+                    sx = 15 - sx;
+                }
+                if tile.flip_d {
+                    (sx, sy) = (sy, sx);
+                }
+                let (px, py) = (id % columns * 16 + sx, id / columns * 16 + sy);
+                if solid[(py * *width + px) as usize] {
+                    *row |= 1 << x;
+                }
+            }
+        }
+        if mask == [u16::MAX; 16] {
+            return Ok(1);
+        }
+        if mask == [0; 16] {
+            return Ok(0);
+        }
+        let n = match self.shapes.iter().position(|&s| s == mask) {
+            Some(n) => n,
+            None => {
+                self.shapes.push(mask);
+                self.shapes.len() - 1
+            }
+        };
+        u8::try_from(n + 2).map_err(|_| "too many collision shapes".into())
+    }
+
     /// Compiles a script against the items, characters and sounds.
     /// `(include "file")` finds files in `dir`.
     fn compile(&mut self, src: &str, dir: Option<&Path>) -> Result<script::Script, String> {
@@ -744,11 +805,11 @@ fn add_layer(
         tiled::LayerType::Tiles(tiled::TileLayer::Finite(tiles)) => {
             let (width, height) = (parts.width as i32, parts.height as i32);
             if name == "collision" {
-                let collision = &mut parts.level(level).1;
                 for y in 0..height {
                     for x in 0..width {
-                        if tiles.get_tile(x, y).is_some() {
-                            collision[(y * width + x) as usize] = 1;
+                        if let Some(tile) = tiles.get_tile(x, y) {
+                            let code = ctx.collision_code(&tile)?;
+                            parts.level(level).1[(y * width + x) as usize] = code;
                         }
                     }
                 }
@@ -760,7 +821,7 @@ fn add_layer(
                     let tile = tiles.get_tile(x, y);
                     if tile
                         .as_ref()
-                        .is_some_and(|t| t.get_tileset().name == "collision")
+                        .is_some_and(|t| t.get_tileset().name.starts_with("collision"))
                     {
                         return Err(format!(
                             "layer \"{}\" has collision tiles, name it \"collision\" to make them block",
@@ -1262,4 +1323,23 @@ fn in_hand(image: &Image) -> Image {
 
 fn to_bytes(pixels: &[u16]) -> Vec<u8> {
     pixels.iter().flat_map(|p| p.to_le_bytes()).collect()
+}
+
+/// A collision tileset image's width, and which of its pixels aren't
+/// transparent.
+fn solid_pixels(path: &Path) -> (u32, Vec<bool>) {
+    let file = File::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut decoder = png::Decoder::new(BufReader::new(file));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    let solid = match info.color_type {
+        png::ColorType::Rgba => buf[..info.buffer_size()]
+            .chunks_exact(4)
+            .map(|px| px[3] > 0)
+            .collect(),
+        _ => vec![true; (info.width * info.height) as usize],
+    };
+    (info.width, solid)
 }

@@ -59,6 +59,8 @@ const ZOOM_HOLD: u32 = TICKS_PER_SECOND;
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
+/// How many pixels off a wall in the way can be to still slip past it.
+const SLIP: i32 = 4;
 /// Most NPCs on a map, `build.rs` checks it.
 const MAX_NPCS: usize = 32;
 /// Party members walk this many steps (pixels walked) behind each other.
@@ -1188,7 +1190,24 @@ impl Game {
                     npc.present() && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
                 })
         };
-        p.move_by(map, delta, blocked);
+        let moved = p.move_by(map, delta, blocked);
+        // Walking straight into the edge of a wall or the water by only a
+        // few pixels slips past it, a pixel sideways at a time; along a
+        // slope that's sliding. Not around people and chests, though.
+        let forward = Point::new(delta.x.signum(), delta.y.signum());
+        let ahead = p.hitbox_at(p.pos + forward * actor::SUBPX);
+        if moved == 0 && (delta.x == 0) != (delta.y == 0) && map.is_blocked(&ahead, level) {
+            let side = Point::new(forward.y.abs(), forward.x.abs());
+            for k in 1..=SLIP {
+                for s in [-1, 1] {
+                    let shift = side * (s * k * actor::SUBPX);
+                    if !blocked(&p.hitbox_at(p.pos + shift + forward * actor::SUBPX)) {
+                        p.move_by(map, side * (s * SPEED), blocked);
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     fn update_npcs(&mut self) {
@@ -1919,6 +1938,27 @@ mod tests {
         walk(&mut game, Dir::Down, 32 + 7 * 16);
         assert_eq!(game.player.level, 0);
         assert!(game.player.feet().y > 27 * 16, "didn't cross the river");
+    }
+
+    /// Walking into a doorway a few pixels off slips the player in.
+    #[test]
+    fn slipping_into_a_doorway() {
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        // Ben's door is a tile wide: six pixels right of it, the player is
+        // three pixels into the wall beside it, nine pixels right six.
+        for (dx, enters) in [(6, true), (9, false)] {
+            let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(72 + dx, 110));
+            for npc in &mut game.npcs {
+                npc.hidden = true;
+            }
+            press(&mut game, up, 40);
+            press(&mut game, Buttons::default(), TRANSITION.into());
+            let inside = assets::MAPS[game.map.index()].id == "house1";
+            assert_eq!(inside, enters, "{dx} px off");
+        }
     }
 
     /// The jar in the elder's house has an apple in it, once.
