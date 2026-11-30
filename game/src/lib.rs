@@ -162,7 +162,7 @@ pub struct Game {
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
-    /// How many of each card, once there's a Card Case.
+    /// How many of each card, once there are the Cards to keep them in.
     cards: [u8; assets::CARD_COUNT],
     /// A game of cards going on, if any; the world waits meanwhile.
     duel: Option<Duel>,
@@ -909,7 +909,7 @@ impl Game {
                 .filter(|(_, (now, was))| now > was)
                 .map(|(gain, (now, was))| (gain, now - was))
                 .collect();
-        // Cards that come with the Card Case are in it: no note. Several
+        // Cards that come with the Cards item are in it: no note. Several
         // kinds of cards at once get one.
         let is_card = |g: &(Gain, u8)| matches!(g.0, Gain::Card(_));
         if had[assets::CARD_CASE] == 0 {
@@ -1562,29 +1562,28 @@ impl Game {
         if let Some(&(gain, count)) = self.notes.front() {
             // At the top, or the bottom when a dialogue is at the top: "Got",
             // how many if more than one, the item's icon and its name, as in
-            // the item list; or a card and its name.
+            // the item list; or a card and the card's name.
             let mut got = heapless::String::<8>::new();
             let _ = match count {
                 1 => write!(got, "Got"),
                 _ => write!(got, "Got {count}"),
             };
             let mut name = heapless::String::<20>::new();
-            // An icon, or a card's face, as wide as it is high.
-            let (icon, card) = match gain {
+            let icon = match gain {
                 Gain::Item(item) => {
                     let _ = name.push_str(assets::ITEMS[item].name);
-                    (Some(assets::ITEMS[item].icon), None)
+                    assets::ITEMS[item].icon
                 }
                 Gain::Card(card) => {
                     let _ = name.push_str(assets::CARDS[card].name);
-                    (None, Some(card))
+                    &assets::CARD_ICON
                 }
                 Gain::Cards => {
                     let _ = name.push_str("cards");
-                    (Some(assets::ITEMS[assets::CARD_CASE].icon), None)
+                    assets::ITEMS[assets::CARD_CASE].icon
                 }
             };
-            let icon_size = icon.map_or(16, |icon| icon.size().width as i32);
+            let icon_size = icon.size().width as i32;
             let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
             let name_x = icon_x + icon_size + 2;
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
@@ -1599,12 +1598,7 @@ impl Game {
             let text_at = |x| area.top_left + Point::new(x, 4);
             ui::text(&mut screen, &got, text_at(5), ui::WHITE)?;
             let icon_at = area.top_left + Point::new(icon_x, (height as i32 - icon_size) / 2);
-            if let Some(icon) = icon {
-                icon.draw_all(&mut screen, icon_at)?;
-            }
-            if let Some(card) = card {
-                cards::draw_small(&mut screen, card, icon_at)?;
-            }
+            icon.draw_all(&mut screen, icon_at)?;
             ui::text(&mut screen, &name, text_at(name_x), ui::WHITE)?;
         }
 
@@ -2004,7 +1998,7 @@ mod tests {
         assert_eq!(game.gold, 200, "paid twice");
     }
 
-    /// Ben's wife gives the Card Case with five cards in it, once, and
+    /// Ben's wife gives the Cards with five cards in them, once, and
     /// offers a friendly game.
     #[test]
     fn bens_wife_deals_cards() {
@@ -3770,7 +3764,7 @@ mod battle_tests {
         assert_eq!(game.party[0].hp, 996, "bitten hard while defending");
     }
 
-    /// Cards monsters leave come in only with the Card Case.
+    /// Cards monsters leave come in only with the Cards item.
     #[test]
     fn monsters_leave_cards_for_the_case() {
         static OPS: [crate::npc::Op; 2] = [
@@ -4292,7 +4286,7 @@ mod item_tests {
         ..CHEST_MAP
     };
 
-    /// Without the Card Case no card comes in; with it, they do, with a
+    /// Without the Cards item no card comes in; with it, they do, with a
     /// note.
     #[test]
     fn cards_need_the_case() {

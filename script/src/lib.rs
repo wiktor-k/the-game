@@ -43,7 +43,7 @@ pub enum Op {
     /// Item and count.
     Give(u16, u8),
     Take(u16, u8),
-    /// A card and how many; only taken in with the Card Case.
+    /// A card and how many; only taken in with the Cards (`card-case`).
     GiveCard(u16, u8),
     /// Jump to `target` if the flag equals `value`.
     JumpIf {

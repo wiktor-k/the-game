@@ -162,7 +162,7 @@ someone talks.
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
-| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Card Case |
+| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
 | `(hide)`, `(show)` | removes the NPC from the map until it's entered again, or brings it back |
@@ -501,19 +501,19 @@ shows its first frame. Arrows, of `n ne e se s sw w nw`, are drawn on the
 card's edges and corners; the strength, 1 to 9, at the bottom right.
 
 Cards come from chests (`chest` naming a card), scripts' `(give …)` and
-monsters' `(drop slime-card 5)`, but only once the player has the Card
-Case, a key item: until then none come in, and chests with a card stay
-shut ("Huh? Just a card. I'll leave it here."). So a card that can be
-had only once, like the Cyclops's or Rin's, goes in a chest (or a jar
-whose script checks for the case), never in a one-time monster's drop.
-Using the Card Case from the bag
-opens it: every kind of card in a grid, five to a row, those not found yet
+monsters' `(drop slime-card 5)`, but only once the player has the Cards,
+a key item (`card-case`, a stack of cards in the bag): until then none
+come in, and chests with a card stay shut ("Huh? Just a card. I'll leave
+it here."). So a card that can be had only once, like the Cyclops's or
+Rin's, goes in a chest (or a jar whose script checks for `card-case`),
+never in a one-time monster's drop. Using the Cards from the bag opens
+them: every kind of card in a grid, five to a row, those not found yet
 as "?", and several of a kind as a pile. The arrows move around it; under
 it are the card's name, how many there are and a line about it; the title
 shows how many kinds have been found. B goes back to the bag. A card that
-comes in gets a note with its picture, like "Got Slime"; several kinds at
-once get one, like "Got 5 cards"; cards that come with the Card Case are
-in it, and get none.
+comes in gets a note with a card and its name, like "Got Slime"; several
+kinds at once get one, like "Got 5 cards"; cards that come with the Cards
+item are in it, and get none.
 
 A script's `(cards …)` starts a game, to music of its own ("27 - Chill").
 First the player picks a hand of five in the same grid: A adds the card
@@ -537,7 +537,7 @@ arrows and A, an opponent picks at random. Opponents keep what they win
 play by `skill`: 0 at random, 1 mostly and 2 always for the most cards
 taken, 3 also keeping their own cards covered.
 
-Ben's wife gives the Card Case, with five weak cards in it, and plays
+Ben's wife gives the Cards, five weak ones, and plays
 friendly games at skill 0. The kid by the river plays well (skill 3),
 for fun or for real with the same cards, so the player can see how hard
 it is first. The student plays at skill 2 with the Master's card. Once the

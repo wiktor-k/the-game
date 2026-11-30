@@ -105,8 +105,8 @@
     (say "Ben gave you some of his yakitori? He must like you.")
     (say "Ben's out in the garden, telling the cabbages about the bridge again."))
   (unless (has card-case)
-    (say "Do you play cards? Here, take my old Card Case."
-         "There are a few cards in it to start you off.")
+    (say "Do you play cards? Here, take my old ones."
+         "There are enough to start you off.")
     (give card-case)
     (give mouse-card)
     (give slime-card)

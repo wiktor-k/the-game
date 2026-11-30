@@ -105,19 +105,6 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
-/// A card as small as an item's icon, 16×16 at `at`: just its picture on
-/// the player's colour.
-pub fn draw_small<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    card: usize,
-    at: Point,
-) -> Result<(), D::Error> {
-    let area = Rectangle::new(at, Size::new(16, 16));
-    d.fill_solid(&area, INK)?;
-    d.fill_solid(&area.offset(-1), YOURS)?;
-    crate::assets::CARDS[card].sprite.draw_tile(d, (0, 0), at)
-}
-
 /// A square for a card not found yet, with a "?".
 pub fn draw_unknown<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,

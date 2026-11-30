@@ -1,5 +1,5 @@
 //! A game of cards against someone, started by a script: picking a hand
-//! from the Card Case, then taking turns placing cards on the board, their
+//! from the Cards, then taking turns placing cards on the board, their
 //! hand face down on top and the player's below, the score beside the
 //! board. Then, unless it's friendly, the winner takes one of the loser's
 //! cards it flipped.
@@ -62,7 +62,7 @@ pub enum Outcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
-    /// Picking a hand in the Card Case's grid.
+    /// Picking a hand in the Cards' grid.
     Pick,
     /// Choosing a card from the hand, then where it goes.
     Choose,
@@ -560,7 +560,7 @@ impl Duel {
         Ok(())
     }
 
-    /// Picking a hand: the Card Case's grid, the cards left of each, and
+    /// Picking a hand: the Cards' grid, the cards left of each, and
     /// the hand so far below.
     fn draw_pick<D: DrawTarget<Color = Rgb565>>(
         &self,

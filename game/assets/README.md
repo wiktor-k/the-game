@@ -1,9 +1,11 @@
 # Assets
 
-`ninja-adventure/` is a part of the
+`ninja-adventure/` is the
 [Ninja Adventure asset pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
 by Pixel-boy and AAA, released under CC0 (see `ninja-adventure/LICENSE.txt` and
-`ninja-adventure/README.md`), with the pack's folder structure kept. Copied so
-far: all tilesets, the water ripple animation, the characters, the animals,
-some items, two music tracks and a few sounds. The full pack also has
-monsters, bosses, effects, 41 music tracks and many more sounds.
+`ninja-adventure/README.md`), whole and with the pack's folder structure kept.
+Only what the game names ends up in the builds.
+
+Added to it in the same style: `Items/Gear/Armor.png`, `Boot.png` and
+`Ring.png`, `Items/Object/Card.png` and `Cards.png`, and
+`Actor/Character/Slime2`. `Items/Projectile/Bomb.png` is changed.

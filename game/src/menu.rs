@@ -106,7 +106,7 @@ pub struct Menu {
     compare: bool,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
-    /// The Card Case, open over the menu.
+    /// The Cards, open over the menu.
     case: Option<Case>,
 }
 

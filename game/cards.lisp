@@ -3,14 +3,14 @@
 ; (card id "Name" "Sprite" (strength n) (arrows dir ...) "About it.")
 ; - id: name used in scripts, e.g. (give slime-card 2), (drop slime-card 5)
 ;   in a monster's (on dead ...), or a chest's chest property. Without the
-;   Card Case none come in: chests with a card stay shut until then.
+;   Cards (the card-case item) none come in: chests with a card stay shut until then.
 ; - Name: shown in the game, at most 11 letters.
 ; - Sprite: a folder in Actor/Character or Actor/Monster; the card shows the
 ;   first frame.
 ; - strength: 1 to 9, who wins when two cards point at each other.
 ; - arrows: which ways it points, of n ne e se s sw w nw. An arrow flips the
 ;   card it points at, unless that card points back: then they fight.
-; - About it: a line shown in the Card Case.
+; - About it: a line shown in the Cards.
 
 ; Weak: what Ben's wife starts you with, and what slimes and bats leave.
 

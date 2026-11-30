@@ -1258,7 +1258,7 @@ impl Battle {
             inventory[item] = (inventory[item] + n).min(MAX_COUNT);
             let _ = self.drops.push((Gain::Item(item), n));
         }
-        // Cards only into a Card Case.
+        // Cards only with the Cards to keep them in.
         let dropped = self.dropped_cards;
         let found = dropped.iter().enumerate().filter(|(_, n)| **n > 0);
         for (card, &n) in found.filter(|_| inventory[CARD_CASE] > 0) {

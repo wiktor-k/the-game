@@ -1,4 +1,4 @@
-//! The Card Case, opened from the bag: every kind of card in a grid, those
+//! The Cards (the `card-case` item), opened from the bag: every kind of card in a grid, those
 //! not found yet as "?", several of a kind as a pile. Under the grid, the
 //! one with the cursor: its name, how many, and a line about it.
 
@@ -26,7 +26,7 @@ const CARD: u32 = 21;
 /// Rows of cards shown at once.
 const ROWS: usize = 3;
 
-/// The grid of cards and its cursor, for the Card Case and for picking a
+/// The grid of cards and its cursor, for the Cards and for picking a
 /// hand.
 #[derive(Default)]
 pub struct Grid {
@@ -146,7 +146,7 @@ pub fn draw_name<D: DrawTarget<Color = Rgb565>>(
     ui::text_right(d, &s, Point::new(right, y), WHITE)
 }
 
-/// The Card Case, opened from the bag.
+/// The Cards, opened from the bag.
 #[derive(Default)]
 pub struct Case {
     grid: Grid,
@@ -170,7 +170,7 @@ impl Case {
         let left = area.top_left.x + 6;
         let right = area.top_left.x + area.size.width as i32 - 6;
         let top = area.top_left.y + 5;
-        ui::text(d, "Card Case", Point::new(left, top), WHITE)?;
+        ui::text(d, "Cards", Point::new(left, top), WHITE)?;
         let mut s = heapless::String::<12>::new();
         let found = cards.iter().filter(|&&n| n > 0).count();
         let _ = write!(s, "{found}/{CARD_COUNT}");

@@ -29,7 +29,7 @@ pub enum Op {
     Set(u16),
     Clear(u16),
     Give(u16, u8),
-    /// A card and how many; only with the Card Case.
+    /// A card and how many; only with the Cards (`card-case`).
     GiveCard(u16, u8),
     Take(u16, u8),
     JumpIf {

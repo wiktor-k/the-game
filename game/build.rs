@@ -29,6 +29,8 @@ const FX: &str = "assets/ninja-adventure/FX";
 const BATTLE_MUSIC: &str = "17 - Fight";
 /// Music for the card game.
 const CARD_MUSIC: &str = "27 - Chill";
+/// A card, in notes for cards.
+const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
 /// A rock on the card game's board.
 const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
@@ -209,6 +211,7 @@ fn main() {
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
     ctx.sheets.insert("ROCK".into(), ROCK.into());
+    ctx.sheets.insert("CARD_ICON".into(), CARD.into());
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30
     // and the thunder's 20×28.
     for (name, file) in [
@@ -1108,7 +1111,8 @@ fn convert_chest(
         return Err(format!("unknown item or card {id}"));
     }
     // The game notes what came in ("Got 1 Potion"). A card stays put until
-    // there's a Card Case to keep it in: it's just a card till then.
+    // there are the Cards (`card-case`) to keep it in: it's just a card
+    // till then.
     let flag = format!("chest:{map}:{}", object.id());
     let take = format!("(do (set {flag}) (give {id} {count}))");
     let take = match card {
