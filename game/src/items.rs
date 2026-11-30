@@ -34,6 +34,8 @@ pub enum Effect {
     Key,
     /// Gets the party away from a battle, not a boss's.
     Flee,
+    /// Fishing bait, one used up per cast.
+    Bait,
     /// Worn in a slot, raising a stat.
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one monster.
@@ -106,7 +108,10 @@ impl ItemDef {
 
     /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
-        !matches!(self.effect, Effect::Key | Effect::Flee | Effect::Spell(..))
+        !matches!(
+            self.effect,
+            Effect::Key | Effect::Flee | Effect::Bait | Effect::Spell(..)
+        )
     }
 
     /// What a shop pays for one.
@@ -124,6 +129,7 @@ impl ItemDef {
             Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
             Effect::Key => w.write_str("Key item"),
             Effect::Flee => w.write_str("Escape battle or mine"),
+            Effect::Bait => w.write_str("One per cast"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };
@@ -292,7 +298,7 @@ impl Stats {
                 geared.gear[slot as usize] = Some(item as u16);
                 return Some((stat.label(), self.get(stat), geared.get(stat)));
             }
-            Effect::Key | Effect::Flee | Effect::Spell(..) => return None,
+            Effect::Key | Effect::Flee | Effect::Bait | Effect::Spell(..) => return None,
         };
         // The fallen need reviving first.
         let after = match self.hp {

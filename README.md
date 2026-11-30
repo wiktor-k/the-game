@@ -232,8 +232,9 @@ Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
 `(revive n)` (a fallen one back up with n HP; healing doesn't reach the
 fallen), `flee` (away from a battle; from the menu, out of a dungeon),
 `(fire n)`, `(ice n)`, `(thunder n)` (n damage to one monster, whatever its
-defense, in battle only) and `key` (never used up; scripts check for it
-with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
+defense, in battle only), `bait` (one used up per cast of the fishing rod)
+and `key` (never used up; scripts check for it with `(has …)`, ask for it
+with `(use …)` and take it with `(take …)`).
 Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
 means anything that heals or revives.
 
@@ -273,6 +274,10 @@ the player leaves it:
   (shop onigiri cookie ninjaku katana chain-mail)
   (say "Come again!"))
 ```
+
+Buying or selling asks how many: left and right change it by one, up and
+down by ten, up to what the gold pays for and the bag holds (99 of a
+kind), or what there is to sell.
 
 ## Party
 
@@ -344,10 +349,11 @@ monsters are gone until the map is entered again, unless `defeated`.
 
 ## Fishing
 
-With the `fishing-rod` item, facing a `fishing` rectangle, A casts. What's
-caught: the Silver Cup (`FIRST_CATCH` in `game/build.rs`, with a line,
-`FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of `CATCHES`, by weight (cards only with the
-`card-case`).
+With the `fishing-rod` item, facing a `fishing` rectangle, A casts, using
+up one `bait` item; without any, `NO_BAIT_SAY` in `game/build.rs` is said.
+What's caught: the Silver Cup (`FIRST_CATCH`, with a line,
+`FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of
+`CATCHES`, by weight (cards only with the `card-case`).
 
 ## Cards
 

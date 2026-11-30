@@ -35,10 +35,12 @@ const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
 const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
-/// Fishing: the rod that lets the player fish, the catch while the player
-/// hasn't got it and what's said on landing it, and the rest by how often,
-/// out of their sum (cards only with the Cards to keep them in).
+/// Fishing: the rod that lets the player fish, what's said without bait,
+/// the catch while the player hasn't got it and what's said on landing it,
+/// and the rest by how often, out of their sum (cards only with the Cards
+/// to keep them in).
 const FISHING_ROD: &str = "fishing-rod";
+const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 const FIRST_CATCH: &str = "silver-cup";
 const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 const CATCHES: [(&str, u8); 5] = [
@@ -276,7 +278,7 @@ fn main() {
     };
     writeln!(
         code,
-        "pub const FISHING_ROD: usize = {};",
+        "pub const FISHING_ROD: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};",
         item(FISHING_ROD)
     )
     .unwrap();
@@ -346,7 +348,12 @@ fn main() {
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
     // What can be used in battle: food and smoke bombs.
     let consumables: Vec<usize> = (ctx.items.iter().enumerate())
-        .filter(|(_, i)| !matches!(i.effect, script::Effect::Key | script::Effect::Equip(..)))
+        .filter(|(_, i)| {
+            !matches!(
+                i.effect,
+                script::Effect::Key | script::Effect::Bait | script::Effect::Equip(..)
+            )
+        })
         .map(|(n, _)| n)
         .collect();
     writeln!(code, "pub static CONSUMABLES: &[u16] = &{consumables:?};").unwrap();

@@ -804,11 +804,7 @@ impl Game {
                     if let Some(npc) = self.npc_in_front() {
                         self.npcs[npc].talk();
                     } else if self.inventory[assets::FISHING_ROD] > 0 {
-                        let (feet, dir) = (self.player.feet(), self.player.dir);
-                        self.fishing = Fishing::cast(&self.map, feet, dir, &mut self.rng);
-                        if self.fishing.is_some() {
-                            self.play(Sfx::Slash);
-                        }
+                        self.cast();
                     }
                 }
             }
@@ -1266,6 +1262,25 @@ impl Game {
 
     /// A tick of fishing: a catch goes in the bag (or the Cards) and is held
     /// up; one that got away says so.
+    /// Facing water, the rod goes out with a worm or the like on it; with
+    /// none left, it says so.
+    fn cast(&mut self) {
+        let (feet, dir) = (self.player.feet(), self.player.dir);
+        let Some(fishing) = Fishing::cast(&self.map, feet, dir, &mut self.rng) else {
+            return;
+        };
+        let bait = (0..assets::ITEM_COUNT)
+            .find(|&i| assets::ITEMS[i].effect == items::Effect::Bait && self.inventory[i] > 0);
+        match bait {
+            Some(bait) => {
+                self.inventory[bait] -= 1;
+                self.fishing = Some(fishing);
+                self.play(Sfx::Slash);
+            }
+            None => self.dialogue = Some(Dialogue::new(assets::NO_BAIT_SAY, None)),
+        }
+    }
+
     fn update_fishing(&mut self, pressed: Buttons) {
         let Some(fishing) = &mut self.fishing else {
             return;
@@ -2181,11 +2196,16 @@ mod tests {
         assert!(game.menu.is_some(), "nothing to pick from");
         tap(&mut game, PRESS_A);
         assert_eq!(game.inventory[apple], 0, "not eaten");
-        said(&mut game, 12);
+        said(&mut game, 20);
+        assert!(game.dialogue.is_none());
         assert_eq!(has(&game, "fishing-rod"), 1);
+        assert_eq!(has(&game, "worms"), 10);
         game.notes.clear();
+        // Then a hint at the cup, and worms for sale.
         tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 3).contains("shiny"), "a hint at the cup");
+        assert!(said(&mut game, 6).contains("shiny"));
+        tap(&mut game, Buttons::default());
+        assert!(game.menu.is_some(), "no worms for sale");
     }
 
     /// Mom's card is in the bookshelf at home: only a picture without the
@@ -2298,12 +2318,29 @@ mod tests {
         assert_eq!(game.cards.iter().sum::<u8>(), 1);
     }
 
-    /// On the river bank, facing the water.
+    /// On the river bank, facing the water, with some worms.
     fn by_the_river() -> Game {
         let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(312, 412));
         (game.sleep, game.dialogue) = (None, None);
         game.player.dir = Dir::Up;
+        game.inventory[item_index("worms")] = 10;
         game
+    }
+
+    /// Each cast takes a worm; without one, there's no casting.
+    #[test]
+    fn a_worm_a_cast() {
+        let mut game = by_the_river();
+        let worms = item_index("worms");
+        game.inventory[assets::FISHING_ROD] = 1;
+        game.inventory[worms] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.is_some());
+        assert_eq!(game.inventory[worms], 0);
+        game.fishing = None;
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.is_none(), "cast without bait");
+        assert!(said(&mut game, 3).contains("sells worms"));
     }
 
     /// Waits for a bite, at most as long as one can take.
@@ -4972,32 +5009,49 @@ mod item_tests {
         let price = u32::from(ITEMS[0].price.expect("the first item has a price"));
         let mut game = Game::with_map(Map::new(&SHOP_MAP), Point::new(40, 38));
         game.player.dir = Dir::Up;
-        game.gold = price + 1;
+        game.gold = 3 * price + 1;
         tap(&mut game, A);
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Welcome!"));
         while game.dialogue.is_some() {
             tap(&mut game, A);
         }
-        // The shop opens on Buy: A buys one.
-        tap(&mut game, NONE);
-        assert!(game.menu.is_some(), "no shop");
-        tap(&mut game, A);
-        assert_eq!((game.gold, game.inventory[0]), (1, 1));
-        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Coin)));
-        // Not enough for another.
-        tap(&mut game, A);
-        assert_eq!((game.gold, game.inventory[0]), (1, 1));
-        // Sell it back for half.
-        tap(
-            &mut game,
+        let (left, right) = (
+            Buttons { left: true, ..NONE },
             Buttons {
                 right: true,
                 ..NONE
             },
         );
+        // The shop opens on Buy: A asks how many, from one up to what the
+        // gold pays for, and A again buys them.
+        tap(&mut game, NONE);
+        assert!(game.menu.is_some(), "no shop");
+        tap(&mut game, A);
+        for _ in 0..4 {
+            tap(&mut game, right);
+        }
+        tap(&mut game, left);
+        tap(&mut game, A);
+        assert_eq!((game.gold, game.inventory[0]), (price + 1, 2));
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Coin)));
+        // B backs out of it.
+        tap(&mut game, A);
+        tap(&mut game, Buttons { b: true, ..NONE });
+        assert!(game.menu.is_some(), "left the shop");
+        assert_eq!(game.inventory[0], 2);
+        tap(&mut game, A);
+        tap(&mut game, A);
+        // Not enough for another.
+        tap(&mut game, A);
+        tap(&mut game, A);
+        assert_eq!((game.gold, game.inventory[0]), (1, 3));
+        // Sell them back for half.
+        tap(&mut game, right);
+        tap(&mut game, A);
+        tap(&mut game, Buttons { up: true, ..NONE });
         tap(&mut game, A);
         assert_eq!(game.inventory[0], 0);
-        assert_eq!(game.gold, 1 + (price / 2).max(1));
+        assert_eq!(game.gold, 1 + 3 * (price / 2).max(1));
         // Leaving lets the shopkeeper finish.
         tap(&mut game, Buttons { b: true, ..NONE });
         assert!(game.menu.is_none());

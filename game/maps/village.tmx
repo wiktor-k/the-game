@@ -523,9 +523,12 @@
     <property name="script">(on talk
   (face player)
   (if fed-fisher
-    (if (has silver-cup)
-      (say &quot;Any luck? Try the pond too.&quot;)
-      (say &quot;Something shiny glints down there. Maybe you'll hook it!&quot;))
+    (do
+      (if (has silver-cup)
+        (say &quot;Any luck? Try the pond too.&quot;)
+        (say &quot;Something shiny glints down there. Maybe you'll hook it!&quot;))
+      (say &quot;Need worms? I dig them up fresh.&quot;)
+      (shop worms))
     (do
       (say &quot;Shh, the fish are... oh, who am I kidding.&quot;
            &quot;Not a single bite in three days. I'm starving!&quot;)
@@ -537,7 +540,9 @@
               (say &quot;Mmm! I feel alive again. Thank you!&quot;
                    &quot;Here, take my rod. I've had enough fishing for a while.&quot;)
               (give fishing-rod)
-              (say &quot;Face the water and press A. When the float dips, pull, quick!&quot;)
+              (give worms 10)
+              (say &quot;Face the water and press A. When the float dips, pull, quick!&quot;
+                   &quot;A worm a cast. When they run out, I've got more.&quot;)
               (set fed-fisher))))
         (&quot;No&quot; (say &quot;Oh... I'll just sit here and starve, then.&quot;)))))
   (face down))</property>

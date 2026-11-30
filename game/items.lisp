@@ -8,9 +8,9 @@
 ;   healing doesn't reach the fallen), flee: gets the party away from a battle
 ;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
 ;   (thunder n), n damage whatever its defense, key: kept for scripts, not
-;   used up, or gear, worn by one party member and raising one of attack,
-;   defense or speed: (weapon (attack n)), (armor (defense n)),
-;   (accessory (speed n)).
+;   used up, bait: one used up each time the fishing rod is cast, or gear,
+;   worn by one party member and raising one of attack, defense or speed:
+;   (weapon (attack n)), (armor (defense n)), (accessory (speed n)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5. Any gear may
@@ -122,6 +122,10 @@
 
 (item fishing-rod "Fishing Rod" "Weapons/Fishing Rod/Sprite.png" key
   "The fisher's. Face the water and press A.")
+
+(item worms "Worms" "Other/Worms.png" bait
+  "Fishing bait, wriggling."
+  (price 8))
 
 (item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A ninja's blade."

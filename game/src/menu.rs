@@ -110,6 +110,8 @@ pub struct Menu {
     slots: Option<Slots>,
     /// The Cards, open over the menu.
     case: Option<Case>,
+    /// In a shop: how many to buy or sell, while asking.
+    amount: Option<u8>,
 }
 
 impl Menu {
@@ -132,6 +134,7 @@ impl Menu {
             shown_ticks: 0,
             compare: false,
             case: None,
+            amount: None,
         }
     }
 
@@ -273,6 +276,9 @@ impl Menu {
         if let Some(target) = self.target {
             return self.choose_target(pressed, inventory, party, target);
         }
+        if let Some(amount) = self.amount {
+            return self.choose_amount(pressed, inventory, gold, amount);
+        }
         if let (Some(slot), Some(pick)) = (self.slot, self.pick) {
             return self.choose_gear(pressed, inventory, party, SLOTS[slot], pick);
         }
@@ -324,8 +330,7 @@ impl Menu {
         {
             let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
-                Tab::Buy => self.buy(item, inventory, gold),
-                Tab::Sell => self.sell(item, inventory, gold),
+                Tab::Buy | Tab::Sell => self.ask_amount(item, inventory, *gold),
                 Tab::Items if item == CARD_CASE => {
                     self.case = Some(Case::default());
                     Sfx::Open
@@ -374,33 +379,93 @@ impl Menu {
         Action::None
     }
 
-    /// Buys one of `item`, if there's gold and room for it.
-    fn buy(&mut self, item: usize, inventory: &mut [u8], gold: &mut u32) -> Sfx {
-        let price = u32::from(ITEMS[item].price.unwrap_or(u16::MAX));
-        if *gold < price {
-            self.say(format_args!("Not enough gold."));
-            return Sfx::Denied;
+    /// What one of `item` costs in the shop's tab: its price on Buy, half
+    /// on Sell.
+    fn each(&self, item: usize) -> Option<u16> {
+        match self.tab {
+            Tab::Buy => ITEMS[item].price,
+            _ => ITEMS[item].sell_price(),
         }
-        if inventory[item] >= MAX_COUNT {
-            self.say(format_args!("Can't carry more."));
-            return Sfx::Denied;
-        }
-        *gold -= price;
-        inventory[item] += 1;
-        self.say(format_args!("Bought {}.", ITEMS[item].name));
-        Sfx::Coin
     }
 
-    /// Sells one of `item` for half its price.
-    fn sell(&mut self, item: usize, inventory: &mut [u8], gold: &mut u32) -> Sfx {
-        let Some(price) = ITEMS[item].sell_price() else {
+    /// The most of `item` that can be bought, for the gold and the room in
+    /// the bag, or sold.
+    fn most(&self, item: usize, inventory: &[u8], gold: u32) -> u8 {
+        match (self.tab, self.each(item)) {
+            (_, None) => 0,
+            (Tab::Buy, Some(price)) => {
+                let room = MAX_COUNT.saturating_sub(inventory[item]);
+                (gold / u32::from(price)).min(u32::from(room)) as u8
+            }
+            _ => inventory[item],
+        }
+    }
+
+    /// Asks how many of `item` to buy or sell, if any can be.
+    fn ask_amount(&mut self, item: usize, inventory: &[u8], gold: u32) -> Sfx {
+        if self.most(item, inventory, gold) == 0 {
+            if self.tab == Tab::Buy && inventory[item] >= MAX_COUNT {
+                self.say(format_args!("Can't carry more."));
+            } else if self.tab == Tab::Buy {
+                self.say(format_args!("Not enough gold."));
+            }
             return Sfx::Denied;
+        }
+        (self.amount, self.message_ticks) = (Some(1), 0);
+        Sfx::Open
+    }
+
+    /// How many: left and right change it by one, up and down by ten; A
+    /// buys or sells that many, B backs out.
+    fn choose_amount(
+        &mut self,
+        pressed: Buttons,
+        inventory: &mut [u8],
+        gold: &mut u32,
+        n: u8,
+    ) -> Action {
+        let Some(item) = self.row(inventory, self.cursor) else {
+            self.amount = None;
+            return Action::None;
         };
-        inventory[item] -= 1;
-        *gold += u32::from(price);
-        self.say(format_args!("Sold {}.", ITEMS[item].name));
-        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
-        Sfx::Coin
+        if pressed.b {
+            self.amount = None;
+            return Action::Play(Sfx::Close);
+        }
+        if pressed.a {
+            self.amount = None;
+            let total = u32::from(self.each(item).unwrap_or(0)) * u32::from(n);
+            let done = if self.tab == Tab::Buy {
+                *gold -= total;
+                inventory[item] += n;
+                "Bought"
+            } else {
+                inventory[item] -= n;
+                *gold += total;
+                self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+                "Sold"
+            };
+            let name = ITEMS[item].name;
+            match n {
+                1 => self.say(format_args!("{done} {name}.")),
+                _ => self.say(format_args!("{done} {name} x{n}.")),
+            }
+            return Action::Play(Sfx::Coin);
+        }
+        let step = match () {
+            _ if pressed.right => 1,
+            _ if pressed.left => -1,
+            _ if pressed.up => 10,
+            _ if pressed.down => -10,
+            _ => 0,
+        };
+        let most = self.most(item, inventory, *gold).max(1);
+        let next = (i16::from(n) + step).clamp(1, i16::from(most)) as u8;
+        self.amount = Some(next);
+        match next != n {
+            true => Action::Play(Sfx::Cursor),
+            false => Action::None,
+        }
     }
 
     /// The party window: up and down choose, A uses the item, B goes back.
@@ -553,7 +618,10 @@ impl Menu {
         }
         // What's under a popup window is dimmed.
         let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
-        let popup = self.target.is_some() || (self.slot.is_some() && self.pick.is_some()) || asking;
+        let popup = self.target.is_some()
+            || (self.slot.is_some() && self.pick.is_some())
+            || self.amount.is_some()
+            || asking;
         let (area, body) = if popup {
             let mut dim = Dim {
                 inner: &mut *d,
@@ -576,7 +644,54 @@ impl Menu {
         {
             draw_gear(d, &area, inventory, stats, SLOTS[slot], pick)?;
         }
+        if let Some(n) = self.amount
+            && let Some(item) = self.row(inventory, self.cursor)
+        {
+            self.draw_amount(d, &area, item, n, self.most(item, inventory, gold))?;
+        }
         Ok(())
+    }
+
+    /// "Buy how many?", the number between arrows, greyed out at the
+    /// ends, and what that many come to.
+    fn draw_amount<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        menu: &Rectangle,
+        item: usize,
+        n: u8,
+        most: u8,
+    ) -> Result<(), D::Error> {
+        let (line, char) = (CHAR.height as i32, CHAR.width as i32);
+        let title = match self.tab {
+            Tab::Buy => "Buy how many?",
+            _ => "Sell how many?",
+        };
+        let size = Size::new(title.len() as u32 * CHAR.width + 16, 3 * line as u32 + 10);
+        let area = Rectangle::with_center(menu.center(), size);
+        ui::window(d, &area)?;
+        let top = area.top_left.y + 5;
+        ui::text(d, title, Point::new(area.top_left.x + 8, top), WHITE)?;
+        let middle = area.center().x;
+        let centred = |s: &str| middle - s.len() as i32 * char / 2;
+        let mut s = heapless::String::<8>::new();
+        let _ = write!(s, "{n}");
+        let y = top + line;
+        ui::text(d, &s, Point::new(centred(&s), y), WHITE)?;
+        let shade = |on: bool| if on { WHITE } else { GREY };
+        ui::text(d, "<", Point::new(middle - 3 * char, y), shade(n > 1))?;
+        ui::text(d, ">", Point::new(middle + 2 * char, y), shade(n < most))?;
+        // The total, with a coin.
+        s.clear();
+        let _ = write!(
+            s,
+            "{}",
+            u32::from(self.each(item).unwrap_or(0)) * u32::from(n)
+        );
+        let coin = GOLD.size().width as i32 + 2;
+        let x = middle - (s.len() as i32 * char + coin) / 2;
+        GOLD.draw_all(d, Point::new(x, y + line + 2))?;
+        ui::text(d, &s, Point::new(x + coin, y + line), WHITE)
     }
 
     /// The window and the tab in it, without popups; the window and the
