@@ -27,7 +27,7 @@
   "Don't eat it.")
 
 (card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
-  "Flaps about in the dark.")
+  "Flaps about in the dark, high over falling rocks.")
 
 ; Middling.
 
@@ -41,10 +41,10 @@
   "It sees you.")
 
 (card skull-card "Skull" "Skull" (strength 4) (arrows e s w)
-  "It may bite once more.")
+  "It may bite once more. Frost doesn't bother bones.")
 
 (card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
-  "Burns bright, burns out.")
+  "Burns bright, burns out. Feeds on fire.")
 
 ; Strong: from the people who play, and the mine's depths.
 
@@ -64,7 +64,7 @@
   "None shall pass. Only the guard has one.")
 
 (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
-  "The mine's one eye.")
+  "The mine's one eye. No fire can hurt it.")
 
 (card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
   "The one that didn't get away.")

@@ -10,7 +10,7 @@ use embedded_graphics::{
 use crate::{
     actor::{Dir, HITBOX, Sprite},
     audio::Sound,
-    battle::MonsterDef,
+    battle::{Affinity, MonsterDef},
     birds::BirdDef,
     cards::CardDef,
     items::{CharacterDef, Effect, Gain, ItemDef, Poses, Slot, Spell, Stat},

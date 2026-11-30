@@ -84,6 +84,8 @@ pub enum Op {
     Attack,
     Drain,
     Spell(Spell, u16),
+    /// Uses up a scroll, item `n`, casting its spell, and shows it.
+    Cast(u16),
     HealAlly(u16),
     HealAllies(u16),
     Revive,
@@ -582,6 +584,7 @@ impl Npc {
                 | Op::Attack
                 | Op::Drain
                 | Op::Spell(..)
+                | Op::Cast(_)
                 | Op::HealAlly(_)
                 | Op::HealAllies(_)
                 | Op::Revive

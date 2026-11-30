@@ -11,8 +11,9 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CARD_CASE, CARD_COUNT, CHARACTERS, CONSUMABLES, FX_CLAW, FX_FIRE, FX_ICE, FX_RING,
-        FX_SLASH, FX_SMOKE, FX_SPARK, FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
+        CARD_CASE, CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_SHOCK, EMOTE_SLOW,
+        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
+        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
     items::{self, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
@@ -32,8 +33,10 @@ pub struct MonsterDef {
     pub gold: u16,
     /// A track for its battles instead of the usual one.
     pub music: Option<u8>,
-    /// No running from a boss.
+    /// No running from a boss, and no status sticks to it.
     pub boss: bool,
+    /// What it makes of an element; its opposite does it more harm.
+    pub element: Option<(Affinity, Spell)>,
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -42,12 +45,67 @@ pub struct MonsterDef {
     pub dead: Option<u16>,
 }
 
+/// What a monster makes of an element: nothing, or HP. The opposite element
+/// does twice the damage to one immune, three times to one that absorbs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Affinity {
+    Immune,
+    Absorb,
+}
+
+/// What a scroll leaves on a monster it hurt, for some of its turns: it
+/// loses its turn, burns away at the start of them, they come half as
+/// often, or its defense is halved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Stun,
+    Burn,
+    Slow,
+    Shock,
+}
+
+impl Status {
+    /// What `spell` leaves, and for how many of its turns.
+    fn of(spell: Spell) -> (Status, u8) {
+        match spell {
+            Spell::Rock => (Status::Stun, 1),
+            Spell::Fire => (Status::Burn, 3),
+            Spell::Ice => (Status::Slow, 3),
+            Spell::Thunder => (Status::Shock, 3),
+        }
+    }
+
+    /// The colour of the ring blinking around it, and its bubble.
+    fn look(self) -> (Rgb565, &'static Sheet) {
+        match self {
+            Status::Stun => (WHITE, &EMOTE_STUN),
+            Status::Burn => (Rgb565::new(31, 28, 5), &EMOTE_BURN),
+            Status::Slow => (Rgb565::new(12, 51, 31), &EMOTE_SLOW),
+            Status::Shock => (Rgb565::new(31, 56, 6), &EMOTE_SHOCK),
+        }
+    }
+}
+
+/// `damage` of `spell` on a monster of `def`: times its element, and
+/// whether it heals it instead.
+fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
+    match def.element {
+        Some((Affinity::Immune, e)) if e == spell => (0, false),
+        Some((Affinity::Absorb, e)) if e == spell => (damage, true),
+        Some((Affinity::Immune, e)) if e.opposite() == spell => (damage.saturating_mul(2), false),
+        Some((Affinity::Absorb, e)) if e.opposite() == spell => (damage.saturating_mul(3), false),
+        _ => (damage, false),
+    }
+}
+
 /// What a monster's script decided to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Deed {
     Attack,
     Drain,
     Spell(Spell, u16),
+    /// Using up a scroll, an item: its spell.
+    Cast(usize),
     /// Healing a hurt one of its side by so much, or all of them.
     Heal(u16),
     HealAll(u16),
@@ -82,6 +140,10 @@ const LUNGE: i32 = 8;
 /// A beaten monster blinks, then goes up in smoke.
 pub(crate) const BLINK: u16 = 12;
 const VANISH_TICKS: u16 = BLINK + SMOKE_FRAMES * FX_FRAME;
+/// How long a status bubble shows: when it sticks, and on each turn.
+const BUBBLE_TICKS: u16 = 60;
+/// How long the ring of a status is on, then off.
+const RING_BLINK: u16 = 10;
 /// Frames in the puff of smoke.
 const SMOKE_FRAMES: u16 = 6;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
@@ -133,6 +195,10 @@ struct Enemy {
     sprite: Sprite,
     /// Its turns since the others fell, for `revive`.
     alone: u8,
+    /// What a scroll left on it, for so many more of its turns.
+    status: Option<(Status, u8)>,
+    /// Ticks left of the status bubble.
+    bubble: u16,
 }
 
 struct Popup {
@@ -161,12 +227,14 @@ enum Act {
     Heal { party: u8, enemies: u8 },
     /// Monster `i` was beaten: it blinks, then goes up in smoke.
     Vanish(usize),
-    /// `who` casts `spell` at `target`, without stepping in.
+    /// `who` casts `spell` at `target`, without stepping in; a monster
+    /// using a `scroll` shows it.
     Spell {
         spell: Spell,
         who: Fighter,
         target: Fighter,
         damage: u16,
+        scroll: Option<usize>,
     },
     /// The monsters in the bit mask `revived` are back.
     Revive { revived: u8 },
@@ -289,6 +357,8 @@ impl Battle {
                 ambush: npcs[npc].lurking,
                 alone: 0,
                 sprite: npcs[npc].actor.sprite,
+                status: None,
+                bubble: 0,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -357,6 +427,21 @@ impl Battle {
         self.enemies[i].def = def;
     }
 
+    /// What a scroll left on monster `e`.
+    #[cfg(test)]
+    pub fn status_of(&self, e: usize) -> Option<Status> {
+        self.status(e)
+    }
+
+    /// The scroll a monster is casting, while it plays.
+    #[cfg(test)]
+    pub fn casting(&self) -> Option<usize> {
+        match self.phase {
+            Phase::Act(Act::Spell { scroll, .. }, _) => scroll,
+            _ => None,
+        }
+    }
+
     #[cfg(test)]
     pub fn enemy_count(&self) -> usize {
         self.enemies.len()
@@ -401,8 +486,33 @@ impl Battle {
         }
     }
 
+    /// Battle time between `fighter`'s turns: twice as long slowed.
     fn delay(&self, fighter: Fighter, party: &Party) -> u32 {
-        TURN / u32::from(self.speed(fighter, party).max(1))
+        let delay = TURN / u32::from(self.speed(fighter, party).max(1));
+        match fighter {
+            Fighter::Enemy(e) if self.status(e) == Some(Status::Slow) => delay * 2,
+            _ => delay,
+        }
+    }
+
+    /// What a scroll left on monster `e`.
+    fn status(&self, e: usize) -> Option<Status> {
+        self.enemies.get(e)?.status.map(|(status, _)| status)
+    }
+
+    /// Monster `e`'s defense: halved while shocked.
+    fn defense(&self, e: usize) -> u16 {
+        let defense = self.enemies[e].def.defense;
+        match self.status(e) {
+            Some(Status::Shock) => defense / 2,
+            _ => defense,
+        }
+    }
+
+    /// The colour of the ring around monster `e`, while it blinks on.
+    pub fn ring(&self, e: usize) -> Option<Rgb565> {
+        let on = (self.tick / RING_BLINK).is_multiple_of(2);
+        self.status(e).filter(|_| on).map(|status| status.look().0)
     }
 
     fn alive(&self, fighter: Fighter, party: &Party) -> bool {
@@ -446,8 +556,13 @@ impl Battle {
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
-        if let Fighter::Party(m) = next {
-            self.guarding &= !(1 << m);
+        match next {
+            Fighter::Party(m) => self.guarding &= !(1 << m),
+            // A status shows on each of its turns.
+            Fighter::Enemy(e) if self.enemies[e].status.is_some() => {
+                self.enemies[e].bubble = BUBBLE_TICKS;
+            }
+            Fighter::Enemy(_) => {}
         }
         self.message.clear();
         self.phase = match next {
@@ -505,6 +620,9 @@ impl Battle {
     ) -> (Outcome, Option<Sfx>) {
         for popup in &mut self.popups {
             popup.ticks = popup.ticks.saturating_sub(1);
+        }
+        for enemy in &mut self.enemies {
+            enemy.bubble = enemy.bubble.saturating_sub(1);
         }
         self.popups.retain(|p| p.ticks > 0);
         self.flash = self.flash.saturating_sub(1);
@@ -583,13 +701,13 @@ impl Battle {
                         who: Fighter::Party(member),
                         target: Fighter::Enemy(target),
                         damage,
+                        scroll: None,
                     };
                     self.phase = Phase::Act(cast, 0);
                     sound = Some(spell_look(spell).sound);
                 } else if pressed.a {
                     let attack = party[member].get(Stat::Attack);
-                    let defense = self.enemies[target].def.defense;
-                    let damage = self.damage(attack, defense);
+                    let damage = self.damage(attack, self.defense(target));
                     // Now and then a critical hit, more often with a sharp
                     // weapon: twice the damage.
                     let weapon = party[member].worn(Slot::Weapon);
@@ -731,9 +849,10 @@ impl Battle {
                         who,
                         target,
                         damage,
+                        ..
                     } => {
                         if ticks == SPELL_LAND {
-                            self.land(target, damage, party);
+                            self.spell_lands(spell, who, target, damage, party);
                             sound = Some(Sfx::Hit);
                         }
                         if ticks >= spell_look(spell).frames * FX_FRAME {
@@ -790,7 +909,7 @@ impl Battle {
     }
 
     /// Monster `i`'s turn, as its script decides; it attacks if there's no
-    /// script.
+    /// script. Stunned, it loses the turn; burning, it loses HP first.
     fn enemy_turn(&mut self, i: usize, party: &Party, npcs: &mut [Npc]) -> Option<Sfx> {
         let alone = self.alone(i);
         let enemy = &mut self.enemies[i];
@@ -799,6 +918,29 @@ impl Battle {
         } else {
             0
         };
+        // A status counts down with its turns.
+        let status = enemy.status;
+        if let Some((what, turns)) = status {
+            enemy.status = (turns > 1).then_some((what, turns - 1));
+        }
+        match status.map(|(what, _)| what) {
+            Some(Status::Stun) => {
+                self.phase = self.after_act();
+                return None;
+            }
+            Some(Status::Burn) => {
+                let burn = (enemy.def.hp / 10).max(1);
+                enemy.hp = enemy.hp.saturating_sub(burn);
+                let (who, gone) = (Fighter::Enemy(i), enemy.hp == 0);
+                self.popup(self.over(who), burn, false);
+                if gone {
+                    let (phase, sound) = self.after_hit(who, who, false, party, npcs);
+                    self.phase = phase;
+                    return sound.or(Some(Sfx::Fire));
+                }
+            }
+            _ => {}
+        }
         let deed = self
             .decide(i, self.enemies[i].def.turn)
             .unwrap_or(Deed::Attack);
@@ -824,6 +966,7 @@ impl Battle {
                 Op::Attack => return Some(Deed::Attack),
                 Op::Drain => return Some(Deed::Drain),
                 Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
+                Op::Cast(item) => return Some(Deed::Cast(usize::from(item))),
                 // Only with someone to heal or bring back.
                 Op::HealAlly(hp) if self.hurt().next().is_some() => return Some(Deed::Heal(hp)),
                 Op::HealAllies(hp) if self.hurt().next().is_some() => {
@@ -940,13 +1083,26 @@ impl Battle {
             1
         };
         let defense = party[target].get(Stat::Defense).saturating_mul(guard);
+        let scroll = match deed {
+            Deed::Cast(item) => match ITEMS[item].effect {
+                Effect::Spell(spell, damage) => Some((item, spell, damage)),
+                _ => None,
+            },
+            _ => None,
+        };
         match deed {
-            Deed::Spell(spell, damage) => {
+            Deed::Spell(..) | Deed::Cast(_) => {
+                let (scroll, spell, damage) = match (deed, scroll) {
+                    (Deed::Spell(spell, damage), _) => (None, spell, damage),
+                    (_, Some((item, spell, damage))) => (Some(item), spell, damage),
+                    _ => return (self.after_act(), None),
+                };
                 let cast = Act::Spell {
                     spell,
                     who: Fighter::Enemy(e),
                     target: Fighter::Party(target),
                     damage,
+                    scroll,
                 };
                 (Phase::Act(cast, 0), Some(spell_look(spell).sound))
             }
@@ -1041,7 +1197,7 @@ impl Battle {
             {
                 self.say(format_args!("Counter!"));
                 let attack = party[m].get(Stat::Attack);
-                let damage = self.damage(attack, self.enemies[e].def.defense);
+                let damage = self.damage(attack, self.defense(e));
                 let strike = Act::Strike {
                     who: Fighter::Party(m),
                     target: Fighter::Enemy(e),
@@ -1077,6 +1233,42 @@ impl Battle {
         } else {
             Phase::Act(Act::Vanish(e), 0)
         }
+    }
+
+    /// A spell lands. On a monster from the party, its element counts, and
+    /// if it hurt, it leaves a status, but not on a boss.
+    fn spell_lands(
+        &mut self,
+        spell: Spell,
+        who: Fighter,
+        target: Fighter,
+        damage: u16,
+        party: &mut Party,
+    ) {
+        let (Fighter::Party(_), Fighter::Enemy(e)) = (who, target) else {
+            self.land(target, damage, party);
+            return;
+        };
+        let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
+        if heals {
+            let enemy = &mut self.enemies[e];
+            let gained = damage.min(enemy.def.hp - enemy.hp);
+            enemy.hp += gained;
+            self.popup(self.over(target), gained, true);
+            return;
+        }
+        self.land(target, damage, party);
+        let enemy = &self.enemies[e];
+        if damage == 0 || enemy.hp == 0 || enemy.def.boss {
+            return;
+        }
+        let (status, turns) = Status::of(spell);
+        // Slowed now: what's left of its wait doubles too.
+        if status == Status::Slow && self.status(e) != Some(Status::Slow) {
+            self.wait[Self::slot(target)] *= 2;
+        }
+        let enemy = &mut self.enemies[e];
+        (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
     }
 
     /// A strike lands: the damage, its number, its sound.
@@ -1403,6 +1595,14 @@ impl Battle {
         for (sheet, width, at, t) in effects {
             draw_effect(d, sheet, width, at, t)?;
         }
+        // A status's bubble, up and to the right of the head, out of the
+        // numbers' way.
+        for (e, enemy) in self.enemies.iter().enumerate() {
+            if let (Some(status), true) = (self.status(e), enemy.bubble > 0 && enemy.hp > 0) {
+                let at = self.over(Fighter::Enemy(e)) + Point::new(9, -11);
+                status.look().1.draw_all(d, at)?;
+            }
+        }
         Ok(())
     }
 
@@ -1590,6 +1790,28 @@ impl Battle {
         if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
             self.message_box(d, &self.message, false)?;
         }
+        // A monster using a scroll: "Skull uses", the scroll's icon and name.
+        if let Phase::Act(
+            Act::Spell {
+                who: Fighter::Enemy(e),
+                scroll: Some(item),
+                ..
+            },
+            _,
+        ) = self.phase
+        {
+            let area = message_window(size, 2, self.panel_top);
+            ui::window(d, &area)?;
+            let at = area.top_left + Point::new(5, 4);
+            let mut uses = Message::new();
+            let _ = write!(uses, "{} uses", self.enemies[e].def.name);
+            ui::text(d, &uses, at, WHITE)?;
+            let (icon, max) = (ITEMS[item].icon, Size::new(12, 12));
+            let fit = icon.fit_size(max);
+            let middle = Point::new((12 - fit.width as i32) / 2, (line - fit.height as i32) / 2);
+            icon.draw_fit(d, at + Point::new(0, line) + middle, max)?;
+            ui::text(d, ITEMS[item].name, at + Point::new(14, line), WHITE)?;
+        }
         Ok(())
     }
 
@@ -1636,6 +1858,7 @@ fn spell_look(spell: Spell) -> SpellLook {
         Spell::Fire => (&FX_FIRE, 25, 8, Sfx::Fire),
         Spell::Ice => (&FX_ICE, 32, 9, Sfx::Ice),
         Spell::Thunder => (&FX_THUNDER, 20, 8, Sfx::Thunder),
+        Spell::Rock => (&FX_ROCK, 45, 12, Sfx::Rock),
     };
     SpellLook {
         sheet,

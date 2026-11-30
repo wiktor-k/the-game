@@ -234,8 +234,8 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
 `(revive n)` (a fallen one back up with n HP; healing doesn't reach the
 fallen), `flee` (away from a battle; from the menu, out of a dungeon),
-`(fire n)`, `(ice n)`, `(thunder n)` (n damage to one monster, whatever its
-defense, in battle only) and `key` (never used up; scripts check for it
+`(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)` (n damage to one monster,
+whatever its defense, in battle only; see elements below) and `key` (never used up; scripts check for it
 with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
 Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
 means anything that heals or revives.
@@ -330,7 +330,8 @@ which is what the monster does:
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
 much; spells, the same as items':
-`(fire n)`, `(ice n)`, `(thunder n)`; `(heal n)`, n HP back to a hurt one
+`(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)`; `(cast fire-scroll)`, a
+scroll's spell, with "Bat uses", its icon and name shown; `(heal n)`, n HP back to a hurt one
 of its side at random, itself too, or `(heal-all n)` to each hurt one;
 `(revive)`, bringing back the others
 that fell. Heal and revive only happen if there's anyone to heal or bring
@@ -345,6 +346,23 @@ away. A monster's `reach` and `defeated` (see NPCs) work for bosses too;
 `defeated` can bring out a chest (`when`). Effects come from
 `game/assets/ninja-adventure/FX`, party poses from each character's
 `SeparateAnim` folder (`Attack.png`, `Dead.png`, `Item.png`).
+
+A monster may have one element: `(immune fire)` takes nothing from fire,
+`(absorb fire)` heals by it (fire, ice, thunder or rock). Fire and ice
+oppose each other, thunder and rock: the opposite element does twice the
+damage to one immune, three times to one that absorbs. A scroll's spell
+that hurts a monster leaves a status for some of its turns, shown by a
+blinking ring around it and a bubble on its turns; never on a boss:
+
+| Spell | Status | |
+| ----- | ------ | - |
+| rock | stun | its next turn is lost |
+| fire | burn | 3 turns, a tenth of its HP at the start of each |
+| ice | slow | 3 turns, which come half as often |
+| thunder | shock | 3 turns, its defense halved |
+
+A new status replaces the one before. Monsters' spells at the party do
+plain damage.
 
 Monsters within three tiles of the one touched join the battle. Beaten
 monsters are gone until the map is entered again, unless `defeated`.

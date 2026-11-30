@@ -7,7 +7,7 @@
 ;   everyone in the party, (revive hp): a fallen one back up with hp (other
 ;   healing doesn't reach the fallen), flee: gets the party away from a battle
 ;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
-;   (thunder n), n damage whatever its defense, key: kept for scripts, not
+;   (thunder n) or (rock n), n damage whatever its defense, key: kept for scripts, not
 ;   used up, or gear, worn by one party member and raising one of attack,
 ;   defense or speed: (weapon (attack n)), (armor (defense n)),
 ;   (accessory (speed n)).
@@ -95,6 +95,10 @@
 (item thunder-scroll "Bolt Scroll" "Scroll/ScrollThunder.png" (thunder 50)
   "It crackles."
   (price 80))
+
+(item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35)
+  "Heavy as a stone."
+  (price 70))
 
 ; Smoke bombs are the way out of a battle.
 

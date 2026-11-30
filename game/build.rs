@@ -47,6 +47,13 @@ const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "assets/ninja-adventure/Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "assets/ninja-adventure/Ui/Emote/emote22.png";
+/// Bubbles over a monster with a status: stunned, burning, slowed, shocked.
+const EMOTE_STATUS: [(&str, &str); 4] = [
+    ("EMOTE_STUN", "emote3"),
+    ("EMOTE_BURN", "emote19"),
+    ("EMOTE_SLOW", "emote28"),
+    ("EMOTE_SHOCK", "emote21"),
+];
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
@@ -199,7 +206,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
-             ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
+             element: {}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -208,6 +215,11 @@ fn main() {
             m.exp,
             m.gold,
             m.boss,
+            match m.element {
+                Some((affinity, spell)) =>
+                    format!("Some((Affinity::{affinity:?}, Spell::{spell:?}))"),
+                None => "None".into(),
+            },
             ops.join(", "),
             script.turn,
             script.attacked,
@@ -226,6 +238,10 @@ fn main() {
     ctx.sheets.insert("CARD_ICON".into(), CARD.into());
     ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
     ctx.sheets.insert("EMOTE_BITE".into(), EMOTE_BITE.into());
+    for (name, file) in EMOTE_STATUS {
+        let path = format!("assets/ninja-adventure/Ui/Emote/{file}.png");
+        ctx.sheets.insert(name.into(), path.into());
+    }
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30
     // and the thunder's 20×28.
     for (name, file) in [
@@ -237,6 +253,7 @@ fn main() {
         ("FX_RING", "Magic/Circle/SpriteSheetOrange.png"),
         ("FX_ICE", "Elemental/Ice/SpriteSheetB.png"),
         ("FX_THUNDER", "Elemental/Thunder/SpriteSheet.png"),
+        ("FX_ROCK", "Elemental/RockSpike/SpriteSheet.png"),
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }

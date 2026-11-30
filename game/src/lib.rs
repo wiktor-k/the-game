@@ -1013,9 +1013,14 @@ impl Game {
         }
         let member = match fighter {
             Fighter::Party(m) => &self.party[m],
-            Fighter::Enemy(_) => {
-                // Monsters fidget while they wait.
+            Fighter::Enemy(e) => {
+                // Monsters fidget while they wait; a status blinks a ring
+                // around them.
                 shown.walk = self.tick / 2 + 1;
+                if let Some(color) = battle.ring(e) {
+                    let area = shown.bounds_at(shown.px()).offset(1);
+                    scaled::ring(d, area, color, |mask| shown.draw(mask))?;
+                }
                 return shown.draw(d);
             }
         };
@@ -4215,6 +4220,135 @@ mod battle_tests {
         };
         assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), hp - damage);
         assert_eq!(game.inventory[scroll], 0, "the scroll wasn't used up");
+    }
+
+    /// In a battle in the arena with `monster`, the party hard to hurt,
+    /// holding `scroll`.
+    fn scroll_fight(monster: &str, scroll: &str) -> (Game, usize) {
+        let kind = assets::MONSTERS.iter().position(|m| m.name == monster);
+        let mut game = Game::with_map(Map::new(arena(kind.unwrap() as u16)), Point::new(16, 46));
+        let scroll = assets::ITEM_IDS.iter().position(|&i| i == scroll).unwrap();
+        game.inventory[scroll] = 1;
+        game.party[0].defense = 999;
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        (game, scroll)
+    }
+
+    const UP: Buttons = Buttons {
+        up: true,
+        ..PRESS_NONE
+    };
+    const PRESS_NONE: Buttons = Buttons {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        center: false,
+        a: false,
+        b: false,
+        x: false,
+        y: false,
+    };
+    const DEFEND: [Buttons; 2] = [
+        Buttons {
+            down: true,
+            ..PRESS_NONE
+        },
+        A,
+    ];
+
+    /// Casts the scroll at the monster, then waits for it to land.
+    fn cast(game: &mut Game, scroll: usize) {
+        fight_until(game, &[UP, A, A, A], |game| game.inventory[scroll] == 0);
+        fight_until(game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().casting().is_none()
+        });
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+    }
+
+    /// A rock scroll stuns: the monster loses its next turn, then it's
+    /// over.
+    #[test]
+    fn a_rock_scroll_stuns() {
+        let (mut game, scroll) = scroll_fight("Snake", "rock-scroll");
+        cast(&mut game, scroll);
+        let status = |game: &Game| game.battle.as_ref().unwrap().status_of(0);
+        assert_eq!(status(&game), Some(battle::Status::Stun));
+        let hp = game.party[0].hp;
+        fight_until(&mut game, &DEFEND, |game| status(game).is_none());
+        assert_eq!(game.party[0].hp, hp, "hit while stunned");
+    }
+
+    /// Elements: what a monster is immune to does nothing, what it absorbs
+    /// heals it, and no status sticks then, nor to a boss.
+    #[test]
+    fn elements_and_statuses() {
+        // The Flam absorbs fire.
+        let (mut game, scroll) = scroll_fight("Flam", "fire-scroll");
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
+        cast(&mut game, scroll);
+        let battle = game.battle.as_ref().unwrap();
+        assert!(battle.enemy_hp(0) > 10, "not healed");
+        assert_eq!(battle.status_of(0), None);
+        // The Skull is immune to ice, so fire does it twice the damage.
+        let (mut game, scroll) = scroll_fight("Skull", "ice-scroll");
+        let hp = game.battle.as_ref().unwrap().enemy_hp(0);
+        cast(&mut game, scroll);
+        assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), hp);
+        let (mut game, scroll) = scroll_fight("Skull", "fire-scroll");
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 200);
+        cast(&mut game, scroll);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.enemy_hp(0), 200 - 60);
+        assert_eq!(battle.status_of(0), Some(battle::Status::Burn));
+        // Burning, a tenth of its HP at each of its turns.
+        let hp = |game: &Game| game.battle.as_ref().unwrap().enemy_hp(0);
+        fight_until(&mut game, &DEFEND, |game| hp(game) < 140);
+        assert_eq!(hp(&game), 140 - 6);
+        // Slime3 absorbs ice: fire, three times. A boss: no status.
+        let (mut game, scroll) = scroll_fight("Slime3", "fire-scroll");
+        let hp = game.battle.as_ref().unwrap().enemy_hp(0);
+        cast(&mut game, scroll);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.enemy_hp(0), hp - 90);
+        assert_eq!(battle.status_of(0), None, "a status on a boss");
+    }
+
+    /// A monster can use a scroll on the party: its spell, and which it
+    /// is, shown.
+    #[test]
+    fn monsters_cast_scrolls() {
+        let (mut game, _) = scroll_fight("Snake", "rock-scroll");
+        let rock = assets::ITEM_IDS
+            .iter()
+            .position(|&i| i == "rock-scroll")
+            .unwrap() as u16;
+        let ops: &'static [crate::npc::Op] =
+            Box::leak(Box::new([crate::npc::Op::Cast(rock), crate::npc::Op::End]));
+        let caster = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops,
+            turn: Some(0),
+            ..assets::MONSTERS[0]
+        }));
+        game.battle.as_mut().unwrap().set_def(0, caster);
+        let hp = game.party[0].hp;
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().casting().is_some()
+        });
+        assert_eq!(
+            game.battle.as_ref().unwrap().casting(),
+            Some(usize::from(rock))
+        );
+        fight_until(&mut game, &DEFEND, |game| game.party[0].hp < hp);
+        assert_eq!(game.party[0].hp, hp.saturating_sub(35));
     }
 
     /// Something that heals all, in battle: no one to choose, everyone

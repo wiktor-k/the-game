@@ -91,3 +91,60 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Scaled<'_, D> {
         self.inner.fill_solid(&visible, color)
     }
 }
+
+/// Which pixels get drawn in its area, up to 64 wide and high: to ring
+/// them, see [`ring`].
+pub struct Mask {
+    area: Rectangle,
+    rows: [u64; 64],
+}
+
+impl Dimensions for Mask {
+    fn bounding_box(&self) -> Rectangle {
+        self.area
+    }
+}
+
+impl DrawTarget for Mask {
+    type Color = Rgb565;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        for Pixel(p, _) in pixels {
+            let at = p - self.area.top_left;
+            if (0..64).contains(&at.x) && (0..64).contains(&at.y) {
+                self.rows[at.y as usize] |= 1 << at.x;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A ring a pixel wide around what `draw` draws within `area`, in `color`:
+/// the pixels next to it, up, down or to the side, it leaves empty.
+pub fn ring<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: Rectangle,
+    color: Rgb565,
+    draw: impl FnOnce(&mut Mask) -> Result<(), core::convert::Infallible>,
+) -> Result<(), D::Error> {
+    let mut mask = Mask {
+        area,
+        rows: [0; 64],
+    };
+    let _ = draw(&mut mask);
+    let rows = &mask.rows;
+    let pixels = (0..64).flat_map(|y| {
+        let row = rows[y];
+        let above = if y > 0 { rows[y - 1] } else { 0 };
+        let below = rows.get(y + 1).copied().unwrap_or(0);
+        let ring = (row << 1 | row >> 1 | above | below) & !row;
+        (0..64)
+            .filter(move |x| ring & 1 << x != 0)
+            .map(move |x| Pixel(area.top_left + Point::new(x, y as i32), color))
+    });
+    d.draw_iter(pixels)
+}

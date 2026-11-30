@@ -190,6 +190,8 @@ pub enum Op {
     Attack,
     Drain,
     Spell(Spell, u16),
+    /// Uses up a scroll, an item, casting its spell; it shows which.
+    Cast(u16),
     HealAlly(u16),
     HealAllies(u16),
     Revive,
@@ -277,6 +279,7 @@ impl Op {
             Op::Attack => "Op::Attack".into(),
             Op::Drain => "Op::Drain".into(),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
+            Op::Cast(item) => format!("Op::Cast({item})"),
             Op::HealAlly(hp) => format!("Op::HealAlly({hp})"),
             Op::HealAllies(hp) => format!("Op::HealAllies({hp})"),
             Op::Revive => "Op::Revive".into(),
@@ -401,6 +404,7 @@ pub enum Spell {
     Fire,
     Ice,
     Thunder,
+    Rock,
 }
 
 impl Spell {
@@ -410,6 +414,7 @@ impl Spell {
             "fire" => Some(Spell::Fire),
             "ice" => Some(Spell::Ice),
             "thunder" => Some(Spell::Thunder),
+            "rock" => Some(Spell::Rock),
             _ => None,
         }
     }
@@ -572,7 +577,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -741,8 +746,17 @@ pub struct Monster {
     pub music: Option<String>,
     /// A boss: there's no running from it.
     pub boss: bool,
+    /// What it makes of an element: `(immune fire)` or `(absorb fire)`.
+    pub element: Option<(Affinity, Spell)>,
     /// What it does: `(on turn …)`, `(on attacked …)`, `(on dead …)`.
     pub script: Script,
+}
+
+/// What a monster makes of an element, see [`Monster::element`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Affinity {
+    Immune,
+    Absorb,
 }
 
 /// Reads the monster list.
@@ -777,6 +791,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             gold: 0,
             music: None,
             boss: false,
+            element: None,
             script: Script::default(),
         };
         let mut sections = Vec::new();
@@ -792,6 +807,20 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("boss", [], _) => {
                     m.boss = true;
+                    continue;
+                }
+                (affinity @ ("immune" | "absorb"), [element], line) => {
+                    let Some(spell) = Spell::named(symbol(element)?) else {
+                        return Err(format!("line {line}: expected fire, ice, thunder or rock"));
+                    };
+                    if m.element.is_some() {
+                        return Err(format!("line {line}: {id} has an element already"));
+                    }
+                    let affinity = match affinity {
+                        "immune" => Affinity::Immune,
+                        _ => Affinity::Absorb,
+                    };
+                    m.element = Some((affinity, spell));
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),
@@ -908,7 +937,7 @@ struct Compiler<'a> {
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
     "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "ice", "thunder",
-    "heal", "heal-all", "revive", "drop",
+    "rock", "cast", "heal", "heal-all", "revive", "drop",
 ];
 
 impl Compiler<'_> {
@@ -1057,7 +1086,8 @@ impl Compiler<'_> {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
         let battle = [
-            "attack", "drain", "fire", "ice", "thunder", "heal-all", "revive", "drop",
+            "attack", "drain", "fire", "ice", "thunder", "rock", "cast", "heal-all", "revive",
+            "drop",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -1076,6 +1106,17 @@ impl Compiler<'_> {
                 arity(1..=1)?;
                 self.ops
                     .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
+            }
+            // (cast fire-scroll): a scroll's spell, the scroll shown.
+            "cast" => {
+                arity(1..=1)?;
+                let item = self.item(&args[0])?;
+                if !matches!(self.items[usize::from(item)].effect, Effect::Spell(..)) {
+                    return Err(format!(
+                        "line {line}: (cast …) needs a scroll, a spell item"
+                    ));
+                }
+                self.ops.push(Op::Cast(item));
             }
             // A monster heals one of its side; an NPC, the party.
             "heal" if self.monster => {
@@ -1624,7 +1665,8 @@ mod tests {
     const ITEMS: &str = r#"
         (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
         (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")
-        (item key "Key" "Other/Key.png" key "Opens a door.")"#;
+        (item key "Key" "Other/Key.png" key "Opens a door.")
+        (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks.")"#;
 
     const CHARACTERS: &str = r#"
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
@@ -1838,7 +1880,7 @@ mod tests {
         );
         let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
                  (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
-                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)) (heal-all 4))
+                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)) (heal-all 4) (cast rock-scroll))
                  (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
         let boss = &monsters_of(src).unwrap()[0];
         assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
@@ -1850,6 +1892,7 @@ mod tests {
         }));
         assert!(script.ops.contains(&Op::Revive));
         assert!(script.ops.contains(&Op::Spell(Spell::Fire, 20)));
+        assert!(script.ops.contains(&Op::Cast(3)));
         assert!(script.ops.contains(&Op::HealAlly(9)));
         assert!(script.ops.contains(&Op::HealAllies(4)));
         assert_eq!(
@@ -1857,6 +1900,14 @@ mod tests {
             "Op::Spell(Spell::Ice, 5)"
         );
         assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
+        // What it makes of an element: one at most, a scroll to cast.
+        let src = r#"(monster f "F" "F" (hp 9) (speed 1) (absorb fire))"#;
+        let flam = &monsters_of(src).unwrap()[0];
+        assert_eq!(flam.element, Some((Affinity::Absorb, Spell::Fire)));
+        let twice = r#"(monster f "F" "F" (hp 9) (speed 1) (immune ice) (absorb fire))"#;
+        assert!(monsters_of(twice).unwrap_err().contains("element already"));
+        let src = r#"(monster f "F" "F" (hp 9) (speed 1) (on turn (cast potion)))"#;
+        assert!(monsters_of(src).unwrap_err().contains("needs a scroll"));
         assert_eq!(slime.script, Script::default());
         let monster_err = |script: &str| {
             let src = format!(r#"(monster b "B" "B" (hp 9) (speed 1) {script})"#);
@@ -2255,7 +2306,7 @@ mod tests {
         );
         assert_eq!(
             err("(on talk (give porion))"),
-            "line 1: unknown item porion (items: potion, medipack, key)"
+            "line 1: unknown item porion (items: potion, medipack, key, rock-scroll)"
         );
     }
 }

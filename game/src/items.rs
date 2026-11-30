@@ -47,6 +47,7 @@ pub enum Spell {
     Fire,
     Ice,
     Thunder,
+    Rock,
 }
 
 impl Spell {
@@ -55,6 +56,18 @@ impl Spell {
             Spell::Fire => "fire",
             Spell::Ice => "ice",
             Spell::Thunder => "thunder",
+            Spell::Rock => "rock",
+        }
+    }
+
+    /// The element it's strong against what's at home in: fire and ice,
+    /// thunder and rock.
+    pub fn opposite(self) -> Spell {
+        match self {
+            Spell::Fire => Spell::Ice,
+            Spell::Ice => Spell::Fire,
+            Spell::Thunder => Spell::Rock,
+            Spell::Rock => Spell::Thunder,
         }
     }
 }
