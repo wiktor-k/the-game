@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="43">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="45">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Hinoki Village"/>
@@ -326,6 +326,8 @@
 </data>
  </layer>
  <objectgroup id="11" name="markers">
+  <object id="43" name="fishing" x="0" y="370" width="480" height="38"/>
+  <object id="44" name="fishing" x="312" y="202" width="76" height="42"/>
   <object id="1" name="to cave" x="352" y="64" width="16" height="16">
    <properties>
     <property name="map" value="cave"/>
@@ -519,8 +521,24 @@
    <properties>
     <property name="script">(on talk
   (face player)
-  (say &quot;Shh, the fish are biting.&quot;
-       &quot;Funny, nobody up on the bridge ever notices me down here.&quot;)
+  (if fed-fisher
+    (if (has silver-cup)
+      (say &quot;Any luck? Try the pond too.&quot;)
+      (say &quot;Something shiny glints down there. Maybe you'll hook it!&quot;))
+    (do
+      (say &quot;Shh, the fish are... oh, who am I kidding.&quot;
+           &quot;Not a single bite in three days. I'm starving!&quot;)
+      (ask &quot;Got anything to eat?&quot;
+        (&quot;Yes&quot;
+          (use &quot;Give what?&quot;
+            (food
+              (take picked)
+              (say &quot;Mmm! I feel alive again. Thank you!&quot;
+                   &quot;Here, take my rod. I've had enough fishing for a while.&quot;)
+              (give fishing-rod)
+              (say &quot;Face the water and press A. When the float dips, pull, quick!&quot;)
+              (set fed-fisher))))
+        (&quot;No&quot; (say &quot;Oh... I'll just sit here and starve, then.&quot;)))))
   (face down))</property>
     <property name="sprite" value="Woman"/>
    </properties>
@@ -541,6 +559,9 @@
 (on talk
   (face player)
   (say &quot;I'm not allowed on the bridge alone!&quot;)
+  (unless (has silver-cup)
+    (say &quot;...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river.&quot;
+         &quot;But I slipped and it fell in! Don't tell the elder!&quot;))
   (when (has card-case)
     (ask &quot;You've got cards? Play me! For fun, or for real?&quot;
       (&quot;For fun&quot;
@@ -649,7 +670,8 @@
   </object>
   <object id="36" name="chest" x="72.0824" y="137.986">
    <properties>
-    <property name="chest" value="silver-cup"/>
+    <property name="chest" value="larva-card"/>
+    <property name="say" value="I thought the Silver Cup would be here, but it's just a card."/>
    </properties>
    <point/>
   </object>

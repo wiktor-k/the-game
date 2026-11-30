@@ -13,7 +13,7 @@ use crate::{
     battle::MonsterDef,
     birds::BirdDef,
     cards::CardDef,
-    items::{CharacterDef, Effect, ItemDef, Poses, Slot, Spell, Stat},
+    items::{CharacterDef, Effect, Gain, ItemDef, Poses, Slot, Spell, Stat},
     npc::{NpcDef, Op},
 };
 
@@ -155,6 +155,8 @@ pub struct MapData {
     pub above: &'static [&'static [u16]],
     /// Areas that put the player on another level, e.g. ends of a bridge.
     pub zones: &'static [Zone],
+    /// Water to fish in.
+    pub fishing: &'static [Rectangle],
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],

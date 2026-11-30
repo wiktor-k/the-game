@@ -21,6 +21,11 @@ impl Map {
     }
 
     /// The warp whose area contains `feet`.
+    /// Whether `at` is water to fish in.
+    pub fn fishing_at(&self, at: Point) -> bool {
+        self.data.fishing.iter().any(|water| water.contains(at))
+    }
+
     pub fn warp_at(&self, feet: Point) -> Option<&'static Warp> {
         self.data.warps.iter().find(|warp| warp.area.contains(feet))
     }

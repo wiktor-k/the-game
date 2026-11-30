@@ -15,6 +15,7 @@ mod cards;
 mod case;
 mod dialogue;
 mod duel;
+mod fishing;
 mod items;
 mod map;
 mod menu;
@@ -39,6 +40,7 @@ use audio::AudioEvent;
 use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
 use dialogue::Dialogue;
 use duel::{Duel, Taken};
+use fishing::Fishing;
 use items::{Gain, MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
@@ -166,6 +168,8 @@ pub struct Game {
     cards: [u8; assets::CARD_COUNT],
     /// A game of cards going on, if any; the world waits meanwhile.
     duel: Option<Duel>,
+    /// Fishing, while the player does.
+    fishing: Option<Fishing>,
     /// The hand last played, to start with next time.
     hand: heapless::Vec<u8, { cards::HAND }>,
     /// Cards opponents won, to win back.
@@ -408,6 +412,7 @@ impl Game {
             inventory: [0; assets::ITEM_COUNT],
             cards: [0; assets::CARD_COUNT],
             duel: None,
+            fishing: None,
             hand: heapless::Vec::new(),
             taken: Taken::new(),
             bench: Party::new(),
@@ -778,7 +783,13 @@ impl Game {
             self.dialogue_top = Some(!self.dialogue_top());
             self.play(Sfx::Cursor);
         }
-        // A reads on through the text, or talks to whoever is in front.
+        // Fishing takes A and B.
+        if self.fishing.is_some() && self.dialogue.is_none() {
+            self.update_fishing(pressed);
+            (pressed.a, pressed.b) = (false, false);
+        }
+        // A reads on through the text, or talks to whoever is in front; with
+        // the rod, facing water, it casts.
         if pressed.a {
             match &mut self.dialogue {
                 Some(dialogue) => {
@@ -789,13 +800,19 @@ impl Game {
                 None => {
                     if let Some(npc) = self.npc_in_front() {
                         self.npcs[npc].talk();
+                    } else if self.inventory[assets::FISHING_ROD] > 0 {
+                        let (feet, dir) = (self.player.feet(), self.player.dir);
+                        self.fishing = Fishing::cast(&self.map, feet, dir, &mut self.rng);
+                        if self.fishing.is_some() {
+                            self.play(Sfx::Slash);
+                        }
                     }
                 }
             }
         }
 
         let before = self.player.pos;
-        if choosing {
+        if choosing || self.fishing.is_some() {
             self.player.walk = 0;
         } else {
             self.move_player(input);
@@ -1113,6 +1130,7 @@ impl Game {
 
     /// A battle against NPC `first` as `monster`, and the monsters near it.
     fn start_battle(&mut self, first: usize, monster: u16) {
+        self.fishing = None;
         let center = self.npcs[first].actor.feet();
         let mut foes: heapless::Vec<(usize, u16), MAX_ENEMIES> = heapless::Vec::new();
         let _ = foes.push((first, monster));
@@ -1240,6 +1258,63 @@ impl Game {
         let _ = self.audio.push(AudioEvent::Music(music));
     }
 
+    /// A tick of fishing: a catch goes in the bag (or the Cards) and is held
+    /// up; one that got away says so.
+    fn update_fishing(&mut self, pressed: Buttons) {
+        let Some(fishing) = &mut self.fishing else {
+            return;
+        };
+        match fishing.update(pressed, &mut self.rng) {
+            fishing::Step::Fishing(sound) => {
+                if let Some(sfx) = sound {
+                    self.play(sfx);
+                }
+            }
+            fishing::Step::Hooked => {
+                let what = self.catch();
+                match what {
+                    Gain::Item(item) => {
+                        let n = &mut self.inventory[item];
+                        *n = n.saturating_add(1).min(items::MAX_COUNT);
+                    }
+                    Gain::Card(card) => self.cards[card] = self.cards[card].saturating_add(1),
+                    Gain::Cards => {}
+                }
+                if let Some(fishing) = &mut self.fishing {
+                    fishing.hold_up(what);
+                }
+            }
+            fishing::Step::GotAway => {
+                self.fishing = None;
+                self.dialogue = Some(Dialogue::new("It got away...", None));
+            }
+            fishing::Step::Done => self.fishing = None,
+        }
+    }
+
+    /// What's on the hook: the Silver Cup while the player hasn't got it,
+    /// otherwise one of `CATCHES` by how often (a card only with the Cards).
+    fn catch(&mut self) -> Gain {
+        if self.inventory[assets::FIRST_CATCH] == 0 {
+            return Gain::Item(assets::FIRST_CATCH);
+        }
+        let case = self.inventory[assets::CARD_CASE] > 0;
+        let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
+        let total: u32 = assets::CATCHES
+            .iter()
+            .filter(can)
+            .map(|&(_, w)| u32::from(w))
+            .sum();
+        let mut pick = npc::roll(&mut self.rng) % total.max(1);
+        for &(gain, weight) in assets::CATCHES.iter().filter(can) {
+            match pick.checked_sub(u32::from(weight)) {
+                Some(rest) => pick = rest,
+                None => return gain,
+            }
+        }
+        assets::CATCHES[0].0
+    }
+
     /// The game of cards is over: a card changes hands, unless it was
     /// friendly, and the script that dealt goes on.
     fn end_duel(&mut self, outcome: duel::Outcome) {
@@ -1297,7 +1372,7 @@ impl Game {
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
-        (self.pick, self.bumped) = (Pick::None, None);
+        (self.pick, self.bumped, self.fishing) = (Pick::None, None, None);
         self.start_music();
         self.reset_trail();
         self.settle();
@@ -1544,6 +1619,9 @@ impl Game {
         self.map.draw_above(&mut world, &view, time_ms)?;
         for (actor, fighter) in front {
             self.draw_actor(&mut world, actor, fighter)?;
+        }
+        if let Some(fishing) = &self.fishing {
+            fishing.draw(&mut world, &self.player)?;
         }
         // Birds in the air, over everything.
         for bird in birds {
@@ -2062,6 +2140,123 @@ mod tests {
         assert!(at(226, 412), "under the bridge");
         assert!(at(280, 446), "under the trees");
         assert!(!at(280, 430), "in front of the trees");
+    }
+
+    /// The fisher, starving, takes any food, and gives her rod for it.
+    #[test]
+    fn the_fisher_trades_her_rod_for_food() {
+        let mut game = next_to(&assets::VILLAGE, "fisher", Dir::Right, Dir::Left);
+        let apple = item_index("apple");
+        game.inventory[apple] = 1;
+        game.inventory[item_index("permit")] = 1;
+        tap(&mut game, PRESS_A);
+        let words = said(&mut game, 8);
+        assert!(words.contains("starving"), "{words}");
+        // Yes: what she'd eat on top, the permit greyed out under it.
+        assert!(game.menu.is_some(), "nothing to pick from");
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[apple], 0, "not eaten");
+        said(&mut game, 12);
+        assert_eq!(has(&game, "fishing-rod"), 1);
+        game.notes.clear();
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 3).contains("shiny"), "a hint at the cup");
+    }
+
+    /// Where the Silver Cup used to be, a card, and a line about it either
+    /// way.
+    #[test]
+    fn the_cup_chest_has_a_card_now() {
+        let chest = assets::VILLAGE.npcs.iter().find(|n| {
+            n.chest.is_some()
+                && n.ops
+                    .iter()
+                    .any(|op| matches!(op, npc::Op::Say(s) if s.contains("Silver Cup")))
+        });
+        let ops = chest.expect("no chest says so").ops;
+        let says = ops
+            .iter()
+            .filter(|op| matches!(op, npc::Op::Say(s) if s.contains("Silver Cup")));
+        assert_eq!(says.count(), 2, "with the Cards and without");
+        assert!(ops.iter().any(|op| matches!(op, npc::Op::GiveCard(..))));
+        assert!(
+            !ops.iter().any(
+                |op| matches!(op, npc::Op::Give(i, _) if usize::from(*i) == assets::FIRST_CATCH)
+            )
+        );
+    }
+
+    /// On the river bank, facing the water.
+    fn by_the_river() -> Game {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(312, 412));
+        (game.sleep, game.dialogue) = (None, None);
+        game.player.dir = Dir::Up;
+        game
+    }
+
+    /// Waits for a bite, at most as long as one can take.
+    fn wait_for_a_bite(game: &mut Game) {
+        for _ in 0..400 {
+            if game.fishing.as_ref().is_some_and(|f| f.biting()) {
+                return;
+            }
+            game.update(Buttons::default());
+        }
+        panic!("nothing bit");
+    }
+
+    /// With the rod, facing water, A casts; a bite hooked in time is the
+    /// Silver Cup the first time, held up with a note, then a fish or the
+    /// like.
+    #[test]
+    fn fishing_up_the_silver_cup() {
+        let mut game = by_the_river();
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.is_none(), "fished without a rod");
+        game.inventory[assets::FISHING_ROD] = 1;
+        game.player.dir = Dir::Down;
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.is_none(), "fished in the grass");
+        game.player.dir = Dir::Up;
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.is_some());
+        let feet = game.player.feet();
+        wait_for_a_bite(&mut game);
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[assets::FIRST_CATCH], 1);
+        assert_eq!(
+            game.notes.front(),
+            Some(&(Gain::Item(assets::FIRST_CATCH), 1))
+        );
+        assert_eq!(game.player.feet(), feet, "walked off fishing");
+        for _ in 0..70 {
+            game.update(Buttons::default());
+        }
+        assert!(game.fishing.is_none(), "still holding it up");
+        // Then the rest, never a card without the Cards.
+        for _ in 0..200 {
+            assert!(matches!(game.catch(), Gain::Item(i) if i != assets::FIRST_CATCH));
+        }
+        game.inventory[assets::CARD_CASE] = 1;
+        assert!((0..2000).any(|_| matches!(game.catch(), Gain::Card(_))));
+    }
+
+    /// A bite left too long gets away, and says so.
+    #[test]
+    fn a_slow_hand_loses_the_fish() {
+        let mut game = by_the_river();
+        game.inventory[assets::FISHING_ROD] = 1;
+        tap(&mut game, PRESS_A);
+        wait_for_a_bite(&mut game);
+        for _ in 0..40 {
+            game.update(Buttons::default());
+        }
+        assert!(game.fishing.is_none());
+        assert_eq!(
+            game.dialogue.as_ref().map(|d| d.text),
+            Some("It got away...")
+        );
+        assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
     }
 
     /// Rin's card waits in the dojo's jar until there's a case for it.
@@ -2964,6 +3159,7 @@ mod battle_tests {
             levels: &LEVELS,
             above,
             zones: &[],
+            fishing: &[],
             warps: &[],
             music: None,
             exit: None,
@@ -3996,6 +4192,7 @@ mod level_tests {
         ],
         above: &[],
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
+        fishing: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -4079,6 +4276,7 @@ mod npc_tests {
         }],
         above: &[],
         zones: &[],
+        fishing: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -4269,6 +4467,7 @@ mod item_tests {
         }],
         above: &[],
         zones: &[],
+        fishing: &[],
         warps: &[],
         music: None,
         exit: None,

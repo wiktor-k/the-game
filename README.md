@@ -56,6 +56,7 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   Stepping in fades to the other map. Don't put the arrival point on a warp;
   `cargo test` checks that every arrival is free, and that every map, warp
   and chest can be walked to from the start, up ladders and over bridges.
+- Rectangle objects named `fishing` mark water to fish in (see Fishing).
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -291,8 +292,9 @@ A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
 armor and accessory icons cut out of the pack's `Ui/Skill Icon`.
 
 A chest is an object with a `chest` property naming the item in it, plus an
-optional `count` and `level`; like NPCs, use a point object. It gives its
-item once and stays open (a flag `chest:<map>:<object id>` remembers it).
+optional `count`, `level` and `say` (a line said on opening it); like NPCs,
+use a point object. It gives its item once and stays open (a flag
+`chest:<map>:<object id>` remembers it).
 Whatever comes in, from a chest, a script's `(give …)` or what beaten
 monsters leave behind, gets a note like "Got Big Sword" (or "Got 3
 Onigiri"), with its icon, at the top of the screen for two seconds (at the
@@ -489,6 +491,20 @@ The second is a maze: the Small Key for the locked stairs down lies at the
 end of the ledges, the Big Sword at the end of a tunnel hidden behind the
 rock, and monsters lie in ambush along the way. The third is the Demon
 Cyclops' hall.
+
+## Fishing
+
+The fisher by the bridge is starving: say yes and give her anything to
+eat (`(use "Give what?" (food …))`) and she gives the Fishing Rod. With it,
+facing water marked by a `fishing` rectangle (the river and the pond in the
+village), A casts. A bubble shows the float is waiting; now and then a fish
+nibbles, the float twitching, and A then scares it off ("It got away...").
+When one bites, the float goes under with a splash and a red "!": A hooks
+it, if it comes within half a second. A before anything nibbles, or B,
+reels in. The catch is held up and noted: the Silver Cup while the player
+hasn't got it (so the story needs one catch; the kid dropped it in the
+river), otherwise Fish, Shrimp, Calamari or Octopus, all food, and rarely
+a Fish card (`CATCHES` in `game/build.rs` says how often).
 
 ## Cards
 

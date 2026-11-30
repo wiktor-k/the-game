@@ -35,6 +35,21 @@ const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
 const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
+/// Fishing: the rod that lets the player fish, the catch while the player
+/// hasn't got it, and the rest by how often, out of their sum (cards only
+/// with the Cards to keep them in).
+const FISHING_ROD: &str = "fishing-rod";
+const FIRST_CATCH: &str = "silver-cup";
+const CATCHES: [(&str, u8); 5] = [
+    ("fish", 50),
+    ("shrimp", 30),
+    ("calamari", 12),
+    ("octopus", 6),
+    ("fish-card", 2),
+];
+/// Bubbles over the player: waiting for a bite, and a bite.
+const EMOTE_WAIT: &str = "assets/ninja-adventure/Ui/Emote/emote20.png";
+const EMOTE_BITE: &str = "assets/ninja-adventure/Ui/Emote/emote22.png";
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
@@ -212,6 +227,8 @@ fn main() {
     ctx.sheets.insert("GOLD".into(), GOLD.into());
     ctx.sheets.insert("ROCK".into(), ROCK.into());
     ctx.sheets.insert("CARD_ICON".into(), CARD.into());
+    ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
+    ctx.sheets.insert("EMOTE_BITE".into(), EMOTE_BITE.into());
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30
     // and the thunder's 20×28.
     for (name, file) in [
@@ -252,6 +269,37 @@ fn main() {
     )
     .unwrap();
     writeln!(code, "pub const CARD_CASE: usize = {case};").unwrap();
+    let item = |id: &str| {
+        let n = ctx.items.iter().position(|item| item.id == id);
+        n.unwrap_or_else(|| panic!("items.lisp needs {id}"))
+    };
+    writeln!(
+        code,
+        "pub const FISHING_ROD: usize = {};",
+        item(FISHING_ROD)
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "pub const FIRST_CATCH: usize = {};",
+        item(FIRST_CATCH)
+    )
+    .unwrap();
+    let catches: Vec<String> = CATCHES
+        .iter()
+        .map(
+            |&(id, weight)| match ctx.cards.iter().position(|card| card.id == id) {
+                Some(card) => format!("(Gain::Card({card}), {weight})"),
+                None => format!("(Gain::Item({}), {weight})", item(id)),
+            },
+        )
+        .collect();
+    writeln!(
+        code,
+        "pub static CATCHES: &[(Gain, u8)] = &[{}];",
+        catches.join(", ")
+    )
+    .unwrap();
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     let mut held_code = String::new();
     for item in ctx.items.clone() {
@@ -627,6 +675,8 @@ struct MapParts {
     above: Vec<Vec<u16>>,
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
+    /// Water to fish in: x, y, width, height.
+    fishing: Vec<(i32, i32, u32, u32)>,
     /// Named point objects: position and facing, if given.
     points: HashMap<String, ((i32, i32), Option<String>)>,
     /// x, y, width, height, target map and point.
@@ -679,6 +729,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         levels: Vec::new(),
         above: Vec::new(),
         zones: Vec::new(),
+        fishing: Vec::new(),
         points: HashMap::new(),
         warps: Vec::new(),
         npcs: Vec::new(),
@@ -756,6 +807,11 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
             format!("Zone {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), level: {level} }}")
         })
         .collect();
+    let fishing: Vec<String> = parts
+        .fishing
+        .iter()
+        .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
+        .collect();
     let warps: Vec<String> = parts
         .warps
         .iter()
@@ -777,6 +833,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     levels: &[{}],
     above: {},
     zones: &[{}],
+    fishing: &[{}],
     warps: &[{}],
     npcs: &[{}],
     birds: &[{}],
@@ -792,6 +849,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         levels.join(",\n        "),
         layers(&parts.above),
         zones.join(", "),
+        fishing.join(", "),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
@@ -932,6 +990,12 @@ fn add_layer(
                     let warp = convert_warp(&object)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
                     parts.warps.push(warp);
+                } else if object.name == "fishing" {
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("fishing must be a rectangle".into());
+                    };
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    parts.fishing.push((x, y, width as u32, height as u32));
                 } else if let Some(to) = parse_level(&object.name) {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err(format!("object \"{}\" must be a rectangle", object.name));
@@ -1083,9 +1147,9 @@ fn convert_warp(object: &tiled::Object) -> Result<(i32, i32, u32, u32, String, S
     ))
 }
 
-/// A chest: an object with a `chest` property naming the item in it, and an
-/// optional `count`. It's an NPC that gives the item once; a flag remembers
-/// that it's open.
+/// A chest: an object with a `chest` property naming the item in it, an
+/// optional `count`, and an optional `say`, a line said on opening it. It's
+/// an NPC that gives the item once; a flag remembers that it's open.
 fn convert_chest(
     object: &tiled::Object,
     level: u8,
@@ -1114,10 +1178,20 @@ fn convert_chest(
     // there are the Cards (`card-case`) to keep it in: it's just a card
     // till then.
     let flag = format!("chest:{map}:{}", object.id());
-    let take = format!("(do (set {flag}) (give {id} {count}))");
+    let say = match props.get("say") {
+        Some(StringValue(line)) => Some(format!("{line:?}")),
+        None => None,
+        _ => return Err("say must be a string".into()),
+    };
+    let first = say
+        .as_ref()
+        .map(|line| format!("(say {line})"))
+        .unwrap_or_default();
+    let take = format!("(do {first} (set {flag}) (give {id} {count}))");
     let take = match card {
         true => {
-            format!("(if (has {CARD_CASE}) {take} (say \"Huh? Just a card. I'll leave it here.\"))")
+            let leave = say.unwrap_or_else(|| "\"Huh? Just a card.\"".into());
+            format!("(if (has {CARD_CASE}) {take} (say {leave} \"I'll leave it here.\"))")
         }
         false => take,
     };

@@ -64,6 +64,24 @@
   "Bitter, but it wakes."
   (price 150))
 
+; Caught fishing (CATCHES in build.rs).
+
+(item shrimp "Shrimp" "Food/Shrimp.png" (heal 12)
+  "Tiny, but tasty."
+  (price 8))
+
+(item fish "Fish" "Food/Fish.png" (heal 25)
+  "Still wriggling."
+  (price 20))
+
+(item calamari "Calamari" "Food/Calamari.png" (heal 45)
+  "Chewy rings."
+  (price 40))
+
+(item octopus "Octopus" "Food/Octopus.png" (heal-all 25)
+  "Eight arms: enough to share."
+  (price 60))
+
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 
 (item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 30)
@@ -101,6 +119,9 @@
 
 (item permit "Permit" "Other/Letter.png" key
   "The elder's seal: into the mine.")
+
+(item fishing-rod "Fishing Rod" "Weapons/Fishing Rod/Sprite.png" key
+  "The fisher's. Face the water and press A.")
 
 (item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A ninja's blade."

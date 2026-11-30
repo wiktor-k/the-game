@@ -65,3 +65,6 @@
 
 (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
   "The mine's one eye.")
+
+(card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
+  "The one that didn't get away.")
