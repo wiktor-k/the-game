@@ -11,6 +11,13 @@
 
 ## Later
 
+- Cards (waiting for "card improvements go"): `unique` cards in
+  `cards.lisp` (Guard, Master, Elder, Mom, Rin, Cyclops) that opponents
+  leave out of their hand once the player owns one, unless they won it
+  from the player; silhouettes for cards not found yet in the Cards.
+  Later: a collector buying duplicates or trading three for a rare one;
+  stronger rematches once there are more cards.
+
 - Garden plots left unused for some nights grow over with weeds again.
 - Skills that raise the chance of rare drops like the ? Seed.
 
