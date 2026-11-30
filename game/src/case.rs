@@ -21,10 +21,14 @@ use crate::{
 
 const COLUMNS: usize = 5;
 /// A card and the gap after it.
-const CELL: i32 = 22;
-const CARD: u32 = 21;
-/// Rows of cards shown at once.
+const CELL: i32 = 20;
+const CARD: u32 = 19;
+/// Rows of cards shown at once, and how much of the next one shows under
+/// them, faded, as in the item lists.
 const ROWS: usize = 3;
+const PEEK: i32 = 6;
+/// The grid's height: the rows and what shows of the next.
+pub const HEIGHT: i32 = ROWS as i32 * CELL + PEEK;
 
 /// The grid of cards and its cursor, for the Cards and for picking a
 /// hand.
@@ -78,19 +82,20 @@ impl Grid {
         let grid_left = area.top_left.x + (area.size.width as i32 - width) / 2;
         let row = self.cursor / COLUMNS;
         let first = row.saturating_sub(ROWS - 1);
-        let shown = (first * COLUMNS..CARD_COUNT).take(ROWS * COLUMNS);
-        for i in shown {
+        let at = |i: usize| {
             let (column, row) = ((i % COLUMNS) as i32, (i / COLUMNS - first) as i32);
-            let at = Point::new(grid_left + column * CELL, top + row * CELL);
-            if owned[i] > 0 && left[i] == 0 {
-                let mut dim = Dim {
-                    inner: &mut *d,
-                    light: ui::POPUP_LIGHT,
-                };
-                draw_pile(&mut dim, i, 1, at)?;
-            } else {
-                draw_pile(d, i, if owned[i] > 0 { left[i] } else { 0 }, at)?;
-            }
+            Point::new(grid_left + column * CELL, top + row * CELL)
+        };
+        for i in (first * COLUMNS..CARD_COUNT).take(ROWS * COLUMNS) {
+            draw_cell(d, i, owned[i], left[i], at(i), 8)?;
+        }
+        // What fits of the next row, faded.
+        let below = Rectangle::new(
+            Point::new(area.top_left.x, top + ROWS as i32 * CELL),
+            Size::new(area.size.width, PEEK as u32),
+        );
+        for i in ((first + ROWS) * COLUMNS..CARD_COUNT).take(COLUMNS) {
+            draw_cell(&mut d.clipped(&below), i, owned[i], left[i], at(i), 4)?;
         }
         let at = Point::new(
             grid_left + (self.cursor % COLUMNS) as i32 * CELL,
@@ -101,7 +106,7 @@ impl Grid {
             .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
             .draw(d)?;
         let middle = area.center().x;
-        let bottom = top + ROWS as i32 * CELL + 1;
+        let bottom = top + HEIGHT + 1;
         if first > 0 {
             ui::more(d, Point::new(middle, above), true)?;
         }
@@ -176,7 +181,7 @@ impl Case {
         let _ = write!(s, "{found}/{CARD_COUNT}");
         ui::text_right(d, &s, Point::new(right, top), GREY)?;
         divider(d, area, top + 12)?;
-        divider(d, area, top + 16 + ROWS as i32 * CELL + 1)?;
+        divider(d, area, top + 16 + HEIGHT + 1)?;
         let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
         let card = self.grid.cursor;
         draw_name(
@@ -189,6 +194,24 @@ impl Case {
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
         self.grid.draw_about(d, cards, at, (right - left) as u32)
     }
+}
+
+/// Card `card` in the grid at `at`, `light` eighths bright: `left` of the
+/// `owned`, dimmed with none left.
+fn draw_cell<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    card: usize,
+    owned: u8,
+    left: u8,
+    at: Point,
+    light: u8,
+) -> Result<(), D::Error> {
+    let (count, light) = match (owned, left) {
+        (0, _) => (0, light),
+        (_, 0) => (1, light.min(ui::POPUP_LIGHT)),
+        (_, n) => (n, light),
+    };
+    draw_pile(&mut Dim { inner: d, light }, card, count, at)
 }
 
 /// `count` of card `card` at `at`: one, a pile with the edge of another
