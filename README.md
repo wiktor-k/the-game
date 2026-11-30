@@ -63,8 +63,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
-  it, higher ones above it while it stands under them (as with `above`), and
-  only its own level's collision applies.
+  it, higher ones over any part of it they overlap (`above` layers only
+  once its feet are under them), and only its own level's collision
+  applies. A bridge's tiles, ends included, all belong on its level.
   Rectangle objects named `level 0`, `level 1`, … switch the player to that
   level while its feet are inside. The bridge in `village.tmx` shows the idea:
   its span is on level 1, `level 1` zones sit on its ends and `level 0` zones

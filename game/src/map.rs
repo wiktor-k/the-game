@@ -118,14 +118,26 @@ impl Map {
     /// Whether anything is drawn over `area` for someone on `level`: an
     /// `above` layer (tree tops, roofs) or a higher level (a bridge).
     pub fn is_covered(&self, area: &Rectangle, level: u8) -> bool {
+        self.is_under_above(area) || self.is_under_level(area, level)
+    }
+
+    /// Whether an `above` layer has anything in `area`.
+    pub fn is_under_above(&self, area: &Rectangle) -> bool {
+        self.data.above.iter().any(|layer| self.drawn(layer, area))
+    }
+
+    /// Whether a level higher than `level` has anything in `area`.
+    pub fn is_under_level(&self, area: &Rectangle, level: u8) -> bool {
+        let mut higher = self.data.levels.iter().skip(usize::from(level) + 1);
+        higher.any(|l| l.layers.iter().any(|layer| self.drawn(layer, area)))
+    }
+
+    /// Whether `layer` has a tile in `area`.
+    fn drawn(&self, layer: &[u16], area: &Rectangle) -> bool {
         let (w, h) = (self.data.width as i32, self.data.height as i32);
-        let higher = self.data.levels.iter().skip(usize::from(level) + 1);
-        let mut layers = self.data.above.iter().chain(higher.flat_map(|l| l.layers));
-        layers.any(|layer| {
-            tiles(area)
-                .filter(|&(tx, ty)| (0..w).contains(&tx) && (0..h).contains(&ty))
-                .any(|(tx, ty)| layer[(ty * w + tx) as usize] != 0)
-        })
+        tiles(area)
+            .filter(|&(tx, ty)| (0..w).contains(&tx) && (0..h).contains(&ty))
+            .any(|(tx, ty)| layer[(ty * w + tx) as usize] != 0)
     }
 
     /// Draws the levels in `levels`, for the visible part (`view`, in pixels).

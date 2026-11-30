@@ -1057,12 +1057,15 @@ impl Game {
         }
     }
 
-    /// Whether `actor` stands under something drawn over it, like a bridge
-    /// or a tree top: where its feet are, not just a part of its sprite,
-    /// so whoever stands beside a bridge isn't cut in half by it.
+    /// Whether `actor` goes under something drawn over it: a higher level,
+    /// like a bridge over the road, wherever they overlap, so it doesn't
+    /// pop from over the bridge to under it; or a tree top where its feet
+    /// are, so whoever stands in front of the tree isn't cut by it.
     fn stands_under(&self, actor: &Actor) -> bool {
         let feet = Rectangle::new(actor.feet(), Size::new(1, 1));
-        self.map.is_covered(&feet, actor.level)
+        self.map
+            .is_under_level(&actor.bounds_at(actor.px()), actor.level)
+            || self.map.is_under_above(&feet)
     }
 
     /// Whether `actor` (NPC `me`, if it is one) can walk in a straight line
@@ -2179,7 +2182,8 @@ mod tests {
             let game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(x, y));
             game.stands_under(&game.player)
         };
-        assert!(!at(244, 412), "beside the bridge, its sprite over it");
+        assert!(at(244, 412), "beside the bridge, its sprite under it");
+        assert!(!at(252, 412), "clear of the bridge");
         assert!(at(226, 412), "under the bridge");
         assert!(at(280, 446), "under the trees");
         assert!(!at(280, 430), "in front of the trees");
