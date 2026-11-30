@@ -680,15 +680,15 @@
     <property name="facing" value="down"/>
     <property name="script">(on talk
   (face player)
-  (if (has permit)
-    (do
-      (say "A permit from the elder. Everything's in order."
+  (say "Halt! Entry to the mine requires the elder's permit. Show me the Permit.")
+  (use "Show what?"
+    (permit
+      (take permit)
+      (say "A permit from the elder. Everything's in order; I'll keep this."
            "Mind the bats down there.")
       (walk left 1)
       (face right)
-      (set guard-moved))
-    (say "Halt! Entry to the mine requires a permit."
-         "Permits are issued by the elder.")))</property>
+      (set guard-moved))))</property>
     <property name="sprite" value="Knight"/>
     <property name="unless" value="guard-moved"/>
    </properties>

@@ -45,9 +45,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   tileset): halves, quarters, all but a quarter, diagonal halves and corner
   triangles. Whatever is drawn on a collision tile is solid, to the pixel,
   flipped and rotated as placed, so more shapes are just more pixels in
-  `collision-shapes.png`. The pond, the river banks and the mine's pools use
-  them. Walking straight into a wall's edge by up to 4 pixels slips past it
-  (sliding along diagonals), but not around people or chests.
+  `collision-shapes.png`. Walking straight into a wall's edge by up to 4
+  pixels slips past it (sliding along diagonals), but not around NPCs or
+  chests.
 - Named point objects mark places: `spawn` (in exactly one map) is where
   the game starts, others are where warps arrive. An optional string
   property `facing` (`up`, `down`, `left`, `right`) turns the player.
@@ -56,7 +56,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   Stepping in fades to the other map. Don't put the arrival point on a warp;
   `cargo test` checks that every arrival is free, and that every map, warp
   and chest can be walked to from the start, up ladders and over bridges.
-- Rectangle objects named `fishing` mark water to fish in (see Fishing).
+- Rectangle objects named `fishing` mark water to fish in: with the
+  `fishing-rod` item, A casts while facing one.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -65,10 +66,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   Rectangle objects named `level 0`, `level 1`, … switch the player to that
   level while its feet are inside. The bridge in `village.tmx` shows the idea:
   its span is on level 1, `level 1` zones sit on its ends and `level 0` zones
-  just beyond them, and level 1 collision keeps the player on the deck. On
-  the river bank below, the player walks under it. The maze below the mine
-  (`cave2.tmx`) has more: ledges on level 1, reached by ladders, with
-  bridges over the corridors.
+  just beyond them, and level 1 collision keeps the player on the deck.
+  `cave2.tmx` has ledges on level 1, reached by ladders, with bridges over
+  the corridors.
 - Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
 - A map property `exit`, a map and a point like `village cave-door`, makes
   it a dungeon: a smoke bomb from the menu takes the party there.
@@ -76,8 +76,7 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
   `4 - Village`. Every map needs one, so a save loaded there plays the right
   track. A map with the track that's playing already keeps it going rather
-  than starting over (houses have the village's). Copy more tracks from the
-  pack as needed.
+  than starting over.
 - A map property `name` is what save slots call the place, e.g. `Hinoki
   Village` (default: the file name).
 - Not supported: infinite maps, flipped or rotated tiles, image collection
@@ -126,8 +125,7 @@ object, placed where its feet are. Properties:
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
 - `when`: a flag; the NPC (or chest) is only there while it's set.
-- `unless`: a flag; the NPC is gone while it's set, like the sword on the
-  dojo wall once won.
+- `unless`: a flag; the NPC is gone while it's set.
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again.
 - `reach`: for monsters, how close in tiles the player can come before it
@@ -138,13 +136,10 @@ object, placed where its feet are. Properties:
 
 Scripts are S-expressions with up to three sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
-hides itself is never seen); `talk` runs instead while the player talks to the NPC (A while
-facing it), `touch` when the player walks into it, then `start` carries on
-where it was. Scripts run alongside the
-game, so the text box never stops anything: A (or B) shows the rest of the
-text or the next page, Y moves the box between the top and the bottom, and
-walking away closes it, like in Chrono Trigger. The menu doesn't open while
-someone talks.
+hides itself is never seen); `talk` runs instead while the player talks to
+the NPC (A while facing it), `touch` when the player walks into it, then
+`start` carries on where it was. Scripts run alongside the game: a text box
+doesn't stop anything, and walking away closes it.
 
 ```lisp
 (on start
@@ -162,7 +157,7 @@ someone talks.
 | ------- | - |
 | `(say "text" …)` | a text box per string, `\n` breaks the line |
 | `(walk dir tiles)` | `dir` is `up`, `down`, `left` or `right`; waits while blocked |
-| `(wander tiles)` | a tile's step in a free direction, at random, never more than `tiles` from where the NPC started: the villagers, the dog and the chickens loop it with `(one-of …)` pauses and looks around |
+| `(wander tiles)` | a tile's step in a free direction, at random, never more than `tiles` from where the NPC started |
 | `(face dir)`, `(face player)` | |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
@@ -182,13 +177,12 @@ someone talks.
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
-| `(cards who (deck card …) (skill n) friendly)` | a game of cards (see Cards) against `who`, a name that remembers the cards they win; their hand comes from the deck and those cards. `skill` 0 to 3 (0 if left out), `friendly` for no card changing hands; waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
+| `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand comes from the deck and those cards. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); `friendly`: no card changes hands. Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
-is an NPC drawn as that tile: a prop like the rubble in the cave, which
-hides itself when blown up, or the locked door in the maze below it:
+is an NPC drawn as that tile, a prop like a locked door:
 
 ```lisp
 (on start
@@ -202,39 +196,14 @@ hides itself when blown up, or the locked door in the maze below it:
 ```
 
 A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
-a spot where a bird pecks the ground. Coming within about two tiles scares
-it off: it flies away from the player, above everything, and a while later
-lands on one of the map's bird spots, one away from the player. The village
-has four.
+a spot where a bird pecks the ground; scared off, it flies to another of
+the map's bird spots.
 
-A point object with a `sign` property is something to read: pressing A
-while facing it shows the text. Draw the sign (or statue) with tiles and
-put collision under it; the object itself is invisible. A point object with
-just a `script` is the same, with a script instead of a text: Ben's bed
-asks whether to rest, then `(sleep)`s and `(heal)`s the party (they sparkle).
-A rectangle with just a `script` is in the way and there to talk to all
-over it, so it needs no collision: the stone frogs in the village and by the
-stairs to the boss share `game/maps/frog.lisp` (a `script-file`). They say
-something wise, then offer to save, or to take an offering, only one that
-does something: an apple heals the party, a cookie's fortune gets read out
-(one of ten), both get eaten; the Gold Cup takes the party to Grod and
-stays theirs.
-
-Touching the sword on the dojo wall (two tile objects sharing
-`dojo-sword.lisp`), the master offers to fight for it: winning gets the
-Dojo Blade and takes the sword off the wall (`unless`), losing just gets
-the hero mocked. The chickens' pen has a gate; a chicken given a cookie
-lays an egg every other time or so.
-
-A new game starts in the Hero's home (`house4.tmx`), in bed: the screen is
-dark while Mom says good morning (the bed's `(wake)`), then it fades in and
-he gets up; the bed is for resting like Ben's. Mom gives him a 200 gold
-allowance, once. A guard (`Knight`) blocks the mine: entry requires a
-permit. The elder (`house5.tmx`) gives one, with three smoke bombs, only
-to a hero with the Silver Cup and Rin in the party ("it's dangerous to go
-alone"); shown it, the guard steps aside for good (`guard-moved`: one
-guard object with `unless`, one beside the door with `when`). The jar in
-the elder's house has an apple.
+A point object with a `sign` property is something to read: A while facing
+it shows the text. Draw the sign with tiles and put collision under it;
+the object itself is invisible. A point object with just a `script` is the
+same, with a script instead of a text. A rectangle with just a `script` is
+in the way and there to talk to all over it, so it needs no collision.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
@@ -247,7 +216,7 @@ Mistakes are reported at build time with the NPC's name and line, including
 item names that aren't in `items.lisp`. In the compiled script flags and
 items are numbers. Text is ASCII only for now.
 
-## Items, chests and the menu
+## Items and chests
 
 `game/items.lisp` lists the items: the name used in scripts, the name shown,
 an icon from `game/assets/ninja-adventure/Items` and what it does:
@@ -257,26 +226,17 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 (item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
 ```
 
-Healing items are always food, from `Items/Food`: from an apple (6 HP,
-`(heal 6)`) to honey (all of it, `(heal full)`); roast meat,
-`(heal-all 40)`, gives everyone in the party 40 HP, with no one to choose.
-Food doesn't reach the fallen: a revive herb, `(revive 30)`, brings one
-back with 30 HP.
-Apples are cheap, and most monsters leave one behind every other time.
-Items with `flee`, like the smoke bomb, get the party away from a battle,
-and from the menu out of a dungeon (a map with an `exit`); elsewhere the
-menu shows them grey. Spells, `(fire n)`, `(ice n)` and `(thunder n)`, deal
-n damage to one monster, whatever its defense, each with its own animation
-and sound; they're used only in battle. The scrolls cast
-them (fire 30, ice 40, thunder 50); monsters drop them now and then.
+Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
+`(revive n)` (a fallen one back up with n HP; healing doesn't reach the
+fallen), `flee` (away from a battle; from the menu, out of a dungeon),
+`(fire n)`, `(ice n)`, `(thunder n)` (n damage to one monster, whatever its
+defense, in battle only) and `key` (never used up; scripts check for it
+with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
+Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
+means anything that heals or revives.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
-the item back for half. Items without one, like key items, can't be bought
-or sold.
-
-Key items, like the dynamite, aren't used up from the menu or in battle
-(the menu shows them grey); scripts check for them with `(has …)`, ask for
-them with `(use …)` and take them with `(take …)`.
+the item back for half. Items without one can't be bought or sold.
 
 Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
 or `speed`):
@@ -288,42 +248,21 @@ or `speed`):
 ```
 
 A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
-`Items/Weapons` do) shows in the hand when striking. `Items/Gear` holds
-armor and accessory icons cut out of the pack's `Ui/Skill Icon`.
+`Items/Weapons` do) shows in the hand when striking. A weapon's hidden
+`(critical n)` adds n in a hundred to the 5 of a critical hit (twice the
+damage); gear's hidden `(counter n)` strikes back at a monster that hits
+its wearer, n times in a hundred. `Items/Gear` holds armor and accessory
+icons cut out of the pack's `Ui/Skill Icon`.
 
-A chest is an object with a `chest` property naming the item in it, plus an
-optional `count`, `level` and `say` (a line said on opening it); like NPCs,
-use a point object. It gives its item once and stays open (a flag
-`chest:<map>:<object id>` remembers it).
-Whatever comes in, from a chest, a script's `(give …)` or what beaten
-monsters leave behind, gets a note like "Got Big Sword" (or "Got 3
-Onigiri"), with its icon, at the top of the screen for two seconds (at the
-bottom while a text box is at the top). A puts it away first, before it
-talks to anyone or opens anything.
-
-X opens the menu (Enter or A on a keyboard) and pauses the game: left and
-right switch between Items and Status, B or X closes it. Under the list:
-the item's description (scrolling if it doesn't fit), what it does, e.g.
-"Restores 10 HP" or "Weapon ATK +3", and the gold on the right; below the list, a faded part of
-the next row shows it goes on, and a small triangle when it goes on above. A on an item opens
-a window over the list (what's under a window like this is dimmed, as is
-the map under the menu) with the party and their stat the item changes;
-for the one with the cursor also what it would become, e.g. "ATK: 12 → 15"
-(green if it goes up, red if down), and if the gear it would take off
-raised another stat, a line for that too, marked with that piece's icon;
-A again uses it, or puts the gear on, on the character with the cursor (what they had on goes back
-in the bag); B goes back. The party holds up to three characters
-(`MAX_PARTY`); up and down page through them on the Status tab (left and
-right too once on the gear), which shows their gear: A moves to it, and A
-on a slot lists the pieces in the bag that
-fit it, with Remove (grey) on top and what the choice would do below, e.g.
-"ATK: 17 → 12"; A puts the piece on (or takes it off), B goes back. Gear
-can't be changed in battle.
+A chest is an object with a `chest` property naming the item (or card) in
+it, plus an optional `count`, `level` and `say` (a line said on opening
+it); like NPCs, use a point object. It gives its item once and stays open
+(a flag `chest:<map>:<object id>` remembers it).
 
 ### Shops
 
-A script opens a shop with `(shop item …)`, listing what it sells; the
-script carries on once the player leaves it:
+`(shop item …)` opens a shop selling these items; the script carries on once
+the player leaves it:
 
 ```lisp
 (on talk
@@ -331,15 +270,6 @@ script carries on once the player leaves it:
   (shop onigiri cookie ninjaku katana chain-mail)
   (say "Come again!"))
 ```
-
-The shop works like the menu, with three tabs: Buy, Sell and Status. A on
-Buy buys one of the item with the cursor (prices the gold can't cover are
-grey). Sell lists what the player has that has a price, with what a shop
-pays (half), and sells one. In both, how many the player has shows left of
-the gold, and Y shows instead what the gear with the cursor would do for
-each of the party, e.g. "Hiro ATK: 12 → 13" (Y again goes back). Status
-is the menu's, to take gear off and sell it.
-The shopkeeper in the village's middle house sells the basics.
 
 ## Party
 
@@ -359,25 +289,7 @@ so they strike, fall and cheer as they stand. Stats are without gear;
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
 `(party-full)` first. Whoever leaves keeps their level and stats (the save
 keeps them too) for when they join again; the first in the party is the one
-walking on the map. Rin, in the dojo, is the example: she asks to come
-along, joins if you say yes and there's room, and hides from the dojo from
-then on:
-
-```lisp
-(on start
-  (when (in-party rin) (hide)))
-(on talk
-  (ask "Want me to come along?"
-    ("Yes, join me!"
-      (if (party-full)
-        (say "Your party's full. Make some room and come back.")
-        (do (say "Lead the way.") (join rin) (hide))))
-    ("Not now." (say "Suit yourself."))))
-```
-
-On the map the rest of the party walks in the player's footsteps, a tile
-apart (`FOLLOW_GAP`), and stops when the player stops; through a door
-everyone arrives together.
+walking on the map, the others `FOLLOW_GAP` steps behind each other.
 
 ## Battles
 
@@ -404,10 +316,10 @@ which is what the monster does:
 | ------- | - |
 | `(on turn …)` | its turn; without an action (or a script), it attacks |
 | `(on attacked …)` | after someone in the party strikes it: an action is its answer, at whoever struck, and doesn't use up its turn |
-| `(on dead …)` | as it falls: `(drop item chance)` leaves an item behind, chance in a hundred (after winning, each gets a "Got" note); an action is one last thing before it's gone, like the skull's last bite |
+| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred; an action is one last thing before it's gone |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
-much (white and green numbers); spells, the same as items':
+much; spells, the same as items':
 `(fire n)`, `(ice n)`, `(thunder n)`; `(heal n)`, n HP back to a hurt one
 of its side at random, itself too, or `(heal-all n)` to each hurt one;
 `(revive)`, bringing back the others
@@ -419,97 +331,24 @@ turn like that; `(hp-below n)`, under n in a hundred of its HP.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
-away. The Cyclops in the mine's deepest hall fights beside two Flams: hit
-it while they stand and it answers with fire. Once they've fallen it counts
-down, "Four...", "Three...", a number a turn, and brings them back on its
-fifth turn alone; fell them first, then hurry:
+away. A monster's `reach` and `defeated` (see NPCs) work for bosses too;
+`defeated` can bring out a chest (`when`). Effects come from
+`game/assets/ninja-adventure/FX`, party poses from each character's
+`SeparateAnim` folder (`Attack.png`, `Dead.png`, `Item.png`).
 
-```lisp
-(on turn
-  (when (alone 1) (say "Four..."))
-  (when (alone 2) (say "Three..."))
-  (when (alone 3) (say "Two..."))
-  (when (alone 4) (say "One..."))
-  (when (alone 5) (say "Rise, my Flams!") (revive))
-  (attack))
-(on attacked
-  (unless (alone) (say "Counter: Fire!") (fire 40)))
-(on dead (drop cyclops-eye 100))
-```
-
-It notices the player two tiles off (`reach`); beating it sets its
-`defeated` flag, which brings out a chest (`when`) where it stood, and it
-always drops the Cyclops Eye: an accessory whose hidden `(counter 25)`
-strikes back at a monster that hits its wearer, one time in four.
-
-Touching a monster, or coming within its `reach`, starts a battle on the
-spot, like in Chrono Trigger: monsters within three tiles join in, and the
-party spreads out where it stands, the others stepping out beside the
-player and everyone facing the way the player faces the monsters (they
-fall back in line after). The camera moves so the party is clear of the
-battle windows, and
-each monster walks to the nearest spot where it can be seen: on screen, out
-from under windows, tree tops and roofs. Turns come in an order set by
-speed, like Final Fantasy X's. The column on the right shows the next ones
-as tags, each fighter's face on blue for the party and red for
-monsters: the current turn has the cursor, fast fighters show up more
-often, and each tag is a pixel or more right of the one before, more the
-longer it comes after it; the column grows with them. While choosing a target, its tags light up. On a party member's turn
-(marked with a ▼ over them), from the window at the bottom left (or the
-top, whichever is further from everyone; Y moves it, and messages with
-it): Attack
-(choose a monster), Defend (twice the defense until their next turn;
-spells don't care) or Use (choose food in the item picker, then who gets
-it, which shows their HP before and after, where the commands go; or a
-scroll, then the monster). Every item is confirmed before it's used: one
-for the whole party, like roast meat or a smoke bomb, points blinking arrows
-at everyone standing and shows what it does for each of them (in the menu
-too); A uses it, B goes back. A smoke bomb from the item picker gets
-everyone away, except from a boss: there it isn't used up. There's no
-party window: a bar under each of the party shows their health, green, then
-yellow below half and red below a quarter. Damage floats over heads in
-white, healing in green.
-
-Fighters step in to strike, with a slash or claw over the target, which
-flinches. Now and then a party member lands a critical hit: twice the
-damage, and the screen flashes white as it hits. The chance is 5 in 100
-plus the weapon's hidden `(critical n)` from `items.lisp` (the katana's is
-15). Beaten monsters blink out in a puff of smoke, fallen party members
-lie down, and the party cheers when it wins or runs back the way it came when
-it gets away. The poses come from each character's `SeparateAnim` folder
-(`Attack.png`, `Dead.png`, `Item.png`), the effects from
-`game/assets/ninja-adventure/FX`.
-
-Winning gives EXP and gold; levels add HP, MP, attack, defence and every
-other level speed, and heal completely. Beaten monsters are gone until the
-map is entered again. Losing ends the game and brings up the load screen.
-After running away, touching a monster does nothing for two seconds.
-
-The mine has three levels. Rubble blocks the stairs to the second; the woman
-walking around the village square gives you dynamite once you've seen it.
-The second is a maze: the Small Key for the locked stairs down lies at the
-end of the ledges, the Big Sword at the end of a tunnel hidden behind the
-rock, and monsters lie in ambush along the way. The third is the Demon
-Cyclops' hall.
+Monsters within three tiles of the one touched join the battle. Beaten
+monsters are gone until the map is entered again, unless `defeated`.
 
 ## Fishing
 
-The fisher by the bridge is starving: say yes and give her anything to
-eat (`(use "Give what?" (food …))`) and she gives the Fishing Rod. With it,
-facing water marked by a `fishing` rectangle (the river and the pond in the
-village), A casts. A bubble shows the float is waiting; now and then a fish
-nibbles, the float twitching, and A then scares it off ("It got away...").
-When one bites, the float goes under with a splash and a red "!": A hooks
-it, if it comes within half a second. A before anything nibbles, or B,
-reels in. The catch is held up and noted: the Silver Cup while the player
-hasn't got it (so the story needs one catch; the kid dropped it in the
-river), otherwise Fish, Shrimp, Calamari or Octopus, all food, and rarely
-a Fish card (`CATCHES` in `game/build.rs` says how often).
+With the `fishing-rod` item, facing a `fishing` rectangle, A casts. What's
+caught: the Silver Cup (`FIRST_CATCH` in `game/build.rs`) while the player
+hasn't got it, otherwise one of `CATCHES`, by weight (cards only with the
+`card-case`).
 
 ## Cards
 
-Cards are for a card game played with the people in the world.
-`game/cards.lisp` lists them:
+`game/cards.lisp` lists the cards for `(cards …)` games:
 
 ```lisp
 (card slime-card "Slime" "Slime" (strength 1) (arrows n e)
@@ -520,73 +359,21 @@ The third part is a folder in `Actor/Monster` or `Actor/Character`: the card
 shows its first frame. Arrows, of `n ne e se s sw w nw`, are drawn on the
 card's edges and corners; the strength, 1 to 9, at the bottom right.
 
-Cards come from chests (`chest` naming a card), scripts' `(give …)` and
-monsters' `(drop slime-card 5)`, but only once the player has the Cards,
-a key item (`card-case`, a stack of cards in the bag): until then none
-come in, and chests with a card stay shut ("Huh? Just a card. I'll leave
-it here."). So a card that can be had only once, like the Cyclops's or
-Rin's, goes in a chest (or a jar whose script checks for `card-case`),
-never in a one-time monster's drop. Using the Cards from the bag opens
-them: every kind of card in a grid, five to a row, those not found yet
-as "?", and several of a kind as a pile. The arrows move around it; under
-it are the card's name, how many there are and a line about it; the title
-shows how many kinds have been found. B goes back to the bag. A card that
-comes in gets a note with a card and its name, like "Got Slime"; several
-kinds at once get one, like "Got 5 cards"; cards that come with the Cards
-item are in it, and get none.
-
-A script's `(cards …)` starts a game, to music of its own ("27 - Chill").
-First the player picks a hand of five in the same grid: A adds the card
-with the cursor (cards with none left are dimmed), B takes the last one
-back. With five, "Play these?" pops up over the grid, clear of the hand
-(No goes back to picking, A asks again); B with none, or X any time,
-asks "Quit?". The
-hand played last time is already picked: A asks to play it. The board is 4×4 with two rocks, somewhere else
-each game; their hand lies face down above it, the player's below, and
-beside it the score, each side's cards on the board and in hand. Who goes
-first is random. On the player's turn an arrow bobs over the card lifted
-out of the hand: left and right choose a card, A picks it up, the arrows
-move it over the board (what it would take blinks), A puts it down, B puts
-it back.
-
-A card put down takes each card it points at, unless that card points
-back: then they fight, and the stronger wins (the one already there, on a
-tie). The loser turns over, and so do the cards on its side it points at.
-A card that loses a fight takes nothing more. Once both hands are down,
-whoever has more cards wins; unless the game is friendly, the winner takes
-one of the loser's cards it turned over: the player chooses with the
-arrows and A, an opponent picks at random (the rest is dimmed, so it's
-clear which one). When the player chooses,
-everything else is dimmed, the one with the cursor is framed, those they
-have none of yet twinkle, and a line below says "Owl: new!" or "Snake:
-you have 2". Opponents keep what they win
-(the last 32, in the save) and play with it, so it can be won back; they
-play by `skill`: 0 at random, 1 mostly and 2 always for the most cards
-taken, 3 also keeping their own cards covered.
-
-Ben's wife gives the Cards, five weak ones, and plays
-friendly games at skill 0. The kid by the river plays well (skill 3),
-for fun or for real with the same cards, so the player can see how hard
-it is first. The student plays at skill 2 with the Master's card. Once the
-guard at the mine has seen the permit, he plays for cards, at skill 1,
-with the only Guard card.
+Cards come from chests (`chest` naming a card), `(give …)` and monsters'
+`(drop …)`, but only once the player has the `card-case` item; until then
+none come in, and chests with a card stay shut. A card there's only one of
+belongs in a chest (or a script that checks `(has card-case)`), not in the
+drop of a monster that can be beaten only once. A game started with
+`(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
 
 ## Saving
 
-The game starts on the load screen: New Game, then three save slots, each
-showing the party, the place and the play time; the party of the slot with
-the cursor jumps for joy. Losing brings it up again. The cursor starts on
-the latest save, if there's one. Up and down choose, A starts or loads; Y
-(S on a keyboard) deletes a save, after asking.
-
-Where there are no monsters on the map (the village, the houses) the menu
-has a Save tab with the same slots. Elsewhere there are save points:
-anything whose script runs `(save)`, like the stone frog by the stairs to
-the boss. Saving over a slot asks first; the slots stay up after saving.
+`(save)` opens the save slots; where there are no monsters on the map the
+menu has a Save tab too.
 
 A save holds the flags, items, cards (and the last hand played, and the
-cards opponents won), gold, party (and who left it) and where the player stands,
-naming things by hashes of their names, so it still loads after
+cards opponents won), gold, party (and who left it) and where the player
+stands, naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K
 sectors of the flash (`memory.x` keeps the program out of them), the web
@@ -597,12 +384,10 @@ version in the browser's local storage, the simulator in
 
 Plays in the browser at <https://wiktor-k.github.io/the-game/>, deployed by
 `.github/workflows/pages.yml` on every push to `main`. It takes the
-simulator's keys, a gamepad (Xbox layout: A, B, X, Y as labelled, Start
-opens the menu, holding View zooms; press a button first so the browser reports
-it) and, on phones, touch buttons. `?size=320x240` tries other screen sizes.
-Sound starts with the first key press or tap (browsers don't allow it
-earlier); the footer turns it off, zooms (holding the zoom button for a
-second, so standing still) and links the commit the page was built from. To run it locally:
+simulator's keys, a gamepad (Xbox layout; press a button first so the
+browser reports it) and, on phones, touch buttons. `?size=320x240` tries
+other screen sizes. Sound starts with the first key press or tap. To run
+it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown

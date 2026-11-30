@@ -2163,6 +2163,27 @@ mod tests {
         assert!(said(&mut game, 3).contains("shiny"), "a hint at the cup");
     }
 
+    /// Mom's card is in the bookshelf at home: only a picture without the
+    /// Cards; with them, hers for the taking.
+    #[test]
+    fn moms_card_in_the_bookshelf() {
+        let mut game = next_to(&assets::HOUSE4, "bookshelf", Dir::Down, Dir::Up);
+        let mom = assets::CARD_IDS
+            .iter()
+            .position(|&id| id == "mom-card")
+            .unwrap();
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 4).contains("picture of Mom"));
+        game.inventory[assets::CARD_CASE] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 6).contains("don't play anymore"));
+        assert_eq!(game.cards[mom], 1);
+        game.notes.clear();
+        tap(&mut game, PRESS_A);
+        said(&mut game, 4);
+        assert_eq!(game.cards[mom], 1, "found twice");
+    }
+
     /// Where the Silver Cup used to be, a card, and a line about it either
     /// way.
     #[test]
@@ -2259,7 +2280,7 @@ mod tests {
         assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
     }
 
-    /// Rin's card waits in the dojo's jar until there's a case for it.
+    /// Rin's card waits in the dojo's bin until there's a case for it.
     #[test]
     fn rins_card_waits_in_the_dojo_jar() {
         let mut game = next_to(&assets::HOUSE3, "jar", Dir::Up, Dir::Down);
@@ -2271,6 +2292,7 @@ mod tests {
         assert!(said(&mut game, 5).contains("Just a card"));
         game.inventory[assets::CARD_CASE] = 1;
         tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 5).contains("Rin's own card"));
         assert_eq!(game.cards[rin], 1);
         assert_eq!(game.notes.front(), Some(&(Gain::Card(rin), 1)));
         tap(&mut game, PRESS_A);
@@ -2280,34 +2302,73 @@ mod tests {
         assert_eq!(game.cards[rin], 1);
     }
 
-    /// The elder gives a permit for the mine, and smoke bombs, only to one
-    /// with the Silver Cup and Rin along; he keeps neither.
+    /// The elder asks for help, then for the Silver Cup, then for Rin
+    /// along, and gives a permit and smoke bombs, once. After that, shown
+    /// the Silver Cup he plays a friendly game, shown the Gold Cup his trial.
     #[test]
-    fn the_elder_gives_a_permit() {
+    fn the_elder_gives_a_permit_then_a_trial() {
         let mut game = next_to(&assets::HOUSE5, "Elder", Dir::Down, Dir::Up);
         tap(&mut game, PRESS_A);
-        let words = said(&mut game, 10);
-        assert!(words.contains("dangerous to go alone") && words.contains("Silver Cup"));
+        let words = said(&mut game, 40);
+        assert!(
+            words.contains("Monsters") && words.contains("Silver Cup"),
+            "{words}"
+        );
+        tap(&mut game, PRESS_A);
+        let words = said(&mut game, 40);
+        assert!(!words.contains("Monsters"), "asked again");
         assert_eq!(has(&game, "permit"), 0);
         // The cup, not yet Rin.
         game.inventory[item_index("silver-cup")] = 1;
         tap(&mut game, PRESS_A);
-        let words = said(&mut game, 10);
-        assert!(words.contains("dangerous to go alone") && !words.contains("token"));
+        let words = said(&mut game, 40);
+        assert!(words.contains("dangerous to go alone"));
         assert_eq!(has(&game, "permit"), 0);
         let _ = game.party.push(Stats::new(1));
         tap(&mut game, PRESS_A);
-        said(&mut game, 10);
+        assert!(said(&mut game, 40).contains("Gold Cup"));
         assert_eq!(has(&game, "permit"), 1);
         assert_eq!(has(&game, "smoke-bomb"), 3);
         assert_eq!(has(&game, "silver-cup"), 1);
+        // Now what to show him: the Silver Cup for a friendly game.
+        game.notes.clear();
         tap(&mut game, PRESS_A);
-        said(&mut game, 10);
+        said(&mut game, 40);
+        assert!(game.menu.is_some(), "nothing to show");
+        tap(&mut game, PRESS_A);
+        said(&mut game, 40);
+        tap(&mut game, Buttons::default());
+        assert!(matches!(game.fight, Fight::Cards { friendly: true, .. }));
         assert_eq!(has(&game, "smoke-bomb"), 3, "more bombs");
+        // The Gold Cup, under the silver one: the trial, for keeps.
+        (game.duel, game.fight) = (None, Fight::Fought(None));
+        tap(&mut game, Buttons::default());
+        said(&mut game, 40);
+        game.inventory[item_index("gold-cup")] = 1;
+        tap(&mut game, PRESS_A);
+        said(&mut game, 40);
+        tap(
+            &mut game,
+            Buttons {
+                down: true,
+                ..Buttons::default()
+            },
+        );
+        tap(&mut game, PRESS_A);
+        said(&mut game, 40);
+        tap(&mut game, Buttons::default());
+        assert!(matches!(
+            game.fight,
+            Fight::Cards {
+                friendly: false,
+                skill: 3,
+                ..
+            }
+        ));
     }
 
-    /// The guard at the mine lets in only those with a permit, stepping
-    /// aside for good.
+    /// The guard at the mine lets in only those who show the permit, which
+    /// he keeps, stepping aside for good.
     #[test]
     fn the_guard_wants_a_permit() {
         let mut game = next_to(&assets::VILLAGE, "guard", Dir::Down, Dir::Up);
@@ -2318,7 +2379,15 @@ mod tests {
         let guard = guard.unwrap();
         let door = game.npcs[guard].actor.feet();
         tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("permit"));
+        assert!(said(&mut game, 10).contains("Permit"));
+        assert!(game.menu.is_some(), "nothing to show");
+        tap(
+            &mut game,
+            Buttons {
+                b: true,
+                ..Buttons::default()
+            },
+        );
         assert_eq!(game.npcs[guard].actor.feet(), door, "stepped aside");
         let up = Buttons {
             up: true,
@@ -2331,6 +2400,9 @@ mod tests {
         game.inventory[item_index("permit")] = 1;
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(has(&game, "permit"), 0, "kept the permit");
         press(&mut game, Buttons::default(), 30);
         assert_ne!(game.npcs[guard].actor.feet(), door, "still in the way");
         press(&mut game, up, 40);

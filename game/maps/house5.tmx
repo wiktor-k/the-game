@@ -112,21 +112,55 @@
    <properties>
     <property name="script">(on talk
   (face player)
-  (if (has permit)
-    (say "The mine is no place to linger. Come back safe.")
-    (if (and (has silver-cup) (in-party rin))
-      (do
-        (say "The Silver Cup... and Rin at your side."
-             "Very well. Here is a permit for the mine.")
-        (give permit)
-        (say "And take these, in case of trouble.")
-        (give smoke-bomb 3))
-      (do
-        (say "The mine? Hmm.")
-        (unless (in-party rin)
-          (say "It's dangerous to go alone. Take a friend; Rin at the dojo, perhaps."))
-        (unless (has silver-cup)
-          (say "And show me the Silver Cup, our token of courage. It was lost near Ben's house."))))))</property>
+  (if got-permit
+    (do
+      (unless (has gold-cup)
+        (say "The Gold Cup lies at the bottom of the mine, where the worst of them nest."
+             "Bring it to me."))
+      (say "What is it?")
+      (use "Show what?"
+        (silver-cup
+          (say "The Silver Cup? Ha! You want a game, then."
+               "A friendly one: no cards change hands.")
+          (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3) friendly)
+          (if (won)
+            (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
+            (say "Practice makes perfect. Come back any time.")))
+        (gold-cup
+          (say "The Gold Cup! The mine is ours again, thanks to you."
+               "Then you've earned my trial: the hardest game of cards in the village."
+               "This one is for keeps. Show me what you've got!")
+          (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3))
+          (if (won)
+            (say "Remarkable. I haven't lost like that in forty years.")
+            (if (lost)
+              (say "Experience wins today. Come back when you're ready.")
+              (say "Another time, then. I'm not going anywhere."))))))
+    (do
+      (unless asked-for-help
+        (say "Ah, there you are. Sit, sit."
+             "Monsters have crept into the old mine. More come out every night."
+             "The miners can't work, and soon they'll reach the village.")
+        (ask "Will you help us?"
+          ("Of course!"
+            (say "I knew I could count on you."))
+          ("Do I have to?"
+            (say "Ha! You'll help anyway, I can see it in your eyes.")))
+        (set asked-for-help))
+      (if (not (has silver-cup))
+        (say "First, show me the Silver Cup, our token of courage."
+             "It's gone missing. Find it, and come back.")
+        (if (not (in-party rin))
+          (say "The Silver Cup! Splendid."
+               "But it's dangerous to go alone. Take a friend; Rin at the dojo, perhaps.")
+          (do
+            (say "The Silver Cup, and Rin at your side. Very well."
+                 "Here is a permit for the mine. Show it to the guard.")
+            (give permit)
+            (say "And take these, in case of trouble.")
+            (give smoke-bomb 3)
+            (say "Clear out the mine, and come back to me with the Gold Cup.")
+            (set got-permit)))))))</property>
     <property name="sprite" value="OldMan3"/>
     <property name="facing" value="down"/>
    </properties>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="6">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="7">
  <properties>
   <property name="name" value="Hero's Home"/>
   <property name="music" value="4 - Village"/>
@@ -49,8 +49,8 @@
  <layer id="4" name="furniture" width="9" height="8">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,
-0,779,0,598,0,492,490,597,0,
-0,793,0,614,0,0,0,613,0,
+0,779,0,598,600,492,490,597,0,
+0,793,0,614,616,0,0,613,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,647,648,649,0,0,0,
 0,0,0,0,0,0,0,0,0,
@@ -73,8 +73,8 @@
  <layer id="6" name="collision" width="9" height="8" opacity="0.5">
   <data encoding="csv">
 1652,1652,1652,1652,1652,1652,1652,1652,1652,
-1652,1652,0,1652,0,1652,1652,1652,1652,
-1652,1652,0,1652,0,0,0,1652,1652,
+1652,1652,0,1652,1652,1652,1652,1652,1652,
+1652,1652,0,1652,1652,0,0,1652,1652,
 1652,0,0,0,0,0,0,0,1652,
 1652,0,0,1652,1652,1652,0,0,1652,
 1652,0,0,0,0,0,0,0,1652,
@@ -103,6 +103,21 @@
   </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
+  <object id="6" name="bookshelf" x="72" y="46">
+   <properties>
+    <property name="script">(on talk
+  (if mom-card-found
+    (say "Mom's old books.")
+    (if (has card-case)
+      (do
+        (say "Between the books, a card... with Mom on it!"
+             "Mom: Oh, my old card! I don't play anymore, dear. Take it, if you like.")
+        (set mom-card-found)
+        (give mom-card))
+      (say "Between the books, a little picture of Mom."))))</property>
+   </properties>
+   <point/>
+  </object>
   <object id="4" name="bed" x="24" y="46">
    <properties>
     <property name="script">(on start

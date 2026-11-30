@@ -101,12 +101,13 @@
    <properties>
     <property name="script">(on talk
   (if dojo-jar
-    (say &quot;An empty jar.&quot;)
+    (say &quot;An empty bin.&quot;)
     (if (has card-case)
       (do
+        (say &quot;Rin's own card, in the bin. She won't miss it.&quot;)
         (set dojo-jar)
         (give rin-card))
-      (say &quot;Huh? Just a card. I'll leave it here.&quot;))))</property>
+      (say &quot;Huh? Just a card in the bin. I'll leave it here.&quot;))))</property>
    </properties>
    <point/>
   </object>
@@ -118,16 +119,20 @@
 (on talk
   (face player)
   (if met-rin
-    (say "Back again? Still going down that mine?")
+    (one-of
+      (say "Hey, you! Back to lose at arm wrestling again?")
+      (say "Everyone's playing cards these days. Not me: I'm not getting lazy like them."))
     (do
-      (say "I'm Rin. Five years at this dojo, and the dummies never once hit back."
-           "You're the one going into the old mine, aren't you?")
+      (say "Hey, it's you! I wondered when you'd drop by."
+           "Remember when we were kids and you fell in the pond chasing a frog? I still laugh about it."
+           "Everyone in the village is playing cards these days. Not me: I'm not getting lazy like them."
+           "I even threw my own card in the bin. Practice, practice, practice!")
       (set met-rin)))
-  (ask "Want me to come along?"
+  (ask "Going into that old mine? Want me to come along?"
     ("Yes, join me!"
       (if (party-full)
         (say "Your party's full. Make some room and come back.")
-        (do (say "Finally, something that hits back! Lead the way.")
+        (do (say "Just like old times! Lead the way.")
             (join rin)
             (hide))))
     ("Not now."
@@ -144,6 +149,8 @@
   (say "East of the pond, in the cliff, there's an old mine."
        "Something has been moving down there at night."
        "If you go, take food. Lots of food.")
+  (say "And look after Rin. She's my best student."
+       "One day she'll surpass me, I'm certain of it.")
   (unless got-guard-ring
     (say "And take this. It turned many blows in its day.")
     (give guard-ring)
