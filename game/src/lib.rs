@@ -844,10 +844,10 @@ impl Game {
             self.menu = Some(Menu::shop(wares));
             self.play(Sfx::Open);
         }
-        if let Pick::Asking(wanted) = self.pick
+        if let Pick::Asking(wanted, title) = self.pick
             && self.menu.is_none()
         {
-            self.menu = Some(Menu::pick(wanted));
+            self.menu = Some(Menu::pick(wanted, title));
             self.play(Sfx::Open);
         }
         // A script deals cards: the opponent's hand from their deck and
@@ -4535,7 +4535,10 @@ mod item_tests {
             sprite: Sprite::Tile(1),
             chest: None,
             ops: &[
-                Op::Use(&[KEY as u16]),
+                Op::Use {
+                    items: &[KEY as u16],
+                    title: None,
+                },
                 Op::Take(KEY as u16, 1),
                 Op::Hide,
                 Op::End,

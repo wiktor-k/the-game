@@ -146,9 +146,13 @@ pub enum Op {
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(Vec<u16>),
-    /// Asks the player to pick one of these items from the bag; the script
-    /// goes on if they do and stops if they don't.
-    Use(Vec<u16>),
+    /// Asks the player to pick one of these items from the bag, with
+    /// `title` instead of "Use what?"; the script goes on if they do and
+    /// stops if they don't.
+    Use {
+        items: Vec<u16>,
+        title: Option<String>,
+    },
     /// Takes the player to the point named in a map (file name without
     /// `.tmx`), as a warp object does. The build resolves the names.
     Warp {
@@ -304,7 +308,9 @@ impl Op {
             Op::GiveGold(gold) => format!("Op::GiveGold({gold})"),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
-            Op::Use(items) => format!("Op::Use(&{items:?})"),
+            Op::Use { items, title } => {
+                format!("Op::Use {{ items: &{items:?}, title: {title:?} }}")
+            }
             Op::Warp { .. } => unreachable!("the build numbers warps once it knows the maps"),
         }
     }
@@ -365,6 +371,16 @@ pub enum Effect {
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one foe.
     Spell(Spell, u16),
+}
+
+impl Effect {
+    /// Whether it's eaten: anything that heals or revives, all food.
+    pub fn edible(&self) -> bool {
+        matches!(
+            self,
+            Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_) | Effect::Revive(_)
+        )
+    }
 }
 
 /// A spell: so much damage to one foe, whatever its defense, with its own
@@ -898,6 +914,18 @@ impl Compiler<'_> {
     }
 
     /// Number of the item named by `expr`.
+    /// An item, or with `food` every edible one.
+    fn items_of(&self, expr: &Expr) -> Result<Vec<u16>, String> {
+        if symbol(expr) != Ok("food") {
+            return Ok(vec![self.item(expr)?]);
+        }
+        let edible = self.items.iter().enumerate();
+        Ok(edible
+            .filter(|(_, item)| item.effect.edible())
+            .map(|(n, _)| n as u16)
+            .collect())
+    }
+
     fn item(&self, expr: &Expr) -> Result<u16, String> {
         let id = symbol(expr)?;
         match self.items.iter().position(|item| item.id == id) {
@@ -1139,15 +1167,23 @@ impl Compiler<'_> {
                     .push(if head == "sleep" { Op::Sleep } else { Op::Wake });
             }
             "use" => {
-                arity(1..=MAX_WARES)?;
+                // A title first, like "Give what?", instead of "Use what?".
+                let (title, args) = match args.split_first() {
+                    Some((Expr::Str(title, _), rest)) => (Some(title.clone()), rest),
+                    _ => (None, args),
+                };
+                if args.is_empty() || args.len() > MAX_WARES {
+                    return Err(format!("line {line}: (use …) takes 1 to {MAX_WARES} items"));
+                }
                 // The items, for (picked …) to check after, or a branch for
-                // each: (use (apple commands…) (cookie commands…)).
+                // each: (use (apple commands…) (cookie commands…)). `food` is
+                // anything edible.
                 if !args.iter().all(|arg| matches!(arg, Expr::List(..))) {
-                    let items = args
-                        .iter()
-                        .map(|arg| self.item(arg))
-                        .collect::<Result<_, _>>()?;
-                    self.ops.push(Op::Use(items));
+                    let mut items = Vec::new();
+                    for arg in args {
+                        items.extend(self.items_of(arg)?);
+                    }
+                    self.ops.push(Op::Use { items, title });
                     return Ok(());
                 }
                 let mut branches = Vec::new();
@@ -1155,21 +1191,33 @@ impl Compiler<'_> {
                     let Expr::List(parts, line) = arg else {
                         unreachable!()
                     };
-                    let Some((item, body)) = parts.split_first() else {
+                    let Some((items, body)) = parts.split_first() else {
                         return Err(format!("line {line}: expected (item commands…)"));
                     };
-                    branches.push((self.item(item)?, body));
+                    branches.push((self.items_of(items)?, body));
                 }
-                self.ops
-                    .push(Op::Use(branches.iter().map(|&(item, _)| item).collect()));
+                let items = branches
+                    .iter()
+                    .flat_map(|(items, _)| items.clone())
+                    .collect();
+                self.ops.push(Op::Use { items, title });
                 let end = self.label();
-                for (item, body) in branches {
-                    let next = self.label();
+                for (items, body) in branches {
+                    let (next, run) = (self.label(), self.label());
+                    let (last, others) = items.split_last().expect("at least one item");
+                    for &item in others {
+                        self.ops.push(Op::JumpIfPicked {
+                            item,
+                            value: true,
+                            target: run,
+                        });
+                    }
                     self.ops.push(Op::JumpIfPicked {
-                        item,
+                        item: *last,
                         value: false,
                         target: next,
                     });
+                    self.place(run);
                     for stmt in body {
                         self.stmt(stmt)?;
                     }
@@ -1535,7 +1583,8 @@ mod tests {
 
     const ITEMS: &str = r#"
         (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
-        (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")"#;
+        (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")
+        (item key "Key" "Other/Key.png" key "Opens a door.")"#;
 
     const CHARACTERS: &str = r#"
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
@@ -1837,8 +1886,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(script.touch, Some(0));
-        assert_eq!(script.ops[0], Op::Use(vec![0]));
-        assert_eq!(Op::Use(vec![1]).to_rust(), "Op::Use(&[1])");
+        let only = |items: Vec<u16>| Op::Use { items, title: None };
+        assert_eq!(script.ops[0], only(vec![0]));
+        assert_eq!(
+            only(vec![1]).to_rust(),
+            "Op::Use { items: &[1], title: None }"
+        );
         assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
     }
 
@@ -1966,6 +2019,43 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["Bye."]);
         assert!(err("(on talk (use (potion) medipack))").contains("expected a name"));
         assert!(err("(on talk (use ()))").contains("expected (item commands…)"));
+    }
+
+    /// A title instead of "Use what?", and `food` for anything edible: what
+    /// heals or revives, not keys.
+    #[test]
+    fn offering_food_by_another_name() {
+        let src = r#"(on talk (use "Give what?" (food (say "Yum."))) (say "Bye."))"#;
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        let title = Some("Give what?".to_string());
+        assert_eq!(
+            script.ops[0],
+            Op::Use {
+                items: vec![0, 1],
+                title
+            }
+        );
+        for (picked, said) in [
+            (0, vec!["Yum.", "Bye."]),
+            (1, vec!["Yum.", "Bye."]),
+            (2, vec!["Bye."]),
+        ] {
+            let mut state = State {
+                items: [1, 1],
+                picked,
+                ..State::default()
+            };
+            assert_eq!(talk(src, &mut state), said, "picked {picked}");
+        }
+        let script = compile("(on talk (use food))", &mut Flags::default(), defs()).unwrap();
+        assert_eq!(
+            script.ops[0],
+            Op::Use {
+                items: vec![0, 1],
+                title: None
+            }
+        );
+        assert!(err(r#"(on talk (use "Give what?"))"#).contains("takes 1 to"));
     }
 
     #[test]
@@ -2102,7 +2192,7 @@ mod tests {
         );
         assert_eq!(
             err("(on talk (give porion))"),
-            "line 1: unknown item porion (items: potion, medipack)"
+            "line 1: unknown item porion (items: potion, medipack, key)"
         );
     }
 }

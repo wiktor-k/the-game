@@ -80,8 +80,10 @@ pub enum Action {
 pub struct Menu {
     /// A shop's wares, or `None` for the menu.
     wares: Option<&'static [u16]>,
-    /// The items a script asks the player to pick from, see [`Menu::pick`].
+    /// The items a script asks the player to pick from, see [`Menu::pick`],
+    /// and what it asks instead of "Use what?".
     wanted: Option<&'static [u16]>,
+    title: Option<&'static str>,
     tab: Tab,
     /// Position in the tab's list, see [`Menu::row`].
     cursor: usize,
@@ -117,6 +119,7 @@ impl Menu {
             slots,
             wares: None,
             wanted: None,
+            title: None,
             tab: Tab::Items,
             cursor: 0,
             target: None,
@@ -143,9 +146,10 @@ impl Menu {
 
     /// Picking one of `wanted`, like a key for a locked door: they come
     /// first in the bag's list, and everything else is greyed out.
-    pub fn pick(wanted: &'static [u16]) -> Self {
+    pub fn pick(wanted: &'static [u16], title: Option<&'static str>) -> Self {
         Self {
             wanted: Some(wanted),
+            title,
             tab: Tab::Use,
             ..Self::new(None)
         }
@@ -594,8 +598,12 @@ impl Menu {
         let mut x = left;
         for &tab in self.tabs() {
             let color = if self.tab == tab { WHITE } else { GREY };
-            ui::text(d, tab.name(), Point::new(x, top), color)?;
-            x += (tab.name().len() as i32 + 1) * CHAR.width as i32;
+            let name = match tab {
+                Tab::Use => self.title.unwrap_or(tab.name()),
+                _ => tab.name(),
+            };
+            ui::text(d, name, Point::new(x, top), color)?;
+            x += (name.len() as i32 + 1) * CHAR.width as i32;
         }
         divider(d, &area, top + 12)?;
 

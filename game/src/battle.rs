@@ -540,7 +540,7 @@ impl Battle {
                             Phase::Show(SHOW_TICKS)
                         }
                         _ => {
-                            self.items = Some(Menu::pick(CONSUMABLES));
+                            self.items = Some(Menu::pick(CONSUMABLES, None));
                             Phase::Item
                         }
                     };
@@ -610,7 +610,9 @@ impl Battle {
                 }
             }
             Phase::Item => {
-                let menu = self.items.get_or_insert_with(|| Menu::pick(CONSUMABLES));
+                let menu = self
+                    .items
+                    .get_or_insert_with(|| Menu::pick(CONSUMABLES, None));
                 let no_saves = core::array::from_fn(|_| None);
                 match menu.update(pressed, inventory, party, gold, &no_saves) {
                     Action::Picked(Some(item)) => {

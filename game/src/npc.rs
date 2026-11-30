@@ -122,9 +122,12 @@ pub enum Op {
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
-    /// Asks the player to pick one of these items; goes on if they do,
-    /// stops if they don't.
-    Use(&'static [u16]),
+    /// Asks the player to pick one of these items, with `title` instead of
+    /// "Use what?"; goes on if they do, stops if they don't.
+    Use {
+        items: &'static [u16],
+        title: Option<&'static str>,
+    },
     /// Takes the player to `SCRIPT_WARPS[n]`.
     Warp(u16),
     /// Takes one of what was picked, see [`Op::Use`].
@@ -181,8 +184,9 @@ pub enum Fight {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
     None,
-    /// Waiting for the player to pick one of these.
-    Asking(&'static [u16]),
+    /// Waiting for the player to pick one of these, asked with a title
+    /// other than "Use what?".
+    Asking(&'static [u16], Option<&'static str>),
     /// The one they picked, if they did.
     Picked(Option<u16>),
 }
@@ -417,7 +421,7 @@ impl Npc {
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Pick => match *world.pick {
-                    Pick::Asking(_) => break,
+                    Pick::Asking(..) => break,
                     Pick::Picked(picked) => {
                         *world.pick = Pick::None;
                         self.picked = picked;
@@ -682,12 +686,12 @@ impl Npc {
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }
-                Op::Use(items) => {
+                Op::Use { items, title } => {
                     if world.dialogue.is_some() || *world.pick != Pick::None {
                         thread.pc -= 1;
                         break;
                     }
-                    *world.pick = Pick::Asking(items);
+                    *world.pick = Pick::Asking(items, title);
                     thread.wait = Wait::Pick;
                 }
                 Op::Shop(wares) => {

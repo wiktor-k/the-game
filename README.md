@@ -177,6 +177,7 @@ someone talks.
 | `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
 | `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))` |
+| `(use "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(use "Give what?" (food (take picked) (say "Yum!")))` |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
