@@ -613,23 +613,25 @@ impl Duel {
             ui::text(d, &s, Point::new(x + (13 - width + 1) / 2, 54), WHITE)?;
         }
         let blink = (self.tick / u32::from(ui::BLINK_ARROWS)).is_multiple_of(2);
-        let outline = |d: &mut D, at: usize, grow: i32| {
+        let outline = |d: &mut D, at: usize, grow: i32, color: Rgb565| {
             let area = square(at).offset(grow);
-            area.into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+            area.into_styled(PrimitiveStyle::with_stroke(color, 1))
                 .draw(d)
         };
-        // The card where it would go, and what it would flip, blinking.
+        // The card where it would go, and what it would flip, blinking
+        // between white and grey, so it always shows.
         if let (Phase::Place, Some(&card)) = (self.phase, self.yours.get(self.held)) {
             if self.board.0[self.square] == Square::Empty {
                 cards::draw_face(d, card, square(self.square).top_left, CELL as u32)?;
                 let mut after = self.board.clone();
+                let color = if blink { WHITE } else { GREY };
                 for event in after.place(card, self.square) {
-                    if let (Event::Flip(at), true) = (event, blink) {
-                        outline(d, at, 0)?;
+                    if let Event::Flip(at) = event {
+                        outline(d, at, 0, color)?;
                     }
                 }
             }
-            outline(d, self.square, 1)?;
+            outline(d, self.square, 1, WHITE)?;
         }
         Ok(())
     }
