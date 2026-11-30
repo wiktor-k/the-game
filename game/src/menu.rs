@@ -72,6 +72,9 @@ pub enum Action {
     Picked(Option<usize>),
     /// Use up a smoke bomb, this item, to get out of the dungeon.
     Escape(usize),
+    /// Open this item, one that turns into something, see
+    /// [`Effect::Random`].
+    Open(usize),
     /// Save in a slot, or empty it.
     Save(usize),
     Delete(usize),
@@ -211,7 +214,8 @@ impl Menu {
         }
     }
 
-    fn say(&mut self, text: core::fmt::Arguments) {
+    /// Shows `text` for a moment, like "+30 HP".
+    pub fn say(&mut self, text: core::fmt::Arguments) {
         self.message.clear();
         let _ = self.message.write_fmt(text);
         self.message_ticks = MESSAGE_TICKS;
@@ -328,6 +332,9 @@ impl Menu {
         if pressed.a
             && let Some(item) = self.row(inventory, self.cursor)
         {
+            if self.tab == Tab::Items && matches!(ITEMS[item].effect, Effect::Random(_)) {
+                return Action::Open(item);
+            }
             let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
                 Tab::Buy | Tab::Sell => self.ask_amount(item, inventory, *gold),
@@ -858,7 +865,9 @@ impl Menu {
         let unusable = match self.tab {
             Tab::Use => n >= usable,
             Tab::Items => {
-                let opens = item == CARD_CASE || (self.escape && def.effect == Effect::Flee);
+                let opens = item == CARD_CASE
+                    || (self.escape && def.effect == Effect::Flee)
+                    || matches!(def.effect, Effect::Random(_));
                 !def.usable() && !opens
             }
             Tab::Buy => gold < u32::from(def.price.unwrap_or(0)),

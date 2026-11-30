@@ -82,6 +82,42 @@
   "Eight arms: enough to share."
   (price 60))
 
+; The garden: (seed item n) grows n of it by the next morning; (random
+; (item n) …) turns into one of those items or cards, by how often.
+
+(item turnip-seeds "Turnipseed" "Food/Seed2.png" (seed turnip 2)
+  "Turnips by tomorrow."
+  (price 10))
+
+(item carrot-seeds "Carrotseed" "Food/Seed1.png" (seed carrot 2)
+  "Carrots by tomorrow."
+  (price 10))
+
+(item cabbage-seeds "Cabbageseed" "Food/Seed3.png" (seed cabbage 2)
+  "Cabbages by tomorrow."
+  (price 10))
+
+(item question-seed "? Seed" "Food/QuestionSeed.png" (seed gold-turnip 1)
+  "What will it grow?")
+
+(item turnip "Turnip" "Food/SeedBig2.png" (heal 8)
+  "Crisp and white."
+  (price 6))
+
+(item carrot "Carrot" "Food/SeedBig1.png" (heal 8)
+  "Sweet and crunchy."
+  (price 6))
+
+(item cabbage "Cabbage" "Food/Cabbage.png" (heal 10)
+  "Leafy and round."
+  (price 8))
+
+(item gold-turnip "Gold Turnip" "Food/GoldTurnip.png"
+  (random (honey 45) (fire-scroll 12) (ice-scroll 11) (thunder-scroll 11) (rock-scroll 11)
+          (gold-turnip-card 10))
+  "Something rattles inside."
+  (price 200))
+
 ; What Mom cooks.
 
 (item tamago-sushi "Tamago" "Food/Sushi2.png" (heal 50)
@@ -95,6 +131,14 @@
 (item takoyaki "Takoyaki" "Food/Nut2.png" (heal-all 50)
   "Octopus balls, enough to share."
   (price 70))
+
+(item okonomiyaki "Okonomiyaki" "Food/Okonomiyaki.png" (heal-all 40)
+  "Cabbage pancake, for everyone."
+  (price 50))
+
+(item veggie-stew "Veggie Stew" "Food/Stew.png" (heal 100)
+  "Hearty and warm."
+  (price 40))
 
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 

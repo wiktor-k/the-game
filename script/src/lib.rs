@@ -385,6 +385,11 @@ pub enum Effect {
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one foe.
     Spell(Spell, u16),
+    /// Planted in a garden, grows so many of an item overnight.
+    Seed(String, u8),
+    /// Used from the menu, turns into one of these items or cards, by how
+    /// often, out of their sum.
+    Random(Vec<(String, u8)>),
 }
 
 impl Effect {
@@ -450,6 +455,8 @@ impl Effect {
             Effect::Equip(slot, stat, n) => {
                 format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
             }
+            // They name other items and cards, which build.rs looks up.
+            Effect::Seed(..) | Effect::Random(_) => unreachable!("written by build.rs"),
         }
     }
 }
@@ -577,7 +584,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, \
+                 (seed item n), (random (item n) …), or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -592,6 +600,19 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 ("heal-all", [hp], _) => Effect::HealAll(int(hp, 1..=9999)? as u16),
                 ("revive", [hp], _) => Effect::Revive(int(hp, 1..=9999)? as u16),
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
+                ("seed", [crop, n], _) => {
+                    Effect::Seed(symbol(crop)?.to_owned(), int(n, 1..=99)? as u8)
+                }
+                ("random", choices, _) if !choices.is_empty() => {
+                    let mut out = Vec::new();
+                    for choice in choices {
+                        let (id, [n], _) = form(choice)? else {
+                            return Err(wrong());
+                        };
+                        out.push((id.to_owned(), int(n, 1..=255)? as u8));
+                    }
+                    Effect::Random(out)
+                }
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
                 }
@@ -640,6 +661,18 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     }
     if items.len() > usize::from(u16::MAX) {
         return Err("too many items".into());
+    }
+    // What seeds grow must be items, and not seeds themselves.
+    for item in &items {
+        if let Effect::Seed(crop, _) = &item.effect {
+            let grown = items.iter().find(|i| i.id == *crop);
+            if grown.is_none_or(|i| matches!(i.effect, Effect::Seed(..))) {
+                return Err(format!(
+                    "{}: grows {crop}, which isn't an item to eat or use",
+                    item.id
+                ));
+            }
+        }
     }
     Ok(items)
 }

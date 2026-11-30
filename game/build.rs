@@ -324,12 +324,27 @@ fn main() {
             }
             _ => "None".into(),
         };
+        // Seeds and what turns into something name other items and cards.
+        let effect = match &item.effect {
+            script::Effect::Seed(crop, n) => format!("Effect::Seed({}, {n})", ctx.item_index(crop)),
+            script::Effect::Random(choices) => {
+                let choices: Vec<String> = choices
+                    .iter()
+                    .map(|(id, n)| match ctx.cards.iter().position(|c| c.id == *id) {
+                        Some(card) => format!("(Gain::Card({card}), {n})"),
+                        None => format!("(Gain::Item({}), {n})", ctx.item_index(id)),
+                    })
+                    .collect();
+                format!("Effect::Random(&[{}])", choices.join(", "))
+            }
+            effect => effect.to_rust(),
+        };
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, critical: {}, counter: {} }},",
             item.name,
-            item.effect.to_rust(),
+            effect,
             item.description,
             item.price,
             item.critical,
@@ -345,7 +360,15 @@ fn main() {
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
     // What can be used in battle: food and smoke bombs.
     let consumables: Vec<usize> = (ctx.items.iter().enumerate())
-        .filter(|(_, i)| !matches!(i.effect, script::Effect::Key | script::Effect::Equip(..)))
+        .filter(|(_, i)| {
+            !matches!(
+                i.effect,
+                script::Effect::Key
+                    | script::Effect::Equip(..)
+                    | script::Effect::Seed(..)
+                    | script::Effect::Random(_)
+            )
+        })
         .map(|(n, _)| n)
         .collect();
     writeln!(code, "pub static CONSUMABLES: &[u16] = &{consumables:?};").unwrap();
@@ -484,6 +507,12 @@ struct Context {
 }
 
 impl Context {
+    /// Index of the item `id`; items.lisp must have it.
+    fn item_index(&self, id: &str) -> usize {
+        let n = self.items.iter().position(|item| item.id == id);
+        n.unwrap_or_else(|| panic!("items.lisp needs {id}"))
+    }
+
     /// What a tile on a collision layer blocks: 1 for all of it, 0 for
     /// none, or 2 and up for the part drawn on a tile from a `collision…`
     /// tileset, flipped as placed: `SHAPES[n - 2]`.

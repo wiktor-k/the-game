@@ -68,3 +68,6 @@
 
 (card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
   "The one that didn't get away.")
+
+(card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
+  "Grown from a ? Seed. Lucky.")

@@ -733,6 +733,7 @@ impl Game {
                 }
                 Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
+                Action::Open(item) => self.open(item),
                 // In a puff of smoke, out of the dungeon.
                 Action::Escape(item) => {
                     if let Some(exit) = self.map.exit() {
@@ -1300,6 +1301,54 @@ impl Game {
 
     /// A tick of fishing: a catch goes in the bag (or the Cards) and is held
     /// up; one that got away says so.
+    /// Opens one of `item`, which turns into one of what it holds, by how
+    /// often (a card only with the Cards): "Got Honey".
+    fn open(&mut self, item: usize) {
+        let items::Effect::Random(choices) = assets::ITEMS[item].effect else {
+            return;
+        };
+        let Some(gain) = self.pick(choices) else {
+            return;
+        };
+        self.inventory[item] -= 1;
+        let name = match gain {
+            Gain::Item(got) => {
+                self.inventory[got] = self.inventory[got].saturating_add(1).min(items::MAX_COUNT);
+                assets::ITEMS[got].name
+            }
+            Gain::Card(card) => {
+                self.cards[card] = self.cards[card].saturating_add(1);
+                assets::CARDS[card].name
+            }
+            Gain::Cards => return,
+        };
+        if let Some(menu) = &mut self.menu {
+            let card = if matches!(gain, Gain::Card(_)) {
+                " card"
+            } else {
+                ""
+            };
+            menu.say(format_args!("Got {name}{card}!"));
+        }
+        self.play(Sfx::Item);
+    }
+
+    /// One of `choices` by how often, out of their sum; a card only with
+    /// the Cards to keep it in.
+    fn pick(&mut self, choices: &[(Gain, u8)]) -> Option<Gain> {
+        let case = self.inventory[assets::CARD_CASE] > 0;
+        let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
+        let total: u32 = choices.iter().filter(can).map(|&(_, w)| u32::from(w)).sum();
+        let mut pick = npc::roll(&mut self.rng) % total.max(1);
+        for &(gain, weight) in choices.iter().filter(can) {
+            match pick.checked_sub(u32::from(weight)) {
+                Some(rest) => pick = rest,
+                None => return Some(gain),
+            }
+        }
+        None
+    }
+
     /// Facing water, the rod goes out with a worm or the like on it; with
     /// none left, it says so.
     fn cast(&mut self) {
@@ -1360,17 +1409,7 @@ impl Game {
         if self.inventory[assets::FIRST_CATCH] == 0 {
             return Gain::Item(assets::FIRST_CATCH);
         }
-        let case = self.inventory[assets::CARD_CASE] > 0;
-        let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
-        let total: u32 = catches.iter().filter(can).map(|&(_, w)| u32::from(w)).sum();
-        let mut pick = npc::roll(&mut self.rng) % total.max(1);
-        for &(gain, weight) in catches.iter().filter(can) {
-            match pick.checked_sub(u32::from(weight)) {
-                Some(rest) => pick = rest,
-                None => return gain,
-            }
-        }
-        catches[0].0
+        self.pick(catches).unwrap_or(catches[0].0)
     }
 
     /// The game of cards is over: a card changes hands, unless it was
@@ -2412,6 +2451,58 @@ mod tests {
         }
         let (kid, player) = (game.npcs[kid].actor.hitbox(), game.player.hitbox());
         assert!(!overlaps(&kid, &player), "the kid didn't walk off");
+    }
+
+    /// A Gold Turnip opens from the menu into honey, a scroll or its card,
+    /// the card only with the Cards.
+    #[test]
+    fn a_gold_turnip_opens_into_something() {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(184, 220));
+        (game.sleep, game.dialogue) = (None, None);
+        let turnip = item_index("gold-turnip");
+        let card = assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "gold-turnip-card")
+            .unwrap();
+        let items::Effect::Random(choices) = assets::ITEMS[turnip].effect else {
+            panic!("not something to open");
+        };
+        let what: std::vec::Vec<Gain> = choices.iter().map(|&(g, _)| g).collect();
+        game.inventory[turnip] = 200;
+        for _ in 0..100 {
+            game.open(turnip);
+        }
+        assert_eq!(game.inventory[turnip], 100);
+        assert_eq!(game.cards[card], 0, "a card without the Cards");
+        game.inventory[assets::CARD_CASE] = 1;
+        for _ in 0..100 {
+            game.open(turnip);
+        }
+        assert!(game.cards[card] > 0, "never the card");
+        let got: u32 = (0..assets::ITEM_COUNT)
+            .filter(|&i| i != turnip && i != assets::CARD_CASE)
+            .map(|i| u32::from(game.inventory[i]))
+            .sum();
+        assert_eq!(got + u32::from(game.cards[card]), 200);
+        assert!(what.contains(&Gain::Item(item_index("honey"))));
+        // From the menu: A on it.
+        game.inventory[turnip] = 2;
+        game.menu = Some(Menu::new(None));
+        let left = game.inventory[turnip];
+        let at = (0..assets::ITEM_COUNT)
+            .filter(|&i| game.inventory[i] > 0)
+            .position(|i| i == turnip);
+        for _ in 0..at.unwrap() {
+            tap(
+                &mut game,
+                Buttons {
+                    down: true,
+                    ..Buttons::default()
+                },
+            );
+        }
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[turnip], left - 1);
     }
 
     /// Ben's wife keeps the player there until she's done, cards and all;

@@ -38,6 +38,11 @@ pub enum Effect {
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one monster.
     Spell(Spell, u16),
+    /// Planted in a garden, grows so many of an item overnight.
+    Seed(u16, u8),
+    /// Used from the menu, turns into one of these, by how often, out of
+    /// their sum (a card only with the Cards).
+    Random(&'static [(Gain, u8)]),
 }
 
 /// So much damage to one foe, whatever its defense, each with its own look
@@ -119,7 +124,10 @@ impl ItemDef {
 
     /// Whether it can be used from the menu: used up or worn.
     pub fn usable(&self) -> bool {
-        !matches!(self.effect, Effect::Key | Effect::Flee | Effect::Spell(..))
+        !matches!(
+            self.effect,
+            Effect::Key | Effect::Flee | Effect::Spell(..) | Effect::Seed(..) | Effect::Random(_)
+        )
     }
 
     /// What a shop pays for one.
@@ -138,6 +146,8 @@ impl ItemDef {
             Effect::Key => w.write_str("Key item"),
             Effect::Flee => w.write_str("Escape battle or mine"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
+            Effect::Seed(..) => w.write_str("Plant it in soil"),
+            Effect::Random(_) => w.write_str("Open it and see"),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };
     }
@@ -305,7 +315,11 @@ impl Stats {
                 geared.gear[slot as usize] = Some(item as u16);
                 return Some((stat.label(), self.get(stat), geared.get(stat)));
             }
-            Effect::Key | Effect::Flee | Effect::Spell(..) => return None,
+            Effect::Key
+            | Effect::Flee
+            | Effect::Spell(..)
+            | Effect::Seed(..)
+            | Effect::Random(_) => return None,
         };
         // The fallen need reviving first.
         let after = match self.hp {
