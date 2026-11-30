@@ -117,6 +117,20 @@
     (say "Pick five, then take turns putting them down."
          "An arrow takes the card it points at,"
          "unless that one points back: then they fight, and the stronger wins."))
+  ; An errand: three carrots for her soup, a rare seed for them.
+  (unless errand-carrots
+    (if (has carrot 3)
+      (ask "Are those carrots? Could I have three for my soup?"
+        ("Here you go."
+          (take carrot 3)
+          (set errand-carrots)
+          (say "Thank you, dear! Here, a strange seed I found by the river."
+               "Nobody knows what grows from it. Plant it and see!")
+          (give question-seed))
+        ("Not now."))
+      (unless asked-carrots
+        (set asked-carrots)
+        (say "If you ever grow carrots, I'd love three for my soup. Ben's never come up."))))
   (ask "A friendly game?"
     ("Yes"
       (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)

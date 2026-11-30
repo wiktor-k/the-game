@@ -38,16 +38,7 @@
     gear list scrolling with the slots as rows; learned skills outside
     battle will get a screen of their own later.
 
-- Waiting for "chickens and friends go": chickens fed worms leave an egg
-  by the next morning (overnight like the garden); villager errands (3
-  carrots for Ben's wife, a stew for the fisherman…) for gold, a card or a
-  rare seed.
-
-- Cards (waiting for "card improvements go"): `unique` cards in
-  `cards.lisp` (Guard, Master, Elder, Mom, Rin, Cyclops) that opponents
-  leave out of their hand once the player owns one, unless they won it
-  from the player; silhouettes for cards not found yet in the Cards.
-  Later: a collector buying duplicates or trading three for a rare one;
+- Cards: a collector buying duplicates or trading three for a rare one;
   stronger rematches once there are more cards.
 
 - Garden plots left unused for some nights grow over with weeds again.

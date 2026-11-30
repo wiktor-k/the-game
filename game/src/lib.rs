@@ -2250,7 +2250,7 @@ mod tests {
             [Gain::Item(assets::CARD_CASE)],
             "the cards are in it"
         );
-        said(&mut game, 12);
+        said(&mut game, 20);
         tap(&mut game, Buttons::default());
         let Some(duel) = &game.duel else {
             panic!("no game after saying yes");
@@ -2373,9 +2373,73 @@ mod tests {
         game.notes.clear();
         // Then a hint at the cup, and worms for sale.
         tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 6).contains("shiny"));
+        assert!(said(&mut game, 12).contains("shiny"));
         tap(&mut game, Buttons::default());
         assert!(game.menu.is_some(), "no worms for sale");
+    }
+
+    /// Errands: carrots for Ben's wife's soup, a stew for the fisher, takoyaki
+    /// for the kid; each asked once the item is in the bag, and done once.
+    #[test]
+    fn errands_for_the_villagers() {
+        let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
+        let fish = assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "fish-card")
+            .unwrap();
+        for (map, who, side, item, count) in [
+            (&assets::HOUSE1, "Ben's wife", Dir::Down, "carrot", 3),
+            (&assets::VILLAGE, "fisher", Dir::Right, "veggie-stew", 1),
+            (&assets::VILLAGE, "kid", Dir::Down, "takoyaki", 1),
+        ] {
+            let facing = match side {
+                Dir::Right => Dir::Left,
+                _ => Dir::Up,
+            };
+            let mut game = next_to(map, who, side, facing);
+            game.inventory[assets::CARD_CASE] = 1;
+            game.flags[flag("fed-fisher")] = true;
+            game.inventory[item_index(item)] = count;
+            // Everything said until it's over, B backing out of questions.
+            fn heard(game: &mut Game) -> std::string::String {
+                let b = Buttons {
+                    b: true,
+                    ..Buttons::default()
+                };
+                let mut words = std::string::String::new();
+                for _ in 0..30 {
+                    let Some(dialogue) = &game.dialogue else {
+                        break;
+                    };
+                    words += dialogue.text;
+                    let asking = dialogue.choosing(game.view.get().width);
+                    tap(game, if asking { b } else { PRESS_A });
+                }
+                words
+            }
+            let gold = game.gold;
+            tap(&mut game, PRESS_A);
+            until_choosing(&mut game, 10);
+            tap(&mut game, PRESS_A); // Here you go.
+            heard(&mut game);
+            assert!(game.duel.is_none() && game.menu.is_none() || who == "fisher");
+            assert_eq!(game.inventory[item_index(item)], 0, "{who}: not given");
+            let reward = match who {
+                "Ben's wife" => game.inventory[item_index("question-seed")] == 1,
+                "fisher" => game.gold == gold + 150,
+                _ => game.cards[fish] == 1,
+            };
+            assert!(reward, "{who}: no reward");
+            // Done: not asked again.
+            game.inventory[item_index(item)] = count;
+            (game.menu, game.shop) = (None, None);
+            game.notes.clear();
+            tap(&mut game, Buttons::default());
+            tap(&mut game, PRESS_A);
+            let words = heard(&mut game);
+            assert!(!words.is_empty(), "{who} said nothing");
+            assert!(!words.contains(&item[..4]), "{who} asks again: {words}");
+        }
     }
 
     /// Mom's card is in the bookshelf at home: only a picture without the

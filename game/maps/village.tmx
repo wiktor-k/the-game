@@ -577,6 +577,19 @@
   (face player)
   (if fed-fisher
     (do
+      ; An errand: a warm stew, for gold.
+      (unless errand-stew
+        (if (has veggie-stew)
+          (ask &quot;Is that veggie stew? It smells like home... Could I have it?&quot;
+            (&quot;Here you go.&quot;
+              (take veggie-stew)
+              (set errand-stew)
+              (say &quot;Warm at last! Here, for your trouble.&quot;)
+              (give gold 150))
+            (&quot;Not today.&quot;))
+          (unless asked-stew
+            (set asked-stew)
+            (say &quot;What I'd give for a warm veggie stew, out here on the cold bank...&quot;))))
       (if (has silver-cup)
         (say &quot;Any luck? Try the pond too.&quot;)
         (say &quot;Something shiny glints down there. Maybe you'll hook it!&quot;))
@@ -622,6 +635,19 @@
     (say &quot;...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river.&quot;
          &quot;But I slipped and it fell in! Don't tell the elder!&quot;))
   (when (has card-case)
+    ; An errand: takoyaki, for his lucky card.
+    (unless errand-takoyaki
+      (if (has takoyaki)
+        (ask &quot;Is that takoyaki? Can I have it? Please, please?&quot;
+          (&quot;Here you go.&quot;
+            (take takoyaki)
+            (set errand-takoyaki)
+            (say &quot;Yum! A deal's a deal: my lucky card. I fished it out of the river!&quot;)
+            (give fish-card))
+          (&quot;Sorry.&quot;))
+        (unless asked-takoyaki
+          (set asked-takoyaki)
+          (say &quot;I'd trade my lucky card for some takoyaki...&quot;))))
     (ask &quot;You've got cards? Play me! For fun, or for real?&quot;
       (&quot;For fun&quot;
         (cards kid (deck mushroom-card bat-card snake-card owl-card eye-card slime-card) (skill 3) friendly)
