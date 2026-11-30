@@ -32,7 +32,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
   Map → Add External Tileset. Only tiles used in maps end up in the firmware.
 - Tile layers are drawn in order below the player, except layers whose name
-  starts with `above` (tree tops, roofs), which are always drawn over it.
+  starts with `above` (tree tops, roofs), which are drawn over whoever
+  stands under them (feet on one of their tiles); anyone else, standing in
+  front, is drawn over them.
   For a dense forest, put each row of trees a tile lower and a tile to the
   side of the one above: tree tops on `above`, trunks on `objects`, so each
   row's tops cover the trunks behind them.
@@ -57,7 +59,8 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
-  it, higher ones above it, and only its own level's collision applies.
+  it, higher ones above it while it stands under them (as with `above`), and
+  only its own level's collision applies.
   Rectangle objects named `level 0`, `level 1`, … switch the player to that
   level while its feet are inside. The bridge in `village.tmx` shows the idea:
   its span is on level 1, `level 1` zones sit on its ends and `level 0` zones

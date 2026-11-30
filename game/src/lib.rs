@@ -1031,6 +1031,14 @@ impl Game {
         }
     }
 
+    /// Whether `actor` stands under something drawn over it, like a bridge
+    /// or a tree top: where its feet are, not just a part of its sprite,
+    /// so whoever stands beside a bridge isn't cut in half by it.
+    fn stands_under(&self, actor: &Actor) -> bool {
+        let feet = Rectangle::new(actor.feet(), Size::new(1, 1));
+        self.map.is_covered(&feet, actor.level)
+    }
+
     /// Whether `actor` (NPC `me`, if it is one) can walk in a straight line
     /// from `from` to `to` (top left corners of its sprite) and stand there
     /// in plain sight: no walls, props or other NPCs in the way, nothing
@@ -1504,8 +1512,15 @@ impl Game {
             }
             let _ = actors.push((&npc.actor, enemy));
         }
-        actors.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
-        let mut actors = actors.into_iter().peekable();
+        // Who stands under something drawn over their feet, like a bridge
+        // or a tree top, goes under it; everyone else stands in front of
+        // whatever their sprite overlaps, all of which is behind them.
+        type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }>;
+        let (mut under, mut front): (Actors, Actors) =
+            actors.into_iter().partition(|(a, _)| self.stands_under(a));
+        under.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
+        front.sort_unstable_by_key(|(a, _)| (a.feet().y, a.level));
+        let mut actors = under.into_iter().peekable();
         let mut world = screen.translated(-view.top_left);
         let birds = self.birds.iter().filter(|_| self.battle.is_none());
         for level in 0..self.map.level_count() {
@@ -1527,6 +1542,9 @@ impl Game {
             self.draw_actor(&mut world, actor, fighter)?;
         }
         self.map.draw_above(&mut world, &view, time_ms)?;
+        for (actor, fighter) in front {
+            self.draw_actor(&mut world, actor, fighter)?;
+        }
         // Birds in the air, over everything.
         for bird in birds {
             bird.draw(&mut world, true)?;
@@ -2030,6 +2048,20 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// Only whoever stands under the bridge or a tree top goes under it;
+    /// beside the bridge, the bridge doesn't cut anyone in half.
+    #[test]
+    fn only_those_under_a_bridge_go_under_it() {
+        let at = |x, y| {
+            let game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(x, y));
+            game.stands_under(&game.player)
+        };
+        assert!(!at(244, 412), "beside the bridge, its sprite over it");
+        assert!(at(226, 412), "under the bridge");
+        assert!(at(280, 446), "under the trees");
+        assert!(!at(280, 430), "in front of the trees");
     }
 
     /// Rin's card waits in the dojo's jar until there's a case for it.
