@@ -71,6 +71,7 @@ pub fn marquee<D: DrawTarget<Color = Rgb565>>(
     at: Point,
     width: u32,
     ticks: u32,
+    color: Rgb565,
 ) -> Result<(), D::Error> {
     let over = (s.len() as u32 * CHAR.width).saturating_sub(width);
     let period = 2 * MARQUEE_HOLD + over * MARQUEE_TICKS;
@@ -80,7 +81,7 @@ pub fn marquee<D: DrawTarget<Color = Rgb565>>(
         &mut d.clipped(&line),
         s,
         at - Point::new(offset as i32, 0),
-        WHITE,
+        color,
     )
 }
 

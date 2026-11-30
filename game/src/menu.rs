@@ -977,11 +977,11 @@ impl Menu {
         } else {
             "No items."
         };
-        ui::marquee(d, first_line, at(0), width, self.shown_ticks)?;
+        ui::marquee(d, first_line, at(0), width, self.shown_ticks, WHITE)?;
         let mut s = heapless::String::<24>::new();
         if let Some(item) = selected {
             ITEMS[item].write_effect(&mut s);
-            ui::marquee(d, &s, at(1), width, self.shown_ticks)?;
+            ui::marquee(d, &s, at(1), width, self.shown_ticks, WHITE)?;
         }
         if picking {
             return Ok(());

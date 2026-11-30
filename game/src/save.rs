@@ -13,14 +13,14 @@ use crate::{
     Buttons, TICKS_PER_SECOND,
     actor::Dir,
     assets::{
-        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, ITEM_COUNT,
+        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, GOLD, ITEM_COUNT,
         ITEM_IDS, MAPS, Sfx,
     },
     cards::HAND,
     duel::Taken,
     items::{self, Party, Stats},
     scaled::Dim,
-    ui::{self, GREY, WHITE},
+    ui::{self, CHAR, GREY, WHITE},
 };
 
 /// Save slots.
@@ -314,8 +314,9 @@ enum Ask {
 }
 
 /// The save slots: up and down choose, A loads or saves, Y deletes, after
-/// asking. Each shows the party, the place and the play time; the party
-/// of the slot with the cursor jumps for joy.
+/// asking. Each shows the party, the play time, the place and the gold;
+/// the party of the slot with the cursor jumps for joy, and a slot just
+/// saved in says so.
 pub struct Slots {
     mode: Mode,
     /// Row with the cursor: New Game first when loading, then the slots.
@@ -324,12 +325,16 @@ pub struct Slots {
     asking: Option<(Ask, bool)>,
     /// Ticks since it opened, for the jumping.
     ticks: u32,
+    /// The slot last saved in, and when.
+    saved: Option<(usize, u32)>,
 }
 
 /// A slot's height: the party, then the place.
 const ROW: i32 = 30;
 /// New Game's height.
 const NEW_GAME: i32 = 14;
+/// How long "Saved!" shows.
+const SAVED: u32 = 2 * TICKS_PER_SECOND;
 /// How long a jump takes, in ticks, and how high it goes.
 const JUMP: u32 = 24;
 const HOP: u32 = 3;
@@ -351,6 +356,7 @@ impl Slots {
             cursor: 0,
             asking: None,
             ticks: 0,
+            saved: None,
         };
         slots.cursor = latest(saves).map_or(0, |slot| slots.first() + slot);
         slots
@@ -385,7 +391,7 @@ impl Slots {
                     self.asking = None;
                     match ask {
                         Ask::Delete(slot) => SlotAction::Delete(slot),
-                        Ask::Overwrite(slot) => SlotAction::Save(slot),
+                        Ask::Overwrite(slot) => self.saved_in(slot),
                     }
                 }
                 ui::Answer::Waiting => SlotAction::None,
@@ -411,7 +417,7 @@ impl Slots {
                     self.asking = Some((Ask::Overwrite(slot), false));
                     SlotAction::Play(Sfx::Open)
                 }
-                (Mode::Save, Some(slot), None) => SlotAction::Save(slot),
+                (Mode::Save, Some(slot), None) => self.saved_in(slot),
                 _ => SlotAction::Play(Sfx::Denied),
             };
         }
@@ -419,6 +425,12 @@ impl Slots {
             return SlotAction::Close;
         }
         SlotAction::None
+    }
+
+    /// Saves in `slot`, remembering it to say so.
+    fn saved_in(&mut self, slot: usize) -> SlotAction {
+        self.saved = Some((slot, self.ticks));
+        SlotAction::Save(slot)
     }
 
     /// The whole screen: the slots in a window, under "Save where?" when
@@ -502,8 +514,26 @@ impl Slots {
                     let minutes = save.ticks / TICKS_PER_SECOND / 60;
                     let _ = write!(time, "{}:{:02}", minutes / 60, minutes % 60);
                     ui::text_right(d, &time, Point::new(right, y + 6), WHITE)?;
-                    let place = MAPS[save.map].name;
-                    ui::text(d, place, Point::new(left, y + 19), GREY)?;
+                    // Under it the gold, with a coin; the place in the room
+                    // left, scrolling if it doesn't fit, or "Saved!" for a
+                    // moment.
+                    let line = y + 19;
+                    let mut gold = heapless::String::<10>::new();
+                    let _ = write!(gold, "{}", save.gold);
+                    ui::text_right(d, &gold, Point::new(right, line), WHITE)?;
+                    let coin = right - (gold.len() as u32 * CHAR.width + 2) as i32;
+                    let coin = coin - GOLD.size().width as i32;
+                    GOLD.draw_all(d, Point::new(coin, line + 2))?;
+                    let room = (coin - 4 - left).max(0) as u32;
+                    match self.saved {
+                        Some((at, when)) if at == slot && self.ticks - when < SAVED => {
+                            ui::text(d, "Saved!", Point::new(left, line), WHITE)?;
+                        }
+                        _ => {
+                            let place = MAPS[save.map].name;
+                            ui::marquee(d, place, Point::new(left, line), room, self.ticks, GREY)?;
+                        }
+                    }
                 }
                 None => ui::text(d, "Empty", Point::new(left, y + 10), GREY)?,
             }
@@ -629,6 +659,28 @@ mod tests {
         // Older saves don't count: the first of them.
         saves = [None, at(0), at(0)];
         assert_eq!(Slots::save(&saves).slot(), Some(1));
+    }
+
+    /// Saving, in an empty slot or over one, says so for a moment.
+    #[test]
+    fn a_slot_just_saved_in_says_so() {
+        let a = Buttons {
+            a: true,
+            ..Buttons::default()
+        };
+        let mut slots = Slots::save(&[None, None, None]);
+        assert_eq!(slots.update(a, &[None, None, None]), SlotAction::Save(0));
+        assert_eq!(slots.saved, Some((0, 1)));
+        let saves = [Some(save()), None, None];
+        assert_eq!(slots.update(a, &saves), SlotAction::Play(Sfx::Open));
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        slots.update(up, &saves); // Yes
+        slots.saved = None;
+        assert_eq!(slots.update(a, &saves), SlotAction::Save(0));
+        assert!(slots.saved.is_some());
     }
 
     #[test]

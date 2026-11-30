@@ -129,7 +129,7 @@ impl Grid {
             0 => "Not found yet.",
             _ => CARDS[self.cursor].about,
         };
-        ui::marquee(d, about, at, width, self.shown_ticks)
+        ui::marquee(d, about, at, width, self.shown_ticks, WHITE)
     }
 }
 
