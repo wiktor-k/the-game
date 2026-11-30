@@ -501,7 +501,10 @@ card's edges and corners; the strength, 1 to 9, at the bottom right.
 Cards come from chests (`chest` naming a card), scripts' `(give …)` and
 monsters' `(drop slime-card 5)`, but only once the player has the Card
 Case, a key item: until then none come in, and chests with a card stay
-shut ("You've nothing to keep it in."). Using the Card Case from the bag
+shut ("Huh? Just a card. I'll leave it here."). So a card that can be
+had only once, like the Cyclops's or Rin's, goes in a chest (or a jar
+whose script checks for the case), never in a one-time monster's drop.
+Using the Card Case from the bag
 opens it: every kind of card in a grid, five to a row, those not found yet
 as "?", and several of a kind as a pile. The arrows move around it; under
 it are the card's name, how many there are and a line about it; the title

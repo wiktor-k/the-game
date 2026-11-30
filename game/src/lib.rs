@@ -2025,6 +2025,27 @@ mod tests {
         ));
     }
 
+    /// Rin's card waits in the dojo's jar until there's a case for it.
+    #[test]
+    fn rins_card_waits_in_the_dojo_jar() {
+        let mut game = next_to(&assets::HOUSE3, "jar", Dir::Up, Dir::Down);
+        let rin = assets::CARD_IDS
+            .iter()
+            .position(|&id| id == "rin-card")
+            .unwrap();
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 5).contains("Just a card"));
+        game.inventory[assets::CARD_CASE] = 1;
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.cards[rin], 1);
+        assert_eq!(game.notes.front(), Some(&(Gain::Card(rin), 1)));
+        tap(&mut game, PRESS_A);
+        assert!(game.notes.is_empty(), "A puts the note away first");
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 5).contains("empty"));
+        assert_eq!(game.cards[rin], 1);
+    }
+
     /// The elder gives a permit for the mine, and smoke bombs, only to one
     /// with the Silver Cup and Rin along; he keeps neither.
     #[test]

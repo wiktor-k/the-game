@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="7">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="8">
  <properties>
   <property name="name" value="Dojo"/>
   <property name="music" value="4 - Village"/>
@@ -54,7 +54,7 @@
 0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,
 0,0,555,0,0,0,0,0,555,0,0,
-0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,631,0,
 0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
@@ -78,7 +78,7 @@
 1652,0,0,0,0,0,0,0,0,0,1652,
 1652,0,0,0,0,0,0,0,0,0,1652,
 1652,0,1652,0,0,0,0,0,1652,0,1652,
-1652,0,0,0,0,0,0,0,0,0,1652,
+1652,0,0,0,0,0,0,0,0,1652,1652,
 1652,1652,1652,1652,1652,0,1652,1652,1652,1652,1652
 </data>
  </layer>
@@ -97,6 +97,19 @@
   </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
+  <object id="7" name="jar" x="152" y="110">
+   <properties>
+    <property name="script">(on talk
+  (if dojo-jar
+    (say &quot;An empty jar.&quot;)
+    (if (has card-case)
+      (do
+        (set dojo-jar)
+        (give rin-card))
+      (say &quot;Huh? Just a card. I'll leave it here.&quot;))))</property>
+   </properties>
+   <point/>
+  </object>
   <object id="3" name="Rin" x="136" y="62">
    <properties>
     <property name="script">(on start

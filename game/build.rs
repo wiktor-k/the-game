@@ -1108,13 +1108,13 @@ fn convert_chest(
         return Err(format!("unknown item or card {id}"));
     }
     // The game notes what came in ("Got 1 Potion"). A card stays put until
-    // there's a Card Case to keep it in.
+    // there's a Card Case to keep it in: it's just a card till then.
     let flag = format!("chest:{map}:{}", object.id());
     let take = format!("(do (set {flag}) (give {id} {count}))");
     let take = match card {
-        true => format!(
-            "(if (has {CARD_CASE}) {take} (say \"A card... You've nothing to keep it in.\"))"
-        ),
+        true => {
+            format!("(if (has {CARD_CASE}) {take} (say \"Huh? Just a card. I'll leave it here.\"))")
+        }
         false => take,
     };
     let source = format!("(on talk (if {flag} (say \"It's empty.\") {take}))");
