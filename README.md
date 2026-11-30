@@ -520,7 +520,7 @@ First the player picks a hand of five in the same grid: A adds the card
 with the cursor (cards with none left are dimmed), B takes the last one
 back. With five, "Play these?" pops up over the grid, clear of the hand
 (No goes back to picking, A asks again); B with none asks "Quit?". The
-hand played last time is already picked, and asked about right away. The board is 4×4 with two rocks, somewhere else
+hand played last time is already picked: A asks to play it. The board is 4×4 with two rocks, somewhere else
 each game; their hand lies face down above it, the player's below, and
 beside it the score, each side's cards on the board and in hand. Who goes
 first is random. On the player's turn an arrow bobs over the card lifted

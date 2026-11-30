@@ -180,9 +180,6 @@ impl Duel {
                 let _ = duel.yours.push(Placed::of(usize::from(card), Side::You));
             }
         }
-        if duel.yours.is_full() {
-            duel.asking = Some((Ask::Play, true));
-        }
         duel
     }
 
@@ -801,8 +798,10 @@ mod tests {
         duel.update(A, &owned);
         duel.update(A, &owned);
         assert_eq!(duel.phase, Phase::Show, "started");
-        // A whole hand from last time asks right away.
-        let duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1, 2], 1);
+        // A whole hand from last time is ready: A asks.
+        let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1, 2], 1);
+        assert_eq!(duel.asking, None, "asked before anything's pressed");
+        duel.update(A, &owned);
         assert_eq!(duel.asking, Some((Ask::Play, true)));
         // The last hand comes back, as far as the cards are still there.
         let duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 0, 1, 7], 1);
