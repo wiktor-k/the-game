@@ -2153,7 +2153,7 @@ mod tests {
             .position(|&f| f == "asked-for-help");
         game.flags[asked.unwrap()] = true;
         tap(&mut game, PRESS_A);
-        assert!(!said(&mut game, 10).contains("elder"));
+        assert!(!said(&mut game, 10).contains("still waiting"));
         let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
         let _ = game.party.push(Stats::new(rin.unwrap() as u16));
         tap(&mut game, PRESS_A);
