@@ -2397,7 +2397,22 @@ mod tests {
         }
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 6).contains("errand is done"));
-        game.flags[flag("brought-gold-cup")] = true;
+        // Once the Gold Cup is found, straight to cooking.
+        game.inventory[item_index("gold-cup")] = 1;
+        tap(&mut game, PRESS_A);
+        let asking = game.dialogue.as_ref().map(|d| d.text);
+        assert!(
+            asking.is_some_and(|t| t.starts_with("Hungry")),
+            "{asking:?}"
+        );
+        until_choosing(&mut game, 3);
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // Not now
+        assert!(game.dialogue.is_none());
         for (first, second, dish) in [
             ("fish", "onigiri", "sushi"),
             ("egg", "octopus", "takoyaki"),
