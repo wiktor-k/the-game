@@ -11,6 +11,11 @@
 
 ## Later
 
+- Waiting for "chickens and friends go": chickens fed worms leave an egg
+  by the next morning (overnight like the garden); villager errands (3
+  carrots for Ben's wife, a stew for the fisherman…) for gold, a card or a
+  rare seed.
+
 - Cards (waiting for "card improvements go"): `unique` cards in
   `cards.lisp` (Guard, Master, Elder, Mom, Rin, Cyclops) that opponents
   leave out of their hand once the player owns one, unless they won it
