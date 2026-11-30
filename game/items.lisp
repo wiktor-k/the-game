@@ -49,8 +49,8 @@
   (price 50))
 
 (item sushi "Sushi" "Food/Sushi.png" (heal 80)
-  "Fresh river fish."
-  (price 90))
+  "Fresh river fish. In battle, turns come quicker."
+  (price 90) (boost haste))
 
 (item honey "Honey" "Food/Honey.png" (heal full)
   "A jar of honey."
@@ -121,24 +121,24 @@
 ; What Mom cooks.
 
 (item tamago-sushi "Tamago" "Food/Sushi2.png" (heal 50)
-  "Sweet egg on rice."
-  (price 30))
+  "Sweet egg on rice. In battle, more critical hits."
+  (price 30) (boost focus))
 
 (item mochi "Mochi" "Food/Nut.png" (revive 60)
   "Soft and sweet. Puts anyone back on their feet."
   (price 60))
 
 (item takoyaki "Takoyaki" "Food/Nut2.png" (heal-all 50)
-  "Octopus balls, enough to share."
-  (price 70))
+  "Octopus balls, enough to share. In battle, everyone hits harder."
+  (price 70) (boost power))
 
 (item okonomiyaki "Okonomiyaki" "Food/Okonomiyaki.png" (heal-all 40)
-  "Cabbage pancake, for everyone."
-  (price 50))
+  "Cabbage pancake, for everyone. In battle, everyone takes less damage."
+  (price 50) (boost guard))
 
 (item veggie-stew "Veggie Stew" "Food/Stew.png" (heal 100)
-  "Hearty and warm."
-  (price 40))
+  "Hearty and warm. In battle, HP comes back each turn."
+  (price 40) (boost regen))
 
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 

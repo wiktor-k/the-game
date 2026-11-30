@@ -245,7 +245,13 @@ is opened from the menu into one of these items or cards, by weight out of
 their sum (cards only with the Cards).
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
-the item back for half. Items without one can't be bought or sold.
+the item back for half. Items without one can't be bought or sold. Food
+can have a `(boost …)` too, for battles only: `haste` (turns twice as
+often), `guard` and `power` (half as much defense or attack again), `regen`
+(a tenth of the HP back at each turn) or `focus` (30 more in a hundred for
+critical hits), for `BOOST_TURNS` more of the eater's turns, and everyone's
+if it heals all. In battle it's eaten even at full HP, shown by a ring in
+its colour around them and named when eaten; outside, it only heals.
 
 Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
 or `speed`):
@@ -306,14 +312,16 @@ one starts in it, scripts add others with `(join id)` and take them out
 with `(leave id)`:
 
 ```lisp
-(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana))
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki))
 ```
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
 its sprite walks on the map and shows in the menu. It can be a monster's
 from `Actor/Monster` too, like `Skull`; those have no poses of their own,
 so they strike, fall and cheer as they stand. Stats are without gear;
-`(gear …)` lists what they start with on. The party holds three
+`(gear …)` lists what they start with on; `(favorite …)`, a food that
+heals them half as much again ("Loves it!", a heart in battle). The party
+holds three
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
 `(party-full)` first. Whoever leaves keeps their level and stats (the save
 keeps them too) for when they join again; the first in the party is the one

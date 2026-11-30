@@ -1019,8 +1019,8 @@ impl Game {
         if look.walk > 0 {
             shown.walk = look.walk;
         }
-        let member = match fighter {
-            Fighter::Party(m) => &self.party[m],
+        let m = match fighter {
+            Fighter::Party(m) => m,
             Fighter::Enemy(e) => {
                 // Monsters fidget while they wait; a status blinks a ring
                 // around them.
@@ -1032,6 +1032,23 @@ impl Game {
                 return shown.draw(d);
             }
         };
+        // A dish's boost blinks a ring around them.
+        if let Some(color) = battle.boost_ring(m) {
+            let area = shown.bounds_at(shown.px()).offset(1);
+            scaled::ring(d, area, color, |mask| {
+                Self::draw_member(mask, &shown, look.pose, &self.party[m])
+            })?;
+        }
+        Self::draw_member(d, &shown, look.pose, &self.party[m])
+    }
+
+    /// Party member `member` in battle, as `shown`, in `pose`.
+    fn draw_member<D: DrawTarget<Color = Rgb565>>(
+        d: &mut D,
+        shown: &Actor,
+        pose: Pose,
+        member: &Stats,
+    ) -> Result<(), D::Error> {
         let poses = &assets::CHARACTERS[usize::from(member.character)].poses;
         let (column, hand) = match shown.dir {
             Dir::Down => (0, Point::new(13, 12)),
@@ -1039,7 +1056,7 @@ impl Game {
             Dir::Left => (2, Point::new(1, 11)),
             Dir::Right => (3, Point::new(14, 11)),
         };
-        match look.pose {
+        match pose {
             Pose::Stand => shown.draw(d),
             Pose::Attack => {
                 // The weapon out of the hand, behind them when facing away.
@@ -4769,6 +4786,77 @@ mod battle_tests {
             game.party.iter().all(|s| s.hp > 1)
         });
         assert_eq!(game.inventory[medipack], 0);
+    }
+
+    /// A dish only heals outside battle; in battle it's eaten for its
+    /// boost even at full HP. Haste brings turns twice as often, Regen
+    /// heals at each turn, and a boost wears off after a few turns.
+    #[test]
+    fn dishes_boost_in_battle() {
+        let item = |id: &str| assets::ITEM_IDS.iter().position(|&i| i == id).unwrap();
+        let (sushi, stew) = (item("sushi"), item("veggie-stew"));
+        let mut game = in_the_village();
+        game.inventory[sushi] = 1;
+        game.party[0].hp = game.party[0].max_hp;
+        let said = game.party[0].use_item(&mut game.inventory, sushi);
+        assert_eq!((said.as_str(), game.inventory[sushi]), ("HP is full.", 1));
+
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
+        game.inventory[sushi] = 1;
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        let delay = game.battle.as_ref().unwrap().delay_of(0, &game.party);
+        let boost = |game: &Game| game.battle.as_ref().unwrap().boost(0);
+        fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
+        assert_eq!(boost(&game), Some(items::Boost::Haste));
+        assert_eq!(game.inventory[sushi], 0, "not eaten");
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.delay_of(0, &game.party), delay / 2);
+        assert!(battle.message().contains("Haste"), "{}", battle.message());
+        fight_until(&mut game, &DEFEND, |game| boost(game).is_none());
+        // Regen: a tenth back at the next turn.
+        game.inventory[stew] = 1;
+        game.party[0].hp = 500;
+        fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
+        let fed = game.party[0].hp;
+        assert!(fed >= 590, "{fed}");
+        fight_until(&mut game, &[], |game| {
+            !game.battle.as_ref().unwrap().commanding()
+        });
+        fight_until(&mut game, &[], |game| {
+            game.battle.as_ref().unwrap().commanding()
+        });
+        assert!(
+            game.party[0].hp >= fed + 90,
+            "{} after {fed}",
+            game.party[0].hp
+        );
+    }
+
+    /// A favorite food heals half as much again.
+    #[test]
+    fn favorite_food_heals_more() {
+        let mut game = in_the_village();
+        let okonomiyaki = assets::ITEM_IDS.iter().position(|&i| i == "okonomiyaki");
+        let okonomiyaki = okonomiyaki.unwrap();
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp) = (200, 10);
+        assert!(hero.loves(okonomiyaki));
+        assert_eq!(hero.effect_of(okonomiyaki), Some(("HP", 10, 70)));
+        game.inventory[okonomiyaki] = 1;
+        let said = game.party[0].use_item(&mut game.inventory, okonomiyaki);
+        assert_eq!(said.as_str(), "Loves it! +60 HP");
     }
 
     /// Defending, twice the defense until the next turn: a slime's bites

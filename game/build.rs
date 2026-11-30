@@ -47,12 +47,14 @@ const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "assets/ninja-adventure/Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "assets/ninja-adventure/Ui/Emote/emote22.png";
-/// Bubbles over a monster with a status: stunned, burning, slowed, shocked.
-const EMOTE_STATUS: [(&str, &str); 4] = [
+/// Bubbles in battle: a monster stunned, burning, slowed, shocked; a party
+/// member eating their favorite food.
+const EMOTE_BATTLE: [(&str, &str); 5] = [
     ("EMOTE_STUN", "emote3"),
     ("EMOTE_BURN", "emote19"),
     ("EMOTE_SLOW", "emote28"),
     ("EMOTE_SHOCK", "emote21"),
+    ("EMOTE_HEART", "emote27"),
 ];
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
@@ -194,11 +196,16 @@ fn main() {
             );
             *worn = Some(n);
         }
+        let favorite = c.favorite.as_ref().map(|id| {
+            let item = ctx.items.iter().position(|i| i.id == *id);
+            let edible = item.filter(|&n| ctx.items[n].effect.edible());
+            edible.unwrap_or_else(|| panic!("party.lisp: {}'s favorite {id} isn't food", c.id))
+        });
         writeln!(
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
-             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, gear: {gear:?} }},",
+             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, gear: {gear:?}, favorite: {favorite:?} }},",
             c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed
         )
         .unwrap();
@@ -253,7 +260,7 @@ fn main() {
     ctx.sheets.insert("CARD_ICON".into(), CARD.into());
     ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
     ctx.sheets.insert("EMOTE_BITE".into(), EMOTE_BITE.into());
-    for (name, file) in EMOTE_STATUS {
+    for (name, file) in EMOTE_BATTLE {
         let path = format!("assets/ninja-adventure/Ui/Emote/{file}.png");
         ctx.sheets.insert(name.into(), path.into());
     }
@@ -357,13 +364,15 @@ fn main() {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, critical: {}, counter: {} }},",
+             price: {:?}, critical: {}, counter: {}, boost: {} }},",
             item.name,
             effect,
             item.description,
             item.price,
             item.critical,
-            item.counter
+            item.counter,
+            item.boost
+                .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
         )
         .unwrap();
     }

@@ -18,6 +18,8 @@ pub struct ItemDef {
     pub critical: u8,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
+    /// For a dish: what it does in battle besides healing.
+    pub boost: Option<Boost>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,34 @@ pub enum Effect {
     /// Used from the menu, turns into one of these, by how often, out of
     /// their sum (a card only with the Cards).
     Random(&'static [(Gain, u8)]),
+}
+
+/// What a cooked dish does in battle besides healing, for a few of the
+/// eater's turns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Boost {
+    /// Turns come twice as often.
+    Haste,
+    /// Half as much defense again.
+    Guard,
+    /// Half as much attack again.
+    Power,
+    /// A tenth of their HP back at each turn.
+    Regen,
+    /// More critical hits.
+    Focus,
+}
+
+impl Boost {
+    pub fn name(self) -> &'static str {
+        match self {
+            Boost::Haste => "Haste",
+            Boost::Guard => "Guard",
+            Boost::Power => "Power",
+            Boost::Regen => "Regen",
+            Boost::Focus => "Focus",
+        }
+    }
 }
 
 /// So much damage to one foe, whatever its defense, each with its own look
@@ -150,6 +180,9 @@ impl ItemDef {
             Effect::Random(_) => w.write_str("Open it and see"),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };
+        if let Some(boost) = self.boost {
+            let _ = write!(w, ", {}", boost.name());
+        }
     }
 }
 
@@ -177,6 +210,8 @@ pub struct CharacterDef {
     pub speed: u16,
     /// What they start with on: an item per slot.
     pub gear: [Option<u16>; SLOTS.len()],
+    /// A food that heals them half as much again.
+    pub favorite: Option<u16>,
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -296,6 +331,11 @@ impl Stats {
         levels
     }
 
+    /// Whether `item` is their favorite food.
+    pub fn loves(&self, item: usize) -> bool {
+        CHARACTERS[usize::from(self.character)].favorite == Some(item as u16)
+    }
+
     /// What item `item` would do: the stat it changes, its value now and
     /// after. `None` for what's only for battles, and keys.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
@@ -320,6 +360,10 @@ impl Stats {
             | Effect::Spell(..)
             | Effect::Seed(..)
             | Effect::Random(_) => return None,
+        };
+        let heal = match self.loves(item) {
+            true => heal.saturating_add(heal / 2),
+            false => heal,
         };
         // The fallen need reviving first.
         let after = match self.hp {
@@ -379,7 +423,8 @@ impl Stats {
             } else {
                 ""
             };
-            let _ = write!(message, "{yuck}+{} HP", after - now);
+            let loves = if self.loves(item) { "Loves it! " } else { "" };
+            let _ = write!(message, "{yuck}{loves}+{} HP", after - now);
         }
         message
     }

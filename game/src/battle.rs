@@ -11,12 +11,12 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN,
-        FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK, FX_THUNDER,
-        ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
+        CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
+        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
+        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{self, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
+    items::{self, Boost, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
     ui::{self, CHAR, GREY, WHITE},
@@ -140,10 +140,25 @@ const LUNGE: i32 = 8;
 /// A beaten monster blinks, then goes up in smoke.
 pub(crate) const BLINK: u16 = 12;
 const VANISH_TICKS: u16 = BLINK + SMOKE_FRAMES * FX_FRAME;
+/// The colour of a boost's ring around a party member.
+fn boost_color(boost: Boost) -> Rgb565 {
+    match boost {
+        Boost::Haste => Rgb565::new(6, 60, 31),
+        Boost::Guard => Rgb565::new(10, 28, 31),
+        Boost::Power => Rgb565::new(31, 12, 6),
+        Boost::Regen => Rgb565::new(8, 58, 8),
+        Boost::Focus => Rgb565::new(31, 20, 31),
+    }
+}
+
 /// How long a status bubble shows: when it sticks, and on each turn.
 const BUBBLE_TICKS: u16 = 60;
 /// How long the ring of a status is on, then off.
 const RING_BLINK: u16 = 10;
+/// How many more of the eater's turns a dish's boost lasts.
+const BOOST_TURNS: u8 = 3;
+/// Added chance in a hundred of a critical hit with Focus.
+const FOCUS_CRITICAL: u32 = 30;
 /// Frames in the puff of smoke.
 const SMOKE_FRAMES: u16 = 6;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
@@ -336,6 +351,11 @@ pub struct Battle {
     /// Party members defending, a bit each: twice the defense until their
     /// next turn.
     guarding: u8,
+    /// A dish's boost on each party member, and for how many more of their
+    /// turns.
+    boosts: [Option<(Boost, u8)>; MAX_PARTY],
+    /// Ticks left of the heart over a party member who ate their favorite.
+    hearts: [u16; MAX_PARTY],
     /// Whether the menu and messages are at the top, not the bottom; Y
     /// moves them.
     pub panel_top: bool,
@@ -398,6 +418,8 @@ impl Battle {
             flash: 0,
             tick: 0,
             guarding: 0,
+            boosts: [None; MAX_PARTY],
+            hearts: [0; MAX_PARTY],
             panel_top: false,
             sparring: false,
             cards: false,
@@ -472,6 +494,12 @@ impl Battle {
         (sum(&self.dropped), sum(&self.dropped_cards))
     }
 
+    /// Battle time between party member `m`'s turns.
+    #[cfg(test)]
+    pub fn delay_of(&self, m: usize, party: &Party) -> u32 {
+        self.delay(Fighter::Party(m), party)
+    }
+
     #[cfg(test)]
     pub fn enemy_count(&self) -> usize {
         self.enemies.len()
@@ -516,13 +544,54 @@ impl Battle {
         }
     }
 
-    /// Battle time between `fighter`'s turns: twice as long slowed.
+    /// Battle time between `fighter`'s turns: twice as long slowed, half
+    /// as long with Haste.
     fn delay(&self, fighter: Fighter, party: &Party) -> u32 {
         let delay = TURN / u32::from(self.speed(fighter, party).max(1));
         match fighter {
             Fighter::Enemy(e) if self.status(e) == Some(Status::Slow) => delay * 2,
+            Fighter::Party(m) if self.boost(m) == Some(Boost::Haste) => delay / 2,
             _ => delay,
         }
+    }
+
+    /// The boost party member `m` has from a dish.
+    pub(crate) fn boost(&self, m: usize) -> Option<Boost> {
+        self.boosts[m].map(|(boost, _)| boost)
+    }
+
+    /// Party member `m` gets a dish's `boost`, for their next few turns.
+    fn give_boost(&mut self, m: usize, boost: Boost) {
+        // Hasted now: what's left of the wait halves too.
+        if boost == Boost::Haste && self.boost(m) != Some(Boost::Haste) {
+            self.wait[m] /= 2;
+        }
+        self.boosts[m] = Some((boost, BOOST_TURNS));
+    }
+
+    /// Party member `m`'s attack: half as much again with Power.
+    fn attack(&self, m: usize, party: &Party) -> u16 {
+        let attack = party[m].get(Stat::Attack);
+        match self.boost(m) {
+            Some(Boost::Power) => attack.saturating_add(attack / 2),
+            _ => attack,
+        }
+    }
+
+    /// Party member `m`'s defense: half as much again with Guard.
+    fn party_defense(&self, m: usize, party: &Party) -> u16 {
+        let defense = party[m].get(Stat::Defense);
+        match self.boost(m) {
+            Some(Boost::Guard) => defense.saturating_add(defense / 2),
+            _ => defense,
+        }
+    }
+
+    /// The colour of the ring around party member `m` with a boost, while
+    /// it blinks on.
+    pub fn boost_ring(&self, m: usize) -> Option<Rgb565> {
+        let on = (self.tick / RING_BLINK).is_multiple_of(2);
+        self.boost(m).filter(|_| on).map(boost_color)
     }
 
     /// What a scroll left on monster `e`.
@@ -576,13 +645,25 @@ impl Battle {
         order
     }
 
-    fn next_turn(&mut self, party: &Party) {
+    fn next_turn(&mut self, party: &mut Party) {
         let Some(next) = self.first(&self.wait, party) else {
             return;
         };
         let elapsed = self.wait[Self::slot(next)];
         for w in &mut self.wait {
             *w = w.saturating_sub(elapsed);
+        }
+        // A boost counts down with its turns; Regen heals at each.
+        if let Fighter::Party(m) = next
+            && let Some((boost, turns)) = self.boosts[m]
+        {
+            self.boosts[m] = turns.checked_sub(1).map(|turns| (boost, turns));
+            let stats = &mut party[m];
+            if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp < stats.max_hp {
+                let gained = (stats.max_hp / 10).max(1).min(stats.max_hp - stats.hp);
+                stats.hp += gained;
+                self.popup(self.spots[m], gained, true);
+            }
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
@@ -653,6 +734,9 @@ impl Battle {
         }
         for enemy in &mut self.enemies {
             enemy.bubble = enemy.bubble.saturating_sub(1);
+        }
+        for heart in &mut self.hearts {
+            *heart = heart.saturating_sub(1);
         }
         self.popups.retain(|p| p.ticks > 0);
         self.flash = self.flash.saturating_sub(1);
@@ -736,12 +820,17 @@ impl Battle {
                     self.phase = Phase::Act(cast, 0);
                     sound = Some(spell_look(spell).sound);
                 } else if pressed.a {
-                    let attack = party[member].get(Stat::Attack);
+                    let attack = self.attack(member, party);
                     let damage = self.damage(attack, self.defense(target));
                     // Now and then a critical hit, more often with a sharp
-                    // weapon: twice the damage.
+                    // weapon or Focus: twice the damage.
                     let weapon = party[member].worn(Slot::Weapon);
-                    let chance = BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical));
+                    let focus = match self.boost(member) {
+                        Some(Boost::Focus) => FOCUS_CRITICAL,
+                        _ => 0,
+                    };
+                    let chance =
+                        BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical)) + focus;
                     let critical = self.roll() % 100 < chance;
                     let strike = Act::Strike {
                         who: Fighter::Party(member),
@@ -812,8 +901,22 @@ impl Battle {
                         let fighter = Fighter::Party(who);
                         self.wait[Self::slot(fighter)] = self.delay(fighter, party);
                     }
-                    if healed > 0 {
-                        self.popup(self.spots[who], healed, true);
+                    // A dish boosts even at full HP, then eaten all the same.
+                    let boost = ITEMS[item].boost.filter(|_| party[who].hp > 0);
+                    if let Some(boost) = boost {
+                        if healed == 0 {
+                            inventory[item] -= 1;
+                        }
+                        self.give_boost(who, boost);
+                        self.say(format_args!("{}: {}!", party[who].name, boost.name()));
+                    }
+                    if party[who].loves(item) && (healed > 0 || boost.is_some()) {
+                        self.hearts[who] = BUBBLE_TICKS;
+                    }
+                    if healed > 0 || boost.is_some() {
+                        if healed > 0 {
+                            self.popup(self.spots[who], healed, true);
+                        }
                         sound = Some(Sfx::Heal);
                         let heal = Act::Heal {
                             party: 1 << who,
@@ -1125,7 +1228,7 @@ impl Battle {
         } else {
             1
         };
-        let defense = party[target].get(Stat::Defense).saturating_mul(guard);
+        let defense = self.party_defense(target, party).saturating_mul(guard);
         let scroll = match deed {
             Deed::Cast(item) => match ITEMS[item].effect {
                 Effect::Spell(spell, damage) => Some((item, spell, damage)),
@@ -1191,11 +1294,27 @@ impl Battle {
                 healed |= 1 << m;
             }
         }
-        if healed == 0 {
+        // A dish boosts everyone standing, eaten even if nobody was hurt.
+        let mut boosted = 0;
+        if let Some(boost) = ITEMS[item].boost {
+            if healed == 0 {
+                inventory[item] -= 1;
+            }
+            for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
+                self.give_boost(m, boost);
+                boosted |= 1 << m;
+            }
+            self.say(format_args!("All: {}!", boost.name()));
+        }
+        let fed = healed | boosted;
+        if fed == 0 {
             return Sfx::Denied;
         }
+        for m in (0..party.len()).filter(|&m| fed & 1 << m != 0 && party[m].loves(item)) {
+            self.hearts[m] = BUBBLE_TICKS;
+        }
         let heal = Act::Heal {
-            party: healed,
+            party: fed,
             enemies: 0,
         };
         self.phase = Phase::Act(heal, 0);
@@ -1241,7 +1360,7 @@ impl Battle {
                     && self.roll() % 100 < u32::from(party[m].counter()) =>
             {
                 self.say(format_args!("Counter!"));
-                let attack = party[m].get(Stat::Attack);
+                let attack = self.attack(m, party);
                 let damage = self.damage(attack, self.defense(e));
                 let strike = Act::Strike {
                     who: Fighter::Party(m),
@@ -1658,6 +1777,12 @@ impl Battle {
                 status.look().1.draw_all(d, at)?;
             }
         }
+        // A heart by whoever ate their favorite: beside the head, as
+        // whoever stands above would have it over theirs.
+        for (m, _) in self.hearts.iter().enumerate().filter(|(_, t)| **t > 0) {
+            let at = self.over(Fighter::Party(m)) + Point::new(13, -2);
+            EMOTE_HEART.draw_all(d, at)?;
+        }
         Ok(())
     }
 
@@ -1793,7 +1918,7 @@ impl Battle {
                 Effect::Flee => 1,
                 _ if def.for_all() => party.len(),
                 _ => 2,
-            };
+            } + usize::from(def.boost.is_some());
             // Where the commands go.
             let area = message_window(size, rows, top);
             ui::window(d, &area)?;
@@ -1816,6 +1941,15 @@ impl Battle {
                 if let Some((label, now, after)) = stats.effect_of(item) {
                     ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
                 }
+            }
+            // And the boost, in its ring's colour, on the last line.
+            if let Some(boost) = def.boost {
+                let last = at + Point::new(0, (rows as i32 - 1) * line);
+                let color = boost_color(boost);
+                let mut text = heapless::String::<16>::new();
+                let who = if def.for_all() { "All" } else { "Boost" };
+                let _ = write!(text, "{who}: {}", boost.name());
+                ui::text(d, &text, last, color)?;
             }
         }
         let game_over = self.phase == Phase::Lost && !self.sparring;

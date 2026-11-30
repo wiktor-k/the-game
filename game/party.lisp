@@ -8,8 +8,10 @@
 ; - speed: how often their turn comes in battle.
 ; - attack, defense, speed are without gear; (gear ...) lists the items from
 ;   items.lisp they start with on, at most one per slot.
+; - (favorite id): optional, a food from items.lisp that heals them half as
+;   much again.
 
-(character hiro "Hero" "Boy" (hp 64 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku))
-(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana))
-(character MIKSEN "MIKSEN" "NinjaBlue" (hp 200 200) (mp 20 20) (attack 20) (defense 16) (speed 18) (gear big-sword))
-(character Knight "slime-y" "slime2" (hp 64 101) (mp 10 10) (attack 9) (defense 8) (speed 9) (gear katana))
+(character hiro "Hero" "Boy" (hp 64 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku) (favorite okonomiyaki))
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki))
+(character MIKSEN "MIKSEN" "NinjaBlue" (hp 200 200) (mp 20 20) (attack 20) (defense 16) (speed 18) (gear big-sword) (favorite sushi))
+(character Knight "slime-y" "slime2" (hp 64 101) (mp 10 10) (attack 9) (defense 8) (speed 9) (gear katana) (favorite apple))

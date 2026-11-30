@@ -428,6 +428,31 @@ impl Spell {
     }
 }
 
+/// What a cooked dish does in battle besides healing, for a few turns;
+/// the names match the game's `items::Boost`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Boost {
+    Haste,
+    Guard,
+    Power,
+    Regen,
+    Focus,
+}
+
+impl Boost {
+    /// The boost named `name` in items.lisp, e.g. `haste`.
+    fn named(name: &str) -> Option<Boost> {
+        match name {
+            "haste" => Some(Boost::Haste),
+            "guard" => Some(Boost::Guard),
+            "power" => Some(Boost::Power),
+            "regen" => Some(Boost::Regen),
+            "focus" => Some(Boost::Focus),
+            _ => None,
+        }
+    }
+}
+
 /// Where gear is worn; the names match the game's `items::Slot`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
@@ -552,6 +577,8 @@ pub struct Item {
     pub critical: u8,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
+    /// For food: what it does in battle besides healing.
+    pub boost: Option<Boost>,
 }
 
 /// Reads the item list; an item's number is its position in it.
@@ -559,6 +586,7 @@ pub struct Item {
 /// ```text
 /// (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
 /// (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4) (critical 15)) "A fine blade.")
+/// (item sushi "Sushi" "Food/Sushi.png" (heal 80) "Fresh." (price 120) (boost haste))
 /// ```
 pub fn items(src: &str) -> Result<Vec<Item>, String> {
     let mut items: Vec<Item> = Vec::new();
@@ -567,20 +595,22 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\"), \
-                 optionally followed by (price n)"
+                 optionally followed by (price n) and, for what heals, (boost haste|guard|power|regen|focus)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
-        let price = match rest {
-            [] => None,
-            [price] => match form(price)? {
-                ("price", [n], _) => Some(int(n, 1..=9999)? as u16),
+        let (mut price, mut boost) = (None, None);
+        for option in rest {
+            match form(option)? {
+                ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
+                ("boost", [name], _) if boost.is_none() => {
+                    boost = Some(Boost::named(symbol(name)?).ok_or_else(usage)?);
+                }
                 _ => return Err(usage()),
-            },
-            _ => return Err(usage()),
-        };
+            }
+        }
         let id = symbol(id)?;
         if items.iter().any(|item| item.id == id) {
             return Err(format!("line {line}: item {id} defined twice"));
@@ -650,6 +680,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 _ => return Err(wrong()),
             },
         };
+        if boost.is_some() && !matches!(effect, Effect::Heal(_) | Effect::HealAll(_)) {
+            return Err(format!("line {line}: only what heals can boost"));
+        }
         let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
         items.push(Item {
             id: id.to_owned(),
@@ -660,6 +693,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             price,
             critical,
             counter,
+            boost,
         });
     }
     if items.len() > usize::from(u16::MAX) {
@@ -698,6 +732,8 @@ pub struct Character {
     pub speed: u16,
     /// Ids of the items they start with on.
     pub gear: Vec<String>,
+    /// The id of a food that heals them half as much again.
+    pub favorite: Option<String>,
 }
 
 /// Reads the character list; a character's number is its position in it.
@@ -730,6 +766,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             defense: 0,
             speed: 0,
             gear: Vec::new(),
+            favorite: None,
         };
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
         for expr in stats {
@@ -744,6 +781,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                         c.gear.push(symbol(item)?.to_owned());
                     }
                 }
+                ("favorite", [item], _) => c.favorite = Some(symbol(item)?.to_owned()),
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             }
         }
@@ -2075,6 +2113,23 @@ mod tests {
         assert_eq!(geared.gear, ["sai", "gi"]);
         let key = &super::items(r#"(item rope "Rope" "x.png" key "A rope.")"#).unwrap()[0];
         assert_eq!(key.effect, Effect::Key);
+        // A dish's boost, after its price or before.
+        let dish = r#"(item sushi "Sushi" "x.png" (heal 80) "Fresh." (boost haste) (price 90))"#;
+        let dish = &super::items(dish).unwrap()[0];
+        assert_eq!((dish.boost, dish.price), (Some(Boost::Haste), Some(90)));
+        let boost_err = |item: &str| super::items(item).unwrap_err();
+        assert!(
+            boost_err(r#"(item r "R" "x.png" key "R." (boost haste))"#).contains("only what heals")
+        );
+        assert!(
+            boost_err(r#"(item r "R" "x.png" (heal 1) "R." (boost zoom))"#)
+                .contains("(boost haste")
+        );
+        let fond = r#"(character x "X" "Y" (hp 1 1) (speed 1) (favorite sushi))"#;
+        assert_eq!(
+            characters(fond).unwrap()[0].favorite.as_deref(),
+            Some("sushi")
+        );
     }
 
     #[test]
