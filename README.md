@@ -326,7 +326,7 @@ walking on the map, the others `FOLLOW_GAP` steps behind each other.
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
-  (on dead (drop apple 50) (drop onigiri 25)))
+  (on dead (drop onigiri 25) (drop apple 50)))
 ```
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
@@ -343,7 +343,7 @@ which is what the monster does:
 | ------- | - |
 | `(on turn …)` | its turn; without an action (or a script), it attacks |
 | `(on attacked …)` | after someone in the party strikes it: an action is its answer, at whoever struck, and doesn't use up its turn |
-| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred; an action is one last thing before it's gone |
+| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); a sure one (100), like a boss's key, comes on top of it. An action is one last thing before it's gone |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
 much; spells, the same as items':
@@ -408,7 +408,7 @@ card's edges and corners; the strength, 1 to 9, at the bottom right.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then
-none come in, and chests with a card stay shut. A card there's only one of
+none come in (monsters don't drop them at all), and chests with a card stay shut. A card there's only one of
 belongs in a chest (or a script that checks `(has card-case)`), not in the
 drop of a monster that can be beaten only once. A game started with
 `(cards …)` plays `CARD_MUSIC` (`game/build.rs`).

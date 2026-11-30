@@ -1088,11 +1088,21 @@ impl Compiler<'_> {
         if entry.is_some() {
             return Err(format!("line {line}: section defined twice"));
         }
-        *entry = Some(self.ops.len());
+        let start = self.ops.len();
+        *entry = Some(start);
         for stmt in &args[1..] {
             self.stmt(stmt)?;
         }
         self.ops.push(Op::End);
+        // A monster leaves one thing behind, the first drop that comes up,
+        // so they're listed rarest first; a sure one (100) comes on top.
+        let chances = self.ops[start..].iter().filter_map(|op| match op {
+            Op::Drop { chance, .. } | Op::DropCard { chance, .. } if *chance < 100 => Some(*chance),
+            _ => None,
+        });
+        if !chances.is_sorted() {
+            return Err(format!("line {line}: list drops rarest first"));
+        }
         Ok(())
     }
 
@@ -1947,6 +1957,14 @@ mod tests {
             monsters_of(&src).unwrap_err()
         };
         assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
+        // One drop each, so the rarest come first; sure ones go anywhere.
+        let drops =
+            "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";
+        assert!(monsters_of(&format!(r#"(monster b "B" "B" (hp 9) (speed 1) {drops})"#)).is_ok());
+        assert!(
+            monster_err("(on dead (drop potion 30) (drop slime-card 2))")
+                .contains("list drops rarest first")
+        );
         assert!(monster_err("(on talk (say \"Hi\"))").contains("expected (on turn"));
         assert!(err("(on talk (attack))").contains("is for monsters"));
         assert!(err("(on talk (thunder 3))").contains("is for monsters"));

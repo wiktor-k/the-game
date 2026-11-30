@@ -14,8 +14,11 @@
 ;   the turn; without one, the monster attacks.
 ; - (on attacked …): after someone in the party strikes it; an action is
 ;   its answer, at whoever struck.
-; - (on dead …): as it falls. (drop item chance) leaves an item behind,
-;   chance in a hundred; an action is one last thing before it's gone.
+; - (on dead …): as it falls. (drop item chance) leaves an item (or card)
+;   behind, chance in a hundred: just one, the first that comes up, so list
+;   them rarest first; a sure one (100), like a boss's key, comes on top.
+;   Cards drop only with the Cards. An action is one last thing before it's
+;   gone.
 ; - (immune fire) or (absorb fire): optional, nothing or HP from that
 ;   element (fire, ice, thunder or rock); the opposite one (fire and ice,
 ;   thunder and rock) does it twice the damage, or three times if it absorbs.
@@ -37,27 +40,27 @@
 ; (hp-below n), under n in a hundred of its HP.
 
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3)
-  (on dead (drop apple 50) (drop onigiri 30) (drop ice-scroll 4) (drop slime-card 5) (drop question-seed 1)))
+  (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop onigiri 30) (drop apple 50)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4)
   (immune rock)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
-  (on dead (drop apple 50) (drop onigiri 25) (drop thunder-scroll 4) (drop bat-card 5) (drop question-seed 1)))
+  (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (exp 16) (gold 8)
-  (on dead (drop apple 50) (drop yakitori 20) (drop ice-scroll 5) (drop snake-card 4) (drop question-seed 1)))
+  (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (exp 24) (gold 12)
   (immune ice)
   (on turn (when (chance 10) (cast rock-scroll)) (attack))
   (on dead
-    (drop apple 50) (drop cookie 25) (drop sushi 5) (drop rock-scroll 15) (drop skull-card 3)
-    (drop question-seed 1)
+    (drop question-seed 1) (drop skull-card 3) (drop sushi 5) (drop rock-scroll 15) (drop cookie 25)
+    (drop apple 50)
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (exp 20) (gold 10)
-  (on dead (drop apple 50) (drop yakitori 25) (drop question-seed 1)))
+  (on dead (drop question-seed 1) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (exp 30) (gold 15)
   (absorb fire)
   (on turn (when (chance 15) (cast fire-scroll)) (attack))
-  (on dead (drop apple 50) (drop noodles 20) (drop fire-scroll 6) (drop flam-card 3) (drop question-seed 1)))
+  (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop noodles 20) (drop apple 50)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (exp 40) (gold 0))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once

@@ -1289,6 +1289,7 @@ impl Game {
         );
         battle.panel_top = panel_top;
         battle.sparring = matches!(self.fight, Fight::Asking { .. });
+        battle.cards = self.inventory[assets::CARD_CASE] > 0;
         self.battle = Some(battle);
         for &(i, _) in &foes {
             self.npcs[i].lurking = false;
@@ -3820,6 +3821,30 @@ mod battle_tests {
     fn gather(game: &mut Game) {
         for _ in 0..=battle::GATHER_TICKS {
             game.update(Buttons::default());
+        }
+    }
+
+    /// A fallen monster leaves one thing at most, cards only with the
+    /// Cards; a boss's sure drop comes on top.
+    #[test]
+    fn one_drop_a_monster() {
+        let mut game = fight(0);
+        let battle = game.battle.as_mut().unwrap();
+        let (mut items, mut cards) = (0, 0);
+        for _ in 0..1000 {
+            let (i, c) = battle.leaves(0);
+            assert!(i + c <= 1, "{i} items and {c} cards");
+            (items, cards) = (items + i, cards + c);
+        }
+        assert_eq!(cards, 0, "cards without the Cards");
+        assert!((500..900).contains(&items), "{items} drops");
+        battle.cards = true;
+        let cards: u32 = (0..1000).map(|_| battle.leaves(0).1).sum();
+        assert!((20..100).contains(&cards), "{cards} cards");
+        let cyclops = assets::MONSTERS.iter().find(|m| m.name == "Cyclops");
+        battle.set_def(0, cyclops.unwrap());
+        for _ in 0..200 {
+            assert!((1..=2).contains(&battle.leaves(0).0));
         }
     }
 

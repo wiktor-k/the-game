@@ -11,9 +11,9 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CARD_CASE, CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_SHOCK, EMOTE_SLOW,
-        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
+        CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN,
+        FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK, FX_THUNDER,
+        ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
     },
     dialogue::lines,
     items::{self, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
@@ -341,6 +341,9 @@ pub struct Battle {
     pub panel_top: bool,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
+    /// Whether the party has the Cards to keep cards in; no cards drop
+    /// otherwise.
+    pub cards: bool,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
 }
@@ -397,6 +400,7 @@ impl Battle {
             guarding: 0,
             panel_top: false,
             sparring: false,
+            cards: false,
             items: None,
             message: Message::new(),
             spots: at,
@@ -457,6 +461,15 @@ impl Battle {
             Phase::Act(Act::Spell { scroll, .. }, _) => scroll,
             _ => None,
         }
+    }
+
+    /// What monster `e` leaves behind as it falls, alone: items, cards.
+    #[cfg(test)]
+    pub fn leaves(&mut self, e: usize) -> (u32, u32) {
+        (self.dropped, self.dropped_cards) = ([0; ITEM_COUNT], [0; CARD_COUNT]);
+        self.decide(e, self.enemies[e].def.dead);
+        let sum = |counts: &[u8]| counts.iter().map(|&n| u32::from(n)).sum();
+        (sum(&self.dropped), sum(&self.dropped_cards))
     }
 
     #[cfg(test)]
@@ -970,11 +983,19 @@ impl Battle {
         sound
     }
 
+    /// Whether a drop of `chance` in a hundred comes up, if none has yet.
+    fn drop(&mut self, dropped: &mut bool, chance: u8) -> bool {
+        let hit = !*dropped && self.roll() % 100 < u32::from(chance);
+        *dropped |= hit;
+        hit
+    }
+
     /// Runs monster `e`'s script from `start`: saying things, leaving
     /// things behind, until it decides what to do, if anything.
     fn decide(&mut self, e: usize, start: Option<u16>) -> Option<Deed> {
         let def = self.enemies[e].def;
         let mut pc = usize::from(start?);
+        let mut dropped = false;
         for _ in 0..MAX_STEPS {
             let op = *def.ops.get(pc)?;
             pc += 1;
@@ -995,17 +1016,18 @@ impl Battle {
                 }
                 Op::Revive if self.fallen_others(e) != 0 => return Some(Deed::Revive),
                 Op::Say(text) => self.say(format_args!("{text}")),
-                Op::Drop { item, chance } => {
-                    if self.roll() % 100 < u32::from(chance) {
-                        let n = &mut self.dropped[usize::from(item)];
-                        *n = n.saturating_add(1);
-                    }
+                // One thing left behind, the first that comes up (the
+                // rarest), and anything sure on top; cards only with the
+                // Cards to keep them in.
+                Op::Drop { item, chance } if chance >= 100 || self.drop(&mut dropped, chance) => {
+                    let n = &mut self.dropped[usize::from(item)];
+                    *n = n.saturating_add(1);
                 }
-                Op::DropCard { card, chance } => {
-                    if self.roll() % 100 < u32::from(chance) {
-                        let n = &mut self.dropped_cards[usize::from(card)];
-                        *n = n.saturating_add(1);
-                    }
+                Op::DropCard { card, chance }
+                    if self.cards && (chance >= 100 || self.drop(&mut dropped, chance)) =>
+                {
+                    let n = &mut self.dropped_cards[usize::from(card)];
+                    *n = n.saturating_add(1);
                 }
                 Op::Jump(target) => pc = usize::from(target),
                 Op::JumpIfChance {
@@ -1477,10 +1499,8 @@ impl Battle {
             inventory[item] = (inventory[item] + n).min(MAX_COUNT);
             let _ = self.drops.push((Gain::Item(item), n));
         }
-        // Cards only with the Cards to keep them in.
         let dropped = self.dropped_cards;
-        let found = dropped.iter().enumerate().filter(|(_, n)| **n > 0);
-        for (card, &n) in found.filter(|_| inventory[CARD_CASE] > 0) {
+        for (card, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
             cards[card] = (cards[card] + n).min(MAX_COUNT);
             let _ = self.drops.push((Gain::Card(card), n));
         }
