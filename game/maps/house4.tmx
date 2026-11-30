@@ -159,68 +159,22 @@
     (ask "Hungry? What shall we make?"
       ("I have an idea"
         (use "Cook with what?"
-          (onigiri
-            (use "And with what?"
-              (fish (take onigiri) (take fish) (give sushi)
-                   (say "Sushi, rolled just right!"))
-              (shrimp (take onigiri) (take shrimp) (give sushi)
-                   (say "Sushi, rolled just right!"))
-              (calamari (take onigiri) (take calamari) (give sushi)
-                   (say "Sushi, rolled just right!"))
-              (egg (take onigiri) (take egg) (give tamago-sushi)
-                   (say "Tamago sushi, sweet and fluffy."))
-              (honey (take onigiri) (take honey) (give mochi)
-                   (say "Sweet mochi. It puts anyone back on their feet!"))
-              (else (say "Changed your mind? That's fine."))))
-          (fish
-            (use "And with what?"
-              (onigiri (take fish) (take onigiri) (give sushi)
-                   (say "Sushi, rolled just right!"))
-              (else (say "Changed your mind? That's fine."))))
-          (shrimp
-            (use "And with what?"
-              (onigiri (take shrimp) (take onigiri) (give sushi)
-                   (say "Sushi, rolled just right!"))
-              (else (say "Changed your mind? That's fine."))))
-          (calamari
-            (use "And with what?"
-              (onigiri (take calamari) (take onigiri) (give sushi)
-                   (say "Sushi, rolled just right!"))
-              (else (say "Changed your mind? That's fine."))))
-          (egg
-            (use "And with what?"
-              (onigiri (take egg) (take onigiri) (give tamago-sushi)
-                   (say "Tamago sushi, sweet and fluffy."))
-              (octopus (take egg) (take octopus) (give takoyaki)
-                   (say "Takoyaki! Enough for the whole party."))
-              (cabbage (take egg) (take cabbage) (give okonomiyaki)
-                   (say "Okonomiyaki, sizzling hot! Enough for the whole party."))
-              (else (say "Changed your mind? That's fine."))))
-          (honey
-            (use "And with what?"
-              (onigiri (take honey) (take onigiri) (give mochi)
-                   (say "Sweet mochi. It puts anyone back on their feet!"))
-              (else (say "Changed your mind? That's fine."))))
-          (octopus
-            (use "And with what?"
-              (egg (take octopus) (take egg) (give takoyaki)
-                   (say "Takoyaki! Enough for the whole party."))
-              (else (say "Changed your mind? That's fine."))))
-          (cabbage
-            (use "And with what?"
-              (egg (take cabbage) (take egg) (give okonomiyaki)
-                   (say "Okonomiyaki, sizzling hot! Enough for the whole party."))
-              (else (say "Changed your mind? That's fine."))))
-          (turnip
-            (use "And with what?"
-              (carrot (take turnip) (take carrot) (give veggie-stew)
-                   (say "Veggie stew, warm and hearty."))
-              (else (say "Changed your mind? That's fine."))))
-          (carrot
-            (use "And with what?"
-              (turnip (take carrot) (take turnip) (give veggie-stew)
-                   (say "Veggie stew, warm and hearty."))
-              (else (say "Changed your mind? That's fine."))))
+          ((onigiri fish) (take onigiri) (take fish) (give sushi)
+            (say "Sushi, rolled just right!"))
+          ((onigiri shrimp) (take onigiri) (take shrimp) (give sushi)
+            (say "Sushi, rolled just right!"))
+          ((onigiri calamari) (take onigiri) (take calamari) (give sushi)
+            (say "Sushi, rolled just right!"))
+          ((onigiri egg) (take onigiri) (take egg) (give tamago-sushi)
+            (say "Tamago sushi, sweet and fluffy."))
+          ((onigiri honey) (take onigiri) (take honey) (give mochi)
+            (say "Sweet mochi. It puts anyone back on their feet!"))
+          ((egg octopus) (take egg) (take octopus) (give takoyaki)
+            (say "Takoyaki! Enough for the whole party."))
+          ((egg cabbage) (take egg) (take cabbage) (give okonomiyaki)
+            (say "Okonomiyaki, sizzling hot! Enough for the whole party."))
+          ((turnip carrot) (take turnip) (take carrot) (give veggie-stew)
+            (say "Veggie stew, warm and hearty."))
           (worms (say "Not in my kitchen!"))
           (cookie (say "Sweets after the main dish, dear!"))
           (else (say "Nothing? Then come back when you have an idea."))))

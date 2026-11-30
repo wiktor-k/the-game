@@ -866,10 +866,14 @@ impl Game {
             self.menu = Some(Menu::shop(wares));
             self.play(Sfx::Open);
         }
-        if let Pick::Asking(wanted, title) = self.pick
+        if let Pick::Asking {
+            items,
+            title,
+            pairs,
+        } = self.pick
             && self.menu.is_none()
         {
-            self.menu = Some(Menu::pick(wanted, title));
+            self.menu = Some(Menu::pick(items, title, pairs));
             self.play(Sfx::Open);
         }
         // A script deals cards: the opponent's hand from their deck and
@@ -2433,6 +2437,18 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 6).contains("Sweets after"));
         assert_eq!(game.inventory[cookie], 1);
+        // Onigiri without anything to go with it is greyed out.
+        (
+            game.inventory[cookie],
+            game.inventory[item_index("onigiri")],
+        ) = (0, 1);
+        tap(&mut game, PRESS_A);
+        until_choosing(&mut game, 10);
+        tap(&mut game, PRESS_A);
+        let menu = game.menu.as_ref().expect("nothing to cook with");
+        assert_eq!(menu.usable(&game.inventory), 0, "onigiri alone");
+        tap(&mut game, PRESS_A);
+        assert!(game.menu.is_some(), "picked a greyed out one");
     }
 
     /// Overlapping someone, as after changing levels at a bridge's end,
@@ -5532,6 +5548,7 @@ mod item_tests {
                     items: &[KEY as u16],
                     title: None,
                     otherwise: None,
+                    pairs: &[],
                 },
                 Op::Take(KEY as u16, 1),
                 Op::Hide,

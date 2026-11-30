@@ -148,11 +148,13 @@ pub enum Op {
     Shop(Vec<u16>),
     /// Asks the player to pick one of these items from the bag, with
     /// `title` instead of "Use what?"; the script goes on if they do, and
-    /// if they don't it jumps to `otherwise`, or stops without one.
+    /// if they don't it jumps to `otherwise`, or stops without one. An item
+    /// in `pairs` can only be picked with one to go with it in the bag.
     Use {
         items: Vec<u16>,
         title: Option<String>,
         otherwise: Option<usize>,
+        pairs: Vec<(u16, u16)>,
     },
     /// A chest's lid, open until the talk is over.
     Open,
@@ -320,8 +322,9 @@ impl Op {
                 items,
                 title,
                 otherwise,
+                pairs,
             } => format!(
-                "Op::Use {{ items: &{items:?}, title: {title:?}, otherwise: {otherwise:?} }}"
+                "Op::Use {{ items: &{items:?}, title: {title:?}, otherwise: {otherwise:?}, pairs: &{pairs:?} }}"
             ),
             Op::Open => "Op::Open".into(),
             Op::Lock => "Op::Lock".into(),
@@ -892,6 +895,8 @@ pub struct Defs<'a> {
 
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
+/// What `(use …)` asks for the second of a pair.
+const SECOND_TITLE: &str = "And with what?";
 
 /// Compiles a script.
 pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
@@ -1286,33 +1291,67 @@ impl Compiler<'_> {
                         items,
                         title,
                         otherwise: None,
+                        pairs: Vec::new(),
                     });
                     return Ok(());
                 }
-                // (else commands…) runs if nothing is picked.
-                let (mut branches, mut otherwise) = (Vec::new(), None);
+                // (else commands…) runs if nothing is picked. A branch is
+                // for one item, or a pair, picked one after the other in
+                // either order: ((onigiri fish) commands…).
+                let (mut branches, mut pairs, mut otherwise) = (Vec::new(), Vec::new(), None);
                 for arg in args {
                     let Expr::List(parts, line) = arg else {
                         unreachable!()
                     };
                     match parts.split_first() {
                         Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
+                        Some((Expr::List(pair, _), body)) => {
+                            let [a, b] = pair.as_slice() else {
+                                return Err(format!("line {line}: a pair is two items"));
+                            };
+                            let (a, b) = (self.item(a)?, self.item(b)?);
+                            if a == b {
+                                return Err(format!("line {line}: a pair is two different items"));
+                            }
+                            pairs.push(((a, b), body));
+                        }
                         Some((items, body)) => branches.push((self.items_of(items)?, body)),
                         None => return Err(format!("line {line}: expected (item commands…)")),
                     }
                 }
-                if branches.is_empty() {
+                if branches.is_empty() && pairs.is_empty() {
                     return Err(format!("line {line}: (use …) needs an item"));
                 }
-                let items = branches
+                // Each item means one thing when picked first.
+                let mut items: Vec<u16> = branches
                     .iter()
                     .flat_map(|(items, _)| items.clone())
                     .collect();
+                let mut paired: Vec<u16> = Vec::new();
+                for (n, &((a, b), _)) in pairs.iter().enumerate() {
+                    if pairs[..n]
+                        .iter()
+                        .any(|&((c, d), _)| (c, d) == (a, b) || (c, d) == (b, a))
+                    {
+                        return Err(format!("line {line}: a pair twice"));
+                    }
+                    for item in [a, b] {
+                        if items.contains(&item) {
+                            let id = &self.items[usize::from(item)].id;
+                            return Err(format!("line {line}: {id} is both alone and in a pair"));
+                        }
+                        if !paired.contains(&item) {
+                            paired.push(item);
+                        }
+                    }
+                }
+                items.extend(&paired);
                 let none = otherwise.map(|_| self.label());
                 self.ops.push(Op::Use {
                     items,
                     title,
                     otherwise: none,
+                    pairs: pairs.iter().map(|&(pair, _)| pair).collect(),
                 });
                 let end = self.label();
                 for (items, body) in branches {
@@ -1336,6 +1375,51 @@ impl Compiler<'_> {
                     }
                     self.ops.push(Op::Jump(end));
                     self.place(next);
+                }
+                // The first of a pair asks for the second, among those that
+                // go with it.
+                let runs: Vec<usize> = pairs.iter().map(|_| self.label()).collect();
+                for &first in &paired {
+                    let next = self.label();
+                    self.ops.push(Op::JumpIfPicked {
+                        item: first,
+                        value: false,
+                        target: next,
+                    });
+                    let with: Vec<(u16, usize)> = pairs
+                        .iter()
+                        .zip(&runs)
+                        .filter_map(|(&((a, b), _), &run)| match first {
+                            _ if a == first => Some((b, run)),
+                            _ if b == first => Some((a, run)),
+                            _ => None,
+                        })
+                        .collect();
+                    self.ops.push(Op::Use {
+                        items: with.iter().map(|&(item, _)| item).collect(),
+                        title: Some(SECOND_TITLE.into()),
+                        otherwise: none,
+                        pairs: Vec::new(),
+                    });
+                    for (item, run) in with {
+                        self.ops.push(Op::JumpIfPicked {
+                            item,
+                            value: true,
+                            target: run,
+                        });
+                    }
+                    self.ops.push(Op::Jump(end));
+                    self.place(next);
+                }
+                if !pairs.is_empty() {
+                    self.ops.push(Op::Jump(end));
+                }
+                for ((_, body), run) in pairs.into_iter().zip(runs) {
+                    self.place(run);
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
+                    self.ops.push(Op::Jump(end));
                 }
                 if let (Some(none), Some(body)) = (none, otherwise) {
                     self.place(none);
@@ -1750,6 +1834,8 @@ mod tests {
         answer: usize,
         /// The item picked when asked to.
         picked: u16,
+        /// Items picked one after the other, before `picked`.
+        picks: Vec<u16>,
         /// Whether fights are won, or lost.
         won: bool,
         lost: bool,
@@ -1843,10 +1929,18 @@ mod tests {
                 }
                 Op::Use {
                     items, otherwise, ..
-                } if !items.contains(&state.picked) => match otherwise {
-                    Some(target) => Some(*target),
-                    None => return said,
-                },
+                } if {
+                    if !state.picks.is_empty() {
+                        state.picked = state.picks.remove(0);
+                    }
+                    !items.contains(&state.picked)
+                } =>
+                {
+                    match otherwise {
+                        Some(target) => Some(*target),
+                        None => return said,
+                    }
+                }
                 Op::Jump(target) => Some(*target),
                 Op::End => return said,
                 _ => None,
@@ -2038,11 +2132,12 @@ mod tests {
             items,
             title: None,
             otherwise: None,
+            pairs: vec![],
         };
         assert_eq!(script.ops[0], only(vec![0]));
         assert_eq!(
             only(vec![1]).to_rust(),
-            "Op::Use { items: &[1], title: None, otherwise: None }"
+            "Op::Use { items: &[1], title: None, otherwise: None, pairs: &[] }"
         );
         assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
     }
@@ -2185,7 +2280,8 @@ mod tests {
             Op::Use {
                 items: vec![0, 1],
                 title,
-                otherwise: None
+                otherwise: None,
+                pairs: vec![]
             }
         );
         for (picked, said) in [
@@ -2206,11 +2302,37 @@ mod tests {
             Op::Use {
                 items: vec![0, 1],
                 title: None,
-                otherwise: None
+                otherwise: None,
+                pairs: vec![]
             }
         );
         assert!(err(r#"(on talk (use "Give what?"))"#).contains("takes 1 to"));
         assert!(err(r#"(on talk (use (else (say "No?"))))"#).contains("needs an item"));
+        // A pair: either item first, then the other; one alone, at once.
+        let src = r#"(on talk
+            (use ((potion medipack) (say "Mixed.")) (key (say "Locked.")) (else (say "None?")))
+            (say "Bye."))"#;
+        for (picks, said) in [
+            (vec![0, 1], vec!["Mixed.", "Bye."]),
+            (vec![1, 0], vec!["Mixed.", "Bye."]),
+            (vec![2], vec!["Locked.", "Bye."]),
+            (vec![0, 9], vec!["None?", "Bye."]),
+        ] {
+            let mut state = State {
+                items: [1, 1],
+                picks: picks.clone(),
+                ..State::default()
+            };
+            assert_eq!(talk(src, &mut state), said, "picked {picks:?}");
+        }
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        assert!(matches!(&script.ops[0], Op::Use { items, pairs, .. }
+            if *items == [2, 0, 1] && *pairs == [(0, 1)]));
+        let use_err = |branches: &str| err(&format!("(on talk (use {branches}))"));
+        assert!(use_err("((potion potion) (say \"x\"))").contains("two different items"));
+        assert!(use_err("((potion) (say \"x\"))").contains("a pair is two items"));
+        assert!(use_err("((potion key)) ((key potion))").contains("a pair twice"));
+        assert!(use_err("((potion key)) (key)").contains("key is both alone and in a pair"));
         // Nothing picked runs (else …) instead of stopping.
         let src = r#"(on talk (use (potion (say "Thanks.")) (else (say "None?"))) (say "Bye."))"#;
         for (picked, said) in [(0, vec!["Thanks.", "Bye."]), (2, vec!["None?", "Bye."])] {

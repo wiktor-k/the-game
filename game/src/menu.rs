@@ -86,6 +86,8 @@ pub struct Menu {
     /// The items a script asks the player to pick from, see [`Menu::pick`],
     /// and what it asks instead of "Use what?".
     wanted: Option<&'static [u16]>,
+    /// Wanted items that only go with another, see [`Menu::pick`].
+    pairs: &'static [(u16, u16)],
     title: Option<&'static str>,
     tab: Tab,
     /// Position in the tab's list, see [`Menu::row`].
@@ -124,6 +126,7 @@ impl Menu {
             slots,
             wares: None,
             wanted: None,
+            pairs: &[],
             title: None,
             tab: Tab::Items,
             cursor: 0,
@@ -151,10 +154,16 @@ impl Menu {
     }
 
     /// Picking one of `wanted`, like a key for a locked door: they come
-    /// first in the bag's list, and everything else is greyed out.
-    pub fn pick(wanted: &'static [u16], title: Option<&'static str>) -> Self {
+    /// first in the bag's list, and everything else is greyed out, like
+    /// one of `pairs` without the other.
+    pub fn pick(
+        wanted: &'static [u16],
+        title: Option<&'static str>,
+        pairs: &'static [(u16, u16)],
+    ) -> Self {
         Self {
             wanted: Some(wanted),
+            pairs,
             title,
             tab: Tab::Use,
             ..Self::new(None)
@@ -178,8 +187,21 @@ impl Menu {
         let wanted = self.wanted.unwrap_or_default();
         wanted
             .iter()
-            .filter(|&&item| inventory[usize::from(item)] > 0)
+            .filter(|&&item| self.fits(usize::from(item), inventory))
             .count()
+    }
+
+    /// Whether wanted `item` can be picked: it's in the bag, and so is
+    /// something to go with it if it comes in pairs.
+    fn fits(&self, item: usize, inventory: &[u8]) -> bool {
+        let has = |item: u16| inventory[usize::from(item)] > 0;
+        let mut with = self.pairs.iter().filter_map(|&(a, b)| match item {
+            _ if usize::from(a) == item => Some(b),
+            _ if usize::from(b) == item => Some(a),
+            _ => None,
+        });
+        let alone = with.clone().next().is_none();
+        inventory[item] > 0 && (alone || with.any(has))
     }
 
     /// Item `n` of the current tab's list: what the player has, the shop's
@@ -192,14 +214,11 @@ impl Menu {
             Tab::Status | Tab::Save => None,
             Tab::Use => {
                 let wanted = self.wanted.unwrap_or_default();
-                let is_wanted = |item: usize| wanted.iter().any(|&w| usize::from(w) == item);
-                let first = wanted
-                    .iter()
-                    .map(|&w| usize::from(w))
-                    .filter(|&i| inventory[i] > 0);
-                first
-                    .chain(owned(inventory).filter(|&i| !is_wanted(i)))
-                    .nth(n)
+                let fits = |item: usize| {
+                    wanted.iter().any(|&w| usize::from(w) == item) && self.fits(item, inventory)
+                };
+                let first = wanted.iter().map(|&w| usize::from(w)).filter(|&i| fits(i));
+                first.chain(owned(inventory).filter(|&i| !fits(i))).nth(n)
             }
         }
     }

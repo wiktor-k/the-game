@@ -126,11 +126,12 @@ pub enum Op {
     Shop(&'static [u16]),
     /// Asks the player to pick one of these items, with `title` instead of
     /// "Use what?"; goes on if they do, jumps to `otherwise` if they don't,
-    /// or stops without one.
+    /// or stops without one. One in `pairs` needs another to go with it.
     Use {
         items: &'static [u16],
         title: Option<&'static str>,
         otherwise: Option<u16>,
+        pairs: &'static [(u16, u16)],
     },
     /// Opens a chest's lid until the talk is over.
     Open,
@@ -193,8 +194,12 @@ pub enum Fight {
 pub enum Pick {
     None,
     /// Waiting for the player to pick one of these, asked with a title
-    /// other than "Use what?".
-    Asking(&'static [u16], Option<&'static str>),
+    /// other than "Use what?", see [`Op::Use`].
+    Asking {
+        items: &'static [u16],
+        title: Option<&'static str>,
+        pairs: &'static [(u16, u16)],
+    },
     /// The one they picked, if they did.
     Picked(Option<u16>),
 }
@@ -479,7 +484,7 @@ impl Npc {
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Pick(otherwise) => match *world.pick {
-                    Pick::Asking(..) => break,
+                    Pick::Asking { .. } => break,
                     Pick::Picked(picked) => {
                         *world.pick = Pick::None;
                         self.picked = picked;
@@ -753,12 +758,17 @@ impl Npc {
                     items,
                     title,
                     otherwise,
+                    pairs,
                 } => {
                     if world.dialogue.is_some() || *world.pick != Pick::None {
                         thread.pc -= 1;
                         break;
                     }
-                    *world.pick = Pick::Asking(items, title);
+                    *world.pick = Pick::Asking {
+                        items,
+                        title,
+                        pairs,
+                    };
                     thread.wait = Wait::Pick(otherwise);
                 }
                 Op::Open => thread.open = true,
