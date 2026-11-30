@@ -35,11 +35,12 @@ const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
 const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
-/// Fishing: the rod that lets the player fish, what's said without bait,
-/// the catch while the player hasn't got it and what's said on landing it,
-/// and the rest by how often, out of their sum (cards only with the Cards
-/// to keep them in).
+/// Fishing: the rod that lets the player fish, the bait one cast uses up
+/// and what's said without it, the catch while the player hasn't got it and
+/// what's said on landing it, and the rest by how often, out of their sum
+/// (cards only with the Cards to keep them in).
 const FISHING_ROD: &str = "fishing-rod";
+const BAIT: &str = "worms";
 const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 const FIRST_CATCH: &str = "silver-cup";
 const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
@@ -278,8 +279,9 @@ fn main() {
     };
     writeln!(
         code,
-        "pub const FISHING_ROD: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};",
-        item(FISHING_ROD)
+        "pub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};",
+        item(FISHING_ROD),
+        item(BAIT)
     )
     .unwrap();
     writeln!(
@@ -348,12 +350,7 @@ fn main() {
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
     // What can be used in battle: food and smoke bombs.
     let consumables: Vec<usize> = (ctx.items.iter().enumerate())
-        .filter(|(_, i)| {
-            !matches!(
-                i.effect,
-                script::Effect::Key | script::Effect::Bait | script::Effect::Equip(..)
-            )
-        })
+        .filter(|(_, i)| !matches!(i.effect, script::Effect::Key | script::Effect::Equip(..)))
         .map(|(n, _)| n)
         .collect();
     writeln!(code, "pub static CONSUMABLES: &[u16] = &{consumables:?};").unwrap();
@@ -417,7 +414,12 @@ fn main() {
         if !path.exists() {
             panic!("{} not found", path.display());
         }
-        let image = ctx.images.get(path);
+        let mut image = ctx.images.get(path);
+        // Item icons without their empty edges, so they fit and centre by
+        // what's drawn.
+        if name.starts_with("ICON_") {
+            image = trimmed(&image).into();
+        }
         let bin = out.join(format!("{name}.bin"));
         fs::write(&bin, to_bytes(&image.pixels)).unwrap();
         writeln!(
@@ -1465,6 +1467,30 @@ fn in_hand(image: &Image) -> Image {
     }
     Image {
         width: (4 * frame) as u32,
+        pixels,
+    }
+}
+
+/// `image` cut down to what's drawn in it.
+fn trimmed(image: &Image) -> Image {
+    let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
+    let drawn = |x: u32, y: u32| image.pixels[(y * width + x) as usize] != TRANSPARENT;
+    let xs: Vec<u32> = (0..width)
+        .filter(|&x| (0..height).any(|y| drawn(x, y)))
+        .collect();
+    let ys: Vec<u32> = (0..height)
+        .filter(|&y| (0..width).any(|x| drawn(x, y)))
+        .collect();
+    let (Some(&left), Some(&right), Some(&top), Some(&bottom)) =
+        (xs.first(), xs.last(), ys.first(), ys.last())
+    else {
+        panic!("an empty icon");
+    };
+    let pixels = (top..=bottom)
+        .flat_map(|y| (left..=right).map(move |x| image.pixels[(y * width + x) as usize]))
+        .collect();
+    Image {
+        width: right - left + 1,
         pixels,
     }
 }

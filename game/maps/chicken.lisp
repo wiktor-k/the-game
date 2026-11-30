@@ -1,12 +1,12 @@
-; Talking to a chicken: with a cookie in the bag, it may lay an egg for it.
+; Talking to a chicken: with worms in the bag, it may lay an egg for one.
 (on talk
   (say "Cluck?")
-  (when (has cookie)
-    (ask "It eyes your cookie. Give it one?"
+  (when (has worms)
+    (ask "It eyes your worms. Give it one?"
       ("Here you go."
-        (take cookie)
+        (take worms)
         (one-of
           (do (say "Cluck cluck! It lays an egg.")
               (give egg))
-          (say "It gobbles the cookie up, but no egg this time.")))
+          (say "It gobbles the worm up, but no egg this time.")))
       ("No."))))

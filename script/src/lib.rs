@@ -378,8 +378,6 @@ pub enum Effect {
     Key,
     /// Gets the party away from a battle.
     Flee,
-    /// Fishing bait, one used up per cast.
-    Bait,
     /// Worn in a slot, raising a stat.
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one foe.
@@ -443,7 +441,6 @@ impl Effect {
             Effect::Revive(hp) => format!("Effect::Revive({hp})"),
             Effect::Key => "Effect::Key".into(),
             Effect::Flee => "Effect::Flee".into(),
-            Effect::Bait => "Effect::Bait".into(),
             Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
             Effect::Equip(slot, stat, n) => {
                 format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
@@ -575,7 +572,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), key, flee, bait, or gear: (weapon (attack n)), \
+                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), key, flee, or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -585,7 +582,6 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(flee, _) if flee == "flee" => Effect::Flee,
-            Expr::Symbol(bait, _) if bait == "bait" => Effect::Bait,
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(full, _)], _) if full == "full" => Effect::HealFull,
                 ("heal-all", [hp], _) => Effect::HealAll(int(hp, 1..=9999)? as u16),

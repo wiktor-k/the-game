@@ -55,7 +55,7 @@ const USE_TABS: [Tab; 1] = [Tab::Use];
 /// Height of an item row in pixels.
 const ROW: i32 = 12;
 /// The most an item icon takes, wide or high.
-const ICON: u32 = 16;
+const ICON: u32 = 12;
 /// Room for the line with what taking off a piece of gear does.
 const EXTRA: i32 = 11;
 /// How long a message like "+30 HP" stays, in ticks.
@@ -652,8 +652,8 @@ impl Menu {
         Ok(())
     }
 
-    /// "Buy how many?", the number between arrows, greyed out at the
-    /// ends, and what that many come to.
+    /// "Buy how many?", the number between arrows that nudge outwards,
+    /// each gone at its end, and what that many come to.
     fn draw_amount<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -678,9 +678,14 @@ impl Menu {
         let _ = write!(s, "{n}");
         let y = top + line;
         ui::text(d, &s, Point::new(centred(&s), y), WHITE)?;
-        let shade = |on: bool| if on { WHITE } else { GREY };
-        ui::text(d, "<", Point::new(middle - 3 * char, y), shade(n > 1))?;
-        ui::text(d, ">", Point::new(middle + 2 * char, y), shade(n < most))?;
+        let nudge = (self.shown_ticks / 16 % 2) as i32;
+        let reach = 2 * char + 2 + nudge;
+        if n > 1 {
+            ui::left_arrow(d, Point::new(middle - reach, y + 4))?;
+        }
+        if n < most {
+            ui::arrow(d, Point::new(middle + reach - 1, y + 4), false)?;
+        }
         // The total, with a coin.
         s.clear();
         let _ = write!(
@@ -1139,10 +1144,10 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
         ),
     );
     ui::window(d, &area)?;
-    let left = area.top_left.x + 8;
+    let left = area.top_left.x + 9;
     let right = area.top_left.x + area.size.width as i32 - 5;
     let top = area.top_left.y + 4;
-    ui::text(d, slot.name(), Point::new(left, top), WHITE)?;
+    ui::text(d, slot.name(), Point::new(left - 1, top), WHITE)?;
     divider(d, &area, top + line + 1)?;
 
     let first = (pick + 1).saturating_sub(visible);
@@ -1150,10 +1155,10 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {
-            None => ui::text(d, "Remove", Point::new(left + 12, y), GREY)?,
+            None => ui::text(d, "Remove", Point::new(left + 13, y), GREY)?,
             Some(item) => {
-                draw_icon(d, item, Point::new(left - 6, y), ROW, ICON)?;
-                ui::text(d, ITEMS[item].name, Point::new(left + 12, y), WHITE)?;
+                draw_icon(d, item, Point::new(left - 7, y), ROW, ICON)?;
+                ui::text(d, ITEMS[item].name, Point::new(left + 13, y), WHITE)?;
                 let mut count = heapless::String::<4>::new();
                 let _ = write!(count, "x{}", inventory[item]);
                 ui::text_right(d, &count, Point::new(right, y), WHITE)?;
@@ -1173,13 +1178,13 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     if first + visible < entries {
         ui::more(d, Point::new(middle, bottom), false)?;
     }
-    let at = Point::new(left + 12, bottom + 3);
+    let at = Point::new(left + 13, bottom + 3);
     if let Some((label, now, after)) = change {
         ui::change(d, at, label, now, Some(after))?;
     }
     if let Some((old, label, now, after)) = replaced {
         let at = at + Point::new(0, line + 1);
-        draw_icon(d, old, Point::new(left - 6, at.y), line, ICON)?;
+        draw_icon(d, old, Point::new(left - 7, at.y), line, ICON)?;
         ui::change(d, at, label, now, Some(after))?;
     }
     Ok(())

@@ -232,9 +232,8 @@ Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
 `(revive n)` (a fallen one back up with n HP; healing doesn't reach the
 fallen), `flee` (away from a battle; from the menu, out of a dungeon),
 `(fire n)`, `(ice n)`, `(thunder n)` (n damage to one monster, whatever its
-defense, in battle only), `bait` (one used up per cast of the fishing rod)
-and `key` (never used up; scripts check for it with `(has …)`, ask for it
-with `(use …)` and take it with `(take …)`).
+defense, in battle only) and `key` (never used up; scripts check for it
+with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
 Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
 means anything that heals or revives.
 
@@ -350,7 +349,7 @@ monsters are gone until the map is entered again, unless `defeated`.
 ## Fishing
 
 With the `fishing-rod` item, facing a `fishing` rectangle, A casts, using
-up one `bait` item; without any, `NO_BAIT_SAY` in `game/build.rs` is said.
+up one `BAIT` (in `game/build.rs`); without any, `NO_BAIT_SAY` is said.
 What's caught: the Silver Cup (`FIRST_CATCH`, with a line,
 `FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of
 `CATCHES`, by weight (cards only with the `card-case`).

@@ -167,6 +167,15 @@ pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// Like [`arrow`], pointing left.
+pub fn left_arrow<D: DrawTarget<Color = Rgb565>>(d: &mut D, tip: Point) -> Result<(), D::Error> {
+    for i in 0..3 {
+        let column = Rectangle::new(tip + Point::new(i, -i), Size::new(1, 2 * i as u32 + 1));
+        d.fill_solid(&column, WHITE)?;
+    }
+    Ok(())
+}
+
 /// "→" in the space of one character at text position `at`; the font has
 /// no arrows.
 pub fn right_arrow<D: DrawTarget<Color = Rgb565>>(

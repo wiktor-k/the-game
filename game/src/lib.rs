@@ -1269,15 +1269,13 @@ impl Game {
         let Some(fishing) = Fishing::cast(&self.map, feet, dir, &mut self.rng) else {
             return;
         };
-        let bait = (0..assets::ITEM_COUNT)
-            .find(|&i| assets::ITEMS[i].effect == items::Effect::Bait && self.inventory[i] > 0);
-        match bait {
-            Some(bait) => {
-                self.inventory[bait] -= 1;
+        match &mut self.inventory[assets::BAIT] {
+            0 => self.dialogue = Some(Dialogue::new(assets::NO_BAIT_SAY, None)),
+            bait => {
+                *bait -= 1;
                 self.fishing = Some(fishing);
                 self.play(Sfx::Slash);
             }
-            None => self.dialogue = Some(Dialogue::new(assets::NO_BAIT_SAY, None)),
         }
     }
 
@@ -2341,6 +2339,11 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(game.fishing.is_none(), "cast without bait");
         assert!(said(&mut game, 3).contains("sells worms"));
+        // They can be eaten, just about.
+        game.inventory[worms] = 1;
+        game.party[0].hp = 1;
+        let said = items::use_on(&mut game.party, 0, &mut game.inventory, worms);
+        assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
     }
 
     /// Waits for a bite, at most as long as one can take.
@@ -2834,14 +2837,14 @@ mod tests {
         );
     }
 
-    /// A chicken given cookies lays an egg now and then.
+    /// A chicken given worms lays an egg now and then.
     #[test]
-    fn chickens_lay_eggs_for_cookies() {
+    fn chickens_lay_eggs_for_worms() {
         let village = &assets::VILLAGE;
         let hen = village.npcs.iter().find(|n| n.name == "hen").unwrap();
-        let (cookie, egg) = (item_index("cookie"), item_index("egg"));
+        let (worms, egg) = (item_index("worms"), item_index("egg"));
         let mut game = Game::with_map(Map::new(village), hen.feet + Point::new(0, 12));
-        game.inventory[cookie] = 10;
+        game.inventory[worms] = 10;
         let i = game.npcs.iter().position(|n| n.def.name == "hen").unwrap();
         for _ in 0..10 {
             // It walks about: next to it, facing it.
@@ -2857,7 +2860,7 @@ mod tests {
             tap(&mut game, PRESS_A); // Here you go.
             said(&mut game, 10);
         }
-        assert_eq!(game.inventory[cookie], 0);
+        assert_eq!(game.inventory[worms], 0);
         assert!(
             (1..10).contains(&game.inventory[egg]),
             "always or never an egg"
