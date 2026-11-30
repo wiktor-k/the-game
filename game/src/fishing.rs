@@ -66,8 +66,9 @@ enum Phase {
 }
 
 pub struct Fishing {
-    /// Where the float is, on the map.
+    /// Where the float is, on the map, and what bites there.
     float: Point,
+    pub catches: &'static [(Gain, u8)],
     phase: Phase,
     tick: u32,
 }
@@ -93,14 +94,15 @@ impl Fishing {
         } else {
             Point::zero()
         };
-        let float = (8..=CAST)
+        let (float, water) = (8..=CAST)
             .rev()
             .map(|d| feet + side + dir.delta() * d)
-            .find(|&at| map.fishing_at(at))?;
+            .find_map(|at| Some((at, map.fishing_at(at)?)))?;
         let (least, most) = WAIT;
         let left = (least + roll(rng) % (most - least)) as u16;
         Some(Fishing {
             float,
+            catches: water.catches,
             phase: Phase::Waiting { left, nibble: 0 },
             tick: 0,
         })
@@ -159,6 +161,11 @@ impl Fishing {
     /// Holds up `what`, just caught, for a moment.
     pub fn hold_up(&mut self, what: Gain) {
         self.phase = Phase::Caught { what, left: HOLD };
+    }
+
+    /// Holding up the catch, see [`Fishing::hold_up`].
+    pub fn holding_up(&self) -> bool {
+        matches!(self.phase, Phase::Caught { .. })
     }
 
     /// The rod in `hero`'s hands, the line and the float, a bubble over the
@@ -253,6 +260,7 @@ mod tests {
     fn waiting(left: u16, nibble: u16) -> Fishing {
         Fishing {
             float: Point::zero(),
+            catches: &[],
             phase: Phase::Waiting { left, nibble },
             tick: 0,
         }

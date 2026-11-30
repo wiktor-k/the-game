@@ -57,7 +57,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   `cargo test` checks that every arrival is free, and that every map, warp
   and chest can be walked to from the start, up ladders and over bridges.
 - Rectangle objects named `fishing` mark water to fish in: with the
-  `fishing-rod` item, A casts while facing one.
+  `fishing-rod` item, A casts while facing one. A `catches` property
+  says what bites there and how often, out of the sum: items or cards,
+  e.g. `fish 55, shrimp 33, fish-card 2` (at least one item).
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -351,8 +353,9 @@ monsters are gone until the map is entered again, unless `defeated`.
 With the `fishing-rod` item, facing a `fishing` rectangle, A casts, using
 up one `BAIT` (in `game/build.rs`); without any, `NO_BAIT_SAY` is said.
 What's caught: the Silver Cup (`FIRST_CATCH`, with a line,
-`FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of
-`CATCHES`, by weight (cards only with the `card-case`).
+`FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of the
+rectangle's `catches`, by weight (cards only with the `card-case`). The
+catch is held up in the character's item pose.
 
 ## Cards
 

@@ -156,7 +156,7 @@ pub struct MapData {
     /// Areas that put the player on another level, e.g. ends of a bridge.
     pub zones: &'static [Zone],
     /// Water to fish in.
-    pub fishing: &'static [Rectangle],
+    pub fishing: &'static [Water],
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],
@@ -183,6 +183,13 @@ pub struct Level {
 pub struct Zone {
     pub area: Rectangle,
     pub level: u8,
+}
+
+/// Water to fish in, and what's caught there: items or cards and how often,
+/// out of their sum.
+pub struct Water {
+    pub area: Rectangle,
+    pub catches: &'static [(Gain, u8)],
 }
 
 /// When the player's feet enter `area`, the game moves them to `to` (feet,

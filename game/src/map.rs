@@ -2,7 +2,7 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::assets::{self, Level, MapData, Warp};
+use crate::assets::{self, Level, MapData, Warp, Water};
 
 /// Tile size in pixels.
 pub const TILE: i32 = 16;
@@ -20,12 +20,15 @@ impl Map {
         Size::new(self.data.width, self.data.height) * TILE as u32
     }
 
-    /// The warp whose area contains `feet`.
-    /// Whether `at` is water to fish in.
-    pub fn fishing_at(&self, at: Point) -> bool {
-        self.data.fishing.iter().any(|water| water.contains(at))
+    /// The water to fish in at `at`, if any.
+    pub fn fishing_at(&self, at: Point) -> Option<&'static Water> {
+        self.data
+            .fishing
+            .iter()
+            .find(|water| water.area.contains(at))
     }
 
+    /// The warp whose area contains `feet`.
     pub fn warp_at(&self, feet: Point) -> Option<&'static Warp> {
         self.data.warps.iter().find(|warp| warp.area.contains(feet))
     }

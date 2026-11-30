@@ -36,21 +36,14 @@ const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
 /// Fishing: the rod that lets the player fish, the bait one cast uses up
-/// and what's said without it, the catch while the player hasn't got it and
-/// what's said on landing it, and the rest by how often, out of their sum
-/// (cards only with the Cards to keep them in).
+/// and what's said without it, and the catch while the player hasn't got it
+/// and what's said on landing it. The rest of what's caught is each
+/// `fishing` rectangle's `catches`.
 const FISHING_ROD: &str = "fishing-rod";
 const BAIT: &str = "worms";
 const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 const FIRST_CATCH: &str = "silver-cup";
 const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
-const CATCHES: [(&str, u8); 5] = [
-    ("fish", 50),
-    ("shrimp", 30),
-    ("calamari", 12),
-    ("octopus", 6),
-    ("fish-card", 2),
-];
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "assets/ninja-adventure/Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "assets/ninja-adventure/Ui/Emote/emote22.png";
@@ -288,21 +281,6 @@ fn main() {
         code,
         "pub const FIRST_CATCH: usize = {};\npub const FIRST_CATCH_SAY: &str = {FIRST_CATCH_SAY:?};",
         item(FIRST_CATCH)
-    )
-    .unwrap();
-    let catches: Vec<String> = CATCHES
-        .iter()
-        .map(
-            |&(id, weight)| match ctx.cards.iter().position(|card| card.id == id) {
-                Some(card) => format!("(Gain::Card({card}), {weight})"),
-                None => format!("(Gain::Item({}), {weight})", item(id)),
-            },
-        )
-        .collect();
-    writeln!(
-        code,
-        "pub static CATCHES: &[(Gain, u8)] = &[{}];",
-        catches.join(", ")
     )
     .unwrap();
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
@@ -686,7 +664,8 @@ struct MapParts {
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
     /// Water to fish in: x, y, width, height.
-    fishing: Vec<(i32, i32, u32, u32)>,
+    /// Area and what's caught there, as code.
+    fishing: Vec<(i32, i32, u32, u32, String)>,
     /// Named point objects: position and facing, if given.
     points: HashMap<String, ((i32, i32), Option<String>)>,
     /// x, y, width, height, target map and point.
@@ -820,7 +799,11 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     let fishing: Vec<String> = parts
         .fishing
         .iter()
-        .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
+        .map(|(x, y, w, h, catches)| {
+            format!(
+                "Water {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), catches: {catches} }}"
+            )
+        })
         .collect();
     let warps: Vec<String> = parts
         .warps
@@ -1004,8 +987,12 @@ fn add_layer(
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());
                     };
+                    let catches =
+                        convert_catches(&object, ctx).map_err(|e| format!("fishing: {e}"))?;
                     let (x, y) = (object.x as i32, object.y as i32);
-                    parts.fishing.push((x, y, width as u32, height as u32));
+                    parts
+                        .fishing
+                        .push((x, y, width as u32, height as u32, catches));
                 } else if let Some(to) = parse_level(&object.name) {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err(format!("object \"{}\" must be a rectangle", object.name));
@@ -1160,6 +1147,41 @@ fn convert_warp(object: &tiled::Object) -> Result<(i32, i32, u32, u32, String, S
 /// A chest: an object with a `chest` property naming the item in it, an
 /// optional `count`, and an optional `say`, a line said on opening it. It's
 /// an NPC that gives the item once; a flag remembers that it's open.
+/// A `fishing` rectangle's `catches`, e.g. "fish 50, shrimp 30, fish-card
+/// 2": items or cards and how often, out of their sum; as code.
+fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, String> {
+    let Some(tiled::PropertyValue::StringValue(list)) = object.properties.get("catches") else {
+        return Err("needs catches, e.g. \"fish 50, shrimp 30\"".into());
+    };
+    let mut catches = Vec::new();
+    let mut items = 0;
+    for entry in list.split(',') {
+        let words: Vec<&str> = entry.split_whitespace().collect();
+        let [id, weight] = words[..] else {
+            return Err(format!("expected \"id weight\", got {entry:?}"));
+        };
+        let weight: u8 = weight
+            .parse()
+            .ok()
+            .filter(|&w| w > 0)
+            .ok_or_else(|| format!("{id}: weight must be 1 to 255"))?;
+        let gain = if let Some(card) = ctx.cards.iter().position(|c| c.id == id) {
+            format!("Gain::Card({card})")
+        } else if let Some(item) = ctx.items.iter().position(|i| i.id == id) {
+            items += 1;
+            format!("Gain::Item({item})")
+        } else {
+            return Err(format!("unknown item or card {id}"));
+        };
+        catches.push(format!("({gain}, {weight})"));
+    }
+    // Without the Cards, cards aren't caught.
+    if items == 0 {
+        return Err("catches need an item, not just cards".into());
+    }
+    Ok(format!("&[{}]", catches.join(", ")))
+}
+
 fn convert_chest(
     object: &tiled::Object,
     level: u8,

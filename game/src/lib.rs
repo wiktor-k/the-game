@@ -983,6 +983,13 @@ impl Game {
             let head = Rectangle::new(Point::zero(), Size::new(16, HEAD));
             return sheet.draw(d, head, actor.px());
         }
+        // Holding up a catch.
+        if fighter == Some(Fighter::Party(0))
+            && self.fishing.as_ref().is_some_and(Fishing::holding_up)
+        {
+            let poses = &assets::CHARACTERS[usize::from(self.party[0].character)].poses;
+            return poses.cheer.draw_tile(d, (0, 0), actor.px());
+        }
         let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
             // Bosses breathe even standing still.
             if let Sprite::Big(_) = actor.sprite {
@@ -1283,6 +1290,7 @@ impl Game {
         let Some(fishing) = &mut self.fishing else {
             return;
         };
+        let catches = fishing.catches;
         match fishing.update(pressed, &mut self.rng) {
             fishing::Step::Fishing(sound) => {
                 if let Some(sfx) = sound {
@@ -1290,7 +1298,7 @@ impl Game {
                 }
             }
             fishing::Step::Hooked => {
-                let what = self.catch();
+                let what = self.catch(catches);
                 match what {
                     Gain::Item(item) => {
                         let n = &mut self.inventory[item];
@@ -1315,26 +1323,23 @@ impl Game {
     }
 
     /// What's on the hook: the Silver Cup while the player hasn't got it,
-    /// otherwise one of `CATCHES` by how often (a card only with the Cards).
-    fn catch(&mut self) -> Gain {
+    /// otherwise one of the water's `catches` by how often (a card only with
+    /// the Cards).
+    fn catch(&mut self, catches: &[(Gain, u8)]) -> Gain {
         if self.inventory[assets::FIRST_CATCH] == 0 {
             return Gain::Item(assets::FIRST_CATCH);
         }
         let case = self.inventory[assets::CARD_CASE] > 0;
         let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
-        let total: u32 = assets::CATCHES
-            .iter()
-            .filter(can)
-            .map(|&(_, w)| u32::from(w))
-            .sum();
+        let total: u32 = catches.iter().filter(can).map(|&(_, w)| u32::from(w)).sum();
         let mut pick = npc::roll(&mut self.rng) % total.max(1);
-        for &(gain, weight) in assets::CATCHES.iter().filter(can) {
+        for &(gain, weight) in catches.iter().filter(can) {
             match pick.checked_sub(u32::from(weight)) {
                 Some(rest) => pick = rest,
                 None => return gain,
             }
         }
-        assets::CATCHES[0].0
+        catches[0].0
     }
 
     /// The game of cards is over: a card changes hands, unless it was
@@ -2395,11 +2400,35 @@ mod tests {
         }
         assert!(game.fishing.is_none(), "still holding it up");
         // Then the rest, never a card without the Cards.
+        let pond = assets::VILLAGE.fishing[1].catches;
         for _ in 0..200 {
-            assert!(matches!(game.catch(), Gain::Item(i) if i != assets::FIRST_CATCH));
+            assert!(matches!(game.catch(pond), Gain::Item(i) if i != assets::FIRST_CATCH));
         }
         game.inventory[assets::CARD_CASE] = 1;
-        assert!((0..2000).any(|_| matches!(game.catch(), Gain::Card(_))));
+        assert!((0..2000).any(|_| matches!(game.catch(pond), Gain::Card(_))));
+    }
+
+    /// The river and the pond each have something the other hasn't.
+    #[test]
+    fn each_water_has_its_own_catch() {
+        let waters = assets::VILLAGE.fishing;
+        assert_eq!(waters.len(), 2);
+        for (i, water) in waters.iter().enumerate() {
+            let other = waters[1 - i].catches;
+            let own = |&&(gain, _): &&(Gain, u8)| !other.iter().any(|&(g, _)| g == gain);
+            assert!(water.catches.iter().any(|c| own(&c)), "water {i}");
+        }
+    }
+
+    /// Holding up the catch, the hero raises it in the item pose.
+    #[test]
+    fn the_catch_is_held_up() {
+        let mut game = by_the_river();
+        game.inventory[assets::FISHING_ROD] = 1;
+        tap(&mut game, PRESS_A);
+        wait_for_a_bite(&mut game);
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
     }
 
     /// A bite left too long gets away, and says so.
