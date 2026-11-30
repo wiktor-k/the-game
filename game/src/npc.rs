@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, Sfx, Warp},
+    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, Sfx, Sheet, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
@@ -199,6 +199,42 @@ pub enum Pick {
     Picked(Option<u16>),
 }
 
+/// A garden square, a `plot` object in Tiled; its script plants and
+/// harvests, flags say what's on it.
+pub struct Plot {
+    /// What's on it at first, a tile, until this flag is set.
+    pub start: Option<(u16, u16)>,
+    /// A flag for each seed, set while it grows here, and its crop's looks.
+    pub seeds: &'static [(u16, &'static Sheet)],
+    /// Set by a night's sleep when something's planted.
+    pub ripe: u16,
+    /// The tile shown while it grows.
+    pub sprout: u16,
+}
+
+impl Plot {
+    pub fn sprite(&self, flags: &[bool]) -> Sprite {
+        let set = |flag: u16| flags[usize::from(flag)];
+        if let Some((tile, gone)) = self.start
+            && !set(gone)
+        {
+            return Sprite::Tile(tile);
+        }
+        match self.seeds.iter().find(|&&(flag, _)| set(flag)) {
+            Some(&(_, crop)) if set(self.ripe) => Sprite::Icon(crop),
+            Some(_) => Sprite::Tile(self.sprout),
+            None => Sprite::Hidden(Size::new(TILE as u32, TILE as u32)),
+        }
+    }
+
+    /// A night passes: what's planted ripens.
+    pub fn grow(&self, flags: &mut [bool]) {
+        if self.seeds.iter().any(|&(flag, _)| flags[usize::from(flag)]) {
+            flags[usize::from(self.ripe)] = true;
+        }
+    }
+}
+
 /// An NPC as placed in Tiled.
 pub struct NpcDef {
     /// Name in Tiled, for debugging.
@@ -207,6 +243,7 @@ pub struct NpcDef {
     pub sprite: Sprite,
     /// For chests: the flag that says it's open.
     pub chest: Option<u16>,
+    pub plot: Option<&'static Plot>,
     /// For monsters: index into `MONSTERS`.
     pub monster: Option<u16>,
     /// In pixels.
@@ -411,6 +448,9 @@ impl Npc {
             self.actor.sprite = Sprite::Chest {
                 open: world.flags[usize::from(flag)] || self.talk.is_some_and(|t| t.open),
             };
+        }
+        if let Some(plot) = self.def.plot {
+            self.actor.sprite = plot.sprite(world.flags);
         }
     }
 

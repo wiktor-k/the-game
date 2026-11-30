@@ -349,6 +349,9 @@ impl Game {
         };
         if t == IN_BED + FADE {
             self.play(Sfx::Rest);
+            for plot in assets::PLOTS {
+                plot.grow(&mut self.flags);
+            }
         }
         if t >= SLEEP_TICKS {
             (self.player.pos, self.player.dir, self.player.walk) = (from, dir, 0);
@@ -1683,7 +1686,10 @@ impl Game {
                 .and_then(|b| b.enemy_of(i))
                 .map(Fighter::Enemy);
             // A battle clears the stage of everyone else; props stay.
-            let scenery = matches!(npc.actor.sprite, Sprite::Tile(_) | Sprite::Chest { .. });
+            let scenery = matches!(
+                npc.actor.sprite,
+                Sprite::Tile(_) | Sprite::Icon(_) | Sprite::Chest { .. }
+            );
             if self.battle.is_some() && enemy.is_none() && !scenery {
                 continue;
             }
@@ -2503,6 +2509,73 @@ mod tests {
         }
         tap(&mut game, PRESS_A);
         assert_eq!(game.inventory[turnip], left - 1);
+    }
+
+    /// Ben's garden: a cabbage to pick, a bush to clear with a scroll, and
+    /// seeds planted in the soil, ripe after a night's sleep.
+    #[test]
+    fn the_garden_grows_overnight() {
+        let mut game = in_the_village();
+        (game.sleep, game.dialogue) = (None, None);
+        let plot = |x: i32| {
+            let mut plots = assets::VILLAGE.npcs.iter();
+            plots
+                .position(|n| n.plot.is_some() && n.feet.x == x)
+                .unwrap()
+        };
+        // Standing above the plot at `x`, facing it.
+        let above = |game: &mut Game, x: i32| {
+            let feet = Point::new(x, 78 - map::TILE);
+            game.player.pos = (feet - Point::new(8, 14)) * SUBPX;
+            game.player.dir = Dir::Down;
+        };
+        let sprite = |game: &Game, x: i32| game.npcs[plot(x)].actor.sprite;
+        let (cabbage, seeds, turnip) = (
+            item_index("cabbage"),
+            item_index("turnip-seeds"),
+            item_index("turnip"),
+        );
+        // The cabbage, and Ben minds.
+        above(&mut game, 136);
+        assert!(matches!(sprite(&game, 136), Sprite::Tile(_)));
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 20).contains("my cabbage"));
+        assert!(game.dialogue.is_none());
+        assert_eq!(game.inventory[cabbage], 1);
+        assert!(matches!(sprite(&game, 136), Sprite::Hidden(_)));
+        // Planted, growing, ripe by morning.
+        game.notes.clear();
+        game.inventory[seeds] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(game.menu.is_some(), "nothing to plant");
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 3).contains("tomorrow"));
+        assert_eq!(game.inventory[seeds], 0);
+        assert!(matches!(sprite(&game, 136), Sprite::Tile(_)));
+        let from = game.player.pos;
+        game.sleep = Some(Sleep {
+            bed: game.player.px(),
+            from,
+            dir: Dir::Down,
+            ticks: 0,
+        });
+        press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 1);
+        assert!(matches!(sprite(&game, 136), Sprite::Icon(_)));
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[turnip], 2);
+        game.notes.clear();
+        assert!(matches!(sprite(&game, 136), Sprite::Hidden(_)));
+        // A bush: a scroll clears it, nothing else.
+        let scroll = item_index("rock-scroll");
+        above(&mut game, 152);
+        game.inventory[scroll] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("unless something"));
+        assert!(game.menu.is_some(), "no scroll to use");
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("smash"));
+        assert_eq!(game.inventory[scroll], 0);
+        assert!(matches!(sprite(&game, 152), Sprite::Hidden(_)));
     }
 
     /// Ben's wife keeps the player there until she's done, cards and all;
@@ -3661,6 +3734,7 @@ mod battle_tests {
             name: "foe",
             sprite: Sprite::Character(NINJA),
             chest: None,
+            plot: None,
             monster: Some(monster),
             feet: Point::new(56, 46),
             level: 0,
@@ -4938,6 +5012,7 @@ mod npc_tests {
                 name: "talker",
                 sprite: Sprite::Character(NINJA),
                 chest: None,
+                plot: None,
                 monster: None,
                 feet: Point::new(40, 30),
                 level: 0,
@@ -4956,6 +5031,7 @@ mod npc_tests {
                 name: "walker",
                 sprite: Sprite::Character(NINJA),
                 chest: None,
+                plot: None,
                 monster: None,
                 feet: Point::new(8, 14),
                 level: 0,
@@ -5128,6 +5204,7 @@ mod item_tests {
             name: "chest",
             sprite: Sprite::Chest { open: false },
             chest: Some(0),
+            plot: None,
             monster: None,
             feet: Point::new(40, 30),
             level: 0,
@@ -5162,6 +5239,7 @@ mod item_tests {
             name: "giver",
             sprite: Sprite::Hidden(Size::new(16, 16)),
             chest: None,
+            plot: None,
             ops: &[Op::GiveCard(0, 2), Op::End],
             ..CHEST_MAP.npcs[0]
         }],
@@ -5188,6 +5266,7 @@ mod item_tests {
             name: "mira",
             sprite: Sprite::Hidden(Size::new(16, 16)),
             chest: None,
+            plot: None,
             ops: &[
                 Op::Cards {
                     who: "mira",
@@ -5366,6 +5445,7 @@ mod item_tests {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
             chest: None,
+            plot: None,
             ops: &[
                 Op::Say("Welcome!"),
                 Op::Shop(&[0]),
@@ -5384,6 +5464,7 @@ mod item_tests {
             name: "door",
             sprite: Sprite::Tile(1),
             chest: None,
+            plot: None,
             ops: &[
                 Op::Use {
                     items: &[KEY as u16],

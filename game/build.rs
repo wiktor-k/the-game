@@ -400,6 +400,16 @@ fn main() {
         warps.join(", ")
     )
     .unwrap();
+    for (n, plot) in ctx.plots.iter().enumerate() {
+        writeln!(code, "static PLOT_{n}: Plot = {plot};").unwrap();
+    }
+    let plots: Vec<String> = (0..ctx.plots.len()).map(|n| format!("&PLOT_{n}")).collect();
+    writeln!(
+        code,
+        "/// Every garden square, to ripen overnight.\npub static PLOTS: &[&Plot] = &[{}];",
+        plots.join(", ")
+    )
+    .unwrap();
     // Rows of 16 pixels, bit x for pixel x.
     writeln!(code, "pub static SHAPES: &[[u16; 16]] = &{:?};", ctx.shapes).unwrap();
     let names: Vec<String> = maps
@@ -499,6 +509,8 @@ struct Context {
     music: Vec<String>,
     /// Map and point of each script's `(warp …)`, see `SCRIPT_WARPS`.
     warps: Vec<(String, String)>,
+    /// Garden squares, `Plot` expressions, see `PLOTS`.
+    plots: Vec<String>,
     /// Partly solid collision tiles, see `SHAPES`.
     shapes: Vec<[u16; 16]>,
     /// The width of each collision tileset's image, and which of its
@@ -1013,6 +1025,10 @@ fn add_layer(
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
+                } else if object.properties.contains_key("plot") {
+                    let plot = convert_plot(&object, level, &parts.name, ctx)
+                        .map_err(|e| format!("plot \"{}\": {e}", object.name))?;
+                    parts.npcs.push(plot);
                 } else if let Some(tiled::PropertyValue::StringValue(name)) =
                     object.properties.get("bird")
                 {
@@ -1164,7 +1180,7 @@ fn convert_npc(
         None => (object.x as i32, object.y as i32),
     };
     npc_def(
-        object, ctx, &sprite, None, monster, feet, level, facing, &script,
+        object, ctx, &sprite, None, None, monster, feet, level, facing, &script,
     )
 }
 
@@ -1190,9 +1206,6 @@ fn convert_warp(object: &tiled::Object) -> Result<(i32, i32, u32, u32, String, S
     ))
 }
 
-/// A chest: an object with a `chest` property naming the item in it, an
-/// optional `count`, and an optional `say`, a line said on opening it. It's
-/// an NPC that gives the item once; a flag remembers that it's open.
 /// A `fishing` rectangle's `catches`, e.g. "fish 50, shrimp 30, fish-card
 /// 2": items or cards and how often, out of their sum; as code.
 fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, String> {
@@ -1228,6 +1241,9 @@ fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, Stri
     Ok(format!("&[{}]", catches.join(", ")))
 }
 
+/// A chest: an object with a `chest` property naming the item in it, an
+/// optional `count`, and an optional `say`, a line said on opening it. It's
+/// an NPC that gives the item once; a flag remembers that it's open.
 fn convert_chest(
     object: &tiled::Object,
     level: u8,
@@ -1289,6 +1305,138 @@ fn convert_chest(
         "Sprite::Chest { open: false }",
         Some(opened),
         None,
+        None,
+        feet,
+        level,
+        "Down",
+        &script,
+    )
+}
+
+/// The tileset with the sprout shown on growing garden squares.
+const NATURE: &str = "TilesetNature.png";
+const SPROUT: u32 = 301;
+
+/// A garden square: a tile object or a 16×16 rectangle with a `plot`
+/// property saying what's on it at first: "" for nothing (a rectangle), an
+/// item to pick, or "bush" to burn or smash with a scroll; both tile objects
+/// showing it. And an optional `then`, commands for once it's gone. Seeds
+/// planted there are ripe after a night's sleep.
+fn convert_plot(
+    object: &tiled::Object,
+    level: u8,
+    map: &str,
+    ctx: &mut Context,
+) -> Result<String, String> {
+    use tiled::PropertyValue::StringValue;
+    let props = &object.properties;
+    let Some(StringValue(start)) = props.get("plot") else {
+        return Err("plot must be a string: \"\", an item or \"bush\"".into());
+    };
+    let then = match props.get("then") {
+        Some(StringValue(commands)) => commands.as_str(),
+        None => "",
+        _ => return Err("then must be script commands".into()),
+    };
+    let (x, y) = (object.x as i32, object.y as i32);
+    let (tile, feet) = match (object.get_tile(), &object.shape) {
+        (Some(tile), _) if !start.is_empty() => {
+            let n = ctx
+                .atlas
+                .add(tile.get_tileset(), tile.id(), &mut ctx.images);
+            (Some(n), (x + 8, y - 2))
+        }
+        (None, tiled::ObjectShape::Rect { width, height })
+            if start.is_empty() && *width == 16.0 && *height == 16.0 =>
+        {
+            (None, (x + 8, y + 14))
+        }
+        _ => return Err("an empty plot is a 16×16 rectangle, others tile objects".into()),
+    };
+    let nature = object
+        .map()
+        .tilesets()
+        .iter()
+        .find(|t| t.image.as_ref().is_some_and(|i| i.source.ends_with(NATURE)))
+        .ok_or(format!("the map needs {NATURE} for sprouts"))?;
+    let sprout = ctx.atlas.add(nature, SPROUT, &mut ctx.images);
+
+    let flag = format!("plot:{map}:{}", object.id());
+    let ripe = format!("{flag}:ripe");
+    let seeds: Vec<(String, String, String, u8)> = ctx
+        .items
+        .iter()
+        .filter_map(|item| match &item.effect {
+            script::Effect::Seed(crop, n) => Some((
+                item.id.clone(),
+                format!("{flag}:{}", item.id),
+                crop.clone(),
+                *n,
+            )),
+            _ => None,
+        })
+        .collect();
+    let mut harvest = String::new();
+    let mut growing = Vec::new();
+    let mut have = Vec::new();
+    let mut plant = String::new();
+    for (seed, planted, crop, n) in &seeds {
+        harvest += &format!("(when {planted} (clear {planted}) (give {crop} {n}))");
+        growing.push(planted.clone());
+        have.push(format!("(has {seed})"));
+        plant += &format!(
+            "({seed} (take {seed} 1) (set {planted}) (say \"Planted! It'll be ready tomorrow.\"))"
+        );
+    }
+    let empty = format!(
+        "(if {ripe} (do {harvest} (clear {ripe})) \
+         (if (or {}) (say \"Something's growing. It'll be ready tomorrow.\") \
+         (if (or {}) (use \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\"))))",
+        growing.join(" "),
+        have.join(" "),
+    );
+    let source = match start.as_str() {
+        "" => format!("(on talk {empty})"),
+        "bush" => format!(
+            "(on talk (if {flag} {empty} (do \
+             (say \"A tough bush. Nothing can grow here unless something is done about it.\") \
+             (use (fire-scroll (take fire-scroll 1) (sound fire) (set {flag}) (say \"The bush burns away!\") {then}) \
+             (rock-scroll (take rock-scroll 1) (sound rock) (set {flag}) (say \"Rocks smash the bush to bits!\") {then}) \
+             (else)))))"
+        ),
+        item => {
+            if !ctx.items.iter().any(|i| i.id == item) {
+                return Err(format!("unknown item {item}"));
+            }
+            format!("(on talk (if {flag} {empty} (do (set {flag}) (give {item} 1) {then})))")
+        }
+    };
+    let script = ctx.compile(&source, None)?;
+    let start = tile.map(|tile| (tile, ctx.flags.id(&flag)));
+    let seeds: Vec<String> = seeds
+        .iter()
+        .map(|(_, planted, crop, _)| {
+            let icon = format!("ICON_{}", crop.to_uppercase().replace('-', "_"));
+            format!("({}, &{icon})", ctx.flags.id(planted))
+        })
+        .collect();
+    ctx.plots.push(format!(
+        "Plot {{ start: {start:?}, seeds: &[{}], ripe: {}, sprout: {sprout} }}",
+        seeds.join(", "),
+        ctx.flags.id(&ripe),
+    ));
+    let plot = ctx.plots.len() - 1;
+    let sprite = match tile {
+        Some(n) => format!("Sprite::Tile({n})"),
+        None => "Sprite::Hidden(Size::new(16, 16))".into(),
+    };
+    npc_def(
+        object,
+        ctx,
+        &sprite,
+        None,
+        Some(plot),
+        None,
         feet,
         level,
         "Down",
@@ -1322,7 +1470,7 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
     let script = ctx.compile(&format!("(on talk (say {text:?}))"), None)?;
     let (sprite, feet) = hidden(object);
     npc_def(
-        object, ctx, &sprite, None, None, feet, level, "Down", &script,
+        object, ctx, &sprite, None, None, None, feet, level, "Down", &script,
     )
 }
 
@@ -1335,6 +1483,7 @@ fn npc_def(
     ctx: &mut Context,
     sprite: &str,
     chest: Option<u16>,
+    plot: Option<usize>,
     monster: Option<u16>,
     (x, y): (i32, i32),
     level: u8,
@@ -1360,6 +1509,7 @@ fn npc_def(
         None => false,
         _ => return Err("ambush must be a bool".into()),
     };
+    let plot = plot.map_or("None".into(), |n| format!("Some(&PLOT_{n})"));
     if monster.is_none() && (defeated.is_some() || reach > 0 || ambush) {
         return Err("only monsters can have defeated, reach or ambush".into());
     }
@@ -1383,7 +1533,7 @@ fn npc_def(
         })
         .collect();
     Ok(format!(
-        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, monster: {monster:?}, \
+        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, \
          when: {when:?}, unless: {unless:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",

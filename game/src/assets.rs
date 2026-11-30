@@ -14,7 +14,7 @@ use crate::{
     birds::BirdDef,
     cards::CardDef,
     items::{CharacterDef, Effect, Gain, ItemDef, Poses, Slot, Spell, Stat},
-    npc::{NpcDef, Op},
+    npc::{NpcDef, Op, Plot},
 };
 
 /// Colour key for transparent pixels (magenta).

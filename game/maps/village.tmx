@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="45">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="50">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Hinoki Village"/>
@@ -125,7 +125,7 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,2870,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,3180,1275,1298,1275,1298,0,0,0,0,0,0,0,0,0,2810,2811,2812,0,0,0,0,0,0,
+0,0,0,0,0,0,0,3180,0,0,0,0,0,0,0,0,0,0,0,0,0,2810,2811,2812,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1280,0,2887,0,0,0,0,1280,0,0,0,0,
 0,0,0,0,0,0,0,0,1795,1795,0,1795,1795,0,0,0,0,0,0,0,0,0,0,0,0,0,1280,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2064,0,2282,2283,0,0,0,0,0,
@@ -447,18 +447,55 @@
    </properties>
    <point/>
   </object>
+  <object id="45" name="plot" gid="1275" x="128" y="80" width="16" height="16">
+   <properties>
+    <property name="plot" value="cabbage"/>
+    <property name="then" value="(if ben-cabbage (say &quot;Ben: Another one? Hmph... Eat your greens, then.&quot;) (do (set ben-cabbage) (say &quot;Ben: Hey! That's my cabbage!&quot; &quot;Ben: ...Well, a growing kid needs vegetables. Keep it, and plant something in its place.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="46" name="plot" gid="1298" x="144" y="80" width="16" height="16">
+   <properties>
+    <property name="plot" value="bush"/>
+   </properties>
+  </object>
+  <object id="47" name="plot" gid="1275" x="160" y="80" width="16" height="16">
+   <properties>
+    <property name="plot" value="cabbage"/>
+    <property name="then" value="(if ben-cabbage (say &quot;Ben: Another one? Hmph... Eat your greens, then.&quot;) (do (set ben-cabbage) (say &quot;Ben: Hey! That's my cabbage!&quot; &quot;Ben: ...Well, a growing kid needs vegetables. Keep it, and plant something in its place.&quot;)))"/>
+   </properties>
+  </object>
+  <object id="48" name="plot" gid="1298" x="176" y="80" width="16" height="16">
+   <properties>
+    <property name="plot" value="bush"/>
+   </properties>
+  </object>
+  <object id="49" name="plot" x="192" y="64" width="16" height="16">
+   <properties>
+    <property name="plot" value=""/>
+   </properties>
+  </object>
   <object id="19" name="old man" x="168" y="94">
    <properties>
     <property name="script">(on talk
   (face player)
-  (if met-old-man
-    (say &quot;Still here? The river won't cross itself.&quot;)
+  (if (not met-old-man)
     (do
       (say &quot;Ah, a visitor! I'm Ben. There's a bridge down south.&quot;
            &quot;You can walk over it... or under it, along the river bank.&quot;
            &quot;You look tired. Take this yakitori. Press X to open your bag.&quot;)
       (give yakitori)
-      (set met-old-man))))</property>
+      (set met-old-man))
+    (if (not ben-seeds)
+      (do
+        (say &quot;Still here? Fancy a bit of gardening, then? Here, some seeds.&quot;)
+        (give turnip-seeds 3)
+        (give carrot-seeds 2)
+        (say &quot;Plant them in soft soil. They'll be ready the next day.&quot;
+             &quot;If you want more, they're 10 gold a bag.&quot;)
+        (set ben-seeds))
+      (do
+        (say &quot;Still here? The river won't cross itself. Seeds?&quot;)
+        (shop turnip-seeds carrot-seeds cabbage-seeds)))))</property>
     <property name="sprite" value="OldMan"/>
    </properties>
    <point/>

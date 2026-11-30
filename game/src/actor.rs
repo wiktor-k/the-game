@@ -60,6 +60,9 @@ pub enum Sprite {
     Hidden(Size),
     /// A map tile (index into the atlas), for props like rubble.
     Tile(u16),
+    /// An item's icon as a prop, like a crop in a garden: standing at the
+    /// bottom of its square, in the middle.
+    Icon(&'static Sheet),
     /// A boss: square frames side by side, as tall as the sheet, played in
     /// a loop; drawn centred on and standing at the bottom of the usual
     /// 16×16 square.
@@ -114,7 +117,7 @@ impl Actor {
     /// The hitbox for the sprite's top-left corner at `pos` in sub-pixels.
     pub fn hitbox_at(&self, pos: Point) -> Rectangle {
         let shape = match self.sprite {
-            Sprite::Tile(_) => PROP_HITBOX,
+            Sprite::Tile(_) | Sprite::Icon(_) => PROP_HITBOX,
             Sprite::Hidden(size) => Rectangle::new(
                 Point::new(8 - size.width as i32 / 2, 16 - size.height as i32),
                 size,
@@ -217,6 +220,12 @@ impl Actor {
             }
             Sprite::Hidden(_) => Ok(()),
             Sprite::Tile(n) => crate::assets::draw_tile(d, n, self.px(), 0),
+            Sprite::Icon(sheet) => {
+                let size = sheet.size();
+                let (w, h) = (size.width as i32, size.height as i32);
+                let at = self.px() + Point::new(8 - w / 2, 15 - h);
+                sheet.draw(d, Rectangle::new(Point::zero(), size), at)
+            }
         }
     }
 }
