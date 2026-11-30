@@ -419,9 +419,13 @@ card's edges and corners; the strength, 1 to 9, at the bottom right.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then
-none come in (monsters don't drop them at all), and chests with a card stay shut. A card there's only one of
-belongs in a chest (or a script that checks `(has card-case)`), not in the
-drop of a monster that can be beaten only once. A game started with
+none come in (monsters don't drop them at all), and chests with a card
+stay shut. A card there's only one of belongs in a chest (or a script that
+checks `(has card-case)`), not in the drop of a monster that can be beaten
+only once. A card marked `unique` (after its line about it) is one of a
+kind: once the player has one, opponents leave it out of their hand, unless
+they won it from the player. The Cards show those not found yet as
+silhouettes. A game started with
 `(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
 
 ## Saving
