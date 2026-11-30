@@ -1790,27 +1790,27 @@ impl Battle {
         if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
             self.message_box(d, &self.message, false)?;
         }
-        // A monster using a scroll: "Skull uses", the scroll's icon and name.
+        // A monster using a scroll: its icon and name, centred where
+        // messages go; whose turn it is shows in the column.
         if let Phase::Act(
             Act::Spell {
-                who: Fighter::Enemy(e),
+                who: Fighter::Enemy(_),
                 scroll: Some(item),
                 ..
             },
             _,
         ) = self.phase
         {
-            let area = message_window(size, 2, self.panel_top);
+            let area = message_window(size, 1, self.panel_top);
             ui::window(d, &area)?;
-            let at = area.top_left + Point::new(5, 4);
-            let mut uses = Message::new();
-            let _ = write!(uses, "{} uses", self.enemies[e].def.name);
-            ui::text(d, &uses, at, WHITE)?;
             let (icon, max) = (ITEMS[item].icon, Size::new(12, 12));
             let fit = icon.fit_size(max);
+            let name = ITEMS[item].name;
+            let width = 14 + name.len() as i32 * CHAR.width as i32;
+            let at = Point::new(area.center().x - width / 2, area.top_left.y + 4);
             let middle = Point::new((12 - fit.width as i32) / 2, (line - fit.height as i32) / 2);
-            icon.draw_fit(d, at + Point::new(0, line) + middle, max)?;
-            ui::text(d, ITEMS[item].name, at + Point::new(14, line), WHITE)?;
+            icon.draw_fit(d, at + middle, max)?;
+            ui::text(d, name, at + Point::new(14, 0), WHITE)?;
         }
         Ok(())
     }

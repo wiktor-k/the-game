@@ -331,7 +331,7 @@ which is what the monster does:
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
 much; spells, the same as items':
 `(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)`; `(cast fire-scroll)`, a
-scroll's spell, with "Bat uses", its icon and name shown; `(heal n)`, n HP back to a hurt one
+scroll's spell, with its icon and name shown; `(heal n)`, n HP back to a hurt one
 of its side at random, itself too, or `(heal-all n)` to each hurt one;
 `(revive)`, bringing back the others
 that fell. Heal and revive only happen if there's anyone to heal or bring
