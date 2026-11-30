@@ -215,6 +215,7 @@
                        (say "Takoyaki! Enough for the whole party."))
                   (else (say "Changed your mind? That's fine."))))
               (worms (say "Not in my kitchen!"))
+              (cookie (say "Sweets after the main dish, dear!"))
               (else (say "Nothing? Then come back when you have an idea."))))
           ("Not now"))))))</property>
     <property name="sprite" value="Princess"/>

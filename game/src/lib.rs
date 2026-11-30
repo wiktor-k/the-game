@@ -2369,6 +2369,15 @@ mod tests {
             assert_eq!((game.inventory[first], game.inventory[second]), (0, 0));
             game.notes.clear();
         }
+        // A cookie: not before the main dish, and it stays in the bag.
+        let cookie = item_index("cookie");
+        game.inventory[cookie] = 1;
+        tap(&mut game, PRESS_A);
+        until_choosing(&mut game, 10);
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 6).contains("Sweets after"));
+        assert_eq!(game.inventory[cookie], 1);
     }
 
     /// Overlapping someone, as after changing levels at a bridge's end,
@@ -2967,7 +2976,11 @@ mod tests {
         assert_eq!(menu.usable(&game.inventory), 1, "the key's on offer");
         tap(&mut game, PRESS_A); // the cookie
         game.update(Buttons::default());
-        assert!(said(&mut game, 20).contains("fortune:"));
+        let fortune = said(&mut game, 20);
+        assert!(
+            fortune.contains("fortune:") && fortune.contains('\''),
+            "{fortune}"
+        );
         assert_eq!((game.inventory[cookie], game.inventory[key]), (0, 1));
     }
 

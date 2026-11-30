@@ -1,13 +1,18 @@
-; The stone frog: a save point that takes offerings, only those that do
-; something: it eats an apple and heals the party, or a cookie and reads out
-; its fortune. The cups stay the party's: the Gold Cup takes them to Grod,
-; the Silver Cup back to the village.
+; The stone frog: a save point with a saying, that takes offerings, only
+; those that do something: it eats an apple and heals the party, or a cookie
+; and reads out its fortune, a hint. The cups stay the party's: the Gold Cup
+; takes them to Grod, the Silver Cup back to the village.
 (on talk
-  (if frog-spoke
-    (do (clear frog-spoke)
-        (say "Ribbit. The pond never hurries, yet the lilies always bloom."))
-    (do (set frog-spoke)
-        (say "Ribbit. Even the longest road is crossed one hop at a time.")))
+  (one-of
+    (say "Ribbit. The pond never hurries, yet the lilies always bloom.")
+    (say "Ribbit. Even the longest road is crossed one hop at a time.")
+    (say "Ribbit. Rest is a weapon too.")
+    (say "Ribbit. A full belly fights twice as hard.")
+    (say "Ribbit. The bravest step is the first one.")
+    (say "Ribbit. Even the slimes were small once.")
+    (say "Ribbit. Gold shines, but friends shine longer.")
+    (say "Ribbit. Who runs today fights tomorrow.")
+    (say "Ribbit. The frog knows. The frog always knows."))
   (ask "What brings you here?"
     ("Save" (save))
     ("Offer"
@@ -22,16 +27,18 @@
           (take cookie)
           (say "The frog cracks the cookie and croaks out the fortune:")
           (one-of
-            (say "'Rest is a weapon too.'")
-            (say "'A full belly fights twice as hard.'")
-            (say "'The bravest step is the first one.'")
-            (say "'Even the slimes were small once.'")
+            (say "'What lives in fire drinks it. Bring the cold.'")
+            (say "'Wings fear no falling rock, but lightning finds them.'")
+            (say "'Bones laugh at frost. Give them flame.'")
+            (say "'The one eye fears no fire, only ice.'")
+            (say "'The great slime drinks the cold. Burn it.'")
+            (say "'A stone from above, and the foe forgets its turn.'")
+            (say "'Fire lingers, ice slows, lightning softens armour.'")
+            (say "'The pond keeps what the river doesn't.'")
+            (say "'A card lost can be won back.'")
+            (say "'Rice in hand, and Mom will cook.'")
             (say "'Look up: what you seek may hang on a wall.'")
-            (say "'Gold shines, but friends shine longer.'")
-            (say "'A locked door is only a riddle.'")
-            (say "'Who runs today fights tomorrow.'")
-            (say "'The frog knows. The frog always knows.'")
-            (say "'Luck favours the well-fed.'")))
+            (say "'A locked door is only a riddle.'")))
         (gold-cup
           (say "The cup glows in the frog's eyes...")
           (sound revive)
