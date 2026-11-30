@@ -2440,7 +2440,8 @@ mod tests {
             tap(&mut game, Buttons::default());
             assert!(game.menu.is_some(), "nothing to go with it");
             tap(&mut game, PRESS_A);
-            said(&mut game, 8);
+            said(&mut game, 12);
+            assert!(game.dialogue.is_none(), "still talking");
             assert_eq!(game.inventory[dish], 1, "no dish");
             assert_eq!((game.inventory[first], game.inventory[second]), (0, 0));
             game.notes.clear();
