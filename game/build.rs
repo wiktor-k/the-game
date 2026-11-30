@@ -1236,7 +1236,13 @@ fn convert_chest(
         .as_ref()
         .map(|line| format!("(say {line})"))
         .unwrap_or_default();
-    let take = format!("(do (open) {first} (set {flag}) (give {id} {count}))");
+    // What happens once it's taken: script commands.
+    let then = match props.get("then") {
+        Some(StringValue(commands)) => commands.as_str(),
+        None => "",
+        _ => return Err("then must be script commands".into()),
+    };
+    let take = format!("(do (open) {first} (set {flag}) (give {id} {count}) {then})");
     let take = match card {
         true => {
             let leave = say.unwrap_or_else(|| "\"Huh? Just a card.\"".into());

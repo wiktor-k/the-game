@@ -153,6 +153,7 @@
   <object id="6" name="chest" x="184" y="126">
    <properties>
     <property name="chest" value="gold-cup"/>
+    <property name="then" value="(when (in-party rin) (say &quot;Rin: The Gold Cup! Let's hurry back to the elder.&quot; &quot;Rin: A smoke bomb from the bag gets us out of the mine in a puff.&quot;))"/>
     <property name="when" value="cyclops-beaten"/>
    </properties>
    <point/>

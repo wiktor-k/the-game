@@ -2246,6 +2246,40 @@ mod tests {
         );
     }
 
+    /// Taking the Gold Cup, Rin says to hurry back, a smoke bomb away.
+    #[test]
+    fn rin_wants_to_hurry_back_with_the_gold_cup() {
+        let cave3 = &assets::CAVE3;
+        let at = cave3
+            .npcs
+            .iter()
+            .position(|n| n.chest.is_some() && n.when.is_some());
+        let feet = cave3.npcs[at.expect("the Gold Cup's chest")].feet;
+        for rin in [false, true] {
+            let mut game = Game::with_map(Map::new(cave3), feet + Point::new(0, 12));
+            (game.sleep, game.dialogue) = (None, None);
+            let beaten = assets::FLAG_NAMES
+                .iter()
+                .position(|&f| f == "cyclops-beaten");
+            game.flags[beaten.unwrap()] = true;
+            game.npcs = npcs(&game.map);
+            game.settle();
+            if rin {
+                let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
+                let _ = game.party.push(Stats::new(rin.unwrap() as u16));
+            }
+            game.player.dir = Dir::Up;
+            tap(&mut game, PRESS_A);
+            tap(&mut game, Buttons::default());
+            assert_eq!(game.inventory[item_index("gold-cup")], 1);
+            assert_eq!(
+                said(&mut game, 6).contains("smoke bomb"),
+                rin,
+                "with Rin: {rin}"
+            );
+        }
+    }
+
     /// The fisher, starving, takes any food, and gives her rod for it.
     #[test]
     fn the_fisher_trades_her_rod_for_food() {
