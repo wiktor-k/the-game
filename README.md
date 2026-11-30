@@ -164,7 +164,7 @@ someone talks.
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Card Case |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
-| `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (never the leader; their gear goes in the bag, and joining again starts them afresh) |
+| `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
 | `(hide)`, `(show)` | removes the NPC from the map until it's entered again, or brings it back |
 | `(heal)` | restores everyone's HP and MP |
 | `(sleep)` | the leader lies down in this bed (the object is at its foot) while the others wait out of sight; the screen fades out to a chime and back in, then they get up where they were. The script waits until then |
@@ -351,7 +351,9 @@ from `Actor/Monster` too, like `Skull`; those have no poses of their own,
 so they strike, fall and cheer as they stand. Stats are without gear;
 `(gear …)` lists what they start with on. The party holds three
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
-`(party-full)` first. Rin, in the dojo, is the example: she asks to come
+`(party-full)` first. Whoever leaves keeps their level and stats (the save
+keeps them too) for when they join again; the first in the party is the one
+walking on the map. Rin, in the dojo, is the example: she asks to come
 along, joins if you say yes and there's room, and hides from the dojo from
 then on:
 
@@ -556,7 +558,7 @@ anything whose script runs `(save)`, like the stone frog by the stairs to
 the boss. Saving over a slot asks first; the slots stay up after saving.
 
 A save holds the flags, items, cards (and the last hand played, and the
-cards opponents won), gold, party and where the player stands,
+cards opponents won), gold, party (and who left it) and where the player stands,
 naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K

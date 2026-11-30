@@ -49,6 +49,8 @@ pub struct Save {
     /// Cards opponents won, to win back: by a hash of who, see [`hash`].
     pub taken: Taken,
     pub party: Party,
+    /// Those who left the party, as they were.
+    pub bench: Party,
     /// Counts saves in any slot: the highest is the latest. Saves from
     /// before it was kept have 0.
     pub order: u32,
@@ -89,6 +91,28 @@ impl Writer {
     fn name(&mut self, name: &str) {
         self.put(&hash(name.as_bytes()).to_le_bytes());
     }
+    /// How many, then each one's stats and gear.
+    fn party(&mut self, party: &Party) {
+        self.put(&[party.len() as u8]);
+        for s in party {
+            self.name(CHARACTER_IDS[usize::from(s.character)]);
+            self.put(&[s.level]);
+            for n in [s.hp, s.max_hp, s.mp, s.max_mp] {
+                self.put(&n.to_le_bytes());
+            }
+            self.put(&s.exp.to_le_bytes());
+            self.put(&s.next.to_le_bytes());
+            for n in [s.attack, s.defense, s.speed] {
+                self.put(&n.to_le_bytes());
+            }
+            for piece in s.gear {
+                match piece {
+                    Some(item) => self.name(ITEM_IDS[usize::from(item)]),
+                    None => self.put(&[0; 4]),
+                }
+            }
+        }
+    }
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -107,6 +131,38 @@ impl Reader<'_> {
     }
     fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
+    }
+    /// See [`Writer::party`]; characters no longer there are left out.
+    fn party(&mut self) -> Option<Party> {
+        let mut party = Party::new();
+        for _ in 0..self.u8()? {
+            let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
+            let level = self.u8()?;
+            let [hp, max_hp, mp, max_mp] = [self.u16()?, self.u16()?, self.u16()?, self.u16()?];
+            let (exp, next) = (self.u32()?, self.u32()?);
+            let [attack, defense, speed] = [self.u16()?, self.u16()?, self.u16()?];
+            let mut gear = [None; items::SLOTS.len()];
+            for piece in &mut gear {
+                *piece = find(ITEM_IDS, self.u32()?).map(|i| i as u16);
+            }
+            if let Some(c) = character {
+                let _ = party.push(Stats {
+                    level,
+                    hp,
+                    max_hp,
+                    mp,
+                    max_mp,
+                    exp,
+                    next,
+                    attack,
+                    defense,
+                    speed,
+                    gear,
+                    ..Stats::new(c as u16)
+                });
+            }
+        }
+        Some(party)
     }
 }
 
@@ -134,25 +190,7 @@ impl Save {
             w.name(ITEM_IDS[i]);
             w.put(&[self.inventory[i]]);
         }
-        w.put(&[self.party.len() as u8]);
-        for s in &self.party {
-            w.name(CHARACTER_IDS[usize::from(s.character)]);
-            w.put(&[s.level]);
-            for n in [s.hp, s.max_hp, s.mp, s.max_mp] {
-                w.put(&n.to_le_bytes());
-            }
-            w.put(&s.exp.to_le_bytes());
-            w.put(&s.next.to_le_bytes());
-            for n in [s.attack, s.defense, s.speed] {
-                w.put(&n.to_le_bytes());
-            }
-            for piece in s.gear {
-                match piece {
-                    Some(item) => w.name(ITEM_IDS[usize::from(item)]),
-                    None => w.put(&[0; 4]),
-                }
-            }
-        }
+        w.party(&self.party);
         w.put(&self.order.to_le_bytes());
         let cards = || (0..CARD_COUNT).filter(|&c| self.cards[c] > 0);
         w.put(&[cards().count() as u8]);
@@ -169,6 +207,7 @@ impl Save {
             w.put(&who.to_le_bytes());
             w.name(CARD_IDS[usize::from(c)]);
         }
+        w.party(&self.bench);
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -205,34 +244,7 @@ impl Save {
                 inventory[i] = count;
             }
         }
-        let mut party = Party::new();
-        for _ in 0..r.u8()? {
-            let character = find(CHARACTER_IDS.iter().copied(), r.u32()?);
-            let level = r.u8()?;
-            let [hp, max_hp, mp, max_mp] = [r.u16()?, r.u16()?, r.u16()?, r.u16()?];
-            let (exp, next) = (r.u32()?, r.u32()?);
-            let [attack, defense, speed] = [r.u16()?, r.u16()?, r.u16()?];
-            let mut gear = [None; items::SLOTS.len()];
-            for piece in &mut gear {
-                *piece = find(ITEM_IDS, r.u32()?).map(|i| i as u16);
-            }
-            if let Some(c) = character {
-                let _ = party.push(Stats {
-                    level,
-                    hp,
-                    max_hp,
-                    mp,
-                    max_mp,
-                    exp,
-                    next,
-                    attack,
-                    defense,
-                    speed,
-                    gear,
-                    ..Stats::new(c as u16)
-                });
-            }
-        }
+        let party = r.party()?;
         // Last, so older saves without them still load.
         let order = r.u32().unwrap_or(0);
         let mut cards = [0; CARD_COUNT];
@@ -255,6 +267,7 @@ impl Save {
                 let _ = taken.push((who, c as u8));
             }
         }
+        let bench = r.party().unwrap_or_default();
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -268,6 +281,7 @@ impl Save {
             hand,
             taken,
             party,
+            bench,
             order,
         })
     }
@@ -567,6 +581,11 @@ mod tests {
             hand: heapless::Vec::from_slice(&[1, 2, 1, 4, 5]).unwrap(),
             taken: Taken::from_slice(&[(hash(b"mira"), 3), (hash(b"guard"), 0)]).unwrap(),
             party,
+            bench: Party::from_slice(&[Stats {
+                level: 5,
+                ..Stats::new(1)
+            }])
+            .unwrap(),
             order: 7,
         }
     }
@@ -589,18 +608,22 @@ mod tests {
         assert_eq!(back.order, 7);
         assert_eq!(back.cards, save.cards);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
+        assert_eq!(back.bench[0].level, 5);
     }
 
-    /// Saves from before cards still load, without any.
+    /// Saves from before cards (and the bench) still load, without any.
     #[test]
     fn older_saves_have_no_cards() {
-        let save = save();
+        let save = Save {
+            bench: Party::new(),
+            ..save()
+        };
         let bytes = save.encode();
         let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        // Cut off after the order: the cards, the hand and the cards taken
-        // go, each a count and entries.
+        // Cut off after the order: the cards, the hand, the cards taken and
+        // the bench go, each a count and entries (none on the bench).
         let cards = (0..CARD_COUNT).filter(|&c| save.cards[c] > 0).count();
-        let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len();
+        let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1;
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;
@@ -609,7 +632,7 @@ mod tests {
         let _ = old.extend_from_slice(&sum.to_le_bytes());
         let back = Save::decode(&old).expect("didn't load");
         assert_eq!(back.cards, [0; CARD_COUNT]);
-        assert!(back.hand.is_empty() && back.taken.is_empty());
+        assert!(back.hand.is_empty() && back.taken.is_empty() && back.bench.is_empty());
         assert_eq!(back.order, 7);
     }
 
@@ -645,6 +668,7 @@ mod tests {
         save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
         save.taken = core::iter::repeat_n((0, 0), crate::duel::TAKEN).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
+        save.bench = save.party.clone();
         // Room for many more flags than there are now.
         assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);
     }

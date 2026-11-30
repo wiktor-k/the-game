@@ -230,6 +230,8 @@ pub struct World<'a> {
     pub gold: &'a mut u32,
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,
+    /// Those who left the party, as they were, to come back the same.
+    pub bench: &'a mut Party,
     /// Sounds the scripts play this tick.
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     /// A shop a script opened, while it's open.
@@ -599,16 +601,29 @@ impl Npc {
                 Op::Choice(..) => {}
                 Op::Join(member) => {
                     if !world.party.iter().any(|s| s.character == member) {
-                        let _ = world.party.push(Stats::new(member));
+                        let back = world.bench.iter().position(|s| s.character == member);
+                        let stats = match back {
+                            Some(i) => world.bench.remove(i),
+                            None => Stats::new(member),
+                        };
+                        let _ = world.party.push(stats);
                     }
                 }
+                // Anyone but the last one; the next one leads if the leader
+                // goes. Their gear goes in the bag, they go on the bench.
                 Op::Leave(member) => {
                     let party = &mut *world.party;
-                    if let Some(i) = (1..party.len()).find(|&i| party[i].character == member) {
+                    if let Some(i) = party.iter().position(|s| s.character == member)
+                        && party.len() > 1
+                    {
                         for slot in SLOTS {
                             party[i].unequip(world.inventory, slot);
                         }
-                        party.remove(i);
+                        let stats = party.remove(i);
+                        if world.bench.is_full() {
+                            world.bench.remove(0);
+                        }
+                        let _ = world.bench.push(stats);
                     }
                 }
                 Op::Hide => self.hidden = true,

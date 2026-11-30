@@ -170,6 +170,8 @@ pub struct Game {
     hand: heapless::Vec<u8, { cards::HAND }>,
     /// Cards opponents won, to win back.
     taken: Taken,
+    /// Those who left the party, to come back as they were.
+    bench: Party,
     party: Party,
     dialogue: Option<Dialogue>,
     /// Open menu; the game is paused while it is.
@@ -281,6 +283,7 @@ impl Game {
             cards: self.cards,
             hand: self.hand.clone(),
             taken: self.taken.clone(),
+            bench: self.bench.clone(),
             party: self.party.clone(),
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
@@ -306,7 +309,7 @@ impl Game {
         (self.saves, self.scale, self.prev) = (saves, scale, prev);
         if let Some(save) = save {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
-            (self.hand, self.taken) = (save.hand, save.taken);
+            (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),
@@ -407,6 +410,7 @@ impl Game {
             duel: None,
             hand: heapless::Vec::new(),
             taken: Taken::new(),
+            bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
             menu: None,
@@ -498,8 +502,12 @@ impl Game {
     }
 
     /// Puts each party member after the first a few steps behind the one
-    /// before, walking if the player is.
+    /// before, walking if the player is. The first is the player.
     fn update_followers(&mut self, walking: bool) {
+        if let Some(leader) = self.party.first() {
+            let sheet = assets::CHARACTERS[usize::from(leader.character)].sprite;
+            self.player.sprite = Sprite::Character(sheet);
+        }
         let members = self.party.len().saturating_sub(1);
         self.followers.truncate(members);
         let here = Step {
@@ -1250,8 +1258,12 @@ impl Game {
             }
             duel::Outcome::Lost(Some(card)) => {
                 self.cards[card] = self.cards[card].saturating_sub(1);
+                // Full: the oldest the player still has one of goes, so a
+                // card there's only one of can be won back.
                 if self.taken.is_full() {
-                    self.taken.remove(0);
+                    let owned = |t: &(u32, u8)| self.cards[usize::from(t.1)] > 0;
+                    let oldest = self.taken.iter().position(owned).unwrap_or(0);
+                    self.taken.remove(oldest);
                 }
                 let _ = self.taken.push((who, card as u8));
             }
@@ -1377,6 +1389,7 @@ impl Game {
                 gold: &mut self.gold,
                 dialogue: &mut self.dialogue,
                 party: &mut self.party,
+                bench: &mut self.bench,
                 sounds: &mut sounds,
                 shop: &mut self.shop,
                 saving: &mut self.saving,
@@ -4105,11 +4118,19 @@ mod npc_tests {
         game
     }
 
-    /// `(leave …)` takes a character out of the party, gear and all into
-    /// the bag, but never the leader.
+    /// `(leave …)` takes anyone but the last one out of the party, gear
+    /// into the bag; the next one leads. `(join …)` brings them back as
+    /// they were.
     #[test]
-    fn leaving_the_party() {
-        static OPS: [Op; 3] = [Op::Leave(1), Op::Leave(0), Op::End];
+    fn leaving_the_party_and_coming_back() {
+        static OPS: [Op; 6] = [
+            Op::Leave(0),
+            Op::Leave(1),
+            Op::Wait(10),
+            Op::Join(0),
+            Op::Join(1),
+            Op::End,
+        ];
         let map: &'static MapData = Box::leak(Box::new(MapData {
             npcs: Box::leak(Box::new([NpcDef {
                 ops: &OPS,
@@ -4119,17 +4140,34 @@ mod npc_tests {
         }));
         let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
         game.player.dir = Dir::Up;
+        game.party[0].level = 9;
         let _ = game.party.push(Stats::new(1));
-        let gear = game.party[1].worn(Slot::Weapon).expect("Rin comes armed");
+        let gear = game.party[0]
+            .worn(Slot::Weapon)
+            .expect("the hero comes armed");
         let had = game.inventory[gear];
         game.update(NONE);
         assert_eq!(game.followers.len(), 1);
         game.update(A);
         game.update(NONE);
-        assert_eq!(game.party.len(), 1, "the leader left, or Rin didn't");
-        assert_eq!(game.party[0].character, 0);
-        assert_eq!(game.inventory[gear], had + 1, "her gear's gone");
+        assert_eq!(game.party.len(), 1, "the hero didn't leave, or Rin did");
+        assert_eq!(game.party[0].character, 1);
+        let rin = assets::CHARACTERS[1].sprite;
+        let leads = matches!(game.player.sprite, Sprite::Character(s) if core::ptr::eq(s, rin));
+        assert!(leads, "Rin leads");
+        assert_eq!(game.inventory[gear], had + 1, "his gear's gone");
         assert!(game.followers.is_empty(), "still following");
+        for _ in 0..12 {
+            game.update(NONE);
+        }
+        let party: Vec<_> = game.party.iter().map(|s| (s.character, s.level)).collect();
+        assert_eq!(party, [(1, 1), (0, 9)], "back as he was, Rin still leading");
+        assert_eq!(
+            game.party[1].worn(Slot::Weapon),
+            None,
+            "his gear's in the bag"
+        );
+        assert!(game.bench.is_empty());
     }
 
     #[test]
@@ -4346,11 +4384,21 @@ mod item_tests {
         assert_eq!(game.cards[0], 3);
         assert!(game.taken.is_empty(), "won back");
         assert_eq!(game.notes.back(), Some(&(Gain::Card(0), 1)));
+        // Full: the oldest one the player still has goes, not the oldest.
+        game.taken = core::iter::repeat_n((7, 1), duel::TAKEN).collect();
+        game.taken[0] = (7, 2);
+        (game.cards[1], game.cards[2]) = (1, 0);
+        end(&mut game, duel::Outcome::Lost(Some(0)));
+        assert_eq!(game.taken.len(), duel::TAKEN);
+        assert_eq!(game.taken[..2], [(7, 2), (7, 1)], "the only 2 stays");
+        assert_eq!(game.taken.last(), Some(&(mira, 0)));
+        // None the player has: the oldest.
+        game.cards[1] = 0;
+        game.cards[0] = 2;
         game.taken = core::iter::repeat_n((7, 1), duel::TAKEN).collect();
         game.taken[0] = (7, 2);
         end(&mut game, duel::Outcome::Lost(Some(0)));
-        assert_eq!(game.taken.first(), Some(&(7, 1)), "the oldest went");
-        assert_eq!(game.taken.last(), Some(&(mira, 0)));
+        assert_eq!(game.taken[0], (7, 1));
         // Backing out isn't losing.
         let cards = game.cards;
         end(&mut game, duel::Outcome::Quit);

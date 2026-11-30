@@ -41,7 +41,8 @@ const MAT: Rgb565 = Rgb565::new(22, 42, 13);
 const MAT_EDGE: Rgb565 = Rgb565::new(15, 26, 7);
 const MAT_LINE: Rgb565 = Rgb565::new(20, 39, 11);
 
-/// The most cards opponents keep from winning, oldest dropped first.
+/// The most cards opponents keep from winning: then the oldest the player
+/// still has one of goes.
 pub const TAKEN: usize = 32;
 /// Cards opponents won, to win back: by a hash of who (`save::hash`).
 pub type Taken = heapless::Vec<(u32, u8), TAKEN>;
