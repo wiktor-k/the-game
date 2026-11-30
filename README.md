@@ -522,7 +522,8 @@ A script's `(cards …)` starts a game, to music of its own ("27 - Chill").
 First the player picks a hand of five in the same grid: A adds the card
 with the cursor (cards with none left are dimmed), B takes the last one
 back. With five, "Play these?" pops up over the grid, clear of the hand
-(No goes back to picking, A asks again); B with none asks "Quit?". The
+(No goes back to picking, A asks again); B with none, or X any time,
+asks "Quit?". The
 hand played last time is already picked: A asks to play it. The board is 4×4 with two rocks, somewhere else
 each game; their hand lies face down above it, the player's below, and
 beside it the score, each side's cards on the board and in hand. Who goes
@@ -537,7 +538,8 @@ tie). The loser turns over, and so do the cards on its side it points at.
 A card that loses a fight takes nothing more. Once both hands are down,
 whoever has more cards wins; unless the game is friendly, the winner takes
 one of the loser's cards it turned over: the player chooses with the
-arrows and A, an opponent picks at random. When the player chooses,
+arrows and A, an opponent picks at random (the rest is dimmed, so it's
+clear which one). When the player chooses,
 everything else is dimmed, the one with the cursor is framed, those they
 have none of yet twinkle, and a line below says "Owl: new!" or "Snake:
 you have 2". Opponents keep what they win

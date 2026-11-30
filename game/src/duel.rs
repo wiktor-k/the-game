@@ -259,7 +259,7 @@ impl Duel {
 
     /// Picking a hand: A adds the card with the cursor, and with five
     /// asks whether to play them; B takes the last one back, or with none
-    /// asks whether to quit.
+    /// asks whether to quit, as X does any time.
     fn pick(&mut self, pressed: Buttons, owned: &[u8]) -> Option<Sfx> {
         if let Some((ask, yes)) = &mut self.asking {
             let ask = *ask;
@@ -279,6 +279,10 @@ impl Duel {
                 }
                 ui::Answer::Waiting => None,
             };
+        }
+        if pressed.x {
+            self.asking = Some((Ask::Quit, false));
+            return Some(Sfx::Open);
         }
         if pressed.a && self.yours.is_full() {
             self.asking = Some((Ask::Play, true));
@@ -480,6 +484,7 @@ impl Duel {
                     let card = usize::from(card.card);
                     self.result = Outcome::Lost(Some(card));
                     self.say(format_args!("Lost {}.", CARDS[card].name));
+                    self.square = at;
                 }
                 self.phase = Phase::Taken;
                 return Some(Sfx::Denied);
@@ -520,14 +525,19 @@ impl Duel {
             ui::backdrop(d, &screen)?;
             return self.draw_pick(d, owned);
         }
-        // Taking a card: all but the cards that can be taken dimmed.
-        if self.phase == Phase::Take {
+        // Taking a card, or losing one: all but the cards that can be
+        // taken, or the one taken, dimmed.
+        if matches!(self.phase, Phase::Take | Phase::Taken) {
             let light = TAKE_LIGHT;
             self.draw_table(&mut Dim {
                 inner: &mut *d,
                 light,
             })?;
-            self.draw_spoils(d, owned)?;
+            if self.phase == Phase::Take {
+                self.draw_spoils(d, owned)?;
+            } else if self.result != Outcome::Lost(None) {
+                self.draw_square(d, self.square)?;
+            }
         } else {
             self.draw_table(d)?;
         }
@@ -842,6 +852,7 @@ mod tests {
         ..NONE
     };
     const DOWN: Buttons = Buttons { down: true, ..NONE };
+    const X: Buttons = Buttons { x: true, ..NONE };
 
     /// Two of each of the first cards.
     fn owned() -> [u8; CARD_COUNT] {
@@ -901,6 +912,10 @@ mod tests {
         duel.update(A, &owned);
         duel.update(A, &owned);
         assert_eq!(duel.phase, Phase::Show, "started");
+        // X asks any time.
+        let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1], 1);
+        duel.update(X, &owned);
+        assert_eq!(duel.asking, Some((Ask::Quit, false)));
         // A whole hand from last time is ready: A asks.
         let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1, 2], 1);
         assert_eq!(duel.asking, None, "asked before anything's pressed");
@@ -980,6 +995,8 @@ mod tests {
         };
         assert!([4, 1, 3].contains(&card), "the cards at 4, 6 and 8");
         assert_eq!(duel.phase, Phase::Taken, "says which");
+        let shown = duel.board.card(duel.square).map(|p| usize::from(p.card));
+        assert_eq!(shown, Some(card), "and shows it");
         assert_eq!(duel.update(A, &owned).0, Outcome::Lost(Some(card)));
         // A draw: nothing.
         let mut duel = over(5);
