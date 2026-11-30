@@ -69,6 +69,8 @@ const SPEED: i32 = SUBPX;
 const SLIP: i32 = 4;
 /// Most NPCs on a map, `build.rs` checks it.
 const MAX_NPCS: usize = 32;
+/// Those on the map to draw, and who each is in a battle.
+type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }>;
 /// Party members walk this many steps (pixels walked) behind each other.
 const FOLLOW_GAP: usize = 16;
 /// Asleep: a moment in bed, the fade out, dark while the chime plays, the
@@ -1057,6 +1059,27 @@ impl Game {
         }
     }
 
+    /// Who goes under what's drawn over them, ordered by level and from the
+    /// back, and who stands in front of it all, from the back.
+    fn layered<'a>(&self, actors: Actors<'a>) -> (Actors<'a>, Actors<'a>) {
+        let (mut under, mut front): (Actors, Actors) =
+            actors.into_iter().partition(|(a, _)| self.stands_under(a));
+        // Whoever stands behind someone gone under, overlapping them, goes
+        // under too, to stay behind them: a chest behind a follower whose
+        // feet are under a bush.
+        let bounds = |a: &Actor| a.bounds_at(a.px());
+        while let Some(i) = front.iter().position(|(a, _)| {
+            under
+                .iter()
+                .any(|(b, _)| a.feet().y < b.feet().y && overlaps(&bounds(a), &bounds(b)))
+        }) {
+            let _ = under.push(front.swap_remove(i));
+        }
+        under.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
+        front.sort_unstable_by_key(|(a, _)| (a.feet().y, a.level));
+        (under, front)
+    }
+
     /// Whether `actor` goes under something drawn over it: a higher level,
     /// like a bridge over the road, wherever they overlap, so it doesn't
     /// pop from over the bridge to under it; or a tree top where its feet
@@ -1590,8 +1613,7 @@ impl Game {
         // Each level, then the characters on it, from the back to the front.
         // The player walks on a bridge of its own level and under higher ones.
         // Everyone, with who they are in a battle.
-        let mut actors: heapless::Vec<(&Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }> =
-            heapless::Vec::new();
+        let mut actors: Actors = heapless::Vec::new();
         let _ = actors.push((&self.player, Some(Fighter::Party(0))));
         // The others wait out of sight while the leader sleeps.
         for (i, follower) in self.followers.iter().enumerate() {
@@ -1617,14 +1639,7 @@ impl Game {
             }
             let _ = actors.push((&npc.actor, enemy));
         }
-        // Who stands under something drawn over their feet, like a bridge
-        // or a tree top, goes under it; everyone else stands in front of
-        // whatever their sprite overlaps, all of which is behind them.
-        type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }>;
-        let (mut under, mut front): (Actors, Actors) =
-            actors.into_iter().partition(|(a, _)| self.stands_under(a));
-        under.sort_unstable_by_key(|(a, _)| (a.level, a.feet().y));
-        front.sort_unstable_by_key(|(a, _)| (a.feet().y, a.level));
+        let (under, front) = self.layered(actors);
         let mut actors = under.into_iter().peekable();
         let mut world = screen.translated(-view.top_left);
         let birds = self.birds.iter().filter(|_| self.battle.is_none());
@@ -2193,6 +2208,37 @@ mod tests {
         assert!(game.stands_under(&game.player));
         let head = Rectangle::new(game.player.px(), Size::new(16, 1));
         assert!(game.map.is_covered(&head, 0), "the head pokes out");
+    }
+
+    /// A follower in front of a chest, feet under a bush, goes under the
+    /// bush, and the chest behind them with them, drawn first.
+    #[test]
+    fn whoever_is_behind_someone_under_goes_under_too() {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(422, 290));
+        let chest = game
+            .npcs
+            .iter()
+            .position(|n| n.def.chest.is_some() && n.def.feet == Point::new(440, 286));
+        let chest = chest.expect("the chest by the pond");
+        let rin = Actor::new(
+            Sprite::Character(NINJA),
+            &game.map,
+            Point::new(440, 292),
+            0,
+            Dir::Up,
+        );
+        assert!(game.stands_under(&rin), "not under the bush");
+        game.followers.clear();
+        let _ = game.followers.push(rin);
+        let actors: Actors = [(&game.followers[0], None), (&game.npcs[chest].actor, None)]
+            .into_iter()
+            .collect();
+        let (under, front) = game.layered(actors);
+        assert!(front.is_empty(), "the chest stayed in front");
+        assert!(
+            core::ptr::eq(under[0].0, &game.npcs[chest].actor),
+            "the chest not first"
+        );
     }
 
     /// The fisher, starving, takes any food, and gives her rod for it.
