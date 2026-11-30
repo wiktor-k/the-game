@@ -238,7 +238,10 @@ fallen), `flee` (away from a battle; from the menu, out of a dungeon),
 whatever its defense, in battle only; see elements below) and `key` (never used up; scripts check for it
 with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
 Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
-means anything that heals or revives.
+means anything that heals or revives. `(seed crop n)` is planted in a
+garden plot and grows n of `crop` overnight (see below); `(random (id n) …)`
+is opened from the menu into one of these items or cards, by weight out of
+their sum (cards only with the Cards).
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one can't be bought or sold.
@@ -266,6 +269,18 @@ it) and `then` (script commands run once it's taken, e.g.
 object. It gives its item once and stays open
 (a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
 lid closing again, until the player has the Cards.
+
+### Garden plots
+
+A `plot` object is a garden square. Its `plot` property says what's on it
+at first, shown by the object's tile: an item to pick (e.g. `cabbage`),
+`bush` (burnt or smashed away with a Fire or Rock Scroll, used up), or
+nothing (`""`, a 16×16 rectangle instead of a tile object). An optional
+`then` runs once that's gone. On the bare soil, any `(seed …)` item can
+be planted; after a night's sleep it's ripe, showing the crop's icon, and
+gives the crop. Flags `plot:<map>:<object id>…` remember it all; growing
+plots show tile `SPROUT` of `TilesetNature.png` (in `game/build.rs`), so
+maps with plots need that tileset.
 
 ### Shops
 

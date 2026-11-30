@@ -217,7 +217,7 @@ pub struct Game {
     shift_to: Point,
     /// Notes like "Got Big Sword" as (item, how many), shown one after
     /// another, and how long the first one has been up.
-    notes: heapless::Deque<(Gain, u8), 4>,
+    notes: heapless::Deque<(Gain, u8), 8>,
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<&'static [u16]>,
@@ -1302,8 +1302,6 @@ impl Game {
         let _ = self.audio.push(AudioEvent::Music(music));
     }
 
-    /// A tick of fishing: a catch goes in the bag (or the Cards) and is held
-    /// up; one that got away says so.
     /// Opens one of `item`, which turns into one of what it holds, by how
     /// often (a card only with the Cards): "Got Honey".
     fn open(&mut self, item: usize) {
@@ -1369,6 +1367,8 @@ impl Game {
         }
     }
 
+    /// A tick of fishing: a catch goes in the bag (or the Cards) and is held
+    /// up; one that got away says so.
     fn update_fishing(&mut self, pressed: Buttons) {
         let Some(fishing) = &mut self.fishing else {
             return;
@@ -2397,8 +2397,12 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 6).contains("errand is done"));
         game.flags[flag("brought-gold-cup")] = true;
-        for (first, second, dish) in [("fish", "onigiri", "sushi"), ("egg", "octopus", "takoyaki")]
-        {
+        for (first, second, dish) in [
+            ("fish", "onigiri", "sushi"),
+            ("egg", "octopus", "takoyaki"),
+            ("cabbage", "egg", "okonomiyaki"),
+            ("turnip", "carrot", "veggie-stew"),
+        ] {
             let (first, second, dish) = (item_index(first), item_index(second), item_index(dish));
             (game.inventory[first], game.inventory[second]) = (1, 1);
             tap(&mut game, PRESS_A);
@@ -2576,6 +2580,28 @@ mod tests {
         assert!(said(&mut game, 10).contains("smash"));
         assert_eq!(game.inventory[scroll], 0);
         assert!(matches!(sprite(&game, 152), Sprite::Hidden(_)));
+    }
+
+    /// Rubbing Mitsu's statue brings luck, once in a long while a ? Seed.
+    #[test]
+    fn the_statue_can_be_rubbed_for_luck() {
+        let mut game = next_to(&assets::VILLAGE, "statue", Dir::Down, Dir::Up);
+        let seed = item_index("question-seed");
+        let mut seeds = 0;
+        for _ in 0..300 {
+            tap(&mut game, PRESS_A);
+            until_choosing(&mut game, 10);
+            tap(&mut game, PRESS_A); // Yes
+            let said = said(&mut game, 5);
+            seeds += u32::from(game.inventory[seed]);
+            assert!(
+                said.contains("luckier") || game.inventory[seed] == 1,
+                "{said}"
+            );
+            game.inventory[seed] = 0;
+            game.notes.clear();
+        }
+        assert!((1..15).contains(&seeds), "{seeds} seeds");
     }
 
     /// Ben's wife keeps the player there until she's done, cards and all;

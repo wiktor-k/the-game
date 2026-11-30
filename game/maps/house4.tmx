@@ -203,6 +203,8 @@
                        (say "Tamago sushi, sweet and fluffy."))
                   (octopus (take egg) (take octopus) (give takoyaki)
                        (say "Takoyaki! Enough for the whole party."))
+                  (cabbage (take egg) (take cabbage) (give okonomiyaki)
+                       (say "Okonomiyaki, sizzling hot! Enough for the whole party."))
                   (else (say "Changed your mind? That's fine."))))
               (honey
                 (use "And with what?"
@@ -213,6 +215,21 @@
                 (use "And with what?"
                   (egg (take octopus) (take egg) (give takoyaki)
                        (say "Takoyaki! Enough for the whole party."))
+                  (else (say "Changed your mind? That's fine."))))
+              (cabbage
+                (use "And with what?"
+                  (egg (take cabbage) (take egg) (give okonomiyaki)
+                       (say "Okonomiyaki, sizzling hot! Enough for the whole party."))
+                  (else (say "Changed your mind? That's fine."))))
+              (turnip
+                (use "And with what?"
+                  (carrot (take turnip) (take carrot) (give veggie-stew)
+                       (say "Veggie stew, warm and hearty."))
+                  (else (say "Changed your mind? That's fine."))))
+              (carrot
+                (use "And with what?"
+                  (turnip (take carrot) (take turnip) (give veggie-stew)
+                       (say "Veggie stew, warm and hearty."))
                   (else (say "Changed your mind? That's fine."))))
               (worms (say "Not in my kitchen!"))
               (cookie (say "Sweets after the main dish, dear!"))

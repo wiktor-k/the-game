@@ -322,7 +322,7 @@ pub struct Battle {
     results: heapless::Vec<Message, 8>,
     /// What the monsters left behind as (item, how many), for "Got" notes
     /// once the battle is over.
-    pub drops: heapless::Vec<(Gain, u8), 4>,
+    pub drops: heapless::Vec<(Gain, u8), 8>,
     /// What fallen monsters left behind so far, the party's if it wins.
     dropped: [u8; ITEM_COUNT],
     dropped_cards: [u8; CARD_COUNT],

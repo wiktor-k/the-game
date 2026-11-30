@@ -442,7 +442,15 @@
   <object id="18" name="statue" x="216" y="190">
    <properties>
     <property name="script">(on talk
-  (say &quot;Mitsu, founder of Hinoki Village. Someone polishes the statue every morning.&quot;))</property>
+  (say &quot;Mitsu, founder of Hinoki Village. The statue shines from all the hands rubbing it for luck.&quot;)
+  (ask &quot;Rub it?&quot;
+    (&quot;Yes&quot;
+      (if (chance 1)
+        (do
+          (say &quot;Something falls out of a crack in the statue!&quot;)
+          (give question-seed))
+        (say &quot;You feel a little luckier.&quot;)))
+    (&quot;No&quot;)))</property>
     <property name="sprite" value="GoldStatue"/>
    </properties>
    <point/>

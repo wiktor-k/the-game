@@ -2,10 +2,17 @@
 
 ## Important
 
+- Items usable on the field, not only in scripts' `(use …)`: e.g. a scroll
+  on a bush, with the spell's animation playing there (the garden's bushes
+  just vanish now).
+
 - Test saving on the hardware: that erasing a flash sector only blips the
   sound.
 
 ## Later
+
+- Garden plots left unused for some nights grow over with weeds again.
+- Skills that raise the chance of rare drops like the ? Seed.
 
 - Raw meat for cooking (the unused `Food/Beaf.png`), once some monster can
   drop it naturally: with onigiri, yakitori; with vegetables, a stew.
