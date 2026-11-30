@@ -82,6 +82,20 @@
   "Eight arms: enough to share."
   (price 60))
 
+; What Mom cooks.
+
+(item tamago-sushi "Tamago" "Food/Sushi2.png" (heal 50)
+  "Sweet egg on rice."
+  (price 30))
+
+(item mochi "Mochi" "Food/Nut.png" (revive 60)
+  "Soft and sweet. Puts anyone back on their feet."
+  (price 60))
+
+(item takoyaki "Takoyaki" "Food/Nut2.png" (heal-all 50)
+  "Octopus balls, enough to share."
+  (price 70))
+
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 
 (item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 30)

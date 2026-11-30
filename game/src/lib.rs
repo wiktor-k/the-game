@@ -2334,6 +2334,37 @@ mod tests {
         assert_eq!(game.cards[mom], 1, "found twice");
     }
 
+    /// Once the elder has the Gold Cup, Mom cooks two things into one;
+    /// before, she says to come back then.
+    #[test]
+    fn mom_cooks_after_the_errand() {
+        let mut game = next_to(&assets::HOUSE4, "Mom", Dir::Down, Dir::Up);
+        let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
+        for done in ["got-allowance", "asked-for-help"] {
+            game.flags[flag(done)] = true;
+        }
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 6).contains("errand is done"));
+        game.flags[flag("brought-gold-cup")] = true;
+        for (first, second, dish) in [("fish", "onigiri", "sushi"), ("egg", "octopus", "takoyaki")]
+        {
+            let (first, second, dish) = (item_index(first), item_index(second), item_index(dish));
+            (game.inventory[first], game.inventory[second]) = (1, 1);
+            tap(&mut game, PRESS_A);
+            until_choosing(&mut game, 10);
+            tap(&mut game, PRESS_A); // I have an idea
+            assert!(game.menu.is_some(), "nothing to cook with");
+            tap(&mut game, PRESS_A); // whichever comes first
+            tap(&mut game, Buttons::default());
+            assert!(game.menu.is_some(), "nothing to go with it");
+            tap(&mut game, PRESS_A);
+            said(&mut game, 8);
+            assert_eq!(game.inventory[dish], 1, "no dish");
+            assert_eq!((game.inventory[first], game.inventory[second]), (0, 0));
+            game.notes.clear();
+        }
+    }
+
     /// Ben's wife keeps the player there until she's done, cards and all;
     /// then they can go.
     #[test]

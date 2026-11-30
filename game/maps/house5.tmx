@@ -128,6 +128,7 @@
             (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
             (say "Practice makes perfect. Come back any time.")))
         (gold-cup
+          (set brought-gold-cup)
           (say "The Gold Cup! The mine is ours again, thanks to you."
                "Then you've earned my trial: the hardest game of cards in the village."
                "This one is for keeps. Show me what you've got!")

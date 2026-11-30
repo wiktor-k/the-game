@@ -156,12 +156,67 @@
     (set got-allowance))
   (if (not asked-for-help)
     (say "The elder is still waiting for you, dear. Off you go!")
-    (if (in-party rin)
-      (say "Oh, Rin! Keep an eye on my little hero for me, will you?"
-           "Rin: Don't worry, I'll bring him back in one piece!")
-      (one-of
-        (say "Be careful out there, dear.")
-        (say "Did you eat your breakfast?")))))</property>
+    (do
+      (if (in-party rin)
+        (say "Oh, Rin! Keep an eye on my little hero for me, will you?"
+             "Rin: Don't worry, I'll bring him back in one piece!")
+        (one-of
+          (say "Be careful out there, dear.")
+          (say "Did you eat your breakfast?")))
+      ; Cooking, once the elder's errand is done: two things to put together.
+      (if (not brought-gold-cup)
+        (say "Come home once the elder's errand is done. We'll cook something nice.")
+        (ask "Hungry? What shall we make?"
+          ("I have an idea"
+            (use "Cook with what?"
+              (onigiri
+                (use "And with what?"
+                  (fish (take onigiri) (take fish) (give sushi)
+                       (say "Sushi, rolled just right!"))
+                  (shrimp (take onigiri) (take shrimp) (give sushi)
+                       (say "Sushi, rolled just right!"))
+                  (calamari (take onigiri) (take calamari) (give sushi)
+                       (say "Sushi, rolled just right!"))
+                  (egg (take onigiri) (take egg) (give tamago-sushi)
+                       (say "Tamago sushi, sweet and fluffy."))
+                  (honey (take onigiri) (take honey) (give mochi)
+                       (say "Sweet mochi. It puts anyone back on their feet!"))
+                  (else (say "Changed your mind? That's fine."))))
+              (fish
+                (use "And with what?"
+                  (onigiri (take fish) (take onigiri) (give sushi)
+                       (say "Sushi, rolled just right!"))
+                  (else (say "Changed your mind? That's fine."))))
+              (shrimp
+                (use "And with what?"
+                  (onigiri (take shrimp) (take onigiri) (give sushi)
+                       (say "Sushi, rolled just right!"))
+                  (else (say "Changed your mind? That's fine."))))
+              (calamari
+                (use "And with what?"
+                  (onigiri (take calamari) (take onigiri) (give sushi)
+                       (say "Sushi, rolled just right!"))
+                  (else (say "Changed your mind? That's fine."))))
+              (egg
+                (use "And with what?"
+                  (onigiri (take egg) (take onigiri) (give tamago-sushi)
+                       (say "Tamago sushi, sweet and fluffy."))
+                  (octopus (take egg) (take octopus) (give takoyaki)
+                       (say "Takoyaki! Enough for the whole party."))
+                  (else (say "Changed your mind? That's fine."))))
+              (honey
+                (use "And with what?"
+                  (onigiri (take honey) (take onigiri) (give mochi)
+                       (say "Sweet mochi. It puts anyone back on their feet!"))
+                  (else (say "Changed your mind? That's fine."))))
+              (octopus
+                (use "And with what?"
+                  (egg (take octopus) (take egg) (give takoyaki)
+                       (say "Takoyaki! Enough for the whole party."))
+                  (else (say "Changed your mind? That's fine."))))
+              (worms (say "Not in my kitchen!"))
+              (else (say "Nothing? Then come back when you have an idea."))))
+          ("Not now"))))))</property>
     <property name="sprite" value="Princess"/>
     <property name="facing" value="down"/>
    </properties>
