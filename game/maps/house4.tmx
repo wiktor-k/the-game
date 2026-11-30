@@ -123,7 +123,8 @@
   (unless woke-up
     (set woke-up)
     (wake)
-    (say "Good morning, Hero!")))
+    (say "Good morning, Hero!"
+         "The elder is waiting for you. Don't keep him waiting!")))
 
 (on talk
   (ask "Your own bed. Rest a while?"
@@ -149,15 +150,18 @@
 
 (on talk
   (face player)
-  (if got-allowance
-    (one-of
-      (say "Be careful out there, dear.")
-      (say "Did you eat your breakfast?")
-      (say "The elder asked about you. Go and say hello."))
-    (do
-      (say "Here's your allowance. Don't spend it all at once!")
-      (give gold 200)
-      (set got-allowance))))</property>
+  (unless got-allowance
+    (say "Here's your allowance. Don't spend it all at once!")
+    (give gold 200)
+    (set got-allowance))
+  (if (not asked-for-help)
+    (say "The elder is still waiting for you, dear. Off you go!")
+    (if (in-party rin)
+      (say "Oh, Rin! Keep an eye on my little hero for me, will you?"
+           "Rin: Don't worry, I'll bring him back in one piece!")
+      (one-of
+        (say "Be careful out there, dear.")
+        (say "Did you eat your breakfast?")))))</property>
     <property name="sprite" value="Princess"/>
     <property name="facing" value="down"/>
    </properties>

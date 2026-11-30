@@ -179,7 +179,7 @@ doesn't stop anything, and walking away closes it.
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
-| `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand comes from the deck and those cards. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); `friendly`: no card changes hands. Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
+| `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); `friendly`: no card changes hands. Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 

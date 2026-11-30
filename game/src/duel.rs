@@ -146,26 +146,37 @@ pub struct Duel {
 }
 
 impl Duel {
-    /// A game against someone whose hand comes from `deck` (cards by index
-    /// into `CARDS`). The player's starts as `last`, the hand played last
-    /// time, as far as `owned` still has those cards.
+    /// A game against someone whose hand is the cards they `won` from the
+    /// player, newest first, so they can be won back, then cards from
+    /// `deck` (by index into `CARDS`). The player's starts as `last`, the
+    /// hand played last time, as far as `owned` still has those cards.
     pub fn new(
         deck: &[u16],
+        won: &[u16],
         skill: Skill,
         friendly: bool,
         owned: &[u8],
         last: &[u8],
         mut rng: u32,
     ) -> Self {
+        let mut theirs: heapless::Vec<Placed, HAND> = won
+            .iter()
+            .rev()
+            .take(HAND)
+            .map(|&card| Placed::of(usize::from(card), Side::Them))
+            .collect();
         // Each card of the deck at most once, unless it's too small.
         let mut pool: heapless::Vec<u16, 64> = deck.iter().copied().collect();
-        let mut theirs = heapless::Vec::new();
         while !theirs.is_full() && !deck.is_empty() {
             if pool.is_empty() {
                 pool = deck.iter().copied().collect();
             }
             let card = pool.swap_remove(roll(&mut rng) as usize % pool.len());
             let _ = theirs.push(Placed::of(usize::from(card), Side::Them));
+        }
+        // Not where the won ones would be every time.
+        for i in (1..theirs.len()).rev() {
+            theirs.swap(i, roll(&mut rng) as usize % (i + 1));
         }
         let mut duel = Duel {
             skill,
@@ -880,7 +891,7 @@ mod tests {
     #[test]
     fn picking_a_hand() {
         let owned = owned();
-        let mut duel = Duel::new(&[5, 6], 0, true, &owned, &[], 1);
+        let mut duel = Duel::new(&[5, 6], &[], 0, true, &owned, &[], 1);
         duel.update(A, &owned);
         duel.update(A, &owned);
         assert_eq!(
@@ -901,7 +912,7 @@ mod tests {
         assert_eq!(duel.update(A, &owned).0, Outcome::Quit);
         // Five asks whether to play them, Yes by default; No goes back to
         // picking, and A asks again.
-        let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1], 1);
+        let mut duel = Duel::new(&[5], &[], 0, true, &owned, &[0, 0, 1, 1], 1);
         assert_eq!(duel.asking, None);
         duel.update(RIGHT, &owned);
         duel.update(RIGHT, &owned);
@@ -913,33 +924,39 @@ mod tests {
         duel.update(A, &owned);
         assert_eq!(duel.phase, Phase::Show, "started");
         // X asks any time.
-        let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1], 1);
+        let mut duel = Duel::new(&[5], &[], 0, true, &owned, &[0, 0, 1], 1);
         duel.update(X, &owned);
         assert_eq!(duel.asking, Some((Ask::Quit, false)));
         // A whole hand from last time is ready: A asks.
-        let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1, 2], 1);
+        let mut duel = Duel::new(&[5], &[], 0, true, &owned, &[0, 0, 1, 1, 2], 1);
         assert_eq!(duel.asking, None, "asked before anything's pressed");
         duel.update(A, &owned);
         assert_eq!(duel.asking, Some((Ask::Play, true)));
         // The last hand comes back, as far as the cards are still there.
-        let duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 0, 1, 7], 1);
+        let duel = Duel::new(&[5], &[], 0, true, &owned, &[0, 0, 0, 1, 7], 1);
         let hand: heapless::Vec<u8, HAND> = duel.yours.iter().map(|p| p.card).collect();
         assert_eq!(&hand[..], &[0, 0, 1]);
         // Their hand, from their deck: each card once while there are
         // enough.
         let mut theirs: heapless::Vec<u8, HAND> = duel.theirs.iter().map(|p| p.card).collect();
         assert_eq!(&theirs[..], &[5; HAND], "too small a deck repeats");
-        let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], 0, true, &owned, &[], 1);
+        let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &[], 0, true, &owned, &[], 1);
         theirs = duel.theirs.iter().map(|p| p.card).collect();
         theirs.sort_unstable();
         assert!(theirs.windows(2).all(|w| w[0] != w[1]), "{theirs:?}");
+        // What they won is always in it, to be won back.
+        for seed in 1..20 {
+            let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &[1, 2], 0, true, &owned, &[], seed);
+            theirs = duel.theirs.iter().map(|p| p.card).collect();
+            assert!(theirs.contains(&1) && theirs.contains(&2), "{theirs:?}");
+        }
     }
 
     #[test]
     fn a_whole_game() {
         let owned = owned();
         for (seed, skill) in [(1, 0), (2, 1), (3, 2), (4, 3)] {
-            let mut duel = Duel::new(&[5, 6, 7, 8, 9], skill, true, &owned, &[], seed);
+            let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], skill, true, &owned, &[], seed);
             let outcome = play_out(&mut duel, &owned);
             assert_eq!(
                 duel.board.empty().count(),
@@ -960,7 +977,7 @@ mod tests {
     /// A finished game, `you` of the board's cards the player's.
     fn over(you: usize) -> Duel {
         let owned = owned();
-        let mut duel = Duel::new(&[5], 2, false, &owned, &[], 9);
+        let mut duel = Duel::new(&[5], &[], 2, false, &owned, &[], 9);
         duel.board = Board::new(&[]);
         for at in 0..2 * HAND {
             let owner = if at % 2 == 0 { Side::You } else { Side::Them };

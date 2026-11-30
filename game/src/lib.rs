@@ -881,11 +881,14 @@ impl Game {
             && self.duel.is_none()
         {
             let key = save::hash(who.as_bytes());
-            let mut all: heapless::Vec<u16, 64> = deck.iter().copied().collect();
-            for &(_, card) in self.taken.iter().filter(|t| t.0 == key) {
-                let _ = all.push(u16::from(card));
-            }
-            let duel = Duel::new(&all, skill, friendly, &self.cards, &self.hand, self.rng);
+            let won: heapless::Vec<u16, { duel::TAKEN }> = self
+                .taken
+                .iter()
+                .filter(|t| t.0 == key)
+                .map(|&(_, card)| u16::from(card))
+                .collect();
+            let (cards, hand) = (&self.cards, &self.hand);
+            let duel = Duel::new(deck, &won, skill, friendly, cards, hand, self.rng);
             self.duel = Some(duel);
             self.play(Sfx::Open);
             let _ = self.audio.push(AudioEvent::Music(assets::CARD_MUSIC));
@@ -2074,7 +2077,8 @@ mod tests {
         press(&mut game, Buttons::default(), 60);
         assert_eq!(game.light(), 0, "light before reading");
         assert!(game.in_bed());
-        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 5).contains("elder is waiting"));
+        assert!(game.dialogue.is_none());
         press(&mut game, Buttons::default(), SLEEP_TICKS.into());
         assert!(game.sleep.is_none() && game.light() == 8, "still in bed");
         assert_eq!(game.player.pos, spawn);
@@ -2091,16 +2095,28 @@ mod tests {
         );
     }
 
-    /// Mom gives the Hero an allowance, once.
+    /// Mom gives the Hero an allowance, once, and sends them to the elder
+    /// until they've been; with Rin along, she has a word for her.
     #[test]
     fn mom_gives_an_allowance_once() {
         let mut game = next_to(&assets::HOUSE4, "Mom", Dir::Down, Dir::Up);
         tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("allowance"));
+        let first = said(&mut game, 10);
+        assert!(first.contains("allowance") && first.contains("elder"));
         assert_eq!(game.gold, 200);
         tap(&mut game, PRESS_A);
-        said(&mut game, 10);
+        assert!(said(&mut game, 10).contains("elder"));
         assert_eq!(game.gold, 200, "paid twice");
+        let asked = assets::FLAG_NAMES
+            .iter()
+            .position(|&f| f == "asked-for-help");
+        game.flags[asked.unwrap()] = true;
+        tap(&mut game, PRESS_A);
+        assert!(!said(&mut game, 10).contains("elder"));
+        let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
+        let _ = game.party.push(Stats::new(rin.unwrap() as u16));
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("Rin:"));
     }
 
     /// Ben's wife gives the Cards with five cards in them, once, and
@@ -4750,7 +4766,7 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
         let mira = save::hash(b"mira");
         let end = |game: &mut Game, outcome| {
-            game.duel = Some(Duel::new(&[1], 0, false, &game.cards, &[], 1));
+            game.duel = Some(Duel::new(&[1], &[], 0, false, &game.cards, &[], 1));
             game.fight = Fight::Cards {
                 who: "mira",
                 deck: &[1],
