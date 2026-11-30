@@ -117,6 +117,9 @@ pub struct Menu {
     case: Option<Case>,
     /// In a shop: how many to buy or sell, while asking.
     amount: Option<u8>,
+    /// Asking whether to open the item at the cursor, and whether the
+    /// answer is yes so far.
+    confirm: Option<bool>,
 }
 
 impl Menu {
@@ -141,6 +144,7 @@ impl Menu {
             compare: false,
             case: None,
             amount: None,
+            confirm: None,
         }
     }
 
@@ -233,6 +237,11 @@ impl Menu {
         }
     }
 
+    /// Keeps the cursor on the list, after something in it ran out.
+    pub(crate) fn fit_cursor(&mut self, inventory: &[u8]) {
+        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+    }
+
     /// Shows `text` for a moment, like "+30 HP".
     fn say(&mut self, text: core::fmt::Arguments) {
         self.message.clear();
@@ -296,6 +305,21 @@ impl Menu {
                 false => Action::None,
             };
         }
+        if let Some(yes) = &mut self.confirm {
+            return match ui::answer(pressed, yes) {
+                ui::Answer::Moved => Action::Play(Sfx::Cursor),
+                ui::Answer::No => {
+                    self.confirm = None;
+                    Action::Play(Sfx::Close)
+                }
+                ui::Answer::Yes => {
+                    self.confirm = None;
+                    self.row(inventory, self.cursor)
+                        .map_or(Action::None, Action::Open)
+                }
+                ui::Answer::Waiting => Action::None,
+            };
+        }
         if let Some(target) = self.target {
             return self.choose_target(pressed, inventory, party, target);
         }
@@ -351,8 +375,10 @@ impl Menu {
         if pressed.a
             && let Some(item) = self.row(inventory, self.cursor)
         {
+            // Something to open: asked first, like everything used.
             if self.tab == Tab::Items && matches!(ITEMS[item].effect, Effect::Random(_)) {
-                return Action::Open(item);
+                self.confirm = Some(false);
+                return Action::Play(Sfx::Open);
             }
             let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
@@ -674,6 +700,9 @@ impl Menu {
             && let Some(item) = self.row(inventory, self.cursor)
         {
             self.draw_amount(d, &area, item, n, self.most(item, inventory, gold))?;
+        }
+        if let Some(yes) = self.confirm {
+            ui::question(d, "Open it?", area.center(), yes)?;
         }
         Ok(())
     }

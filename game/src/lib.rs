@@ -1342,6 +1342,9 @@ impl Game {
             Gain::Cards => return,
         }
         let _ = self.notes.push_back((gain, 1));
+        if let Some(menu) = &mut self.menu {
+            menu.fit_cursor(&self.inventory);
+        }
         self.play(Sfx::Item);
     }
 
@@ -2552,9 +2555,23 @@ mod tests {
             );
         }
         game.notes.clear();
+        // Asked first, no to begin with: that leaves it; yes opens it.
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[turnip], left, "opened without asking");
+        assert!(game.menu.is_some(), "the menu closed");
+        tap(&mut game, PRESS_A);
+        tap(
+            &mut game,
+            Buttons {
+                up: true,
+                ..Buttons::default()
+            },
+        );
         tap(&mut game, PRESS_A);
         assert_eq!(game.inventory[turnip], left - 1);
         assert_eq!(game.notes.len(), 1, "no note of what came out");
+        assert!(game.menu.is_some(), "the menu closed");
     }
 
     /// Ben's garden: a cabbage to pick, a bush to clear with a scroll, and
