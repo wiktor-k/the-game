@@ -149,6 +149,23 @@ const SMOKE_FRAMES: u16 = 6;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
 /// A spell plays on its target; the damage lands this far in.
 const SPELL_LAND: u16 = 3 * FX_FRAME;
+/// How long a monster's scroll shows before its spell plays, slower.
+const SCROLL_SHOW: u16 = 50;
+
+/// How a spell's act goes: ticks before its effect starts, and ticks a
+/// frame of it takes. A monster's scroll shows first, and plays slower.
+fn spell_pace(scroll: Option<usize>) -> (u16, u16) {
+    match scroll {
+        Some(_) => (SCROLL_SHOW, FX_FRAME * 3 / 2),
+        None => (0, FX_FRAME),
+    }
+}
+
+/// When a spell's damage lands, see [`spell_pace`].
+fn spell_land(scroll: Option<usize>) -> u16 {
+    let (lead, frame) = spell_pace(scroll);
+    lead + SPELL_LAND / FX_FRAME * frame
+}
 /// The fallen come back in a ring of light.
 const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 /// Ticks between an action's end and the next turn.
@@ -849,13 +866,17 @@ impl Battle {
                         who,
                         target,
                         damage,
-                        ..
+                        scroll,
                     } => {
-                        if ticks == SPELL_LAND {
+                        let (lead, frame) = spell_pace(scroll);
+                        if scroll.is_some() && ticks == lead {
+                            sound = Some(spell_look(spell).sound);
+                        }
+                        if ticks == spell_land(scroll) {
                             self.spell_lands(spell, who, target, damage, party);
                             sound = Some(Sfx::Hit);
                         }
-                        if ticks >= spell_look(spell).frames * FX_FRAME {
+                        if ticks >= lead + spell_look(spell).frames * frame {
                             let (phase, after) = self.after_hit(who, target, false, party, npcs);
                             self.phase = phase;
                             sound = after;
@@ -1104,7 +1125,9 @@ impl Battle {
                     damage,
                     scroll,
                 };
-                (Phase::Act(cast, 0), Some(spell_look(spell).sound))
+                // A scroll's spell sounds once it plays.
+                let sound = scroll.is_none().then_some(spell_look(spell).sound);
+                (Phase::Act(cast, 0), sound)
             }
             _ => {
                 // Draining: half the damage, back to it.
@@ -1408,6 +1431,7 @@ impl Battle {
                 Act::Spell {
                     who: caster,
                     target,
+                    scroll,
                     ..
                 } => {
                     // The party's casters strike a pose; the target flinches.
@@ -1415,7 +1439,8 @@ impl Battle {
                         look.pose = Pose::Attack;
                         look.face = Some(Dir::towards(self.at(caster), self.at(target)));
                     }
-                    if target == who && (SPELL_LAND..SPELL_LAND + 8).contains(&t) {
+                    let land = spell_land(scroll);
+                    if target == who && (land..land + 8).contains(&t) {
                         look.visible = (t / 2).is_multiple_of(2);
                         look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
                     }
@@ -1564,10 +1589,20 @@ impl Battle {
                 let at = self.body(Fighter::Enemy(e)).center();
                 let _ = effects.push((&FX_SMOKE, 32, at, t - BLINK));
             }
-            Phase::Act(Act::Spell { spell, target, .. }, t) => {
-                let look = spell_look(spell);
-                let at = self.body(target).center();
-                let _ = effects.push((look.sheet, look.width, at, t));
+            Phase::Act(
+                Act::Spell {
+                    spell,
+                    target,
+                    scroll,
+                    ..
+                },
+                t,
+            ) => {
+                let (look, (lead, frame)) = (spell_look(spell), spell_pace(scroll));
+                if let Some(t) = t.checked_sub(lead) {
+                    let at = self.body(target).center();
+                    let _ = effects.push((look.sheet, look.width, at, t * FX_FRAME / frame));
+                }
             }
             Phase::Act(Act::Revive { revived }, t) => {
                 for e in enemies.filter(|&e| revived & 1 << e != 0) {
@@ -1941,13 +1976,19 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
     }
 }
 
-/// A message of `rows` lines at the bottom left, or the top left of the
-/// turn order.
+/// A message of `rows` lines at the bottom, or at the top left of the turn
+/// order.
 fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
     let height = rows as u32 * CHAR.height + 8;
+    // At the top, beside the turn order column; at the bottom, out of its
+    // way, the whole width.
+    let width = match top {
+        true => size.width.saturating_sub(COLUMN_MAX + 6),
+        false => size.width.saturating_sub(4),
+    };
     Rectangle::new(
         Point::new(2, edge(size, height, top)),
-        Size::new(size.width.saturating_sub(COLUMN_MAX + 6), height),
+        Size::new(width, height),
     )
 }
 

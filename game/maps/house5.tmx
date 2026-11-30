@@ -120,25 +120,32 @@
              "Bring it to me."))
       (say "What is it?")
       (use "Show what?"
+        ; Cards only with the Cards to play them.
         (silver-cup
-          (say "The Silver Cup? Ha! You want a game, then."
-               "A friendly one: no cards change hands.")
-          (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3) friendly)
-          (if (won)
-            (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
-            (say "Practice makes perfect. Come back any time.")))
+          (if (has card-case)
+            (do
+              (say "The Silver Cup? Ha! You want a game, then."
+                   "A friendly one: no cards change hands.")
+              (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3) friendly)
+              (if (won)
+                (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
+                (say "Practice makes perfect. Come back any time.")))
+            (say "Yes, yes, the Silver Cup. Now bring me the Gold Cup.")))
         (gold-cup
           (set brought-gold-cup)
-          (say "The Gold Cup! The mine is ours again, thanks to you."
-               "Then you've earned my trial: the hardest game of cards in the village."
-               "This one is for keeps. Show me what you've got!")
-          (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3))
-          (if (won)
-            (say "Remarkable. I haven't lost like that in forty years.")
-            (if (lost)
-              (say "Experience wins today. Come back when you're ready."
-                   "Beat me in a rematch, and the card is yours again.")
-              (say "Another time, then. I'm not going anywhere."))))))
+          (say "The Gold Cup! The mine is ours again, thanks to you.")
+          (if (has card-case)
+            (do
+              (say "Then you've earned my trial: the hardest game of cards in the village."
+                   "This one is for keeps. Show me what you've got!")
+              (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3))
+              (if (won)
+                (say "Remarkable. I haven't lost like that in forty years.")
+                (if (lost)
+                  (say "Experience wins today. Come back when you're ready."
+                       "Beat me in a rematch, and the card is yours again.")
+                  (say "Another time, then. I'm not going anywhere."))))
+            (say "Rest now, you've earned it.")))))
     (do
       (unless asked-for-help
         (say "Ah, there you are. Sit, sit."

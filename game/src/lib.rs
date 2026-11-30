@@ -1461,11 +1461,17 @@ impl Game {
         } else {
             p.walk + 1
         };
-        let (map, npcs, level) = (&self.map, &self.npcs, p.level);
+        let (map, npcs, level, at) = (&self.map, &self.npcs, p.level, p.hitbox());
+        // Whoever the player already overlaps, changing levels at a
+        // bridge's end, doesn't block them: they walk apart.
         let blocked = |area: &Rectangle| {
             map.is_blocked(area, level)
                 || npcs.iter().any(|npc| {
-                    npc.present() && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
+                    let other = npc.actor.hitbox();
+                    npc.present()
+                        && npc.actor.level == level
+                        && overlaps(&other, area)
+                        && !overlaps(&other, &at)
                 })
         };
         let moved = p.move_by(map, delta, blocked);
@@ -2365,6 +2371,40 @@ mod tests {
         }
     }
 
+    /// Overlapping someone, as after changing levels at a bridge's end,
+    /// isn't stuck: they walk apart, the player and an NPC alike.
+    #[test]
+    fn overlapping_isnt_stuck() {
+        // A chest, which never moves.
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(440, 292));
+        (game.sleep, game.dialogue) = (None, None);
+        let chest = game
+            .npcs
+            .iter()
+            .position(|n| n.def.feet == Point::new(440, 286));
+        let chest = &game.npcs[chest.unwrap()].actor;
+        assert!(overlaps(&game.player.hitbox(), &chest.hitbox()));
+        let at = game.player.pos;
+        let left = Buttons {
+            left: true,
+            ..Buttons::default()
+        };
+        for _ in 0..10 {
+            game.update(left);
+        }
+        assert_ne!(game.player.pos, at, "stuck");
+        // The kid on top of the player, walking off.
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(234, 432));
+        (game.sleep, game.dialogue) = (None, None);
+        let kid = game.npcs.iter().position(|n| n.def.name == "kid").unwrap();
+        game.npcs[kid].actor.pos = game.player.pos + Point::new(-3, 4) * actor::SUBPX;
+        for _ in 0..200 {
+            game.update(Buttons::default());
+        }
+        let (kid, player) = (game.npcs[kid].actor.hitbox(), game.player.hitbox());
+        assert!(!overlaps(&kid, &player), "the kid didn't walk off");
+    }
+
     /// Ben's wife keeps the player there until she's done, cards and all;
     /// then they can go.
     #[test]
@@ -2619,11 +2659,20 @@ mod tests {
         assert_eq!(has(&game, "permit"), 1);
         assert_eq!(has(&game, "smoke-bomb"), 3);
         assert_eq!(has(&game, "silver-cup"), 1);
-        // Now what to show him: the Silver Cup for a friendly game.
+        // Now what to show him: the Silver Cup, without the Cards nothing
+        // about a game.
         game.notes.clear();
         tap(&mut game, PRESS_A);
         said(&mut game, 40);
         assert!(game.menu.is_some(), "nothing to show");
+        tap(&mut game, PRESS_A);
+        assert!(!said(&mut game, 40).contains("game"));
+        tap(&mut game, Buttons::default());
+        assert!(matches!(game.fight, Fight::None));
+        // With them, a friendly game.
+        game.inventory[assets::CARD_CASE] = 1;
+        tap(&mut game, PRESS_A);
+        said(&mut game, 40);
         tap(&mut game, PRESS_A);
         said(&mut game, 40);
         tap(&mut game, Buttons::default());

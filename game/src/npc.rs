@@ -761,14 +761,14 @@ impl Npc {
 
     /// Walks around the map's walls and the other actors on our level.
     fn walk(&mut self, dir: Dir, amount: i32, me: usize, world: &World) -> i32 {
-        let (map, level) = (world.map, self.actor.level);
-        let blocked =
-            |area: &Rectangle| {
-                map.is_blocked(area, level)
-                    || world.actors.iter().enumerate().any(|(i, (hitbox, l))| {
-                        i != me + 1 && *l == level && overlaps(hitbox, area)
-                    })
-            };
+        let (map, level, at) = (world.map, self.actor.level, self.actor.hitbox());
+        // Whoever it already overlaps doesn't block it: they walk apart.
+        let blocked = |area: &Rectangle| {
+            map.is_blocked(area, level)
+                || world.actors.iter().enumerate().any(|(i, (hitbox, l))| {
+                    i != me + 1 && *l == level && overlaps(hitbox, area) && !overlaps(hitbox, &at)
+                })
+        };
         self.actor.move_by(map, dir.delta() * amount, blocked)
     }
 }
