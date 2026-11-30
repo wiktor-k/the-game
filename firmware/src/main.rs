@@ -1,4 +1,5 @@
-//! Firmware for Raspberry Pi Pico 2 (W) with the Waveshare Pico-LCD-1.3
+//! Firmware for an RP2350 board in the Pico 2's shape, with 16 MiB of flash
+//! (4 MiB with the `flash-4m` feature), and the Waveshare Pico-LCD-1.3
 //! (240×240 ST7789 display, joystick and four buttons).
 //!
 //! Pin assignment: <https://www.waveshare.com/wiki/Pico-LCD-1.3>. Sound goes
@@ -53,8 +54,10 @@ const SPI_FREQ: u32 = 37_500_000;
 /// Samples per I2S transfer: 32 ms at 16 kHz.
 const AUDIO_BUFFER: usize = 512;
 
-/// The Pico 2's flash, and where the save slots start: a sector each at
-/// the end.
+/// The flash, and where the save slots start: a sector each at the end.
+#[cfg(not(feature = "flash-4m"))]
+const FLASH_SIZE: usize = 16 * 1024 * 1024;
+#[cfg(feature = "flash-4m")]
 const FLASH_SIZE: usize = 4 * 1024 * 1024;
 const SAVES: usize = FLASH_SIZE - SLOTS * ERASE_SIZE;
 

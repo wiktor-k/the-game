@@ -6,6 +6,11 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# For a board with 4 MiB of flash, like the Raspberry Pi Pico 2, instead of
+# 16 MiB.
+flash-4m = []
+
 [dependencies]
 game = { path = "../game" }
 embedded-graphics.workspace = true
