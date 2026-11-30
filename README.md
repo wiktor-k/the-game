@@ -166,6 +166,7 @@ doesn't stop anything, and walking away closes it.
 | `(open)` | a chest's lid opens until the talk ends |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
+| `(tomorrow flag)` | sets `flag` after the next night's sleep (`tomorrow:flag` until then), like an egg the hen lays |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
@@ -186,6 +187,9 @@ doesn't stop anything, and walking away closes it.
 | `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); `friendly`: no card changes hands. Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
 | `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
+
+A point with a `script` and an `icon` property, an item's id, is that item
+lying about, drawn small, like the egg in the hen's pen (`when egg-laid`).
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
 is an NPC drawn as that tile, a prop like a locked door:

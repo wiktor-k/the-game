@@ -489,6 +489,19 @@ fn main() {
         )
         .unwrap();
     }
+    // `(tomorrow flag)`'s flags and the ones a night's sleep sets for them.
+    let names = ctx.flags.names().to_vec();
+    let tomorrow: Vec<(u16, u16)> = names
+        .iter()
+        .enumerate()
+        .filter_map(|(n, name)| Some((n as u16, name.strip_prefix(script::TOMORROW)?)))
+        .map(|(n, flag)| (n, ctx.flags.id(flag)))
+        .collect();
+    writeln!(
+        code,
+        "/// `(tomorrow …)`'s flags, and what a night's sleep turns each into.\npub static TOMORROW: &[(u16, u16)] = &{tomorrow:?};"
+    )
+    .unwrap();
     writeln!(
         code,
         "pub const FLAG_COUNT: usize = {};\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
@@ -1174,6 +1187,14 @@ fn convert_npc(
                     .atlas
                     .add(tile.get_tileset(), tile.id(), &mut ctx.images);
                 (format!("Sprite::Tile({n})"), None)
+            }
+            // An item lying about, like an egg: its icon.
+            None if let Some(StringValue(id)) = props.get("icon") => {
+                if !ctx.items.iter().any(|item| item.id == *id) {
+                    return Err(format!("icon: unknown item {id}"));
+                }
+                let icon = format!("ICON_{}", id.to_uppercase().replace('-', "_"));
+                (format!("Sprite::Icon(&{icon})"), None)
             }
             // Just a script: something to talk to, drawn with tiles.
             None => (hidden(object).0, None),

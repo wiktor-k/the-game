@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="50">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="51">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Hinoki Village"/>
@@ -665,6 +665,17 @@
    </properties>
    <point/>
   </object>
+  <object id="50" name="egg" x="120" y="286">
+   <properties>
+    <property name="icon" value="egg"/>
+    <property name="script">(on talk
+  (say &quot;A fresh egg in the straw, still warm.&quot;)
+  (clear egg-laid)
+  (give egg))</property>
+    <property name="when" value="egg-laid"/>
+   </properties>
+   <point/>
+  </object>
   <object id="26" name="hen" x="72" y="286">
    <properties>
     <property name="animal" value="Chicken/White"/>
@@ -685,7 +696,10 @@
     (wander 1)
     (one-of (wait 30) (wait 60) (wait 100))))
 
-(include &quot;chicken.lisp&quot;)</property>
+(on talk
+  (say &quot;Cock-a-doodle-doo!&quot;)
+  (when (has worms)
+    (say &quot;The rooster puffs himself up. Eggs are the hen's business.&quot;)))</property>
    </properties>
    <point/>
   </object>

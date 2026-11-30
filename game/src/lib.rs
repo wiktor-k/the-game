@@ -352,6 +352,12 @@ impl Game {
             for plot in assets::PLOTS {
                 plot.grow(&mut self.flags);
             }
+            // What a script left for tomorrow, like an egg.
+            for &(tonight, tomorrow) in assets::TOMORROW {
+                if core::mem::take(&mut self.flags[usize::from(tonight)]) {
+                    self.flags[usize::from(tomorrow)] = true;
+                }
+            }
         }
         if t >= SLEEP_TICKS {
             (self.player.pos, self.player.dir, self.player.walk) = (from, dir, 0);
@@ -1702,7 +1708,7 @@ impl Game {
             // A battle clears the stage of everyone else; props stay.
             let scenery = matches!(
                 npc.actor.sprite,
-                Sprite::Tile(_) | Sprite::Soil(_) | Sprite::Chest { .. }
+                Sprite::Tile(_) | Sprite::Soil(_) | Sprite::Icon(_) | Sprite::Chest { .. }
             );
             if self.battle.is_some() && enemy.is_none() && !scenery {
                 continue;
@@ -3307,34 +3313,51 @@ mod tests {
         );
     }
 
-    /// A chicken given worms lays an egg now and then.
+    /// The hen fed a worm lays an egg in the pen by the next morning, one
+    /// at a time; the rooster doesn't.
     #[test]
-    fn chickens_lay_eggs_for_worms() {
+    fn the_hen_lays_an_egg_by_morning() {
         let village = &assets::VILLAGE;
         let hen = village.npcs.iter().find(|n| n.name == "hen").unwrap();
         let (worms, egg) = (item_index("worms"), item_index("egg"));
         let mut game = Game::with_map(Map::new(village), hen.feet + Point::new(0, 12));
+        (game.sleep, game.dialogue) = (None, None);
         game.inventory[worms] = 10;
-        let i = game.npcs.iter().position(|n| n.def.name == "hen").unwrap();
-        for _ in 0..10 {
-            // It walks about: next to it, facing it.
+        let find = |game: &Game, name: &str| game.npcs.iter().position(|n| n.def.name == name);
+        let (i, nest) = (find(&game, "hen").unwrap(), find(&game, "egg").unwrap());
+        // It walks about: next to it, facing it.
+        let face = |game: &mut Game, i: usize| {
             let feet = game.npcs[i].actor.feet();
-            game.player = Actor::new(
-                Sprite::Character(NINJA),
-                &game.map,
-                feet + Point::new(0, 12),
-                0,
-                Dir::Up,
-            );
-            until_choosing(&mut game, 10);
-            tap(&mut game, PRESS_A); // Here you go.
-            said(&mut game, 10);
-        }
-        assert_eq!(game.inventory[worms], 0);
-        assert!(
-            (1..10).contains(&game.inventory[egg]),
-            "always or never an egg"
-        );
+            let at = feet + Point::new(0, 12);
+            game.player = Actor::new(Sprite::Character(NINJA), &game.map, at, 0, Dir::Up);
+        };
+        face(&mut game, i);
+        until_choosing(&mut game, 10);
+        tap(&mut game, PRESS_A); // Here you go.
+        said(&mut game, 10);
+        assert_eq!(game.inventory[worms], 9);
+        // Not again today, and no egg yet.
+        face(&mut game, i);
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("tomorrow"));
+        assert_eq!(game.inventory[worms], 9);
+        assert!(game.npcs[nest].hidden, "an egg already");
+        // A night's sleep: the egg, to pick up.
+        let from = game.player.pos;
+        game.sleep = Some(Sleep {
+            bed: game.player.px(),
+            from,
+            dir: Dir::Up,
+            ticks: 0,
+        });
+        press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 2);
+        assert!(!game.npcs[nest].hidden, "no egg");
+        face(&mut game, nest);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 5);
+        assert_eq!(game.inventory[egg], 1);
+        tap(&mut game, Buttons::default());
+        assert!(game.npcs[nest].hidden, "the egg is still there");
     }
 
     /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,

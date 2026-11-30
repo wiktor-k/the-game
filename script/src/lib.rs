@@ -941,6 +941,9 @@ pub struct Defs<'a> {
 
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
+/// What `(tomorrow flag)` sets instead, `flag` with this before it; a
+/// night's sleep sets `flag` then.
+pub const TOMORROW: &str = "tomorrow:";
 /// What `(use …)` asks for the second of a pair.
 const SECOND_TITLE: &str = "And with what?";
 
@@ -1256,6 +1259,11 @@ impl Compiler<'_> {
                 arity(1..=1)?;
                 self.ops
                     .push(Op::Wait(int(&args[0], 0..=u16::MAX.into())? as u16));
+            }
+            "tomorrow" => {
+                arity(1..=1)?;
+                let flag = self.flags.id(&format!("{TOMORROW}{}", symbol(&args[0])?));
+                self.ops.push(Op::Set(flag));
             }
             "set" | "clear" => {
                 arity(1..=1)?;
@@ -2146,6 +2154,21 @@ mod tests {
         let mut state = State::default();
         assert_eq!(talk(src, &mut state), ["hello"]);
         assert_eq!(talk(src, &mut state), ["again"]);
+    }
+
+    /// (tomorrow egg) sets a flag of its own, for a night's sleep to turn
+    /// into egg.
+    #[test]
+    fn tomorrow_sets_its_own_flag() {
+        let mut flags = Flags::default();
+        let script = compile("(on talk (tomorrow egg))", &mut flags, defs()).unwrap();
+        let id = flags.id("tomorrow:egg");
+        assert_eq!(script.ops[0], Op::Set(id));
+        assert_eq!(
+            flags.names(),
+            ["tomorrow:egg"],
+            "egg itself is the build's to add"
+        );
     }
 
     #[test]

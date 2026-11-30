@@ -63,6 +63,9 @@ pub enum Sprite {
     /// Dug soil in a garden plot, and what grows there, its lower third in
     /// the ground.
     Soil(Option<&'static Sheet>),
+    /// An item lying about, like an egg: its icon, small, at the bottom of
+    /// its square, in the middle.
+    Icon(&'static Sheet),
     /// A boss: square frames side by side, as tall as the sheet, played in
     /// a loop; drawn centred on and standing at the bottom of the usual
     /// 16×16 square.
@@ -117,7 +120,7 @@ impl Actor {
     /// The hitbox for the sprite's top-left corner at `pos` in sub-pixels.
     pub fn hitbox_at(&self, pos: Point) -> Rectangle {
         let shape = match self.sprite {
-            Sprite::Tile(_) | Sprite::Soil(_) => PROP_HITBOX,
+            Sprite::Tile(_) | Sprite::Soil(_) | Sprite::Icon(_) => PROP_HITBOX,
             Sprite::Hidden(size) => Rectangle::new(
                 Point::new(8 - size.width as i32 / 2, 16 - size.height as i32),
                 size,
@@ -220,6 +223,12 @@ impl Actor {
             }
             Sprite::Hidden(_) => Ok(()),
             Sprite::Tile(n) => crate::assets::draw_tile(d, n, self.px(), 0),
+            // Smaller than in the bag, as things lying about are.
+            Sprite::Icon(sheet) => {
+                let size = sheet.fit_size(Size::new(10, 10));
+                let at = self.px() + Point::new(8 - size.width as i32 / 2, 15 - size.height as i32);
+                sheet.draw_fit(d, at, size)
+            }
             Sprite::Soil(growing) => {
                 // The hole, then what grows in it, cut off where its front
                 // edge goes over it, a pixel above the ground line.
