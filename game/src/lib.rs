@@ -1304,7 +1304,7 @@ impl Game {
     }
 
     /// Opens one of `item`, which turns into one of what it holds, by how
-    /// often (a card only with the Cards): "Got Honey".
+    /// often (a card only with the Cards), with a note: "Got Honey".
     fn open(&mut self, item: usize) {
         let items::Effect::Random(choices) = assets::ITEMS[item].effect else {
             return;
@@ -1313,25 +1313,14 @@ impl Game {
             return;
         };
         self.inventory[item] -= 1;
-        let name = match gain {
+        match gain {
             Gain::Item(got) => {
                 self.inventory[got] = self.inventory[got].saturating_add(1).min(items::MAX_COUNT);
-                assets::ITEMS[got].name
             }
-            Gain::Card(card) => {
-                self.cards[card] = self.cards[card].saturating_add(1);
-                assets::CARDS[card].name
-            }
+            Gain::Card(card) => self.cards[card] = self.cards[card].saturating_add(1),
             Gain::Cards => return,
-        };
-        if let Some(menu) = &mut self.menu {
-            let card = if matches!(gain, Gain::Card(_)) {
-                " card"
-            } else {
-                ""
-            };
-            menu.say(format_args!("Got {name}{card}!"));
         }
+        let _ = self.notes.push_back((gain, 1));
         self.play(Sfx::Item);
     }
 
@@ -1689,7 +1678,7 @@ impl Game {
             // A battle clears the stage of everyone else; props stay.
             let scenery = matches!(
                 npc.actor.sprite,
-                Sprite::Tile(_) | Sprite::Icon(_) | Sprite::Chest { .. }
+                Sprite::Tile(_) | Sprite::Soil(_) | Sprite::Chest { .. }
             );
             if self.battle.is_some() && enemy.is_none() && !scenery {
                 continue;
@@ -1757,8 +1746,29 @@ impl Game {
             }
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
+        if let Some(battle) = &self.battle {
+            battle.draw_ui(&mut screen, &self.party, &self.inventory)?;
+            battle.draw_numbers(&mut screen.translated(-view.top_left))?;
+            if battle.flashing() {
+                screen.clear(Rgb565::WHITE)?;
+            }
+        }
+
+        if let Some(menu) = &self.menu {
+            screen.inner().light = 8;
+            menu.draw(
+                &mut screen,
+                &self.inventory,
+                &self.cards,
+                &self.party,
+                self.gold,
+                &self.saves,
+            )?;
+        }
+
         if let Some(&(gain, count)) = self.notes.front() {
-            // At the top, or the bottom when a dialogue is at the top: "Got",
+            // At the top, or the bottom when a dialogue is at the top or a
+            // menu is open, over it: "Got",
             // how many if more than one, the item's icon and its name, as in
             // the item list; or a card and the card's name.
             let mut got = heapless::String::<8>::new();
@@ -1789,7 +1799,7 @@ impl Game {
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
             let height = (ui::CHAR.height + 8).max(icon_size.height + 6);
             let x = (size.width.saturating_sub(width) / 2) as i32;
-            let y = match self.dialogue.is_some() && self.dialogue_top() {
+            let y = match self.dialogue.is_some() && self.dialogue_top() || self.menu.is_some() {
                 true => size.height as i32 - height as i32 - 4,
                 false => 4,
             };
@@ -1801,26 +1811,6 @@ impl Game {
             let icon_at = area.top_left + Point::new(icon_x, middle(icon_size.height));
             icon.draw_fit(&mut screen, icon_at, max)?;
             ui::text(&mut screen, &name, text_at(name_x), ui::WHITE)?;
-        }
-
-        if let Some(battle) = &self.battle {
-            battle.draw_ui(&mut screen, &self.party, &self.inventory)?;
-            battle.draw_numbers(&mut screen.translated(-view.top_left))?;
-            if battle.flashing() {
-                screen.clear(Rgb565::WHITE)?;
-            }
-        }
-
-        if let Some(menu) = &self.menu {
-            screen.inner().light = 8;
-            menu.draw(
-                &mut screen,
-                &self.inventory,
-                &self.cards,
-                &self.party,
-                self.gold,
-                &self.saves,
-            )?;
         }
 
         if self.tick < self.label_until {
@@ -2527,8 +2517,10 @@ mod tests {
                 },
             );
         }
+        game.notes.clear();
         tap(&mut game, PRESS_A);
         assert_eq!(game.inventory[turnip], left - 1);
+        assert_eq!(game.notes.len(), 1, "no note of what came out");
     }
 
     /// Ben's garden: a cabbage to pick, a bush to clear with a scroll, and
@@ -2562,7 +2554,7 @@ mod tests {
         assert!(said(&mut game, 20).contains("my cabbage"));
         assert!(game.dialogue.is_none());
         assert_eq!(game.inventory[cabbage], 1);
-        assert!(matches!(sprite(&game, 136), Sprite::Hidden(_)));
+        assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
         // Planted, growing, ripe by morning.
         game.notes.clear();
         game.inventory[seeds] = 1;
@@ -2571,7 +2563,9 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 3).contains("tomorrow"));
         assert_eq!(game.inventory[seeds], 0);
-        assert!(matches!(sprite(&game, 136), Sprite::Tile(_)));
+        assert!(
+            matches!(sprite(&game, 136), Sprite::Soil(Some(s)) if core::ptr::eq(s, &assets::SPROUT))
+        );
         let from = game.player.pos;
         game.sleep = Some(Sleep {
             bed: game.player.px(),
@@ -2580,11 +2574,13 @@ mod tests {
             ticks: 0,
         });
         press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 1);
-        assert!(matches!(sprite(&game, 136), Sprite::Icon(_)));
+        assert!(
+            matches!(sprite(&game, 136), Sprite::Soil(Some(s)) if core::ptr::eq(s, ITEMS[turnip].icon))
+        );
         tap(&mut game, PRESS_A);
         assert_eq!(game.inventory[turnip], 2);
         game.notes.clear();
-        assert!(matches!(sprite(&game, 136), Sprite::Hidden(_)));
+        assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
         // A bush: a scroll clears it, nothing else.
         let scroll = item_index("rock-scroll");
         above(&mut game, 152);
@@ -2595,7 +2591,7 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 10).contains("smash"));
         assert_eq!(game.inventory[scroll], 0);
-        assert!(matches!(sprite(&game, 152), Sprite::Hidden(_)));
+        assert!(matches!(sprite(&game, 152), Sprite::Soil(None)));
     }
 
     /// Rubbing Mitsu's statue brings luck, once in a long while a ? Seed.

@@ -3,7 +3,7 @@
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    assets::{CHEST, Sheet},
+    assets::{CHEST, HOLE, HOLE_FRONT, Sheet},
     map::Map,
 };
 
@@ -60,9 +60,9 @@ pub enum Sprite {
     Hidden(Size),
     /// A map tile (index into the atlas), for props like rubble.
     Tile(u16),
-    /// An item's icon as a prop, like a crop in a garden: standing at the
-    /// bottom of its square, in the middle.
-    Icon(&'static Sheet),
+    /// Dug soil in a garden plot, and what grows there, its lower third in
+    /// the ground.
+    Soil(Option<&'static Sheet>),
     /// A boss: square frames side by side, as tall as the sheet, played in
     /// a loop; drawn centred on and standing at the bottom of the usual
     /// 16×16 square.
@@ -117,7 +117,7 @@ impl Actor {
     /// The hitbox for the sprite's top-left corner at `pos` in sub-pixels.
     pub fn hitbox_at(&self, pos: Point) -> Rectangle {
         let shape = match self.sprite {
-            Sprite::Tile(_) | Sprite::Icon(_) => PROP_HITBOX,
+            Sprite::Tile(_) | Sprite::Soil(_) => PROP_HITBOX,
             Sprite::Hidden(size) => Rectangle::new(
                 Point::new(8 - size.width as i32 / 2, 16 - size.height as i32),
                 size,
@@ -220,11 +220,22 @@ impl Actor {
             }
             Sprite::Hidden(_) => Ok(()),
             Sprite::Tile(n) => crate::assets::draw_tile(d, n, self.px(), 0),
-            Sprite::Icon(sheet) => {
+            Sprite::Soil(growing) => {
+                // The hole, then what grows in it, cut off where its front
+                // edge goes over it, a pixel above the ground line.
+                const GROUND: i32 = 13;
+                let whole = |sheet: &Sheet| Rectangle::new(Point::zero(), sheet.size());
+                let centred = |width: u32, y: i32| self.px() + Point::new(8 - width as i32 / 2, y);
+                HOLE.draw(d, whole(&HOLE), centred(HOLE.size().width, 9))?;
+                let Some(sheet) = growing else {
+                    return Ok(());
+                };
                 let size = sheet.size();
-                let (w, h) = (size.width as i32, size.height as i32);
-                let at = self.px() + Point::new(8 - w / 2, 15 - h);
-                sheet.draw(d, Rectangle::new(Point::zero(), size), at)
+                let shown = Size::new(size.width, size.height - size.height / 3);
+                let at = centred(size.width, GROUND - shown.height as i32);
+                sheet.draw(d, Rectangle::new(Point::zero(), shown), at)?;
+                let front = HOLE_FRONT.size().width;
+                HOLE_FRONT.draw(d, whole(&HOLE_FRONT), centred(front, GROUND - 1))
             }
         }
     }

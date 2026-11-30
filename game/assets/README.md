@@ -8,4 +8,7 @@ Only what the game names ends up in the builds.
 
 Added to it in the same style: `Items/Gear/Armor.png`, `Boot.png` and
 `Ring.png`, `Items/Object/Card.png` and `Cards.png`, and
-`Actor/Character/Slime2`. `Items/Projectile/Bomb.png` is changed.
+`Actor/Character/Slime2`, `Items/Food/Cabbage.png`, `GoldTurnip.png`,
+`QuestionSeed.png`, `Okonomiyaki.png`, `Stew.png` and `Worms.png`,
+`Actor/Monster/GoldTurnip` and `Backgrounds/Garden`.
+`Items/Projectile/Bomb.png` is changed.

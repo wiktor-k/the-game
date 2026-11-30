@@ -85,11 +85,11 @@
 ; The garden: (seed item n) grows n of it by the next morning; (random
 ; (item n) …) turns into one of those items or cards, by how often.
 
-(item turnip-seeds "Turnipseed" "Food/Seed2.png" (seed turnip 2)
+(item turnip-seeds "Turnip Seed" "Food/Seed2.png" (seed turnip 2)
   "Turnips by tomorrow."
   (price 10))
 
-(item carrot-seeds "Carrotseed" "Food/Seed1.png" (seed carrot 2)
+(item carrot-seeds "Carrot Seed" "Food/Seed1.png" (seed carrot 2)
   "Carrots by tomorrow."
   (price 10))
 

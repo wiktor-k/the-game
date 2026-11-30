@@ -58,6 +58,18 @@ const EMOTE_STATUS: [(&str, &str); 4] = [
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
 const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
+/// Garden plots: dug soil, its front edge over what grows, and a sprout.
+const GARDEN: [(&str, &str); 3] = [
+    ("HOLE", "assets/ninja-adventure/Backgrounds/Garden/Hole.png"),
+    (
+        "HOLE_FRONT",
+        "assets/ninja-adventure/Backgrounds/Garden/HoleFront.png",
+    ),
+    (
+        "SPROUT",
+        "assets/ninja-adventure/Backgrounds/Garden/Sprout.png",
+    ),
+];
 #[path = "build/audio.rs"]
 mod audio;
 
@@ -234,6 +246,9 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
+    for (name, path) in GARDEN {
+        ctx.sheets.insert(name.into(), path.into());
+    }
     ctx.sheets.insert("ROCK".into(), ROCK.into());
     ctx.sheets.insert("CARD_ICON".into(), CARD.into());
     ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
@@ -1313,10 +1328,6 @@ fn convert_chest(
     )
 }
 
-/// The tileset with the sprout shown on growing garden squares.
-const NATURE: &str = "TilesetNature.png";
-const SPROUT: u32 = 301;
-
 /// A garden square: a tile object or a 16×16 rectangle with a `plot`
 /// property saying what's on it at first: "" for nothing (a rectangle), an
 /// item to pick, or "bush" to burn or smash with a scroll; both tile objects
@@ -1353,13 +1364,6 @@ fn convert_plot(
         }
         _ => return Err("an empty plot is a 16×16 rectangle, others tile objects".into()),
     };
-    let nature = object
-        .map()
-        .tilesets()
-        .iter()
-        .find(|t| t.image.as_ref().is_some_and(|i| i.source.ends_with(NATURE)))
-        .ok_or(format!("the map needs {NATURE} for sprouts"))?;
-    let sprout = ctx.atlas.add(nature, SPROUT, &mut ctx.images);
 
     let flag = format!("plot:{map}:{}", object.id());
     let ripe = format!("{flag}:ripe");
@@ -1421,14 +1425,14 @@ fn convert_plot(
         })
         .collect();
     ctx.plots.push(format!(
-        "Plot {{ start: {start:?}, seeds: &[{}], ripe: {}, sprout: {sprout} }}",
+        "Plot {{ start: {start:?}, seeds: &[{}], ripe: {} }}",
         seeds.join(", "),
         ctx.flags.id(&ripe),
     ));
     let plot = ctx.plots.len() - 1;
     let sprite = match tile {
         Some(n) => format!("Sprite::Tile({n})"),
-        None => "Sprite::Hidden(Size::new(16, 16))".into(),
+        None => "Sprite::Soil(None)".into(),
     };
     npc_def(
         object,

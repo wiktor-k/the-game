@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, Sfx, Sheet, Warp},
+    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
@@ -208,8 +208,6 @@ pub struct Plot {
     pub seeds: &'static [(u16, &'static Sheet)],
     /// Set by a night's sleep when something's planted.
     pub ripe: u16,
-    /// The tile shown while it grows.
-    pub sprout: u16,
 }
 
 impl Plot {
@@ -221,9 +219,9 @@ impl Plot {
             return Sprite::Tile(tile);
         }
         match self.seeds.iter().find(|&&(flag, _)| set(flag)) {
-            Some(&(_, crop)) if set(self.ripe) => Sprite::Icon(crop),
-            Some(_) => Sprite::Tile(self.sprout),
-            None => Sprite::Hidden(Size::new(TILE as u32, TILE as u32)),
+            Some(&(_, crop)) if set(self.ripe) => Sprite::Soil(Some(crop)),
+            Some(_) => Sprite::Soil(Some(&SPROUT)),
+            None => Sprite::Soil(None),
         }
     }
 

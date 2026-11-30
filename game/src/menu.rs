@@ -215,7 +215,7 @@ impl Menu {
     }
 
     /// Shows `text` for a moment, like "+30 HP".
-    pub fn say(&mut self, text: core::fmt::Arguments) {
+    fn say(&mut self, text: core::fmt::Arguments) {
         self.message.clear();
         let _ = self.message.write_fmt(text);
         self.message_ticks = MESSAGE_TICKS;
