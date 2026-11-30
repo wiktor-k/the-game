@@ -2178,6 +2178,12 @@ mod tests {
         assert!(at(226, 412), "under the bridge");
         assert!(at(280, 446), "under the trees");
         assert!(!at(280, 430), "in front of the trees");
+        // Under it on the road, the top of the head too: the bridge's end
+        // over the fence is on its level, not drawn under whoever is below.
+        let game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(226, 356));
+        assert!(game.stands_under(&game.player));
+        let head = Rectangle::new(game.player.px(), Size::new(16, 1));
+        assert!(game.map.is_covered(&head, 0), "the head pokes out");
     }
 
     /// The fisher, starving, takes any food, and gives her rod for it.
