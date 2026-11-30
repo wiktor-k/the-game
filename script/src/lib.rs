@@ -503,6 +503,8 @@ pub struct Card {
     /// Which ways it points, a bit each, clockwise from up: see `ARROWS`.
     pub arrows: u8,
     pub about: String,
+    /// One of a kind: opponents don't play it once the player has one.
+    pub unique: bool,
 }
 
 /// Arrow names, clockwise from up, the bit of each its place.
@@ -517,11 +519,16 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-9) \
-                 (arrows n ne e se s sw w nw) \"About it.\")"
+                 (arrows n ne e se s sw w nw) \"About it.\"), optionally followed by unique"
             )
         };
-        let ("card", [id, name, sprite, strength, arrows, about]) = (head, args) else {
+        let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
             return Err(usage());
+        };
+        let unique = match rest {
+            [] => false,
+            [Expr::Symbol(word, _)] if word == "unique" => true,
+            _ => return Err(usage()),
         };
         let id = symbol(id)?;
         if cards.iter().any(|card| card.id == id) {
@@ -555,6 +562,7 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
             strength: int(n, 1..=9)? as u8,
             arrows: bits,
             about: ascii(string(about)?, about.line())?.to_owned(),
+            unique,
         });
     }
     Ok(cards)
@@ -2222,6 +2230,10 @@ mod tests {
         assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x")"#).contains("1..=9"));
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x")"#).contains("isn't an arrow"));
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x")"#).contains("needs an arrow"));
+        assert!(!all[0].unique);
+        let one = r#"(card a "A" "S" (strength 3) (arrows n) "x" unique)"#;
+        assert!(cards(one).unwrap()[0].unique);
+        assert!(err(r#"(card a "A" "S" (strength 3) (arrows n) "x" rare)"#).contains("unique"));
         let script = compile(
             "(on talk (give rin-card) (give slime-card 2) (give potion))",
             &mut Flags::default(),

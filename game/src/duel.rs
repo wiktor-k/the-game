@@ -148,7 +148,7 @@ pub struct Duel {
 impl Duel {
     /// A game against someone whose hand is the cards they `won` from the
     /// player, newest first, so they can be won back, then cards from
-    /// `deck` (by index into `CARDS`). The player's starts as `last`, the
+    /// `deck` (by index into `CARDS`), but for one of a kind the player has. The player's starts as `last`, the
     /// hand played last time, as far as `owned` still has those cards.
     pub fn new(
         deck: &[u16],
@@ -165,11 +165,19 @@ impl Duel {
             .take(HAND)
             .map(|&card| Placed::of(usize::from(card), Side::Them))
             .collect();
-        // Each card of the deck at most once, unless it's too small.
-        let mut pool: heapless::Vec<u16, 64> = deck.iter().copied().collect();
+        // Each card of the deck at most once, unless it's too small. One of
+        // a kind the player has is left out, so there's never two; unless
+        // it's all there is.
+        let mut deck: heapless::Vec<u16, 64> = deck.iter().copied().collect();
+        let other =
+            |&card: &u16| !(CARDS[usize::from(card)].unique && owned[usize::from(card)] > 0);
+        if deck.iter().any(other) {
+            deck.retain(|card| other(card));
+        }
+        let mut pool = deck.clone();
         while !theirs.is_full() && !deck.is_empty() {
             if pool.is_empty() {
-                pool = deck.iter().copied().collect();
+                pool = deck.clone();
             }
             let card = pool.swap_remove(roll(&mut rng) as usize % pool.len());
             let _ = theirs.push(Placed::of(usize::from(card), Side::Them));
@@ -952,6 +960,35 @@ mod tests {
             theirs = duel.theirs.iter().map(|p| p.card).collect();
             assert!(theirs.contains(&1) && theirs.contains(&2), "{theirs:?}");
         }
+        // One of a kind the player has stays out of it, but for one won
+        // from the player, or when it's all there is.
+        let unique = CARDS.iter().position(|c| c.unique).unwrap() as u8;
+        let mut owned = owned;
+        owned[usize::from(unique)] = 1;
+        let deck = [u16::from(unique), 5, 6];
+        for seed in 1..20 {
+            let duel = Duel::new(&deck, &[], 0, true, &owned, &[], seed);
+            assert!(
+                duel.theirs.iter().all(|p| p.card != unique),
+                "played the one of a kind"
+            );
+        }
+        let duel = Duel::new(&deck, &[u16::from(unique)], 0, true, &owned, &[], 1);
+        assert!(
+            duel.theirs.iter().any(|p| p.card == unique),
+            "can't be won back"
+        );
+        let duel = Duel::new(&deck[..1], &[], 0, true, &owned, &[], 1);
+        assert!(
+            duel.theirs.iter().all(|p| p.card == unique),
+            "nothing to play"
+        );
+        owned[usize::from(unique)] = 0;
+        let played = (1..20).any(|seed| {
+            let duel = Duel::new(&deck, &[], 0, true, &owned, &[], seed);
+            duel.theirs.iter().any(|p| p.card == unique)
+        });
+        assert!(played, "not played even before the player has it");
     }
 
     #[test]

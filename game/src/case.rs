@@ -1,5 +1,5 @@
 //! The Cards (the `card-case` item), opened from the bag: every kind of card in a grid, those
-//! not found yet as "?", several of a kind as a pile. Under the grid, the
+//! not found yet as silhouettes, several of a kind as a pile. Under the grid, the
 //! one with the cursor: its name, how many, and a line about it.
 
 use core::fmt::Write;
@@ -215,7 +215,7 @@ fn draw_cell<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// `count` of card `card` at `at`: one, a pile with the edge of another
-/// behind, or a "?" for none.
+/// behind, or its silhouette for none.
 fn draw_pile<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     card: usize,
@@ -224,7 +224,7 @@ fn draw_pile<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let face = Placed::of(card, Side::You);
     match count {
-        0 => cards::draw_unknown(d, at, CARD),
+        0 => cards::draw_unknown(d, card, at, CARD),
         1 => cards::draw_face(d, face, at, CARD),
         _ => {
             let behind = Rectangle::new(at + Point::new(2, 2), Size::new(CARD - 1, CARD - 1));

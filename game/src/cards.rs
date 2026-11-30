@@ -14,6 +14,8 @@ pub struct CardDef {
     /// Which ways it points, a bit each, clockwise from up.
     pub arrows: u8,
     pub about: &'static str,
+    /// One of a kind: opponents don't play it once the player has one.
+    pub unique: bool,
 }
 
 pub const INK: Rgb565 = Rgb565::new(2, 4, 3);
@@ -105,18 +107,20 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
-/// A square for a card not found yet, with a "?".
+/// A square for card `card`, not found yet: its picture a silhouette.
 pub fn draw_unknown<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
+    card: usize,
     at: Point,
     size: u32,
 ) -> Result<(), D::Error> {
     let area = Rectangle::new(at, Size::new(size, size));
     d.fill_solid(&area, INK)?;
     d.fill_solid(&area.offset(-1), UNKNOWN)?;
-    let c = ui::CHAR;
-    let middle = at + Point::new((size - c.width) as i32 / 2, (size - c.height) as i32 / 2);
-    ui::text(d, "?", middle, ui::GREY)
+    let off = (size as i32 - 16) / 2;
+    let shadow = &mut crate::scaled::Dim { inner: d, light: 0 };
+    let sprite = crate::assets::CARDS[card].sprite;
+    sprite.draw_tile(shadow, (0, 0), at + Point::new(off, off))
 }
 
 /// A face down card's back, `size` square.

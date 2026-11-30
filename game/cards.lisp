@@ -11,6 +11,9 @@
 ; - arrows: which ways it points, of n ne e se s sw w nw. An arrow flips the
 ;   card it points at, unless that card points back: then they fight.
 ; - About it: a line shown in the Cards.
+; - unique: optional, one of a kind. Once the player has one, opponents
+;   don't play it, so there's never two; unless they won it from the
+;   player, to be won back.
 
 ; Weak: what Ben's wife starts you with, and what slimes and bats leave.
 
@@ -49,22 +52,28 @@
 ; Strong: from the people who play, and the mine's depths.
 
 (card mom-card "Mom" "Princess" (strength 5) (arrows n e s w nw)
-  "Always right.")
+  "Always right."
+  unique)
 
 (card elder-card "Elder" "OldMan3" (strength 5) (arrows n ne se sw nw)
-  "Slow, but sees far.")
+  "Slow, but sees far."
+  unique)
 
 (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w)
-  "Rin's own card.")
+  "Rin's own card."
+  unique)
 
 (card master-card "Master" "Monk" (strength 7) (arrows n ne e s w)
-  "The dojo's pride.")
+  "The dojo's pride."
+  unique)
 
 (card guard-card "Guard" "Knight" (strength 7) (arrows n ne e se s)
-  "None shall pass. Only the guard has one.")
+  "None shall pass. Only the guard has one."
+  unique)
 
 (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
-  "The mine's one eye. No fire can hurt it.")
+  "The mine's one eye. No fire can hurt it."
+  unique)
 
 (card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
   "The one that didn't get away.")

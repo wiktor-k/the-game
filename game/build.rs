@@ -298,8 +298,8 @@ fn main() {
         };
         writeln!(
             code,
-            "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?} }},",
-            card.name, card.strength, card.arrows, card.about
+            "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, unique: {} }},",
+            card.name, card.strength, card.arrows, card.about, card.unique
         )
         .unwrap();
     }
