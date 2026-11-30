@@ -19,6 +19,7 @@ use crate::{
     case::{self, Grid},
     menu::divider,
     npc::roll,
+    scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -43,6 +44,21 @@ const SHADOW: Rgb565 = Rgb565::new(1, 4, 6);
 const BOB: u32 = 15;
 /// The arrow, pointing down, from its top row: `#` ink and `o` white.
 const ARROW: [&str; 5] = ["#######", "#ooooo#", ".#ooo#.", "..#o#..", "...#..."];
+
+/// Taking a card: how light the rest is, in eighths; how long the frame
+/// around the one with the cursor stays on (three of four) and off; how
+/// fast the cards the player has none of twinkle.
+const TAKE_LIGHT: u8 = 4;
+const FRAME_BLINK: u32 = 8;
+const TWINKLE: u32 = 20;
+/// The twinkle, big and small (white, to show on a gold arrow): `a` its
+/// tips, `g` gold, `W` white.
+const STAR: [&str; 7] = [
+    "...a...", "...g...", "..gWg..", "agWWWga", "..gWg..", "...g...", "...a...",
+];
+const STAR_SMALL: [&str; 7] = ["", "", "...W...", "..WgW..", "...W...", "", ""];
+const GOLD: Rgb565 = Rgb565::new(31, 52, 8);
+const STAR_EDGE: Rgb565 = Rgb565::new(31, 43, 11);
 
 const FRAME: Rgb565 = Rgb565::new(7, 10, 3);
 const MAT: Rgb565 = Rgb565::new(22, 42, 13);
@@ -453,7 +469,7 @@ impl Duel {
                 let first = self.spoils(Side::You).next();
                 self.square = first.unwrap_or(0);
                 self.phase = Phase::Take;
-                self.say_take();
+                self.say(format_args!("Take one!"));
                 return Some(Sfx::Open);
             }
             Outcome::Lost(_) => {
@@ -473,12 +489,6 @@ impl Duel {
         Some(Sfx::Close)
     }
 
-    fn say_take(&mut self) {
-        if let Some(card) = self.board.card(self.square) {
-            self.say(format_args!("Take {}?", CARDS[usize::from(card.card)].name));
-        }
-    }
-
     /// The arrows go from one card the player can take to the next, A
     /// takes it.
     fn take(&mut self, pressed: Buttons) -> Option<Sfx> {
@@ -496,7 +506,6 @@ impl Duel {
             _ => return None,
         };
         self.square = spoils.get(at).copied().unwrap_or(self.square);
-        self.say_take();
         Some(Sfx::Cursor)
     }
 
@@ -507,10 +516,35 @@ impl Duel {
         owned: &[u8],
     ) -> Result<(), D::Error> {
         let screen = Rectangle::new(Point::zero(), Size::new(120, 120));
-        ui::backdrop(d, &screen)?;
         if self.phase == Phase::Pick {
+            ui::backdrop(d, &screen)?;
             return self.draw_pick(d, owned);
         }
+        // Taking a card: all but the cards that can be taken dimmed.
+        if self.phase == Phase::Take {
+            let light = TAKE_LIGHT;
+            self.draw_table(&mut Dim {
+                inner: &mut *d,
+                light,
+            })?;
+            self.draw_spoils(d, owned)?;
+        } else {
+            self.draw_table(d)?;
+        }
+        if !self.message.is_empty() {
+            let area = Rectangle::new(Point::zero(), Size::new(screen.size.width, 18));
+            ui::window(d, &area)?;
+            let width = (self.message.len() as u32 * CHAR.width) as i32;
+            let x = (area.size.width as i32 - width) / 2;
+            ui::text(d, &self.message, Point::new(x, 4), WHITE)?;
+        }
+        Ok(())
+    }
+
+    /// The board, the hands and the score, and while placing a card where
+    /// it would go.
+    fn draw_table<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        ui::backdrop(d, &Rectangle::new(Point::zero(), Size::new(120, 120)))?;
         self.draw_board(d)?;
         // Their hand face down on top, the player's below.
         let n = self.theirs.len() as i32;
@@ -576,20 +610,69 @@ impl Duel {
             }
             outline(d, self.square, 1)?;
         }
-        if self.phase == Phase::Take {
-            for at in self.spoils(Side::You).filter(|_| blink) {
-                outline(d, at, 0)?;
-            }
-            outline(d, self.square, 1)?;
-        }
-        if !self.message.is_empty() {
-            let area = Rectangle::new(Point::zero(), Size::new(screen.size.width, 18));
-            ui::window(d, &area)?;
-            let width = (self.message.len() as u32 * CHAR.width) as i32;
-            let x = (area.size.width as i32 - width) / 2;
-            ui::text(d, &self.message, Point::new(x, 4), WHITE)?;
-        }
         Ok(())
+    }
+
+    /// The cards that can be taken, bright; the one with the cursor in a
+    /// slowly blinking frame; those the player has none of yet twinkling;
+    /// and below, where the hand was, a line about the one with the cursor.
+    fn draw_spoils<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        owned: &[u8],
+    ) -> Result<(), D::Error> {
+        for at in self.spoils(Side::You) {
+            self.draw_square(d, at)?;
+        }
+        if self.tick / FRAME_BLINK % 4 != 3 {
+            let frame = square(self.square).offset(1);
+            frame
+                .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+                .draw(d)?;
+        }
+        let card = |at| self.board.card(at).map(|p| usize::from(p.card));
+        let twinkle = if (self.tick / TWINKLE).is_multiple_of(2) {
+            &STAR
+        } else {
+            &STAR_SMALL
+        };
+        for at in self
+            .spoils(Side::You)
+            .filter(|&at| card(at).is_some_and(|c| owned[c] == 0))
+        {
+            draw_pixels(
+                d,
+                square(at).top_left - Point::new(1, 1),
+                twinkle,
+                |c| match c {
+                    b'a' => Some(STAR_EDGE),
+                    b'g' => Some(GOLD),
+                    b'W' => Some(WHITE),
+                    _ => None,
+                },
+            )?;
+        }
+        let Some(card) = card(self.square) else {
+            return Ok(());
+        };
+        let area = Rectangle::new(Point::new(0, 102), Size::new(120, 18));
+        ui::window(d, &area)?;
+        let name = CARDS[card].name;
+        let mut rest = heapless::String::<16>::new();
+        let _ = match owned[card] {
+            0 => write!(rest, "new!"),
+            n => write!(rest, "you have {n}"),
+        };
+        // "you" goes if it doesn't fit.
+        let fits = |rest: &str| (name.len() + 2 + rest.len()) as u32 * CHAR.width <= 112;
+        let rest = if fits(&rest) { &rest[..] } else { &rest[4..] };
+        let width = (name.len() + 2 + rest.len()) as i32 * CHAR.width as i32;
+        let at = Point::new((120 - width) / 2, area.top_left.y + 4);
+        ui::text(d, name, at, WHITE)?;
+        let at = at + Point::new(name.len() as i32 * CHAR.width as i32, 0);
+        ui::text(d, ": ", at, WHITE)?;
+        let color = if owned[card] == 0 { GOLD } else { WHITE };
+        ui::text(d, rest, at + Point::new(2 * CHAR.width as i32, 0), color)
     }
 
     fn draw_board<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
@@ -597,23 +680,32 @@ impl Duel {
         let frame = Rectangle::new(BOARD - Point::new(2, 2), Size::new(side + 4, side + 4));
         d.fill_solid(&frame, FRAME)?;
         for at in 0..SQUARES {
-            let area = square(at);
-            d.fill_solid(&area, MAT_EDGE)?;
-            d.fill_solid(&area.offset(-1), MAT)?;
-            for y in (3..CELL - 2).step_by(3) {
-                let line = Size::new(CELL as u32 - 4, 1);
-                d.fill_solid(
-                    &Rectangle::new(area.top_left + Point::new(2, y), line),
-                    MAT_LINE,
-                )?;
-            }
-            match self.shown.0[at] {
-                Square::Empty => {}
-                Square::Rock => ROCK.draw_all(d, area.top_left + Point::new(2, 2))?,
-                Square::Card(card) => cards::draw_face(d, card, area.top_left, CELL as u32)?,
-            }
+            self.draw_square(d, at)?;
         }
         Ok(())
+    }
+
+    /// A square of the board, the mat and what's on it.
+    fn draw_square<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        at: usize,
+    ) -> Result<(), D::Error> {
+        let area = square(at);
+        d.fill_solid(&area, MAT_EDGE)?;
+        d.fill_solid(&area.offset(-1), MAT)?;
+        for y in (3..CELL - 2).step_by(3) {
+            let line = Size::new(CELL as u32 - 4, 1);
+            d.fill_solid(
+                &Rectangle::new(area.top_left + Point::new(2, y), line),
+                MAT_LINE,
+            )?;
+        }
+        match self.shown.0[at] {
+            Square::Empty => Ok(()),
+            Square::Rock => ROCK.draw_all(d, area.top_left + Point::new(2, 2)),
+            Square::Card(card) => cards::draw_face(d, card, area.top_left, CELL as u32),
+        }
     }
 
     /// Picking a hand: the Cards' grid, the cards left of each, and
@@ -686,14 +778,25 @@ impl Duel {
 /// The arrow over the card being played, its tip at `tip`.
 fn draw_arrow<D: DrawTarget<Color = Rgb565>>(d: &mut D, tip: Point) -> Result<(), D::Error> {
     let top_left = tip - Point::new(3, ARROW.len() as i32 - 1);
-    let pixels = ARROW.iter().enumerate().flat_map(|(y, row)| {
+    draw_pixels(d, top_left, &ARROW, |c| match c {
+        b'#' => Some(cards::INK),
+        b'o' => Some(WHITE),
+        _ => None,
+    })
+}
+
+/// A little picture from rows of letters, from `top_left`; `color` says
+/// what each letter is, `None` for nothing.
+fn draw_pixels<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    top_left: Point,
+    rows: &[&str],
+    color: impl Fn(u8) -> Option<Rgb565>,
+) -> Result<(), D::Error> {
+    let pixels = rows.iter().enumerate().flat_map(|(y, row)| {
+        let color = &color;
         row.bytes().enumerate().filter_map(move |(x, c)| {
-            let color = match c {
-                b'#' => cards::INK,
-                b'o' => WHITE,
-                _ => return None,
-            };
-            Some(Pixel(top_left + Point::new(x as i32, y as i32), color))
+            Some(Pixel(top_left + Point::new(x as i32, y as i32), color(c)?))
         })
     });
     d.draw_iter(pixels)

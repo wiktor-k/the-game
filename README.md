@@ -537,7 +537,10 @@ tie). The loser turns over, and so do the cards on its side it points at.
 A card that loses a fight takes nothing more. Once both hands are down,
 whoever has more cards wins; unless the game is friendly, the winner takes
 one of the loser's cards it turned over: the player chooses with the
-arrows and A, an opponent picks at random. Opponents keep what they win
+arrows and A, an opponent picks at random. When the player chooses,
+everything else is dimmed, the one with the cursor is framed, those they
+have none of yet twinkle, and a line below says "Owl: new!" or "Snake:
+you have 2". Opponents keep what they win
 (the last 32, in the save) and play with it, so it can be won back; they
 play by `skill`: 0 at random, 1 mostly and 2 always for the most cards
 taken, 3 also keeping their own cards covered.
