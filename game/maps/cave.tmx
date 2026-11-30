@@ -230,16 +230,35 @@
 
 (on talk
   (set seen-rubble)
-  (say "Rubble blocks the stairs down. Fists won't move this."))
+  (unless (has dynamite)
+    (say "Rubble blocks the stairs down. Fists won't move this."))
+  (use
+    (dynamite
+      (take dynamite)
+      (sound boom)
+      (set rubble-cleared)
+      (hide)
+      (say "BOOM! The rubble is gone. Stairs lead down into the dark."))
+    (else
+      (unless (has dynamite)
+        (when (in-party rin)
+          (say "Rin: The miner might know how to move it. Let's ask him."))))))
 
 (on touch
   (set seen-rubble)
-  (use dynamite)
-  (take dynamite)
-  (sound boom)
-  (set rubble-cleared)
-  (hide)
-  (say "BOOM! The rubble is gone. Stairs lead down into the dark."))</property>
+  (unless (has dynamite)
+    (say "Rubble blocks the stairs down. Fists won't move this."))
+  (use
+    (dynamite
+      (take dynamite)
+      (sound boom)
+      (set rubble-cleared)
+      (hide)
+      (say "BOOM! The rubble is gone. Stairs lead down into the dark."))
+    (else
+      (unless (has dynamite)
+        (when (in-party rin)
+          (say "Rin: The miner might know how to move it. Let's ask him."))))))</property>
    </properties>
   </object>
   <object id="9" name="slime" x="104" y="302">

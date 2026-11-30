@@ -107,7 +107,7 @@
         (say &quot;Rin's own card, in the bin. She won't miss it.&quot;)
         (set dojo-jar)
         (give rin-card))
-      (say &quot;Huh? Just a card in the bin. I'll leave it here.&quot;))))</property>
+      (say &quot;Huh? Just a card in the bin.&quot;))))</property>
    </properties>
    <point/>
   </object>

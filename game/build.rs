@@ -36,10 +36,11 @@ const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
 /// Fishing: the rod that lets the player fish, the catch while the player
-/// hasn't got it, and the rest by how often, out of their sum (cards only
-/// with the Cards to keep them in).
+/// hasn't got it and what's said on landing it, and the rest by how often,
+/// out of their sum (cards only with the Cards to keep them in).
 const FISHING_ROD: &str = "fishing-rod";
 const FIRST_CATCH: &str = "silver-cup";
+const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 const CATCHES: [(&str, u8); 5] = [
     ("fish", 50),
     ("shrimp", 30),
@@ -281,7 +282,7 @@ fn main() {
     .unwrap();
     writeln!(
         code,
-        "pub const FIRST_CATCH: usize = {};",
+        "pub const FIRST_CATCH: usize = {};\npub const FIRST_CATCH_SAY: &str = {FIRST_CATCH_SAY:?};",
         item(FIRST_CATCH)
     )
     .unwrap();
@@ -1176,7 +1177,7 @@ fn convert_chest(
     }
     // The game notes what came in ("Got 1 Potion"). A card stays put until
     // there are the Cards (`card-case`) to keep it in: it's just a card
-    // till then.
+    // till then, and the lid closes on it again.
     let flag = format!("chest:{map}:{}", object.id());
     let say = match props.get("say") {
         Some(StringValue(line)) => Some(format!("{line:?}")),
@@ -1187,11 +1188,11 @@ fn convert_chest(
         .as_ref()
         .map(|line| format!("(say {line})"))
         .unwrap_or_default();
-    let take = format!("(do {first} (set {flag}) (give {id} {count}))");
+    let take = format!("(do (open) {first} (set {flag}) (give {id} {count}))");
     let take = match card {
         true => {
             let leave = say.unwrap_or_else(|| "\"Huh? Just a card.\"".into());
-            format!("(if (has {CARD_CASE}) {take} (say {leave} \"I'll leave it here.\"))")
+            format!("(if (has {CARD_CASE}) {take} (do (open) (say {leave})))")
         }
         false => take,
     };

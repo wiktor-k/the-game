@@ -510,7 +510,8 @@
         (if (won)
           (say &quot;Oh no. Please don't tell Master.&quot;)
           (if (lost)
-            (say &quot;Ha! Even a sleepy panda wins sometimes.&quot;)
+            (say &quot;Ha! Even a sleepy panda wins sometimes.&quot;
+                 &quot;Want your card back? Win a rematch.&quot;)
             (say &quot;Back to kicking, then.&quot;))))
       (&quot;Not now&quot;))))</property>
     <property name="sprite" value="NinjaGray"/>
@@ -572,7 +573,8 @@
         (if (won)
           (say &quot;No fair! ...Fine, take it.&quot;)
           (if (lost)
-            (say &quot;I win! That one's mine now.&quot;)
+            (say &quot;I win! That one's mine now.&quot;
+                 &quot;Unless you beat me next time. Rematch!&quot;)
             (say &quot;Scared? Ha!&quot;))))
       (&quot;Not now&quot;))))</property>
     <property name="sprite" value="Child"/>
@@ -671,7 +673,7 @@
   <object id="36" name="chest" x="72.0824" y="137.986">
    <properties>
     <property name="chest" value="larva-card"/>
-    <property name="say" value="I thought the Silver Cup would be here, but it's just a card."/>
+    <property name="say" value="There's no Silver Cup here, just an old card."/>
    </properties>
    <point/>
   </object>
@@ -707,7 +709,8 @@
         (if (won)
           (say "Well played. You've earned that card.")
           (if (lost)
-            (say "The guard wins! I'll keep that one.")
+            (say "The guard wins! I'll keep that one."
+                 "Win a rematch, and it's yours again.")
             (say "Another time, then."))))
       ("Not now"))))</property>
     <property name="sprite" value="Knight"/>

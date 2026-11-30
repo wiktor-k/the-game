@@ -147,12 +147,17 @@ pub enum Op {
     /// Opens a shop selling these items.
     Shop(Vec<u16>),
     /// Asks the player to pick one of these items from the bag, with
-    /// `title` instead of "Use what?"; the script goes on if they do and
-    /// stops if they don't.
+    /// `title` instead of "Use what?"; the script goes on if they do, and
+    /// if they don't it jumps to `otherwise`, or stops without one.
     Use {
         items: Vec<u16>,
         title: Option<String>,
+        otherwise: Option<usize>,
     },
+    /// A chest's lid, open until the talk is over.
+    Open,
+    /// Keeps the player from walking away until the talk is over.
+    Lock,
     /// Takes the player to the point named in a map (file name without
     /// `.tmx`), as a warp object does. The build resolves the names.
     Warp {
@@ -308,9 +313,15 @@ impl Op {
             Op::GiveGold(gold) => format!("Op::GiveGold({gold})"),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
-            Op::Use { items, title } => {
-                format!("Op::Use {{ items: &{items:?}, title: {title:?} }}")
-            }
+            Op::Use {
+                items,
+                title,
+                otherwise,
+            } => format!(
+                "Op::Use {{ items: &{items:?}, title: {title:?}, otherwise: {otherwise:?} }}"
+            ),
+            Op::Open => "Op::Open".into(),
+            Op::Lock => "Op::Lock".into(),
             Op::Warp { .. } => unreachable!("the build numbers warps once it knows the maps"),
         }
     }
@@ -862,6 +873,10 @@ fn compile_with(
         | Op::JumpIfHas { target, .. }
         | Op::JumpIfMember { target, .. }
         | Op::JumpIfPicked { target, .. }
+        | Op::Use {
+            otherwise: Some(target),
+            ..
+        }
         | Op::JumpIfWon { target, .. }
         | Op::JumpIfLost { target, .. }
         | Op::JumpIfFull { target, .. }
@@ -1183,24 +1198,38 @@ impl Compiler<'_> {
                     for arg in args {
                         items.extend(self.items_of(arg)?);
                     }
-                    self.ops.push(Op::Use { items, title });
+                    self.ops.push(Op::Use {
+                        items,
+                        title,
+                        otherwise: None,
+                    });
                     return Ok(());
                 }
-                let mut branches = Vec::new();
+                // (else commands…) runs if nothing is picked.
+                let (mut branches, mut otherwise) = (Vec::new(), None);
                 for arg in args {
                     let Expr::List(parts, line) = arg else {
                         unreachable!()
                     };
-                    let Some((items, body)) = parts.split_first() else {
-                        return Err(format!("line {line}: expected (item commands…)"));
-                    };
-                    branches.push((self.items_of(items)?, body));
+                    match parts.split_first() {
+                        Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
+                        Some((items, body)) => branches.push((self.items_of(items)?, body)),
+                        None => return Err(format!("line {line}: expected (item commands…)")),
+                    }
+                }
+                if branches.is_empty() {
+                    return Err(format!("line {line}: (use …) needs an item"));
                 }
                 let items = branches
                     .iter()
                     .flat_map(|(items, _)| items.clone())
                     .collect();
-                self.ops.push(Op::Use { items, title });
+                let none = otherwise.map(|_| self.label());
+                self.ops.push(Op::Use {
+                    items,
+                    title,
+                    otherwise: none,
+                });
                 let end = self.label();
                 for (items, body) in branches {
                     let (next, run) = (self.label(), self.label());
@@ -1223,6 +1252,12 @@ impl Compiler<'_> {
                     }
                     self.ops.push(Op::Jump(end));
                     self.place(next);
+                }
+                if let (Some(none), Some(body)) = (none, otherwise) {
+                    self.place(none);
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
                 }
                 self.place(end);
             }
@@ -1278,6 +1313,11 @@ impl Compiler<'_> {
                     skill,
                     friendly,
                 });
+            }
+            "open" | "lock" => {
+                arity(0..=0)?;
+                self.ops
+                    .push(if head == "open" { Op::Open } else { Op::Lock });
             }
             "wander" => {
                 arity(1..=1)?;
@@ -1716,6 +1756,12 @@ mod tests {
                     state.party.retain(|m| m != member);
                     None
                 }
+                Op::Use {
+                    items, otherwise, ..
+                } if !items.contains(&state.picked) => match otherwise {
+                    Some(target) => Some(*target),
+                    None => return said,
+                },
                 Op::Jump(target) => Some(*target),
                 Op::End => return said,
                 _ => None,
@@ -1886,11 +1932,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(script.touch, Some(0));
-        let only = |items: Vec<u16>| Op::Use { items, title: None };
+        let only = |items: Vec<u16>| Op::Use {
+            items,
+            title: None,
+            otherwise: None,
+        };
         assert_eq!(script.ops[0], only(vec![0]));
         assert_eq!(
             only(vec![1]).to_rust(),
-            "Op::Use { items: &[1], title: None }"
+            "Op::Use { items: &[1], title: None, otherwise: None }"
         );
         assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
     }
@@ -2014,9 +2064,9 @@ mod tests {
         assert_eq!(state.items, [0, 1]);
         state.picked = 1;
         assert_eq!(talk(src, &mut state), ["Ouch.", "Bye."]);
-        // Nothing picked: no branch.
+        // Nothing picked: the talk stops.
         state.picked = 2;
-        assert_eq!(talk(src, &mut state), ["Bye."]);
+        assert_eq!(talk(src, &mut state), Vec::<String>::new());
         assert!(err("(on talk (use (potion) medipack))").contains("expected a name"));
         assert!(err("(on talk (use ()))").contains("expected (item commands…)"));
     }
@@ -2032,13 +2082,14 @@ mod tests {
             script.ops[0],
             Op::Use {
                 items: vec![0, 1],
-                title
+                title,
+                otherwise: None
             }
         );
         for (picked, said) in [
             (0, vec!["Yum.", "Bye."]),
             (1, vec!["Yum.", "Bye."]),
-            (2, vec!["Bye."]),
+            (2, vec![]),
         ] {
             let mut state = State {
                 items: [1, 1],
@@ -2052,10 +2103,22 @@ mod tests {
             script.ops[0],
             Op::Use {
                 items: vec![0, 1],
-                title: None
+                title: None,
+                otherwise: None
             }
         );
         assert!(err(r#"(on talk (use "Give what?"))"#).contains("takes 1 to"));
+        assert!(err(r#"(on talk (use (else (say "No?"))))"#).contains("needs an item"));
+        // Nothing picked runs (else …) instead of stopping.
+        let src = r#"(on talk (use (potion (say "Thanks.")) (else (say "None?"))) (say "Bye."))"#;
+        for (picked, said) in [(0, vec!["Thanks.", "Bye."]), (2, vec!["None?", "Bye."])] {
+            let mut state = State {
+                items: [1, 1],
+                picked,
+                ..State::default()
+            };
+            assert_eq!(talk(src, &mut state), said, "picked {picked}");
+        }
     }
 
     #[test]

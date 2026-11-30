@@ -123,11 +123,17 @@ pub enum Op {
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
     /// Asks the player to pick one of these items, with `title` instead of
-    /// "Use what?"; goes on if they do, stops if they don't.
+    /// "Use what?"; goes on if they do, jumps to `otherwise` if they don't,
+    /// or stops without one.
     Use {
         items: &'static [u16],
         title: Option<&'static str>,
+        otherwise: Option<u16>,
     },
+    /// Opens a chest's lid until the talk is over.
+    Open,
+    /// Keeps the player from walking away until the talk is over.
+    Lock,
     /// Takes the player to `SCRIPT_WARPS[n]`.
     Warp(u16),
     /// Takes one of what was picked, see [`Op::Use`].
@@ -288,8 +294,8 @@ enum Wait {
     Save,
     /// Until the leader is up again.
     Sleep,
-    /// Until the player picks an item, or doesn't.
-    Pick,
+    /// Until the player picks an item, or doesn't; where to go then.
+    Pick(Option<u16>),
     /// Until the battle is over.
     Fight,
     Done,
@@ -299,6 +305,9 @@ enum Wait {
 struct Thread {
     pc: u16,
     wait: Wait,
+    /// See [`Op::Open`] and [`Op::Lock`].
+    open: bool,
+    locked: bool,
 }
 
 impl Thread {
@@ -307,10 +316,14 @@ impl Thread {
             Some(pc) => Thread {
                 pc,
                 wait: Wait::Ready,
+                open: false,
+                locked: false,
             },
             None => Thread {
                 pc: 0,
                 wait: Wait::Done,
+                open: false,
+                locked: false,
             },
         }
     }
@@ -374,13 +387,13 @@ impl Npc {
         self.talk = None;
     }
 
+    /// Talking, and the player has to stay for it, see [`Op::Lock`].
+    pub fn locks(&self) -> bool {
+        self.talk.is_some_and(|thread| thread.locked)
+    }
+
     /// Runs the script for one tick. `me` is the index of this NPC.
     pub fn update(&mut self, me: usize, world: &mut World) {
-        if let Some(flag) = self.def.chest {
-            self.actor.sprite = Sprite::Chest {
-                open: world.flags[usize::from(flag)],
-            };
-        }
         match self.talk {
             Some(mut thread) => {
                 self.run(&mut thread, me, world);
@@ -391,6 +404,11 @@ impl Npc {
                 self.run(&mut thread, me, world);
                 self.start = thread;
             }
+        }
+        if let Some(flag) = self.def.chest {
+            self.actor.sprite = Sprite::Chest {
+                open: world.flags[usize::from(flag)] || self.talk.is_some_and(|t| t.open),
+            };
         }
     }
 
@@ -420,14 +438,18 @@ impl Npc {
                 Wait::Shop if world.shop.is_some() => break,
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
-                Wait::Pick => match *world.pick {
+                Wait::Pick(otherwise) => match *world.pick {
                     Pick::Asking(..) => break,
                     Pick::Picked(picked) => {
                         *world.pick = Pick::None;
                         self.picked = picked;
-                        if picked.is_none() {
-                            thread.wait = Wait::Done;
-                            break;
+                        match (picked, otherwise) {
+                            (Some(_), _) => {}
+                            (None, Some(target)) => thread.pc = target,
+                            (None, None) => {
+                                thread.wait = Wait::Done;
+                                break;
+                            }
                         }
                     }
                     Pick::None => {}
@@ -686,14 +708,20 @@ impl Npc {
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }
-                Op::Use { items, title } => {
+                Op::Use {
+                    items,
+                    title,
+                    otherwise,
+                } => {
                     if world.dialogue.is_some() || *world.pick != Pick::None {
                         thread.pc -= 1;
                         break;
                     }
                     *world.pick = Pick::Asking(items, title);
-                    thread.wait = Wait::Pick;
+                    thread.wait = Wait::Pick(otherwise);
                 }
+                Op::Open => thread.open = true,
+                Op::Lock => thread.locked = true,
                 Op::Shop(wares) => {
                     if world.dialogue.is_some() || world.shop.is_some() {
                         thread.pc -= 1;

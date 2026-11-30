@@ -159,6 +159,8 @@ doesn't stop anything, and walking away closes it.
 | `(walk dir tiles)` | `dir` is `up`, `down`, `left` or `right`; waits while blocked |
 | `(wander tiles)` | a tile's step in a free direction, at random, never more than `tiles` from where the NPC started |
 | `(face dir)`, `(face player)` | |
+| `(lock)` | the player can't walk away, or open the menu, until the talk ends |
+| `(open)` | a chest's lid opens until the talk ends |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
@@ -172,7 +174,7 @@ doesn't stop anything, and walking away closes it.
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
 | `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
-| `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))` |
+| `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
 | `(use "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(use "Give what?" (food (take picked) (say "Yum!")))` |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
@@ -257,7 +259,8 @@ icons cut out of the pack's `Ui/Skill Icon`.
 A chest is an object with a `chest` property naming the item (or card) in
 it, plus an optional `count`, `level` and `say` (a line said on opening
 it); like NPCs, use a point object. It gives its item once and stays open
-(a flag `chest:<map>:<object id>` remembers it).
+(a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
+lid closing again, until the player has the Cards.
 
 ### Shops
 
@@ -342,8 +345,8 @@ monsters are gone until the map is entered again, unless `defeated`.
 ## Fishing
 
 With the `fishing-rod` item, facing a `fishing` rectangle, A casts. What's
-caught: the Silver Cup (`FIRST_CATCH` in `game/build.rs`) while the player
-hasn't got it, otherwise one of `CATCHES`, by weight (cards only with the
+caught: the Silver Cup (`FIRST_CATCH` in `game/build.rs`, with a line,
+`FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of `CATCHES`, by weight (cards only with the
 `card-case`).
 
 ## Cards

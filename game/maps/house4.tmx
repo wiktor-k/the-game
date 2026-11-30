@@ -110,10 +110,9 @@
     (say "Mom's old books.")
     (if (has card-case)
       (do
-        (say "Between the books, a card... with Mom on it!"
-             "Mom: Oh, my old card! I don't play anymore, dear. Take it, if you like.")
+        (say "Between the books, a card... with Mom on it!")
         (set mom-card-found)
-        (give mom-card))
+        (set mom-saw-card))
       (say "Between the books, a little picture of Mom."))))</property>
    </properties>
    <point/>
@@ -138,7 +137,17 @@
   </object>
   <object id="5" name="Mom" x="104" y="46">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on start
+  (loop
+    (when mom-saw-card
+      (clear mom-saw-card)
+      (face player)
+      (say "Oh, my old card! I don't play anymore, dear. Take it, if you like.")
+      (give mom-card)
+      (face down))
+    (wait 1)))
+
+(on talk
   (face player)
   (if got-allowance
     (one-of

@@ -47,14 +47,12 @@
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (exp 40) (gold 0))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and brings them back on its fifth turn.
-(monster cyclops "Cyclops" "DemonCyclop" (hp 350) (attack 26) (defense 12) (speed 6) (exp 300) (gold 400)
+(monster cyclops "Cyclops" "DemonCyclop" (hp 400) (attack 26) (defense 12) (speed 6) (exp 300) (gold 400)
   (music "34  - Fight") (boss)
   (on turn
-    (when (alone 1) (say "Four..."))
-    (when (alone 2) (say "Three..."))
-    (when (alone 3) (say "Two..."))
-    (when (alone 4) (say "One..."))
-    (when (alone 5) (say "Rise, my Flams!") (revive))
+    (when (alone 1) (say "Two..."))
+    (when (alone 2) (say "One..."))
+    (when (alone 3) (say "Rise, my Flams!") (revive))
     (attack))
   (on attacked
     (unless (alone) (say "Counter: Fire!") (fire 40)))

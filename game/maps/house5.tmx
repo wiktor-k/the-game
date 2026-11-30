@@ -112,6 +112,7 @@
    <properties>
     <property name="script">(on talk
   (face player)
+  (lock)
   (if got-permit
     (do
       (unless (has gold-cup)
@@ -134,7 +135,8 @@
           (if (won)
             (say "Remarkable. I haven't lost like that in forty years.")
             (if (lost)
-              (say "Experience wins today. Come back when you're ready.")
+              (say "Experience wins today. Come back when you're ready."
+                   "Beat me in a rematch, and the card is yours again.")
               (say "Another time, then. I'm not going anywhere."))))))
     (do
       (unless asked-for-help

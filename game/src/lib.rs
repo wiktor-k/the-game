@@ -743,7 +743,9 @@ impl Game {
             }
             return;
         }
-        if pressed.x && self.dialogue.is_none() {
+        // Some talks keep the player there until they're over.
+        let locked = self.npcs.iter().any(Npc::locks);
+        if pressed.x && self.dialogue.is_none() && !locked {
             let slots = self.map.safe().then(|| Slots::save(&self.saves));
             let mut menu = Menu::new(slots);
             menu.escape = self.map.exit().is_some();
@@ -797,6 +799,7 @@ impl Game {
                         self.dialogue = None;
                     }
                 }
+                None if locked => {}
                 None => {
                     if let Some(npc) = self.npc_in_front() {
                         self.npcs[npc].talk();
@@ -812,7 +815,7 @@ impl Game {
         }
 
         let before = self.player.pos;
-        if choosing || self.fishing.is_some() {
+        if choosing || locked || self.fishing.is_some() {
             self.player.walk = 0;
         } else {
             self.move_player(input);
@@ -825,7 +828,7 @@ impl Game {
         // Walking into something with a `touch` section, like a locked
         // door, runs it once per bump.
         let pushing = input.up || input.down || input.left || input.right;
-        let bumped = (pushing && !walking && self.dialogue.is_none())
+        let bumped = (pushing && !walking && !locked && self.dialogue.is_none())
             .then(|| self.npc_in_front())
             .flatten()
             .filter(|&i| self.npcs[i].def.touch.is_some());
@@ -1283,6 +1286,9 @@ impl Game {
                 if let Some(fishing) = &mut self.fishing {
                     fishing.hold_up(what);
                 }
+                if what == Gain::Item(assets::FIRST_CATCH) {
+                    self.dialogue = Some(Dialogue::new(assets::FIRST_CATCH_SAY, None));
+                }
             }
             fishing::Step::GotAway => {
                 self.fishing = None;
@@ -1679,11 +1685,13 @@ impl Game {
                     assets::ITEMS[assets::CARD_CASE].icon
                 }
             };
-            let icon_size = icon.size().width as i32;
+            // Fitted as in the item list; a tall one makes the box taller.
+            let max = Size::new(16, 16);
+            let icon_size = icon.fit_size(max);
             let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
-            let name_x = icon_x + icon_size + 2;
+            let name_x = icon_x + icon_size.width as i32 + 2;
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
-            let height = ui::CHAR.height + 8;
+            let height = (ui::CHAR.height + 8).max(icon_size.height + 6);
             let x = (size.width.saturating_sub(width) / 2) as i32;
             let y = match self.dialogue.is_some() && self.dialogue_top() {
                 true => size.height as i32 - height as i32 - 4,
@@ -1691,10 +1699,11 @@ impl Game {
             };
             let area = Rectangle::new(Point::new(x, y), Size::new(width, height));
             ui::window(&mut screen, &area)?;
-            let text_at = |x| area.top_left + Point::new(x, 4);
+            let middle = |h: u32| (height as i32 - h as i32) / 2;
+            let text_at = |x| area.top_left + Point::new(x, middle(ui::CHAR.height));
             ui::text(&mut screen, &got, text_at(5), ui::WHITE)?;
-            let icon_at = area.top_left + Point::new(icon_x, (height as i32 - icon_size) / 2);
-            icon.draw_all(&mut screen, icon_at)?;
+            let icon_at = area.top_left + Point::new(icon_x, middle(icon_size.height));
+            icon.draw_fit(&mut screen, icon_at, max)?;
             ui::text(&mut screen, &name, text_at(name_x), ui::WHITE)?;
         }
 
@@ -2176,7 +2185,14 @@ mod tests {
         assert!(said(&mut game, 4).contains("picture of Mom"));
         game.inventory[assets::CARD_CASE] = 1;
         tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 6).contains("don't play anymore"));
+        assert!(said(&mut game, 4).contains("with Mom on it"));
+        // Mom turns to say so, then back.
+        let at = game.npcs.iter().position(|n| n.def.name == "Mom").unwrap();
+        tap(&mut game, Buttons::default());
+        assert_ne!(game.npcs[at].actor.dir, Dir::Down, "didn't turn");
+        assert!(said(&mut game, 4).contains("don't play anymore"));
+        tap(&mut game, Buttons::default());
+        assert_eq!(game.npcs[at].actor.dir, Dir::Down, "didn't turn back");
         assert_eq!(game.cards[mom], 1);
         game.notes.clear();
         tap(&mut game, PRESS_A);
@@ -2184,27 +2200,86 @@ mod tests {
         assert_eq!(game.cards[mom], 1, "found twice");
     }
 
+    /// Ben's wife keeps the player there until she's done, cards and all;
+    /// then they can go.
+    #[test]
+    fn some_talks_keep_the_player_there() {
+        let mut game = next_to(&assets::HOUSE1, "Ben's wife", Dir::Down, Dir::Up);
+        let start = game.player.pos;
+        let (down, x) = (
+            Buttons {
+                down: true,
+                ..Buttons::default()
+            },
+            Buttons {
+                x: true,
+                ..Buttons::default()
+            },
+        );
+        tap(&mut game, PRESS_A);
+        press(&mut game, down, 30);
+        assert_eq!(game.player.pos, start, "walked away");
+        assert!(game.dialogue.is_some(), "stopped talking");
+        tap(&mut game, x);
+        assert!(game.menu.is_none(), "opened the menu");
+        for _ in 0..30 {
+            if game.dialogue.is_none() {
+                break;
+            }
+            // "Not now" to the game.
+            if game
+                .dialogue
+                .as_ref()
+                .unwrap()
+                .choosing(game.view.get().width)
+            {
+                tap(&mut game, down);
+            }
+            tap(&mut game, PRESS_A);
+        }
+        assert!(game.dialogue.is_none());
+        tap(&mut game, Buttons::default());
+        press(&mut game, down, 30);
+        assert_ne!(game.player.pos, start, "still held");
+    }
+
     /// Where the Silver Cup used to be, a card, and a line about it either
     /// way.
     #[test]
     fn the_cup_chest_has_a_card_now() {
-        let chest = assets::VILLAGE.npcs.iter().find(|n| {
+        let at = assets::VILLAGE.npcs.iter().position(|n| {
             n.chest.is_some()
                 && n.ops
                     .iter()
                     .any(|op| matches!(op, npc::Op::Say(s) if s.contains("Silver Cup")))
         });
-        let ops = chest.expect("no chest says so").ops;
-        let says = ops
-            .iter()
-            .filter(|op| matches!(op, npc::Op::Say(s) if s.contains("Silver Cup")));
-        assert_eq!(says.count(), 2, "with the Cards and without");
-        assert!(ops.iter().any(|op| matches!(op, npc::Op::GiveCard(..))));
+        let at = at.expect("no chest says so");
+        let ops = assets::VILLAGE.npcs[at].ops;
         assert!(
             !ops.iter().any(
                 |op| matches!(op, npc::Op::Give(i, _) if usize::from(*i) == assets::FIRST_CATCH)
             )
         );
+        let feet = assets::VILLAGE.npcs[at].feet;
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), feet + Point::new(0, 12));
+        (game.sleep, game.dialogue) = (None, None);
+        game.player.dir = Dir::Up;
+        let open = |game: &Game| matches!(game.npcs[at].actor.sprite, Sprite::Chest { open: true });
+        // Without the Cards: a look inside, and the lid closes again.
+        tap(&mut game, PRESS_A);
+        tap(&mut game, Buttons::default());
+        assert!(open(&game), "not opened");
+        assert!(said(&mut game, 5).contains("no Silver Cup"));
+        tap(&mut game, Buttons::default());
+        assert!(!open(&game), "left open");
+        assert!(game.cards.iter().all(|&n| n == 0));
+        // With them, the card is taken and the chest stays open.
+        game.inventory[assets::CARD_CASE] = 1;
+        tap(&mut game, PRESS_A);
+        said(&mut game, 5);
+        tap(&mut game, Buttons::default());
+        assert!(open(&game), "closed again");
+        assert_eq!(game.cards.iter().sum::<u8>(), 1);
     }
 
     /// On the river bank, facing the water.
@@ -2250,6 +2325,9 @@ mod tests {
             Some(&(Gain::Item(assets::FIRST_CATCH), 1))
         );
         assert_eq!(game.player.feet(), feet, "walked off fishing");
+        // Held up while saying so.
+        assert!(said(&mut game, 3).contains("that's where it is"));
+        assert!(game.fishing.is_some(), "put away before reading");
         for _ in 0..70 {
             game.update(Buttons::default());
         }
@@ -2940,15 +3018,23 @@ mod tests {
             b: true,
             ..Default::default()
         };
-        press(&mut game, up, 10); // bump into the rubble: what to use?
+        let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
+        let _ = game.party.push(Stats::new(rin.unwrap() as u16));
+        press(&mut game, up, 10); // bump into the rubble
+        let text = |game: &Game| game.dialogue.as_ref().map(|d| d.text);
+        assert!(text(&game).is_some_and(|t| t.contains("Fists won't")));
+        read_all(&mut game); // what to use?
         assert!(game.menu.is_some(), "no item picker");
         tap(&mut game, b); // nothing fits
+        assert!(text(&game).is_some_and(|t| t.contains("miner")));
         read_all(&mut game);
         assert!(!game.npcs[rubble].hidden, "cleared without dynamite");
 
+        // With dynamite, straight to it.
         game.inventory[dynamite] = 1;
         press(&mut game, Buttons::default(), 2);
         press(&mut game, up, 10);
+        assert!(game.dialogue.is_none(), "{:?}", text(&game));
         assert!(game.menu.is_some(), "no item picker");
         game.take_audio();
         tap(&mut game, a); // the dynamite
@@ -3693,8 +3779,8 @@ mod battle_tests {
             .map(String::as_str)
             .filter(|m| m.ends_with("..."))
             .collect();
-        assert_eq!(count, ["Four...", "Three...", "Two...", "One..."]);
-        assert!(turns >= 4, "back after {turns} turns");
+        assert_eq!(count, ["Two...", "One..."]);
+        assert!(turns >= 2, "back after {turns} turns");
         // A chance in four each time: if not yet, then soon.
         if !countered.get() {
             play(&mut game, &[down, A], |game| {
@@ -4809,6 +4895,7 @@ mod item_tests {
                 Op::Use {
                     items: &[KEY as u16],
                     title: None,
+                    otherwise: None,
                 },
                 Op::Take(KEY as u16, 1),
                 Op::Hide,
