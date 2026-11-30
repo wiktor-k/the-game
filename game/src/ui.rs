@@ -99,6 +99,57 @@ pub fn text_right<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
+/// What a press does to a yes-or-no question, see [`question`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Yes,
+    No,
+    /// The arrow moved.
+    Moved,
+    Waiting,
+}
+
+/// Answers a yes-or-no question with the buttons newly `pressed`: up and
+/// down move the arrow, on Yes if `yes`; A answers; B says no.
+pub fn answer(pressed: crate::Buttons, yes: &mut bool) -> Answer {
+    if pressed.up || pressed.down {
+        *yes = !*yes;
+        return Answer::Moved;
+    }
+    match () {
+        _ if pressed.a && *yes => Answer::Yes,
+        _ if pressed.a || pressed.b => Answer::No,
+        _ => Answer::Waiting,
+    }
+}
+
+/// A yes-or-no question in a window centred on `center`, the arrow on Yes
+/// if `yes`.
+pub fn question<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    question: &str,
+    center: Point,
+    yes: bool,
+) -> Result<(), D::Error> {
+    let line = CHAR.height as i32;
+    let size = Size::new(
+        question.len() as u32 * CHAR.width + 16,
+        3 * line as u32 + 10,
+    );
+    let area = Rectangle::with_center(center, size);
+    window(d, &area)?;
+    let at = area.top_left + Point::new(8, 5);
+    text(d, question, at, WHITE)?;
+    for (i, choice) in ["Yes", "No"].into_iter().enumerate() {
+        let at = at + Point::new(6, line * (i as i32 + 1));
+        text(d, choice, at, WHITE)?;
+        if (i == 0) == yes {
+            arrow(d, at + Point::new(-3, 4), false)?;
+        }
+    }
+    Ok(())
+}
+
 /// A small triangle pointing right (`down` false) or down, `tip` at its point.
 pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,

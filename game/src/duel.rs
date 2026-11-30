@@ -87,11 +87,20 @@ enum Phase {
     Taken,
 }
 
+/// What's asked while picking a hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    Play,
+    Quit,
+}
+
 pub struct Duel {
     skill: Skill,
     friendly: bool,
     phase: Phase,
     grid: Grid,
+    /// A question while picking, and whether Yes has the arrow.
+    asking: Option<(Ask, bool)>,
     yours: heapless::Vec<Placed, HAND>,
     /// The hand picked, to start with next time.
     picked: heapless::Vec<u8, HAND>,
@@ -147,6 +156,7 @@ impl Duel {
             friendly,
             phase: Phase::Pick,
             grid: Grid::default(),
+            asking: None,
             yours: heapless::Vec::new(),
             picked: heapless::Vec::new(),
             theirs,
@@ -169,6 +179,9 @@ impl Duel {
             if duel.left(owned, usize::from(card)) > 0 {
                 let _ = duel.yours.push(Placed::of(usize::from(card), Side::You));
             }
+        }
+        if duel.yours.is_full() {
+            duel.asking = Some((Ask::Play, true));
         }
         duel
     }
@@ -231,11 +244,31 @@ impl Duel {
         )
     }
 
-    /// Picking a hand: A adds the card with the cursor, or once there are
-    /// five starts the game; B takes the last one back, or backs out.
+    /// Picking a hand: A adds the card with the cursor, and with five
+    /// asks whether to play them; B takes the last one back, or with none
+    /// asks whether to quit.
     fn pick(&mut self, pressed: Buttons, owned: &[u8]) -> Option<Sfx> {
+        if let Some((ask, yes)) = &mut self.asking {
+            let ask = *ask;
+            return match ui::answer(pressed, yes) {
+                ui::Answer::Moved => Some(Sfx::Cursor),
+                ui::Answer::No => {
+                    self.asking = None;
+                    Some(Sfx::Close)
+                }
+                ui::Answer::Yes => {
+                    self.asking = None;
+                    match ask {
+                        Ask::Play => self.start(),
+                        Ask::Quit => (self.result, self.done) = (Outcome::Quit, true),
+                    }
+                    Some(Sfx::Open)
+                }
+                ui::Answer::Waiting => None,
+            };
+        }
         if pressed.a && self.yours.is_full() {
-            self.start();
+            self.asking = Some((Ask::Play, true));
             return Some(Sfx::Open);
         }
         if pressed.a {
@@ -244,11 +277,15 @@ impl Duel {
                 return Some(Sfx::Denied);
             }
             let _ = self.yours.push(Placed::of(card, Side::You));
+            if self.yours.is_full() {
+                self.asking = Some((Ask::Play, true));
+            }
             return Some(Sfx::Cursor);
         }
         if pressed.b {
             if self.yours.pop().is_none() {
-                (self.result, self.done) = (Outcome::Quit, true);
+                self.asking = Some((Ask::Quit, false));
+                return Some(Sfx::Open);
             }
             return Some(Sfx::Close);
         }
@@ -601,22 +638,22 @@ impl Duel {
         for (card, count) in counts.iter_mut().enumerate() {
             *count = self.left(owned, card);
         }
+        // The text goes clear of the more triangle on the grid's bottom.
         let bottom = self
             .grid
-            .draw(d, &area, top + 15, top + 12, owned, &counts)?;
+            .draw(d, &area, top + 14, top + 11, owned, &counts)?
+            + 4;
         let card = self.grid.cursor;
         let enough = owned.iter().map(|&n| usize::from(n)).sum::<usize>() >= HAND;
-        if self.yours.is_full() {
-            ui::text(d, "A to play", Point::new(left, bottom + 2), WHITE)?;
-        } else if !enough {
-            ui::text(d, "Too few cards", Point::new(left, bottom + 2), GREY)?;
+        if !enough {
+            ui::text(d, "Too few cards", Point::new(left, bottom), GREY)?;
         } else {
             case::draw_name(
                 d,
                 card,
                 owned[card] > 0,
                 counts[card],
-                (left, right, bottom + 2),
+                (left, right, bottom),
             )?;
         }
         for i in 0..HAND {
@@ -636,6 +673,14 @@ impl Duel {
                     d.draw_iter(dots.map(|p| Pixel(p, GREY)))?;
                 }
             }
+        }
+        // Over the grid, clear of the hand.
+        if let Some((ask, yes)) = self.asking {
+            let question = match ask {
+                Ask::Play => "Play these?",
+                Ask::Quit => "Quit?",
+            };
+            ui::question(d, question, area.center(), yes)?;
         }
         Ok(())
     }
@@ -696,6 +741,7 @@ mod tests {
         right: true,
         ..NONE
     };
+    const DOWN: Buttons = Buttons { down: true, ..NONE };
 
     /// Two of each of the first cards.
     fn owned() -> [u8; CARD_COUNT] {
@@ -735,11 +781,29 @@ mod tests {
         duel.update(B, &owned);
         assert_eq!(duel.yours.len(), 1, "B takes one back");
         duel.update(B, &owned);
-        assert_eq!(
-            duel.update(B, &owned).0,
-            Outcome::Quit,
-            "B with none backs out"
-        );
+        // B with none asks first, No by default.
+        duel.update(B, &owned);
+        assert_eq!(duel.asking, Some((Ask::Quit, false)));
+        assert_eq!(duel.update(A, &owned).0, Outcome::Playing, "quit on No");
+        duel.update(B, &owned);
+        duel.update(DOWN, &owned);
+        assert_eq!(duel.update(A, &owned).0, Outcome::Quit);
+        // Five asks whether to play them, Yes by default; No goes back to
+        // picking, and A asks again.
+        let mut duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1], 1);
+        assert_eq!(duel.asking, None);
+        duel.update(RIGHT, &owned);
+        duel.update(RIGHT, &owned);
+        duel.update(A, &owned);
+        assert_eq!(duel.asking, Some((Ask::Play, true)));
+        duel.update(B, &owned);
+        assert_eq!((duel.asking, duel.phase), (None, Phase::Pick));
+        duel.update(A, &owned);
+        duel.update(A, &owned);
+        assert_eq!(duel.phase, Phase::Show, "started");
+        // A whole hand from last time asks right away.
+        let duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 1, 1, 2], 1);
+        assert_eq!(duel.asking, Some((Ask::Play, true)));
         // The last hand comes back, as far as the cards are still there.
         let duel = Duel::new(&[5], 0, true, &owned, &[0, 0, 0, 1, 7], 1);
         let hand: heapless::Vec<u8, HAND> = duel.yours.iter().map(|p| p.card).collect();

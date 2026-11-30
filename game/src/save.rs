@@ -20,7 +20,7 @@ use crate::{
     duel::Taken,
     items::{self, Party, Stats},
     scaled::Dim,
-    ui::{self, CHAR, GREY, WHITE},
+    ui::{self, GREY, WHITE},
 };
 
 /// Save slots.
@@ -373,23 +373,23 @@ impl Slots {
 
     pub fn update(&mut self, pressed: Buttons, saves: &[Option<Save>; SLOTS]) -> SlotAction {
         self.ticks = self.ticks.wrapping_add(1);
-        if let Some((ask, yes)) = self.asking {
-            if pressed.up || pressed.down {
-                self.asking = Some((ask, !yes));
-                return SlotAction::Play(Sfx::Cursor);
-            }
-            if pressed.b || pressed.a && !yes {
-                self.asking = None;
-                return SlotAction::Play(Sfx::Close);
-            }
-            if pressed.a {
-                self.asking = None;
-                return match ask {
-                    Ask::Delete(slot) => SlotAction::Delete(slot),
-                    Ask::Overwrite(slot) => SlotAction::Save(slot),
-                };
-            }
-            return SlotAction::None;
+        if let Some((ask, yes)) = &mut self.asking {
+            let ask = *ask;
+            return match ui::answer(pressed, yes) {
+                ui::Answer::Moved => SlotAction::Play(Sfx::Cursor),
+                ui::Answer::No => {
+                    self.asking = None;
+                    SlotAction::Play(Sfx::Close)
+                }
+                ui::Answer::Yes => {
+                    self.asking = None;
+                    match ask {
+                        Ask::Delete(slot) => SlotAction::Delete(slot),
+                        Ask::Overwrite(slot) => SlotAction::Save(slot),
+                    }
+                }
+                ui::Answer::Waiting => SlotAction::None,
+            };
         }
         if pressed.up || pressed.down {
             let rows = self.first() + SLOTS;
@@ -526,26 +526,7 @@ impl Slots {
                 Ask::Delete(_) => "Delete it?",
                 Ask::Overwrite(_) => "Save over it?",
             };
-            let line = CHAR.height as i32;
-            let size = Size::new(
-                question.len() as u32 * CHAR.width + 16,
-                3 * line as u32 + 10,
-            );
-            let center = body.center();
-            let area = Rectangle::new(
-                center - Point::new(size.width as i32 / 2, size.height as i32 / 2),
-                size,
-            );
-            ui::window(d, &area)?;
-            let at = area.top_left + Point::new(8, 5);
-            ui::text(d, question, at, WHITE)?;
-            for (i, answer) in ["Yes", "No"].into_iter().enumerate() {
-                let at = at + Point::new(6, line * (i as i32 + 1));
-                ui::text(d, answer, at, WHITE)?;
-                if (i == 0) == yes {
-                    ui::arrow(d, at + Point::new(-3, 4), false)?;
-                }
-            }
+            ui::question(d, question, body.center(), yes)?;
         }
         Ok(())
     }
