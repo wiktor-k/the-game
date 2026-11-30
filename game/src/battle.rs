@@ -1954,14 +1954,19 @@ impl Battle {
                     ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
                 }
             }
-            // And the boost, in its ring's colour, on the last line.
+            // And the boost: its icon and name, in its ring's colour, on the
+            // last line.
             if let Some(boost) = def.boost {
                 let last = at + Point::new(0, (rows as i32 - 1) * line);
-                let color = boost_color(boost);
-                let mut text = heapless::String::<16>::new();
-                let who = if def.for_all() { "All" } else { "Boost" };
-                let _ = write!(text, "{who}: {}", boost.name());
-                ui::text(d, &text, last, color)?;
+                boost
+                    .icon()
+                    .draw_fit(d, last + Point::new(0, -1), Size::new(12, 12))?;
+                ui::text(
+                    d,
+                    boost.name(),
+                    last + Point::new(15, 0),
+                    boost_color(boost),
+                )?;
             }
         }
         let game_over = self.phase == Phase::Lost && !self.sparring;

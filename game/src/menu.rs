@@ -1009,7 +1009,14 @@ impl Menu {
         let mut s = heapless::String::<24>::new();
         if let Some(item) = selected {
             ITEMS[item].write_effect(&mut s);
-            ui::marquee(d, &s, at(1), width, self.shown_ticks, WHITE)?;
+            // A dish's boost in battle: its icon after the effect.
+            let boost = ITEMS[item].boost.map(|boost| boost.icon());
+            let room = width.saturating_sub(boost.map_or(0, |_| ICON + 2));
+            ui::marquee(d, &s, at(1), room, self.shown_ticks, WHITE)?;
+            if let Some(icon) = boost {
+                let end = (s.len() as u32 * CHAR.width).min(room) as i32;
+                icon.draw_fit(d, at(1) + Point::new(end + 2, -1), Size::new(ICON, ICON))?;
+            }
         }
         if picking {
             return Ok(());

@@ -250,8 +250,10 @@ can have a `(boost …)` too, for battles only: `haste` (turns twice as
 often), `guard` and `power` (half as much defense or attack again), `regen`
 (a tenth of the HP back at each turn) or `focus` (30 more in a hundred for
 critical hits), for `BOOST_TURNS` more of the eater's turns, and everyone's
-if it heals all. In battle it's eaten even at full HP, shown by a ring in
-its colour around them and named when eaten; outside, it only heals.
+if it heals all. Its icon (`Ui/Boost`) follows the effect in the menu and
+the item preview in battle. In battle it's eaten even at full HP, shown by
+a ring in its colour around them and named when eaten; outside, it only
+heals.
 
 Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
 or `speed`):

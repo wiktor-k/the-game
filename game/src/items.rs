@@ -2,7 +2,9 @@
 
 use core::fmt::Write;
 
-use crate::assets::{CHARACTERS, ITEMS, Sheet};
+use crate::assets::{
+    BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS, Sheet,
+};
 
 pub struct ItemDef {
     pub name: &'static str,
@@ -64,6 +66,17 @@ pub enum Boost {
 }
 
 impl Boost {
+    /// Its icon, after a dish's effect in the menu, and in battle.
+    pub fn icon(self) -> &'static Sheet {
+        match self {
+            Boost::Haste => &BOOST_HASTE,
+            Boost::Guard => &BOOST_GUARD,
+            Boost::Power => &BOOST_POWER,
+            Boost::Regen => &BOOST_REGEN,
+            Boost::Focus => &BOOST_FOCUS,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Boost::Haste => "Haste",
@@ -180,9 +193,6 @@ impl ItemDef {
             Effect::Random(_) => w.write_str("Open it and see"),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
         };
-        if let Some(boost) = self.boost {
-            let _ = write!(w, ", {}", boost.name());
-        }
     }
 }
 

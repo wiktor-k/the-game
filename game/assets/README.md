@@ -10,5 +10,6 @@ Added to it in the same style: `Items/Gear/Armor.png`, `Boot.png` and
 `Ring.png`, `Items/Object/Card.png` and `Cards.png`, and
 `Actor/Character/Slime2`, `Items/Food/Cabbage.png`, `GoldTurnip.png`,
 `QuestionSeed.png`, `Okonomiyaki.png`, `Stew.png` and `Worms.png`,
-`Actor/Monster/GoldTurnip` and `Backgrounds/Garden`.
+`Actor/Monster/GoldTurnip`, `Backgrounds/Garden` and `Ui/Boost` (cut out of
+`Ui/Skill Icon`, and `Items/Resource/feather.png`).
 `Items/Projectile/Bomb.png` is changed.

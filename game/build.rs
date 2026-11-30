@@ -60,6 +60,14 @@ const EMOTE_BATTLE: [(&str, &str); 5] = [
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
 const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
+/// Icons for dishes' boosts in battle.
+const BOOST_ICONS: [(&str, &str); 5] = [
+    ("BOOST_HASTE", "assets/ninja-adventure/Ui/Boost/Haste.png"),
+    ("BOOST_GUARD", "assets/ninja-adventure/Ui/Boost/Guard.png"),
+    ("BOOST_POWER", "assets/ninja-adventure/Ui/Boost/Power.png"),
+    ("BOOST_REGEN", "assets/ninja-adventure/Ui/Boost/Regen.png"),
+    ("BOOST_FOCUS", "assets/ninja-adventure/Ui/Boost/Focus.png"),
+];
 /// Garden plots: dug soil, its front edge over what grows, and a sprout.
 const GARDEN: [(&str, &str); 3] = [
     ("HOLE", "assets/ninja-adventure/Backgrounds/Garden/Hole.png"),
@@ -253,7 +261,7 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
-    for (name, path) in GARDEN {
+    for &(name, path) in GARDEN.iter().chain(&BOOST_ICONS) {
         ctx.sheets.insert(name.into(), path.into());
     }
     ctx.sheets.insert("ROCK".into(), ROCK.into());
