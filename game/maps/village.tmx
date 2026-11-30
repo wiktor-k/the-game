@@ -500,7 +500,17 @@
 
 (on talk
   (face player)
-  (say &quot;Hyah! Master says I hit like a sleepy panda.&quot;))</property>
+  (say &quot;Hyah! Master says I hit like a sleepy panda.&quot;)
+  (when (has card-case)
+    (ask &quot;I'm better at cards. Master even lent me his! A game?&quot;
+      (&quot;Yes&quot;
+        (cards student (deck master-card skull-card snake-card bat-card mushroom-card flam-card) (skill 2))
+        (if (won)
+          (say &quot;Oh no. Please don't tell Master.&quot;)
+          (if (lost)
+            (say &quot;Ha! Even a sleepy panda wins sometimes.&quot;)
+            (say &quot;Back to kicking, then.&quot;))))
+      (&quot;Not now&quot;))))</property>
     <property name="sprite" value="NinjaGray"/>
    </properties>
    <point/>
@@ -530,7 +540,20 @@
 
 (on talk
   (face player)
-  (say &quot;I'm not allowed on the bridge alone!&quot;))</property>
+  (say &quot;I'm not allowed on the bridge alone!&quot;)
+  (when (has card-case)
+    (ask &quot;You've got cards? Play me! For fun, or for real?&quot;
+      (&quot;For fun&quot;
+        (cards kid (deck mushroom-card bat-card snake-card owl-card eye-card slime-card) (skill 3) friendly)
+        (if (won) (say &quot;Lucky! Again, again!&quot;) (when (lost) (say &quot;Too easy!&quot;))))
+      (&quot;For real&quot;
+        (cards kid (deck mushroom-card bat-card snake-card owl-card eye-card slime-card) (skill 3))
+        (if (won)
+          (say &quot;No fair! ...Fine, take it.&quot;)
+          (if (lost)
+            (say &quot;I win! That one's mine now.&quot;)
+            (say &quot;Scared? Ha!&quot;))))
+      (&quot;Not now&quot;))))</property>
     <property name="sprite" value="Child"/>
    </properties>
    <point/>
@@ -658,8 +681,12 @@
   (when (has card-case)
     (ask "Standing here is dull. A game of cards?"
       ("Yes"
-        (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card) (skill 2))
-        (if (won) (say "Well played. You've earned that card.") (say "The guard wins! I'll keep that one.")))
+        (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card) (skill 1))
+        (if (won)
+          (say "Well played. You've earned that card.")
+          (if (lost)
+            (say "The guard wins! I'll keep that one.")
+            (say "Another time, then."))))
       ("Not now"))))</property>
     <property name="sprite" value="Knight"/>
     <property name="when" value="guard-moved"/>

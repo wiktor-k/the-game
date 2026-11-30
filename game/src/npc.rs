@@ -57,6 +57,10 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    JumpIfLost {
+        value: bool,
+        target: u16,
+    },
     JumpIfFull {
         value: bool,
         target: u16,
@@ -167,8 +171,9 @@ pub enum Fight {
         skill: u8,
         friendly: bool,
     },
-    /// Whether the party won.
-    Fought(bool),
+    /// Whether the party won (`Some(true)`) or lost: neither if it ran
+    /// away, backed out of cards or drew.
+    Fought(Option<bool>),
 }
 
 /// A script asking the player to pick an item from the bag, see
@@ -317,8 +322,9 @@ pub struct Npc {
     talk: Option<Thread>,
     /// What the player last picked when the script asked, see [`Op::Use`].
     picked: Option<u16>,
-    /// Whether the party won the script's last battle, see [`Op::Fight`].
-    won: bool,
+    /// Whether the party won the script's last battle or game of cards, or
+    /// lost it, see [`Fight::Fought`].
+    won: Option<bool>,
     /// Where it started, see [`Op::Wander`].
     home: Point,
 }
@@ -335,7 +341,7 @@ impl Npc {
             start: Thread::new(def.start),
             talk: None,
             picked: None,
-            won: false,
+            won: None,
         }
     }
 
@@ -519,7 +525,12 @@ impl Npc {
                     }
                 }
                 Op::JumpIfWon { value, target } => {
-                    if self.won == value {
+                    if (self.won == Some(true)) == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfLost { value, target } => {
+                    if (self.won == Some(false)) == value {
                         thread.pc = target;
                     }
                 }

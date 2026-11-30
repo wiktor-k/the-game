@@ -71,8 +71,15 @@ pub enum Op {
         value: bool,
         target: usize,
     },
-    /// Jump to `target` if having won the last `Fight` equals `value`.
+    /// Jump to `target` if having won the last `Fight` or `Cards` equals
+    /// `value`.
     JumpIfWon {
+        value: bool,
+        target: usize,
+    },
+    /// Jump to `target` if having lost it equals `value`: not winning isn't
+    /// losing when the player ran away, backed out or drew.
+    JumpIfLost {
         value: bool,
         target: usize,
     },
@@ -232,6 +239,9 @@ impl Op {
             } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
             Op::JumpIfWon { value, target } => {
                 format!("Op::JumpIfWon {{ value: {value}, target: {target} }}")
+            }
+            Op::JumpIfLost { value, target } => {
+                format!("Op::JumpIfLost {{ value: {value}, target: {target} }}")
             }
             Op::JumpIfFull { value, target } => {
                 format!("Op::JumpIfFull {{ value: {value}, target: {target} }}")
@@ -837,6 +847,7 @@ fn compile_with(
         | Op::JumpIfMember { target, .. }
         | Op::JumpIfPicked { target, .. }
         | Op::JumpIfWon { target, .. }
+        | Op::JumpIfLost { target, .. }
         | Op::JumpIfFull { target, .. }
         | Op::JumpIfChance { target, .. }
         | Op::JumpIfAlone { target, .. }
@@ -1422,6 +1433,13 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("lost", []) => {
+                self.ops.push(Op::JumpIfLost {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("picked", [item]) => {
                 let item = self.item(item)?;
                 self.ops.push(Op::JumpIfPicked {
@@ -1558,8 +1576,9 @@ mod tests {
         answer: usize,
         /// The item picked when asked to.
         picked: u16,
-        /// Whether fights are won.
+        /// Whether fights are won, or lost.
         won: bool,
+        lost: bool,
         /// Which of `(one-of …)` happens.
         one_of: usize,
     }
@@ -1612,6 +1631,7 @@ mod tests {
                     None
                 }
                 Op::JumpIfWon { value, target } => (state.won == *value).then_some(*target),
+                Op::JumpIfLost { value, target } => (state.lost == *value).then_some(*target),
                 Op::JumpIfFull { value, target } => {
                     ((state.party.len() >= 3) == *value).then_some(*target)
                 }
@@ -1899,6 +1919,22 @@ mod tests {
         assert!(err("(on talk (cards ben (skill 1)))").contains("needs a (deck"));
         assert!(err("(on talk (cards ben (deck potion)))").contains("unknown card"));
         assert!(err("(on talk (cards ben (deck slime-card) (skill 4)))").contains("0..=3"));
+        // Won, lost, or neither: backed out, or a draw.
+        let src = r#"(on talk
+            (cards ben (deck slime-card))
+            (if (won) (say "Well played.") (if (lost) (say "Mine now.") (say "Another time."))))"#;
+        for (won, lost, said) in [
+            (true, false, "Well played."),
+            (false, true, "Mine now."),
+            (false, false, "Another time."),
+        ] {
+            let mut state = State {
+                won,
+                lost,
+                ..State::default()
+            };
+            assert_eq!(talk(src, &mut state), ["cards ben", said]);
+        }
     }
 
     #[test]

@@ -177,8 +177,8 @@ someone talks.
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
-| `(cards who (deck card …) (skill n) friendly)` | a game of cards (see Cards) against `who`, a name that remembers the cards they win; their hand comes from the deck and those cards. `skill` 0 to 3 (0 if left out), `friendly` for no card changing hands; waits until it's over, then `(won)` says whether the player won |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` (the last `(fight …)`), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
+| `(cards who (deck card …) (skill n) friendly)` | a game of cards (see Cards) against `who`, a name that remembers the cards they win; their hand comes from the deck and those cards. `skill` 0 to 3 (0 if left out), `friendly` for no card changing hands; waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(end)` | |
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
@@ -291,8 +291,9 @@ optional `count` and `level`; like NPCs, use a point object. It gives its
 item once and stays open (a flag `chest:<map>:<object id>` remembers it).
 Whatever comes in, from a chest, a script's `(give …)` or what beaten
 monsters leave behind, gets a note like "Got Big Sword" (or "Got 3
-Onigiri"), with its icon, at the top of the screen for two seconds. A puts
-it away first, before it talks to anyone or opens anything.
+Onigiri"), with its icon, at the top of the screen for two seconds (at the
+bottom while a text box is at the top). A puts it away first, before it
+talks to anyone or opens anything.
 
 X opens the menu (Enter or A on a keyboard) and pauses the game: left and
 right switch between Items and Status, B or X closes it. Under the list:
@@ -504,8 +505,10 @@ shut ("You've nothing to keep it in."). Using the Card Case from the bag
 opens it: every kind of card in a grid, five to a row, those not found yet
 as "?", and several of a kind as a pile. The arrows move around it; under
 it are the card's name, how many there are and a line about it; the title
-shows how many kinds have been found. B goes back to the bag. Several kinds
-coming in at once get one note, like "Got 5 cards".
+shows how many kinds have been found. B goes back to the bag. A card that
+comes in gets a note with its picture, like "Got Slime"; several kinds at
+once get one, like "Got 5 cards"; cards that come with the Card Case are
+in it, and get none.
 
 A script's `(cards …)` starts a game, to music of its own ("27 - Chill").
 First the player picks a hand of five in the same grid: A adds the card
@@ -530,8 +533,11 @@ play by `skill`: 0 at random, 1 mostly and 2 always for the most cards
 taken, 3 also keeping their own cards covered.
 
 Ben's wife gives the Card Case, with five weak cards in it, and plays
-friendly games at skill 0. Once the guard at the mine has seen the permit,
-he plays for cards, at skill 2, with the only Guard card.
+friendly games at skill 0. The kid by the river plays well (skill 3),
+for fun or for real with the same cards, so the player can see how hard
+it is first. The student plays at skill 2 with the Master's card. Once the
+guard at the mine has seen the permit, he plays for cards, at skill 1,
+with the only Guard card.
 
 ## Saving
 

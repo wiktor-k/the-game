@@ -647,7 +647,11 @@ impl Game {
                 // the end.
                 let scripted = matches!(self.fight, Fight::Asking { .. });
                 if let Fight::Asking { npc, .. } = self.fight {
-                    self.fight = Fight::Fought(outcome == Outcome::Won);
+                    self.fight = Fight::Fought(match outcome {
+                        Outcome::Won => Some(true),
+                        Outcome::Lost => Some(false),
+                        _ => None,
+                    });
                     for foe in self.npcs.iter_mut().filter(|n| n.def.name == npc) {
                         foe.hidden = false;
                     }
@@ -869,7 +873,7 @@ impl Game {
                 .position(|n| n.def.name == npc && n.present())
             {
                 Some(i) => self.start_battle(i, monster),
-                None => self.fight = Fight::Fought(false),
+                None => self.fight = Fight::Fought(None),
             }
             return;
         }
@@ -897,8 +901,12 @@ impl Game {
                 .filter(|(_, (now, was))| now > was)
                 .map(|(gain, (now, was))| (gain, now - was))
                 .collect();
-        // Several kinds of cards at once get one note.
+        // Cards that come with the Card Case are in it: no note. Several
+        // kinds of cards at once get one.
         let is_card = |g: &(Gain, u8)| matches!(g.0, Gain::Card(_));
+        if had[assets::CARD_CASE] == 0 {
+            gains.retain(|g| !is_card(g));
+        }
         if gains.iter().filter(|g| is_card(g)).count() > 1 {
             let count = gains.iter().filter(|g| is_card(g)).map(|g| g.1).sum();
             gains.retain(|g| !is_card(g));
@@ -1249,7 +1257,11 @@ impl Game {
             }
             _ => {}
         }
-        self.fight = Fight::Fought(matches!(outcome, duel::Outcome::Won(_)));
+        self.fight = Fight::Fought(match outcome {
+            duel::Outcome::Won(_) => Some(true),
+            duel::Outcome::Lost(_) => Some(false),
+            _ => None,
+        });
         if let Some(track) = self.music {
             let _ = self.audio.push(AudioEvent::Music(track));
         }
@@ -1535,50 +1547,51 @@ impl Game {
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
         if let Some(&(gain, count)) = self.notes.front() {
-            // Always at the top, over a dialogue that's there too: "Got",
+            // At the top, or the bottom when a dialogue is at the top: "Got",
             // how many if more than one, the item's icon and its name, as in
-            // the item list; or a card's picture, its name and "card".
+            // the item list; or a card and its name.
             let mut got = heapless::String::<8>::new();
             let _ = match count {
                 1 => write!(got, "Got"),
                 _ => write!(got, "Got {count}"),
             };
             let mut name = heapless::String::<20>::new();
-            let (icon, frame) = match gain {
+            // An icon, or a card's face, as wide as it is high.
+            let (icon, card) = match gain {
                 Gain::Item(item) => {
                     let _ = name.push_str(assets::ITEMS[item].name);
-                    let icon = assets::ITEMS[item].icon;
-                    (icon, Rectangle::new(Point::zero(), icon.size()))
+                    (Some(assets::ITEMS[item].icon), None)
                 }
                 Gain::Card(card) => {
-                    let card = &assets::CARDS[card];
-                    let _ = write!(name, "{} card", card.name);
-                    (
-                        card.sprite,
-                        Rectangle::new(Point::zero(), Size::new(16, 16)),
-                    )
+                    let _ = name.push_str(assets::CARDS[card].name);
+                    (None, Some(card))
                 }
                 Gain::Cards => {
                     let _ = name.push_str("cards");
-                    let icon = assets::ITEMS[assets::CARD_CASE].icon;
-                    (icon, Rectangle::new(Point::zero(), icon.size()))
+                    (Some(assets::ITEMS[assets::CARD_CASE].icon), None)
                 }
             };
+            let icon_size = icon.map_or(16, |icon| icon.size().width as i32);
             let icon_x = 5 + got.len() as i32 * ui::CHAR.width as i32 + 4;
-            let name_x = icon_x + frame.size.width as i32 + 2;
+            let name_x = icon_x + icon_size + 2;
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
             let height = ui::CHAR.height + 8;
             let x = (size.width.saturating_sub(width) / 2) as i32;
-            let area = Rectangle::new(Point::new(x, 4), Size::new(width, height));
+            let y = match self.dialogue.is_some() && self.dialogue_top() {
+                true => size.height as i32 - height as i32 - 4,
+                false => 4,
+            };
+            let area = Rectangle::new(Point::new(x, y), Size::new(width, height));
             ui::window(&mut screen, &area)?;
             let text_at = |x| area.top_left + Point::new(x, 4);
             ui::text(&mut screen, &got, text_at(5), ui::WHITE)?;
-            let icon_y = (height as i32 - frame.size.height as i32) / 2;
-            icon.draw(
-                &mut screen,
-                frame,
-                area.top_left + Point::new(icon_x, icon_y),
-            )?;
+            let icon_at = area.top_left + Point::new(icon_x, (height as i32 - icon_size) / 2);
+            if let Some(icon) = icon {
+                icon.draw_all(&mut screen, icon_at)?;
+            }
+            if let Some(card) = card {
+                cards::draw_small(&mut screen, card, icon_at)?;
+            }
             ui::text(&mut screen, &name, text_at(name_x), ui::WHITE)?;
         }
 
@@ -1990,9 +2003,11 @@ mod tests {
             }
         }
         assert_eq!(game.cards.iter().sum::<u8>(), 5);
-        assert!(
-            game.notes.iter().any(|n| *n == (Gain::Cards, 5)),
-            "one note for all"
+        let notes: Vec<_> = game.notes.iter().map(|n| n.0).collect();
+        assert_eq!(
+            notes,
+            [Gain::Item(assets::CARD_CASE)],
+            "the cards are in it"
         );
         said(&mut game, 12);
         tap(&mut game, Buttons::default());
@@ -4305,7 +4320,7 @@ mod item_tests {
         game.cards[0] = 3;
         end(&mut game, duel::Outcome::Lost(Some(0)));
         assert_eq!((game.cards[0], &game.taken[..]), (2, &[(mira, 0)][..]));
-        assert_eq!(game.fight, Fight::Fought(false));
+        assert_eq!(game.fight, Fight::Fought(Some(false)));
         end(&mut game, duel::Outcome::Won(Some(0)));
         assert_eq!(game.cards[0], 3);
         assert!(game.taken.is_empty(), "won back");
@@ -4315,6 +4330,10 @@ mod item_tests {
         end(&mut game, duel::Outcome::Lost(Some(0)));
         assert_eq!(game.taken.first(), Some(&(7, 1)), "the oldest went");
         assert_eq!(game.taken.last(), Some(&(mira, 0)));
+        // Backing out isn't losing.
+        let cards = game.cards;
+        end(&mut game, duel::Outcome::Quit);
+        assert_eq!((game.fight, game.cards), (Fight::Fought(None), cards));
     }
 
     /// Chests with a card on any map stay shut until there's a case to
