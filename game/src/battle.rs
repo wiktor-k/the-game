@@ -494,6 +494,18 @@ impl Battle {
         (sum(&self.dropped), sum(&self.dropped_cards))
     }
 
+    /// The numbers rising over heads: healing ones, and the rest.
+    #[cfg(test)]
+    pub fn numbers(&self) -> (std::vec::Vec<u16>, std::vec::Vec<u16>) {
+        let of = |heal: bool| {
+            self.popups
+                .iter()
+                .filter(move |p| p.heal == heal)
+                .map(|p| p.value)
+        };
+        (of(true).collect(), of(false).collect())
+    }
+
     /// Battle time between party member `m`'s turns.
     #[cfg(test)]
     pub fn delay_of(&self, m: usize, party: &Party) -> u32 {
@@ -658,11 +670,12 @@ impl Battle {
             && let Some((boost, turns)) = self.boosts[m]
         {
             self.boosts[m] = turns.checked_sub(1).map(|turns| (boost, turns));
+            // As RPGs do, the number is what it gives, not what fits.
             let stats = &mut party[m];
-            if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp < stats.max_hp {
-                let gained = (stats.max_hp / 10).max(1).min(stats.max_hp - stats.hp);
-                stats.hp += gained;
-                self.popup(self.spots[m], gained, true);
+            if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp > 0 {
+                let regen = (stats.max_hp / 10).max(1);
+                stats.hp = stats.hp.saturating_add(regen).min(stats.max_hp);
+                self.popup(self.spots[m], regen, true);
             }
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
@@ -914,8 +927,9 @@ impl Battle {
                         self.hearts[who] = BUBBLE_TICKS;
                     }
                     if healed > 0 || boost.is_some() {
-                        if healed > 0 {
-                            self.popup(self.spots[who], healed, true);
+                        // What it gives, even past their max.
+                        if let Some(heal) = party[who].heal_of(item) {
+                            self.popup(self.spots[who], heal, true);
                         }
                         sound = Some(Sfx::Heal);
                         let heal = Act::Heal {
@@ -1204,9 +1218,8 @@ impl Battle {
             let mut healed = 0;
             for o in hurt {
                 let enemy = &mut self.enemies[o];
-                let gained = hp.min(enemy.def.hp - enemy.hp);
-                enemy.hp += gained;
-                self.popup(self.over(Fighter::Enemy(o)), gained, true);
+                enemy.hp = enemy.hp.saturating_add(hp).min(enemy.def.hp);
+                self.popup(self.over(Fighter::Enemy(o)), hp, true);
                 healed |= 1 << o;
             }
             let heal = Act::Heal {
@@ -1287,31 +1300,31 @@ impl Battle {
         }
         let before: heapless::Vec<u16, MAX_PARTY> = party.iter().map(|s| s.hp).collect();
         items::use_on(party, 0, inventory, item);
-        let mut healed = 0;
-        for (m, &hp) in before.iter().enumerate() {
-            if party[m].hp > hp {
-                self.popup(self.spots[m], party[m].hp - hp, true);
-                healed |= 1 << m;
-            }
-        }
+        let healed = before.iter().zip(party.iter()).any(|(&hp, s)| s.hp > hp);
         // A dish boosts everyone standing, eaten even if nobody was hurt.
-        let mut boosted = 0;
-        if let Some(boost) = ITEMS[item].boost {
-            if healed == 0 {
-                inventory[item] -= 1;
-            }
-            for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
-                self.give_boost(m, boost);
-                boosted |= 1 << m;
-            }
-            self.say(format_args!("All: {}!", boost.name()));
-        }
-        let fed = healed | boosted;
-        if fed == 0 {
+        let boost = ITEMS[item].boost;
+        if !healed && boost.is_none() {
             return Sfx::Denied;
         }
-        for m in (0..party.len()).filter(|&m| fed & 1 << m != 0 && party[m].loves(item)) {
-            self.hearts[m] = BUBBLE_TICKS;
+        if !healed {
+            inventory[item] -= 1;
+        }
+        // Everyone standing gets it, what it gives shown even past their max.
+        let mut fed = 0;
+        for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
+            if let Some(heal) = party[m].heal_of(item) {
+                self.popup(self.spots[m], heal, true);
+            }
+            if let Some(boost) = boost {
+                self.give_boost(m, boost);
+            }
+            if party[m].loves(item) {
+                self.hearts[m] = BUBBLE_TICKS;
+            }
+            fed |= 1 << m;
+        }
+        if let Some(boost) = boost {
+            self.say(format_args!("All: {}!", boost.name()));
         }
         let heal = Act::Heal {
             party: fed,
@@ -1416,9 +1429,8 @@ impl Battle {
         let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
         if heals {
             let enemy = &mut self.enemies[e];
-            let gained = damage.min(enemy.def.hp - enemy.hp);
-            enemy.hp += gained;
-            self.popup(self.over(target), gained, true);
+            enemy.hp = enemy.hp.saturating_add(damage).min(enemy.def.hp);
+            self.popup(self.over(target), damage, true);
             return;
         }
         self.land(target, damage, party);

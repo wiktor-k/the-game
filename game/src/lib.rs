@@ -4821,6 +4821,8 @@ mod battle_tests {
         fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
         assert_eq!(boost(&game), Some(items::Boost::Haste));
         assert_eq!(game.inventory[sushi], 0, "not eaten");
+        // At full HP, the 80 it gives still shows.
+        assert!(game.battle.as_ref().unwrap().numbers().0.contains(&80));
         let battle = game.battle.as_ref().unwrap();
         assert_eq!(battle.delay_of(0, &game.party), delay / 2);
         assert!(battle.message().contains("Haste"), "{}", battle.message());

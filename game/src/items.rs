@@ -336,17 +336,29 @@ impl Stats {
         CHARACTERS[usize::from(self.character)].favorite == Some(item as u16)
     }
 
+    /// How much HP item `item` gives them, before their max cuts it: half
+    /// as much again if it's their favorite. `None` if it gives none.
+    pub fn heal_of(&self, item: usize) -> Option<u16> {
+        let heal = match ITEMS[item].effect {
+            Effect::Heal(hp) | Effect::HealAll(hp) | Effect::Revive(hp) => hp,
+            Effect::HealFull => self.max_hp,
+            _ => return None,
+        };
+        Some(match self.loves(item) {
+            true => heal.saturating_add(heal / 2),
+            false => heal,
+        })
+    }
+
     /// What item `item` would do: the stat it changes, its value now and
     /// after. `None` for what's only for battles, and keys.
     pub fn effect_of(&self, item: usize) -> Option<(&'static str, u16, u16)> {
         let heal = match ITEMS[item].effect {
-            Effect::Heal(hp) | Effect::HealAll(hp) => hp,
-            Effect::HealFull => self.max_hp,
-            Effect::Revive(hp) => {
-                let after = if self.hp == 0 {
-                    hp.min(self.max_hp)
-                } else {
-                    self.hp
+            Effect::Heal(_) | Effect::HealAll(_) | Effect::HealFull => self.heal_of(item)?,
+            Effect::Revive(_) => {
+                let after = match self.hp {
+                    0 => self.heal_of(item)?.min(self.max_hp),
+                    hp => hp,
                 };
                 return Some(("HP", self.hp, after));
             }
@@ -360,10 +372,6 @@ impl Stats {
             | Effect::Spell(..)
             | Effect::Seed(..)
             | Effect::Random(_) => return None,
-        };
-        let heal = match self.loves(item) {
-            true => heal.saturating_add(heal / 2),
-            false => heal,
         };
         // The fallen need reviving first.
         let after = match self.hp {
