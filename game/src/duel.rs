@@ -36,6 +36,14 @@ const BOARD: Point = Point::new(20, 20);
 const HELD: u32 = 18;
 const BACK: u32 = 16;
 
+/// How far the card being played is lifted out of the hand, and its shadow.
+const LIFT: i32 = 6;
+const SHADOW: Rgb565 = Rgb565::new(1, 4, 6);
+/// Ticks the arrow over it stays up, and down.
+const BOB: u32 = 15;
+/// The arrow, pointing down, from its top row: `#` ink and `o` white.
+const ARROW: [&str; 5] = ["#######", "#ooooo#", ".#ooo#.", "..#o#..", "...#..."];
+
 const FRAME: Rgb565 = Rgb565::new(7, 10, 3);
 const MAT: Rgb565 = Rgb565::new(22, 42, 13);
 const MAT_EDGE: Rgb565 = Rgb565::new(15, 26, 7);
@@ -478,10 +486,24 @@ impl Duel {
             let at = Point::new(first + i * step, 1);
             cards::draw_back(d, at, Size::new(BACK, BACK))?;
         }
+        // The card being played is lifted over its shadow; while choosing,
+        // an arrow bobs over it: the player's turn.
         let choosing = matches!(self.phase, Phase::Choose | Phase::Place);
         for (i, &card) in self.yours.iter().enumerate() {
-            let y = if choosing && i == self.held { 100 } else { 102 };
-            cards::draw_face(d, card, hand_spot(self.yours.len(), i, y), HELD)?;
+            let at = hand_spot(self.yours.len(), i, 102);
+            if !(choosing && i == self.held) {
+                cards::draw_face(d, card, at, HELD)?;
+                continue;
+            }
+            let shadow = Rectangle::new(at + Point::new(1, 1), Size::new(HELD, HELD));
+            d.fill_solid(&shadow, SHADOW)?;
+            let lifted = at - Point::new(0, LIFT);
+            cards::draw_face(d, card, lifted, HELD)?;
+            if self.phase == Phase::Choose {
+                let bob = (self.tick / BOB % 2) as i32;
+                let tip = lifted + Point::new(HELD as i32 / 2, -2 - bob);
+                draw_arrow(d, tip)?;
+            }
         }
         // The score, cards on the board and in hand: theirs on the left.
         for (side, x, hand) in [
@@ -617,6 +639,22 @@ impl Duel {
         }
         Ok(())
     }
+}
+
+/// The arrow over the card being played, its tip at `tip`.
+fn draw_arrow<D: DrawTarget<Color = Rgb565>>(d: &mut D, tip: Point) -> Result<(), D::Error> {
+    let top_left = tip - Point::new(3, ARROW.len() as i32 - 1);
+    let pixels = ARROW.iter().enumerate().flat_map(|(y, row)| {
+        row.bytes().enumerate().filter_map(move |(x, c)| {
+            let color = match c {
+                b'#' => cards::INK,
+                b'o' => WHITE,
+                _ => return None,
+            };
+            Some(Pixel(top_left + Point::new(x as i32, y as i32), color))
+        })
+    });
+    d.draw_iter(pixels)
 }
 
 /// Square `at` of the board on the screen.

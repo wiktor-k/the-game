@@ -522,7 +522,8 @@ back or, with none, backs out; with five, A plays. The hand played last
 time is already picked. The board is 4×4 with two rocks, somewhere else
 each game; their hand lies face down above it, the player's below, and
 beside it the score, each side's cards on the board and in hand. Who goes
-first is random. Left and right choose a card, A picks it up, the arrows
+first is random. On the player's turn an arrow bobs over the card lifted
+out of the hand: left and right choose a card, A picks it up, the arrows
 move it over the board (what it would take blinks), A puts it down, B puts
 it back.
 
