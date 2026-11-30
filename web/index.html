@@ -31,7 +31,8 @@
 </style>
 </head>
 <body>
-<canvas id="screen"></canvas>
+<!-- Sized from the start, so the page doesn't jump once the game loads. -->
+<canvas id="screen" width="240" height="240"></canvas>
 <div class="pad">
   <div class="dpad">
     <button data-bit="0" data-pos="n" aria-label="up">▲</button>
@@ -64,6 +65,9 @@
   const [width, height] = (new URLSearchParams(location.search).get('size') ?? '').split('x').map(Number);
   const w = width > 0 && width <= 1024 ? width : 240;
   const h = height > 0 && height <= 1024 ? height : 240;
+  const canvas = document.getElementById('screen');
+  canvas.width = w;
+  canvas.height = h;
 
   // The deploy workflow fills in the commit; served locally it stays a placeholder.
   const commit = document.getElementById('commit');
@@ -101,9 +105,6 @@
     }
   };
 
-  const canvas = document.getElementById('screen');
-  canvas.width = w;
-  canvas.height = h;
   const ctx = canvas.getContext('2d');
 
   // `tapped` keeps presses shorter than one tick from getting lost.
