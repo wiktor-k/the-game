@@ -3852,6 +3852,50 @@ mod tests {
         assert!(!collides(&game));
     }
 
+    #[test]
+    fn the_forest_is_past_the_bridge_and_back() {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(40, 430));
+        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
+        let left = Buttons {
+            left: true,
+            ..Default::default()
+        };
+        press(&mut game, left, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "forest");
+        assert!(!collides(&game));
+        let right = Buttons {
+            right: true,
+            ..Default::default()
+        };
+        press(&mut game, right, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "village");
+        assert!(!collides(&game));
+    }
+
+    /// Behind the trees east of the camp a way leads to a hidden nook.
+    #[test]
+    fn a_hidden_way_through_the_trees() {
+        let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(27 * 16, 5 * 16 + 12));
+        let right = Buttons {
+            right: true,
+            ..Default::default()
+        };
+        let up = Buttons {
+            up: true,
+            ..Default::default()
+        };
+        press(&mut game, right, 50);
+        press(&mut game, up, 12);
+        press(&mut game, right, 60);
+        assert!(
+            game.player.feet().x / map::TILE >= 33,
+            "stuck at {:?}",
+            game.player.feet()
+        );
+    }
+
     /// The dog wanders, never more than four tiles from where it started.
     #[test]
     fn the_dog_wanders_near_home() {

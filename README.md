@@ -26,7 +26,7 @@ by Pixel-boy and AAA (CC0), see `game/assets/`.
 
 Maps are made in [Tiled](https://www.mapeditor.org) and converted by
 `game/build.rs` at build time: open a map in `game/maps/` (`village.tmx`,
-the houses, `cave.tmx`), edit, save, `cargo run`.
+the houses, `cave.tmx`, `forest.tmx`), edit, save, `cargo run`.
 
 - Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in
   `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
@@ -37,7 +37,9 @@ the houses, `cave.tmx`), edit, save, `cargo run`.
   front, is drawn over them.
   For a dense forest, put each row of trees a tile lower and a tile to the
   side of the one above: tree tops on `above`, trunks on `objects`, so each
-  row's tops cover the trunks behind them.
+  row's tops cover the trunks behind them. A hidden way through trees: move
+  its trunks from `objects` to an `above` layer before `above` (the forest's
+  `above-hidden`) and clear their collision, so one can walk behind them.
 - Tiles on the `collision` layer block movement. Any tile works; the red one
   from `collision.tsx` is meant for it. The layer isn't drawn in the game.
   For edges that are only partly solid, like Chrono Trigger's, use the
