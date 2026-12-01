@@ -362,23 +362,25 @@ impl Board {
 }
 
 /// How well an opponent plays, 0 to 3: at random; mostly the move that
-/// flips the most; always that; that, looking at the player's best answer
-/// to it, and not leaving its cards open. From 1 up it guards its cards
-/// that are one of a kind: it plays them when the player has one card left
-/// to answer with (its last or second to last), where they're hard to take,
-/// and takes them back before anything else.
+/// flips the most; always that; that, and not leaving its cards open.
+///
+/// Against a hand stronger than its own it's wary: from 1 up it guards its
+/// cards that are one of a kind, playing them when the player has one card
+/// left to answer with (its last or second to last), where they're hard to
+/// take, and taking them back before anything else; at 3 it also weighs the
+/// player's best answer to each move.
 pub type Skill = u8;
 
 /// What losing a card of a kind costs, in cards' worth (eights).
 const GUARD: i32 = 4 * 8;
 
 /// How good `board` is for `side`, the higher the better.
-fn worth(board: &Board, side: Side, skill: Skill) -> i32 {
+fn worth(board: &Board, side: Side, skill: Skill, wary: bool) -> i32 {
     let mut worth = (board.count(side) as i32 - board.count(side.other()) as i32) * 8;
     if skill >= 3 {
         worth -= board.exposed(side) as i32;
     }
-    if skill >= 1 {
+    if wary && skill >= 1 {
         for at in 0..SQUARES {
             let Some(p) = board.card(at) else {
                 continue;
@@ -395,19 +397,20 @@ fn worth(board: &Board, side: Side, skill: Skill) -> i32 {
 }
 
 /// The move the side of `hand` makes, `yours` being the other side's hand:
-/// which card, and where.
+/// which card, and where; `wary` against a stronger hand (see [`Skill`]).
 pub fn choose(
     board: &Board,
     hand: &[Placed],
     yours: &[Placed],
     skill: Skill,
+    wary: bool,
     rng: &mut u32,
 ) -> (usize, usize) {
     let unique = |p: &Placed| crate::assets::CARDS[usize::from(p.card)].unique;
     // With cards of a kind and others in hand, those of a kind wait until
     // the player has one card left, then they go first.
     let mixed = hand.iter().any(unique) && !hand.iter().all(unique);
-    let held = |p: &Placed| skill >= 1 && mixed && unique(p) == (yours.len() > 1);
+    let held = |p: &Placed| wary && skill >= 1 && mixed && unique(p) == (yours.len() > 1);
     let mut moves = heapless::Vec::<(usize, usize, i32), { HAND * SQUARES }>::new();
     for (i, card) in hand.iter().enumerate().filter(|(_, p)| !held(p)) {
         for at in board.empty() {
@@ -421,15 +424,15 @@ pub fn choose(
                     for at in after.empty() {
                         let mut next = after.clone();
                         next.place(*reply, at);
-                        let w = worth(&next, side, skill);
+                        let w = worth(&next, side, skill, wary);
                         worst = Some(worst.map_or(w, |v: i32| v.min(w)));
                     }
                 }
                 worst
             };
-            let value = match skill {
-                3 => answer(&after).unwrap_or_else(|| worth(&after, side, skill)),
-                _ => worth(&after, side, skill),
+            let value = match (skill, wary) {
+                (3, true) => answer(&after).unwrap_or_else(|| worth(&after, side, skill, wary)),
+                _ => worth(&after, side, skill, wary),
             };
             let _ = moves.push((i, at, value));
         }
@@ -580,7 +583,7 @@ mod tests {
         for skill in [2, 3] {
             let mut rng = 12345;
             assert_eq!(
-                choose(&board, &hand, &[], skill, &mut rng),
+                choose(&board, &hand, &[], skill, false, &mut rng),
                 (0, sq(1, 0)),
                 "skill {skill}"
             );
@@ -588,7 +591,7 @@ mod tests {
         // At random, anything goes, but always a free square.
         let mut rng = 99;
         for _ in 0..20 {
-            let (i, at) = choose(&board, &hand, &[], 0, &mut rng);
+            let (i, at) = choose(&board, &hand, &[], 0, false, &mut rng);
             assert!(i < hand.len() && board.0[at] == Square::Empty);
         }
     }
@@ -600,7 +603,7 @@ mod tests {
         let board = Board::new(&[]);
         let hand = [card(Side::Them, 1, &["n", "w", "nw"])];
         let mut rng = 1;
-        let (_, at) = choose(&board, &hand, &[], 3, &mut rng);
+        let (_, at) = choose(&board, &hand, &[], 3, false, &mut rng);
         assert_eq!(at, sq(3, 3), "away from where it points");
     }
 
@@ -622,24 +625,26 @@ mod tests {
             card(Side::Them, 1, &[]),
         ];
         let yours = [card(Side::You, 1, &[]); 3];
-        let mut at_random = false;
+        let (mut at_random, mut unwary) = (false, false);
         for seed in 1..50 {
             let mut rng = seed;
             for skill in 1..=3 {
                 assert_ne!(
-                    choose(&board, &hand, &yours, skill, &mut rng).0,
+                    choose(&board, &hand, &yours, skill, true, &mut rng).0,
                     0,
                     "too early"
                 );
                 assert_eq!(
-                    choose(&board, &hand, &yours[..1], skill, &mut rng).0,
+                    choose(&board, &hand, &yours[..1], skill, true, &mut rng).0,
                     0,
                     "too late"
                 );
             }
-            at_random |= choose(&board, &hand, &yours, 0, &mut rng).0 == 0;
+            at_random |= choose(&board, &hand, &yours, 0, true, &mut rng).0 == 0;
+            unwary |= choose(&board, &hand, &yours, 3, false, &mut rng).0 == 0;
         }
         assert!(at_random, "skill 0 plays anything");
+        assert!(unwary, "against a weaker hand, anything goes");
     }
 
     #[test]
@@ -659,7 +664,7 @@ mod tests {
         ];
         for seed in 1..20 {
             let mut rng = seed;
-            let (i, at) = choose(&board, &hand, &[], 2, &mut rng);
+            let (i, at) = choose(&board, &hand, &[], 2, true, &mut rng);
             let mut after = board.clone();
             after.place(hand[i], at);
             assert_eq!(
@@ -671,7 +676,10 @@ mod tests {
         // Just any card: the two of the player's instead.
         board.0[sq(0, 0)] = Square::Card(card(Side::You, 1, &[]));
         let mut rng = 1;
-        assert_eq!(choose(&board, &hand, &[], 2, &mut rng), (1, sq(3, 2)));
+        assert_eq!(
+            choose(&board, &hand, &[], 2, false, &mut rng),
+            (1, sq(3, 2))
+        );
     }
 
     #[test]
@@ -684,13 +692,15 @@ mod tests {
         let board = Board::new(&rocks);
         let hand = [card(Side::Them, 1, &[])];
         let yours = [card(Side::You, 1, &["w"])];
-        let mut careless = false;
+        let (mut careless, mut unwary) = (false, false);
         for seed in 1..40 {
             let mut rng = seed;
-            let (_, at) = choose(&board, &hand, &yours, 3, &mut rng);
+            let (_, at) = choose(&board, &hand, &yours, 3, true, &mut rng);
             assert_ne!(at, sq(0, 0), "where the player takes it");
-            careless |= choose(&board, &hand, &yours, 2, &mut rng).1 == sq(0, 0);
+            careless |= choose(&board, &hand, &yours, 2, true, &mut rng).1 == sq(0, 0);
+            unwary |= choose(&board, &hand, &yours, 3, false, &mut rng).1 == sq(0, 0);
         }
         assert!(careless, "skill 2 doesn't look ahead");
+        assert!(unwary, "nor does 3 against a weaker hand");
     }
 }

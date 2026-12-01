@@ -112,6 +112,8 @@ enum Ask {
 
 pub struct Duel {
     skill: Skill,
+    /// Against a hand stronger than its own: see [`Skill`].
+    wary: bool,
     friendly: bool,
     phase: Phase,
     grid: Grid,
@@ -188,6 +190,7 @@ impl Duel {
         }
         let mut duel = Duel {
             skill,
+            wary: false,
             friendly,
             phase: Phase::Pick,
             grid: Grid::default(),
@@ -255,6 +258,7 @@ impl Duel {
                         &self.theirs,
                         &self.yours,
                         self.skill,
+                        self.wary,
                         &mut self.rng,
                     );
                     let card = self.theirs.remove(i);
@@ -335,6 +339,8 @@ impl Duel {
 
     fn start(&mut self) {
         self.picked = self.yours.iter().map(|p| p.card).collect();
+        let strength = |hand: &[Placed]| hand.iter().map(|p| u32::from(p.strength)).sum::<u32>();
+        self.wary = strength(&self.yours) > strength(&self.theirs);
         self.board = Board::random(&mut self.rng);
         self.shown = self.board.clone();
         self.turn = if roll(&mut self.rng).is_multiple_of(2) {
@@ -1016,6 +1022,33 @@ mod tests {
             assert_eq!(duel.shown, duel.board, "everything shown");
             assert_eq!(duel.hand(), &[0, 0, 1, 1, 2]);
         }
+    }
+
+    /// Against a stronger hand than their own they're wary, else not.
+    #[test]
+    fn wary_of_a_stronger_hand() {
+        // The player has five skulls, strength 4.
+        let mut owned = [0; CARD_COUNT];
+        owned[9] = 5;
+        let wary = |deck: &[u16]| {
+            let mut duel = Duel::new(deck, &[], 2, false, &owned, &[], 1);
+            for _ in 0..100 {
+                if duel.phase != Phase::Pick {
+                    break;
+                }
+                let (_, sound) = duel.update(A, &owned);
+                let next = if sound == Some(Sfx::Denied) {
+                    RIGHT
+                } else {
+                    NONE
+                };
+                duel.update(next, &owned);
+            }
+            assert_ne!(duel.phase, Phase::Pick, "still picking");
+            duel.wary
+        };
+        assert!(wary(&[0, 1, 2]), "against mice and slimes");
+        assert!(!wary(&[9, 10]), "against skulls and flams");
     }
 
     /// A finished game, `you` of the board's cards the player's.
