@@ -6,6 +6,8 @@
 ;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
 ; - (music "track"): optional, a track for its battles instead of the usual.
 ; - (boss): optional, there's no running from it.
+; - (rare id n): optional, n in a hundred that a battle has monster id instead
+;   of one of these, once a battle, like a gold slime for a slime.
 ; - speed: how often its turn comes, compared with the party's.
 ; - exp, gold: what beating it gives the party.
 ;
@@ -31,7 +33,7 @@
 ; (fire n), (ice n), (thunder n) and (rock n), n damage whatever the
 ; defense, or (cast fire-scroll), a scroll's spell, the scroll shown; (heal n),
 ; n HP back to a hurt one of its side, itself too, at random, or (heal-all n)
-; to each hurt one; (revive),
+; to each hurt one; (flee), running away, leaving nothing; (revive),
 ; bringing the fallen others back. Heal and revive only happen if there's
 ; anyone to heal or bring back; else the script goes on.
 ; (say "text") puts up a battle message. Conditions, with if, when, unless,
@@ -40,7 +42,12 @@
 ; (hp-below n), under n in a hundred of its HP.
 
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3)
+  (rare gold-slime 5)
   (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop onigiri 30) (drop apple 50)))
+; Now and then a slime is golden: tough, quick to run, worth a scroll.
+(monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (exp 200) (gold 50)
+  (on turn (when (chance 35) (flee)))
+  (on dead (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4)
   (immune rock)
   (on turn

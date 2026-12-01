@@ -229,11 +229,18 @@ fn main() {
         });
         let script = &m.script;
         let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
+        let sprite = ctx
+            .monster_sheet(&m.sprite)
+            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let rare = m.rare.as_ref().map(|(kind, chance)| {
+            let n = ctx.monsters.iter().position(|other| other.id == *kind);
+            (n.expect("checked by the script crate"), *chance)
+        });
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
-             element: {}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,

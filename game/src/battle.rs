@@ -37,6 +37,11 @@ pub struct MonsterDef {
     pub boss: bool,
     /// What it makes of an element; its opposite does it more harm.
     pub element: Option<(Affinity, Spell)>,
+    /// How it looks as a rare kind come instead of a usual one.
+    pub sprite: Sprite,
+    /// A rare kind (index into `MONSTERS`) a battle has now and then instead
+    /// of one of these, chance in a hundred.
+    pub rare: Option<(u16, u8)>,
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -110,6 +115,8 @@ enum Deed {
     Heal(u16),
     HealAll(u16),
     Revive,
+    /// Running away: gone, leaving nothing.
+    Flee,
 }
 
 /// Most ops a monster's script runs to decide, against loops that never
@@ -231,6 +238,8 @@ struct Enemy {
     status: Option<(Status, u8)>,
     /// Ticks left of the status bubble.
     bubble: u16,
+    /// Ran away: nothing for beating it.
+    fled: bool,
 }
 
 struct Popup {
@@ -399,6 +408,7 @@ impl Battle {
                 sprite: npcs[npc].actor.sprite,
                 status: None,
                 bubble: 0,
+                fled: false,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -434,6 +444,18 @@ impl Battle {
             dying: None,
             rng: seed | 1,
         };
+        // Now and then one is a rare kind instead, once a battle.
+        for e in 0..battle.enemies.len() {
+            let Some((rare, chance)) = battle.enemies[e].def.rare else {
+                continue;
+            };
+            if battle.roll() % 100 < u32::from(chance) {
+                let def = &MONSTERS[usize::from(rare)];
+                let enemy = &mut battle.enemies[e];
+                (enemy.def, enemy.hp, enemy.sprite) = (def, def.hp, def.sprite);
+                break;
+            }
+        }
         for i in 0..MAX_PARTY + MAX_ENEMIES {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
@@ -504,6 +526,23 @@ impl Battle {
                 .map(|p| p.value)
         };
         (of(true).collect(), of(false).collect())
+    }
+
+    /// How monster `e` looks: its NPC's sprite, or a rare kind's come
+    /// instead.
+    pub fn enemy_sprite(&self, e: usize) -> Sprite {
+        self.enemies[e].sprite
+    }
+
+    #[cfg(test)]
+    pub fn enemy_name(&self, i: usize) -> &str {
+        self.enemies[i].def.name
+    }
+
+    /// The lines after winning: what was gained, levels.
+    #[cfg(test)]
+    pub fn results(&self) -> impl Iterator<Item = &str> {
+        self.results.iter().map(|line| line.as_str())
     }
 
     /// Battle time between party member `m`'s turns.
@@ -1064,7 +1103,7 @@ impl Battle {
     /// The others that have fallen beside monster `e`, a bit each.
     fn fallen_others(&self, e: usize) -> u8 {
         (0..self.enemies.len())
-            .filter(|&o| o != e && self.enemies[o].hp == 0)
+            .filter(|&o| o != e && self.enemies[o].hp == 0 && !self.enemies[o].fled)
             .fold(0, |mask, o| mask | 1 << o)
     }
 
@@ -1132,6 +1171,7 @@ impl Battle {
             };
             match op {
                 Op::Attack => return Some(Deed::Attack),
+                Op::Flee => return Some(Deed::Flee),
                 Op::Drain => return Some(Deed::Drain),
                 Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
                 Op::Cast(item) => return Some(Deed::Cast(usize::from(item))),
@@ -1203,6 +1243,13 @@ impl Battle {
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
+        if deed == Deed::Flee {
+            let enemy = &mut self.enemies[e];
+            (enemy.hp, enemy.fled) = (0, true);
+            let name = enemy.def.name;
+            self.say(format_args!("The {name} ran away!"));
+            return (self.fell(e), Some(Sfx::Door));
+        }
         if deed == Deed::Revive {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
@@ -1627,11 +1674,16 @@ impl Battle {
         inventory: &mut [u8],
         cards: &mut [u8],
     ) -> Sfx {
-        let exp: u32 = self.enemies.iter().map(|e| u32::from(e.def.exp)).sum();
-        let found: u32 = self.enemies.iter().map(|e| u32::from(e.def.gold)).sum();
+        // Nothing for one that ran away.
+        let beaten = || self.enemies.iter().filter(|e| !e.fled);
+        let exp: u32 = beaten().map(|e| u32::from(e.def.exp)).sum();
+        let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
         *gold += found;
         let mut line = Message::new();
-        let _ = write!(line, "Won! {exp} EXP, {found} gold");
+        let _ = match exp + found {
+            0 => write!(line, "Nothing gained."),
+            _ => write!(line, "Won! {exp} EXP, {found} gold"),
+        };
         let _ = self.results.push(line);
         // What they left behind as they fell.
         let dropped = self.dropped;

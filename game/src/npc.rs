@@ -89,6 +89,8 @@ pub enum Op {
     HealAlly(u16),
     HealAllies(u16),
     Revive,
+    /// A monster runs away, leaving nothing.
+    Flee,
     Drop {
         item: u16,
         chance: u8,
@@ -631,6 +633,7 @@ impl Npc {
                 | Op::HealAlly(_)
                 | Op::HealAllies(_)
                 | Op::Revive
+                | Op::Flee
                 | Op::Drop { .. }
                 | Op::DropCard { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,

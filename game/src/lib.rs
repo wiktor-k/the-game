@@ -1029,7 +1029,8 @@ impl Game {
             Fighter::Party(m) => m,
             Fighter::Enemy(e) => {
                 // Monsters fidget while they wait; a status blinks a ring
-                // around them.
+                // around them. A rare kind looks its own.
+                shown.sprite = battle.enemy_sprite(e);
                 shown.walk = self.tick / 2 + 1;
                 if let Some(color) = battle.ring(e) {
                     let area = shown.bounds_at(shown.px()).offset(1);
@@ -4014,6 +4015,42 @@ mod battle_tests {
         for _ in 0..=battle::GATHER_TICKS {
             game.update(Buttons::default());
         }
+    }
+
+    /// Now and then a slime is a gold one, worth a lot, which runs away
+    /// leaving nothing.
+    #[test]
+    fn a_gold_slime_now_and_then() {
+        let golden = (0..400u32)
+            .filter(|seed| {
+                let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
+                game.rng = seed.wrapping_mul(2_654_435_761) | 1;
+                game.update(Buttons::default());
+                game.battle.as_ref().unwrap().enemy_name(0) == "Gold Slime"
+            })
+            .count();
+        assert!((5..50).contains(&golden), "{golden} gold slimes in 400");
+        // One that runs: nothing for it.
+        let gold = assets::MONSTERS.iter().find(|m| m.name == "Gold Slime");
+        let mut game = fight(0);
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
+        let exp = game.party[0].exp;
+        game.battle.as_mut().unwrap().set_def(0, gold.unwrap());
+        let ran = |game: &Game| {
+            game.battle
+                .as_ref()
+                .is_some_and(|b| b.message().contains("ran away"))
+        };
+        fight_until(&mut game, &DEFEND, ran);
+        fight_until(&mut game, &[], |game| {
+            game.battle
+                .as_ref()
+                .is_some_and(|b| b.results().next().is_some())
+        });
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.results().next(), Some("Nothing gained."));
+        assert_eq!(game.party[0].exp, exp);
     }
 
     /// A fallen monster leaves one thing at most, cards only with the

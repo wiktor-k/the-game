@@ -197,6 +197,8 @@ pub enum Op {
     HealAlly(u16),
     HealAllies(u16),
     Revive,
+    /// A monster runs away: gone, without leaving anything.
+    Flee,
     /// A monster's: it may leave `item` behind, `chance` in a hundred.
     Drop {
         item: u16,
@@ -285,6 +287,7 @@ impl Op {
             Op::HealAlly(hp) => format!("Op::HealAlly({hp})"),
             Op::HealAllies(hp) => format!("Op::HealAllies({hp})"),
             Op::Revive => "Op::Revive".into(),
+            Op::Flee => "Op::Flee".into(),
             Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
             Op::DropCard { card, chance } => {
                 format!("Op::DropCard {{ card: {card}, chance: {chance} }}")
@@ -860,6 +863,9 @@ pub struct Monster {
     pub element: Option<(Affinity, Spell)>,
     /// What it does: `(on turn …)`, `(on attacked …)`, `(on dead …)`.
     pub script: Script,
+    /// A rare kind it is now and then instead, chance in a hundred:
+    /// `(rare gold-slime 5)`.
+    pub rare: Option<(String, u8)>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -903,6 +909,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             boss: false,
             element: None,
             script: Script::default(),
+            rare: None,
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -917,6 +924,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("boss", [], _) => {
                     m.boss = true;
+                    continue;
+                }
+                ("rare", [kind, n], _) => {
+                    m.rare = Some((symbol(kind)?.to_owned(), int(n, 1..=99)? as u8));
                     continue;
                 }
                 (affinity @ ("immune" | "absorb"), [element], line) => {
@@ -950,6 +961,13 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         }
         m.script = compile_monster(&sections, flags, defs).map_err(|e| format!("{id}: {e}"))?;
         monsters.push(m);
+    }
+    for m in &monsters {
+        if let Some((kind, _)) = &m.rare
+            && !monsters.iter().any(|other| other.id == *kind)
+        {
+            return Err(format!("{}: no monster {kind} to be now and then", m.id));
+        }
     }
     Ok(monsters)
 }
@@ -1052,7 +1070,7 @@ struct Compiler<'a> {
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
     "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "ice", "thunder",
-    "rock", "cast", "heal", "heal-all", "revive", "drop",
+    "rock", "cast", "heal", "heal-all", "revive", "drop", "flee",
 ];
 
 impl Compiler<'_> {
@@ -1212,18 +1230,19 @@ impl Compiler<'_> {
         }
         let battle = [
             "attack", "drain", "fire", "ice", "thunder", "rock", "cast", "heal-all", "revive",
-            "drop",
+            "drop", "flee",
         ]
         .contains(&head);
         if !self.monster && battle {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
         match head {
-            "attack" | "drain" | "revive" => {
+            "attack" | "drain" | "revive" | "flee" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
                     "attack" => Op::Attack,
                     "drain" => Op::Drain,
+                    "flee" => Op::Flee,
                     _ => Op::Revive,
                 });
             }
@@ -2133,6 +2152,12 @@ mod tests {
             monsters_of(&src).unwrap_err()
         };
         assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
+        // Running away is a monster's; a rare kind must be one.
+        assert!(err("(on talk (flee))").contains("is for monsters"));
+        let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare b 5)) (monster b "B" "B" (hp 9) (speed 1))"#;
+        assert_eq!(monsters_of(rare).unwrap()[0].rare, Some(("b".into(), 5)));
+        let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare zz 5))"#;
+        assert!(monsters_of(rare).unwrap_err().contains("no monster zz"));
         // One drop each, so the rarest come first; sure ones go anywhere.
         let drops =
             "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";

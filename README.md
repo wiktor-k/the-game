@@ -369,11 +369,16 @@ much; spells, the same as items':
 scroll's spell, with its icon and name shown; `(heal n)`, n HP back to a hurt one
 of its side at random, itself too, or `(heal-all n)` to each hurt one;
 `(revive)`, bringing back the others
-that fell. Heal and revive only happen if there's anyone to heal or bring
-back; else the script goes on. `(say "text")` puts up a battle message.
+that fell; `(flee)`, running away, gone without leaving EXP, gold or drops.
+Heal and revive only happen if there's anyone to heal or bring back; else
+the script goes on. `(say "text")` puts up a battle message.
 Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
 the others it fought beside have all fallen; `(alone n)`, and it's its nth
 turn like that; `(hp-below n)`, under n in a hundred of its HP.
+
+`(rare id n)` makes it, n times in a hundred, monster `id` instead, at
+most one a battle, looking like it: a slime is sometimes a gold slime,
+which runs off unless beaten quickly.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
