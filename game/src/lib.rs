@@ -2378,6 +2378,21 @@ mod tests {
         assert!(game.menu.is_some(), "no worms for sale");
     }
 
+    /// Levels come slower and slower, and add a little each.
+    #[test]
+    fn levels_are_steep_and_small() {
+        assert_eq!([1, 5, 10].map(items::exp_for), [20, 260, 1010]);
+        let mut hero = Stats::new(0);
+        let before = (hero.max_hp, hero.attack, hero.defense, hero.speed);
+        assert_eq!(hero.gain_exp(20 + 50), 2, "not two levels");
+        assert_eq!((hero.level, hero.exp, hero.next), (3, 0, 100));
+        let after = (hero.max_hp, hero.attack, hero.defense, hero.speed);
+        assert_eq!(
+            after,
+            (before.0 + 12, before.1 + 2, before.2 + 1, before.3 + 1)
+        );
+    }
+
     /// Errands: carrots for Ben's wife's soup, a stew for the fisher, takoyaki
     /// for the kid; each asked once the item is in the bag, and done once.
     #[test]

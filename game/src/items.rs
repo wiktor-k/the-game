@@ -256,6 +256,17 @@ pub struct Stats {
     pub gear: [Option<u16>; SLOTS.len()],
 }
 
+/// What each new level adds; defense and speed come every other level.
+const LEVEL_HP: u16 = 6;
+const LEVEL_MP: u16 = 2;
+const LEVEL_ATTACK: u16 = 1;
+
+/// EXP from `level` to the next, steeper and steeper: 20 at level 1, 260
+/// at 5, 1010 at 10.
+pub fn exp_for(level: u8) -> u32 {
+    10 * u32::from(level).pow(2) + 10
+}
+
 impl Stats {
     /// A character as they join the party.
     pub fn new(character: u16) -> Self {
@@ -269,7 +280,7 @@ impl Stats {
             mp: def.mp,
             max_mp: def.max_mp,
             exp: 0,
-            next: 20,
+            next: exp_for(1),
             attack: def.attack,
             defense: def.defense,
             speed: def.speed,
@@ -327,15 +338,18 @@ impl Stats {
         while self.exp >= self.next && self.level < 99 {
             self.exp -= self.next;
             self.level += 1;
-            self.next = u32::from(self.level) * 20;
-            // A new level heals completely.
-            self.max_hp += 10;
+            self.next = exp_for(self.level);
+            // A new level heals completely, and adds a little: gear and
+            // food should matter more than levels.
+            self.max_hp += LEVEL_HP;
             self.hp = self.max_hp;
-            self.max_mp += 2;
+            self.max_mp += LEVEL_MP;
             self.mp = self.max_mp;
-            self.attack += 2;
-            self.defense += 1;
-            self.speed += u16::from(self.level.is_multiple_of(2));
+            self.attack += LEVEL_ATTACK;
+            // Defense and speed every other level, in turn.
+            let even = self.level.is_multiple_of(2);
+            self.defense += u16::from(!even);
+            self.speed += u16::from(even);
             levels += 1;
         }
         levels
