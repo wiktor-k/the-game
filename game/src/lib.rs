@@ -63,6 +63,10 @@ const DEFAULT_SCALE: usize = 1;
 /// Ticks the joystick press must be held, without a direction, to change
 /// the scale; easy to press by accident otherwise.
 const ZOOM_HOLD: u32 = TICKS_PER_SECOND;
+/// Up or down held in a list moves on by itself: after this many ticks,
+/// then every few.
+const REPEAT_DELAY: u16 = 24;
+const REPEAT_EVERY: u16 = 5;
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
@@ -207,6 +211,9 @@ pub struct Game {
     scale: usize,
     /// Ticks the joystick press has been held alone.
     zoom_hold: u32,
+    /// Up or down pressed in a list and still held: down or up, and for
+    /// how many ticks.
+    repeat: Option<(bool, u16)>,
     prev: Buttons,
     tick: u32,
     /// Show the scale label until this tick.
@@ -444,6 +451,7 @@ impl Game {
             music: None,
             scale: DEFAULT_SCALE,
             zoom_hold: 0,
+            repeat: None,
             prev: Buttons::default(),
             tick: 0,
             label_until: 0,
@@ -591,6 +599,30 @@ impl Game {
         self.tick = self.tick.wrapping_add(1);
         let mut pressed = input.pressed_since(self.prev);
         self.prev = input;
+        // Up or down held in a list moves on by itself after a moment, until
+        // it's let go or another button is pressed. Walking stops it, so a
+        // menu opened while walking doesn't start off scrolling.
+        let others = pressed.left
+            || pressed.right
+            || pressed.center
+            || pressed.a
+            || pressed.b
+            || pressed.x
+            || pressed.y;
+        self.repeat = match self.repeat {
+            _ if pressed.up || pressed.down => Some((pressed.down, 0)),
+            Some((down, t)) if !others && (if down { input.down } else { input.up }) => {
+                Some((down, t.saturating_add(1)))
+            }
+            _ => None,
+        };
+        if let Some((down, t)) = self.repeat
+            && t >= REPEAT_DELAY
+            && (t - REPEAT_DELAY).is_multiple_of(REPEAT_EVERY)
+        {
+            pressed.down |= down;
+            pressed.up |= !down;
+        }
 
         let walking = input.up || input.down || input.left || input.right;
         self.zoom_hold = if input.center && !walking {
@@ -829,6 +861,7 @@ impl Game {
         if choosing || locked || self.fishing.is_some() {
             self.player.walk = 0;
         } else {
+            self.repeat = None;
             self.move_player(input);
         }
         let walking = self.player.pos != before;
@@ -6254,6 +6287,43 @@ mod item_tests {
         tap(&mut game, A);
         assert_eq!(game.inventory[potion], 1);
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Denied)));
+    }
+
+    /// Holding down in a list moves once, then after a moment on and on;
+    /// not in a menu opened while walking, until pressed again.
+    #[test]
+    fn holding_down_scrolls_lists() {
+        let mut game = in_the_village();
+        for item in 0..10 {
+            game.inventory[item] = 1;
+        }
+        let down = Buttons {
+            down: true,
+            ..Default::default()
+        };
+        let moves = |game: &mut Game, input: Buttons, ticks: u16| {
+            let mut n = 0;
+            for _ in 0..ticks {
+                game.update(input);
+                let cursor = AudioEvent::Sfx(Sfx::Cursor);
+                n += game.take_audio().iter().filter(|&&e| e == cursor).count();
+            }
+            n
+        };
+        tap(&mut game, X);
+        assert_eq!(moves(&mut game, down, REPEAT_DELAY), 1, "before the repeat");
+        assert_eq!(moves(&mut game, down, 3 * REPEAT_EVERY), 3);
+        tap(&mut game, Buttons { b: true, ..NONE });
+        assert!(game.menu.is_none());
+        // Walking down, then the menu opens.
+        moves(&mut game, down, 40);
+        moves(&mut game, Buttons { x: true, ..down }, 1);
+        assert!(game.menu.is_some());
+        assert_eq!(
+            moves(&mut game, down, 3 * REPEAT_DELAY),
+            0,
+            "scrolled by itself"
+        );
     }
 
     /// Something that heals all, from the menu: everyone gets it, whoever
