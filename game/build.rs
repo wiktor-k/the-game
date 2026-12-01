@@ -33,6 +33,8 @@ const CARD_MUSIC: &str = "27 - Chill";
 const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
 /// A rock on the card game's board.
 const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
+/// A falling leaf's turns, side by side.
+const LEAF: &str = "assets/ninja-adventure/FX/Particle/Leaf.png";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
 /// Fishing: the rod that lets the player fish, the bait one cast uses up
@@ -272,6 +274,7 @@ fn main() {
         ctx.sheets.insert(name.into(), path.into());
     }
     ctx.sheets.insert("ROCK".into(), ROCK.into());
+    ctx.sheets.insert("LEAF".into(), LEAF.into());
     ctx.sheets.insert("CARD_ICON".into(), CARD.into());
     ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
     ctx.sheets.insert("EMOTE_BITE".into(), EMOTE_BITE.into());
@@ -796,6 +799,8 @@ struct MapParts {
     music: Option<u8>,
     /// Map and point a smoke bomb takes the party to, for dungeons.
     exit: Option<(String, String)>,
+    /// How many leaves drift down through the view.
+    leaves: u8,
 }
 
 impl MapParts {
@@ -864,6 +869,12 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             },
             None => None,
             _ => fail("exit must be a string"),
+        },
+        leaves: match map.properties.get("leaves") {
+            Some(tiled::PropertyValue::IntValue(n)) if (0..=8).contains(n) => *n as u8,
+            Some(tiled::PropertyValue::IntValue(_)) => fail("leaves must be 0 to 8"),
+            None => 0,
+            _ => fail("leaves must be an int"),
         },
     };
     parts.level(0);
@@ -940,6 +951,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     warps: &[{}],
     npcs: &[{}],
     birds: &[{}],
+    leaves: {},
     music: {:?},
     exit: {},
     id: {:?},
@@ -956,6 +968,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
+        parts.leaves,
         parts.music,
         exit,
         parts.name,

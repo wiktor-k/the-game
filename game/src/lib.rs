@@ -17,6 +17,7 @@ mod dialogue;
 mod duel;
 mod fishing;
 mod items;
+mod leaves;
 mod map;
 mod menu;
 mod npc;
@@ -163,6 +164,7 @@ pub struct Game {
     player: Actor,
     npcs: heapless::Vec<Npc, MAX_NPCS>,
     birds: heapless::Vec<birds::Bird, { birds::MAX_BIRDS }>,
+    leaves: leaves::Leaves,
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
@@ -418,6 +420,7 @@ impl Game {
             player: Actor::new(Sprite::Character(NINJA), &map, feet, 0, Dir::Down),
             npcs: npcs(&map),
             birds: birds::spawn(map.birds()),
+            leaves: leaves::Leaves::new(map.leaves()),
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
@@ -864,6 +867,8 @@ impl Game {
         {
             self.play(Sfx::Bird);
         }
+        let view = self.view.get();
+        self.leaves.update(&Rectangle::new(self.camera(view), view));
         // A script opened a shop; it waits until the shop closes. Or it
         // asks for an item, like a door for its key.
         if let Some(wares) = self.shop
@@ -1488,6 +1493,7 @@ impl Game {
         self.npcs = npcs(&self.map);
         self.rare_monsters();
         self.birds = birds::spawn(self.map.birds());
+        self.leaves = leaves::Leaves::new(self.map.leaves());
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         // A new game's morning in bed doesn't come along to a save.
@@ -1745,9 +1751,12 @@ impl Game {
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
         }
-        // Birds in the air, over everything.
+        // Birds in the air and falling leaves, over everything.
         for bird in birds {
             bird.draw(&mut world, true)?;
+        }
+        if self.battle.is_none() {
+            self.leaves.draw(&mut world)?;
         }
         // Sparkles on the party when a script heals it.
         if let Some(t) = self.healing {
@@ -4098,6 +4107,7 @@ mod battle_tests {
             name: "Test",
             npcs,
             birds: &[],
+            leaves: 0,
         }))
     }
 
@@ -5433,6 +5443,7 @@ mod level_tests {
         name: "Test",
         npcs: &[],
         birds: &[],
+        leaves: 0,
     };
 
     fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
@@ -5501,6 +5512,7 @@ mod npc_tests {
 
     static NPC_MAP: MapData = MapData {
         birds: &[],
+        leaves: 0,
         width: 8,
         height: 8,
         levels: &[Level {
@@ -5694,6 +5706,7 @@ mod item_tests {
     /// ones `build.rs` makes.
     static CHEST_MAP: MapData = MapData {
         birds: &[],
+        leaves: 0,
         width: 8,
         height: 8,
         levels: &[Level {
@@ -5949,6 +5962,7 @@ mod item_tests {
     /// and after.
     static SHOP_MAP: MapData = MapData {
         birds: &[],
+        leaves: 0,
         npcs: &[NpcDef {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
@@ -5968,6 +5982,7 @@ mod item_tests {
     /// A door that wants the first key item: walking into it asks for it.
     static DOOR_MAP: MapData = MapData {
         birds: &[],
+        leaves: 0,
         npcs: &[NpcDef {
             name: "door",
             sprite: Sprite::Tile(1),

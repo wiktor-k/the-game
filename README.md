@@ -209,7 +209,8 @@ is an NPC drawn as that tile, a prop like a locked door:
 
 A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
 a spot where a bird pecks the ground; scared off, it flies to another of
-the map's bird spots.
+the map's bird spots. A map property `leaves`, an int up to 8, has that
+many leaves drift down through the view.
 
 A point object with a `sign` property is something to read: A while facing
 it shows the text. Draw the sign with tiles and put collision under it;

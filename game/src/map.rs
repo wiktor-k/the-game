@@ -63,6 +63,10 @@ impl Map {
         self.data.birds
     }
 
+    pub fn leaves(&self) -> u8 {
+        self.data.leaves
+    }
+
     pub fn level_count(&self) -> usize {
         self.data.levels.len()
     }

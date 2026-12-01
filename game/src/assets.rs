@@ -162,6 +162,9 @@ pub struct MapData {
     pub npcs: &'static [NpcDef],
     /// Where birds peck the ground.
     pub birds: &'static [BirdDef],
+    /// How many leaves drift down through the view, from the map property
+    /// `leaves`.
+    pub leaves: u8,
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
     /// Where a smoke bomb takes the party out of it, for dungeons.
