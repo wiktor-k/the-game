@@ -3934,6 +3934,81 @@ mod tests {
         assert_eq!(at(true), (false, true));
     }
 
+    /// A fallen tree blocks the trail to the forest until the Gold Cup is
+    /// brought to the elder.
+    #[test]
+    fn the_forest_trail_opens_with_the_gold_cup() {
+        let walk_west = |cup: bool| {
+            let mut game = Game::with_map(
+                Map::new(&assets::VILLAGE),
+                Point::new(12 * 16 + 8, 26 * 16 + 12),
+            );
+            let flag = assets::FLAG_NAMES
+                .iter()
+                .position(|&f| f == "brought-gold-cup");
+            game.flags[flag.unwrap()] = cup;
+            let left = Buttons {
+                left: true,
+                ..Default::default()
+            };
+            press(&mut game, left, 80);
+            game.player.feet().x / map::TILE
+        };
+        assert!(walk_west(false) >= 10, "past the fallen tree");
+        assert!(walk_west(true) < 8, "the trail is still blocked");
+    }
+
+    /// The village shop sells more once the mine is safe.
+    #[test]
+    fn traders_come_back_with_the_gold_cup() {
+        let wares = |cup: bool| {
+            // Up from the door to the counter, as in the test above.
+            let mut game = Game::with_map(Map::new(&assets::HOUSE2), Point::new(72, 100));
+            let flag = assets::FLAG_NAMES
+                .iter()
+                .position(|&f| f == "brought-gold-cup");
+            game.flags[flag.unwrap()] = cup;
+            let up = Buttons {
+                up: true,
+                ..Default::default()
+            };
+            press(&mut game, up, 40);
+            tap(&mut game, PRESS_A);
+            said(&mut game, 10);
+            tap(&mut game, Buttons::default());
+            game.shop
+                .expect("no shop")
+                .contains(&(item_index("chain-mail") as u16))
+        };
+        assert!(!wares(false), "chain mail before the Gold Cup");
+        assert!(wares(true), "no chain mail after it");
+    }
+
+    /// The hunter's tent has a way in and out.
+    #[test]
+    fn into_the_tent_and_out() {
+        let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(424, 140));
+        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
+        let (up, down) = (
+            Buttons {
+                up: true,
+                ..Default::default()
+            },
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+        );
+        press(&mut game, up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "tent");
+        assert!(!collides(&game));
+        press(&mut game, down, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "forest");
+        assert!(!collides(&game));
+    }
+
     /// Behind the trees east of the camp a way leads to a hidden nook.
     #[test]
     fn a_hidden_way_through_the_trees() {

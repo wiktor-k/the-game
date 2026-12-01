@@ -134,7 +134,7 @@ object, placed where its feet are. Properties:
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again.
 - `reach`: for monsters, how close in tiles the player can come before it
-  attacks (default 0: touching it).
+  attacks (default 1; 0 is touching it).
 - `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
   out in a puff of smoke. Give it a `reach` so it springs as the player
   passes.

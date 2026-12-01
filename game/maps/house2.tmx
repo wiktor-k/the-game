@@ -102,7 +102,14 @@
     <property name="script">(on talk
   (face player)
   (say "Welcome! Have a look around.")
-  (shop apple onigiri cookie yakitori noodles honey roast-meat revive-herb smoke-bomb ninjaku katana chain-mail)
+  ; Until the mine is safe, no traders come: only what the village makes.
+  (if brought-gold-cup
+    (do
+      (unless shop-restocked
+        (set shop-restocked)
+        (say "The mine's safe again, so the traders are back. Fresh stock!"))
+      (shop apple onigiri cookie yakitori noodles honey roast-meat revive-herb smoke-bomb ninjaku katana chain-mail))
+    (shop apple onigiri cookie yakitori noodles revive-herb smoke-bomb ninjaku))
   (say "Come again, and mind the monsters!"))</property>
     <property name="sprite" value="Villager4"/>
    </properties>

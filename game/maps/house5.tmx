@@ -133,10 +133,12 @@
             (say "Yes, yes, the Silver Cup. Now bring me the Gold Cup.")))
         (gold-cup
           (set brought-gold-cup)
-          (say "The Gold Cup! The mine is ours again, thanks to you.")
+          (say "The Gold Cup! The mine is ours again, thanks to you."
+               "While you were down there, our workers cleared the fallen tree past the bridge."
+               "The trail to Hinoki Forest is open again.")
           (if (has card-case)
             (do
-              (say "Then you've earned my trial: the hardest game of cards in the village."
+              (say "And now you've earned my trial: the hardest game of cards in the village."
                    "This one is for keeps. Show me what you've got!")
               (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3))
               (if (won)
@@ -145,7 +147,8 @@
                   (say "Experience wins today. Come back when you're ready."
                        "Beat me in a rematch, and the card is yours again.")
                   (say "Another time, then. I'm not going anywhere."))))
-            (say "Rest now, you've earned it.")))))
+            (say "Rest now, you've earned it."))
+          (say "And go see your mother. She'll want to hear all about it."))))
     (do
       (unless asked-for-help
         (say "Ah, there you are. Sit, sit."

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="54">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="57">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Hinoki Village"/>
@@ -426,6 +426,32 @@
   </object>
  </objectgroup>
  <objectgroup id="12" name="npcs">
+  <object id="54" name="fallen tree" gid="1373" x="160" y="432" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (say "A fallen tree blocks the trail."))</property>
+    <property name="unless" value="brought-gold-cup"/>
+   </properties>
+  </object>
+  <object id="55" name="fallen tree" gid="1421" x="160" y="448" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (say "A fallen tree blocks the trail."))</property>
+    <property name="unless" value="brought-gold-cup"/>
+   </properties>
+  </object>
+  <object id="56" name="worker" x="184" y="428">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="script">(on talk
+  (face player)
+  (say "Careful! A tree came down across the trail to Hinoki Forest."
+       "We'd clear it, but with monsters coming out of the mine, the elder needs every hand in the village."))</property>
+    <property name="sprite" value="Villager3"/>
+    <property name="unless" value="brought-gold-cup"/>
+   </properties>
+   <point/>
+  </object>
   <object id="3" name="mine sign" x="328" y="94">
    <properties>
     <property name="sign" value="DANGER! Old mine. Keep out."/>

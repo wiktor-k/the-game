@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="14">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="102">
  <properties>
   <property name="music" value="37 - Dark Forest"/>
   <property name="leaves" type="int" value="6"/>
@@ -12,6 +12,7 @@
  <tileset firstgid="1364" source="tilesets/collision.tsx"/>
  <tileset firstgid="1365" source="tilesets/collision-shapes.tsx"/>
  <tileset firstgid="1389" source="tilesets/campfire.tsx"/>
+ <tileset firstgid="1485" source="tilesets/house.tsx"/>
  <layer id="1" name="ground" width="40" height="32">
   <data encoding="csv">
 276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,280,276,276,276,276,276,276,276,280,276,277,276,276,276,276,276,276,276,276,276,276,
@@ -89,7 +90,7 @@
 603,604,599,600,599,600,599,600,599,600,599,600,599,600,603,604,599,600,599,600,603,604,603,604,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,
 0,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,603,604,0,0,0,0,603,604,0,
 599,600,599,600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,599,600,603,604,599,600,599,600,603,604,599,600,599,600,0,0,0,0,0,0,603,604,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,813,603,604,599,600,599,600,599,600,599,600,599,600,0,0,0,0,0,0,599,600,0,
+0,0,0,0,0,0,0,0,0,2214,2215,0,0,0,0,0,0,0,813,603,604,599,600,599,600,599,600,599,600,599,600,0,0,0,0,0,0,599,600,0,
 599,600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,599,600,603,604,599,600,599,600,0,0,0,0,0,0,0,0,0,0,599,600,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,599,600,599,600,603,604,0,
 599,600,0,0,0,0,0,0,0,0,599,600,603,604,0,0,0,0,0,0,0,0,0,0,0,1184,1185,1186,0,0,599,600,603,604,599,600,599,600,599,600,
@@ -160,7 +161,7 @@
   <data encoding="csv">
 0,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,575,576,579,580,0,0,0,0,579,580,0,
 575,576,575,576,0,0,0,0,0,0,0,0,0,0,0,0,0,0,575,576,579,580,575,576,575,576,579,580,575,576,575,576,0,0,0,0,0,0,579,580,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,579,580,575,576,575,576,575,576,575,576,575,576,0,0,0,0,0,0,575,576,0,
+0,0,0,0,0,0,0,0,0,2181,2182,0,0,0,0,0,0,0,0,579,580,575,576,575,576,575,576,575,576,575,576,0,0,0,0,0,0,575,576,0,
 575,576,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,575,576,579,580,575,576,575,576,575,576,575,576,0,0,0,0,0,0,575,576,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,575,576,575,576,575,576,575,576,579,580,0,
 575,576,0,0,0,0,0,0,0,0,575,576,579,580,0,0,0,0,0,0,0,0,0,0,0,1161,1162,1163,0,0,575,576,579,580,575,576,575,576,575,576,
@@ -201,7 +202,7 @@
 1364,1364,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,1364,1364,1364,
 1364,1364,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,0,0,0,0,0,0,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,0,0,1364,1364,1364,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
-1364,1364,1364,1364,0,0,0,0,0,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,0,0,1364,1364,1364,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
+1364,1364,1364,1364,0,0,0,0,0,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,0,0,1364,0,1364,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,0,0,1364,1364,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
@@ -229,6 +230,18 @@
 </data>
  </layer>
  <objectgroup id="7" name="markers">
+  <object id="100" name="to tent" x="416" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="tent"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="101" name="tent-door" x="424" y="138">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
   <object id="1" name="to village" x="624" y="352" width="16" height="48">
    <properties>
     <property name="map" value="village"/>
@@ -259,7 +272,8 @@
   (if (has card-case)
     (ask "Meat off the spit, or a game of cards by the fire?"
       ("Meat"
-        (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat)))
+        (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat))
+        (say "I sell what I catch. Come back now and then!"))
       ("Cards"
         (cards hunter (deck hunter-card owl-card snake-card skull-card mushroom-card mouse-card) (skill 2))
         (if (won)
@@ -272,7 +286,8 @@
     (do
       (say "Hungry? There's meat on the spit.")
       (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat))
-      (say "No cards on you? Pity. The nights are long out here."))))</property>
+      (say "I sell what I catch. Come back now and then!"
+           "No cards on you? Pity. The nights are long out here."))))</property>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>
@@ -280,7 +295,7 @@
   <object id="4" name="bear" x="56" y="76">
    <properties>
     <property name="monster" value="bear"/>
-    <property name="reach" type="int" value="1"/>
+    <property name="reach" type="int" value="2"/>
     <property name="defeated" value="bear-beaten"/>
     <property name="script">(on start
   (loop
@@ -382,6 +397,18 @@
     <property name="chest" value="golden-egg"/>
    </properties>
    <point/>
+  </object>
+  <object id="14" name="frog" x="144" y="48" width="32" height="16">
+   <properties>
+    <property name="script-file" type="file" value="frog.lisp"/>
+   </properties>
+  </object>
+  <object id="15" name="spit" x="320" y="160" width="32" height="16">
+   <properties>
+    <property name="script">(on talk
+  (say "Meat sizzles on the spit."
+       "Hunter: Hey, that's my supper! Hungry? Come over here."))</property>
+   </properties>
   </object>
  </objectgroup>
 </map>

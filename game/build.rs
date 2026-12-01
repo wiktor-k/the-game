@@ -1563,6 +1563,8 @@ fn npc_def(
     let defeated = flag("defeated")?;
     let reach = match object.properties.get("reach") {
         Some(tiled::PropertyValue::IntValue(n)) => u8::try_from(*n).map_err(|_| "bad reach")?,
+        // Monsters spring at whoever comes within a tile.
+        None if monster.is_some() => 1,
         None => 0,
         _ => return Err("reach must be an int, in tiles".into()),
     };
