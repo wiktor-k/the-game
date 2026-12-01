@@ -27,11 +27,35 @@ pub const POPUP_LIGHT: u8 = 5;
 const FILL: Rgb565 = Rgb565::new(3, 10, 14);
 const LINES: Rgb565 = Rgb565::new(2, 8, 11);
 const SHADE: Rgb565 = Rgb565::new(1, 5, 8);
+/// A scrollbar's line, where it isn't lit.
+const TRACK: Rgb565 = Rgb565::new(7, 17, 20);
 
 pub fn window<D: DrawTarget<Color = Rgb565>>(d: &mut D, area: &Rectangle) -> Result<(), D::Error> {
     d.fill_solid(area, BORDER)?;
     d.fill_solid(&area.offset(-1), SHADE)?;
     backdrop(d, &area.offset(-2))
+}
+
+/// A thin line down a list that doesn't all show, `height` from `top` at
+/// `x`, lit where the `visible` rows from `first` are among all `total`.
+pub fn scrollbar<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    x: i32,
+    top: i32,
+    height: u32,
+    (first, visible, total): (usize, usize, usize),
+) -> Result<(), D::Error> {
+    if total <= visible || height == 0 {
+        return Ok(());
+    }
+    d.fill_solid(
+        &Rectangle::new(Point::new(x, top), Size::new(1, height)),
+        TRACK,
+    )?;
+    let lit = (height as usize * visible / total).max(4) as u32;
+    let room = (height - lit.min(height)) as usize;
+    let y = top + (room * first / (total - visible)) as i32;
+    d.fill_solid(&Rectangle::new(Point::new(x, y), Size::new(1, lit)), WHITE)
 }
 
 /// What windows are filled with: blue, with a darker diagonal line every
@@ -247,4 +271,25 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
     s.clear();
     let _ = write!(s, "{after}");
     text(d, &s, at + column(2), color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use embedded_graphics::mock_display::MockDisplay;
+
+    /// Lit at the top of the list, at the bottom at its end; nothing for a
+    /// list that all shows.
+    #[test]
+    fn a_scrollbar_follows_the_list() {
+        let lit = |first, visible, total| {
+            let mut d = MockDisplay::<Rgb565>::new();
+            d.set_allow_overdraw(true);
+            scrollbar(&mut d, 0, 0, 20, (first, visible, total)).unwrap();
+            [0, 19].map(|y| d.get_pixel(Point::new(0, y)))
+        };
+        assert_eq!(lit(0, 4, 10), [Some(WHITE), Some(TRACK)]);
+        assert_eq!(lit(6, 4, 10), [Some(TRACK), Some(WHITE)]);
+        assert_eq!(lit(0, 4, 4), [None, None]);
+    }
 }

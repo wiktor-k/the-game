@@ -113,6 +113,9 @@ impl Grid {
         if (first + ROWS) * COLUMNS < CARD_COUNT {
             ui::more(d, Point::new(middle, bottom), false)?;
         }
+        let rows = CARD_COUNT.div_ceil(COLUMNS);
+        let x = grid_left + width + 2;
+        ui::scrollbar(d, x, top, (ROWS as i32 * CELL) as u32, (first, ROWS, rows))?;
         Ok(bottom)
     }
 

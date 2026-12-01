@@ -999,9 +999,12 @@ impl Menu {
             usable,
         )?;
         // And a triangle on the divider below.
-        if next < self.rows(inventory) {
+        let total = self.rows(inventory);
+        if next < total {
             ui::more(d, Point::new(middle, bottom - 4), false)?;
         }
+        let height = (bottom - 6 - list_top) as u32;
+        ui::scrollbar(d, right + 3, list_top, height, (first, visible, total))?;
 
         let width = (right - left) as u32;
         // With nothing that fits there's no cursor, so no item to describe.
@@ -1242,6 +1245,9 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     if first + visible < entries {
         ui::more(d, Point::new(middle, bottom), false)?;
     }
+    let list_top = top + header;
+    let height = (bottom - 2 - list_top) as u32;
+    ui::scrollbar(d, right + 2, list_top, height, (first, visible, entries))?;
     let at = Point::new(left + 13, bottom + 3);
     if let Some((label, now, after)) = change {
         ui::change(d, at, label, now, Some(after))?;
