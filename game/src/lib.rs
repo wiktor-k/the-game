@@ -2585,6 +2585,7 @@ mod tests {
             ("egg", "octopus", "takoyaki"),
             ("cabbage", "egg", "okonomiyaki"),
             ("turnip", "carrot", "veggie-stew"),
+            ("raw-meat", "carrot", "meat-stew"),
             ("gold-turnip", "carrot", "gold-stew"),
             ("golden-egg", "onigiri", "gold-tamago"),
         ] {
@@ -3903,6 +3904,25 @@ mod tests {
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(map_id(&game), "village");
         assert!(!collides(&game));
+    }
+
+    /// The bear stays gone once beaten, and its card is there to take.
+    #[test]
+    fn the_bear_sits_on_its_card() {
+        let at = |beaten: bool| {
+            let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(0, 0));
+            let flag = assets::FLAG_NAMES.iter().position(|&f| f == "bear-beaten");
+            game.flags[flag.unwrap()] = beaten;
+            game.update_npcs();
+            let shown = |name: &str| {
+                game.npcs.iter().any(|n| {
+                    n.def.name == name && !n.hidden && n.def.feet.x < 80 && n.def.feet.y < 80
+                })
+            };
+            (shown("bear"), shown("chest"))
+        };
+        assert_eq!(at(false), (true, false));
+        assert_eq!(at(true), (false, true));
     }
 
     /// Behind the trees east of the camp a way leads to a hidden nook.

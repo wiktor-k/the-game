@@ -173,6 +173,8 @@
             (say "Takoyaki! Enough for the whole party." "Share it in a fight and everyone hits harder. Octopus power!"))
           ((egg cabbage) (take egg) (take cabbage) (give okonomiyaki)
             (say "Okonomiyaki, sizzling hot! Enough for the whole party." "Share it in a fight. Nothing gets through a full stomach!"))
+          ((raw-meat carrot) (take raw-meat) (take carrot) (give meat-stew)
+            (say "Meat stew, thick and hearty!" "Eat it in a fight and you'll hit like a bear."))
           ((turnip carrot) (take turnip) (take carrot) (give veggie-stew)
             (say "Veggie stew, warm and hearty." "Eat it in a fight and it keeps you going, turn after turn."))
           ((gold-turnip carrot) (take gold-turnip) (take carrot) (give gold-stew)

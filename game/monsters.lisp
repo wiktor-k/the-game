@@ -69,6 +69,28 @@
   (absorb fire)
   (on turn (when (chance 15) (cast fire-scroll)) (attack))
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop noodles 20) (drop apple 50)))
+; Hinoki Forest.
+; Mushrooms are slow and tough and mend each other.
+(monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (exp 10) (gold 5)
+  (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
+  (on dead (drop question-seed 1) (drop mushroom-card 5) (drop revive-herb 8) (drop apple 40)))
+(monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (exp 9) (gold 4)
+  (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
+  (on dead (drop question-seed 1) (drop spider-card 5) (drop yakitori 15) (drop apple 40)))
+; Racoons carry more gold than they should, and sometimes run off with it.
+(monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (exp 10) (gold 12)
+  (rare gold-racoon 5)
+  (on turn (when (chance 8) (flee)))
+  (on dead (drop question-seed 1) (drop racoon-card 5) (drop cookie 15) (drop apple 40)))
+(monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (exp 150) (gold 120)
+  (on turn (when (chance 35) (flee)))
+  (on dead (drop question-seed 40)))
+; The bear: no need to fight it, but it sits on its card, and on meat.
+(monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (exp 150) (gold 80)
+  (on turn
+    (when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))
+    (attack))
+  (on dead (drop raw-meat 100)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (exp 40) (gold 0))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once

@@ -143,6 +143,14 @@
   "Hearty and warm."
   (price 40) (boost regen))
 
+(item raw-meat "Raw Meat" "Food/Beaf.png" (heal 5)
+  "Better cooked. Mom would know how."
+  (price 30))
+
+(item meat-stew "Meat Stew" "Food/MeatStew.png" (heal 120)
+  "Thick, with big chunks of meat."
+  (price 60) (boost power))
+
 ; Golden dishes: what they raise stays, eaten in battle or out.
 (item gold-stew "Gold Stew" "Food/GoldStew.png" (grow max-hp 10)
   "Shines in the bowl.")

@@ -25,8 +25,8 @@ use crate::{
 
 /// Save slots.
 pub const SLOTS: usize = 3;
-/// Most bytes a save takes.
-pub const SAVE_SIZE: usize = 2048;
+/// Most bytes a save takes: a flash sector.
+pub const SAVE_SIZE: usize = 4096;
 /// "TG", then the version of the format.
 const HEADER: [u8; 3] = [b'T', b'G', 1];
 

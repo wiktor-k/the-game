@@ -10,7 +10,7 @@ Added to it in the same style: `Items/Gear/Armor.png`, `Boot.png` and
 `Ring.png`, `Items/Object/Card.png` and `Cards.png`, and
 `Actor/Character/Slime2`, `Items/Food/Cabbage.png`, `GoldTurnip.png`, the gold dishes and
 `GoldenEgg.png` (recoloured from the pack's),
-`QuestionSeed.png`, `Okonomiyaki.png`, `Stew.png` and `Worms.png`,
+`QuestionSeed.png`, `Okonomiyaki.png`, `Stew.png`, `MeatStew.png` (recoloured) and `Worms.png`,
 `Actor/Monster/GoldTurnip`, `Actor/Monster/GoldSlime` (recoloured), `Backgrounds/Garden` and `Ui/Boost` (cut out of
 `Ui/Skill Icon`, and `Items/Resource/feather.png`).
 `Backgrounds/Animated/Campfire` is put together from the camp tileset's

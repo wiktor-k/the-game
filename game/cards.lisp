@@ -32,6 +32,9 @@
 (card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
   "Flaps about in the dark, high over falling rocks.")
 
+(card spider-card "Spider" "SpiderRed" (strength 2) (arrows se sw nw)
+  "Eight legs, all of them quick.")
+
 ; Middling.
 
 (card snake-card "Snake" "Snake" (strength 3) (arrows n e sw)
@@ -48,6 +51,9 @@
 
 (card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
   "Burns bright, burns out. Feeds on fire.")
+
+(card racoon-card "Racoon" "Racoon" (strength 3) (arrows n e w nw)
+  "Whatever you dropped, it has it now.")
 
 ; Strong: from the people who play, and the mine's depths.
 
@@ -73,6 +79,10 @@
 
 (card hunter-card "Hunter" "Hunter" (strength 6) (arrows n ne e sw w)
   "Camps in Hinoki Forest. Never misses."
+  unique)
+
+(card bear-card "Bear" "Bear" (strength 7) (arrows n ne e se s w)
+  "Hinoki Forest's own. Doesn't share."
   unique)
 
 (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)

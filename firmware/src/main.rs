@@ -60,6 +60,7 @@ const FLASH_SIZE: usize = 16 * 1024 * 1024;
 #[cfg(feature = "flash-4m")]
 const FLASH_SIZE: usize = 4 * 1024 * 1024;
 const SAVES: usize = FLASH_SIZE - SLOTS * ERASE_SIZE;
+const _: () = assert!(SAVE_SIZE <= ERASE_SIZE, "a save must fit its sector");
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;

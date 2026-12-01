@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="4">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="14">
  <properties>
   <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hinoki Forest"/>
@@ -251,10 +251,14 @@
     (set met-hunter)
     (say "Ho there! Not many come this deep into Hinoki."
          "I hunt these woods. Mind the bear to the north-west, he doesn't share."))
+  (when (and bear-beaten (not hunter-heard))
+    (set hunter-heard)
+    (say "You beat the bear?! The woods are mine to hunt again."
+         "There's fresh meat now, if you want it raw. Your mom will know what to do."))
   (if (has card-case)
     (ask "Meat off the spit, or a game of cards by the fire?"
       ("Meat"
-        (shop roast-meat))
+        (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat)))
       ("Cards"
         (cards hunter (deck hunter-card owl-card snake-card skull-card mushroom-card mouse-card) (skill 2))
         (if (won)
@@ -266,9 +270,115 @@
       ("Not now"))
     (do
       (say "Hungry? There's meat on the spit.")
-      (shop roast-meat)
+      (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat))
       (say "No cards on you? Pity. The nights are long out here."))))</property>
     <property name="sprite" value="Hunter"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="bear" x="56" y="76">
+   <properties>
+    <property name="monster" value="bear"/>
+    <property name="reach" type="int" value="1"/>
+    <property name="defeated" value="bear-beaten"/>
+    <property name="script">(on start
+  (loop
+    (face right)
+    (wait 90)
+    (face down)
+    (wait 60)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="5" name="chest" x="40" y="62">
+   <properties>
+    <property name="chest" value="bear-card"/>
+    <property name="when" value="bear-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="mushroom" x="72" y="428">
+   <properties>
+    <property name="monster" value="mushroom"/>
+    <property name="script">(on start
+  (loop
+    (walk up 1)
+    (wait 60)
+    (walk down 1)
+    (wait 60)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="mushroom" x="120" y="428">
+   <properties>
+    <property name="monster" value="mushroom"/>
+    <property name="script">(on start
+  (loop
+    (walk up 1)
+    (wait 60)
+    (walk down 1)
+    (wait 60)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" name="chest" x="88" y="462">
+   <properties>
+    <property name="chest" value="revive-herb"/>
+    <property name="count" type="int" value="2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="spider" x="216" y="364">
+   <properties>
+    <property name="monster" value="spider"/>
+    <property name="script">(on start
+  (loop
+    (walk left 2)
+    (wait 20)
+    (walk right 2)
+    (wait 20)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="spider" x="104" y="188">
+   <properties>
+    <property name="monster" value="spider"/>
+    <property name="script">(on start
+  (loop
+    (walk down 2)
+    (wait 25)
+    (walk up 2)
+    (wait 25)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" name="racoon" x="504" y="364">
+   <properties>
+    <property name="monster" value="racoon"/>
+    <property name="script">(on start
+  (loop
+    (walk left 3)
+    (wait 40)
+    (walk right 3)
+    (wait 40)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="12" name="racoon" x="424" y="252">
+   <properties>
+    <property name="monster" value="racoon"/>
+    <property name="script">(on start
+  (loop
+    (walk down 2)
+    (wait 35)
+    (walk up 2)
+    (wait 35)))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="13" name="chest" x="552" y="46">
+   <properties>
+    <property name="chest" value="golden-egg"/>
    </properties>
    <point/>
   </object>
