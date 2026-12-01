@@ -47,6 +47,25 @@ pub enum Effect {
     /// Used from the menu, turns into one of these, by how often, out of
     /// their sum (a card only with the Cards).
     Random(&'static [(Gain, u8)]),
+    /// Eaten, raises max HP or a stat by so much, for good: like gear, but
+    /// it stays, in battle too.
+    Grow(Growth, u16),
+}
+
+/// What a dish raises for good.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Growth {
+    MaxHp,
+    Stat(Stat),
+}
+
+impl Growth {
+    pub fn label(self) -> &'static str {
+        match self {
+            Growth::MaxHp => "Max HP",
+            Growth::Stat(stat) => stat.label(),
+        }
+    }
 }
 
 /// What a cooked dish does in battle besides healing, for a few of the
@@ -192,6 +211,7 @@ impl ItemDef {
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
+            Effect::Grow(growth, n) => write!(w, "{} +{n} for good", growth.label()),
         };
     }
 }
@@ -256,7 +276,7 @@ pub struct Stats {
     pub gear: [Option<u16>; SLOTS.len()],
 }
 
-/// What each new level adds; defense and speed come every other level.
+/// What each new level adds; defense comes every other level, speed never.
 const LEVEL_HP: u16 = 6;
 const LEVEL_MP: u16 = 2;
 const LEVEL_ATTACK: u16 = 1;
@@ -346,13 +366,26 @@ impl Stats {
             self.max_mp += LEVEL_MP;
             self.mp = self.max_mp;
             self.attack += LEVEL_ATTACK;
-            // Defense and speed every other level, in turn.
-            let even = self.level.is_multiple_of(2);
-            self.defense += u16::from(!even);
-            self.speed += u16::from(even);
+            // Defense every other level; speed never, as in Chrono Trigger:
+            // only gear and golden tamago.
+            self.defense += u16::from(!self.level.is_multiple_of(2));
             levels += 1;
         }
         levels
+    }
+
+    /// Raises max HP (and HP with it) or a stat by `n`, for good.
+    fn grow(&mut self, growth: Growth, n: u16) {
+        let stat = match growth {
+            Growth::MaxHp => {
+                self.hp = self.hp.saturating_add(n);
+                &mut self.max_hp
+            }
+            Growth::Stat(Stat::Attack) => &mut self.attack,
+            Growth::Stat(Stat::Defense) => &mut self.defense,
+            Growth::Stat(Stat::Speed) => &mut self.speed,
+        };
+        *stat = stat.saturating_add(n);
     }
 
     /// Whether `item` is their favorite food.
@@ -390,6 +423,20 @@ impl Stats {
                 let mut geared = *self;
                 geared.gear[slot as usize] = Some(item as u16);
                 return Some((stat.label(), self.get(stat), geared.get(stat)));
+            }
+            // Max HP up raises HP as much, which fits the window better.
+            Effect::Grow(growth, n) => {
+                let mut grown = *self;
+                grown.grow(growth, n);
+                let of = |s: &Stats| match growth {
+                    Growth::MaxHp => s.hp,
+                    Growth::Stat(stat) => s.get(stat),
+                };
+                let label = match growth {
+                    Growth::MaxHp => "HP",
+                    Growth::Stat(stat) => stat.label(),
+                };
+                return Some((label, of(self), of(&grown)));
             }
             Effect::Key
             | Effect::Flee
@@ -434,7 +481,11 @@ impl Stats {
             let _ = message.push_str("Keep it for later.");
             return message;
         };
-        if let Effect::Equip(slot, ..) = ITEMS[item].effect {
+        if let Effect::Grow(growth, n) = ITEMS[item].effect {
+            self.grow(growth, n);
+            inventory[item] -= 1;
+            let _ = write!(message, "{} +{n} for good!", growth.label());
+        } else if let Effect::Equip(slot, ..) = ITEMS[item].effect {
             // What was on goes back in the bag.
             self.unequip(inventory, slot);
             self.gear[slot as usize] = Some(item as u16);

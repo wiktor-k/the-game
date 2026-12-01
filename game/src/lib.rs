@@ -2378,7 +2378,26 @@ mod tests {
         assert!(game.menu.is_some(), "no worms for sale");
     }
 
-    /// Levels come slower and slower, and add a little each.
+    /// A golden dish raises a stat for good, shown before like gear.
+    #[test]
+    fn golden_dishes_raise_stats_for_good() {
+        let (tamago, stew) = (item_index("gold-tamago"), item_index("gold-stew"));
+        let mut hero = Stats::new(0);
+        let (speed, max_hp, hp) = (hero.get(items::Stat::Speed), hero.max_hp, hero.hp);
+        assert_eq!(hero.effect_of(tamago), Some(("SPD", speed, speed + 1)));
+        let mut inventory = [0; assets::ITEM_COUNT];
+        (inventory[tamago], inventory[stew]) = (1, 1);
+        let said = hero.use_item(&mut inventory, tamago);
+        assert_eq!(said.as_str(), "SPD +1 for good!");
+        assert_eq!(
+            (hero.get(items::Stat::Speed), inventory[tamago]),
+            (speed + 1, 0)
+        );
+        hero.use_item(&mut inventory, stew);
+        assert_eq!((hero.max_hp, hero.hp), (max_hp + 10, hp + 10));
+    }
+
+    /// Levels come slower and slower, and add a little each, never speed.
     #[test]
     fn levels_are_steep_and_small() {
         assert_eq!([1, 5, 10].map(items::exp_for), [20, 260, 1010]);
@@ -2387,10 +2406,7 @@ mod tests {
         assert_eq!(hero.gain_exp(20 + 50), 2, "not two levels");
         assert_eq!((hero.level, hero.exp, hero.next), (3, 0, 100));
         let after = (hero.max_hp, hero.attack, hero.defense, hero.speed);
-        assert_eq!(
-            after,
-            (before.0 + 12, before.1 + 2, before.2 + 1, before.3 + 1)
-        );
+        assert_eq!(after, (before.0 + 12, before.1 + 2, before.2 + 1, before.3));
     }
 
     /// Errands: carrots for Ben's wife's soup, a stew for the fisher, takoyaki
@@ -2517,6 +2533,8 @@ mod tests {
             ("egg", "octopus", "takoyaki"),
             ("cabbage", "egg", "okonomiyaki"),
             ("turnip", "carrot", "veggie-stew"),
+            ("gold-turnip", "carrot", "gold-stew"),
+            ("golden-egg", "onigiri", "gold-tamago"),
         ] {
             let (first, second, dish) = (item_index(first), item_index(second), item_index(dish));
             (game.inventory[first], game.inventory[second]) = (1, 1);
@@ -3403,7 +3421,11 @@ mod tests {
         (game.sleep, game.dialogue) = (None, None);
         game.inventory[worms] = 10;
         let find = |game: &Game, name: &str| game.npcs.iter().position(|n| n.def.name == name);
-        let (i, nest) = (find(&game, "hen").unwrap(), find(&game, "egg").unwrap());
+        let i = find(&game, "hen").unwrap();
+        let nests = [
+            find(&game, "egg").unwrap(),
+            find(&game, "golden egg").unwrap(),
+        ];
         // It walks about: next to it, facing it.
         let face = |game: &mut Game, i: usize| {
             let feet = game.npcs[i].actor.feet();
@@ -3420,7 +3442,7 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 10).contains("tomorrow"));
         assert_eq!(game.inventory[worms], 9);
-        assert!(game.npcs[nest].hidden, "an egg already");
+        assert!(nests.iter().all(|&n| game.npcs[n].hidden), "an egg already");
         // A night's sleep: the egg, to pick up.
         let from = game.player.pos;
         game.sleep = Some(Sleep {
@@ -3430,13 +3452,19 @@ mod tests {
             ticks: 0,
         });
         press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 2);
-        assert!(!game.npcs[nest].hidden, "no egg");
-        face(&mut game, nest);
+        // Plain, or golden once in a while.
+        let laid: Vec<_> = nests.iter().filter(|&&n| !game.npcs[n].hidden).collect();
+        assert_eq!(laid.len(), 1, "no egg, or two");
+        face(&mut game, *laid[0]);
         tap(&mut game, PRESS_A);
         said(&mut game, 5);
-        assert_eq!(game.inventory[egg], 1);
+        let golden = item_index("golden-egg");
+        assert_eq!(game.inventory[egg] + game.inventory[golden], 1);
         tap(&mut game, Buttons::default());
-        assert!(game.npcs[nest].hidden, "the egg is still there");
+        assert!(
+            nests.iter().all(|&n| game.npcs[n].hidden),
+            "the egg is still there"
+        );
     }
 
     /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,
@@ -4964,6 +4992,36 @@ mod battle_tests {
             "{} after {fed}",
             game.party[0].hp
         );
+    }
+
+    /// A golden dish eaten in battle: the stat for good, and the turn.
+    #[test]
+    fn golden_dishes_in_battle() {
+        let sushi = assets::ITEM_IDS
+            .iter()
+            .position(|&i| i == "gold-sushi")
+            .unwrap();
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
+        let attack = hero.attack;
+        game.inventory[sushi] = 1;
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        fight_until(&mut game, &[up, A, A, A], |game| game.inventory[sushi] == 0);
+        assert_eq!(game.party[0].attack, attack + 1);
+        let battle = game.battle.as_ref().unwrap();
+        assert!(battle.message().contains("ATK +1"), "{}", battle.message());
+        assert!(!battle.commanding(), "the turn's still on");
     }
 
     /// A favorite food heals half as much again.

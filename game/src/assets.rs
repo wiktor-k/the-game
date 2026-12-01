@@ -13,7 +13,7 @@ use crate::{
     battle::{Affinity, MonsterDef},
     birds::BirdDef,
     cards::CardDef,
-    items::{Boost, CharacterDef, Effect, Gain, ItemDef, Poses, Slot, Spell, Stat},
+    items::{Boost, CharacterDef, Effect, Gain, Growth, ItemDef, Poses, Slot, Spell, Stat},
     npc::{NpcDef, Op, Plot},
 };
 

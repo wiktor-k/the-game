@@ -246,7 +246,10 @@ Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
 means anything that heals or revives. `(seed crop n)` is planted in a
 garden plot and grows n of `crop` overnight (see below); `(random (id n) …)`
 is opened from the menu into one of these items or cards, by weight out of
-their sum (cards only with the Cards).
+their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`,
+`attack`, `defense` or `speed` by n for good, eaten from the menu (who eats
+it chosen with the stat before and after, like gear) or in battle, for a
+turn. Levels never raise speed: only gear and such dishes do.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one can't be bought or sold. Food

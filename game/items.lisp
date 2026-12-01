@@ -36,6 +36,9 @@
   "Fresh and warm."
   (price 10))
 
+(item golden-egg "Golden Egg" "Food/GoldenEgg.png" (heal 15)
+  "A happy hen's rare gift.")
+
 (item cookie "Cookie" "Food/FortuneCookie.png" (heal 20)
   "Its fortune: 'Rest is a weapon too.'"
   (price 20))
@@ -139,6 +142,19 @@
 (item veggie-stew "Veggie Stew" "Food/Stew.png" (heal 100)
   "Hearty and warm."
   (price 40) (boost regen))
+
+; Golden dishes: what they raise stays, eaten in battle or out.
+(item gold-stew "Gold Stew" "Food/GoldStew.png" (grow max-hp 10)
+  "Shines in the bowl.")
+
+(item gold-sushi "Gold Sushi" "Food/GoldSushi.png" (grow attack 1)
+  "Glitters like a fish's scales.")
+
+(item gold-mochi "Gold Mochi" "Food/GoldMochi.png" (grow defense 1)
+  "Heavy, sweet and golden.")
+
+(item gold-tamago "Gold Tamago" "Food/GoldTamago.png" (grow speed 1)
+  "Golden egg on rice, light as a feather.")
 
 ; Scrolls cast a spell in battle; monsters drop them now and then.
 

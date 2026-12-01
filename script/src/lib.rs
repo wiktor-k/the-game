@@ -393,6 +393,15 @@ pub enum Effect {
     /// Used from the menu, turns into one of these items or cards, by how
     /// often, out of their sum.
     Random(Vec<(String, u8)>),
+    /// Eaten, raises max HP or a stat by so much, for good.
+    Grow(Growth, u16),
+}
+
+/// What a dish raises for good; the names match the game's `items::Growth`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Growth {
+    MaxHp,
+    Stat(Stat),
 }
 
 impl Effect {
@@ -400,7 +409,11 @@ impl Effect {
     pub fn edible(&self) -> bool {
         matches!(
             self,
-            Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_) | Effect::Revive(_)
+            Effect::Heal(_)
+                | Effect::HealFull
+                | Effect::HealAll(_)
+                | Effect::Revive(_)
+                | Effect::Grow(..)
         )
     }
 }
@@ -484,6 +497,10 @@ impl Effect {
                 format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
             }
             // They name other items and cards, which build.rs looks up.
+            Effect::Grow(Growth::MaxHp, n) => format!("Effect::Grow(Growth::MaxHp, {n})"),
+            Effect::Grow(Growth::Stat(stat), n) => {
+                format!("Effect::Grow(Growth::Stat(Stat::{stat:?}), {n})")
+            }
             Effect::Seed(..) | Effect::Random(_) => unreachable!("written by build.rs"),
         }
     }
@@ -626,7 +643,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let wrong = || {
             format!(
                 "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, \
-                 (seed item n), (random (item n) …), or gear: (weapon (attack n)), \
+                 (seed item n), (random (item n) …), (grow max-hp|attack|defense|speed n), \
+                 or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
                  a weapon may add (critical n), any gear (counter n)",
                 effect.line()
@@ -641,6 +659,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 ("heal-all", [hp], _) => Effect::HealAll(int(hp, 1..=9999)? as u16),
                 ("revive", [hp], _) => Effect::Revive(int(hp, 1..=9999)? as u16),
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
+                ("grow", [stat, n], _) => {
+                    let growth = match symbol(stat)? {
+                        "max-hp" => Growth::MaxHp,
+                        "attack" => Growth::Stat(Stat::Attack),
+                        "defense" => Growth::Stat(Stat::Defense),
+                        "speed" => Growth::Stat(Stat::Speed),
+                        _ => return Err(wrong()),
+                    };
+                    Effect::Grow(growth, int(n, 1..=99)? as u16)
+                }
                 ("seed", [crop, n], _) => {
                     Effect::Seed(symbol(crop)?.to_owned(), int(n, 1..=99)? as u8)
                 }
@@ -2129,6 +2157,17 @@ mod tests {
         assert_eq!(geared.gear, ["sai", "gi"]);
         let key = &super::items(r#"(item rope "Rope" "x.png" key "A rope.")"#).unwrap()[0];
         assert_eq!(key.effect, Effect::Key);
+        // A golden dish: a stat for good.
+        let gold = r#"(item g "G" "x.png" (grow speed 1) "Gold.")"#;
+        assert_eq!(
+            super::items(gold).unwrap()[0].effect,
+            Effect::Grow(Growth::Stat(Stat::Speed), 1)
+        );
+        assert!(
+            super::items(r#"(item g "G" "x.png" (grow luck 1) "G.")"#)
+                .unwrap_err()
+                .contains("(grow")
+        );
         // A dish's boost, after its price or before.
         let dish = r#"(item sushi "Sushi" "x.png" (heal 80) "Fresh." (boost haste) (price 90))"#;
         let dish = &super::items(dish).unwrap()[0];

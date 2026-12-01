@@ -906,9 +906,18 @@ impl Battle {
                     sound = Some(self.use_on_all(item, party, inventory));
                 } else if pressed.a {
                     self.items = None;
-                    let before = party[who].hp;
+                    let (before, had) = (party[who].hp, inventory[item]);
                     let message = party[who].use_item(inventory, item);
                     let healed = party[who].hp - before;
+                    // A golden dish: what it raised, for good.
+                    let grown = match ITEMS[item].effect {
+                        Effect::Grow(growth, n) if inventory[item] < had => Some((growth, n)),
+                        _ => None,
+                    };
+                    if let Some((growth, n)) = grown {
+                        let name = party[who].name;
+                        self.say(format_args!("{name}: {} +{n}!", growth.label()));
+                    }
                     // Back on their feet: their turns come again.
                     if before == 0 && healed > 0 {
                         let fighter = Fighter::Party(who);
@@ -926,7 +935,7 @@ impl Battle {
                     if party[who].loves(item) && (healed > 0 || boost.is_some()) {
                         self.hearts[who] = BUBBLE_TICKS;
                     }
-                    if healed > 0 || boost.is_some() {
+                    if healed > 0 || boost.is_some() || grown.is_some() {
                         // What it gives, even past their max.
                         if let Some(heal) = party[who].heal_of(item) {
                             self.popup(self.spots[who], heal, true);

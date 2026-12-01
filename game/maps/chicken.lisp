@@ -1,14 +1,15 @@
 ; Talking to the hen: fed a worm, she lays an egg in the pen by the next
-; morning, one at a time. `tomorrow:egg-laid` is what (tomorrow egg-laid)
+; morning, one at a time, golden one time in ten. `tomorrow:egg-laid` is what (tomorrow egg-laid)
 ; sets until then.
 (on talk
   (say "Cluck?")
   (when (has worms)
-    (if (or egg-laid tomorrow:egg-laid)
+    (if (or egg-laid tomorrow:egg-laid golden-laid tomorrow:golden-laid)
       (say "She's had her worm. Come back tomorrow.")
       (ask "She eyes your worms. Give her one?"
         ("Here you go."
           (take worms)
           (say "Cluck cluck! She gobbles it up and fluffs her feathers.")
-          (tomorrow egg-laid))
+          ; Once in a while, a golden one.
+          (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid)))
         ("No.")))))
