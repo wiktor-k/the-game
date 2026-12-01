@@ -3971,11 +3971,9 @@ mod tests {
     /// brought to the elder.
     #[test]
     fn the_forest_trail_opens_with_the_gold_cup() {
-        let walk_west = |cup: bool| {
-            let mut game = Game::with_map(
-                Map::new(&assets::VILLAGE),
-                Point::new(12 * 16 + 8, 26 * 16 + 12),
-            );
+        // Along the trail, or squeezed against the river bank.
+        let walk_west = |cup: bool, y: i32| {
+            let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(12 * 16 + 8, y));
             let flag = assets::FLAG_NAMES
                 .iter()
                 .position(|&f| f == "brought-gold-cup");
@@ -3984,11 +3982,21 @@ mod tests {
                 left: true,
                 ..Default::default()
             };
-            press(&mut game, left, 80);
-            game.player.feet().x / map::TILE
+            press(&mut game, left, 240);
+            press(&mut game, Buttons::default(), TRANSITION.into());
+            (
+                assets::MAPS[game.map.index()].id,
+                game.player.feet().x / map::TILE,
+            )
         };
-        assert!(walk_west(false) >= 10, "past the fallen tree");
-        assert!(walk_west(true) < 8, "the trail is still blocked");
+        for y in [26 * 16 + 12, 26 * 16 - 2] {
+            let (map, x) = walk_west(false, y);
+            assert!(
+                map == "village" && x >= 3,
+                "past the fallen tree at {x}, {y}"
+            );
+        }
+        assert_eq!(walk_west(true, 26 * 16 + 12).0, "forest", "still blocked");
     }
 
     /// The village shop sells more once the mine is safe.
