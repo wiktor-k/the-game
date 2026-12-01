@@ -250,8 +250,13 @@ impl Duel {
             Phase::Think => {
                 self.ticks = self.ticks.saturating_sub(1);
                 if self.ticks == 0 {
-                    let (i, at) =
-                        cards::choose(&self.board, &self.theirs, self.skill, &mut self.rng);
+                    let (i, at) = cards::choose(
+                        &self.board,
+                        &self.theirs,
+                        &self.yours,
+                        self.skill,
+                        &mut self.rng,
+                    );
                     let card = self.theirs.remove(i);
                     self.play(card, at)
                 } else {
