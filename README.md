@@ -376,9 +376,10 @@ Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
 the others it fought beside have all fallen; `(alone n)`, and it's its nth
 turn like that; `(hp-below n)`, under n in a hundred of its HP.
 
-`(rare id n)` makes it, n times in a hundred, monster `id` instead, at
-most one a battle, looking like it: a slime is sometimes a gold slime,
-which runs off unless beaten quickly.
+`(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
+instead, looking like it from the start, at most one each time the map is
+entered: a slime is sometimes a gold slime, which runs off unless beaten
+quickly.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running

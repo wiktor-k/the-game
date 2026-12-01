@@ -6,8 +6,9 @@
 ;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
 ; - (music "track"): optional, a track for its battles instead of the usual.
 ; - (boss): optional, there's no running from it.
-; - (rare id n): optional, n in a hundred that a battle has monster id instead
-;   of one of these, once a battle, like a gold slime for a slime.
+; - (rare id n): optional, n in a hundred that one of these on a map is
+;   monster id instead, looking it from the start, at most one each time the
+;   map is entered: a gold slime for a slime.
 ; - speed: how often its turn comes, compared with the party's.
 ; - exp, gold: what beating it gives the party.
 ;

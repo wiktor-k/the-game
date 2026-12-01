@@ -1029,8 +1029,7 @@ impl Game {
             Fighter::Party(m) => m,
             Fighter::Enemy(e) => {
                 // Monsters fidget while they wait; a status blinks a ring
-                // around them. A rare kind looks its own.
-                shown.sprite = battle.enemy_sprite(e);
+                // around them.
                 shown.walk = self.tick / 2 + 1;
                 if let Some(color) = battle.ring(e) {
                     let area = shown.bounds_at(shown.px()).offset(1);
@@ -1196,7 +1195,7 @@ impl Game {
             let near = !npc.hidden
                 && npc.actor.level == self.player.level
                 && overlaps(&npc.actor.hitbox().offset(reach), &player);
-            npc.def.monster.filter(|_| near).map(|m| (i, m))
+            npc.monster.filter(|_| near).map(|m| (i, m))
         })
     }
 
@@ -1208,7 +1207,7 @@ impl Game {
         let _ = foes.push((first, monster));
         for (i, npc) in self.npcs.iter().enumerate() {
             let d = npc.actor.feet() - center;
-            if let Some(monster) = npc.def.monster
+            if let Some(monster) = npc.monster
                 && i != first
                 && !npc.hidden
                 && npc.actor.level == self.player.level
@@ -1487,6 +1486,7 @@ impl Game {
     fn enter(&mut self, warp: &Warp) {
         self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
         self.npcs = npcs(&self.map);
+        self.rare_monsters();
         self.birds = birds::spawn(self.map.birds());
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
@@ -1882,6 +1882,26 @@ impl Game {
             axis(center.x, view.width, map.width),
             axis(center.y, view.height, map.height),
         )
+    }
+}
+
+impl Game {
+    /// Now and then a monster on a map just entered is a rare kind
+    /// instead, looking it from afar, at most one a map.
+    fn rare_monsters(&mut self) {
+        for npc in &mut self.npcs {
+            let Some(monster) = npc.monster else {
+                continue;
+            };
+            let Some((rare, chance)) = assets::MONSTERS[usize::from(monster)].rare else {
+                continue;
+            };
+            if npc::roll(&mut self.rng) % 100 < u32::from(chance) {
+                npc.monster = Some(rare);
+                npc.actor.sprite = assets::MONSTERS[usize::from(rare)].sprite;
+                break;
+            }
+        }
     }
 }
 
@@ -4021,22 +4041,32 @@ mod battle_tests {
     /// leaving nothing.
     #[test]
     fn a_gold_slime_now_and_then() {
+        // Golden from the start, on the map, and in battle.
+        let gold = assets::MONSTERS.iter().position(|m| m.name == "Gold Slime");
+        let gold = gold.unwrap() as u16;
         let golden = (0..400u32)
             .filter(|seed| {
                 let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
                 game.rng = seed.wrapping_mul(2_654_435_761) | 1;
+                game.rare_monsters();
+                let golden = game.npcs[0].monster == Some(gold);
+                let looks = matches!(game.npcs[0].actor.sprite,
+                    Sprite::Character(sheet) if core::ptr::eq(sheet, &assets::SPRITE_MONSTER_GOLDSLIME));
+                assert_eq!(golden, looks, "golden, but not to look at");
                 game.update(Buttons::default());
-                game.battle.as_ref().unwrap().enemy_name(0) == "Gold Slime"
+                let named = game.battle.as_ref().unwrap().enemy_name(0) == "Gold Slime";
+                assert_eq!(golden, named, "golden on the map only");
+                golden
             })
             .count();
         assert!((5..50).contains(&golden), "{golden} gold slimes in 400");
         // One that runs: nothing for it.
-        let gold = assets::MONSTERS.iter().find(|m| m.name == "Gold Slime");
+        let gold = &assets::MONSTERS[usize::from(gold)];
         let mut game = fight(0);
         let hero = &mut game.party[0];
         (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
         let exp = game.party[0].exp;
-        game.battle.as_mut().unwrap().set_def(0, gold.unwrap());
+        game.battle.as_mut().unwrap().set_def(0, gold);
         let ran = |game: &Game| {
             game.battle
                 .as_ref()

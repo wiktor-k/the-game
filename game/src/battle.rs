@@ -39,8 +39,8 @@ pub struct MonsterDef {
     pub element: Option<(Affinity, Spell)>,
     /// How it looks as a rare kind come instead of a usual one.
     pub sprite: Sprite,
-    /// A rare kind (index into `MONSTERS`) a battle has now and then instead
-    /// of one of these, chance in a hundred.
+    /// A rare kind (index into `MONSTERS`) one of these on a map is now and
+    /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
@@ -444,18 +444,6 @@ impl Battle {
             dying: None,
             rng: seed | 1,
         };
-        // Now and then one is a rare kind instead, once a battle.
-        for e in 0..battle.enemies.len() {
-            let Some((rare, chance)) = battle.enemies[e].def.rare else {
-                continue;
-            };
-            if battle.roll() % 100 < u32::from(chance) {
-                let def = &MONSTERS[usize::from(rare)];
-                let enemy = &mut battle.enemies[e];
-                (enemy.def, enemy.hp, enemy.sprite) = (def, def.hp, def.sprite);
-                break;
-            }
-        }
         for i in 0..MAX_PARTY + MAX_ENEMIES {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
@@ -526,12 +514,6 @@ impl Battle {
                 .map(|p| p.value)
         };
         (of(true).collect(), of(false).collect())
-    }
-
-    /// How monster `e` looks: its NPC's sprite, or a rare kind's come
-    /// instead.
-    pub fn enemy_sprite(&self, e: usize) -> Sprite {
-        self.enemies[e].sprite
     }
 
     #[cfg(test)]

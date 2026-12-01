@@ -374,6 +374,9 @@ impl Thread {
 }
 
 pub struct Npc {
+    /// The monster it is, if any: its kind's, or now and then a rare one,
+    /// rolled when the map is entered.
+    pub monster: Option<u16>,
     pub def: &'static NpcDef,
     pub actor: Actor,
     /// Gone from the map: not drawn, not in the way, can't be talked to.
@@ -401,6 +404,7 @@ impl Npc {
             actor,
             hidden: false,
             lurking: def.ambush,
+            monster: def.monster,
             start: Thread::new(def.start),
             talk: None,
             picked: None,
