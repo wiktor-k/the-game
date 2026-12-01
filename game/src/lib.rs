@@ -2287,6 +2287,37 @@ mod tests {
         ));
     }
 
+    /// The hunter by the campfire sells meat; with the Cards, he plays too.
+    #[test]
+    fn the_hunter_sells_meat_and_plays_cards() {
+        let mut game = next_to(&assets::FOREST, "hunter", Dir::Right, Dir::Left);
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("bear"));
+        tap(&mut game, Buttons::default());
+        assert!(game.menu.is_some(), "no shop");
+
+        let mut game = next_to(&assets::FOREST, "hunter", Dir::Right, Dir::Left);
+        game.inventory[assets::CARD_CASE] = 1;
+        game.cards[0] = 5;
+        tap(&mut game, PRESS_A);
+        until_choosing(&mut game, 10);
+        // Down to Cards, A.
+        tap(
+            &mut game,
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+        );
+        tap(&mut game, PRESS_A);
+        tap(&mut game, Buttons::default());
+        assert!(
+            matches!(game.fight, Fight::Cards { who: "hunter", .. }),
+            "no game: {:?}",
+            game.fight
+        );
+    }
+
     /// Only whoever stands under the bridge or a tree top goes under it;
     /// beside the bridge, the bridge doesn't cut anyone in half.
     #[test]

@@ -71,6 +71,10 @@
   "None shall pass. Only the guard has one."
   unique)
 
+(card hunter-card "Hunter" "Hunter" (strength 6) (arrows n ne e sw w)
+  "Camps in Hinoki Forest. Never misses."
+  unique)
+
 (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
   "The mine's one eye. No fire can hurt it."
   unique)
