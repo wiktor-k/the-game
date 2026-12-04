@@ -188,9 +188,6 @@
   "Vanish in a puff."
   (price 15))
 
-(item dynamite "Dynamite" "Projectile/Dynamite.png" key
-  "Clears rubble.")
-
 (item small-key "Small Key" "Treasure/SilverKey.png" key
   "Opens one door.")
 

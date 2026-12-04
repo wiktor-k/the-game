@@ -567,20 +567,21 @@
 
 (on talk
   (face player)
-  (if got-dynamite
-    (if rubble-cleared
-      (say &quot;Was that a boom from the mine? Be careful down there.&quot;)
-      (say &quot;Careful with that dynamite!&quot;))
-    (if seen-rubble
-      (do
-        (say &quot;Rubble in the old mine? My husband works down there.&quot;
-             &quot;He keeps this in our shed. Take it, and stand well back!&quot;)
-        (give dynamite)
-        (set got-dynamite))
-      (do
-        (say &quot;Lovely day for a walk!&quot;)
-        (when met-old-man
-          (say &quot;Old Ben told you about the bridge? He tells everyone.&quot;))))))</property>
+  ; A rock scroll for the rubble, only while it's there and the party has
+  ; none: one to read at the rubble, not to use up in battles.
+  (if rubble-cleared
+    (say &quot;Was that a boom from the mine? Be careful down there.&quot;)
+    (if (has rock-scroll)
+      (say &quot;Read that rock scroll at the rubble, and stand well back!&quot;)
+      (if seen-rubble
+        (do
+          (say &quot;Rubble in the old mine? My husband works down there.&quot;
+               &quot;He keeps a rock scroll for that in our shed. Take it, and stand well back!&quot;)
+          (give rock-scroll))
+        (do
+          (say &quot;Lovely day for a walk!&quot;)
+          (when met-old-man
+            (say &quot;Old Ben told you about the bridge? He tells everyone.&quot;)))))))</property>
     <property name="sprite" value="Villager2"/>
    </properties>
    <point/>

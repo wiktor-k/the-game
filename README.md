@@ -236,7 +236,7 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 
 ```lisp
 (item yakitori "Yakitori" "Food/Yakitori.png" (heal 30) "Restores 30 HP." (price 30))
-(item dynamite "Dynamite" "Projectile/Dynamite.png" key "Clears rubble.")
+(item small-key "Small Key" "Treasure/SilverKey.png" key "Opens one door.")
 ```
 
 Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),

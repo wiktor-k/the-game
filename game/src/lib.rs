@@ -3734,10 +3734,31 @@ mod tests {
         assert!(game.npcs[rin].hidden);
     }
 
-    /// The rubble in the cave goes with dynamite, and the stairs behind it
-    /// lead down.
+    /// The miner's wife has a rock scroll for the rubble: once it's been
+    /// seen, while it's there and the party has none.
     #[test]
-    fn dynamite_clears_the_way_down() {
+    fn the_miners_wife_has_a_rock_scroll() {
+        let talk = |seen: bool, cleared: bool, has_one: bool| {
+            let mut game = next_to(&assets::VILLAGE, "villager", Dir::Down, Dir::Up);
+            for (flag, on) in [("seen-rubble", seen), ("rubble-cleared", cleared)] {
+                let flag = assets::FLAG_NAMES.iter().position(|&f| f == flag);
+                game.flags[flag.unwrap()] = on;
+            }
+            game.inventory[item_index("rock-scroll")] = u8::from(has_one);
+            tap(&mut game, PRESS_A);
+            said(&mut game, 10);
+            has(&game, "rock-scroll")
+        };
+        assert_eq!(talk(false, false, false), 0, "before the rubble's seen");
+        assert_eq!(talk(true, false, false), 1, "for the rubble");
+        assert_eq!(talk(true, false, true), 1, "one is enough");
+        assert_eq!(talk(true, true, false), 0, "after it's cleared");
+    }
+
+    /// The rubble in the cave goes with a rock scroll, and the stairs
+    /// behind it lead down.
+    #[test]
+    fn a_rock_scroll_clears_the_way_down() {
         let tap = |game: &mut Game, b: Buttons| {
             game.update(b);
             press(game, Buttons::default(), 2);
@@ -3773,10 +3794,7 @@ mod tests {
             .iter()
             .position(|npc| npc.def.name == "rubble")
             .expect("rubble");
-        let dynamite = ITEMS
-            .iter()
-            .position(|item| item.name == "Dynamite")
-            .expect("dynamite");
+        let scroll = item_index("rock-scroll");
         let b = Buttons {
             b: true,
             ..Default::default()
@@ -3791,19 +3809,19 @@ mod tests {
         tap(&mut game, b); // nothing fits
         assert!(text(&game).is_some_and(|t| t.contains("miner")));
         read_all(&mut game);
-        assert!(!game.npcs[rubble].hidden, "cleared without dynamite");
+        assert!(!game.npcs[rubble].hidden, "cleared without a scroll");
 
-        // With dynamite, straight to it.
-        game.inventory[dynamite] = 1;
+        // With a rock scroll, straight to it.
+        game.inventory[scroll] = 1;
         press(&mut game, Buttons::default(), 2);
         press(&mut game, up, 10);
         assert!(game.dialogue.is_none(), "{:?}", text(&game));
         assert!(game.menu.is_some(), "no item picker");
         game.take_audio();
-        tap(&mut game, a); // the dynamite
+        tap(&mut game, a); // the scroll
         read_all(&mut game);
         assert!(game.npcs[rubble].hidden, "rubble still there");
-        assert_eq!(game.inventory[dynamite], 0);
+        assert_eq!(game.inventory[scroll], 0);
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Boom)));
 
         press(&mut game, up, 30);

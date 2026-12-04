@@ -34,7 +34,7 @@ pub enum Effect {
     /// A fallen one back on their feet with so much HP; other healing
     /// doesn't reach the fallen.
     Revive(u16),
-    /// Kept for a script to take, like the dynamite.
+    /// Kept for a script to take, like a key.
     Key,
     /// Gets the party away from a battle, not a boss's.
     Flee,

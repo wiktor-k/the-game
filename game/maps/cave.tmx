@@ -230,33 +230,33 @@
 
 (on talk
   (set seen-rubble)
-  (unless (has dynamite)
+  (unless (has rock-scroll)
     (say "Rubble blocks the stairs down. Fists won't move this."))
   (use
-    (dynamite
-      (take dynamite)
+    (rock-scroll
+      (take rock-scroll)
       (sound boom)
       (set rubble-cleared)
       (hide)
-      (say "BOOM! The rubble is gone. Stairs lead down into the dark."))
+      (say "BOOM! The rock scroll shatters the rubble. Stairs lead down into the dark."))
     (else
-      (unless (has dynamite)
+      (unless (has rock-scroll)
         (when (in-party rin)
           (say "Rin: The miner might know how to move it. Let's ask him."))))))
 
 (on touch
   (set seen-rubble)
-  (unless (has dynamite)
+  (unless (has rock-scroll)
     (say "Rubble blocks the stairs down. Fists won't move this."))
   (use
-    (dynamite
-      (take dynamite)
+    (rock-scroll
+      (take rock-scroll)
       (sound boom)
       (set rubble-cleared)
       (hide)
-      (say "BOOM! The rubble is gone. Stairs lead down into the dark."))
+      (say "BOOM! The rock scroll shatters the rubble. Stairs lead down into the dark."))
     (else
-      (unless (has dynamite)
+      (unless (has rock-scroll)
         (when (in-party rin)
           (say "Rin: The miner might know how to move it. Let's ask him."))))))</property>
    </properties>
@@ -328,7 +328,7 @@
   (say "Careful! Something hisses in the dark further in."
        "I saw a chest up on that ledge, but how do you get up there?")
   (unless rubble-cleared
-    (say "The stairs down are buried. My wife keeps dynamite; she walks the village square.")))</property>
+    (say "The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.")))</property>
     <property name="sprite" value="Caveman"/>
     <property name="facing" value="left"/>
    </properties>
