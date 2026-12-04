@@ -187,6 +187,7 @@ section.
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(tomorrow flag)` | sets `flag` after the next night's sleep (`tomorrow:flag` until then), like an egg the hen lays |
+| `(set here:flag)` | a flag starting with `here:` lasts only while the player stays on the map: entering any map clears it, like ice that thaws |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
@@ -233,9 +234,9 @@ is an NPC drawn as that tile, a prop like a locked door:
 
 A tile object with `flat` (a bool) lies flat on the ground instead: drawn
 with it, under everyone and their shadows, and walked over, like the ice
-on the forest's puddle (`when puddle-frozen`). The puddle itself is a prop
-that Ice freezes: `(cast (ice (set puddle-frozen) …))` with
-`unless puddle-frozen`.
+on the forest's puddle (`when here:puddle-frozen`). The puddle itself is a
+prop that Ice freezes: `(cast (ice (set here:puddle-frozen) …))` with
+`unless here:puddle-frozen`; it thaws when the map is entered again.
 
 A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
 a spot where a bird pecks the ground; scared off, it flies to another of

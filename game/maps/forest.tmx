@@ -463,16 +463,16 @@
 (on cast
   (cast
     (ice
-      (set puddle-frozen)
+      (set here:puddle-frozen)
       (say "The puddle freezes solid! The ice looks safe to walk on."))
     (else)))</property>
-    <property name="unless" value="puddle-frozen"/>
+    <property name="unless" value="here:puddle-frozen"/>
    </properties>
   </object>
   <object id="108" name="ice" gid="2485" x="16" y="240" width="16" height="16">
    <properties>
     <property name="flat" type="bool" value="true"/>
-    <property name="when" value="puddle-frozen"/>
+    <property name="when" value="here:puddle-frozen"/>
    </properties>
   </object>
   <object id="109" name="chest" x="8" y="238">

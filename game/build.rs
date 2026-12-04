@@ -633,6 +633,15 @@ fn main() {
         "/// `(tomorrow …)`'s flags, and what a night's sleep turns each into.\npub static TOMORROW: &[(u16, u16)] = &{tomorrow:?};"
     )
     .unwrap();
+    let here: Vec<u16> = (names.iter().enumerate())
+        .filter(|(_, name)| name.starts_with(script::HERE))
+        .map(|(n, _)| n as u16)
+        .collect();
+    writeln!(
+        code,
+        "/// `here:` flags, cleared when a map is entered.\npub static HERE: &[u16] = &{here:?};"
+    )
+    .unwrap();
     writeln!(
         code,
         "/// NPCs' `away` flags, cleared by a night's sleep.\npub static AWAY: &[u16] = &{:?};",

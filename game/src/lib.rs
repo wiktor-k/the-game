@@ -1729,6 +1729,10 @@ impl Game {
 
     /// Moves the player through `warp` to another map.
     fn enter(&mut self, warp: &Warp) {
+        // What lasts only while the player's there, like ice, is gone.
+        for &flag in assets::HERE {
+            self.flags[usize::from(flag)] = false;
+        }
         self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
         self.npcs = npcs(&self.map);
         self.rare_monsters();
@@ -2901,6 +2905,16 @@ mod tests {
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
         assert_eq!(game.inventory[item_index("gold-stew")], 1);
+        // Back on the map, the ice has thawed.
+        let forest = assets::MAPS.iter().position(|m| m.id == "forest").unwrap();
+        game.enter(&assets::Warp {
+            area: Rectangle::zero(),
+            map: forest as u8,
+            to: Point::new(72, 238),
+            facing: None,
+        });
+        let by_name = |name: &str| game.npcs.iter().find(|n| n.def.name == name).unwrap();
+        assert!(by_name("puddle").present() && !by_name("ice").present());
     }
 
     /// Y casts at what's ahead, up to three tiles off: the picker for the

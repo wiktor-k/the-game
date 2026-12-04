@@ -1252,6 +1252,9 @@ pub const MAX_WARES: usize = 16;
 /// What `(tomorrow flag)` sets instead, `flag` with this before it; a
 /// night's sleep sets `flag` then.
 pub const TOMORROW: &str = "tomorrow:";
+/// A flag starting with this is cleared when a map is entered: it lasts
+/// only while the player stays on the map, like ice that thaws.
+pub const HERE: &str = "here:";
 /// What `(use …)` asks for the second of a pair.
 const SECOND_TITLE: &str = "And with what?";
 
