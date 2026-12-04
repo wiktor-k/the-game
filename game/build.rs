@@ -494,12 +494,13 @@ fn main() {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?} }},",
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {} }},",
             skill.name,
             skill.kind.to_rust(),
             skill.mp,
             skill.learn,
-            skill.about
+            skill.about,
+            skill.rank,
         )
         .unwrap();
     }

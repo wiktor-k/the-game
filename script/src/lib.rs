@@ -562,19 +562,39 @@ pub struct Skill {
     /// AP to learn it.
     pub learn: u16,
     pub about: String,
+    /// For a spell, how long until the caster's next turn, in thirds of
+    /// their usual wait: 1 to 8, `NORMAL_RANK` if not given.
+    pub rank: u8,
 }
+
+/// A spell's rank unless it says otherwise, and an attack's, as in Final
+/// Fantasy X.
+pub const NORMAL_RANK: u8 = 3;
 
 /// Reads the skill list; a skill's number is its position in it.
 ///
 /// ```text
 /// (spell fire "Fire" (fire 40) (mp 6) (learn 150) "Burns one foe.")
-/// (spell heal "Heal" (heal 30) (mp 5) (learn 120) "Heals one of you.")
+/// (spell heal "Heal" (heal 30) (mp 5) (learn 120) (rank 2) "Heals one of you.")
 /// (gain power "Power" (attack 3) (learn 100) "Hits harder.")
 /// ```
 pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
     let mut skills: Vec<Skill> = Vec::new();
     for expr in read(src)? {
-        let (head, args, line) = form(&expr)?;
+        let (head, all, line) = form(&expr)?;
+        // A spell's rank, wherever it is.
+        let mut rank = None;
+        let mut args = Vec::new();
+        for arg in all {
+            match form(arg) {
+                Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
+                _ => args.push(arg.clone()),
+            }
+        }
+        if head == "gain" && rank.is_some() {
+            return Err(format!("line {line}: a gain has no rank, it isn't cast"));
+        }
+        let args = args.as_slice();
         let usage = || {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
@@ -633,6 +653,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             mp,
             learn: int(learn, 1..=9999)? as u16,
             about: ascii(string(about)?, about.line())?.to_owned(),
+            rank: rank.unwrap_or(NORMAL_RANK),
         });
     }
     Ok(skills)
@@ -2914,10 +2935,14 @@ mod tests {
     fn skills_scrolls_slots_and_affinity() {
         let list = skills(
             r#"(spell fire "Fire" (fire 40) (mp 6) (learn 150) "Burns.")
-               (spell heal "Heal" (heal 30) (mp 5) (learn 120) "Heals.")
+               (spell heal "Heal" (heal 30) (mp 5) (learn 120) (rank 2) "Heals.")
                (gain life "Life" (max-hp 15) (learn 100) "Tougher.")"#,
         )
         .unwrap();
+        // Ranks: normal unless given, 1 to 8, for spells.
+        assert_eq!((list[0].rank, list[1].rank), (NORMAL_RANK, 2));
+        assert!(skills(r#"(spell x "X" (fire 1) (mp 1) (learn 1) (rank 9) "")"#).is_err());
+        assert!(skills(r#"(gain x "X" (attack 1) (learn 1) (rank 2) "")"#).is_err());
         assert_eq!(list[0].kind, SkillKind::Spell(Spell::Fire, 40));
         assert_eq!((list[0].mp, list[0].learn), (6, 150));
         assert_eq!(list[1].kind, SkillKind::Heal(30));

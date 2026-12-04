@@ -502,6 +502,14 @@ plain damage.
 Monsters within three tiles of the one touched join the battle. Beaten
 monsters are gone until the map is entered again, unless `defeated`.
 
+Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,
+and the column on the right shows who's next. What a party member does
+has a rank, the wait after it in thirds of their usual one: an attack and
+spells 3 (`NORMAL_RANK`), defending and items 2 (`QUICK_RANK`), a spell
+anything from 1 to 8 with `(rank n)` in `skills.lisp`. While they choose,
+the column shows where their next turn would land, for the command, skill
+or target under the cursor.
+
 ## Skills
 
 `game/skills.lisp` lists the skills, each taught by a scroll
@@ -510,6 +518,7 @@ monsters are gone until the map is entered again, unless `defeated`.
 ```lisp
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) "A burst of flame.")
 (spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
+(spell quake "Quake" (rock 120) (mp 20) (learn 400) (rank 6) "Shakes the earth.")
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 

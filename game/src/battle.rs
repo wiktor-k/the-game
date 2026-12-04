@@ -136,6 +136,12 @@ pub const MAX_ENEMIES: usize = 4;
 pub const JOIN_DISTANCE: i32 = 48;
 /// A turn takes `TURN / speed` of battle time.
 const TURN: u32 = 1200;
+/// Ranks, as in Final Fantasy X: how long until a fighter's next turn
+/// after what they do, in thirds of their usual wait. An attack and most
+/// spells are normal, defending and items quick; a spell may say
+/// otherwise in `skills.lisp`, up to 8.
+const NORMAL_RANK: u32 = 3;
+const QUICK_RANK: u32 = 2;
 /// Ticks to show what an action did before the next turn.
 const SHOW_TICKS: u16 = 40;
 /// Ticks a damage or healing number floats.
@@ -824,11 +830,15 @@ impl Battle {
     }
 
     /// The next turns, starting with the current one, with how long from
-    /// now each comes.
+    /// now each comes; while a party member chooses, as if they'd done
+    /// what's under the cursor, by its rank.
     pub fn turn_order(&self, party: &Party) -> heapless::Vec<(Fighter, u32), PREVIEW> {
         let mut order = heapless::Vec::new();
         let _ = order.push((self.turn, 0));
         let mut wait = self.wait;
+        if let Some(rank) = self.pending_rank(party) {
+            wait[Self::slot(self.turn)] = self.delay(self.turn, party) * rank / NORMAL_RANK;
+        }
         while !order.is_full() {
             let Some(next) = self.first(&wait, party) else {
                 break;
@@ -1055,6 +1065,59 @@ impl Battle {
             Fighter::Party(i) => i,
             Fighter::Enemy(_) => 0,
         };
+        let (turn, rank) = (self.turn, self.pending_rank(party));
+        let result = self.play_phase(pressed, member, party, inventory, cards, gold, npcs);
+        // Chosen: their next turn comes after what it was, by its rank.
+        if let Some(rank) = rank
+            && self.turn == turn
+            && self.pending_rank(party).is_none()
+            && !matches!(
+                self.phase,
+                Phase::Won(_) | Phase::Fled(_) | Phase::Ending(_)
+            )
+        {
+            self.wait[Self::slot(turn)] = self.delay(turn, party) * rank / NORMAL_RANK;
+        }
+        result
+    }
+
+    /// The rank of what the party member whose turn it is would do, while
+    /// they choose it, see [`NORMAL_RANK`]: the command under the cursor, the
+    /// skill, or what they aim.
+    fn pending_rank(&self, party: &Party) -> Option<u32> {
+        let Fighter::Party(m) = self.turn else {
+            return None;
+        };
+        let skill = |s: usize| u32::from(SKILLS[s].rank);
+        match self.phase {
+            Phase::Command(cursor) => Some(match commands(&party[m]).get(cursor)? {
+                Command::Attack | Command::Skill => NORMAL_RANK,
+                Command::Defend | Command::Use => QUICK_RANK,
+            }),
+            Phase::Skill(cursor) => party[m].spells().get(cursor).map(|&(s, _)| skill(s)),
+            Phase::SkillTarget { skill: s, .. } | Phase::Target { skill: Some(s), .. } => {
+                Some(skill(s))
+            }
+            Phase::Item | Phase::ItemTarget { .. } | Phase::Target { item: Some(_), .. } => {
+                Some(QUICK_RANK)
+            }
+            Phase::Target { .. } => Some(NORMAL_RANK),
+            _ => None,
+        }
+    }
+
+    /// The phase's part of [`Battle::update`].
+    #[allow(clippy::too_many_arguments)]
+    fn play_phase(
+        &mut self,
+        pressed: Buttons,
+        member: usize,
+        party: &mut Party,
+        inventory: &mut [u8],
+        cards: &mut [u8],
+        gold: &mut u32,
+        npcs: &mut [Npc],
+    ) -> (Outcome, Option<Sfx>) {
         let mut sound = None;
         match self.phase {
             Phase::Command(before) => {

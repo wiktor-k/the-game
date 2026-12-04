@@ -20,6 +20,9 @@ pub struct SkillDef {
     /// AP to learn it.
     pub learn: u16,
     pub about: &'static str,
+    /// How long until the caster's next turn, in thirds of their usual
+    /// wait, see `battle::NORMAL_RANK`.
+    pub rank: u8,
 }
 
 /// What a skill does, with its numbers once learnt.

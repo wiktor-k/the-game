@@ -5987,6 +5987,46 @@ mod battle_tests {
         assert_eq!(game.party[1].hp, 1);
     }
 
+    /// Ranks, as in Final Fantasy X: defending brings the next turn sooner
+    /// than attacking; the turn column shows it while choosing, and it
+    /// holds once chosen.
+    #[test]
+    fn ranks_set_the_next_turn() {
+        let mut game = fight(0);
+        for _ in 0..200 {
+            if game.battle.as_ref().unwrap().commanding() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        let next = |game: &Game| {
+            let order = game.battle.as_ref().unwrap().turn_order(&game.party);
+            let mut hiro = order
+                .iter()
+                .skip(1)
+                .filter(|&&(f, _)| f == Fighter::Party(0));
+            hiro.next().map(|&(_, at)| at).unwrap()
+        };
+        let press = |game: &mut Game, button: Buttons| {
+            game.update(button);
+            game.update(Buttons::default());
+        };
+        let attack = next(&game);
+        // Without spells: Attack, Defend, Use.
+        press(
+            &mut game,
+            Buttons {
+                down: true,
+                ..Buttons::default()
+            },
+        );
+        let defend = next(&game);
+        assert!(defend < attack, "defending {defend}, attacking {attack}");
+        assert_eq!(defend * 3, attack * 2, "not two thirds");
+        press(&mut game, A);
+        assert_eq!(next(&game), defend, "not as shown");
+    }
+
     #[test]
     fn faster_fighters_get_more_turns() {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
