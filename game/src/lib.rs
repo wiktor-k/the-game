@@ -741,10 +741,6 @@ impl Game {
                 &mut self.npcs,
             );
             let fleeing = battle.fleeing();
-            let drops = match outcome {
-                Outcome::Won => core::mem::take(&mut battle.drops),
-                _ => heapless::Vec::new(),
-            };
             if let Some(sfx) = sound {
                 self.play(sfx);
             }
@@ -784,15 +780,8 @@ impl Game {
                             self.npcs[npc].fed();
                         }
                         // Beaten monsters with a `defeated` flag stay gone,
-                        // or with an `away` one till tomorrow; what they
-                        // left behind gets a note.
+                        // or with an `away` one till tomorrow.
                         if outcome == Outcome::Won {
-                            for &drop in &drops {
-                                let _ = self.notes.push_back(drop);
-                            }
-                            if !drops.is_empty() {
-                                self.play(Sfx::Item);
-                            }
                             for npc in self.npcs.iter().filter(|npc| npc.hidden) {
                                 for flag in [npc.def.defeated, npc.def.away].into_iter().flatten() {
                                     self.flags[usize::from(flag)] = true;
@@ -4719,6 +4708,30 @@ mod battle_tests {
         }
     }
 
+    /// What a monster leaves behind is in the bag as soon as it's gone,
+    /// said in the battle, which goes on.
+    #[test]
+    fn drops_go_in_the_bag_as_monsters_fall() {
+        let mut game = fight(0);
+        let eye = item_index("cyclops-eye");
+        let cyclops = assets::MONSTERS.iter().find(|m| m.name == "Cyclops");
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, cyclops.unwrap());
+        battle.set_enemy_hp(0, 1);
+        for _ in 0..500 {
+            let Some(battle) = &game.battle else {
+                panic!("over before it said so");
+            };
+            if battle.message().starts_with("Got") {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.inventory[eye], 1);
+        assert!(game.notes.is_empty(), "a note too");
+    }
+
     /// A monster under a tree top walks out into plain view when the battle
     /// starts, and nobody stands under a window.
     #[test]
@@ -4955,25 +4968,24 @@ mod battle_tests {
             assert!(game.battle.is_some(), "fled from the boss");
         }
         assert_eq!(game.inventory[bomb], 1, "the smoke bomb was used up");
+        let mut said = std::string::String::new();
         for _ in 0..2000 {
-            if game.battle.is_none() {
+            let Some(battle) = &game.battle else {
                 break;
-            }
+            };
+            said += battle.message();
             game.update(A);
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "battle didn't end");
         assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
-        // It always leaves its eye behind.
+        // It always leaves its eye and a scroll behind, said as it goes.
         let eye = assets::ITEM_IDS
             .iter()
             .position(|&id| id == "cyclops-eye")
             .unwrap();
         assert_eq!(game.inventory[eye], 1);
-        assert!(
-            game.notes.iter().any(|&n| n == (Gain::Item(eye), 1)),
-            "no note for the eye"
-        );
+        assert!(said.contains("Got Fury Scroll, Cyclops Eye!"), "{said}");
 
         let warp = assets::CAVE2
             .warps

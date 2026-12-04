@@ -11,12 +11,12 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
-        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
+        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
+        EMOTE_SLOW, EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE,
+        FX_SPARK, FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
+    items::{self, Boost, Effect, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
     menu::{Action, Menu},
     npc::{Npc, Op},
     skills::{self, Kind, MAX_SLOTS},
@@ -403,10 +403,8 @@ pub struct Battle {
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
     results: heapless::Vec<Message, 16>,
-    /// What the monsters left behind as (item, how many), for "Got" notes
-    /// once the battle is over.
-    pub drops: heapless::Vec<(Gain, u8), 8>,
-    /// What fallen monsters left behind so far, the party's if it wins.
+    /// What a monster falling left behind, until it's gone and it goes in
+    /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
     dropped_cards: [u8; CARD_COUNT],
     /// A fallen monster doing one last thing, to vanish after.
@@ -497,7 +495,6 @@ impl Battle {
             spots: at,
             party_from: from,
             results: heapless::Vec::new(),
-            drops: heapless::Vec::new(),
             dropped: [0; ITEM_COUNT],
             dropped_cards: [0; CARD_COUNT],
             dying: None,
@@ -1274,7 +1271,7 @@ impl Battle {
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
                 if self.targets().next().is_none() {
-                    sound = Some(self.win(party, gold, inventory, cards));
+                    sound = Some(self.win(party, gold));
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;
@@ -1347,8 +1344,15 @@ impl Battle {
                             let npc = &mut npcs[self.enemies[e].npc];
                             (npc.hidden, npc.beaten) = (true, true);
                         }
+                        // What it left behind, in the bag right away.
                         if ticks >= VANISH_TICKS {
-                            self.phase = Phase::Show(AFTER);
+                            self.phase = match self.collect(inventory, cards) {
+                                true => {
+                                    sound = Some(Sfx::Item);
+                                    Phase::Show(SHOW_TICKS)
+                                }
+                                false => Phase::Show(AFTER),
+                            };
                         }
                     }
                 }
@@ -1430,6 +1434,38 @@ impl Battle {
         let (phase, sound) = self.deed(i, deed, None, party, npcs);
         self.phase = phase;
         sound
+    }
+
+    /// Puts what fallen monsters left behind in the bag, and says so, like
+    /// "Got Apple!": whether there was anything.
+    fn collect(&mut self, inventory: &mut [u8], cards: &mut [u8]) -> bool {
+        let mut got = Message::new();
+        let name = |got: &mut Message, args: core::fmt::Arguments| {
+            let _ = got.push_str(if got.is_empty() { "Got " } else { ", " });
+            let _ = got.write_fmt(args);
+        };
+        for (item, n) in core::mem::replace(&mut self.dropped, [0; ITEM_COUNT])
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, n)| n > 0)
+        {
+            items::add(&mut inventory[item], n);
+            name(&mut got, format_args!("{}", ITEMS[item].name));
+        }
+        for (card, n) in core::mem::replace(&mut self.dropped_cards, [0; CARD_COUNT])
+            .into_iter()
+            .enumerate()
+            .filter(|&(_, n)| n > 0)
+        {
+            items::add(&mut cards[card], n);
+            name(&mut got, format_args!("{} card", CARDS[card].name));
+        }
+        if got.is_empty() {
+            return false;
+        }
+        let _ = got.push('!');
+        self.message = got;
+        true
     }
 
     /// Whether a drop of `chance` in a hundred comes up, if none has yet.
@@ -1951,13 +1987,7 @@ impl Battle {
         look
     }
 
-    fn win(
-        &mut self,
-        party: &mut Party,
-        gold: &mut u32,
-        inventory: &mut [u8],
-        cards: &mut [u8],
-    ) -> Sfx {
+    fn win(&mut self, party: &mut Party, gold: &mut u32) -> Sfx {
         // Nothing for one that ran away.
         let beaten = || self.enemies.iter().filter(|e| !e.fled);
         let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
@@ -1995,17 +2025,6 @@ impl Battle {
                 let _ = self.results.push(line);
                 sound = Sfx::LevelUp;
             }
-        }
-        // What they left behind as they fell.
-        let dropped = self.dropped;
-        for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
-            items::add(&mut inventory[item], n);
-            let _ = self.drops.push((Gain::Item(item), n));
-        }
-        let dropped = self.dropped_cards;
-        for (card, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
-            items::add(&mut cards[card], n);
-            let _ = self.drops.push((Gain::Card(card), n));
         }
         for stats in party.iter_mut().filter(|s| s.hp == 0) {
             // Back on their feet, barely.
