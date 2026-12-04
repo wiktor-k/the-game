@@ -41,6 +41,46 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Dim<'_, D> {
     }
 }
 
+/// A shadow's shape, a row of 12 pixels each, the leftmost the highest bit.
+const SHADOW: [u16; 7] = [0x0f0, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x0f0];
+pub const SHADOW_SIZE: Size = Size::new(12, 7);
+/// How light the ground is in a shadow, in eighths.
+const SHADOW_LIGHT: u8 = 5;
+
+/// Draw target that draws only inside a shadow with its top left at `at`,
+/// darker: the ground drawn again through it is the ground in the shade.
+pub struct Shade<'a, D> {
+    pub inner: &'a mut D,
+    pub at: Point,
+}
+
+impl<D: DrawTarget<Color = Rgb565>> Dimensions for Shade<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
+    }
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shade<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let at = self.at;
+        let inside = move |p: Point| {
+            let Point { x, y } = p - at;
+            (0..12).contains(&x) && (0..7).contains(&y) && SHADOW[y as usize] & (0x800 >> x) != 0
+        };
+        let pixels = pixels
+            .into_iter()
+            .filter(|&Pixel(p, _)| inside(p))
+            .map(|Pixel(p, c)| Pixel(p, dim(c, SHADOW_LIGHT)));
+        self.inner.draw_iter(pixels)
+    }
+}
+
 /// Draw target that enlarges every logical pixel to `scale`×`scale` physical pixels.
 ///
 /// Its size is the physical size divided by `scale`, so code drawing into it

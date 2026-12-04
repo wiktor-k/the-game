@@ -214,6 +214,11 @@ a spot where a bird pecks the ground; scared off, it flies to another of
 the map's bird spots. A map property `leaves`, an int up to 8, has that
 many leaves drift down through the view.
 
+Everyone who walks (characters and animals) has a shadow: the ground under
+their feet drawn again, darker, through an oval mask (`scaled::Shade`), so
+it works on any colour. An animal's feet are the lowest row of its first
+frame, found by the build.
+
 A point object with a `sign` property is something to read: A while facing
 it shows the text. Draw the sign with tiles and put collision under it;
 the object itself is invisible. A point object with just a `script` is the

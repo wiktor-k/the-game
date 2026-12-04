@@ -48,8 +48,8 @@ use menu::{Action, Menu};
 use npc::{Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
-use scaled::Dim;
 pub use scaled::Scaled;
+use scaled::{Dim, SHADOW_SIZE, Shade};
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
@@ -1031,6 +1031,22 @@ impl Game {
 
     /// Draws someone on the map; in a battle as the battle says: stepping
     /// in, blinking, in a pose.
+    /// Where the shadow under `actor` goes, and on which level: under
+    /// everyone who walks, not the leader in bed.
+    fn shadow(&self, actor: &Actor, fighter: Option<Fighter>) -> Option<(Point, u8)> {
+        // Its middle on the row of the feet.
+        let feet = match actor.sprite {
+            Sprite::Character(_) => 15,
+            Sprite::Animal(_, feet) => i32::from(feet),
+            _ => return None,
+        };
+        if fighter == Some(Fighter::Party(0)) && self.in_bed() {
+            return None;
+        }
+        let half = SHADOW_SIZE.height as i32 / 2;
+        Some((actor.px() + Point::new(2, feet - half), actor.level))
+    }
+
     fn draw_actor<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -1776,12 +1792,27 @@ impl Game {
             let _ = actors.push((&npc.actor, enemy));
         }
         let (under, front) = self.layered(actors);
+        let shadows: heapless::Vec<(Point, u8), { MAX_NPCS + MAX_PARTY }> = under
+            .iter()
+            .chain(&front)
+            .filter_map(|&(actor, fighter)| self.shadow(actor, fighter))
+            .collect();
         let mut actors = under.into_iter().peekable();
         let mut world = screen.translated(-view.top_left);
         let birds = self.birds.iter().filter(|_| self.battle.is_none());
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
+            // Shadows on it, under everyone: the ground again, darker.
+            for &(at, _) in shadows.iter().filter(|&&(_, l)| usize::from(l) == level) {
+                let mut shade = Shade {
+                    inner: &mut world,
+                    at,
+                };
+                let area = Rectangle::new(at, SHADOW_SIZE);
+                self.map
+                    .draw_levels(&mut shade, 0..=level, &area, time_ms)?;
+            }
             // Birds on the ground: under everyone, under tree tops.
             if level == 0 {
                 for bird in birds.clone() {

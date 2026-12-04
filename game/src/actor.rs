@@ -49,8 +49,9 @@ pub enum Sprite {
     /// Character sprite sheet: columns are directions, rows walking frames.
     Character(&'static Sheet),
     /// Animal sprite sheet: two 16×16 frames side by side, seen from the
-    /// side facing right, mirrored when it walks left.
-    Animal(&'static Sheet),
+    /// side facing right, mirrored when it walks left; and the row its feet
+    /// are on.
+    Animal(&'static Sheet, u8),
     Chest {
         open: bool,
     },
@@ -210,7 +211,7 @@ impl Actor {
                     Rectangle::new(Point::new((frame * size) as i32, 0), Size::new(size, size));
                 sheet.draw(d, src, self.bounds_at(self.px()).top_left)
             }
-            Sprite::Animal(sheet) => {
+            Sprite::Animal(sheet, _) => {
                 let frame = if self.walk == 0 { 0 } else { self.walk / 8 % 2 };
                 let flip = self.dir == Dir::Left;
                 let src = Rectangle::new(Point::new(16 * frame as i32, 0), Size::new(16, 16));

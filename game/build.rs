@@ -744,26 +744,28 @@ impl Context {
     }
 
     /// Registers an animal sheet, "Dog" or "Chicken/White" for
-    /// `Chicken/SpriteSheetWhite.png`; returns the name of its static.
-    fn animal(&mut self, animal: &str) -> Result<String, String> {
+    /// `Chicken/SpriteSheetWhite.png`; returns the name of its static and
+    /// the row its feet are on.
+    fn animal(&mut self, animal: &str) -> Result<(String, u8), String> {
         let (kind, variant) = animal.split_once('/').unwrap_or((animal, ""));
         let missing = || format!("no animal \"{animal}\" in {ANIMALS}");
         let path = folder(ANIMALS, kind)
             .ok_or_else(missing)?
             .join(format!("SpriteSheet{variant}.png"));
-        let file = File::open(&path).map_err(|_| missing())?;
-        let info = png::Decoder::new(BufReader::new(file))
-            .read_info()
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        let (width, height) = (info.info().width, info.info().height);
+        File::open(&path).map_err(|_| missing())?;
+        let image = self.images.get(&path);
+        let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
         if (width, height) != (32, 16) {
             return Err(format!(
                 "animal \"{animal}\" is {width}×{height}, only 32×16 sheets (two frames) work"
             ));
         }
+        // The lowest row of the first frame with anything on it.
+        let opaque = |x: u32, y: u32| image.pixels[(y * width + x) as usize] != TRANSPARENT;
+        let feet = (0..16).rev().find(|&y| (0..16).any(|x| opaque(x, y)));
         let name = format!("SPRITE_ANIMAL_{}", animal.to_uppercase().replace('/', "_"));
         self.sheets.insert(name.clone(), path);
-        Ok(name)
+        Ok((name, feet.unwrap_or(15) as u8))
     }
 }
 
@@ -1097,7 +1099,7 @@ fn add_layer(
                 } else if let Some(tiled::PropertyValue::StringValue(name)) =
                     object.properties.get("bird")
                 {
-                    let sheet = ctx.animal(name).map_err(|e| format!("bird: {e}"))?;
+                    let (sheet, _) = ctx.animal(name).map_err(|e| format!("bird: {e}"))?;
                     let (x, y) = (object.x as i32, object.y as i32);
                     parts.birds.push(format!(
                         "BirdDef {{ feet: Point::new({x}, {y}), sheet: &{sheet} }}"
@@ -1193,8 +1195,8 @@ fn convert_npc(
             (ctx.npc_sprite(name)?, Some(monster))
         }
         (None, Some(StringValue(name)), None) => {
-            let sheet = ctx.animal(name)?;
-            (format!("Sprite::Animal(&{sheet})"), None)
+            let (sheet, feet) = ctx.animal(name)?;
+            (format!("Sprite::Animal(&{sheet}, {feet})"), None)
         }
         (None, None, Some(StringValue(id))) => {
             let (monster, sprite) = ctx.monster(id)?;
