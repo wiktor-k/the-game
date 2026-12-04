@@ -81,12 +81,9 @@
 
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
 - Cloud shadows drifting over the village and the forest.
-- Items: on the empty last line for gear, the party in tiny sprites with
-  a green up, grey equals or red down arrow each.
 - A simulator for balance: plays the game (prices, cooking, planting,
   EXP or not) to show what a change does; records playthroughs to look at.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
-- Try a Waveshare 1.5" OLED (SSD1351, 128×128) on a Raspberry Pi 400.
 
 - Garden plots left unused for some nights grow over with weeds again.
 - Skills that raise the chance of rare drops like the ? Seed.
@@ -94,7 +91,6 @@
 - Gear only some characters can use (e.g. katanas only for Rin): a list of
   character ids per item in `items.lisp`, greyed out in the party window.
 - Gear raising more than one stat, or trading one for another (+ATK −SPD).
-- Buying several at once, and a confirmation for expensive things.
 
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.
