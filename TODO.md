@@ -26,6 +26,9 @@
   - The snake could give the Zero Rock.
   - Stronger rematches once there are more cards.
 
+- A small pond in the middle of the forest, with a tiny island holding the
+  Bo Staff's chest; on one side the water is a single tile wide, for Ice to
+  freeze and cross.
 - `(picked item)` after a `(cast …)` compares the item with the spell's
   number (the picker keeps spells and items in one slot), so it can be
   true by mistake. Nothing checks that now; keep them apart if needed.
