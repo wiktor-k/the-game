@@ -93,9 +93,7 @@
     ; A game of cards only for those with scales to show: 20, kept.
     (if (and (has scale 20) (enough-cards))
       (ask &quot;Cards for scales, scales for wares, or a game?&quot;
-        (&quot;Give cards&quot;
-          (give-cards)
-          (say &quot;Pleasure doing business.&quot;))
+        (&quot;Give cards&quot; (set here:snake-cards))
         (&quot;Wares&quot; (set here:snake-wares))
         (&quot;Play&quot;
           (cards snake (deck zero-card snake-card spider-card owl-card eye-card) (skill 2))
@@ -106,11 +104,21 @@
               (say &quot;Another time, then.&quot;))))
         (&quot;Leave&quot; (break)))
       (ask &quot;Cards for scales, or scales for wares?&quot;
-        (&quot;Give cards&quot;
-          (give-cards)
-          (say &quot;Pleasure doing business.&quot;))
+        (&quot;Give cards&quot; (set here:snake-cards))
         (&quot;Wares&quot; (set here:snake-wares))
         (&quot;Leave&quot; (break))))
+    ; Cards for scales, asked for either way; a full set wins its prize,
+    ; once.
+    (when here:snake-cards
+      (clear here:snake-cards)
+      (give-cards)
+      (say &quot;Pleasure doing business.&quot;)
+      (when (and (all-cards) (not star-qube-given))
+        (set star-qube-given)
+        (say &quot;Wait... every card there is, all of them yours? Sss, a true collector!&quot;
+             &quot;Such a collection deserves my treasure: the Star Qube.&quot;
+             &quot;Starlight in a box. Once, in battle, it hits every foe for 999.&quot;)
+        (give star-qube)))
     ; The wares, asked for either way.
     (when here:snake-wares
       (clear here:snake-wares)

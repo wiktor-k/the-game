@@ -212,7 +212,7 @@ section.
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
 | `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); against a hand stronger than theirs (in all) they're wary: from 1 up a card of a kind in their hand is guarded, played when the player has one card left to answer with, put where it's hard to take, and taken back first, and at 3 they weigh the player's best answer too; `friendly`: no card changes hands; otherwise the winner takes one card it flipped, or all of them after a perfect game (every card on the board its own). Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(can-cast spell)` (someone has learnt it, or a scroll teaching it is in the bag), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(can-cast spell)` (someone has learnt it, or a scroll teaching it is in the bag), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(all-cards)` (every card there is), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(break)`, `(end)` | `(break)` leaves the loop it's in, going on after it: a question asked again until its last choice, `("Leave" (break))`, like the snake's and the frog's. Walking away from a question ends the script |
 
 A point with a `script` and an `icon` property, an item's id, is that item
@@ -300,7 +300,9 @@ Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
 `(revive n)` (a fallen one back up with n HP; healing doesn't reach the
 fallen), `flee` (away from a battle; from the menu, out of a dungeon),
 `(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)` (n damage to one monster,
-whatever its defense, in battle only; see elements below) and `key` (never used up; scripts check for it
+whatever its defense, in battle only; see elements below), `(blast n)` (n
+damage to every monster at once, whatever its defense and element, in
+battle only, like the Star Qube) and `key` (never used up; scripts check for it
 with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
 Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
 means anything that heals or revives. `(seed crop n)` is planted in a
@@ -390,7 +392,8 @@ Scales are an item (`scale`), never sold. Only spare cards can be given:
 the last of a kind is dimmed and kept. Unique cards given away come back
 into their owners' hands, to be won again.
 With 20 Scales to show (kept), it plays cards too, at skill 2, with the
-Zero Rock, unique, in its hand.
+Zero Rock, unique, in its hand. Closing its Cards with every card there
+is wins its prize once, the Star Qube (`star-qube-given`).
 
 ## Party
 

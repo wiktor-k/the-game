@@ -64,6 +64,11 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Whether the player has every card there is.
+    JumpIfAllCards {
+        value: bool,
+        target: u16,
+    },
     /// Monsters' only, see `Battle`.
     EndBattle,
     Trigger(&'static str),
@@ -783,6 +788,11 @@ impl Npc {
                     let cards: usize = world.cards.iter().map(|&n| usize::from(n)).sum();
                     let enough = world.inventory[CARD_CASE] > 0 && cards >= crate::cards::HAND;
                     if enough == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfAllCards { value, target } => {
+                    if world.cards.iter().all(|&n| n > 0) == value {
                         thread.pc = target;
                     }
                 }

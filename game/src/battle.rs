@@ -13,7 +13,7 @@ use crate::{
     assets::{
         CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
         EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
+        FX_STAR, FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
@@ -203,6 +203,9 @@ fn spell_land(scroll: Option<usize>) -> u16 {
 }
 /// The fallen come back in a ring of light.
 const REVIVE_TICKS: u16 = 6 * FX_FRAME;
+/// A blast's stars over every monster, five frames, landing on the third.
+const BLAST_TICKS: u16 = 5 * FX_FRAME;
+const BLAST_LAND: u16 = 2 * FX_FRAME;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
@@ -259,6 +262,9 @@ struct Enemy {
     bubble: u16,
     /// Ran away: nothing for beating it.
     fled: bool,
+    /// Its fall was seen to: its last act, and gone. One of several a
+    /// blast felled waits its turn for that.
+    down: bool,
 }
 
 struct Popup {
@@ -298,6 +304,9 @@ enum Act {
     },
     /// The monsters in the bit mask `revived` are back.
     Revive { revived: u8 },
+    /// `damage` to each monster in the bit mask `hit`, from `who`'s item:
+    /// stars over them all.
+    Blast { who: Fighter, damage: u16, hit: u8 },
 }
 
 /// How to draw a fighter right now.
@@ -479,6 +488,7 @@ impl Battle {
                 status: None,
                 bubble: 0,
                 fled: false,
+                down: false,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -1232,6 +1242,15 @@ impl Battle {
                     let (phase, sfx) = self.give(target, item, member, (party, inventory, npcs));
                     (self.phase, sound) = (phase, sfx);
                 } else if let (true, Some(item)) = (pressed.a, item)
+                    && let Effect::Blast(damage) = ITEMS[item].effect
+                {
+                    self.items = None;
+                    inventory[item] -= 1;
+                    let hit = self.targets().fold(0, |mask, e| mask | 1 << e);
+                    let who = Fighter::Party(member);
+                    self.phase = Phase::Act(Act::Blast { who, damage, hit }, 0);
+                    sound = Some(Sfx::Thunder);
+                } else if let (true, Some(item)) = (pressed.a, item)
                     && let Effect::Spell(spell, damage) = ITEMS[item].effect
                 {
                     self.items = None;
@@ -1281,6 +1300,13 @@ impl Battle {
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
                         self.phase = if let Effect::Spell(..) = ITEMS[item].effect {
+                            Phase::Target {
+                                enemy: self.targets().next().unwrap_or(0),
+                                item: Some(item),
+                                skill: None,
+                            }
+                        } else if let Effect::Blast(_) = ITEMS[item].effect {
+                            // Every monster at once: pointed at, to confirm.
                             Phase::Target {
                                 enemy: self.targets().next().unwrap_or(0),
                                 item: Some(item),
@@ -1448,6 +1474,17 @@ impl Battle {
                             let (phase, after) = self.after_hit(who, target, false, party, npcs);
                             self.phase = phase;
                             sound = after;
+                        }
+                    }
+                    Act::Blast { who, damage, hit } => {
+                        if ticks == BLAST_LAND {
+                            for e in (0..self.enemies.len()).filter(|&e| hit & 1 << e != 0) {
+                                self.land(Fighter::Enemy(e), damage, party);
+                            }
+                            sound = Some(Sfx::Hit);
+                        }
+                        if ticks >= BLAST_TICKS {
+                            (self.phase, sound) = self.next_fall(who, party, npcs);
                         }
                     }
                     Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = self.after_act(),
@@ -1704,7 +1741,7 @@ impl Battle {
             self.enemies[e].alone = 0;
             for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
                 let enemy = &mut self.enemies[o];
-                enemy.hp = enemy.def.hp;
+                (enemy.hp, enemy.down) = (enemy.def.hp, false);
                 npcs[enemy.npc].hidden = false;
                 let fighter = Fighter::Enemy(o);
                 self.wait[Self::slot(fighter)] = self.delay(fighter, party);
@@ -1858,6 +1895,7 @@ impl Battle {
     ) -> (Phase, Option<Sfx>) {
         match (who, target) {
             (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
+                self.enemies[e].down = true;
                 let killer = match who {
                     Fighter::Party(m) => Some(m),
                     Fighter::Enemy(_) => None,
@@ -1896,6 +1934,19 @@ impl Battle {
                 }
             }
             _ => (self.after_act(), None),
+        }
+    }
+
+    /// After a blast, the next monster it felled whose fall wasn't seen to
+    /// yet falls, as if `who` had struck it; when there's none, on.
+    fn next_fall(&mut self, who: Fighter, party: &Party, npcs: &mut [Npc]) -> (Phase, Option<Sfx>) {
+        let fallen = (0..self.enemies.len()).find(|&e| {
+            let enemy = &self.enemies[e];
+            enemy.hp == 0 && !enemy.down && !enemy.fled
+        });
+        match fallen {
+            Some(e) => self.after_hit(who, Fighter::Enemy(e), false, party, npcs),
+            None => (self.after_act(), None),
         }
     }
 
@@ -2222,6 +2273,14 @@ impl Battle {
         }
         let above = |at: Point| at + Point::new(8, -3);
         match self.phase {
+            // A blast: every monster, blinking.
+            Phase::Target { item, .. } if blasts(item) => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for e in self.targets() {
+                        ui::cursor(d, above(self.over(Fighter::Enemy(e))), true)?;
+                    }
+                }
+            }
             Phase::Target { enemy, .. } => {
                 ui::cursor(d, above(self.over(Fighter::Enemy(enemy))), true)?
             }
@@ -2302,6 +2361,12 @@ impl Battle {
                 for e in enemies.filter(|&e| revived & 1 << e != 0) {
                     let at = self.body(Fighter::Enemy(e)).center();
                     let _ = effects.push((&FX_RING, 32, at, t));
+                }
+            }
+            Phase::Act(Act::Blast { hit, .. }, t) => {
+                for e in enemies.filter(|&e| hit & 1 << e != 0) {
+                    let at = self.body(Fighter::Enemy(e)).center();
+                    let _ = effects.push((&FX_STAR, 32, at, t));
                 }
             }
             // The smoke bomb's puff where the party stood, sped up to
@@ -2398,6 +2463,9 @@ impl Battle {
             let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
             ui::backdrop(d, &column)?;
             let chosen = |fighter: Fighter| match self.phase {
+                Phase::Target { item, .. } if blasts(item) => {
+                    matches!(fighter, Fighter::Enemy(e) if self.enemies[e].hp > 0)
+                }
                 Phase::Target { enemy, .. } => fighter == Fighter::Enemy(enemy),
                 Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                     matches!(fighter, Fighter::Party(m) if pointed_at(item, party).contains(&m))
@@ -2476,6 +2544,7 @@ impl Battle {
                 };
                 ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
             }
+            Phase::Target { item, .. } if blasts(item) => self.message_box(d, "All foes", false)?,
             Phase::Target { enemy, .. } => {
                 let name = self.enemies[enemy].def.name;
                 self.message_box(d, name, false)?;
@@ -2760,6 +2829,11 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
 
 /// A message of `rows` lines at the bottom, or at the top left of the turn
 /// order.
+/// Whether `item` is one that hits every monster at once.
+fn blasts(item: Option<usize>) -> bool {
+    item.is_some_and(|item| matches!(ITEMS[item].effect, Effect::Blast(_)))
+}
+
 /// The most an icon takes in a message: in the item list's size.
 const ICON: Size = Size::new(16, 16);
 /// Where icons' characters start in a message, see [`icon_char`]: an

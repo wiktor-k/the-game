@@ -2989,6 +2989,61 @@ mod tests {
     /// The snake takes cards for Scales, a card's strength each, asked
     /// first, but never the last of a kind; they buy its wares. It asks
     /// again until the player leaves.
+    /// With every card there is, closing the snake's Cards wins its prize,
+    /// the Star Qube, once.
+    #[test]
+    fn a_full_set_of_cards_wins_the_star_qube() {
+        let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
+        let met = assets::FLAG_NAMES.iter().position(|&f| f == "met-snake");
+        game.flags[met.unwrap()] = true;
+        game.update_npcs();
+        game.dialogue = None;
+        game.inventory[assets::CARD_CASE] = 1;
+        let qube = item_index("star-qube");
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        // Cards given, closed; what's said till asked again, then leaving.
+        let give = |game: &mut Game| {
+            tap(game, PRESS_A);
+            until_choosing(game, 10);
+            tap(game, PRESS_A);
+            tap(game, Buttons::default());
+            assert!(game.give.is_some(), "the Cards didn't open");
+            tap(game, b);
+            let mut text = std::string::String::new();
+            for _ in 0..20 {
+                match &game.dialogue {
+                    Some(d) if !d.choosing(game.view.get().width) => text += d.text,
+                    _ => break,
+                }
+                tap(game, PRESS_A);
+            }
+            for button in [down, down, PRESS_A] {
+                tap(game, button);
+            }
+            assert!(game.dialogue.is_none(), "still talking");
+            text
+        };
+        // One card short: nothing.
+        game.cards.fill(1);
+        game.cards[0] = 0;
+        assert!(!give(&mut game).contains("Star Qube"));
+        assert_eq!(game.inventory[qube], 0);
+        // The full set: the prize, once.
+        game.cards[0] = 1;
+        assert!(give(&mut game).contains("Star Qube"));
+        assert_eq!(game.inventory[qube], 1);
+        game.notes.clear();
+        assert!(!give(&mut game).contains("Star Qube"), "twice");
+        assert_eq!(game.inventory[qube], 1);
+    }
+
     /// With 20 Scales to show, the snake has a game of cards too, its Zero
     /// Rock in its hand (a deck of five); the Scales aren't taken.
     #[test]
@@ -5720,6 +5775,62 @@ mod battle_tests {
         assert!(lost > 0);
         let max = assets::MONSTERS[usize::from(cave.npcs[bat].monster.unwrap())].hp;
         assert_eq!(battle(&game).enemy_hp(0), (bat_hp + lost).min(max));
+    }
+
+    /// The Star Qube hits every monster for 999: the Cyclops and both its
+    /// Flams fall at once, each in turn going up in smoke and leaving what
+    /// it leaves, and the battle's won.
+    #[test]
+    fn the_star_qube_fells_them_all() {
+        let cave3 = &assets::CAVE3;
+        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 60));
+        let qube = item_index("star-qube");
+        game.inventory[qube] = 1;
+        let (hero, up) = (
+            &mut game.party[0],
+            Buttons {
+                up: true,
+                ..Buttons::default()
+            },
+        );
+        (hero.max_hp, hero.hp) = (9999, 9999);
+        for _ in 0..200 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(up);
+        }
+        let foes: Vec<usize> = (0..game.npcs.len())
+            .filter(|&i| game.npcs[i].def.monster.is_some() && game.npcs[i].present())
+            .collect();
+        assert!(foes.len() >= 3, "{foes:?}");
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        let mut said = std::string::String::new();
+        let mut used = false;
+        for _ in 0..3000 {
+            let Some(battle) = &game.battle else {
+                break;
+            };
+            said += battle.result().unwrap_or("");
+            if battle.commanding() && !used {
+                // Use, the Qube, at them all.
+                for button in [down, down, A, A, A] {
+                    game.update(button);
+                    game.update(Buttons::default());
+                }
+                used = true;
+            } else {
+                game.update(A);
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "the battle went on");
+        assert_eq!(game.inventory[qube], 0, "not used up");
+        assert!(foes.iter().all(|&i| game.npcs[i].hidden), "one still there");
+        assert!(said.contains("Cyclops Eye"), "{said}");
     }
 
     #[test]

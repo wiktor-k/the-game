@@ -55,6 +55,9 @@ pub enum Effect {
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one monster.
     Spell(Spell, u16),
+    /// In battle, so much damage to every monster, whatever its defense
+    /// and element.
+    Blast(u16),
     /// Planted in a garden, grows so many of an item overnight.
     Seed(u16, u8),
     /// Used from the menu, turns into one of these, by how often, out of
@@ -218,6 +221,7 @@ impl ItemDef {
                 | Effect::Scroll
                 | Effect::Flee
                 | Effect::Spell(..)
+                | Effect::Blast(_)
                 | Effect::Seed(..)
                 | Effect::Random(_)
         )
@@ -243,6 +247,7 @@ impl ItemDef {
             },
             Effect::Flee => w.write_str("Escape battle or mine"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
+            Effect::Blast(n) => write!(w, "{n} damage to all foes"),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
             // With another stat, no room for the slot.
@@ -469,6 +474,7 @@ impl Stats {
             | Effect::Scroll
             | Effect::Flee
             | Effect::Spell(..)
+            | Effect::Blast(_)
             | Effect::Seed(..)
             | Effect::Random(_) => return None,
         };

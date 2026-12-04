@@ -77,6 +77,11 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if having every card there is equals `value`.
+    JumpIfAllCards {
+        value: bool,
+        target: usize,
+    },
     /// A monster's: the battle is over, nobody won.
     EndBattle,
     /// A monster's: once the battle's over, every NPC on the map with an
@@ -291,6 +296,9 @@ impl Op {
                 value,
                 target,
             } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
+            Op::JumpIfAllCards { value, target } => {
+                format!("Op::JumpIfAllCards {{ value: {value}, target: {target} }}")
+            }
             Op::JumpIfCards { value, target } => {
                 format!("Op::JumpIfCards {{ value: {value}, target: {target} }}")
             }
@@ -471,6 +479,9 @@ pub enum Effect {
     Equip(Slot, Stat, u16),
     /// In battle, a spell at one foe.
     Spell(Spell, u16),
+    /// In battle, so much damage to every foe, whatever its defense and
+    /// element.
+    Blast(u16),
     /// Planted in a garden, grows so many of an item overnight.
     Seed(String, u8),
     /// Used from the menu, turns into one of these items or cards, by how
@@ -720,6 +731,7 @@ impl Effect {
             Effect::Scroll => "Effect::Scroll".into(),
             Effect::Flee => "Effect::Flee".into(),
             Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
+            Effect::Blast(damage) => format!("Effect::Blast({damage})"),
             Effect::Equip(slot, stat, n) => {
                 format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
             }
@@ -904,6 +916,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(full, _)], _) if full == "full" => Effect::HealFull,
                 ("heal-all", [hp], _) => Effect::HealAll(int(hp, 1..=9999)? as u16),
+                ("blast", [n], _) => Effect::Blast(int(n, 1..=9999)? as u16),
                 ("revive", [hp], _) => Effect::Revive(int(hp, 1..=9999)? as u16),
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
                 ("grow", [stat, n], _) => {
@@ -1335,6 +1348,7 @@ fn compile_with(
         }
         | Op::JumpIfWon { target, .. }
         | Op::JumpIfCards { target, .. }
+        | Op::JumpIfAllCards { target, .. }
         | Op::JumpIfCanCast { target, .. }
         | Op::AskCast {
             otherwise: Some(target),
@@ -2314,6 +2328,13 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("all-cards", []) => {
+                self.ops.push(Op::JumpIfAllCards {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("won", []) => {
                 self.ops.push(Op::JumpIfWon {
                     value: when,
@@ -2817,6 +2838,11 @@ mod tests {
             script.ops[0],
             Op::JumpIfCards { value: false, .. }
         ));
+        let all = compile("(on talk (when (all-cards) (end)))", &mut flags, defs()).unwrap();
+        assert!(matches!(
+            all.ops[0],
+            Op::JumpIfAllCards { value: false, .. }
+        ));
         let twice = compile("(on event a) (on event a)", &mut flags, defs());
         assert!(twice.unwrap_err().contains("defined twice"));
     }
@@ -2963,6 +2989,8 @@ mod tests {
             items(r#"(item p "P" "s.png" scroll "" (teaches x) (price 5))"#).is_err(),
             "sold"
         );
+        let qube = items(r#"(item q "Star Qube" "q.png" (blast 999) "")"#).unwrap();
+        assert_eq!(qube[0].effect, Effect::Blast(999));
         let staff = items(r#"(item b "Bo Staff" "b.png" (weapon (attack 2) (slots 2)) "")"#);
         assert_eq!(staff.unwrap()[0].slots, 2);
         assert!(items(r#"(item b "B" "b.png" (armor (defense 2) (slots 1)) "")"#).is_err());

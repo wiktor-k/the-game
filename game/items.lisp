@@ -7,7 +7,9 @@
 ;   everyone in the party, (revive hp): a fallen one back up with hp (other
 ;   healing doesn't reach the fallen), flee: gets the party away from a battle
 ;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
-;   (thunder n) or (rock n), n damage whatever its defense, key: kept for scripts, not
+;   (thunder n) or (rock n), n damage whatever its defense, (blast n): n
+;   damage to every monster in battle, whatever its defense and element,
+;   key: kept for scripts, not
 ;   used up, or gear, worn by one party member and raising one of attack,
 ;   defense or speed: (weapon (attack n)), (armor (defense n)),
 ;   (accessory (speed n)).
@@ -220,6 +222,10 @@
 (item smoke-bomb "Smoke Bomb" "Projectile/Bomb.png" flee
   "Vanish in a puff."
   (price 15))
+
+; The snake's prize for a full set of cards, once.
+(item star-qube "Star Qube" "Object/StarQube.png" (blast 999)
+  "Starlight in a box. Once.")
 
 (item ore "Ore" "Resource/Ore.png" key
   "Rock with a glint of metal in it.")
