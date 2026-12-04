@@ -400,6 +400,8 @@ pub enum Effect {
     Revive(u16),
     /// Not used up: kept for scripts to check and take.
     Key,
+    /// Only goes in a weapon's slot, to learn its skill from.
+    Scroll,
     /// Gets the party away from a battle.
     Flee,
     /// Worn in a slot, raising a stat.
@@ -419,6 +421,7 @@ pub enum Effect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Growth {
     MaxHp,
+    MaxMp,
     Stat(Stat),
 }
 
@@ -457,6 +460,119 @@ impl Spell {
             _ => None,
         }
     }
+}
+
+/// What a skill does, from skills.lisp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillKind {
+    /// So much damage to one foe.
+    Spell(Spell, u16),
+    /// So much HP to one of the party.
+    Heal(u16),
+    /// So much more of a stat, for good, each time it's learnt.
+    Gain(Growth, u16),
+}
+
+impl SkillKind {
+    /// Rust expression building the game's `skills::Kind`.
+    pub fn to_rust(&self) -> String {
+        match self {
+            SkillKind::Spell(spell, n) => format!("Kind::Spell(Spell::{spell:?}, {n})"),
+            SkillKind::Heal(n) => format!("Kind::Heal({n})"),
+            SkillKind::Gain(Growth::Stat(stat), n) => {
+                format!("Kind::Gain(Growth::Stat(Stat::{stat:?}), {n})")
+            }
+            SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
+        }
+    }
+}
+
+/// A skill learnt from a scroll in a weapon's slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skill {
+    /// Name used by items' `(teaches …)`.
+    pub id: String,
+    pub name: String,
+    pub kind: SkillKind,
+    /// MP to cast it, for a spell.
+    pub mp: u16,
+    /// AP to learn it.
+    pub learn: u16,
+    pub about: String,
+}
+
+/// Reads the skill list; a skill's number is its position in it.
+///
+/// ```text
+/// (spell fire "Fire" (fire 40) (mp 6) (learn 150) "Burns one foe.")
+/// (spell heal "Heal" (heal 30) (mp 5) (learn 120) "Heals one of you.")
+/// (gain power "Power" (attack 3) (learn 100) "Hits harder.")
+/// ```
+pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
+    let mut skills: Vec<Skill> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let usage = || {
+            format!(
+                "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
+                 fire, ice, thunder, rock or heal; or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
+                 attack, defense, speed, max-hp or max-mp"
+            )
+        };
+        let (kind, mp, learn, id, name, about) = match (head, args) {
+            ("spell", [id, name, what, mp, learn, about]) => {
+                let kind = match form(what)? {
+                    ("heal", [n], _) => SkillKind::Heal(int(n, 1..=999)? as u16),
+                    (spell, [n], _) if let Some(spell) = Spell::named(spell) => {
+                        SkillKind::Spell(spell, int(n, 1..=999)? as u16)
+                    }
+                    _ => return Err(usage()),
+                };
+                let ("mp", [mp], _) = form(mp)? else {
+                    return Err(usage());
+                };
+                (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
+            }
+            ("gain", [id, name, what, learn, about]) => {
+                let (stat, [n], _) = form(what)? else {
+                    return Err(usage());
+                };
+                let growth = match stat {
+                    "max-hp" => Growth::MaxHp,
+                    "max-mp" => Growth::MaxMp,
+                    "attack" => Growth::Stat(Stat::Attack),
+                    "defense" => Growth::Stat(Stat::Defense),
+                    "speed" => Growth::Stat(Stat::Speed),
+                    _ => return Err(usage()),
+                };
+                (
+                    SkillKind::Gain(growth, int(n, 1..=99)? as u16),
+                    0,
+                    learn,
+                    id,
+                    name,
+                    about,
+                )
+            }
+            _ => return Err(usage()),
+        };
+        let ("learn", [learn], _) = form(learn)? else {
+            return Err(usage());
+        };
+        let id = symbol(id)?;
+        if skills.iter().any(|s| s.id == id) {
+            return Err(format!("line {line}: skill {id} defined twice"));
+        }
+        skills.push(Skill {
+            id: id.to_owned(),
+            name: ascii(string(name)?, name.line())?.to_owned(),
+            kind,
+            mp,
+            learn: int(learn, 1..=9999)? as u16,
+            about: ascii(string(about)?, about.line())?.to_owned(),
+        });
+    }
+    Ok(skills)
 }
 
 /// What a cooked dish does in battle besides healing, for a few turns;
@@ -517,6 +633,7 @@ impl Effect {
             Effect::HealAll(hp) => format!("Effect::HealAll({hp})"),
             Effect::Revive(hp) => format!("Effect::Revive({hp})"),
             Effect::Key => "Effect::Key".into(),
+            Effect::Scroll => "Effect::Scroll".into(),
             Effect::Flee => "Effect::Flee".into(),
             Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
             Effect::Equip(slot, stat, n) => {
@@ -524,6 +641,7 @@ impl Effect {
             }
             // They name other items and cards, which build.rs looks up.
             Effect::Grow(Growth::MaxHp, n) => format!("Effect::Grow(Growth::MaxHp, {n})"),
+            Effect::Grow(Growth::MaxMp, n) => format!("Effect::Grow(Growth::MaxMp, {n})"),
             Effect::Grow(Growth::Stat(stat), n) => {
                 format!("Effect::Grow(Growth::Stat(Stat::{stat:?}), {n})")
             }
@@ -636,6 +754,10 @@ pub struct Item {
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
     pub also: Option<(Stat, i16)>,
+    /// For a weapon: how many scrolls it holds.
+    pub slots: u8,
+    /// The skill a scroll teaches in a weapon's slot, from skills.lisp.
+    pub teaches: Option<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
 }
@@ -655,16 +777,20 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\"), \
-                 optionally followed by (price n) and, for what heals, (boost haste|guard|power|regen|focus)"
+                 optionally followed by (price n), (teaches skill) and, for what heals, \
+                 (boost haste|guard|power|regen|focus)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
-        let (mut price, mut boost) = (None, None);
+        let (mut price, mut boost, mut teaches) = (None, None, None);
         for option in rest {
             match form(option)? {
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
+                ("teaches", [skill], _) if teaches.is_none() => {
+                    teaches = Some(symbol(skill)?.to_owned());
+                }
                 ("boost", [name], _) if boost.is_none() => {
                     boost = Some(Boost::named(symbol(name)?).ok_or_else(usage)?);
                 }
@@ -677,18 +803,19 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         }
         let wrong = || {
             format!(
-                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, \
+                "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, scroll, \
                  (seed item n), (random (item n) …), (grow max-hp|attack|defense|speed n), \
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
-                 a weapon may add (critical n), any gear (counter n) and another stat, \
-                 up or down, like (speed -1)",
+                 a weapon may add (critical n) and (slots 1 or 2), any gear (counter n) \
+                 and another stat, up or down, like (speed -1)",
                 effect.line()
             )
         };
-        let (mut critical, mut counter, mut also) = (0, 0, None);
+        let (mut critical, mut counter, mut also, mut slots) = (0, 0, None, 0);
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
+            Expr::Symbol(scroll, _) if scroll == "scroll" => Effect::Scroll,
             Expr::Symbol(flee, _) if flee == "flee" => Effect::Flee,
             _ => match form(effect)? {
                 ("heal", [Expr::Symbol(full, _)], _) if full == "full" => Effect::HealFull,
@@ -744,6 +871,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             (Slot::Weapon, ("critical", [n], _)) => {
                                 critical = int(n, 0..=100)? as u8;
                             }
+                            (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
                             (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
                             (_, (name, [n], _))
                                 if let Some(other) = stat(name)
@@ -767,6 +895,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if boost.is_some() && !matches!(effect, Effect::Heal(_) | Effect::HealAll(_)) {
             return Err(format!("line {line}: only what heals can boost"));
         }
+        if effect == Effect::Scroll && (teaches.is_none() || price.is_some()) {
+            return Err(format!(
+                "line {line}: a scroll needs (teaches skill), and isn't sold"
+            ));
+        }
         let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
         items.push(Item {
             id: id.to_owned(),
@@ -778,6 +911,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             critical,
             counter,
             also,
+            slots,
+            teaches,
             boost,
         });
     }
@@ -819,6 +954,9 @@ pub struct Character {
     pub gear: Vec<String>,
     /// The id of a food that heals them half as much again.
     pub favorite: Option<String>,
+    /// How at home with each element they are, -50 to 50, in the order of
+    /// [`Spell`]: faster to learn, stronger to cast.
+    pub affinity: [i8; 4],
 }
 
 /// Reads the character list; a character's number is its position in it.
@@ -852,6 +990,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             speed: 0,
             gear: Vec::new(),
             favorite: None,
+            affinity: [0; 4],
         };
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
         for expr in stats {
@@ -867,6 +1006,17 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                     }
                 }
                 ("favorite", [item], _) => c.favorite = Some(symbol(item)?.to_owned()),
+                ("affinity", elements, _) => {
+                    for element in elements {
+                        let (name, [n], line) = form(element)? else {
+                            return Err(format!("line {}: expected (fire n)", element.line()));
+                        };
+                        let Some(spell) = Spell::named(name) else {
+                            return Err(format!("line {line}: no element {name}"));
+                        };
+                        c.affinity[spell as usize] = int(n, -50..=50)? as i8;
+                    }
+                }
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             }
         }
@@ -899,7 +1049,8 @@ pub struct Monster {
     pub defense: u16,
     pub speed: u16,
     /// What beating one gives the party.
-    pub exp: u16,
+    /// What beating it teaches the scrolls in the party's weapons.
+    pub ap: u16,
     pub gold: u16,
     /// A track for its battles instead of the usual one.
     pub music: Option<String>,
@@ -927,7 +1078,7 @@ pub enum Affinity {
 /// Reads the monster list.
 ///
 /// ```text
-/// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (exp 6) (gold 3))
+/// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3))
 /// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss)
 ///   (on turn (when (alone 5) (revive)) (attack)))
 /// ```
@@ -937,7 +1088,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         let (head, args, line) = form(&expr)?;
         let ("monster", [id, name, sprite, stats @ ..]) = (head, args) else {
             return Err(format!(
-                "line {line}: expected (monster id \"Name\" \"Sprite\" (hp n) (attack n) (defense n) (speed n) (exp n) (gold n))"
+                "line {line}: expected (monster id \"Name\" \"Sprite\" (hp n) (attack n) (defense n) (speed n) (ap n) (gold n))"
             ));
         };
         let id = symbol(id)?;
@@ -952,7 +1103,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             attack: 0,
             defense: 0,
             speed: 0,
-            exp: 0,
+            ap: 0,
             gold: 0,
             music: None,
             boss: false,
@@ -1006,7 +1157,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 ("attack", [n], _) => (&mut m.attack, n),
                 ("defense", [n], _) => (&mut m.defense, n),
                 ("speed", [n], _) => (&mut m.speed, n),
-                ("exp", [n], _) => (&mut m.exp, n),
+                ("ap", [n], _) => (&mut m.ap, n),
                 ("gold", [n], _) => (&mut m.gold, n),
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             };
@@ -2192,12 +2343,9 @@ mod tests {
                 .unwrap_err()
                 .contains("speed")
         );
-        let slime = &monsters_of(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (exp 6))"#)
-            .unwrap()[0];
-        assert_eq!(
-            (slime.hp, slime.speed, slime.exp, slime.gold),
-            (30, 6, 6, 0)
-        );
+        let slime =
+            &monsters_of(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (ap 6))"#).unwrap()[0];
+        assert_eq!((slime.hp, slime.speed, slime.ap, slime.gold), (30, 6, 6, 0));
         assert!(
             monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#)
                 .unwrap_err()
@@ -2401,6 +2549,46 @@ mod tests {
         state.picked = 1;
         assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
         assert!(err("(on talk (warp grod))").contains("wrong number of arguments"));
+    }
+
+    /// Spells cost MP, gains none; both take AP to learn. Scrolls teach
+    /// them, weapons hold scrolls, characters lean to elements.
+    #[test]
+    fn skills_scrolls_slots_and_affinity() {
+        let list = skills(
+            r#"(spell fire "Fire" (fire 40) (mp 6) (learn 150) "Burns.")
+               (spell heal "Heal" (heal 30) (mp 5) (learn 120) "Heals.")
+               (gain life "Life" (max-hp 15) (learn 100) "Tougher.")"#,
+        )
+        .unwrap();
+        assert_eq!(list[0].kind, SkillKind::Spell(Spell::Fire, 40));
+        assert_eq!((list[0].mp, list[0].learn), (6, 150));
+        assert_eq!(list[1].kind, SkillKind::Heal(30));
+        assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));
+        assert_eq!(list[2].kind.to_rust(), "Kind::Gain(Growth::MaxHp, 15)");
+        assert!(skills(r#"(gain x "X" (luck 1) (learn 1) "")"#).is_err());
+        assert!(skills(r#"(spell x "X" (fire 1) (learn 1) "")"#).is_err());
+        let scroll = items(r#"(item p "Power Scroll" "s.png" scroll "" (teaches power))"#).unwrap();
+        assert_eq!(
+            (scroll[0].effect.clone(), scroll[0].teaches.as_deref()),
+            (Effect::Scroll, Some("power"))
+        );
+        assert!(
+            items(r#"(item p "P" "s.png" scroll "")"#).is_err(),
+            "teaches nothing"
+        );
+        assert!(
+            items(r#"(item p "P" "s.png" scroll "" (teaches x) (price 5))"#).is_err(),
+            "sold"
+        );
+        let staff = items(r#"(item b "Bo Staff" "b.png" (weapon (attack 2) (slots 2)) "")"#);
+        assert_eq!(staff.unwrap()[0].slots, 2);
+        assert!(items(r#"(item b "B" "b.png" (armor (defense 2) (slots 1)) "")"#).is_err());
+        let hero = characters(
+            r#"(character h "H" "Boy" (hp 1 1) (mp 0 0) (speed 1) (affinity (fire 10) (ice -10)))"#,
+        )
+        .unwrap();
+        assert_eq!(hero[0].affinity, [10, -10, 0, 0]);
     }
 
     #[test]

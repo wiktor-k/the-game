@@ -13,12 +13,15 @@ use crate::{
     assets::{
         CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
         EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, Sfx, Sheet,
+        FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{self, Boost, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat},
+    items::{
+        self, Boost, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats,
+    },
     menu::{Action, Menu},
     npc::{Npc, Op},
+    skills::{self, Kind, MAX_SLOTS},
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -29,7 +32,8 @@ pub struct MonsterDef {
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
-    pub exp: u16,
+    /// What beating it teaches the scrolls in the party's weapons.
+    pub ap: u16,
     pub gold: u16,
     /// A track for its battles instead of the usual one.
     pub music: Option<u8>,
@@ -199,8 +203,10 @@ const AFTER: u16 = 12;
 pub(crate) const FLEE_TICKS: u16 = 16;
 /// How long a monster given what it likes takes before the battle ends.
 const FED_TICKS: u16 = 60;
-const COMMANDS: [&str; 3] = ["Attack", "Defend", "Use"];
 const COMMANDS_WIDTH: u32 = 52;
+/// Skills shown at once in the battle's picker, a row each this tall.
+const SKILL_ROWS: usize = 4;
+const SKILL_ROW: i32 = 13;
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
 /// How long a critical hit flashes the screen white.
@@ -314,12 +320,20 @@ pub enum Pose {
 enum Phase {
     /// The monsters walking into view, and ticks since the start.
     Gather(u16),
-    /// A party member chooses: Attack, Defend or Use (an item).
+    /// A party member chooses one of their [`commands`].
     Command(usize),
-    /// Choosing whom to attack, or to cast the spell `item` at.
+    /// Choosing whom to attack, or to cast the spell `item` or `skill` at.
     Target {
         enemy: usize,
         item: Option<usize>,
+        skill: Option<usize>,
+    },
+    /// Choosing a skill of theirs, the cursor on the nth of their spells.
+    Skill(usize),
+    /// Choosing who of the party a skill heals.
+    SkillTarget {
+        skill: usize,
+        member: usize,
     },
     /// Choosing an item, then who gets it.
     /// Choosing an item, with `Battle::items`.
@@ -343,6 +357,42 @@ enum Phase {
     Lost,
 }
 
+/// What a party member can do on their turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    Attack,
+    Skill,
+    Defend,
+    Use,
+}
+
+impl Command {
+    fn name(self) -> &'static str {
+        match self {
+            Command::Attack => "Attack",
+            Command::Skill => "Skill",
+            Command::Defend => "Defend",
+            Command::Use => "Use",
+        }
+    }
+}
+
+const ALL_COMMANDS: [Command; 4] = [
+    Command::Attack,
+    Command::Skill,
+    Command::Defend,
+    Command::Use,
+];
+const NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Use];
+
+/// What `stats` can do: Skill only with a spell to cast.
+fn commands(stats: &Stats) -> &'static [Command] {
+    match stats.spells().is_empty() {
+        true => &NO_SKILL,
+        false => &ALL_COMMANDS,
+    }
+}
+
 pub struct Battle {
     enemies: heapless::Vec<Enemy, MAX_ENEMIES>,
     /// Battle time until each fighter's turn: party members, then enemies.
@@ -354,7 +404,7 @@ pub struct Battle {
     /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
-    results: heapless::Vec<Message, 8>,
+    results: heapless::Vec<Message, 16>,
     /// What the monsters left behind as (item, how many), for "Got" notes
     /// once the battle is over.
     pub drops: heapless::Vec<(Gain, u8), 8>,
@@ -515,6 +565,103 @@ impl Battle {
         (sum(&self.dropped), sum(&self.dropped_cards))
     }
 
+    /// The skill picker, where the commands go: whose MP on top, their
+    /// spells, four at a time; what the one with the `cursor` does in a note
+    /// at the other edge.
+    fn draw_skills<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+        cursor: usize,
+    ) -> Result<(), D::Error> {
+        let Fighter::Party(member) = self.turn else {
+            return Ok(());
+        };
+        let size = d.bounding_box().size;
+        let (top, stats) = (self.panel_top, &party[member]);
+        let spells = stats.spells();
+        let line = CHAR.height as i32;
+        let height = 4 + line + 3 + SKILL_ROWS as i32 * SKILL_ROW + 2;
+        // As wide as the messages beside the turns.
+        let width = size.width.saturating_sub(COLUMN_MAX + 6);
+        let area = Rectangle::new(
+            Point::new(2, edge(size, height as u32, top)),
+            Size::new(width, height as u32),
+        );
+        ui::window(d, &area)?;
+        let (left, right) = (area.top_left.x + 6, area.top_left.x + width as i32 - 8);
+        let y = area.top_left.y + 4;
+        ui::text(d, stats.name, Point::new(left, y), WHITE)?;
+        let mut s = heapless::String::<12>::new();
+        let _ = write!(s, "{}/{}", stats.mp, stats.max_mp);
+        ui::text_right(d, &s, Point::new(right, y), WHITE)?;
+        let label = right - (s.len() as i32 + 1) * CHAR.width as i32;
+        ui::text_right(d, "MP", Point::new(label, y), GREY)?;
+        let divider = Rectangle::new(
+            Point::new(area.top_left.x + 3, y + line + 1),
+            Size::new(width - 6, 1),
+        );
+        d.fill_solid(&divider, GREY)?;
+        let list_top = y + line + 4;
+        let first = cursor.saturating_sub(SKILL_ROWS - 1);
+        for (row, &(skill, progress)) in spells.iter().enumerate().skip(first).take(SKILL_ROWS) {
+            let y = list_top + (row - first) as i32 * SKILL_ROW;
+            let cost = stats.cost(skill, progress);
+            s.clear();
+            let _ = write!(s, "{cost}");
+            let color = if cost > stats.mp { GREY } else { WHITE };
+            skills::draw_row(
+                d,
+                skill,
+                progress,
+                (left + 4, right, y),
+                Some((&s, color, "MP")),
+            )?;
+            if row == cursor {
+                ui::cursor(d, Point::new(left + 2, y + 6), false)?;
+            }
+        }
+        let shown = (SKILL_ROWS * SKILL_ROW as usize) as u32;
+        ui::scrollbar(
+            d,
+            right + 4,
+            list_top,
+            shown,
+            (first, SKILL_ROWS, spells.len()),
+        )?;
+        // What it does, in a note on the other side: the whole width at the
+        // bottom, beside the turns at the top.
+        let Some(&(skill, progress)) = spells.get(cursor) else {
+            return Ok(());
+        };
+        let note = message_window(size, 2, !top);
+        ui::window(d, &note)?;
+        let at = note.top_left + Point::new(5, 4);
+        let width = note.size.width - 10;
+        let ticks = u32::from(self.tick);
+        ui::marquee(d, SKILLS[skill].about, at, width, ticks, WHITE)?;
+        let mut second = heapless::String::<24>::new();
+        let color = match (stats.cost(skill, progress) > stats.mp, progress) {
+            (true, _) => {
+                let _ = second.push_str("Not enough MP");
+                GREY
+            }
+            (_, Some(_)) => {
+                let _ = second.push_str("Still learning");
+                GREY
+            }
+            _ => {
+                let power = stats.power(skill, progress);
+                let _ = match SKILLS[skill].kind {
+                    Kind::Spell(..) => write!(second, "{power} damage"),
+                    _ => write!(second, "Heals {power} HP"),
+                };
+                WHITE
+            }
+        };
+        ui::marquee(d, &second, at + Point::new(0, line), width, ticks, color)
+    }
+
     /// The numbers rising over heads: healing ones, and the rest.
     #[cfg(test)]
     pub fn numbers(&self) -> (std::vec::Vec<u16>, std::vec::Vec<u16>) {
@@ -546,6 +693,15 @@ impl Battle {
     #[cfg(test)]
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// The result being shown once it's won.
+    #[cfg(test)]
+    pub fn result(&self) -> Option<&str> {
+        match self.phase {
+            Phase::Won(line) => self.results.get(line).map(|l| l.as_str()),
+            _ => None,
+        }
     }
 
     /// Where party member `i` stands.
@@ -752,6 +908,59 @@ impl Battle {
         let _ = self.message.write_fmt(args);
     }
 
+    /// Where `skill` is among `member`'s spells, for the cursor.
+    fn skill_cursor(&self, party: &Party, member: usize, skill: usize) -> usize {
+        let spells = party[member].spells();
+        spells.iter().position(|&(s, _)| s == skill).unwrap_or(0)
+    }
+
+    /// `member` casts `skill` at `target`: its MP used, and if it doesn't
+    /// fizzle (while it's being learnt it may), the spell or the healing.
+    fn cast(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        skill: usize,
+        target: Fighter,
+    ) -> Option<Sfx> {
+        let spells = party[member].spells();
+        let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
+        let stats = &mut party[member];
+        let (cost, power) = (stats.cost(skill, progress), stats.power(skill, progress));
+        stats.mp = stats.mp.saturating_sub(cost);
+        if self.roll() % 100 >= skills::success(progress) {
+            self.say(format_args!("The spell fizzles!"));
+            self.phase = Phase::Show(SHOW_TICKS);
+            return Some(Sfx::Denied);
+        }
+        match (SKILLS[skill].kind, target) {
+            (Kind::Spell(spell, _), Fighter::Enemy(_)) => {
+                let cast = Act::Spell {
+                    spell,
+                    who: Fighter::Party(member),
+                    target,
+                    damage: power,
+                    scroll: None,
+                };
+                self.phase = Phase::Act(cast, 0);
+                Some(spell_look(spell).sound)
+            }
+            (Kind::Heal(_), Fighter::Party(m)) => {
+                let healed = &mut party[m];
+                healed.hp = healed.hp.saturating_add(power).min(healed.max_hp);
+                // What it gives, even past their max.
+                self.popup(self.spots[m], power, true);
+                let heal = Act::Heal {
+                    party: 1 << m,
+                    enemies: 0,
+                };
+                self.phase = Phase::Act(heal, 0);
+                Some(Sfx::Heal)
+            }
+            _ => None,
+        }
+    }
+
     /// Living enemies' indices.
     fn targets(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
@@ -808,33 +1017,83 @@ impl Battle {
         let mut sound = None;
         match self.phase {
             Phase::Command(before) => {
-                let cursor = step(before, pressed, COMMANDS.len());
+                let commands = commands(&party[member]);
+                let cursor = step(before, pressed, commands.len());
                 self.phase = Phase::Command(cursor);
                 if cursor != before {
                     sound = Some(Sfx::Cursor);
                 }
                 if pressed.a {
                     sound = Some(Sfx::Cursor);
-                    self.phase = match cursor {
-                        0 => Phase::Target {
+                    self.phase = match commands[cursor] {
+                        Command::Attack => Phase::Target {
                             enemy: self.targets().next().unwrap_or(0),
                             item: None,
+                            skill: None,
                         },
-                        1 => {
+                        Command::Skill => Phase::Skill(0),
+                        Command::Defend => {
                             self.guarding |= 1 << member;
                             self.say(format_args!("{} defends.", party[member].name));
                             Phase::Show(SHOW_TICKS)
                         }
-                        _ => {
+                        Command::Use => {
                             self.items = Some(Menu::pick(CONSUMABLES, None, &[]));
                             Phase::Item
                         }
                     };
                 }
             }
+            Phase::Skill(before) => {
+                let spells = party[member].spells();
+                let cursor = step(before, pressed, spells.len());
+                self.phase = Phase::Skill(cursor);
+                if cursor != before {
+                    sound = Some(Sfx::Cursor);
+                }
+                if pressed.b {
+                    self.phase = Phase::Command(1);
+                } else if pressed.a
+                    && let Some(&(skill, progress)) = spells.get(cursor)
+                {
+                    let stats = &party[member];
+                    sound = Some(Sfx::Cursor);
+                    if stats.cost(skill, progress) > stats.mp {
+                        sound = Some(Sfx::Denied);
+                    } else if let Kind::Heal(_) = SKILLS[skill].kind {
+                        self.phase = Phase::SkillTarget { skill, member };
+                    } else {
+                        let enemy = self.targets().next().unwrap_or(0);
+                        self.phase = Phase::Target {
+                            enemy,
+                            item: None,
+                            skill: Some(skill),
+                        };
+                    }
+                }
+            }
+            Phase::SkillTarget {
+                skill,
+                member: before,
+            } => {
+                let who = step(before, pressed, party.len());
+                if who != before {
+                    sound = Some(Sfx::Cursor);
+                }
+                self.phase = Phase::SkillTarget { skill, member: who };
+                if pressed.b {
+                    self.phase = Phase::Skill(self.skill_cursor(party, member, skill));
+                } else if pressed.a && party[who].hp == 0 {
+                    // Healing doesn't reach the fallen.
+                    sound = Some(Sfx::Denied);
+                } else if pressed.a {
+                    sound = self.cast(party, member, skill, Fighter::Party(who));
+                }
+            }
             Phase::Target {
                 enemy: target,
                 item,
+                skill,
             } => {
                 let targets: heapless::Vec<usize, MAX_ENEMIES> = self.targets().collect();
                 let at = targets.iter().position(|&t| t == target).unwrap_or(0);
@@ -849,16 +1108,19 @@ impl Battle {
                 self.phase = Phase::Target {
                     enemy: target,
                     item,
+                    skill,
                 };
                 if moved {
                     sound = Some(Sfx::Cursor);
                 }
                 if pressed.b {
-                    self.phase = if item.is_some() {
-                        Phase::Item
-                    } else {
-                        Phase::Command(0)
+                    self.phase = match (item, skill) {
+                        (Some(_), _) => Phase::Item,
+                        (_, Some(skill)) => Phase::Skill(self.skill_cursor(party, member, skill)),
+                        _ => Phase::Command(0),
                     };
+                } else if let (true, Some(skill)) = (pressed.a, skill) {
+                    sound = self.cast(party, member, skill, Fighter::Enemy(target));
                 } else if let (true, Some(item)) = (pressed.a, item)
                     && let Effect::Spell(spell, damage) = ITEMS[item].effect
                 {
@@ -912,6 +1174,7 @@ impl Battle {
                             Phase::Target {
                                 enemy: self.targets().next().unwrap_or(0),
                                 item: Some(item),
+                                skill: None,
                             }
                         } else {
                             Phase::ItemTarget {
@@ -922,7 +1185,9 @@ impl Battle {
                     }
                     Action::Picked(None) => {
                         self.items = None;
-                        self.phase = Phase::Command(2);
+                        let commands = commands(&party[member]);
+                        let used = commands.iter().position(|&c| c == Command::Use);
+                        self.phase = Phase::Command(used.unwrap_or(0));
                     }
                     Action::Play(sfx) => sound = Some(sfx),
                     _ => {}
@@ -1701,19 +1966,41 @@ impl Battle {
     ) -> Sfx {
         // Nothing for one that ran away.
         let beaten = || self.enemies.iter().filter(|e| !e.fled);
-        let exp: u32 = beaten().map(|e| u32::from(e.def.exp)).sum();
         let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
+        let ap: u32 = beaten().map(|e| u32::from(e.def.ap)).sum();
         *gold += found;
-        // What was gained, if anything: no line for nothing.
+        // What was gained, if anything: no line for nothing, nor for AP
+        // with no scroll to learn from.
+        let learning = party
+            .iter()
+            .any(|s| s.hp > 0 && (0..MAX_SLOTS).any(|n| s.learning(n).is_some()));
+        let ap = if learning { ap } else { 0 };
         let mut line = Message::new();
-        let _ = match (exp, found) {
+        let _ = match (ap, found) {
             (0, 0) => Ok(()),
             (0, _) => write!(line, "Won! {found} gold"),
-            (_, 0) => write!(line, "Won! {exp} EXP"),
-            _ => write!(line, "Won! {exp} EXP, {found} gold"),
+            (_, 0) => write!(line, "Won! {ap} AP"),
+            _ => write!(line, "Won! {ap} AP, {found} gold"),
         };
         if !line.is_empty() {
             let _ = self.results.push(line);
+        }
+        // The standing learn from their scrolls.
+        let mut sound = Sfx::Win;
+        for stats in party.iter_mut().filter(|s| s.hp > 0) {
+            for skill in stats.teach(ap) {
+                let def = &SKILLS[skill];
+                let mut line = Message::new();
+                let _ = write!(line, "{} learnt {}!", stats.name, def.name);
+                if let Kind::Gain(growth, n) = def.kind {
+                    let _ = write!(line, " {} +{n}", growth.short());
+                }
+                let _ = self.results.push(line);
+                let mut line = Message::new();
+                let _ = line.push_str("The scroll crumbles away.");
+                let _ = self.results.push(line);
+                sound = Sfx::LevelUp;
+            }
         }
         // What they left behind as they fell.
         let dropped = self.dropped;
@@ -1726,19 +2013,9 @@ impl Battle {
             cards[card] = (cards[card] + n).min(MAX_COUNT);
             let _ = self.drops.push((Gain::Card(card), n));
         }
-        let mut sound = Sfx::Win;
-        for stats in party.iter_mut() {
-            if stats.hp == 0 {
-                // Back on their feet, barely.
-                stats.hp = 1;
-                continue;
-            }
-            if stats.gain_exp(exp) > 0 {
-                let mut line = Message::new();
-                let _ = write!(line, "{} is now Lv {}!", stats.name, stats.level);
-                let _ = self.results.push(line);
-                sound = Sfx::LevelUp;
-            }
+        for stats in party.iter_mut().filter(|s| s.hp == 0) {
+            // Back on their feet, barely.
+            stats.hp = 1;
         }
         self.message.clear();
         self.phase = Phase::Won(0);
@@ -1791,7 +2068,8 @@ impl Battle {
                 ..
             } => ui::cursor(d, above(self.spots[member]), true)?,
             Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
-            Phase::Command(_) | Phase::Item => {
+            Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
                 if let Fighter::Party(i) = self.turn {
                     ui::cursor(d, above(self.spots[i]), true)?;
                 }
@@ -1955,6 +2233,7 @@ impl Battle {
                     matches!(fighter, Fighter::Party(m) if pointed_at(item, party).contains(&m))
                 }
                 Phase::ItemTarget { who, .. } => fighter == who,
+                Phase::SkillTarget { member, .. } => fighter == Fighter::Party(member),
                 _ => false,
             };
             for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
@@ -1987,15 +2266,45 @@ impl Battle {
         let menu = |entries: usize, width: u32| menu_window(size, entries, width, top);
         match self.phase {
             Phase::Command(cursor) => {
-                let area = menu(COMMANDS.len(), COMMANDS_WIDTH);
+                let member = match self.turn {
+                    Fighter::Party(m) => m,
+                    Fighter::Enemy(_) => 0,
+                };
+                let commands = commands(&party[member]);
+                let area = menu(commands.len(), COMMANDS_WIDTH);
                 ui::window(d, &area)?;
-                for (i, command) in COMMANDS.iter().enumerate() {
+                for (i, command) in commands.iter().enumerate() {
                     let at = area.top_left + Point::new(10, 4 + i as i32 * line);
-                    ui::text(d, command, at, WHITE)?;
+                    ui::text(d, command.name(), at, WHITE)?;
                     if i == cursor {
                         ui::cursor(d, at + Point::new(-3, 4), false)?;
                     }
                 }
+            }
+            Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
+            Phase::SkillTarget { skill, member } => {
+                // Who gets it, and their HP before and after.
+                let area = message_window(size, 2, top);
+                ui::window(d, &area)?;
+                let at = area.top_left + Point::new(5, 4);
+                let stats = &party[member];
+                ui::text(d, stats.name, at, WHITE)?;
+                let caster = match self.turn {
+                    Fighter::Party(m) => &party[m],
+                    Fighter::Enemy(_) => stats,
+                };
+                let spells = caster.spells();
+                let progress = spells
+                    .iter()
+                    .find(|&&(s, _)| s == skill)
+                    .and_then(|&(_, p)| p);
+                let after = match stats.hp {
+                    0 => 0,
+                    hp => hp
+                        .saturating_add(caster.power(skill, progress))
+                        .min(stats.max_hp),
+                };
+                ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
             }
             Phase::Target { enemy, .. } => {
                 let name = self.enemies[enemy].def.name;
@@ -2206,7 +2515,7 @@ pub fn draw_effect<D: DrawTarget<Color = Rgb565>>(
 pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
     [
         column_window(size, COLUMN_MAX, PREVIEW),
-        menu_window(size, COMMANDS.len(), COMMANDS_WIDTH, top),
+        menu_window(size, ALL_COMMANDS.len(), COMMANDS_WIDTH, top),
         message_window(size, 1, top),
     ]
 }

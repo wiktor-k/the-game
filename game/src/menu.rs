@@ -1201,7 +1201,7 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
-/// A character: sprite, name, level, stats, and their gear below, with the
+/// A character: sprite, name, stats, and their gear below, with the
 /// cursor on the `slot` being chosen; `page` like "1/3" for which one of the
 /// party it is.
 fn draw_status<D: DrawTarget<Color = Rgb565>>(
@@ -1222,28 +1222,11 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     };
     let sprite = CHARACTERS[usize::from(stats.character)].sprite;
     sprite.draw_tile(d, (0, 0), Point::new(left, top + 1))?;
-    // Name and level, and on the right which of the party: one space less
-    // if they'd run into each other.
+    // Name, and on the right which of the party.
     let side = Point::new(left + 20, top);
     let right = body.bottom_right().map_or(left, |p| p.x);
-    let columns = ((right - side.x) / CHAR.width as i32) as usize;
-    let digits = if stats.level < 10 { 1 } else { 2 };
-    let long = stats.name.len() + 5 + digits + 1 + page.len() > columns;
-    let gap = if long { " " } else { "  " };
-    text(
-        d,
-        side,
-        WHITE,
-        format_args!("{}{gap}Lv {}", stats.name, stats.level),
-    )?;
+    text(d, side, WHITE, format_args!("{}", stats.name))?;
     ui::text_right(d, page, Point::new(right, top), GREY)?;
-    let exp = side + Point::new(0, line);
-    text(
-        d,
-        exp,
-        WHITE,
-        format_args!("EXP {}/{}", stats.exp, stats.next),
-    )?;
     // Two columns: HP, MP; attack, defence, speed with gear.
     let rows = [
         (

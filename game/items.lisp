@@ -16,10 +16,13 @@
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
-;   a monster hits.
+;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
+;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
 ; - price: optional; what shops ask for it, and they buy it back for half.
+; - (teaches skill): for a scroll, the skill from skills.lisp it teaches in a
+;   weapon's slot.
 ;   Shops don't sell or buy items without one, like key items.
 
 ; Food heals, and brings back the fallen: healing items are always food,
@@ -165,23 +168,51 @@
 (item gold-tamago "Gold Tamago" "Food/GoldTamago.png" (grow speed 1)
   "Golden egg on rice, light as a feather.")
 
-; Scrolls cast a spell in battle; monsters drop them now and then.
+; Scrolls cast a spell in battle; monsters drop them now and then. In a
+; weapon's slot, they teach their skill instead (skills.lisp).
 
 (item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 30)
   "Warm to the touch."
-  (price 40))
+  (price 40) (teaches fire))
 
 (item ice-scroll "Ice Scroll" "Scroll/ScrollIce.png" (ice 40)
   "Frost on the edges."
-  (price 60))
+  (price 60) (teaches ice))
 
 (item thunder-scroll "Bolt Scroll" "Scroll/ScrollThunder.png" (thunder 50)
   "It crackles."
-  (price 80))
+  (price 80) (teaches bolt))
 
 (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35)
   "Heavy as a stone."
-  (price 70))
+  (price 70) (teaches rock))
+
+(item heal-scroll "Heal Scroll" "Scroll/ScrollPlant.png" (heal 30)
+  "Smells of fresh herbs."
+  (price 50) (teaches heal))
+
+; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
+; often as one is learnt. Never sold; monsters drop them.
+
+(item fury-scroll "Fury Scroll" "Scroll/ScrollFire.png" scroll
+  "Hot, and it makes the grip tighten."
+  (teaches fury))
+
+(item wall-scroll "Wall Scroll" "Scroll/ScrollRock.png" scroll
+  "Sturdy as a castle wall."
+  (teaches wall))
+
+(item dash-scroll "Dash Scroll" "Scroll/ScrollThunder.png" scroll
+  "Quick as a lightning flash."
+  (teaches dash))
+
+(item mind-scroll "Mind Scroll" "Scroll/ScrollIce.png" scroll
+  "Cool and clear as a winter morning."
+  (teaches mind))
+
+(item life-scroll "Life Scroll" "Scroll/ScrollPlant.png" scroll
+  "Green, and somehow warm."
+  (teaches life))
 
 ; Smoke bombs are the way out of a battle.
 
@@ -226,8 +257,16 @@
   "Heavy, hits hard."
   (price 400))
 
-(item dojo-blade "Dojo Blade" "Weapons/Sword2/Sprite.png" (weapon (attack 6) (critical 12))
+(item dojo-blade "Dojo Blade" "Weapons/Sword2/Sprite.png" (weapon (attack 6) (critical 12) (slots 1))
   "The master's own sword.")
+
+(item sword "Sword" "Weapons/Sword/Sprite.png" (weapon (attack 5) (critical 10) (slots 1))
+  "Plain and sturdy, with room for a scroll."
+  (price 160))
+
+(item bo-staff "Bo Staff" "Weapons/Stick/Staff.png" (weapon (attack 2) (slots 2))
+  "A light staff with room for two scrolls."
+  (price 60))
 
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
   "Iron-ring armor."

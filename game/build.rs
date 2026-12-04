@@ -119,12 +119,15 @@ fn main() {
     println!("cargo:rerun-if-changed=party.lisp");
     println!("cargo:rerun-if-changed=monsters.lisp");
     println!("cargo:rerun-if-changed=cards.lisp");
+    println!("cargo:rerun-if-changed=skills.lisp");
     let mut ctx = Context {
         sounds: audio::sfx_names(),
         ..Context::default()
     };
     let items = fs::read_to_string("items.lisp").unwrap();
     ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
+    let skills = fs::read_to_string("skills.lisp").unwrap();
+    ctx.skills = script::skills(&skills).unwrap_or_else(|e| panic!("skills.lisp: {e}"));
     for item in &ctx.items {
         assert!(
             item.name.len() <= MAX_ITEM_NAME,
@@ -229,8 +232,9 @@ fn main() {
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
-             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, gear: {gear:?}, favorite: {favorite:?} }},",
-            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed
+             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, gear: {gear:?}, favorite: {favorite:?}, \
+             affinity: {:?} }},",
+            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.affinity
         )
         .unwrap();
     }
@@ -256,14 +260,14 @@ fn main() {
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
-             defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
+             defense: {}, speed: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
              element: {}, sprite: {sprite}, rare: {rare:?}, likes: {likes:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
             m.defense,
             m.speed,
-            m.exp,
+            m.ap,
             m.gold,
             m.boss,
             match m.element {
@@ -426,6 +430,15 @@ fn main() {
             }
             _ => "None".into(),
         };
+        let teaches = item.teaches.as_ref().map(|skill| {
+            let n = ctx.skills.iter().position(|s| s.id == *skill);
+            n.unwrap_or_else(|| {
+                panic!(
+                    "items.lisp: {} teaches {skill}, not in skills.lisp",
+                    item.id
+                )
+            })
+        });
         // Seeds and what turns into something name other items and cards.
         let effect = match &item.effect {
             script::Effect::Seed(crop, n) => format!("Effect::Seed({}, {n})", ctx.item_index(crop)),
@@ -444,7 +457,7 @@ fn main() {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, critical: {}, counter: {}, also: {}, boost: {} }},",
+             price: {:?}, critical: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, boost: {} }},",
             item.name,
             effect,
             item.description,
@@ -453,6 +466,7 @@ fn main() {
             item.counter,
             item.also
                 .map_or("None".into(), |(stat, n)| format!("Some((Stat::{stat:?}, {n}))")),
+            item.slots,
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
         )
@@ -461,6 +475,35 @@ fn main() {
     code += "];\n";
     code += &held_code;
     writeln!(code, "pub const ITEM_COUNT: usize = {};", ctx.items.len()).unwrap();
+    // Skills, learnt from scrolls; each taught by some scroll.
+    writeln!(code, "pub static SKILLS: &[SkillDef] = &[").unwrap();
+    for skill in &ctx.skills {
+        assert!(
+            ctx.items
+                .iter()
+                .any(|i| i.teaches.as_ref() == Some(&skill.id)),
+            "skills.lisp: no scroll teaches {}",
+            skill.id
+        );
+        writeln!(
+            code,
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?} }},",
+            skill.name,
+            skill.kind.to_rust(),
+            skill.mp,
+            skill.learn,
+            skill.about
+        )
+        .unwrap();
+    }
+    writeln!(
+        code,
+        "];\npub const SKILL_COUNT: usize = {};",
+        ctx.skills.len()
+    )
+    .unwrap();
+    let ids: Vec<&str> = ctx.skills.iter().map(|s| s.id.as_str()).collect();
+    writeln!(code, "pub static SKILL_IDS: [&str; SKILL_COUNT] = {ids:?};").unwrap();
     // Saves name things, so they still load after the lists change.
     let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
@@ -625,6 +668,7 @@ struct Context {
     sheets: std::collections::BTreeMap<String, PathBuf>,
     flags: script::Flags,
     items: Vec<script::Item>,
+    skills: Vec<script::Skill>,
     cards: Vec<script::Card>,
     characters: Vec<script::Character>,
     monsters: Vec<script::Monster>,

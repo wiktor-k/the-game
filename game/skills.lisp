@@ -1,0 +1,32 @@
+; Skills, learnt from scrolls in a weapon's slots (items.lisp: a scroll's
+; (teaches id)). Battles won teach them their monsters' AP; once a scroll
+; has had what its skill needs, the character knows it and the scroll
+; crumbles away.
+;
+; (spell id "Name" what (mp n) (learn n) "About.")
+; - what: (fire n), (ice n), (thunder n) or (rock n), damage to one foe;
+;   or (heal n), HP to one of the party.
+; - mp: what casting it costs once learnt; while it's being learnt, more
+;   (twice at first), and it's weaker (half at first) and may fizzle.
+; - learn: the AP to learn it; faster in an element the character is at
+;   home in (party.lisp's affinity), which learning it moves their way.
+;
+; (gain id "Name" what (learn n) "About.")
+; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
+;   more of it for good; while it's being learnt, as much of it as is
+;   learnt. Learnt again and again, each time half as slow again as the
+;   first.
+;
+; Names: 11 letters at most, as the scrolls'.
+
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) "Burns one foe.")
+(spell ice "Ice" (ice 50) (mp 5) (learn 160) "Freezes one foe.")
+(spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) "Strikes one foe.")
+(spell rock "Rock" (rock 45) (mp 5) (learn 160) "Hurls a rock at one foe.")
+(spell heal "Heal" (heal 30) (mp 4) (learn 120) "Heals one of you.")
+
+(gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
+(gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")
+(gain dash "Dash" (speed 2) (learn 150) "Moves sooner, for good.")
+(gain mind "Mind" (max-mp 5) (learn 100) "More MP, for good.")
+(gain life "Life" (max-hp 15) (learn 100) "More HP, for good.")

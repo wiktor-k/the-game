@@ -23,6 +23,7 @@ mod menu;
 mod npc;
 mod save;
 mod scaled;
+mod skills;
 mod ui;
 mod weather;
 
@@ -2732,18 +2733,6 @@ mod tests {
         assert_eq!((hero.max_hp, hero.hp), (max_hp + 10, hp + 10));
     }
 
-    /// Levels come slower and slower, and add a little each, never speed.
-    #[test]
-    fn levels_are_steep_and_small() {
-        assert_eq!([1, 5, 10].map(items::exp_for), [20, 260, 1010]);
-        let mut hero = Stats::new(0);
-        let before = (hero.max_hp, hero.attack, hero.defense, hero.speed);
-        assert_eq!(hero.gain_exp(20 + 50), 2, "not two levels");
-        assert_eq!((hero.level, hero.exp, hero.next), (3, 0, 100));
-        let after = (hero.max_hp, hero.attack, hero.defense, hero.speed);
-        assert_eq!(after, (before.0 + 12, before.1 + 2, before.2 + 1, before.3));
-    }
-
     /// Errands: carrots for Ben's wife's soup, a stew for the fisher, takoyaki
     /// for the kid; each asked once the item is in the bag, and done once.
     #[test]
@@ -3895,12 +3884,6 @@ mod tests {
                 .iter()
                 .all(|s| s.hp == s.max_hp && s.mp == s.max_mp)
         );
-
-        let hiro = &mut game.party[0];
-        hiro.hp = 1;
-        let next = hiro.next;
-        assert!(hiro.gain_exp(next) > 0);
-        assert_eq!(hiro.hp, hiro.max_hp);
     }
 
     #[test]
@@ -4611,7 +4594,7 @@ mod battle_tests {
         let mut game = fight(0);
         let hero = &mut game.party[0];
         (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
-        let exp = game.party[0].exp;
+        let purse = game.gold;
         game.battle.as_mut().unwrap().set_def(0, gold);
         let ran = |game: &Game| {
             game.battle
@@ -4627,7 +4610,7 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "still fighting");
-        assert_eq!(game.party[0].exp, exp);
+        assert_eq!(game.gold, purse);
     }
 
     /// A fallen monster leaves one thing at most, cards only with the
@@ -4781,9 +4764,6 @@ mod battle_tests {
         }
         assert!(game.battle.is_none(), "battle didn't end");
         assert!(game.npcs[0].hidden, "beaten monster still there");
-        // Whatever EXP it's worth (none, while gaining it is off).
-        let exp = u32::from(assets::MONSTERS[0].exp);
-        assert!(game.party[0].exp >= exp || game.party[0].level > 1);
         assert_eq!(game.gold, u32::from(assets::MONSTERS[0].gold));
         // Doesn't start again: the monster is gone.
         game.update(Buttons::default());
@@ -5473,6 +5453,64 @@ mod battle_tests {
         A,
     ];
 
+    fn skill_index(id: &str) -> usize {
+        assets::SKILL_IDS.iter().position(|&s| s == id).unwrap()
+    }
+
+    /// A learnt spell from the Skill command, second of four: its MP, its
+    /// damage, no scroll used up.
+    #[test]
+    fn casting_a_learnt_spell() {
+        let mut game = fight(0);
+        let fire = skill_index("fire");
+        game.party[0].learnt[fire] = 1;
+        let mp = game.party[0].mp;
+        let down = Buttons {
+            down: true,
+            ..PRESS_NONE
+        };
+        let hp = |game: &Game| game.battle.as_ref().map_or(0, |b| b.enemy_hp(0));
+        let before = hp(&game);
+        fight_until(&mut game, &[down, A, A, A], |game| game.party[0].mp < mp);
+        for _ in 0..60 {
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
+        assert!(hp(&game) < before, "the spell didn't land");
+    }
+
+    /// Winning teaches the scrolls in the party's weapons the monsters'
+    /// AP; one that's had enough is learnt, and crumbles.
+    #[test]
+    fn battles_teach_scrolls() {
+        let mut game = fight(0);
+        let (fury, scroll) = (skill_index("fury"), item_index("fury-scroll"));
+        let hero = &mut game.party[0];
+        hero.gear[Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
+        let mut bag = [0; assets::ITEM_COUNT];
+        bag[scroll] = 1;
+        hero.socket(&mut bag, 0, Some(scroll));
+        let ap = assets::MONSTERS[0].ap;
+        hero.scrolls[0].as_mut().unwrap().ap = (hero.needed(fury) - 1) as u16;
+        let attack = hero.attack;
+        let mut said = std::string::String::new();
+        for _ in 0..2000 {
+            let Some(battle) = &game.battle else {
+                break;
+            };
+            said += battle.message();
+            said += battle.result().unwrap_or("");
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert!(ap > 0 && said.contains(&format!("{ap} AP")), "{said}");
+        assert!(said.contains("Hero learnt Fury! ATK +3"), "{said}");
+        assert!(said.contains("crumbles"), "{said}");
+        let hero = &game.party[0];
+        assert_eq!((hero.learnt[fury], hero.scrolls[0]), (1, None));
+        assert!(hero.attack > attack);
+    }
+
     /// Casts the scroll at the monster, then waits for it to land.
     fn cast(game: &mut Game, scroll: usize) {
         fight_until(game, &[UP, A, A, A], |game| game.inventory[scroll] == 0);
@@ -6122,7 +6160,7 @@ mod npc_tests {
         }));
         let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
         game.player.dir = Dir::Up;
-        game.party[0].level = 9;
+        game.party[0].attack = 99;
         let _ = game.party.push(Stats::new(1));
         let gear = game.party[0]
             .worn(Slot::Weapon)
@@ -6142,8 +6180,13 @@ mod npc_tests {
         for _ in 0..12 {
             game.update(NONE);
         }
-        let party: Vec<_> = game.party.iter().map(|s| (s.character, s.level)).collect();
-        assert_eq!(party, [(1, 1), (0, 9)], "back as he was, Rin still leading");
+        let party: Vec<_> = game.party.iter().map(|s| (s.character, s.attack)).collect();
+        let rin = assets::CHARACTERS[1].attack;
+        assert_eq!(
+            party,
+            [(1, rin), (0, 99)],
+            "back as he was, Rin still leading"
+        );
         assert_eq!(
             game.party[1].worn(Slot::Weapon),
             None,

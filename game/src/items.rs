@@ -2,8 +2,12 @@
 
 use core::fmt::Write;
 
-use crate::assets::{
-    BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS, Sheet,
+use crate::{
+    assets::{
+        BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS,
+        SKILL_COUNT, SKILLS, Sheet,
+    },
+    skills::{Kind, MAX_SLOTS, Socketed},
 };
 
 pub struct ItemDef {
@@ -22,6 +26,11 @@ pub struct ItemDef {
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
     pub also: Option<(Stat, i16)>,
+    /// For a weapon: how many scrolls it holds.
+    pub slots: u8,
+    /// For a scroll: the skill it teaches in a weapon's slot, an index into
+    /// [`SKILLS`](crate::assets::SKILLS).
+    pub teaches: Option<u8>,
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
 }
@@ -38,6 +47,8 @@ pub enum Effect {
     Revive(u16),
     /// Kept for a script to take, like a key.
     Key,
+    /// Only goes in a weapon's slot, to learn its skill from.
+    Scroll,
     /// Gets the party away from a battle, not a boss's.
     Flee,
     /// Worn in a slot, raising a stat.
@@ -58,6 +69,7 @@ pub enum Effect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Growth {
     MaxHp,
+    MaxMp,
     Stat(Stat),
 }
 
@@ -65,6 +77,16 @@ impl Growth {
     pub fn label(self) -> &'static str {
         match self {
             Growth::MaxHp => "Max HP",
+            Growth::MaxMp => "Max MP",
+            Growth::Stat(stat) => stat.label(),
+        }
+    }
+
+    /// Short, for lists: "HP", "ATK".
+    pub fn short(self) -> &'static str {
+        match self {
+            Growth::MaxHp => "HP",
+            Growth::MaxMp => "MP",
             Growth::Stat(stat) => stat.label(),
         }
     }
@@ -192,7 +214,12 @@ impl ItemDef {
     pub fn usable(&self) -> bool {
         !matches!(
             self.effect,
-            Effect::Key | Effect::Flee | Effect::Spell(..) | Effect::Seed(..) | Effect::Random(_)
+            Effect::Key
+                | Effect::Scroll
+                | Effect::Flee
+                | Effect::Spell(..)
+                | Effect::Seed(..)
+                | Effect::Random(_)
         )
     }
 
@@ -210,6 +237,10 @@ impl ItemDef {
             Effect::HealAll(hp) => write!(w, "Everyone +{hp} HP"),
             Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
             Effect::Key => w.write_str("Key item"),
+            Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
+                Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
+                _ => w.write_str("Goes in a weapon"),
+            },
             Effect::Flee => w.write_str("Escape battle or mine"),
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
@@ -250,6 +281,8 @@ pub struct CharacterDef {
     pub gear: [Option<u16>; SLOTS.len()],
     /// A food that heals them half as much again.
     pub favorite: Option<u16>,
+    /// How at home with each element, -50 to 50, see [`Stats::affinity`].
+    pub affinity: [i8; 4],
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -268,31 +301,24 @@ pub struct Stats {
     /// Index into [`CHARACTERS`].
     pub character: u16,
     pub name: &'static str,
-    pub level: u8,
     pub hp: u16,
     pub max_hp: u16,
     pub mp: u16,
     pub max_mp: u16,
-    pub exp: u32,
-    /// EXP needed for the next level.
-    pub next: u32,
     /// Without gear; see [`Stats::get`].
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
     /// What they have on: an item per slot, in the order of [`SLOTS`].
     pub gear: [Option<u16>; SLOTS.len()],
-}
-
-/// What each new level adds; defense comes every other level, speed never.
-const LEVEL_HP: u16 = 6;
-const LEVEL_MP: u16 = 2;
-const LEVEL_ATTACK: u16 = 1;
-
-/// EXP from `level` to the next, steeper and steeper: 20 at level 1, 260
-/// at 5, 1010 at 10.
-pub fn exp_for(level: u8) -> u32 {
-    10 * u32::from(level).pow(2) + 10
+    /// Scrolls in their weapon's slots, learning.
+    pub scrolls: [Option<Socketed>; MAX_SLOTS],
+    /// How many times they've learnt each skill: spells once, gains again
+    /// and again.
+    pub learnt: [u8; SKILL_COUNT],
+    /// How at home with each element they are, -50 to 50, in the order of
+    /// [`Spell`]: spells learn faster and hit harder. Learning one moves it.
+    pub affinity: [i8; 4],
 }
 
 impl Stats {
@@ -302,17 +328,17 @@ impl Stats {
         Self {
             character,
             name: def.name,
-            level: 1,
             hp: def.hp,
             max_hp: def.max_hp,
             mp: def.mp,
             max_mp: def.max_mp,
-            exp: 0,
-            next: exp_for(1),
             attack: def.attack,
             defense: def.defense,
             speed: def.speed,
             gear: def.gear,
+            scrolls: [None; MAX_SLOTS],
+            learnt: [0; SKILL_COUNT],
+            affinity: def.affinity,
         }
     }
 
@@ -356,6 +382,10 @@ impl Stats {
     /// Takes off what's in `slot`, back into `inventory`. Whether there was
     /// anything.
     pub fn unequip(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
+        // A weapon's scrolls come out with it, their progress lost.
+        if slot == Slot::Weapon {
+            self.unsocket_all(inventory);
+        }
         let Some(item) = self.gear[slot as usize].take() else {
             return false;
         };
@@ -364,36 +394,16 @@ impl Stats {
         true
     }
 
-    /// Adds EXP; returns how many levels were gained. Each level adds HP,
-    /// MP, attack and defence, and speed every other level.
-    pub fn gain_exp(&mut self, exp: u32) -> u8 {
-        self.exp += exp;
-        let mut levels = 0;
-        while self.exp >= self.next && self.level < 99 {
-            self.exp -= self.next;
-            self.level += 1;
-            self.next = exp_for(self.level);
-            // A new level heals completely, and adds a little: gear and
-            // food should matter more than levels.
-            self.max_hp += LEVEL_HP;
-            self.hp = self.max_hp;
-            self.max_mp += LEVEL_MP;
-            self.mp = self.max_mp;
-            self.attack += LEVEL_ATTACK;
-            // Defense every other level; speed never, as in Chrono Trigger:
-            // only gear and golden tamago.
-            self.defense += u16::from(!self.level.is_multiple_of(2));
-            levels += 1;
-        }
-        levels
-    }
-
     /// Raises max HP (and HP with it) or a stat by `n`, for good.
     fn grow(&mut self, growth: Growth, n: u16) {
         let stat = match growth {
             Growth::MaxHp => {
                 self.hp = self.hp.saturating_add(n);
                 &mut self.max_hp
+            }
+            Growth::MaxMp => {
+                self.mp = self.mp.saturating_add(n);
+                &mut self.max_mp
             }
             Growth::Stat(Stat::Attack) => &mut self.attack,
             Growth::Stat(Stat::Defense) => &mut self.defense,
@@ -444,15 +454,13 @@ impl Stats {
                 grown.grow(growth, n);
                 let of = |s: &Stats| match growth {
                     Growth::MaxHp => s.hp,
+                    Growth::MaxMp => s.mp,
                     Growth::Stat(stat) => s.get(stat),
                 };
-                let label = match growth {
-                    Growth::MaxHp => "HP",
-                    Growth::Stat(stat) => stat.label(),
-                };
-                return Some((label, of(self), of(&grown)));
+                return Some((growth.short(), of(self), of(&grown)));
             }
             Effect::Key
+            | Effect::Scroll
             | Effect::Flee
             | Effect::Spell(..)
             | Effect::Seed(..)

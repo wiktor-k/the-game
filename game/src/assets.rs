@@ -15,6 +15,7 @@ use crate::{
     cards::CardDef,
     items::{Boost, CharacterDef, Effect, Gain, Growth, ItemDef, Poses, Slot, Spell, Stat},
     npc::{NpcDef, Op, Plot},
+    skills::{Kind, SkillDef},
 };
 
 /// Colour key for transparent pixels (magenta).

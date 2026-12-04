@@ -14,12 +14,13 @@ use crate::{
     actor::Dir,
     assets::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, GOLD, ITEM_COUNT,
-        ITEM_IDS, MAPS, Sfx,
+        ITEM_IDS, MAPS, SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::HAND,
     duel::Taken,
     items::{self, Party, Stats},
     scaled::Dim,
+    skills::Socketed,
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -98,12 +99,13 @@ impl Writer {
         self.put(&[party.len() as u8]);
         for s in party {
             self.name(CHARACTER_IDS[usize::from(s.character)]);
-            self.put(&[s.level]);
+            // Where the level was, kept for older saves.
+            self.put(&[1]);
             for n in [s.hp, s.max_hp, s.mp, s.max_mp] {
                 self.put(&n.to_le_bytes());
             }
-            self.put(&s.exp.to_le_bytes());
-            self.put(&s.next.to_le_bytes());
+            // And EXP.
+            self.put(&[0; 8]);
             for n in [s.attack, s.defense, s.speed] {
                 self.put(&n.to_le_bytes());
             }
@@ -113,6 +115,30 @@ impl Writer {
                     None => self.put(&[0; 4]),
                 }
             }
+        }
+    }
+
+    /// Each one's skills: the scrolls in their weapon, the skills learnt,
+    /// their affinity.
+    fn skills(&mut self, party: &Party) {
+        for s in party {
+            for slot in s.scrolls {
+                match slot {
+                    Some(slot) => {
+                        self.name(ITEM_IDS[usize::from(slot.scroll)]);
+                        self.put(&slot.ap.to_le_bytes());
+                        self.put(&[slot.gained]);
+                    }
+                    None => self.put(&[0; 7]),
+                }
+            }
+            let learnt = || (0..SKILL_COUNT).filter(|&k| s.learnt[k] > 0);
+            self.put(&[learnt().count() as u8]);
+            for k in learnt() {
+                self.name(SKILL_IDS[k]);
+                self.put(&[s.learnt[k]]);
+            }
+            self.put(&s.affinity.map(|a| a as u8));
         }
     }
 }
@@ -134,14 +160,36 @@ impl Reader<'_> {
     fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
     }
+    /// See [`Writer::skills`], into `party` as read.
+    fn skills(&mut self, party: &mut Party) -> Option<()> {
+        for s in party.iter_mut() {
+            for slot in &mut s.scrolls {
+                let (scroll, ap, gained) = (self.u32()?, self.u16()?, self.u8()?);
+                *slot = find(ITEM_IDS, scroll).map(|scroll| Socketed {
+                    scroll: scroll as u16,
+                    ap,
+                    gained,
+                });
+            }
+            for _ in 0..self.u8()? {
+                let (skill, n) = (self.u32()?, self.u8()?);
+                if let Some(k) = find(SKILL_IDS, skill) {
+                    s.learnt[k] = n;
+                }
+            }
+            s.affinity = self.take::<4>()?.map(|a| a as i8);
+        }
+        Some(())
+    }
+
     /// See [`Writer::party`]; characters no longer there are left out.
     fn party(&mut self) -> Option<Party> {
         let mut party = Party::new();
         for _ in 0..self.u8()? {
             let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
-            let level = self.u8()?;
+            let _level = self.u8()?;
             let [hp, max_hp, mp, max_mp] = [self.u16()?, self.u16()?, self.u16()?, self.u16()?];
-            let (exp, next) = (self.u32()?, self.u32()?);
+            let _exp = self.take::<8>()?;
             let [attack, defense, speed] = [self.u16()?, self.u16()?, self.u16()?];
             let mut gear = [None; items::SLOTS.len()];
             for piece in &mut gear {
@@ -149,13 +197,10 @@ impl Reader<'_> {
             }
             if let Some(c) = character {
                 let _ = party.push(Stats {
-                    level,
                     hp,
                     max_hp,
                     mp,
                     max_mp,
-                    exp,
-                    next,
                     attack,
                     defense,
                     speed,
@@ -211,6 +256,8 @@ impl Save {
         }
         w.party(&self.bench);
         w.put(&self.scales.to_le_bytes());
+        w.skills(&self.party);
+        w.skills(&self.bench);
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -270,8 +317,11 @@ impl Save {
                 let _ = taken.push((who, c as u8));
             }
         }
-        let bench = r.party().unwrap_or_default();
+        let mut bench = r.party().unwrap_or_default();
         let scales = r.u32().unwrap_or(0);
+        let mut party = party;
+        // Skills last, after the bench, for older saves.
+        let _ = r.skills(&mut party).and_then(|()| r.skills(&mut bench));
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -574,10 +624,21 @@ mod tests {
     fn save() -> Save {
         let mut party = Party::new();
         let _ = party.push(Stats::new(0));
+        let mut learnt = [0; SKILL_COUNT];
+        learnt[SKILL_COUNT - 1] = 3;
         let _ = party.push(Stats {
-            level: 7,
             hp: 33,
             gear: [None; items::SLOTS.len()],
+            scrolls: [
+                None,
+                Some(Socketed {
+                    scroll: 1,
+                    ap: 77,
+                    gained: 2,
+                }),
+            ],
+            learnt,
+            affinity: [-20, 0, 30, 0],
             ..Stats::new(1)
         });
         let mut inventory = [0; ITEM_COUNT];
@@ -599,7 +660,7 @@ mod tests {
             taken: Taken::from_slice(&[(hash(b"mira"), 3), (hash(b"guard"), 0)]).unwrap(),
             party,
             bench: Party::from_slice(&[Stats {
-                level: 5,
+                attack: 5,
                 ..Stats::new(1)
             }])
             .unwrap(),
@@ -619,13 +680,20 @@ mod tests {
             (back.map, back.feet, back.dir),
             (2, Point::new(100, -3), Dir::Left)
         );
-        assert_eq!(back.party[1].level, 7);
+        assert_eq!(back.party[1].hp, 33);
+        let rin = (
+            back.party[1].scrolls,
+            back.party[1].learnt,
+            back.party[1].affinity,
+        );
+        let was = &save.party[1];
+        assert_eq!(rin, (was.scrolls, was.learnt, was.affinity));
         assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
         assert_eq!(back.party[0].gear, save.party[0].gear);
         assert_eq!(back.order, 7);
         assert_eq!(back.cards, save.cards);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
-        assert_eq!(back.bench[0].level, 5);
+        assert_eq!(back.bench[0].attack, 5);
         assert_eq!(back.scales, 21);
     }
 
@@ -642,7 +710,11 @@ mod tests {
         // the bench go, each a count and entries (none on the bench), and
         // the Scales.
         let cards = (0..CARD_COUNT).filter(|&c| save.cards[c] > 0).count();
+        let skills: usize = (save.party.iter())
+            .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
+            .sum();
         let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
+        let after = after + skills;
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;
