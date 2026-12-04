@@ -8,7 +8,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     assets::{ITEMS, SKILL_COUNT, SKILLS, Sheet},
     items::{Growth, MAX_COUNT, Slot, Spell, Stat, Stats},
-    ui::{self, CHAR, GREY, WHITE},
+    ui::{self, CHAR, GREY},
 };
 
 /// A skill, from `skills.lisp`.
@@ -282,6 +282,44 @@ impl Stats {
         }
     }
 
+    /// The skills to list for them: those known, then those they're
+    /// learning for the first time, with how far along.
+    pub fn known(&self) -> heapless::Vec<(usize, Option<Progress>), SKILL_COUNT> {
+        let mut known: heapless::Vec<_, SKILL_COUNT> = (0..SKILL_COUNT)
+            .filter(|&s| self.learnt[s] > 0)
+            .map(|s| (s, None))
+            .collect();
+        for (skill, progress) in (0..MAX_SLOTS).filter_map(|n| self.learning(n)) {
+            if !known.iter().any(|&(s, _)| s == skill) {
+                let _ = known.push((skill, Some(progress)));
+            }
+        }
+        known
+    }
+
+    /// How much a gain has given them all told, learnt and being learnt.
+    pub fn gained(&self, skill: usize) -> u16 {
+        let Kind::Gain(_, gain) = SKILLS[skill].kind else {
+            return 0;
+        };
+        let learning =
+            (0..MAX_SLOTS).filter(|&n| self.learning(n).is_some_and(|(s, _)| s == skill));
+        let so_far: u16 = learning
+            .filter_map(|n| self.scrolls[n])
+            .map(|s| u16::from(s.gained))
+            .sum();
+        u16::from(self.learnt[skill]) * gain + so_far
+    }
+
+    /// The scrolls in their weapon that would lose what they've learnt if
+    /// they came out, and how far along.
+    pub fn at_stake(&self) -> impl Iterator<Item = (usize, Progress)> + '_ {
+        (0..MAX_SLOTS).filter_map(|n| {
+            let (_, progress) = self.learning(n).filter(|(_, p)| p.ap > 0)?;
+            Some((usize::from(self.scrolls[n]?.scroll), progress))
+        })
+    }
+
     /// How strong casting `skill` is for them: half at first, more for an
     /// element they're at home in.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
@@ -309,6 +347,8 @@ pub fn scroll_of(skill: usize) -> usize {
 /// A learning bar: light as far as learnt.
 const BAR_FILL: Rgb565 = Rgb565::new(12, 50, 31);
 const BAR_EMPTY: Rgb565 = Rgb565::new(1, 2, 4);
+/// A skill that can be used right here.
+pub const YELLOW: Rgb565 = Rgb565::new(31, 60, 8);
 
 /// An icon in its own pixels, not shrunk: the middle 12×12 of `sheet`, at
 /// `at`.
@@ -331,14 +371,14 @@ pub fn crisp<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// A skill's row from `left` to `right` at `y`: the icon of its scroll,
-/// its name, grey with a bar under it while being learnt, and `after` on
-/// the right, `after_color`, with a grey label.
+/// its name, `color`, or grey with a bar under it while being learnt; and
+/// on the right, `after`, like "4 MP".
 pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    skill: usize,
-    progress: Option<Progress>,
+    (skill, progress): (usize, Option<Progress>),
+    color: Rgb565,
     (left, right, y): (i32, i32, i32),
-    after: Option<(&str, Rgb565, &str)>,
+    after: [(&str, Rgb565); 2],
 ) -> Result<(), D::Error> {
     crisp(d, ITEMS[scroll_of(skill)].icon, Point::new(left, y))?;
     let name = SKILLS[skill].name;
@@ -346,18 +386,81 @@ pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     match progress {
         Some(p) => {
             ui::text(d, name, at, GREY)?;
-            let width = name.len() as u32 * CHAR.width;
-            let under = Rectangle::new(at + Point::new(0, CHAR.height as i32), Size::new(width, 1));
-            d.fill_solid(&under, BAR_EMPTY)?;
-            let lit = (width * p.ap / p.needed.max(1)).min(width);
-            d.fill_solid(&Rectangle::new(under.top_left, Size::new(lit, 1)), BAR_FILL)?;
+            bar(
+                d,
+                at + Point::new(0, CHAR.height as i32),
+                name.len() as u32 * CHAR.width,
+                p,
+            )?;
         }
-        None => ui::text(d, name, at, WHITE)?,
+        None => ui::text(d, name, at, color)?,
     }
-    if let Some((value, color, label)) = after {
-        let label_x = right - label.len() as i32 * CHAR.width as i32;
-        ui::text(d, label, Point::new(label_x, y + 1), GREY)?;
-        ui::text_right(d, value, Point::new(label_x - 3, y + 1), color)?;
+    let [(first, first_color), (last, last_color)] = after;
+    let x = right - last.len() as i32 * CHAR.width as i32;
+    ui::text(d, last, Point::new(x, y + 1), last_color)?;
+    ui::text_right(d, first, Point::new(x - 3, y + 1), first_color)
+}
+
+/// A learning bar `width` wide.
+pub fn bar<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    width: u32,
+    p: Progress,
+) -> Result<(), D::Error> {
+    d.fill_solid(&Rectangle::new(at, Size::new(width, 1)), BAR_EMPTY)?;
+    let lit = (width * p.ap / p.needed.max(1)).min(width);
+    d.fill_solid(&Rectangle::new(at, Size::new(lit, 1)), BAR_FILL)
+}
+
+/// A weapon's `count` slots, after its name at `at`: rings, filled where
+/// `filled` says a scroll is.
+pub fn dots<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    count: usize,
+    filled: impl Fn(usize) -> bool,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    const RING: [(i32, i32); 12] = [
+        (1, 0),
+        (2, 0),
+        (3, 0),
+        (0, 1),
+        (4, 1),
+        (0, 2),
+        (4, 2),
+        (0, 3),
+        (4, 3),
+        (1, 4),
+        (2, 4),
+        (3, 4),
+    ];
+    for n in 0..count {
+        let at = at + Point::new(n as i32 * 7, 3);
+        for (x, y) in RING {
+            d.fill_solid(
+                &Rectangle::new(at + Point::new(x, y), Size::new(1, 1)),
+                color,
+            )?;
+        }
+        if filled(n) {
+            d.fill_solid(
+                &Rectangle::new(at + Point::new(1, 1), Size::new(3, 3)),
+                color,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// An empty slot, as big as an icon: a hollow ring.
+pub fn ring<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
+    let c = at + Point::new(5, 5);
+    for (x, y) in [(-1, 3), (0, 3), (1, 3), (-2, 2), (2, 2)] {
+        for (x, y) in [(x, y), (x, -y), (y, x), (-y, x)] {
+            d.fill_solid(&Rectangle::new(c + Point::new(x, y), Size::new(1, 1)), GREY)?;
+        }
     }
     Ok(())
 }

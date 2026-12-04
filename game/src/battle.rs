@@ -610,13 +610,8 @@ impl Battle {
             s.clear();
             let _ = write!(s, "{cost}");
             let color = if cost > stats.mp { GREY } else { WHITE };
-            skills::draw_row(
-                d,
-                skill,
-                progress,
-                (left + 4, right, y),
-                Some((&s, color, "MP")),
-            )?;
+            let after = [(s.as_str(), color), ("MP", GREY)];
+            skills::draw_row(d, (skill, progress), WHITE, (left + 4, right, y), after)?;
             if row == cursor {
                 ui::cursor(d, Point::new(left + 2, y + 6), false)?;
             }

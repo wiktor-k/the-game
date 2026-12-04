@@ -160,23 +160,40 @@ pub fn question<D: DrawTarget<Color = Rgb565>>(
     center: Point,
     yes: bool,
 ) -> Result<(), D::Error> {
+    ask(d, &[question], 0, ["Yes", "No"], center, yes).map(|_| ())
+}
+
+/// A question of a few `lines` in a window centred on `center`, `room`
+/// pixels under them for more, then the two `choices`, the arrow on the
+/// first if `yes`. Where the room is.
+pub fn ask<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    lines: &[&str],
+    room: i32,
+    choices: [&str; 2],
+    center: Point,
+    yes: bool,
+) -> Result<Point, D::Error> {
     let line = CHAR.height as i32;
-    let size = Size::new(
-        question.len() as u32 * CHAR.width + 16,
-        3 * line as u32 + 10,
-    );
-    let area = Rectangle::with_center(center, size);
+    let widest = lines.iter().map(|l| l.len()).max().unwrap_or(0) as u32;
+    let height = (lines.len() as i32 + 2) * line + room + 10;
+    let area = Rectangle::with_center(center, Size::new(widest * CHAR.width + 16, height as u32));
     window(d, &area)?;
-    let at = area.top_left + Point::new(8, 5);
-    text(d, question, at, WHITE)?;
-    for (i, choice) in ["Yes", "No"].into_iter().enumerate() {
-        let at = at + Point::new(6, line * (i as i32 + 1));
+    let mut at = area.top_left + Point::new(8, 5);
+    for l in lines {
+        text(d, l, at, WHITE)?;
+        at.y += line;
+    }
+    let room_at = at;
+    at.y += room;
+    for (i, choice) in choices.into_iter().enumerate() {
+        let at = at + Point::new(6, line * i as i32);
         text(d, choice, at, WHITE)?;
         if (i == 0) == yes {
             cursor(d, at + Point::new(-3, 4), false)?;
         }
     }
-    Ok(())
+    Ok(room_at)
 }
 
 /// Ticks since the game started, as of the frame being drawn: for things
