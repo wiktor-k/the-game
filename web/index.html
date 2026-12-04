@@ -4,11 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>the-game</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16171d">
 <style>
   html, body { margin: 0; height: 100%; background: #16171d; color: #8a8d99; font: 14px system-ui, sans-serif; }
   body {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
+    /* Links at the top, the controls at the bottom, the screen between. */
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 24px;
+    box-sizing: border-box; padding: 8px 0 max(16px, env(safe-area-inset-bottom));
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   canvas { width: min(92vw, 55vh, 480px); image-rendering: pixelated; border-radius: 6px; background: #000; }
@@ -31,6 +36,13 @@
 </style>
 </head>
 <body>
+<!-- The links on top, so the controls are at the bottom on any screen. -->
+<p>
+  <button id="sound">sound: on</button> ·
+  <button id="zoom">zoom</button> ·
+  <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
+  <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
+</p>
 <!-- Sized from the start, so the page doesn't jump once the game loads. -->
 <canvas id="screen" width="240" height="240"></canvas>
 <div class="pad">
@@ -48,12 +60,6 @@
   </div>
 </div>
 <p class="keys">Arrows: move · Z: talk, OK · X: back · Enter: menu · S: move boxes, compare gear, delete a save · hold Space: zoom</p>
-<p>
-  <button id="sound">sound: on</button> ·
-  <button id="zoom">zoom</button> ·
-  <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
-  <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
-</p>
 <script type="module">
   // Bits match `frame` in web/src/lib.rs.
   const KEYS = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, ' ': 4, z: 5, x: 6, a: 7, Enter: 7, s: 8 };

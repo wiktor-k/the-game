@@ -24,7 +24,7 @@ jobs:
       - run: |
           mkdir dist
           sed "s/__COMMIT__/$GITHUB_SHA/g" web/index.html > dist/index.html
-          cp target/wasm32-unknown-unknown/web/web.wasm web/sw.js dist/
+          cp target/wasm32-unknown-unknown/web/web.wasm web/sw.js web/manifest.webmanifest web/*.png dist/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
