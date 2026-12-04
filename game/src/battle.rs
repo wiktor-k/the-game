@@ -144,7 +144,7 @@ const POPUP_TICKS: u16 = 40;
 /// enough to leave the field in view.
 const PREVIEW: usize = 5;
 /// Ticks per frame of an effect (32×32 frames side by side).
-const FX_FRAME: u16 = 4;
+pub(crate) const FX_FRAME: u16 = 4;
 /// A strike: the attacker steps in, the hit lands, a pause, back.
 pub(crate) const STEP_IN: u16 = 8;
 const HOLD: u16 = 10;
@@ -174,7 +174,7 @@ const BOOST_TURNS: u8 = 3;
 /// Added chance in a hundred of a critical hit with Focus.
 const FOCUS_CRITICAL: u32 = 30;
 /// Frames in the puff of smoke.
-const SMOKE_FRAMES: u16 = 6;
+pub(crate) const SMOKE_FRAMES: u16 = 6;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
 /// A spell plays on its target; the damage lands this far in.
 const SPELL_LAND: u16 = 3 * FX_FRAME;

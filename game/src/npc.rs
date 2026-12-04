@@ -122,6 +122,8 @@ pub enum Op {
     /// in the bag.
     Leave(u16),
     Hide,
+    /// Hides in a puff of smoke.
+    Vanish,
     Show,
     Heal,
     /// Opens the save screen; waits until it's closed.
@@ -375,6 +377,9 @@ pub struct World<'a> {
     pub fight: &'a mut Fight,
     /// For `(one-of …)`.
     pub rng: &'a mut u32,
+    /// Puffs of smoke on the map, see [`Op::Vanish`]: where, and ticks
+    /// since.
+    pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
     /// The map's clouds, rain and falling leaves.
     pub weather: &'a mut crate::weather::Weather,
     pub leaves: &'a mut crate::leaves::Leaves,
@@ -818,6 +823,11 @@ impl Npc {
                     }
                 }
                 Op::Hide => self.hidden = true,
+                Op::Vanish => {
+                    self.hidden = true;
+                    let at = self.actor.feet() - Point::new(0, 8);
+                    let _ = world.puffs.push((at, 0));
+                }
                 Op::Show => self.hidden = false,
                 Op::Heal => {
                     for stats in world.party.iter_mut() {

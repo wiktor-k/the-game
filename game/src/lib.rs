@@ -268,6 +268,8 @@ pub struct Game {
     sleep: Option<Sleep>,
     /// Ticks since a script healed the party, while it sparkles.
     healing: Option<u16>,
+    /// Puffs of smoke where NPCs vanished, and ticks since.
+    puffs: heapless::Vec<(Point, u16), 4>,
     /// A battle a script asked for, while it's on, and how it went.
     fight: Fight,
     /// Where Y put the dialogue box: at the top, or not; out of the
@@ -534,6 +536,7 @@ impl Game {
             play_ticks: 0,
             sleep: None,
             healing: None,
+            puffs: heapless::Vec::new(),
             fight: Fight::None,
             dialogue_top: None,
         };
@@ -714,6 +717,11 @@ impl Game {
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
         self.healing = self.healing.map(|t| t + 1).filter(|&t| t < HEAL_TICKS);
+        for (_, t) in &mut self.puffs {
+            *t += 1;
+        }
+        self.puffs
+            .retain(|&(_, t)| t < battle::SMOKE_FRAMES * battle::FX_FRAME);
 
         // The load or save screen stops everything else.
         if let Some(slots) = &mut self.slots {
@@ -1668,6 +1676,7 @@ impl Game {
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.scatter_monsters();
+        self.puffs.clear();
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -1737,22 +1746,7 @@ impl Game {
     }
 
     fn update_npcs(&mut self) {
-        // Some are only there while a flag is set, some gone once it is.
-        for npc in &mut self.npcs {
-            if let Some(flag) = npc.def.when {
-                npc.hidden = !self.flags[usize::from(flag)];
-            }
-            if let Some(flag) = npc.def.unless {
-                npc.hidden = self.flags[usize::from(flag)];
-            }
-            // Beaten for good, unless back after a night; or for now.
-            if let Some(flag) = npc.def.away.or(npc.def.defeated)
-                && self.flags[usize::from(flag)]
-            {
-                npc.hidden = true;
-            }
-            npc.hidden |= npc.beaten;
-        }
+        self.hide_by_flags();
         // Hidden NPCs are on a level nobody else is.
         let presence = |npc: &Npc| {
             (
@@ -1794,6 +1788,7 @@ impl Game {
                 rng: &mut self.rng,
                 weather: &mut self.weather,
                 leaves: &mut self.leaves,
+                puffs: &mut self.puffs,
                 player: &self.player,
                 actors: &actors,
             };
@@ -1809,6 +1804,27 @@ impl Game {
         if let Some(warp) = warp {
             self.player.walk = 0;
             self.transition = Some((warp, 0));
+        }
+        // Gone right away when a script sets the flag, not a tick later.
+        self.hide_by_flags();
+    }
+
+    /// Some NPCs are only there while a flag is set, some gone once it is.
+    fn hide_by_flags(&mut self) {
+        for npc in &mut self.npcs {
+            if let Some(flag) = npc.def.when {
+                npc.hidden = !self.flags[usize::from(flag)];
+            }
+            if let Some(flag) = npc.def.unless {
+                npc.hidden = self.flags[usize::from(flag)];
+            }
+            // Beaten for good, unless back after a night; or for now.
+            if let Some(flag) = npc.def.away.or(npc.def.defeated)
+                && self.flags[usize::from(flag)]
+            {
+                npc.hidden = true;
+            }
+            npc.hidden |= npc.beaten;
         }
     }
 
@@ -1961,6 +1977,9 @@ impl Game {
             self.leaves.draw(&mut world)?;
         }
         self.weather.draw(&mut world)?;
+        for &(at, t) in &self.puffs {
+            battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
+        }
         // Sparkles on the party when a script heals it.
         if let Some(t) = self.healing {
             for actor in core::iter::once(&self.player).chain(&self.followers) {
@@ -5609,8 +5628,8 @@ mod battle_tests {
 
     /// Honey for the bear in battle: for the party at first, as ever, but
     /// it can go to the bear: it takes it, the battle's over, and its
-    /// card-game event has it sit down to a game of cards; it doesn't
-    /// attack meanwhile.
+    /// card-game event has it sit down to a game of cards, then go in a
+    /// puff of smoke; it doesn't attack meanwhile, nor as it goes.
     #[test]
     fn honey_for_the_bear() {
         let mut game = bear_with_honey(5);
@@ -5626,6 +5645,19 @@ mod battle_tests {
         assert!(game.battle.is_none(), "it attacked");
         assert!(said(&mut game, 30).contains("licks the honey"));
         assert!(game.duel.is_some(), "no game of cards");
+        // The game over, the bear goes in a puff of smoke, without a fight.
+        game.end_duel(duel::Outcome::Won(None));
+        let mut puffed = false;
+        for i in 0..4 * TICKS_PER_SECOND {
+            if game.dialogue.is_some() && i % 20 == 0 {
+                game.update(A);
+            }
+            game.update(Buttons::default());
+            puffed |= !game.puffs.is_empty();
+            assert!(game.battle.is_none(), "it attacked");
+        }
+        let bear = game.npcs.iter().find(|n| n.def.name == "bear").unwrap();
+        assert!(bear.hidden && puffed, "didn't go");
     }
 
     /// Without enough cards to play, the bear eats the honey and goes.

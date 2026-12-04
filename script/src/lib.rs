@@ -140,6 +140,8 @@ pub enum Op {
     Leave(u16),
     /// Removes the NPC from the map.
     Hide,
+    /// The same, in a puff of smoke.
+    Vanish,
     /// Brings it back.
     Show,
     /// Restores everyone's HP and MP.
@@ -340,6 +342,7 @@ impl Op {
             Op::Join(member) => format!("Op::Join({member})"),
             Op::Leave(member) => format!("Op::Leave({member})"),
             Op::Hide => "Op::Hide".into(),
+            Op::Vanish => "Op::Vanish".into(),
             Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
@@ -1624,6 +1627,10 @@ impl Compiler<'_> {
                     "join" => Op::Join(member),
                     _ => Op::Leave(member),
                 });
+            }
+            "vanish" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Vanish);
             }
             "hide" | "show" => {
                 arity(0..=0)?;

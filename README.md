@@ -185,7 +185,7 @@ doesn't stop anything, and walking away closes it.
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
-| `(hide)`, `(show)` | removes the NPC from the map until it's entered again, or brings it back |
+| `(hide)`, `(show)`, `(vanish)` | removes the NPC from the map until it's entered again, or brings it back; `(vanish)` hides it in a puff of smoke |
 | `(heal)` | restores everyone's HP and MP |
 | `(sleep)` | the leader lies down in this bed (the object is at its foot) while the others wait out of sight; the screen fades out to a chime and back in, then they get up where they were. The script waits until then |
 | `(wake)` | the leader wakes up in this bed: the screen stays dark while what's said next is read, then fades in and they get up to where they stand. The script goes on right away, so `(wake) (say "Good morning!")` says it in the dark |

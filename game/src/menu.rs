@@ -1721,7 +1721,8 @@ fn others(stats: &Stats, item: usize) -> heapless::Vec<(usize, &'static str, u16
 }
 
 /// Item `item`'s icon centred in the 12 pixels after `at.x + 6`, on a row
-/// `row` pixels high at `at.y`; shrunk to fit in `side` × `side`.
+/// `row` pixels high at `at.y`; shrunk to fit in `side` × `side`, but for
+/// a scroll's.
 fn draw_icon<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     item: usize,
@@ -1730,6 +1731,11 @@ fn draw_icon<D: DrawTarget<Color = Rgb565>>(
     side: u32,
 ) -> Result<(), D::Error> {
     let icon = ITEMS[item].icon;
+    // A scroll's middle in its own pixels, as in the Skills tab: its rods
+    // are only a frame.
+    if ITEMS[item].teaches.is_some() && side == ICON {
+        return skills::crisp(d, icon, at + Point::new(6, (row - ICON as i32) / 2 - 1));
+    }
     let max = Size::new(side, side);
     let size = icon.fit_size(max);
     let icon_at = at
