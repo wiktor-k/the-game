@@ -5162,14 +5162,16 @@ mod battle_tests {
         panic!("never done");
     }
 
-    /// Honey for the bear in battle: it takes it, the battle's over, and it
-    /// sits down to a game of cards.
+    /// Honey for the bear in battle: for the party at first, as ever, but
+    /// it can go to the bear: it takes it, the battle's over, and it sits
+    /// down to a game of cards.
     #[test]
     fn honey_for_the_bear() {
         let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(136, 76));
         let honey = item_index("honey");
-        (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (1, 1);
+        (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (2, 1);
         game.cards[0] = 5;
+        game.party[0].hp = game.party[0].max_hp / 2;
         for _ in 0..100 {
             if game.battle.is_some() {
                 break;
@@ -5180,8 +5182,17 @@ mod battle_tests {
             });
         }
         assert!(game.battle.is_some(), "the bear didn't come");
-        // Use, the honey, at the bear.
-        fight_until(&mut game, &[UP, A, A, A], |game| game.battle.is_none());
+        // Use, the honey: the hero eats it.
+        fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[honey] == 1);
+        assert!(game.battle.is_some());
+        // Down to the bear: it takes it.
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        fight_until(&mut game, &[UP, A, A, down, A], |game| {
+            game.battle.is_none()
+        });
         assert_eq!(game.inventory[honey], 0);
         for _ in 0..5 {
             game.update(Buttons::default());

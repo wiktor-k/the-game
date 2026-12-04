@@ -316,8 +316,7 @@ enum Phase {
     Gather(u16),
     /// A party member chooses: Attack, Defend or Use (an item).
     Command(usize),
-    /// Choosing whom to attack, or to cast the spell `item` at, or to
-    /// give `item` to, one who likes it.
+    /// Choosing whom to attack, or to cast the spell `item` at.
     Target {
         enemy: usize,
         item: Option<usize>,
@@ -325,9 +324,10 @@ enum Phase {
     /// Choosing an item, then who gets it.
     /// Choosing an item, with `Battle::items`.
     Item,
+    /// Who gets the item: one of the party, or a monster that likes it.
     ItemTarget {
         item: usize,
-        member: usize,
+        who: Fighter,
     },
     /// Showing what happened; then the next turn.
     Show(u16),
@@ -757,12 +757,19 @@ impl Battle {
         (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
     }
 
-    /// Whom `item` goes to: anyone standing for a spell or no item, else
-    /// those who like it.
-    fn targets_for(&self, item: Option<usize>) -> impl Iterator<Item = usize> + '_ {
-        let liked = item.filter(|&i| !matches!(ITEMS[i].effect, Effect::Spell(..)));
-        self.targets()
-            .filter(move |&e| liked.is_none_or(|i| self.enemies[e].def.likes == Some(i as u16)))
+    /// Who `item` can go to: the party, then any monster that likes it.
+    fn takers(
+        &self,
+        item: usize,
+        party: &Party,
+    ) -> heapless::Vec<Fighter, { MAX_PARTY + MAX_ENEMIES }> {
+        let likers = self
+            .targets()
+            .filter(|&e| self.enemies[e].def.likes == Some(item as u16));
+        (0..party.len())
+            .map(Fighter::Party)
+            .chain(likers.map(Fighter::Enemy))
+            .collect()
     }
 
     /// A tick with buttons newly `pressed`. Defeated monsters are hidden
@@ -829,7 +836,7 @@ impl Battle {
                 enemy: target,
                 item,
             } => {
-                let targets: heapless::Vec<usize, MAX_ENEMIES> = self.targets_for(item).collect();
+                let targets: heapless::Vec<usize, MAX_ENEMIES> = self.targets().collect();
                 let at = targets.iter().position(|&t| t == target).unwrap_or(0);
                 let moved = pressed.up || pressed.down || pressed.left || pressed.right;
                 let forward = pressed.down || pressed.right;
@@ -866,14 +873,6 @@ impl Battle {
                     };
                     self.phase = Phase::Act(cast, 0);
                     sound = Some(spell_look(spell).sound);
-                } else if let (true, Some(item)) = (pressed.a, item) {
-                    // What it likes: it takes it, and the battle's over.
-                    self.items = None;
-                    inventory[item] -= 1;
-                    let name = self.enemies[target].def.name;
-                    self.say(format_args!("The {name} takes the {}!", ITEMS[item].name));
-                    self.phase = Phase::Fed(FED_TICKS, target);
-                    sound = Some(Sfx::Item);
                 } else if pressed.a {
                     let attack = self.attack(member, party);
                     let damage = self.damage(attack, self.defense(target));
@@ -909,15 +908,16 @@ impl Battle {
                 match menu.update(pressed, inventory, party, gold, &no_saves) {
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
-                        // A spell, or what a monster likes, goes to one of
-                        // them.
-                        let target = self.targets_for(Some(item)).next();
-                        self.phase = match target {
-                            Some(enemy) => Phase::Target {
-                                enemy,
+                        self.phase = if let Effect::Spell(..) = ITEMS[item].effect {
+                            Phase::Target {
+                                enemy: self.targets().next().unwrap_or(0),
                                 item: Some(item),
-                            },
-                            None => Phase::ItemTarget { item, member },
+                            }
+                        } else {
+                            Phase::ItemTarget {
+                                item,
+                                who: Fighter::Party(member),
+                            }
                         };
                     }
                     Action::Picked(None) => {
@@ -928,27 +928,42 @@ impl Battle {
                     _ => {}
                 }
             }
-            // Who gets it, or everyone, to confirm.
-            Phase::ItemTarget {
-                item,
-                member: before,
-            } => {
+            // Who gets it, or everyone, to confirm. The party first, then
+            // any monster that likes it, left and right too: they're over
+            // there.
+            Phase::ItemTarget { item, who: before } => {
                 let all = ITEMS[item].for_all();
                 let who = if all {
                     before
                 } else {
-                    step(before, pressed, party.len())
+                    let takers = self.takers(item, party);
+                    let at = takers.iter().position(|&t| t == before).unwrap_or(0);
+                    let arrows = Buttons {
+                        up: pressed.up || pressed.left,
+                        down: pressed.down || pressed.right,
+                        ..Buttons::default()
+                    };
+                    let at = step(at, arrows, takers.len());
+                    takers.get(at).copied().unwrap_or(before)
                 };
                 if who != before {
                     sound = Some(Sfx::Cursor);
                 }
-                self.phase = Phase::ItemTarget { item, member: who };
+                self.phase = Phase::ItemTarget { item, who };
                 if pressed.b {
                     self.phase = Phase::Item;
                 } else if pressed.a && all {
                     self.items = None;
                     sound = Some(self.use_on_all(item, party, inventory));
-                } else if pressed.a {
+                } else if let (true, Fighter::Enemy(e)) = (pressed.a, who) {
+                    // What it likes: it takes it, and the battle's over.
+                    self.items = None;
+                    inventory[item] -= 1;
+                    let name = self.enemies[e].def.name;
+                    self.say(format_args!("The {name} takes the {}!", ITEMS[item].name));
+                    self.phase = Phase::Fed(FED_TICKS, e);
+                    sound = Some(Sfx::Item);
+                } else if let (true, Fighter::Party(who)) = (pressed.a, who) {
                     self.items = None;
                     let (before, had) = (party[who].hp, inventory[item]);
                     let message = party[who].use_item(inventory, item);
@@ -1771,7 +1786,11 @@ impl Battle {
                     }
                 }
             }
-            Phase::ItemTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::ItemTarget {
+                who: Fighter::Party(member),
+                ..
+            } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
             Phase::Command(_) | Phase::Item => {
                 if let Fighter::Party(i) = self.turn {
                     ui::cursor(d, above(self.spots[i]), true)?;
@@ -1935,7 +1954,7 @@ impl Battle {
                 Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                     matches!(fighter, Fighter::Party(m) if pointed_at(item, party).contains(&m))
                 }
-                Phase::ItemTarget { member, .. } => fighter == Fighter::Party(member),
+                Phase::ItemTarget { who, .. } => fighter == who,
                 _ => false,
             };
             for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
@@ -1998,9 +2017,21 @@ impl Battle {
             }
             _ => {}
         }
+        // A monster that likes the item: its name.
+        if let Phase::ItemTarget {
+            who: Fighter::Enemy(e),
+            ..
+        } = self.phase
+        {
+            self.message_box(d, self.enemies[e].def.name, false)?;
+        }
         // Who gets the item, and what it would do for them; or for
         // everyone, a line each, or what it does.
-        if let Phase::ItemTarget { item, member } = self.phase {
+        if let Phase::ItemTarget {
+            item,
+            who: Fighter::Party(member),
+        } = self.phase
+        {
             let def = &ITEMS[item];
             let rows = match def.effect {
                 Effect::Flee => 1,

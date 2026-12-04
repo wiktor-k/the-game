@@ -398,10 +398,10 @@ instead, looking like it from the start, at most one each time the map is
 entered: a slime is sometimes a gold slime, which runs off unless beaten
 quickly.
 
-`(likes item)`: in battle, that item goes to the monster instead of the
-party (Use, the item, then which of them). It takes it and the battle is
-over, nothing won; its NPC's `(on fed …)` runs: the bear eats honey, then
-plays cards for its own.
+`(likes item)`: in battle, that item can go to the monster too: after the
+party, choosing who gets it, comes any monster that likes it. It takes it
+and the battle is over, nothing won; its NPC's `(on fed …)` runs: the bear
+eats honey, then plays cards for its own.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running

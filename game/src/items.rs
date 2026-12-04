@@ -228,7 +228,7 @@ impl ItemDef {
 pub const MAX_COUNT: u8 = 99;
 
 /// Short text shown after using an item.
-pub type Message = heapless::String<24>;
+pub type Message = heapless::String<40>;
 
 /// Most characters in the party, like in Chrono Trigger.
 pub const MAX_PARTY: usize = 3;
