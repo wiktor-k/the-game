@@ -60,12 +60,19 @@
     30% critical; a slash through a line of monsters, or a cyclone hitting
     all. And a debug screen to get any skill and try it.
   - Another way to grow instead of EXP and levels (EXP is off for now, and
-    the game was better for it: food and planning matter): scrolls that
-    teach stat gains for good ("Wall Scroll": DEF +5) and are used up like
-    the others. With two slots each gets 75% of the points, but two of the
-    same scroll learn faster (150%). Passive scrolls that work only while
-    socketed (max HP +20%), never learnt. Weapons with bad scrolls that
-    can't be taken out the usual way, like FFX's celestial weapons.
+    the game was better for it: food and planning matter): stat scrolls,
+    socketed and learnt like spells, then crumble; the gain counts in
+    while learning, scaled by progress (rounded). Power Scroll (fire icon)
+    ATK +3, Wall Scroll (rock icon) DEF +6, Flash Scroll (thunder icon)
+    SPD +2; maybe a Life Scroll (ice icon) for max HP. They don't count
+    towards affinity. Learnt again and again, like levelling up, each time
+    a little slower (proposed: `learn` × (1 + times learnt / 2)); never
+    sold, only found, so they stay rare. The Skills tab shows each with
+    its total ("Power ATK +6"); the battle picker leaves them out. With
+    two slots each gets 75% of the points, but two of the same scroll
+    learn faster (150%). Passive scrolls that work only while socketed
+    (max HP +20%), never learnt. Weapons with bad scrolls that can't be
+    taken out the usual way, like FFX's celestial weapons.
 
 - Cards:
   - The snake could give the Zero Rock.
