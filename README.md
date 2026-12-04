@@ -236,7 +236,10 @@ A tile object with `flat` (a bool) lies flat on the ground instead: drawn
 with it, under everyone and their shadows, and walked over, like the ice
 on the forest's puddle (`when here:puddle-frozen`). The puddle itself is a
 prop that Ice freezes: `(cast (ice (set here:puddle-frozen) …))` with
-`unless here:puddle-frozen`; it thaws when the map is entered again.
+`unless here:puddle-frozen`; it thaws when the map is entered again. The
+bamboo by the mine is flat too (`when bamboo-grown`, which Care on its
+shoot sets): climbed like the cave's ladder, `level 1` and `level 0`
+zones at its ends, to a clearing on the cliff.
 
 A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
 a spot where a bird pecks the ground; scared off, it flies to another of

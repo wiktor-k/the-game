@@ -99,7 +99,7 @@ const GARDEN: [(&str, &str); 4] = [
 mod audio;
 
 /// Must match `MAX_NPCS` in `src/lib.rs`.
-const MAX_NPCS: usize = 32;
+const MAX_NPCS: usize = 40;
 /// Longest item name: what fits next to the icon and the count in the item
 /// list, and in a "Got" note.
 const MAX_ITEM_NAME: usize = 11;

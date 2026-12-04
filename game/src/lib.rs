@@ -75,7 +75,7 @@ const SPEED: i32 = SUBPX;
 /// How many pixels off a wall in the way can be to still slip past it.
 const SLIP: i32 = 4;
 /// Most NPCs on a map, `build.rs` checks it.
-const MAX_NPCS: usize = 32;
+const MAX_NPCS: usize = 40;
 /// Those on the map to draw, and who each is in a battle.
 type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }>;
 /// Party members walk this many steps (pixels walked) behind each other.
@@ -2943,6 +2943,47 @@ mod tests {
         until_cast(&mut game);
         assert!(said(&mut game, 10).contains("freezes"));
         assert_eq!(game.party[0].mp, mp - assets::SKILLS[ice].mp);
+    }
+
+    /// Care grows the bamboo shoot by the mine into bamboo up the cliff,
+    /// climbed like a ladder to a chest on top; and back down.
+    #[test]
+    fn care_grows_bamboo_to_climb() {
+        let mut game = next_to(&assets::VILLAGE, "bamboo shoot", Dir::Down, Dir::Up);
+        let go = |dir: fn(&mut Buttons)| {
+            let mut b = Buttons::default();
+            dir(&mut b);
+            b
+        };
+        let (up, down, right) = (
+            go(|b| b.up = true),
+            go(|b| b.down = true),
+            go(|b| b.right = true),
+        );
+        let start = game.player.pos;
+        press(&mut game, up, 40);
+        assert!(game.player.hitbox().top_left.y >= 96, "through the shoot");
+        let care = assets::SKILL_IDS.iter().position(|&s| s == "heal").unwrap();
+        game.party[0].learnt[care] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(game.menu.is_some(), "no picker");
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        assert!(said(&mut game, 10).contains("surges"));
+        press(&mut game, up, 120);
+        assert_eq!(game.player.level, 1, "not up on the cliff");
+        // Level with the chest, then over to it.
+        press(&mut game, down, 7);
+        press(&mut game, right, 60);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(game.inventory[item_index("gold-stew")], 1);
+        // Down again, onto the ground.
+        press(&mut game, Buttons::default(), 4);
+        game.player.pos.x = start.x;
+        press(&mut game, down, 120);
+        assert_eq!(game.player.level, 0, "still up");
+        assert!(game.player.pos.y > start.y - 8 * SUBPX, "not back down");
     }
 
     /// The snake takes cards for Scales, a card's strength each, asked
