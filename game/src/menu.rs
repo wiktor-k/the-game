@@ -15,7 +15,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{CARD_CASE, CHARACTERS, GOLD, ITEMS, SCALE, SKILLS, Sfx, Sheet},
+    assets::{CARD_CASE, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, SCALE, SKILLS, Sfx, Sheet},
     case::Case,
     dialogue,
     items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats},
@@ -713,7 +713,7 @@ impl Menu {
         }
         let members: heapless::Vec<usize, MAX_PARTY> = skilled(party, inventory).collect();
         let at = members.iter().position(|&m| m == self.member).unwrap_or(0);
-        let rows = |member: usize| party[member].slots() + party[member].known().len();
+        let rows = |member: usize| party[member].slots() + party[member].spells().len();
         if (pressed.left || pressed.right) && members.len() > 1 {
             let n = members.len();
             self.member = members[(at + if pressed.right { 1 } else { n - 1 }) % n];
@@ -753,7 +753,7 @@ impl Menu {
     /// The skill with the cursor in the Skills tab, if it's on one.
     fn skill_at(&self, stats: &Stats) -> Option<(usize, Option<Progress>)> {
         let n = self.skill_row?.checked_sub(stats.slots())?;
-        stats.known().get(n).copied()
+        stats.spells().get(n).copied()
     }
 
     /// What to put in slot `slot`: up and down choose, A puts it in or, on
@@ -1228,22 +1228,26 @@ impl Menu {
         let right = area.top_left.x + area.size.width as i32 - 5;
         let top = area.top_left.y + 4;
 
+        // The name, or for a moment what using it did; how many are left
+        // on the right.
+        let mut s = heapless::String::<8>::new();
+        let name = match using {
+            Using::Item(item, count) => {
+                let _ = write!(s, "x{count}");
+                ITEMS[item].name
+            }
+            Using::Heal { skill, mp, .. } => {
+                let _ = write!(s, "MP {mp}");
+                SKILLS[skill].name
+            }
+        };
+        ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         if self.message_ticks > 0 {
-            ui::text(d, &self.message, Point::new(left, top), WHITE)?;
+            let width = (right - left) as u32 - (s.len() as u32 + 1) * CHAR.width;
+            let ticks = u32::from(MESSAGE_TICKS - self.message_ticks);
+            ui::marquee(d, &self.message, Point::new(left, top), width, ticks, WHITE)?;
         } else {
-            let mut s = heapless::String::<8>::new();
-            let name = match using {
-                Using::Item(item, count) => {
-                    let _ = write!(s, "x{count}");
-                    ITEMS[item].name
-                }
-                Using::Heal { skill, mp, .. } => {
-                    let _ = write!(s, "MP {mp}");
-                    SKILLS[skill].name
-                }
-            };
             ui::text(d, name, Point::new(left, top), WHITE)?;
-            ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         }
         divider(d, &area, top + line + 1)?;
 
@@ -1748,13 +1752,13 @@ pub(crate) fn divider<D: DrawTarget<Color = Rgb565>>(
     d.fill_solid(&line, GREY)
 }
 
-/// Who of the party the Skills tab is for: those who know a skill, or have
+/// Who of the party the Skills tab is for: those who know a spell, or have
 /// a weapon with slots and a scroll for it.
 fn skilled<'a>(party: &'a [Stats], inventory: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
     let any_scroll = scrolls(inventory).next().is_some();
     let skilled = move |stats: &Stats| {
         let socketed = stats.scrolls.iter().any(Option::is_some);
-        stats.learnt.iter().any(|&n| n > 0) || (stats.slots() > 0 && (any_scroll || socketed))
+        !stats.spells().is_empty() || (stats.slots() > 0 && (any_scroll || socketed))
     };
     (0..party.len()).filter(move |&i| skilled(&party[i]))
 }
@@ -1783,13 +1787,13 @@ fn draw_name<D: DrawTarget<Color = Rgb565>>(
     let def = &ITEMS[item];
     ui::text(d, def.name, at, color)?;
     let after = at + Point::new(def.name.len() as i32 * CHAR.width as i32 + 3, 0);
-    skills::dots(d, after, usize::from(def.slots), filled, color)
+    skills::dots(d, after, usize::from(def.slots), filled)
 }
 
 /// The Skills tab for a character: name, MP and `page` with their sprite
 /// on the right; their weapon under them, its slots on a line from its
-/// icon; then the skills they know or are learning. The cursor on `row`:
-/// the slots, then the skills.
+/// icon; then the spells they know or are learning. The cursor on `row`:
+/// the slots, then the spells.
 fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
@@ -1866,7 +1870,8 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     divider(d, area, y + 1)?;
 
     // The skills, what fits of the next one faded.
-    let known = stats.known();
+    // Spells only: gains are there in the stats.
+    let known = stats.spells();
     let list_top = y + 4;
     // Rows a pixel apart, the last needing no gap under it.
     let visible = ((bottom + 1 - list_top - ROW) / (ROW + 1) + 1).max(1) as usize;
@@ -1883,22 +1888,15 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
             light: if i < first + visible { 8 } else { 4 },
         };
         s.clear();
-        let after = match SKILLS[skill].kind {
-            Kind::Gain(growth, _) => {
-                let _ = write!(s, "+{}", stats.gained(skill));
-                [(growth.short(), GREY), (s.as_str(), WHITE)]
-            }
-            _ => {
-                let cost = stats.cost(skill, progress);
-                let _ = write!(s, "{cost}");
-                let color = if cost > stats.mp { GREY } else { WHITE };
-                [(s.as_str(), color), ("MP", GREY)]
-            }
-        };
-        let color = if usable_here(stats, skill, progress) {
-            YELLOW
-        } else {
-            WHITE
+        let cost = stats.cost(skill, progress);
+        let _ = write!(s, "{cost}");
+        // Grey without the MP for it.
+        let short = cost > stats.mp;
+        let after = [(s.as_str(), if short { GREY } else { WHITE }), ("MP", GREY)];
+        let color = match () {
+            _ if short => GREY,
+            _ if usable_here(stats, skill, progress) => YELLOW,
+            _ => WHITE,
         };
         skills::draw_row(
             &mut d,
@@ -2043,10 +2041,18 @@ fn draw_weapon_warning<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
-/// The gear in the bag that goes in `slot`.
-fn fitting(inventory: &[u8], slot: Slot) -> impl Iterator<Item = usize> + '_ {
-    owned(inventory)
-        .filter(move |&item| matches!(ITEMS[item].effect, Effect::Equip(s, ..) if s == slot))
+/// The gear in the bag that goes in `slot`, the best first: what raises
+/// its stat most, the later in the list of items of two the same.
+fn fitting(inventory: &[u8], slot: Slot) -> impl Iterator<Item = usize> {
+    let raise = |item: usize| match ITEMS[item].effect {
+        Effect::Equip(s, _, n) if s == slot => Some(n),
+        _ => None,
+    };
+    let mut gear: heapless::Vec<usize, ITEM_COUNT> = owned(inventory)
+        .filter(|&item| raise(item).is_some())
+        .collect();
+    gear.sort_unstable_by_key(|&item| core::cmp::Reverse((raise(item), item)));
+    gear.into_iter()
 }
 
 /// Items the player has that a shop buys.
@@ -2066,7 +2072,6 @@ fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::ITEM_COUNT;
 
     #[test]
     fn long_lines_scroll_from_the_start_for_each_item() {
@@ -2206,6 +2211,22 @@ mod tests {
         right: true,
         ..NONE
     };
+
+    /// Gear to pick from comes best first.
+    #[test]
+    fn the_best_gear_first() {
+        let mut inventory = [0; ITEM_COUNT];
+        for id in ["bo-staff", "sword", "katana", "ninjaku", "big-sword"] {
+            inventory[item(id)] = 1;
+        }
+        let attack = |item: usize| match ITEMS[item].effect {
+            Effect::Equip(_, _, n) => n,
+            _ => 0,
+        };
+        let weapons: std::vec::Vec<u16> = fitting(&inventory, Slot::Weapon).map(attack).collect();
+        assert_eq!(weapons.len(), 5);
+        assert!(weapons.is_sorted_by(|a, b| a >= b), "{weapons:?}");
+    }
 
     /// The Skills tab comes once there's a scroll and a weapon to put it
     /// in: the scroll goes in a slot, and taking it out gives it back.

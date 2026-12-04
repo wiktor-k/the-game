@@ -11,12 +11,12 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
-        EMOTE_SLOW, EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE,
-        FX_SPARK, FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
+        CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
+        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
+        FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{self, Boost, Effect, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
+    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
     menu::{Action, Menu},
     npc::{Npc, Op},
     skills::{self, Kind, MAX_SLOTS},
@@ -408,6 +408,8 @@ pub struct Battle {
     /// What a monster falling left behind, until it's gone and it goes in
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
+    /// What went in the bag, for "Got" notes, until the game takes them.
+    pub drops: heapless::Vec<(Gain, u8), 8>,
     dropped_cards: [u8; CARD_COUNT],
     /// Events monsters' scripts triggered, see [`Battle::events`].
     events: heapless::Vec<&'static str, 4>,
@@ -502,6 +504,7 @@ impl Battle {
             dropped: [0; ITEM_COUNT],
             dropped_cards: [0; CARD_COUNT],
             events: heapless::Vec::new(),
+            drops: heapless::Vec::new(),
             dying: None,
             rng: seed | 1,
         };
@@ -609,9 +612,10 @@ impl Battle {
             let cost = stats.cost(skill, progress);
             s.clear();
             let _ = write!(s, "{cost}");
+            // Grey without the MP for it.
             let color = if cost > stats.mp { GREY } else { WHITE };
             let after = [(s.as_str(), color), ("MP", GREY)];
-            skills::draw_row(d, (skill, progress), WHITE, (left + 4, right, y), after)?;
+            skills::draw_row(d, (skill, progress), color, (left + 4, right, y), after)?;
             if row == cursor {
                 ui::cursor(d, Point::new(left + 2, y + 6), false)?;
             }
@@ -930,6 +934,8 @@ impl Battle {
         }
         match (SKILLS[skill].kind, target) {
             (Kind::Spell(spell, _), Fighter::Enemy(_)) => {
+                // Each cast a little more at home in its element.
+                party[member].lean(spell, skills::CAST_STEP);
                 let cast = Act::Spell {
                     spell,
                     who: Fighter::Party(member),
@@ -1391,13 +1397,10 @@ impl Battle {
                         }
                         // What it left behind, in the bag right away.
                         if ticks >= VANISH_TICKS {
-                            self.phase = match self.collect(inventory, cards) {
-                                true => {
-                                    sound = Some(Sfx::Item);
-                                    Phase::Show(SHOW_TICKS)
-                                }
-                                false => Phase::Show(AFTER),
-                            };
+                            if self.collect(inventory, cards) {
+                                sound = Some(Sfx::Item);
+                            }
+                            self.phase = Phase::Show(AFTER);
                         }
                     }
                 }
@@ -1481,36 +1484,20 @@ impl Battle {
         sound
     }
 
-    /// Puts what fallen monsters left behind in the bag, and says so, like
-    /// "Got Apple!": whether there was anything.
+    /// Puts what fallen monsters left behind in the bag, for a "Got" note
+    /// each ([`Battle::drops`]): whether there was anything.
     fn collect(&mut self, inventory: &mut [u8], cards: &mut [u8]) -> bool {
-        let mut got = Message::new();
-        let name = |got: &mut Message, args: core::fmt::Arguments| {
-            let _ = got.push_str(if got.is_empty() { "Got " } else { ", " });
-            let _ = got.write_fmt(args);
-        };
-        for (item, n) in core::mem::replace(&mut self.dropped, [0; ITEM_COUNT])
-            .into_iter()
-            .enumerate()
-            .filter(|&(_, n)| n > 0)
-        {
+        let items = core::mem::replace(&mut self.dropped, [0; ITEM_COUNT]);
+        for (item, n) in items.into_iter().enumerate().filter(|&(_, n)| n > 0) {
             items::add(&mut inventory[item], n);
-            name(&mut got, format_args!("{}", ITEMS[item].name));
+            let _ = self.drops.push((Gain::Item(item), n));
         }
-        for (card, n) in core::mem::replace(&mut self.dropped_cards, [0; CARD_COUNT])
-            .into_iter()
-            .enumerate()
-            .filter(|&(_, n)| n > 0)
-        {
+        let cards_left = core::mem::replace(&mut self.dropped_cards, [0; CARD_COUNT]);
+        for (card, n) in cards_left.into_iter().enumerate().filter(|&(_, n)| n > 0) {
             items::add(&mut cards[card], n);
-            name(&mut got, format_args!("{} card", CARDS[card].name));
+            let _ = self.drops.push((Gain::Card(card), n));
         }
-        if got.is_empty() {
-            return false;
-        }
-        let _ = got.push('!');
-        self.message = got;
-        true
+        !self.drops.is_empty()
     }
 
     /// Whether a drop of `chance` in a hundred comes up, if none has yet.
@@ -2070,9 +2057,10 @@ impl Battle {
         let mut line = Message::new();
         let _ = match (ap, found) {
             (0, 0) => Ok(()),
-            (0, _) => write!(line, "Won! {found} gold"),
+            // $: a coin.
+            (0, _) => write!(line, "Won! ${found}"),
             (_, 0) => write!(line, "Won! {ap} AP"),
-            _ => write!(line, "Won! {ap} AP, {found} gold"),
+            _ => write!(line, "Won! {ap} AP, ${found}"),
         };
         if !line.is_empty() {
             let _ = self.results.push(line);
@@ -2540,8 +2528,16 @@ impl Battle {
         let area = window(rows);
         ui::window(d, &area)?;
         for (i, line) in lines(text, columns).take(2).enumerate() {
-            let at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
-            ui::text(d, line, at, WHITE)?;
+            let mut at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
+            // A $ is a coin.
+            for (k, part) in line.split('$').enumerate() {
+                if k > 0 {
+                    GOLD.draw_all(d, at + Point::new(0, 2))?;
+                    at.x += GOLD.size().width as i32 + 1;
+                }
+                ui::text(d, part, at, WHITE)?;
+                at.x += part.len() as i32 * CHAR.width as i32;
+            }
         }
         Ok(())
     }

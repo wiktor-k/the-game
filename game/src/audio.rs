@@ -23,6 +23,12 @@ pub enum AudioEvent {
     /// Start a music track (index into the tracks maps name), looping.
     Music(u8),
     Sfx(Sfx),
+    /// Bring the music's volume to `volume` (of 255, all of it) over `ms`
+    /// milliseconds; a new track plays at full volume.
+    MusicVolume {
+        volume: u8,
+        ms: u16,
+    },
 }
 
 impl AudioEvent {
@@ -40,6 +46,8 @@ impl AudioEvent {
 /// Volumes in 1/256.
 const MUSIC_VOLUME: i32 = 200;
 const SFX_VOLUME: i32 = 256;
+/// The music at full volume, see [`Mixer::gain`].
+const FULL: i32 = 1 << 16;
 /// Sound effects that can play at once.
 const VOICES: usize = 4;
 
@@ -81,6 +89,11 @@ impl Voice {
 
 pub struct Mixer {
     music: Option<Voice>,
+    /// The music's volume, in 1/65536, where it's going, and how far a
+    /// sample at `SAMPLE_RATE`.
+    gain: i32,
+    target: i32,
+    step: i32,
     sfx: [Option<Voice>; VOICES],
     /// Output resampling: position between `prev` and `next` in 1/65536.
     phase: u32,
@@ -98,6 +111,9 @@ impl Mixer {
     pub const fn new() -> Self {
         Self {
             music: None,
+            gain: FULL,
+            target: FULL,
+            step: 0,
             sfx: [const { None }; VOICES],
             phase: 0,
             prev: 0,
@@ -114,7 +130,13 @@ impl Mixer {
                 let same = matches!((sound, playing), (Some(a), Some(b)) if core::ptr::eq(a, b));
                 if !same {
                     self.music = sound.map(|s| Voice::new(s, true));
+                    (self.gain, self.target) = (FULL, FULL);
                 }
+            }
+            AudioEvent::MusicVolume { volume, ms } => {
+                self.target = FULL * i32::from(volume) / 255;
+                let samples = (u32::from(ms) * SAMPLE_RATE / 1000).max(1) as i32;
+                self.step = ((self.target - self.gain).abs() / samples).max(1);
             }
             AudioEvent::Sfx(sfx) => {
                 // Restart the same sound if it's playing, else take a free
@@ -133,8 +155,13 @@ impl Mixer {
     /// The next sample at [`SAMPLE_RATE`].
     fn sample(&mut self) -> i16 {
         let mut sum = 0;
+        if self.gain != self.target {
+            let d = (self.target - self.gain).clamp(-self.step, self.step);
+            self.gain += d;
+        }
         if let Some(music) = &mut self.music {
-            sum += (i32::from(music.next().unwrap_or(0)) * MUSIC_VOLUME) >> 8;
+            let volume = (MUSIC_VOLUME * (self.gain >> 8)) >> 8;
+            sum += (i32::from(music.next().unwrap_or(0)) * volume) >> 8;
         }
         for slot in &mut self.sfx {
             if let Some(voice) = slot {
@@ -186,6 +213,25 @@ mod tests {
             loudness(&mut mixer, rate); // skip a quiet intro
             assert!(loudness(&mut mixer, rate) > 100, "silent at {rate} Hz");
         }
+    }
+
+    /// The music fades out and back in; a new track is loud at once.
+    #[test]
+    fn music_fades() {
+        let mut mixer = Mixer::new();
+        mixer.handle(AudioEvent::Music(0));
+        loudness(&mut mixer, 16_000);
+        let loud = loudness(&mut mixer, 16_000);
+        let fade = |volume| AudioEvent::MusicVolume { volume, ms: 100 };
+        mixer.handle(fade(0));
+        loudness(&mut mixer, 16_000);
+        assert_eq!(loudness(&mut mixer, 16_000), 0, "still playing");
+        mixer.handle(fade(255));
+        loudness(&mut mixer, 16_000);
+        assert!(loudness(&mut mixer, 16_000) > loud / 4, "didn't come back");
+        mixer.handle(fade(0));
+        mixer.handle(AudioEvent::Music(1));
+        assert!(loudness(&mut mixer, 16_000) > 0, "a new track silent");
     }
 
     #[test]

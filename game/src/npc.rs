@@ -825,7 +825,11 @@ impl Npc {
                     }
                     *world.healed = true;
                 }
-                Op::Warp(n) => *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]),
+                // Away from here: the script's over.
+                Op::Warp(n) => {
+                    *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]);
+                    thread.wait = Wait::Done;
+                }
                 Op::GiveGold(gold) => {
                     *world.gold = world.gold.saturating_add(u32::from(gold));
                     let _ = world.sounds.push(Sfx::Coin);

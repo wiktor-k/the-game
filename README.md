@@ -200,7 +200,7 @@ doesn't stop anything, and walking away closes it.
 | `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
 | `(use ((a b) …) …)` | a branch for a pair: picking either one asks "And with what?" for the other, then runs it, e.g. `((onigiri fish) (take onigiri) (take fish) (give sushi))`. One of a pair is greyed out without something in the bag to go with it; an item can't be both alone and in a pair |
 | `(use "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(use "Give what?" (food (take picked) (say "Yum!")))` |
-| `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object |
+| `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object; the script ends there |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
 | `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); against a hand stronger than theirs (in all) they're wary: from 1 up a card of a kind in their hand is guarded, played when the player has one card left to answer with, put where it's hard to take, and taken back first, and at 3 they weigh the player's best answer too; `friendly`: no card changes hands; otherwise the winner takes one card it flipped, or all of them after a perfect game (every card on the board its own). Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
@@ -320,7 +320,8 @@ A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
 damage); gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
-picker list every stat a swap changes. `Items/Gear` holds armor and accessory
+picker list every stat a swap changes. The picker has the best first, what
+raises its stat most. `Items/Gear` holds armor and accessory
 icons cut out of the pack's `Ui/Skill Icon`. A weapon's `(slots n)`, 1
 or 2 (`MAX_SLOTS`), holds scrolls; they show as rings after its name,
 filled where a scroll is.
@@ -494,7 +495,8 @@ monsters are gone until the map is entered again, unless `defeated`.
 ```
 
 A scroll goes in a weapon's slot from the Skills tab (shown once someone
-knows a skill, or has a weapon with slots and a scroll). Battles won give
+knows a spell, or has a weapon with slots and a scroll), which lists their
+spells, grey without the MP for them; gains are in their stats. Battles won give
 the monsters' `(ap n)` to each scroll in the weapons of those standing (75%
 each with two learning, 150% for two of the same); at `learn` AP the skill
 is learnt and the scroll crumbles away. Taking a scroll out, or changing
@@ -511,7 +513,8 @@ learnt, and can be learnt again and again, each time slower: `learn` × (1
 + times / 2). Constants are in `game/src/skills.rs`.
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
-opposite one (fire and ice, thunder and rock), within ±50. Spells learn
+opposite one (fire and ice, thunder and rock), each cast that works 1
+(`CAST_STEP`), within ±50. Spells learn
 (100 + a)% as fast and are (100 + a/2)% as strong. The status screen
 shows the element they're most at home in.
 

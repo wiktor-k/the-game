@@ -89,6 +89,8 @@ const GET_UP: u16 = 16;
 const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_UP;
 /// Waking up, a script's `(wake)`: in bed, dark, about to fade in.
 pub(crate) const WAKE: u16 = IN_BED + FADE + DARK;
+/// How long the music takes to come back after a night's sleep, in ticks.
+const MUSIC_BACK: u16 = 2 * TICKS_PER_SECOND as u16;
 /// How far into the bed the leader lies, from the top of its second tile,
 /// and how much of them shows: the head.
 const TUCK: i32 = 3;
@@ -381,6 +383,22 @@ impl Game {
             let pos = pillow + (from - pillow) * walked / i32::from(GET_UP);
             (pos, Dir::towards(pillow, from), u32::from(t - up) + 1)
         };
+        // The music fades out to the chime, and back in after it.
+        let ms = |ticks: u16| (u32::from(ticks) * 1000 / TICKS_PER_SECOND) as u16;
+        if t == 1 {
+            let fade = AudioEvent::MusicVolume {
+                volume: 0,
+                ms: ms(IN_BED + FADE),
+            };
+            let _ = self.audio.push(fade);
+        }
+        if t == WAKE + 1 {
+            let fade = AudioEvent::MusicVolume {
+                volume: 255,
+                ms: ms(MUSIC_BACK),
+            };
+            let _ = self.audio.push(fade);
+        }
         if t == IN_BED + FADE {
             self.play(Sfx::Rest);
             for plot in assets::PLOTS {
@@ -746,6 +764,10 @@ impl Game {
                 &mut self.npcs,
             );
             let fleeing = battle.fleeing();
+            // What a fallen monster left, in the bag already: a note.
+            for drop in core::mem::take(&mut battle.drops) {
+                let _ = self.notes.push_back(drop);
+            }
             let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
             if let Some(sfx) = sound {
                 self.play(sfx);
@@ -2034,7 +2056,11 @@ impl Game {
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
             let height = (ui::CHAR.height + 8).max(icon_size.height + 6);
             let x = (size.width.saturating_sub(width) / 2) as i32;
-            let y = match self.dialogue.is_some() && self.dialogue_top() || self.menu.is_some() {
+            // Out of the way of a battle's windows too.
+            let below = self.dialogue.is_some() && self.dialogue_top()
+                || self.menu.is_some()
+                || self.battle.as_ref().is_some_and(|b| b.panel_top);
+            let y = match below {
                 true => size.height as i32 - height as i32 - 4,
                 false => 4,
             };
@@ -3717,8 +3743,15 @@ mod tests {
         tap(&mut game, down);
         tap(&mut game, PRESS_A); // Offer
         tap(&mut game, PRESS_A); // the cup
+        // Warped away, it doesn't ask again.
+        let mut glowed = false;
         for _ in 0..200 {
-            if game.dialogue.is_some() {
+            if let Some(dialogue) = &game.dialogue {
+                glowed |= dialogue.text.contains("glows");
+                assert!(
+                    !(glowed && dialogue.text.starts_with("What")),
+                    "asked again"
+                );
                 tap(&mut game, PRESS_A);
             }
             game.update(Buttons::default());
@@ -3916,8 +3949,8 @@ mod tests {
     }
 
     /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,
-    /// while the screen fades out and back in, then gets up where they
-    /// stood. A new level heals too.
+    /// while the screen and the music fade out and back in, a chime in
+    /// between, then gets up where they stood.
     #[test]
     fn rest_in_bens_bed() {
         let tap = |game: &mut Game, b: Buttons| {
@@ -3950,15 +3983,28 @@ mod tests {
         }
         let bed = game.npcs.iter().find(|n| n.def.name == "bed").unwrap();
         let (stood, bed) = (game.player.pos, bed.actor.px());
+        game.take_audio();
         tap(&mut game, a); // "Yes, please."
         assert!(game.in_bed(), "not in bed");
         assert_eq!(game.player.px(), bed - Point::new(0, map::TILE - TUCK));
         let mut darkest = 8;
+        let mut heard = std::vec::Vec::new();
         for _ in 0..SLEEP_TICKS {
             darkest = darkest.min(game.light());
+            heard.extend(game.take_audio().into_iter().filter(|e| match e {
+                AudioEvent::Sfx(sfx) => *sfx == Sfx::Rest,
+                _ => matches!(e, AudioEvent::MusicVolume { .. }),
+            }));
             game.update(Buttons::default());
         }
         assert_eq!(darkest, 0, "never dark");
+        // The music fades out, the chime, the music fades back in.
+        let volume = |e: &AudioEvent| match e {
+            AudioEvent::MusicVolume { volume, .. } => Some(*volume),
+            _ => None,
+        };
+        let heard: std::vec::Vec<_> = heard.iter().map(volume).collect();
+        assert_eq!(heard, [Some(0), None, Some(255)]);
         assert!(game.sleep.is_none() && game.light() == 8, "still asleep");
         assert_eq!(game.player.pos, stood);
         assert!(
@@ -4766,7 +4812,7 @@ mod battle_tests {
     }
 
     /// What a monster leaves behind is in the bag as soon as it's gone,
-    /// said in the battle, which goes on.
+    /// with a note, while the battle goes on.
     #[test]
     fn drops_go_in_the_bag_as_monsters_fall() {
         let mut game = fight(0);
@@ -4776,17 +4822,16 @@ mod battle_tests {
         battle.set_def(0, cyclops.unwrap());
         battle.set_enemy_hp(0, 1);
         for _ in 0..500 {
-            let Some(battle) = &game.battle else {
-                panic!("over before it said so");
-            };
-            if battle.message().starts_with("Got") {
+            assert!(game.battle.is_some(), "over before the note");
+            if !game.notes.is_empty() {
                 break;
             }
             game.update(A);
             game.update(Buttons::default());
         }
         assert_eq!(game.inventory[eye], 1);
-        assert!(game.notes.is_empty(), "a note too");
+        assert!(game.battle.is_some(), "only once it was over");
+        assert!(game.notes.iter().any(|&n| n == (Gain::Item(eye), 1)));
     }
 
     /// A monster under a tree top walks out into plain view when the battle
@@ -5025,24 +5070,21 @@ mod battle_tests {
             assert!(game.battle.is_some(), "fled from the boss");
         }
         assert_eq!(game.inventory[bomb], 1, "the smoke bomb was used up");
-        let mut said = std::string::String::new();
+        let eye = item_index("cyclops-eye");
+        let mut noted = false;
         for _ in 0..2000 {
-            let Some(battle) = &game.battle else {
+            if game.battle.is_none() {
                 break;
-            };
-            said += battle.message();
+            }
+            noted |= game.notes.iter().any(|&n| n == (Gain::Item(eye), 1));
             game.update(A);
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "battle didn't end");
         assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
-        // It always leaves its eye and a scroll behind, said as it goes.
-        let eye = assets::ITEM_IDS
-            .iter()
-            .position(|&id| id == "cyclops-eye")
-            .unwrap();
+        // It always leaves its eye behind, with a note.
         assert_eq!(game.inventory[eye], 1);
-        assert!(said.contains("Got Fury Scroll, Cyclops Eye!"), "{said}");
+        assert!(noted, "no note for the eye");
 
         let warp = assets::CAVE2
             .warps
@@ -5686,7 +5728,7 @@ mod battle_tests {
     }
 
     /// A learnt spell from the Skill command, second of four: its MP, its
-    /// damage, no scroll used up.
+    /// damage, no scroll used up; it leans them towards its element.
     #[test]
     fn casting_a_learnt_spell() {
         let mut game = fight(0);
@@ -5705,6 +5747,8 @@ mod battle_tests {
         }
         assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
         assert!(hp(&game) < before, "the spell didn't land");
+        // A little more at home in fire, a little less in ice.
+        assert_eq!(game.party[0].affinity[..2], [11, -11]);
     }
 
     /// Winning teaches the scrolls in the party's weapons the monsters'

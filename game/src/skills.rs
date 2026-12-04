@@ -72,8 +72,9 @@ pub struct Progress {
 const SHARED: u32 = 75;
 const DOUBLED: u32 = 150;
 /// How far learning a spell moves affinity, towards its element and away
-/// from the opposite one; and how far it goes.
+/// from the opposite one, and casting it; and how far it goes.
 const AFFINITY_STEP: i8 = 10;
+pub const CAST_STEP: i8 = 1;
 const MAX_AFFINITY: i8 = 50;
 /// A spell being learnt, at progress p from 0 to 1: MP × (2 − p), power ×
 /// (½ + ½p), success (40 + 60p)%.
@@ -209,20 +210,23 @@ impl Stats {
             self.learnt[skill] = self.learnt[skill].saturating_add(1);
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
-                Kind::Spell(spell, _) => {
-                    let lean =
-                        |a: &mut i8, by: i8| *a = (*a + by).clamp(-MAX_AFFINITY, MAX_AFFINITY);
-                    lean(&mut self.affinity[spell as usize], AFFINITY_STEP);
-                    lean(
-                        &mut self.affinity[spell.opposite() as usize],
-                        -AFFINITY_STEP,
-                    );
-                }
+                Kind::Spell(spell, _) => self.lean(spell, AFFINITY_STEP),
                 Kind::Heal(_) => {}
             }
             let _ = learnt.push(skill);
         }
         learnt
+    }
+
+    /// Moves their affinity `by` towards `element`, and as far away from
+    /// the opposite one, within `MAX_AFFINITY`.
+    pub fn lean(&mut self, element: Spell, by: i8) {
+        let mut lean = |e: Spell, by: i8| {
+            let a = &mut self.affinity[e as usize];
+            *a = (*a + by).clamp(-MAX_AFFINITY, MAX_AFFINITY);
+        };
+        lean(element, by);
+        lean(element.opposite(), -by);
     }
 
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,
@@ -280,35 +284,6 @@ impl Stats {
             Some(p) => (2 * mp - p.of(mp)) as u16,
             None => mp as u16,
         }
-    }
-
-    /// The skills to list for them: those known, then those they're
-    /// learning for the first time, with how far along.
-    pub fn known(&self) -> heapless::Vec<(usize, Option<Progress>), SKILL_COUNT> {
-        let mut known: heapless::Vec<_, SKILL_COUNT> = (0..SKILL_COUNT)
-            .filter(|&s| self.learnt[s] > 0)
-            .map(|s| (s, None))
-            .collect();
-        for (skill, progress) in (0..MAX_SLOTS).filter_map(|n| self.learning(n)) {
-            if !known.iter().any(|&(s, _)| s == skill) {
-                let _ = known.push((skill, Some(progress)));
-            }
-        }
-        known
-    }
-
-    /// How much a gain has given them all told, learnt and being learnt.
-    pub fn gained(&self, skill: usize) -> u16 {
-        let Kind::Gain(_, gain) = SKILLS[skill].kind else {
-            return 0;
-        };
-        let learning =
-            (0..MAX_SLOTS).filter(|&n| self.learning(n).is_some_and(|(s, _)| s == skill));
-        let so_far: u16 = learning
-            .filter_map(|n| self.scrolls[n])
-            .map(|s| u16::from(s.gained))
-            .sum();
-        u16::from(self.learnt[skill]) * gain + so_far
     }
 
     /// The scrolls in their weapon that would lose what they've learnt if
@@ -428,15 +403,15 @@ pub fn bar<D: DrawTarget<Color = Rgb565>>(
     d.fill_solid(&Rectangle::new(at, Size::new(lit, 1)), BAR_FILL)
 }
 
-/// A weapon's `count` slots, after its name at `at`: rings, filled where
-/// `filled` says a scroll is.
+/// A weapon's `count` slots, after its name at `at`: grey rings in the
+/// middle of the line, filled where `filled` says a scroll is.
 pub fn dots<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
     count: usize,
     filled: impl Fn(usize) -> bool,
-    color: Rgb565,
 ) -> Result<(), D::Error> {
+    let color = GREY;
     const RING: [(i32, i32); 12] = [
         (1, 0),
         (2, 0),
@@ -452,7 +427,7 @@ pub fn dots<D: DrawTarget<Color = Rgb565>>(
         (3, 4),
     ];
     for n in 0..count {
-        let at = at + Point::new(n as i32 * 7, 3);
+        let at = at + Point::new(n as i32 * 7, 2);
         for (x, y) in RING {
             d.fill_solid(
                 &Rectangle::new(at + Point::new(x, y), Size::new(1, 1)),
