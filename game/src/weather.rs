@@ -65,6 +65,27 @@ impl Weather {
         }
     }
 
+    /// From now on `clouds` clouds (at most `MAX_CLOUDS`): more drift in
+    /// from the left, those too many go.
+    pub fn set_clouds(&mut self, clouds: u8) {
+        self.count = usize::from(clouds).min(MAX_CLOUDS);
+        self.clouds.truncate(self.count);
+    }
+
+    /// How many clouds, and whether it rains.
+    #[cfg(test)]
+    pub fn wanted(&self) -> (usize, bool) {
+        (self.count, self.raining)
+    }
+
+    /// Rain from now on, or not.
+    pub fn set_rain(&mut self, raining: bool) {
+        self.raining = raining;
+        if !raining {
+            self.drops.clear();
+        }
+    }
+
     /// A tick, with the camera showing `view` of the map: clouds that drift
     /// out of it come again from its left, drops that land splash and fall
     /// again from its top.

@@ -152,6 +152,11 @@ pub enum Op {
     GiveCards,
     /// The party stands in a pose on the map, `None` as usual.
     Pose(Option<Pose>),
+    /// The map's weather from now till it's left: so many clouds' shadows,
+    /// rain or not, so many falling leaves.
+    Clouds(u8),
+    Rain(bool),
+    Leaves(u8),
     /// Asks the player to pick one of these items from the bag, with
     /// `title` instead of "Use what?"; the script goes on if they do, and
     /// if they don't it jumps to `otherwise`, or stops without one. An item
@@ -329,6 +334,9 @@ impl Op {
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::ScaleShop(wares) => format!("Op::ScaleShop(&{wares:?})"),
             Op::GiveCards => "Op::GiveCards".into(),
+            Op::Clouds(n) => format!("Op::Clouds({n})"),
+            Op::Rain(on) => format!("Op::Rain({on})"),
+            Op::Leaves(n) => format!("Op::Leaves({n})"),
             Op::Pose(pose) => match pose {
                 Some(pose) => format!("Op::Pose(Some(Pose::{pose:?}))"),
                 None => "Op::Pose(None)".into(),
@@ -1583,6 +1591,23 @@ impl Compiler<'_> {
             "give-cards" => {
                 arity(0..=0)?;
                 self.ops.push(Op::GiveCards);
+            }
+            "clouds" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Clouds(int(&args[0], 0..=4)? as u8));
+            }
+            "leaves" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Leaves(int(&args[0], 0..=8)? as u8));
+            }
+            "rain" => {
+                arity(0..=1)?;
+                let on = match args.first().map(symbol).transpose()? {
+                    None | Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err(format!("line {line}: expected (rain) or (rain off)")),
+                };
+                self.ops.push(Op::Rain(on));
             }
             "pose" => {
                 arity(1..=1)?;

@@ -43,6 +43,18 @@ impl Leaves {
         }
     }
 
+    /// How many leaves.
+    #[cfg(test)]
+    pub fn wanted(&self) -> usize {
+        self.count
+    }
+
+    /// From now on `count` leaves (at most `MAX_LEAVES`).
+    pub fn set(&mut self, count: u8) {
+        self.count = usize::from(count).min(MAX_LEAVES);
+        self.leaves.truncate(self.count);
+    }
+
     /// A tick, with the camera showing `view` of the map: those that drift
     /// out of it start again at its top.
     pub fn update(&mut self, view: &Rectangle) {

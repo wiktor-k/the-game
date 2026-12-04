@@ -193,6 +193,7 @@ doesn't stop anything, and walking away closes it.
 | `(shop-scales (item price) …)` | the same, selling for Scales, the snake's money, at these prices; it buys nothing |
 | `(give-cards)` | opens the Cards to give cards away, each for its strength in Scales, asked first; the script waits until they're closed |
 | `(pose attack)`, `(pose cheer)`, `(pose stand)` | the party strikes a battle pose on the map, or stands as usual again; a new map ends it |
+| `(clouds n)`, `(rain)`, `(rain off)`, `(leaves n)` | the map's weather until it's left: n clouds' shadows (up to 4), rain or none, n falling leaves (up to 8) |
 | `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
 | `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
@@ -234,6 +235,12 @@ rainy days: one day in four (`RAINY_DAYS`), a night's sleep deciding, sets
 the flag `raining`, which scripts can check too. Rain falls and splashes
 (`FX/Particle/Rain.png`, `RainOnFloor.png`) and darkens the map a little.
 The world is drawn through `weather::Shaded`, which does the darkening.
+
+`init`, a string of script commands, is the map's own script, run as it's
+entered before it's shown and again after a night's sleep, like an
+invisible NPC's `start` coming first: e.g. `(when storm (clouds 4)
+(rain))` to set the weather for a scene. What a script sets lasts until
+the map is left; the next time, the properties and `init` decide again.
 
 Everyone who walks (characters and animals) has a shadow: the ground under
 their feet drawn again, darker, through an oval mask (`scaled::Shade`), so

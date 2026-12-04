@@ -390,6 +390,11 @@ impl Game {
             let raining = npc::roll(&mut self.rng).is_multiple_of(RAINY_DAYS);
             self.flags[usize::from(assets::RAINING)] = raining;
             self.weather = self.weather_here();
+            self.leaves = leaves::Leaves::new(self.map.leaves());
+            // The map's own script decides the weather again.
+            if let Some(init) = self.npcs.iter_mut().find(|n| n.def.name == ":init") {
+                init.restart();
+            }
             // Who's away is back.
             for &flag in assets::AWAY {
                 self.flags[usize::from(flag)] = false;
@@ -1758,6 +1763,8 @@ impl Game {
                 healed: &mut healed,
                 fight: &mut self.fight,
                 rng: &mut self.rng,
+                weather: &mut self.weather,
+                leaves: &mut self.leaves,
                 player: &self.player,
                 actors: &actors,
             };
@@ -4706,6 +4713,49 @@ mod battle_tests {
         for _ in 0..200 {
             assert!((2..=3).contains(&battle.leaves(0).0));
         }
+    }
+
+    /// A map's `init` script sets the weather before the map is shown,
+    /// and again after a night's sleep; any script can change it.
+    #[test]
+    fn a_map_script_sets_the_weather() {
+        let base = arena(0);
+        let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
+            name: ":init",
+            sprite: Sprite::Hidden(Size::zero()),
+            chest: None,
+            plot: None,
+            monster: None,
+            feet: Point::new(-64, -64),
+            level: 0,
+            dir: Dir::Down,
+            ops: &[
+                npc::Op::Clouds(3),
+                npc::Op::Rain(true),
+                npc::Op::Leaves(5),
+                npc::Op::End,
+            ],
+            start: Some(0),
+            talk: None,
+            touch: None,
+            when: None,
+            unless: None,
+            defeated: None,
+            reach: 0,
+            ambush: false,
+            random: false,
+            fed: None,
+            away: None,
+        }]));
+        let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));
+        // Set up as the map is entered.
+        let mut game = Game::with_map(Map::new(data), Point::new(24, 24));
+        assert_eq!(
+            (game.weather.wanted(), game.leaves.wanted()),
+            ((3, true), 5)
+        );
+        game.weather.set_rain(false);
+        assert_eq!(game.weather.wanted(), (3, false));
     }
 
     /// What a monster leaves behind is in the bag as soon as it's gone,

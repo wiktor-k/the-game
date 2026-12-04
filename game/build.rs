@@ -1029,6 +1029,27 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             path.display()
         );
     }
+    // The map's own script, first of all: an NPC nobody sees.
+    match map.properties.get("init") {
+        Some(tiled::PropertyValue::StringValue(init)) => {
+            let script = ctx
+                .compile(&format!("(on start {init})"), Some(&parts.dir))
+                .unwrap_or_else(|e| fail(&format!("init: {e}")));
+            let ops = ops_code(&script, ctx).join(", ");
+            parts.npcs.insert(
+                0,
+                format!(
+                    "NpcDef {{ name: \":init\", sprite: Sprite::Hidden(Size::zero()), chest: None, \
+                     plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
+                     ops: &[{ops}], start: {:?}, talk: None, touch: None, fed: None, when: None, \
+                     unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false }}",
+                    script.start
+                ),
+            );
+        }
+        None => {}
+        _ => fail("init must be a string, script commands"),
+    }
     if parts.npcs.len() > MAX_NPCS {
         fail(&format!("at most {MAX_NPCS} NPCs per map"));
     }
@@ -1744,25 +1765,7 @@ fn npc_def(
     if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random) {
         return Err("only monsters can have defeated, reach, ambush or random".into());
     }
-    let ops: Vec<String> = script
-        .ops
-        .iter()
-        .map(|op| match op {
-            // Numbered here, resolved once all maps are read.
-            script::Op::Warp { map, point } => {
-                let key = (map.clone(), point.clone());
-                let n = match ctx.warps.iter().position(|w| *w == key) {
-                    Some(n) => n,
-                    None => {
-                        ctx.warps.push(key);
-                        ctx.warps.len() - 1
-                    }
-                };
-                format!("Op::Warp({n})")
-            }
-            _ => op.to_rust(),
-        })
-        .collect();
+    let ops = ops_code(script, ctx);
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
@@ -1774,6 +1777,28 @@ fn npc_def(
         script.touch,
         script.fed,
     ))
+}
+
+/// A script's ops as code; warps numbered, resolved once all maps are read.
+fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
+    let warp = |map: &String, point: &String, ctx: &mut Context| {
+        let key = (map.clone(), point.clone());
+        match ctx.warps.iter().position(|w| *w == key) {
+            Some(n) => n,
+            None => {
+                ctx.warps.push(key);
+                ctx.warps.len() - 1
+            }
+        }
+    };
+    script
+        .ops
+        .iter()
+        .map(|op| match op {
+            script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
+            _ => op.to_rust(),
+        })
+        .collect()
 }
 
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),

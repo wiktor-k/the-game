@@ -133,6 +133,11 @@ pub enum Op {
     GiveCards,
     /// The party stands in a pose on the map, `None` as usual.
     Pose(Option<Pose>),
+    /// The map's weather from now till it's left: so many clouds' shadows,
+    /// rain or not, so many falling leaves.
+    Clouds(u8),
+    Rain(bool),
+    Leaves(u8),
     /// Asks the player to pick one of these items, with `title` instead of
     /// "Use what?"; goes on if they do, jumps to `otherwise` if they don't,
     /// or stops without one. One in `pairs` needs another to go with it.
@@ -361,6 +366,9 @@ pub struct World<'a> {
     pub fight: &'a mut Fight,
     /// For `(one-of …)`.
     pub rng: &'a mut u32,
+    /// The map's clouds, rain and falling leaves.
+    pub weather: &'a mut crate::weather::Weather,
+    pub leaves: &'a mut crate::leaves::Leaves,
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
@@ -473,6 +481,11 @@ impl Npc {
             picked: None,
             won: None,
         }
+    }
+
+    /// Runs its `start` section again from the top.
+    pub fn restart(&mut self) {
+        self.start = Thread::new(self.def.start);
     }
 
     /// Puts it at `feet` instead, as if it had started there.
@@ -878,6 +891,9 @@ impl Npc {
                     thread.wait = Wait::Giving;
                 }
                 Op::Pose(pose) => *world.pose = pose,
+                Op::Clouds(n) => world.weather.set_clouds(n),
+                Op::Rain(on) => world.weather.set_rain(on),
+                Op::Leaves(n) => world.leaves.set(n),
                 Op::Save => {
                     if world.dialogue.is_some() || *world.saving {
                         thread.pc -= 1;
