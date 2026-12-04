@@ -28,7 +28,9 @@
     scroll's icon.
   - Battle commands: Attack, Skill, Defend, Use; Skill only once something
     is learned or socketed. Learning ones are grey with a thin bar under
-    them; no success % shown.
+    them; no success % shown. The picker (mocked up, agreed): compact,
+    where the commands go, name and MP on top, four rows; what the skill
+    does in the note at the other edge, scrolling when it doesn't fit.
   - Non-elemental tech scrolls with the plain scroll icon, usable once as
     items too: Steal, Quick Hit, Scan, Cover. They don't move affinity.
   - The Skills tab (mocked up, agreed): after Status, shown only once
