@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="11" nextobjectid="32">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="11" nextobjectid="36">
  <properties>
   <property name="name" value="Mine B2"/>
   <property name="music" value="2 - The Cave"/>
@@ -512,6 +512,50 @@
    <properties>
     <property name="script-file" type="file" value="frog.lisp"/>
    </properties>
+  </object>
+  <object id="32" name="ore" x="168" y="204">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-4)
+  (give ore))</property>
+    <property name="unless" value="ore-4"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="33" name="ore" x="472" y="204">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-5)
+  (give ore))</property>
+    <property name="unless" value="ore-5"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="34" name="ore" x="552" y="108">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-6)
+  (give ore))</property>
+    <property name="unless" value="ore-6"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="35" name="ore" x="344" y="460">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-7)
+  (give ore))</property>
+    <property name="unless" value="ore-7"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

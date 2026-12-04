@@ -188,6 +188,9 @@
   "Vanish in a puff."
   (price 15))
 
+(item ore "Ore" "Resource/Ore.png" key
+  "Rock with a glint of metal in it.")
+
 (item small-key "Small Key" "Treasure/SilverKey.png" key
   "Opens one door.")
 

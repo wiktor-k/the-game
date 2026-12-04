@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="15">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="18">
  <properties>
   <property name="name" value="Old Mine"/>
   <property name="music" value="2 - The Cave"/>
@@ -331,6 +331,39 @@
     (say "The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.")))</property>
     <property name="sprite" value="Caveman"/>
     <property name="facing" value="left"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="15" name="ore" x="72" y="252">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-1)
+  (give ore))</property>
+    <property name="unless" value="ore-1"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="16" name="ore" x="280" y="252">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-2)
+  (give ore))</property>
+    <property name="unless" value="ore-2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="17" name="ore" x="472" y="220">
+   <properties>
+    <property name="icon" value="ore"/>
+    <property name="script">(on talk
+  (say &quot;Ore glints in the rubble at the wall.&quot;)
+  (set ore-3)
+  (give ore))</property>
+    <property name="unless" value="ore-3"/>
    </properties>
    <point/>
   </object>

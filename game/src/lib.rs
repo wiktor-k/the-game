@@ -3734,6 +3734,21 @@ mod tests {
         assert!(game.npcs[rin].hidden);
     }
 
+    /// Ore lies about the mine, each piece to be picked up once.
+    #[test]
+    fn ore_in_the_mine() {
+        let mut game = next_to(&assets::CAVE, "ore", Dir::Down, Dir::Up);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 5);
+        assert_eq!(has(&game, "ore"), 1);
+        game.update_npcs();
+        let left = game
+            .npcs
+            .iter()
+            .filter(|n| n.def.name == "ore" && !n.hidden);
+        assert_eq!(left.count(), 2, "the one picked up still there");
+    }
+
     /// The miner's wife has a rock scroll for the rubble: once it's been
     /// seen, while it's there and the party has none.
     #[test]
