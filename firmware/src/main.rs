@@ -106,6 +106,7 @@ impl Pad {
             b: self.b.is_low(),
             x: self.x.is_low(),
             y: self.y.is_low(),
+            repeat: false,
         }
     }
 }

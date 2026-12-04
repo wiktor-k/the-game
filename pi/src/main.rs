@@ -68,6 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             b: held(KeyCode::KEY_X),
             x: held(KeyCode::KEY_A) || held(KeyCode::KEY_ENTER),
             y: held(KeyCode::KEY_S),
+            repeat: false,
         };
         while next_tick <= Instant::now() {
             game.update(input);

@@ -89,14 +89,15 @@
          &quot;Talk to me when you're ready.&quot;)))
 (on talk
   (face player)
-  (ask &quot;Cards for scales, or scales for wares?&quot;
-    (&quot;Give cards&quot;
-      (give-cards)
-      (say &quot;Pleasure doing business.&quot;))
-    (&quot;Wares&quot;
-      (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
-                   (question-seed 25) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))
-    (&quot;Leave&quot;)))</property>
+  (loop
+    (ask &quot;Cards for scales, or scales for wares?&quot;
+      (&quot;Give cards&quot;
+        (give-cards)
+        (say &quot;Pleasure doing business.&quot;))
+      (&quot;Wares&quot;
+        (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
+                     (question-seed 25) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))
+      (&quot;Leave&quot; (break)))))</property>
     <property name="sprite" value="Snake"/>
    </properties>
    <point/>

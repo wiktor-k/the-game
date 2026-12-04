@@ -140,6 +140,9 @@ pub struct Buttons {
     pub b: bool,
     pub x: bool,
     pub y: bool,
+    /// Set by the game on an up or down it presses again while held:
+    /// lists don't go round from one end to the other on those.
+    pub repeat: bool,
 }
 
 impl Buttons {
@@ -155,6 +158,7 @@ impl Buttons {
             b: self.b && !before.b,
             x: self.x && !before.x,
             y: self.y && !before.y,
+            repeat: false,
         }
     }
 }
@@ -669,6 +673,7 @@ impl Game {
         {
             pressed.down |= down;
             pressed.up |= !down;
+            pressed.repeat = true;
         }
 
         let walking = input.up || input.down || input.left || input.right;
@@ -2297,6 +2302,7 @@ mod tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
 
     /// Saving from the menu in the village, then loading that save in a
@@ -2598,7 +2604,8 @@ mod tests {
     }
 
     /// The snake takes cards for Scales, a card's strength each, asked
-    /// first, but never the last of a kind; they buy its wares.
+    /// first, but never the last of a kind; they buy its wares. It asks
+    /// again until the player leaves.
     #[test]
     fn cards_for_scales_and_scales_for_wares() {
         let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
@@ -2640,10 +2647,12 @@ mod tests {
         };
         tap(&mut game, b);
         assert!(game.give.is_none());
-        assert!(said(&mut game, 10).contains("Pleasure"));
-        // The wares: a Revive Herb for 8 is too much; with 8, bought.
-        let herb = item_index("revive-herb");
+        let text = game.dialogue.as_ref().map(|d| d.text);
+        assert!(text.is_some_and(|t| t.contains("Pleasure")), "{text:?}");
         tap(&mut game, PRESS_A);
+        // Asked again: the wares. A Revive Herb for 8 is too much; with
+        // 8, bought.
+        let herb = item_index("revive-herb");
         until_choosing(&mut game, 10);
         tap(&mut game, down);
         tap(&mut game, PRESS_A);
@@ -2655,6 +2664,21 @@ mod tests {
         tap(&mut game, PRESS_A);
         tap(&mut game, PRESS_A);
         assert_eq!((game.inventory[herb], scales(&game)), (1, 0));
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        tap(&mut game, b);
+        until_choosing(&mut game, 10);
+        tap(&mut game, b);
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+        let asking = game
+            .dialogue
+            .as_ref()
+            .is_some_and(|d| d.text.starts_with("Cards for"));
+        assert!(!asking, "didn't leave");
     }
 
     /// Only whoever stands under the bridge or a tree top goes under it;
@@ -4602,6 +4626,7 @@ mod battle_tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
 
     /// A game standing right next to the monster, the battle started.
@@ -5549,6 +5574,7 @@ mod battle_tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
     const DEFEND: [Buttons; 2] = [
         Buttons {
@@ -6239,6 +6265,7 @@ mod npc_tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
     const A: Buttons = Buttons { a: true, ..NONE };
 
@@ -6585,6 +6612,7 @@ mod item_tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
 
     #[test]
@@ -6856,8 +6884,9 @@ mod item_tests {
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Denied)));
     }
 
-    /// Holding down in a list moves once, then after a moment on and on;
-    /// not in a menu opened while walking, until pressed again.
+    /// Holding down in a list moves once, then after a moment on and on,
+    /// up to its end; not in a menu opened while walking, until pressed
+    /// again.
     #[test]
     fn holding_down_scrolls_lists() {
         let mut game = in_the_village();
@@ -6880,6 +6909,13 @@ mod item_tests {
         tap(&mut game, X);
         assert_eq!(moves(&mut game, down, REPEAT_DELAY), 1, "before the repeat");
         assert_eq!(moves(&mut game, down, 3 * REPEAT_EVERY), 3);
+        // Held, it stops at the end; pressed again, it goes round.
+        let items = game.inventory.iter().filter(|&&n| n > 0).count();
+        moves(&mut game, down, 20 * REPEAT_EVERY);
+        assert_eq!(game.menu.as_ref().unwrap().cursor(), items - 1);
+        game.update(Buttons::default());
+        assert_eq!(moves(&mut game, down, 1), 1);
+        assert_eq!(game.menu.as_ref().unwrap().cursor(), 0, "didn't go round");
         tap(&mut game, Buttons { b: true, ..NONE });
         assert!(game.menu.is_none());
         // Walking down, then the menu opens.

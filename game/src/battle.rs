@@ -1011,7 +1011,7 @@ impl Battle {
         match self.phase {
             Phase::Command(before) => {
                 let commands = commands(&party[member]);
-                let cursor = step(before, pressed, commands.len());
+                let cursor = ui::step(before, pressed, commands.len());
                 self.phase = Phase::Command(cursor);
                 if cursor != before {
                     sound = Some(Sfx::Cursor);
@@ -1039,7 +1039,7 @@ impl Battle {
             }
             Phase::Skill(before) => {
                 let spells = party[member].spells();
-                let cursor = step(before, pressed, spells.len());
+                let cursor = ui::step(before, pressed, spells.len());
                 self.phase = Phase::Skill(cursor);
                 if cursor != before {
                     sound = Some(Sfx::Cursor);
@@ -1069,7 +1069,7 @@ impl Battle {
                 skill,
                 member: before,
             } => {
-                let who = step(before, pressed, party.len());
+                let who = ui::step(before, pressed, party.len());
                 if who != before {
                     sound = Some(Sfx::Cursor);
                 }
@@ -1201,7 +1201,7 @@ impl Battle {
                         down: pressed.down || pressed.right,
                         ..Buttons::default()
                     };
-                    let at = step(at, arrows, takers.len());
+                    let at = ui::step(at, arrows, takers.len());
                     takers.get(at).copied().unwrap_or(before)
                 };
                 if who != before {
@@ -2571,18 +2571,6 @@ fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
         Point::new(2, edge(size, height, top)),
         Size::new(width, height),
     )
-}
-
-/// `cursor` moved by up and down among `count` entries.
-fn step(cursor: usize, pressed: Buttons, count: usize) -> usize {
-    let count = count.max(1);
-    if pressed.up {
-        (cursor + count - 1) % count
-    } else if pressed.down {
-        (cursor + 1) % count
-    } else {
-        cursor.min(count - 1)
-    }
 }
 
 /// Party members an item for everyone points at, those standing; none for

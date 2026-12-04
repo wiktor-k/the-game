@@ -254,6 +254,7 @@ mod tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
     const A: Buttons = Buttons { a: true, ..NONE };
 

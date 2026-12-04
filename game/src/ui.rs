@@ -128,6 +128,19 @@ pub fn text_right<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
+/// The cursor on a list of `count` after `pressed`: up and down move it,
+/// round from one end to the other, but not on a held button's repeats.
+pub fn step(cursor: usize, pressed: crate::Buttons, count: usize) -> usize {
+    let last = count.max(1) - 1;
+    match () {
+        _ if pressed.up && cursor == 0 && !pressed.repeat => last,
+        _ if pressed.up => cursor.saturating_sub(1).min(last),
+        _ if pressed.down && cursor >= last && !pressed.repeat => 0,
+        _ if pressed.down => (cursor + 1).min(last),
+        _ => cursor.min(last),
+    }
+}
+
 /// What a press does to a yes-or-no question, see [`question`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
@@ -320,6 +333,27 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
     use embedded_graphics::mock_display::MockDisplay;
+
+    /// Lists go round from one end to the other, but not when the button
+    /// is held down.
+    #[test]
+    fn lists_go_round() {
+        let (up, down) = (
+            crate::Buttons {
+                up: true,
+                ..Default::default()
+            },
+            crate::Buttons {
+                down: true,
+                ..Default::default()
+            },
+        );
+        let held = |b: crate::Buttons| crate::Buttons { repeat: true, ..b };
+        assert_eq!((step(0, up, 3), step(2, down, 3)), (2, 0));
+        assert_eq!((step(0, held(up), 3), step(2, held(down), 3)), (0, 2));
+        assert_eq!((step(1, up, 3), step(1, held(down), 3)), (0, 2));
+        assert_eq!(step(0, down, 0), 0, "nothing in it");
+    }
 
     /// Lit at the top of the list, at the bottom at its end; nothing for a
     /// list that all shows.

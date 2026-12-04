@@ -116,6 +116,7 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
         b: bit(6),
         x: bit(7),
         y: bit(8),
+        repeat: false,
     };
     STATE.with_borrow_mut(|state| {
         let State {

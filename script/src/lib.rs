@@ -1233,6 +1233,7 @@ fn compile_with(
         sounds: defs.sounds,
         monsters: defs.monsters,
         monster,
+        loops: Vec::new(),
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -1274,6 +1275,9 @@ struct Compiler<'a> {
     monsters: &'a [Monster],
     /// Compiling a monster's script: battle commands only.
     monster: bool,
+    /// The end of each loop the commands are in, innermost last, for
+    /// `(break)`.
+    loops: Vec<usize>,
 }
 
 /// What a monster's script can do.
@@ -1917,12 +1921,22 @@ impl Compiler<'_> {
                 }
             }
             "loop" => {
-                let top = self.label();
+                let (top, end) = (self.label(), self.label());
                 self.place(top);
+                self.loops.push(end);
                 for stmt in args {
                     self.stmt(stmt)?;
                 }
+                self.loops.pop();
                 self.ops.push(Op::Jump(top));
+                self.place(end);
+            }
+            "break" => {
+                arity(0..=0)?;
+                let Some(&end) = self.loops.last() else {
+                    return Err(format!("line {line}: break outside a loop"));
+                };
+                self.ops.push(Op::Jump(end));
             }
             "if" => {
                 arity(2..=3)?;
@@ -2453,6 +2467,18 @@ mod tests {
             characters(fond).unwrap()[0].favorite.as_deref(),
             Some("sushi")
         );
+    }
+
+    /// (break) leaves the loop it's in, going on after it.
+    #[test]
+    fn break_leaves_a_loop() {
+        let src = r#"(on talk
+            (loop (say "again") (when done (break)) (set done))
+            (say "out"))"#;
+        assert_eq!(talk(src, &mut State::default()), ["again", "again", "out"]);
+        let mut flags = Flags::default();
+        let err = compile("(on talk (break))", &mut flags, defs()).unwrap_err();
+        assert!(err.contains("break outside a loop"), "{err}");
     }
 
     #[test]

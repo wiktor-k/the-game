@@ -459,7 +459,7 @@ impl Slots {
         }
         if pressed.up || pressed.down {
             let rows = self.first() + SLOTS;
-            self.cursor = (self.cursor + if pressed.down { 1 } else { rows - 1 }) % rows;
+            self.cursor = ui::step(self.cursor, pressed, rows);
             return SlotAction::Play(Sfx::Cursor);
         }
         let filled = self.slot().filter(|&slot| saves[slot].is_some());

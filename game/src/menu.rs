@@ -287,6 +287,11 @@ impl Menu {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn cursor(&self) -> usize {
+        self.cursor
+    }
+
     /// Keeps the cursor on the list, after something in it ran out.
     pub(crate) fn fit_cursor(&mut self, inventory: &[u8]) {
         self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
@@ -435,13 +440,7 @@ impl Menu {
             return sound.map_or(Action::None, Action::Play);
         }
         let before = self.cursor;
-        if pressed.up {
-            self.cursor = self.cursor.saturating_sub(1);
-        }
-        if pressed.down {
-            self.cursor += 1;
-        }
-        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+        self.cursor = ui::step(self.cursor, pressed, self.rows(inventory));
         if self.cursor != before {
             sound = Some(Sfx::Cursor);
         }
@@ -499,13 +498,7 @@ impl Menu {
             };
         }
         let before = self.cursor;
-        if pressed.up {
-            self.cursor = self.cursor.saturating_sub(1);
-        }
-        if pressed.down {
-            self.cursor += 1;
-        }
-        self.cursor = self.cursor.min(self.rows(inventory).saturating_sub(1));
+        self.cursor = ui::step(self.cursor, pressed, self.rows(inventory));
         if self.cursor != before {
             return Action::Play(Sfx::Cursor);
         }
@@ -632,13 +625,9 @@ impl Menu {
         }
         let mut chosen = target;
         let all = ITEMS[item].for_all();
-        if pressed.up && !all {
-            chosen = chosen.saturating_sub(1);
+        if !all {
+            chosen = ui::step(chosen, pressed, party.len());
         }
-        if pressed.down && !all {
-            chosen += 1;
-        }
-        chosen = chosen.min(party.len().saturating_sub(1));
         self.target = Some(chosen);
         let sound = (chosen != target).then_some(Sfx::Cursor);
         if pressed.a && ITEMS[item].effect == Effect::Flee {
@@ -735,13 +724,7 @@ impl Menu {
             self.skill_row = None;
             return Action::None;
         };
-        let mut chosen = row;
-        if pressed.up {
-            chosen = chosen.saturating_sub(1);
-        }
-        if pressed.down {
-            chosen = (chosen + 1).min(rows(self.member).saturating_sub(1));
-        }
+        let chosen = ui::step(row, pressed, rows(self.member));
         self.skill_row = Some(chosen);
         if pressed.a && chosen < stats.slots() {
             let learning = stats.learning(chosen).is_some_and(|(_, p)| p.ap > 0);
@@ -787,13 +770,7 @@ impl Menu {
             self.scroll_pick = None;
             return Action::Play(Sfx::Close);
         }
-        let mut chosen = pick;
-        if pressed.up {
-            chosen = chosen.saturating_sub(1);
-        }
-        if pressed.down {
-            chosen = (chosen + 1).min(scrolls(inventory).count());
-        }
+        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory).count());
         self.scroll_pick = Some(chosen);
         if pressed.a {
             let scroll = chosen
@@ -830,13 +807,7 @@ impl Menu {
             self.message_ticks = 0;
             return Action::Play(Sfx::Close);
         }
-        let mut chosen = target;
-        if pressed.up {
-            chosen = chosen.saturating_sub(1);
-        }
-        if pressed.down {
-            chosen = (chosen + 1).min(party.len().saturating_sub(1));
-        }
+        let chosen = ui::step(target, pressed, party.len());
         self.target = Some(chosen);
         if !pressed.a {
             return match chosen != target {
@@ -884,13 +855,7 @@ impl Menu {
             self.member = (self.member + step) % members;
             return Action::Play(Sfx::Cursor);
         }
-        let mut chosen = slot;
-        if pressed.up {
-            chosen = chosen.saturating_sub(1);
-        }
-        if pressed.down {
-            chosen = (chosen + 1).min(SLOTS.len() - 1);
-        }
+        let chosen = ui::step(slot, pressed, SLOTS.len());
         self.slot = Some(chosen);
         // A weapon with scrolls learning: asked first.
         let weapon = SLOTS[chosen] == Slot::Weapon;
@@ -931,13 +896,7 @@ impl Menu {
             self.pick = None;
             return Action::Play(Sfx::Close);
         }
-        let mut chosen = pick;
-        if pressed.up {
-            chosen = chosen.saturating_sub(1);
-        }
-        if pressed.down {
-            chosen = (chosen + 1).min(fitting(inventory, slot).count());
-        }
+        let chosen = ui::step(pick, pressed, 1 + fitting(inventory, slot).count());
         self.pick = Some(chosen);
         if pressed.a {
             let sound = match chosen.checked_sub(1) {
@@ -968,12 +927,7 @@ impl Menu {
             return Action::Play(Sfx::Close);
         }
         let before = self.cursor;
-        if pressed.up {
-            self.cursor = self.cursor.saturating_sub(1);
-        }
-        if pressed.down {
-            self.cursor = (self.cursor + 1).min(self.rows(inventory).saturating_sub(1));
-        }
+        self.cursor = ui::step(self.cursor, pressed, self.rows(inventory));
         if self.cursor == before {
             return Action::None;
         }
@@ -2242,6 +2196,7 @@ mod tests {
         b: false,
         x: false,
         y: false,
+        repeat: false,
     };
     const A: Buttons = Buttons { a: true, ..NONE };
     const B: Buttons = Buttons { b: true, ..NONE };
