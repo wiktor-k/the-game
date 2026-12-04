@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="102">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="103">
  <properties>
   <property name="music" value="37 - Dark Forest"/>
   <property name="leaves" type="int" value="6"/>
@@ -395,6 +395,12 @@
   <object id="13" name="chest" x="552" y="46">
    <properties>
     <property name="chest" value="golden-egg"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="102" name="chest" x="584" y="30">
+   <properties>
+    <property name="chest" value="zero-card"/>
    </properties>
    <point/>
   </object>

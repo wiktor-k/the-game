@@ -516,7 +516,8 @@ pub struct Card {
     pub id: String,
     /// Name shown in the game.
     pub name: String,
-    /// A character's or monster's sprite folder, for its picture.
+    /// A character's or monster's sprite folder, for its picture; or an
+    /// icon in Items, a file.
     pub sprite: String,
     /// 1 to 9: who wins when two cards point at each other.
     pub strength: u8,
@@ -539,7 +540,8 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-9) \
-                 (arrows n ne e se s sw w nw) \"About it.\"), optionally followed by unique"
+                 (arrows n ne e se s sw w nw) \"About it.\"), optionally followed by unique; \
+                 or (strength 0) (arrows) for a blocker"
             )
         };
         let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
@@ -572,14 +574,18 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
             };
             bits |= 1 << bit;
         }
-        if bits == 0 {
-            return Err(format!("line {line}: card {id} needs an arrow"));
+        // Strength 0 and no arrows: a blocker, nothing else.
+        let strength = int(n, 0..=9)? as u8;
+        if (bits == 0) != (strength == 0) {
+            return Err(format!(
+                "line {line}: card {id} needs an arrow, or strength 0 and none"
+            ));
         }
         cards.push(Card {
             id: id.to_owned(),
             name: ascii(string(name)?, name.line())?.to_owned(),
             sprite: string(sprite)?.to_owned(),
-            strength: int(n, 1..=9)? as u8,
+            strength,
             arrows: bits,
             about: ascii(string(about)?, about.line())?.to_owned(),
             unique,
@@ -2331,9 +2337,12 @@ mod tests {
         assert_eq!(all[0].arrows, 0b0001_0100, "e and s");
         assert_eq!((all[1].strength, all[1].arrows.count_ones()), (6, 6));
         let err = |src| cards(src).unwrap_err();
-        assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x")"#).contains("1..=9"));
+        assert!(err(r#"(card a "A" "S" (strength 10) (arrows n) "x")"#).contains("0..=9"));
+        assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x")"#).contains("strength 0"));
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x")"#).contains("isn't an arrow"));
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x")"#).contains("needs an arrow"));
+        let blocker = cards(r#"(card a "A" "S" (strength 0) (arrows) "x")"#).unwrap();
+        assert_eq!((blocker[0].strength, blocker[0].arrows), (0, 0));
         assert!(!all[0].unique);
         let one = r#"(card a "A" "S" (strength 3) (arrows n) "x" unique)"#;
         assert!(cards(one).unwrap()[0].unique);

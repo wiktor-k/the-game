@@ -302,11 +302,17 @@ fn main() {
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }
-    // Cards, their pictures a character's or monster's sprite.
+    // Cards, their pictures a character's or monster's sprite, or an icon.
     writeln!(code, "pub static CARDS: &[CardDef] = &[").unwrap();
     for card in ctx.cards.clone() {
+        let icon = Path::new(ITEM_ICONS).join(&card.sprite);
         let sprite = match ctx.sprite(&card.sprite) {
             Ok(sheet) => sheet,
+            Err(_) if card.sprite.ends_with(".png") && icon.exists() => {
+                let name = format!("CARD_{}", card.id.to_uppercase().replace('-', "_"));
+                ctx.sheets.insert(name.clone(), icon);
+                name
+            }
             Err(e) => ctx
                 .monster_static(&card.sprite)
                 .unwrap_or_else(|_| panic!("cards.lisp: {e}, nor in {MONSTERS}")),

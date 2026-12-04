@@ -62,6 +62,16 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
         THEIRS
     };
     d.fill_solid(&area.offset(-1), fill)?;
+    // A blocker is no one's: half each side's colour, split corner to
+    // corner.
+    if card.blocks() {
+        d.fill_solid(&area.offset(-1), YOURS)?;
+        for y in 1..size as i32 - 1 {
+            let from = size as i32 - 1 - y;
+            let row = Rectangle::new(at + Point::new(from, y), Size::new(y as u32, 1));
+            d.fill_solid(&row, THEIRS)?;
+        }
+    }
     let off = (size as i32 - 16) / 2;
     let def = &crate::assets::CARDS[usize::from(card.card)];
     def.sprite.draw_tile(d, (0, 0), at + Point::new(off, off))?;
@@ -204,6 +214,11 @@ impl Placed {
     fn points(&self, dir: usize) -> bool {
         self.arrows & 1 << dir != 0
     }
+
+    /// A blocker: strength 0 and no arrows, a rock once put down.
+    pub fn blocks(&self) -> bool {
+        self.strength == 0 && self.arrows == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,13 +301,18 @@ impl Board {
         }
     }
 
-    /// Places `card` at `at`, an empty square. Each enemy card it points at
+    /// Places `card` at `at`, an empty square; a blocker, with no arrows,
+    /// turns into a rock, no one's. Each enemy card it points at
     /// is fought if it points back, else flipped. A fight goes to the
     /// stronger, the defender on a tie; the loser flips, and so do the cards
     /// of its side it points at: a combo. A card that loses a fight fights
     /// no more and takes nothing.
     pub fn place(&mut self, card: Placed, at: usize) -> Events {
         let mut events = Events::new();
+        if card.blocks() {
+            self.0[at] = Square::Rock;
+            return events;
+        }
         self.0[at] = Square::Card(card);
         let side = card.side;
         let foes = |board: &Board, dir: usize| {
@@ -474,6 +494,18 @@ mod tests {
     /// Squares by (column, row).
     fn sq(x: usize, y: usize) -> usize {
         y * SIDE + x
+    }
+
+    /// A blocker turns to rock: no one's, never taken, it takes nothing.
+    #[test]
+    fn a_blocker_is_a_rock() {
+        let mut board = Board::new(&[]);
+        assert!(board.place(card(Side::You, 0, &[]), sq(1, 1)).is_empty());
+        assert_eq!(board.0[sq(1, 1)], Square::Rock);
+        assert_eq!(board.count(Side::You), 0);
+        let events = board.place(card(Side::Them, 9, &["e"]), sq(0, 1));
+        assert!(events.is_empty());
+        assert_eq!(board.0[sq(1, 1)], Square::Rock);
     }
 
     #[test]

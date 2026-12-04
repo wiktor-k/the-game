@@ -71,10 +71,8 @@
     the snake calms them, it's friendly. It takes cards for items by their
     summed strength (5 to 45), with the hand picker (other music) showing
     the sum; asks them not to tell anyone on the way out. Unique cards
-    given to it can be won back from their owners. It could give the zero
-    card.
-  - A zero card: a rock, half red half blue, strength 0, no arrows; never
-    attacks, can't be taken or won. For risky play.
+    given to it can be won back from their owners. It could give the Zero
+    Rock (now in a chest in the forest's nook).
   - The bear back every day, no chest: honey used on it ends the battle
     and starts a surprise game of cards where its card can be won.
   - Stronger rematches once there are more cards.
