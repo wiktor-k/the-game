@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, Warp},
+    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
@@ -215,7 +215,16 @@ pub struct Plot {
     pub seeds: &'static [(u16, &'static Sheet)],
     /// Set by a night's sleep when something's planted.
     pub ripe: u16,
+    /// Set by a night's sleep after `WEEDS_NIGHTS` bare ones.
+    pub weeds: u16,
+    /// How many bare nights in a row so far, a bit each.
+    pub idle: [u16; 2],
 }
+
+/// Bare nights before a cleared plot grows weeds.
+pub const WEEDS_NIGHTS: u8 = 3;
+// Counted in `Plot::idle`'s two bits.
+const _: () = assert!(WEEDS_NIGHTS <= 4);
 
 impl Plot {
     pub fn sprite(&self, flags: &[bool]) -> Sprite {
@@ -228,14 +237,36 @@ impl Plot {
         match self.seeds.iter().find(|&&(flag, _)| set(flag)) {
             Some(&(_, crop)) if set(self.ripe) => Sprite::Soil(Some(crop)),
             Some(_) => Sprite::Soil(Some(&SPROUT)),
+            None if set(self.weeds) => Sprite::Soil(Some(&WEEDS)),
             None => Sprite::Soil(None),
         }
     }
 
-    /// A night passes: what's planted ripens.
+    /// A night passes: what's planted ripens; bare soil left long enough
+    /// grows weeds.
     pub fn grow(&self, flags: &mut [bool]) {
-        if self.seeds.iter().any(|&(flag, _)| flags[usize::from(flag)]) {
+        let set = |flag: u16| flags[usize::from(flag)];
+        let planted = self.seeds.iter().any(|&(flag, _)| set(flag));
+        let covered = self.start.is_some_and(|(_, gone)| !set(gone));
+        let bare = !planted && !covered && !set(self.weeds);
+        let nights = if bare {
+            self.idle
+                .iter()
+                .rev()
+                .fold(0, |n, &bit| n << 1 | u8::from(set(bit)))
+                + 1
+        } else {
+            0
+        };
+        if planted {
             flags[usize::from(self.ripe)] = true;
+        }
+        if nights >= WEEDS_NIGHTS {
+            flags[usize::from(self.weeds)] = true;
+        }
+        let nights = nights % WEEDS_NIGHTS;
+        for (n, &bit) in self.idle.iter().enumerate() {
+            flags[usize::from(bit)] = nights >> n & 1 != 0;
         }
     }
 }

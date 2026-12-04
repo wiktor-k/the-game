@@ -70,8 +70,9 @@ const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_REGEN", "assets/ninja-adventure/Ui/Boost/Regen.png"),
     ("BOOST_FOCUS", "assets/ninja-adventure/Ui/Boost/Focus.png"),
 ];
-/// Garden plots: dug soil, its front edge over what grows, and a sprout.
-const GARDEN: [(&str, &str); 3] = [
+/// Garden plots: dug soil, its front edge over what grows, a sprout and
+/// weeds.
+const GARDEN: [(&str, &str); 4] = [
     ("HOLE", "assets/ninja-adventure/Backgrounds/Garden/Hole.png"),
     (
         "HOLE_FRONT",
@@ -80,6 +81,10 @@ const GARDEN: [(&str, &str); 3] = [
     (
         "SPROUT",
         "assets/ninja-adventure/Backgrounds/Garden/Sprout.png",
+    ),
+    (
+        "WEEDS",
+        "assets/ninja-adventure/Backgrounds/Garden/Weeds.png",
     ),
 ];
 #[path = "build/audio.rs"]
@@ -1392,7 +1397,8 @@ fn convert_chest(
 /// property saying what's on it at first: "" for nothing (a rectangle), an
 /// item to pick, or "bush" to burn or smash with a scroll; both tile objects
 /// showing it. And an optional `then`, commands for once it's gone. Seeds
-/// planted there are ripe after a night's sleep.
+/// planted there are ripe after a night's sleep; left bare for
+/// `WEEDS_NIGHTS` nights, it grows weeds, pulled out by hand.
 fn convert_plot(
     object: &tiled::Object,
     level: u8,
@@ -1427,6 +1433,7 @@ fn convert_plot(
 
     let flag = format!("plot:{map}:{}", object.id());
     let ripe = format!("{flag}:ripe");
+    let weeds = format!("{flag}:weeds");
     let seeds: Vec<(String, String, String, u8)> = ctx
         .items
         .iter()
@@ -1453,9 +1460,10 @@ fn convert_plot(
         );
     }
     let empty = format!(
-        "(if {ripe} (do {harvest} (clear {ripe})) \
+        "(if {weeds} (do (clear {weeds}) (say \"You pull out the weeds.\")) \
+         (if {ripe} (do {harvest} (clear {ripe})) \
          (if (or {}) (say \"Something's growing. It'll be ready tomorrow.\") \
-         (if (or {}) (use \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\"))))",
+         (if (or {}) (use \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\")))))",
         growing.join(" "),
         have.join(" "),
     );
@@ -1484,10 +1492,12 @@ fn convert_plot(
             format!("({}, &{icon})", ctx.flags.id(planted))
         })
         .collect();
+    let idle = [1, 2].map(|bit| ctx.flags.id(&format!("{flag}:idle{bit}")));
     ctx.plots.push(format!(
-        "Plot {{ start: {start:?}, seeds: &[{}], ripe: {} }}",
+        "Plot {{ start: {start:?}, seeds: &[{}], ripe: {}, weeds: {}, idle: {idle:?} }}",
         seeds.join(", "),
         ctx.flags.id(&ripe),
+        ctx.flags.id(&weeds),
     ));
     let plot = ctx.plots.len() - 1;
     let sprite = match tile {

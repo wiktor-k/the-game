@@ -85,7 +85,6 @@
   EXP or not) to show what a change does; records playthroughs to look at.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
 
-- Garden plots left unused for some nights grow over with weeds again.
 - Skills that raise the chance of rare drops like the ? Seed.
 
 - Gear only some characters can use (e.g. katanas only for Rin): a list of

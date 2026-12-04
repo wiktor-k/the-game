@@ -2901,6 +2901,29 @@ mod tests {
         assert!(said(&mut game, 10).contains("smash"));
         assert_eq!(game.inventory[scroll], 0);
         assert!(matches!(sprite(&game, 152), Sprite::Soil(None)));
+        // Bare for three nights, weeds; pulled out by hand. One planted
+        // grows none.
+        game.inventory[seeds] = 1;
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 3);
+        let weeds = |game: &Game, x: i32| matches!(sprite(game, x), Sprite::Soil(Some(s)) if core::ptr::eq(s, &assets::WEEDS));
+        for night in 1..=npc::WEEDS_NIGHTS {
+            assert!(!weeds(&game, 136), "weeds after {night} nights");
+            game.sleep = Some(Sleep {
+                bed: game.player.px(),
+                from: game.player.pos,
+                dir: Dir::Down,
+                ticks: 0,
+            });
+            press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 1);
+        }
+        assert!(weeds(&game, 136));
+        assert!(!weeds(&game, 152), "weeds where something grows");
+        above(&mut game, 136);
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("weeds"));
+        assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
     }
 
     /// Rubbing Mitsu's statue brings luck, once in a long while a ? Seed.

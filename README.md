@@ -304,7 +304,8 @@ at first, shown by the object's tile: an item to pick (e.g. `cabbage`),
 nothing (`""`, a 16×16 rectangle instead of a tile object). An optional
 `then` runs once that's gone. On the bare soil, any `(seed …)` item can
 be planted; after a night's sleep it's ripe, showing the crop's icon, and
-gives the crop. Flags `plot:<map>:<object id>…` remember it all. Bare
+gives the crop. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
+weeds, pulled out with A. Flags `plot:<map>:<object id>…` remember it all. Bare
 plots are drawn as a hole, what grows in them sunk a third into it
 (`Backgrounds/Garden`).
 
