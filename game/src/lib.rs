@@ -746,6 +746,7 @@ impl Game {
                 &mut self.npcs,
             );
             let fleeing = battle.fleeing();
+            let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
             if let Some(sfx) = sound {
                 self.play(sfx);
             }
@@ -777,12 +778,15 @@ impl Game {
                     // Lost: the load screen, to go on from a save.
                     Outcome::Lost if !scripted => self.slots = Some(Slots::load(&self.saves)),
                     _ => {
-                        if matches!(outcome, Outcome::Fled | Outcome::Fed(_)) {
+                        if matches!(outcome, Outcome::Fled | Outcome::Ended) {
                             self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
                         }
-                        // Given what it likes: what its script does then.
-                        if let Outcome::Fed(npc) = outcome {
-                            self.npcs[npc].fed();
+                        // What the monsters set off, for whoever's waiting
+                        // for it.
+                        for event in events {
+                            for npc in self.npcs.iter_mut() {
+                                npc.trigger(event);
+                            }
                         }
                         // Beaten monsters with a `defeated` flag stay gone,
                         // or with an `away` one till tomorrow.
@@ -1326,7 +1330,9 @@ impl Game {
         let player = self.player.hitbox();
         self.npcs.iter().enumerate().find_map(|(i, npc)| {
             let reach = 2 + i32::from(npc.def.reach) * map::TILE;
+            // Not while busy, like with an event.
             let near = !npc.hidden
+                && !npc.busy()
                 && npc.actor.level == self.player.level
                 && overlaps(&npc.actor.hitbox().offset(reach), &player);
             npc.monster.filter(|_| near).map(|m| (i, m))
@@ -1344,6 +1350,7 @@ impl Game {
             if let Some(monster) = npc.monster
                 && i != first
                 && !npc.hidden
+                && !npc.busy()
                 && npc.actor.level == self.player.level
                 && d.x * d.x + d.y * d.y <= JOIN_DISTANCE * JOIN_DISTANCE
             {
@@ -4589,7 +4596,7 @@ mod battle_tests {
             reach: u8::from(ambush),
             ambush,
             random: false,
-            fed: None,
+            events: &[],
             away: None,
         }]));
         Box::leak(Box::new(MapData {
@@ -4744,7 +4751,7 @@ mod battle_tests {
             reach: 0,
             ambush: false,
             random: false,
-            fed: None,
+            events: &[],
             away: None,
         }]));
         let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));
@@ -5526,15 +5533,12 @@ mod battle_tests {
         panic!("never done");
     }
 
-    /// Honey for the bear in battle: for the party at first, as ever, but
-    /// it can go to the bear: it takes it, the battle's over, and it sits
-    /// down to a game of cards.
-    #[test]
-    fn honey_for_the_bear() {
+    /// Into battle with the bear, honey in the bag, and `cards` cards.
+    fn bear_with_honey(cards: u8) -> Game {
         let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(136, 76));
         let honey = item_index("honey");
         (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (2, 1);
-        game.cards[0] = 5;
+        game.cards[0] = cards;
         game.party[0].hp = game.party[0].max_hp / 2;
         for _ in 0..100 {
             if game.battle.is_some() {
@@ -5546,23 +5550,54 @@ mod battle_tests {
             });
         }
         assert!(game.battle.is_some(), "the bear didn't come");
-        // Use, the honey: the hero eats it.
-        fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[honey] == 1);
-        assert!(game.battle.is_some());
-        // Down to the bear: it takes it.
+        game
+    }
+
+    /// Gives the bear the honey: down past the party to it.
+    fn give_the_bear_honey(game: &mut Game) {
         let down = Buttons {
             down: true,
             ..Buttons::default()
         };
-        fight_until(&mut game, &[UP, A, A, down, A], |game| {
-            game.battle.is_none()
-        });
-        assert_eq!(game.inventory[honey], 0);
+        let honey = item_index("honey");
+        let had = game.inventory[honey];
+        fight_until(game, &[UP, A, A, down, A], |game| game.battle.is_none());
+        assert_eq!(game.inventory[honey], had - 1);
+    }
+
+    /// Honey for the bear in battle: for the party at first, as ever, but
+    /// it can go to the bear: it takes it, the battle's over, and its
+    /// card-game event has it sit down to a game of cards; it doesn't
+    /// attack meanwhile.
+    #[test]
+    fn honey_for_the_bear() {
+        let mut game = bear_with_honey(5);
+        let honey = item_index("honey");
+        // Use, the honey: the hero eats it.
+        fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[honey] == 1);
+        assert!(game.battle.is_some());
+        give_the_bear_honey(&mut game);
+        // Long past the moment after a battle when nobody attacks.
+        for _ in 0..4 * TICKS_PER_SECOND {
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "it attacked");
+        assert!(said(&mut game, 30).contains("licks the honey"));
+        assert!(game.duel.is_some(), "no game of cards");
+    }
+
+    /// Without enough cards to play, the bear eats the honey and goes.
+    #[test]
+    fn honey_for_the_bear_without_cards() {
+        let mut game = bear_with_honey(4);
+        give_the_bear_honey(&mut game);
         for _ in 0..5 {
             game.update(Buttons::default());
         }
-        assert!(said(&mut game, 30).contains("licks the honey"));
-        assert!(game.duel.is_some(), "no game of cards");
+        assert!(said(&mut game, 30).contains("happy"));
+        assert!(game.duel.is_none());
+        let bear = game.npcs.iter().find(|n| n.def.name == "bear").unwrap();
+        assert!(bear.hidden, "still there");
     }
 
     /// A scroll casts its spell at the monster chosen: its damage, whatever
@@ -6288,7 +6323,7 @@ mod npc_tests {
                 reach: 0,
                 ambush: false,
                 random: false,
-                fed: None,
+                events: &[],
                 away: None,
             },
             NpcDef {
@@ -6310,7 +6345,7 @@ mod npc_tests {
                 reach: 0,
                 ambush: false,
                 random: false,
-                fed: None,
+                events: &[],
                 away: None,
             },
         ],
@@ -6509,7 +6544,7 @@ mod item_tests {
             reach: 0,
             ambush: false,
             random: false,
-            fed: None,
+            events: &[],
             away: None,
         }],
     };

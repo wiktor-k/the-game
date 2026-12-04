@@ -150,12 +150,13 @@ object, placed where its feet are. Properties:
 Any monster beaten stays gone until the map is entered again, even with
 a `when` flag that's set.
 
-Scripts are S-expressions with up to four sections. `start` runs from the
+Scripts are S-expressions in sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
 hides itself is never seen); `talk` runs instead while the player talks to
-the NPC (A while facing it), `touch` when the player walks into it, `fed`
-when the party gives a monster what it likes in battle (see Battles), then
-`start` carries on where it was. Scripts run alongside the game: a text box
+the NPC (A while facing it), `touch` when the player walks into it, and
+`(on event name …)` when a monster's script triggers that event (see
+Battles), then `start` carries on where it was. A monster doesn't attack
+while its NPC talks or handles an event. Scripts run alongside the game: a text box
 doesn't stop anything, and walking away closes it.
 
 ```lisp
@@ -203,7 +204,7 @@ doesn't stop anything, and walking away closes it.
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
 | `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); against a hand stronger than theirs (in all) they're wary: from 1 up a card of a kind in their hand is guarded, played when the player has one card left to answer with, put where it's hard to take, and taken back first, and at 3 they weigh the player's best answer too; `friendly`: no card changes hands; otherwise the winner takes one card it flipped, or all of them after a perfect game (every card on the board its own). Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(break)`, `(end)` | `(break)` leaves the loop it's in, going on after it: a question asked again until its last choice, `("Leave" (break))`, like the snake's and the frog's. Walking away from a question ends the script |
 
 A point with a `script` and an `icon` property, an item's id, is that item
@@ -437,10 +438,22 @@ instead, looking like it from the start, at most one each time the map is
 entered: a slime is sometimes a gold slime, which runs off unless beaten
 quickly.
 
-`(likes item)`: in battle, that item can go to the monster too: after the
-party, choosing who gets it, comes any monster that likes it. It takes it
-and the battle is over, nothing won; its NPC's `(on fed …)` runs: the bear
-eats honey, then plays cards for its own.
+`(on item id …)`, once per item: in battle, that item can go to the
+monster too: after the party, choosing who gets it, comes any monster
+with a section for it; for a scroll, choosing it as the target does this
+instead of the spell. It takes it, and the section runs like `(on
+attacked …)`. Items some monster takes are in the battle's item list even
+if they're of no use to the party (`CONSUMABLES`). Any monster section can
+also `(end-battle)`, over with nobody winning (what follows still says and
+triggers things, nothing else), and `(trigger name)`: once the battle's
+over, every NPC on the map with `(on event name …)` runs it. The bear:
+
+```lisp
+(on item honey (end-battle) (trigger card-game))
+```
+
+and on the map its NPC plays cards if the player has `(enough-cards)`,
+then goes.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running

@@ -23,6 +23,12 @@
 ;   them rarest first; sure ones (100), like a boss's key, all come on top.
 ;   Cards drop only with the Cards. An action is one last thing before it's
 ;   gone.
+; - (on item id …): when the party gives it that item in battle (a choice
+;   whenever the item is used, after the party; for a scroll, instead of
+;   its spell), once per item. It takes it; an action is its answer. Two
+;   more commands, here and anywhere in a monster's script: (end-battle),
+;   the battle's over, nobody won; (trigger name), once it's over every NPC
+;   on the map with an (on event name …) runs it.
 ; - (immune fire) or (absorb fire): optional, nothing or HP from that
 ;   element (fire, ice, thunder or rock); the opposite one (fire and ice,
 ;   thunder and rock) does it twice the damage, or three times if it absorbs.
@@ -86,10 +92,10 @@
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (on turn (when (chance 35) (flee)))
   (on dead (drop question-seed 40)))
-; The bear: back every day. Beaten, it leaves meat; given honey, it plays
-; cards for its own.
+; The bear: back every day. Beaten, it leaves meat; given honey, it stops
+; fighting and, on the map, plays cards for its own (its NPC's card-game).
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
-  (likes honey)
+  (on item honey (end-battle) (trigger card-game))
   (on turn
     (when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))
     (attack))

@@ -255,12 +255,14 @@ fn main() {
             let n = ctx.monsters.iter().position(|other| other.id == *kind);
             (n.expect("checked by the script crate"), *chance)
         });
-        let likes = m.likes.as_ref().map(|item| ctx.item_index(item));
+        let items: Vec<(usize, usize)> = (script.items.iter())
+            .map(|(item, at)| (ctx.item_index(item), *at))
+            .collect();
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, likes: {likes:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -511,16 +513,23 @@ fn main() {
     // Saves name things, so they still load after the lists change.
     let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
-    // What can be used in battle: food and smoke bombs.
+    // What can be used in battle: food, scrolls' spells and smoke bombs,
+    // and whatever a monster does something with.
+    let given = |id: &str| {
+        let mut handled = ctx.monsters.iter().flat_map(|m| &m.script.items);
+        handled.any(|(item, _)| item == id)
+    };
     let consumables: Vec<usize> = (ctx.items.iter().enumerate())
         .filter(|(_, i)| {
-            !matches!(
-                i.effect,
-                script::Effect::Key
-                    | script::Effect::Equip(..)
-                    | script::Effect::Seed(..)
-                    | script::Effect::Random(_)
-            )
+            given(&i.id)
+                || !matches!(
+                    i.effect,
+                    script::Effect::Key
+                        | script::Effect::Equip(..)
+                        | script::Effect::Seed(..)
+                        | script::Effect::Random(_)
+                        | script::Effect::Scroll
+                )
         })
         .map(|(n, _)| n)
         .collect();
@@ -1041,7 +1050,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
                 format!(
                     "NpcDef {{ name: \":init\", sprite: Sprite::Hidden(Size::zero()), chest: None, \
                      plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
-                     ops: &[{ops}], start: {:?}, talk: None, touch: None, fed: None, when: None, \
+                     ops: &[{ops}], start: {:?}, talk: None, touch: None, events: &[], when: None, \
                      unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false }}",
                     script.start
                 ),
@@ -1769,13 +1778,13 @@ fn npc_def(
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
-         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, fed: {:?}, \
+         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random} }}",
         ops.join(", "),
         script.start,
         script.talk,
         script.touch,
-        script.fed,
+        script.events,
     ))
 }
 

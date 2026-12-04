@@ -71,6 +71,17 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if having the Cards and a hand's worth of cards
+    /// to play equals `value`.
+    JumpIfCards {
+        value: bool,
+        target: usize,
+    },
+    /// A monster's: the battle is over, nobody won.
+    EndBattle,
+    /// A monster's: once the battle's over, every NPC on the map with an
+    /// `(on event name …)` runs it.
+    Trigger(String),
     /// Jump to `target` if having won the last `Fight` or `Cards` equals
     /// `value`.
     JumpIfWon {
@@ -263,6 +274,11 @@ impl Op {
                 value,
                 target,
             } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
+            Op::JumpIfCards { value, target } => {
+                format!("Op::JumpIfCards {{ value: {value}, target: {target} }}")
+            }
+            Op::EndBattle => "Op::EndBattle".into(),
+            Op::Trigger(event) => format!("Op::Trigger({event:?})"),
             Op::JumpIfWon { value, target } => {
                 format!("Op::JumpIfWon {{ value: {value}, target: {target} }}")
             }
@@ -364,9 +380,12 @@ pub struct Script {
     pub talk: Option<usize>,
     /// Runs when the player walks into it.
     pub touch: Option<usize>,
-    /// A monster's on the map: runs when the party gives it what it likes
-    /// in battle, which ends the battle.
-    pub fed: Option<usize>,
+    /// An NPC's: what it does on an event a monster's script triggers,
+    /// `(on event name …)`.
+    pub events: Vec<(String, usize)>,
+    /// A monster's: what it does with an item the party gives it in
+    /// battle, `(on item id …)`.
+    pub items: Vec<(String, usize)>,
     /// A monster's: deciding its turn, what it does when attacked, and as
     /// it falls.
     pub turn: Option<usize>,
@@ -1071,9 +1090,6 @@ pub struct Monster {
     /// A rare kind it is now and then instead, chance in a hundred:
     /// `(rare gold-slime 5)`.
     pub rare: Option<(String, u8)>,
-    /// An item it likes, `(likes honey)`: used on it in battle, that ends
-    /// the battle and its NPC's `(on fed …)` runs.
-    pub likes: Option<String>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -1118,7 +1134,6 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             element: None,
             script: Script::default(),
             rare: None,
-            likes: None,
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -1137,14 +1152,6 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("rare", [kind, n], _) => {
                     m.rare = Some((symbol(kind)?.to_owned(), int(n, 1..=99)? as u8));
-                    continue;
-                }
-                ("likes", [item], line) => {
-                    let item = symbol(item)?;
-                    if !defs.items.iter().any(|i| i.id == item) {
-                        return Err(format!("line {line}: no item {item}"));
-                    }
-                    m.likes = Some(item.to_owned());
                     continue;
                 }
                 (affinity @ ("immune" | "absorb"), [element], line) => {
@@ -1258,6 +1265,7 @@ fn compile_with(
             ..
         }
         | Op::JumpIfWon { target, .. }
+        | Op::JumpIfCards { target, .. }
         | Op::JumpIfLost { target, .. }
         | Op::JumpIfFull { target, .. }
         | Op::JumpIfChance { target, .. }
@@ -1290,8 +1298,26 @@ struct Compiler<'a> {
 
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
-    "say", "if", "when", "unless", "do", "one-of", "attack", "drain", "fire", "ice", "thunder",
-    "rock", "cast", "heal", "heal-all", "revive", "drop", "flee",
+    "say",
+    "if",
+    "when",
+    "unless",
+    "do",
+    "one-of",
+    "attack",
+    "drain",
+    "fire",
+    "ice",
+    "thunder",
+    "rock",
+    "cast",
+    "heal",
+    "heal-all",
+    "revive",
+    "drop",
+    "flee",
+    "end-battle",
+    "trigger",
 ];
 
 impl Compiler<'_> {
@@ -1388,31 +1414,55 @@ impl Compiler<'_> {
     fn section(&mut self, script: &mut Script, expr: &Expr) -> Result<(), String> {
         let (head, args, line) = form(expr)?;
         let section = args.first().and_then(|arg| symbol(arg).ok());
-        let entry = match (head, section, self.monster) {
-            ("on", Some("start"), false) => &mut script.start,
-            ("on", Some("talk"), false) => &mut script.talk,
-            ("on", Some("touch"), false) => &mut script.touch,
-            ("on", Some("fed"), false) => &mut script.fed,
-            ("on", Some("turn"), true) => &mut script.turn,
-            ("on", Some("attacked"), true) => &mut script.attacked,
-            ("on", Some("dead"), true) => &mut script.dead,
-            (.., true) => {
-                return Err(format!(
-                    "line {line}: expected (on turn …), (on attacked …) or (on dead …)"
-                ));
+        let start = self.ops.len();
+        // A named one, (on item honey …) or (on event card-game …).
+        let named = |list: &mut Vec<(String, usize)>, kind: &str| {
+            let name = args.get(1).map(symbol).transpose()?;
+            let Some(name) = name else {
+                return Err(format!("line {line}: expected (on {kind} name …)"));
+            };
+            if list.iter().any(|(n, _)| n == name) {
+                return Err(format!("line {line}: (on {kind} {name} …) defined twice"));
             }
+            list.push((name.to_owned(), start));
+            Ok(2)
+        };
+        let body = match (head, section, self.monster) {
+            ("on", Some("item"), true) => {
+                let item = args.get(1).map(symbol).transpose()?.unwrap_or_default();
+                if !self.items.iter().any(|i| i.id == item) {
+                    return Err(format!("line {line}: no item {item}"));
+                }
+                named(&mut script.items, "item")?
+            }
+            ("on", Some("event"), false) => named(&mut script.events, "event")?,
             _ => {
-                return Err(format!(
-                    "line {line}: expected (on start …), (on talk …), (on touch …), (on fed …) or (include \"file\")"
-                ));
+                let entry = match (head, section, self.monster) {
+                    ("on", Some("start"), false) => &mut script.start,
+                    ("on", Some("talk"), false) => &mut script.talk,
+                    ("on", Some("touch"), false) => &mut script.touch,
+                    ("on", Some("turn"), true) => &mut script.turn,
+                    ("on", Some("attacked"), true) => &mut script.attacked,
+                    ("on", Some("dead"), true) => &mut script.dead,
+                    (.., true) => {
+                        return Err(format!(
+                            "line {line}: expected (on turn …), (on attacked …), (on dead …) or (on item id …)"
+                        ));
+                    }
+                    _ => {
+                        return Err(format!(
+                            "line {line}: expected (on start …), (on talk …), (on touch …), (on event name …) or (include \"file\")"
+                        ));
+                    }
+                };
+                if entry.is_some() {
+                    return Err(format!("line {line}: section defined twice"));
+                }
+                *entry = Some(start);
+                1
             }
         };
-        if entry.is_some() {
-            return Err(format!("line {line}: section defined twice"));
-        }
-        let start = self.ops.len();
-        *entry = Some(start);
-        for stmt in &args[1..] {
+        for stmt in &args[body..] {
             self.stmt(stmt)?;
         }
         self.ops.push(Op::End);
@@ -1956,6 +2006,17 @@ impl Compiler<'_> {
                 self.ops.push(Op::Jump(top));
                 self.place(end);
             }
+            "end-battle" | "trigger" if !self.monster => {
+                return Err(format!("line {line}: {head} is for monsters' scripts"));
+            }
+            "end-battle" => {
+                arity(0..=0)?;
+                self.ops.push(Op::EndBattle);
+            }
+            "trigger" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Trigger(symbol(&args[0])?.to_owned()));
+            }
             "break" => {
                 arity(0..=0)?;
                 let Some(&end) = self.loops.last() else {
@@ -2055,6 +2116,13 @@ impl Compiler<'_> {
             }
             ("party-full", []) => {
                 self.ops.push(Op::JumpIfFull {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("enough-cards", []) => {
+                self.ops.push(Op::JumpIfCards {
                     value: when,
                     target,
                 });
@@ -2432,14 +2500,23 @@ mod tests {
         assert_eq!(monsters_of(rare).unwrap()[0].rare, Some(("b".into(), 5)));
         let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare zz 5))"#;
         assert!(monsters_of(rare).unwrap_err().contains("no monster zz"));
-        // What it likes is an item.
-        let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (likes medipack))"#;
+        // What it does with an item given it, once each item: ending the
+        // battle and triggering an event, only a monster's.
+        let sweet = r#"(monster a "A" "A" (hp 9) (speed 1)
+            (on item medipack (end-battle) (trigger yum)) (on item potion (attack)))"#;
+        let script = &monsters_of(sweet).unwrap()[0].script;
+        let starts: Vec<&str> = script.items.iter().map(|(i, _)| i.as_str()).collect();
+        assert_eq!(starts, ["medipack", "potion"]);
+        let at = script.items[0].1;
         assert_eq!(
-            monsters_of(sweet).unwrap()[0].likes.as_deref(),
-            Some("medipack")
+            script.ops[at..at + 2],
+            [Op::EndBattle, Op::Trigger("yum".into())]
         );
-        let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (likes cake))"#;
+        let twice = r#"(monster a "A" "A" (hp 9) (speed 1) (on item potion) (on item potion))"#;
+        assert!(monsters_of(twice).unwrap_err().contains("defined twice"));
+        let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (on item cake))"#;
         assert!(monsters_of(sweet).unwrap_err().contains("no item cake"));
+        assert!(err("(on talk (trigger yum))").contains("is for monsters"));
         // One drop each, so the rarest come first; sure ones go anywhere.
         let drops =
             "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";
@@ -2492,6 +2569,26 @@ mod tests {
             characters(fond).unwrap()[0].favorite.as_deref(),
             Some("sushi")
         );
+    }
+
+    /// An NPC's (on event name …) sections, each once.
+    #[test]
+    fn events() {
+        let mut flags = Flags::default();
+        let src = r#"(on event yum (when (enough-cards) (say "cards"))) (on event yuck)"#;
+        let script = compile(src, &mut flags, defs()).unwrap();
+        let events: Vec<_> = script
+            .events
+            .iter()
+            .map(|(e, at)| (e.as_str(), *at))
+            .collect();
+        assert_eq!(events, [("yum", 0), ("yuck", 3)]);
+        assert!(matches!(
+            script.ops[0],
+            Op::JumpIfCards { value: false, .. }
+        ));
+        let twice = compile("(on event a) (on event a)", &mut flags, defs());
+        assert!(twice.unwrap_err().contains("defined twice"));
     }
 
     /// (break) leaves the loop it's in, going on after it.
@@ -2989,7 +3086,7 @@ mod tests {
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …), (on talk …), (on touch …), (on fed …) or (include \"file\")"
+            "line 1: expected (on start …), (on talk …), (on touch …), (on event name …) or (include \"file\")"
         );
         assert_eq!(
             err("(on talk (wait))"),

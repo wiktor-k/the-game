@@ -58,6 +58,14 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Whether the player has the Cards and a hand's worth of cards.
+    JumpIfCards {
+        value: bool,
+        target: u16,
+    },
+    /// Monsters' only, see `Battle`.
+    EndBattle,
+    Trigger(&'static str),
     JumpIfLost {
         value: bool,
         target: u16,
@@ -307,11 +315,12 @@ pub struct NpcDef {
     pub level: u8,
     pub dir: Dir,
     pub ops: &'static [Op],
-    /// Where the `start`, `talk`, `touch` and `fed` sections begin.
+    /// Where the `start`, `talk` and `touch` sections begin, and each
+    /// `(on event name …)`.
     pub start: Option<u16>,
     pub talk: Option<u16>,
     pub touch: Option<u16>,
-    pub fed: Option<u16>,
+    pub events: &'static [(&'static str, u16)],
     /// Only there while this flag is set, like a chest that appears.
     pub when: Option<u16>,
     /// Gone while this flag is set, like a prize taken.
@@ -516,12 +525,17 @@ impl Npc {
         }
     }
 
-    /// The party gave it what it likes in battle: runs its `fed` section,
-    /// like talking.
-    pub fn fed(&mut self) {
-        if self.def.fed.is_some() {
-            self.talk = Some(Thread::new(self.def.fed));
+    /// Runs its `(on event name …)` section if it has one, like talking.
+    pub fn trigger(&mut self, event: &str) {
+        let section = self.def.events.iter().find(|&&(e, _)| e == event);
+        if let Some(&(_, start)) = section {
+            self.talk = Some(Thread::new(Some(start)));
         }
+    }
+
+    /// Talking, or handling an event: a monster doesn't attack then.
+    pub fn busy(&self) -> bool {
+        self.talk.is_some()
     }
 
     pub fn stop_talking(&mut self) {
@@ -693,6 +707,14 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfCards { value, target } => {
+                    let cards: usize = world.cards.iter().map(|&n| usize::from(n)).sum();
+                    let enough = world.inventory[CARD_CASE] > 0 && cards >= crate::cards::HAND;
+                    if enough == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::EndBattle | Op::Trigger(_) => {}
                 Op::JumpIfWon { value, target } => {
                     if (self.won == Some(true)) == value {
                         thread.pc = target;

@@ -44,9 +44,9 @@ pub struct MonsterDef {
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
-    /// An item it likes: used on it, that ends the battle, see
-    /// [`Outcome::Fed`].
-    pub likes: Option<u16>,
+    /// What it does with items given it, `(on item id …)`: the item and
+    /// where its section starts in `ops`.
+    pub items: &'static [(u16, u16)],
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -122,6 +122,8 @@ enum Deed {
     Revive,
     /// Running away: gone, leaving nothing.
     Flee,
+    /// Ending the battle, nobody winning.
+    End,
 }
 
 /// Most ops a monster's script runs to decide, against loops that never
@@ -199,8 +201,8 @@ const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
-/// How long a monster given what it likes takes before the battle ends.
-const FED_TICKS: u16 = 60;
+/// How long a battle a monster ended takes to be over, after what it said.
+const ENDING_TICKS: u16 = 60;
 const COMMANDS_WIDTH: u32 = 52;
 /// Skills shown at once in the battle's picker, a row each this tall.
 const SKILL_ROWS: usize = 4;
@@ -227,9 +229,8 @@ pub enum Outcome {
     Won,
     Fled,
     Lost,
-    /// A monster given what it likes, its NPC's index: the battle's over,
-    /// and its `fed` section runs.
-    Fed(usize),
+    /// A monster ended it, see [`Deed::End`]: nobody won.
+    Ended,
 }
 
 struct Enemy {
@@ -336,7 +337,8 @@ enum Phase {
     /// Choosing an item, then who gets it.
     /// Choosing an item, with `Battle::items`.
     Item,
-    /// Who gets the item: one of the party, or a monster that likes it.
+    /// Who gets the item: one of the party, or a monster that does
+    /// something with it.
     ItemTarget {
         item: usize,
         who: Fighter,
@@ -350,8 +352,8 @@ enum Phase {
     /// Results, one line at a time.
     Won(usize),
     Fled(u16),
-    /// Ticks left, and the monster given what it likes.
-    Fed(u16, usize),
+    /// A monster ended the battle: ticks left.
+    Ending(u16),
     Lost,
 }
 
@@ -407,6 +409,8 @@ pub struct Battle {
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
     dropped_cards: [u8; CARD_COUNT],
+    /// Events monsters' scripts triggered, see [`Battle::events`].
+    events: heapless::Vec<&'static str, 4>,
     /// A fallen monster doing one last thing, to vanish after.
     dying: Option<usize>,
     rng: u32,
@@ -497,6 +501,7 @@ impl Battle {
             results: heapless::Vec::new(),
             dropped: [0; ITEM_COUNT],
             dropped_cards: [0; CARD_COUNT],
+            events: heapless::Vec::new(),
             dying: None,
             rng: seed | 1,
         };
@@ -956,19 +961,58 @@ impl Battle {
         (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
     }
 
-    /// Who `item` can go to: the party, then any monster that likes it.
+    /// Who `item` can go to: the party, then any monster that does
+    /// something with it.
     fn takers(
         &self,
         item: usize,
         party: &Party,
     ) -> heapless::Vec<Fighter, { MAX_PARTY + MAX_ENEMIES }> {
-        let likers = self
-            .targets()
-            .filter(|&e| self.enemies[e].def.likes == Some(item as u16));
+        let takers = self.targets().filter(|&e| self.handler(e, item).is_some());
         (0..party.len())
             .map(Fighter::Party)
-            .chain(likers.map(Fighter::Enemy))
+            .chain(takers.map(Fighter::Enemy))
             .collect()
+    }
+
+    /// Where monster `e`'s `(on item …)` for `item` starts, if it has one.
+    fn handler(&self, e: usize, item: usize) -> Option<u16> {
+        let items = self.enemies[e].def.items;
+        let found = items.iter().find(|&&(i, _)| usize::from(i) == item);
+        found.map(|&(_, start)| start)
+    }
+
+    /// The party gives monster `e` `item`: it takes it and does what its
+    /// `(on item …)` says, answering like when it's attacked, maybe ending
+    /// the battle.
+    fn give(
+        &mut self,
+        e: usize,
+        item: usize,
+        member: usize,
+        (party, inventory, npcs): (&Party, &mut [u8], &mut [Npc]),
+    ) -> (Phase, Option<Sfx>) {
+        self.items = None;
+        inventory[item] -= 1;
+        self.message.clear();
+        let deed = self.decide(e, self.handler(e, item));
+        if self.message.is_empty() {
+            let name = self.enemies[e].def.name;
+            self.say(format_args!("The {name} takes the {}!", ITEMS[item].name));
+        }
+        match deed {
+            Some(deed) => {
+                let (phase, sound) = self.deed(e, deed, Some(member), party, npcs);
+                (phase, sound.or(Some(Sfx::Item)))
+            }
+            None => (Phase::Show(SHOW_TICKS), Some(Sfx::Item)),
+        }
+    }
+
+    /// Events monsters' scripts triggered, for the NPCs once the battle's
+    /// over, see [`Npc::trigger`].
+    pub fn events(&self) -> &[&'static str] {
+        &self.events
     }
 
     /// A tick with buttons newly `pressed`. Defeated monsters are hidden
@@ -1112,6 +1156,12 @@ impl Battle {
                 } else if let (true, Some(skill)) = (pressed.a, skill) {
                     sound = self.cast(party, member, skill, Fighter::Enemy(target));
                 } else if let (true, Some(item)) = (pressed.a, item)
+                    && self.handler(target, item).is_some()
+                {
+                    // A scroll it does something with: that, not the spell.
+                    let (phase, sfx) = self.give(target, item, member, (party, inventory, npcs));
+                    (self.phase, sound) = (phase, sfx);
+                } else if let (true, Some(item)) = (pressed.a, item)
                     && let Effect::Spell(spell, damage) = ITEMS[item].effect
                 {
                     self.items = None;
@@ -1211,13 +1261,8 @@ impl Battle {
                     self.items = None;
                     sound = Some(self.use_on_all(item, party, inventory));
                 } else if let (true, Fighter::Enemy(e)) = (pressed.a, who) {
-                    // What it likes: it takes it, and the battle's over.
-                    self.items = None;
-                    inventory[item] -= 1;
-                    let name = self.enemies[e].def.name;
-                    self.say(format_args!("The {name} takes the {}!", ITEMS[item].name));
-                    self.phase = Phase::Fed(FED_TICKS, e);
-                    sound = Some(Sfx::Item);
+                    let (phase, sfx) = self.give(e, item, member, (party, inventory, npcs));
+                    (self.phase, sound) = (phase, sfx);
                 } else if let (true, Fighter::Party(who)) = (pressed.a, who) {
                     self.items = None;
                     let (before, had) = (party[who].hp, inventory[item]);
@@ -1370,8 +1415,8 @@ impl Battle {
             }
             Phase::Fled(ticks) if ticks > 0 => self.phase = Phase::Fled(ticks - 1),
             Phase::Fled(_) => return (Outcome::Fled, None),
-            Phase::Fed(ticks, e) if ticks > 0 => self.phase = Phase::Fed(ticks - 1, e),
-            Phase::Fed(_, e) => return (Outcome::Fed(self.enemies[e].npc), None),
+            Phase::Ending(ticks) if ticks > 0 => self.phase = Phase::Ending(ticks - 1),
+            Phase::Ending(_) => return (Outcome::Ended, None),
             Phase::Lost => {
                 if pressed.a {
                     return (Outcome::Lost, None);
@@ -1480,7 +1525,7 @@ impl Battle {
     fn decide(&mut self, e: usize, start: Option<u16>) -> Option<Deed> {
         let def = self.enemies[e].def;
         let mut pc = usize::from(start?);
-        let mut dropped = false;
+        let (mut dropped, mut ending) = (false, false);
         for _ in 0..MAX_STEPS {
             let op = *def.ops.get(pc)?;
             pc += 1;
@@ -1489,8 +1534,28 @@ impl Battle {
                     *pc = usize::from(target);
                 }
             };
+            // Ending the battle, the rest still says and triggers things,
+            // but does nothing else.
+            let action = matches!(
+                op,
+                Op::Attack
+                    | Op::Flee
+                    | Op::Drain
+                    | Op::Spell(..)
+                    | Op::Cast(_)
+                    | Op::HealAlly(_)
+                    | Op::HealAllies(_)
+                    | Op::Revive
+            );
+            if ending && action {
+                continue;
+            }
             match op {
                 Op::Attack => return Some(Deed::Attack),
+                Op::EndBattle => ending = true,
+                Op::Trigger(event) => {
+                    let _ = self.events.push(event);
+                }
                 Op::Flee => return Some(Deed::Flee),
                 Op::Drain => return Some(Deed::Drain),
                 Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
@@ -1546,7 +1611,7 @@ impl Battle {
                         target,
                     );
                 }
-                Op::End => return None,
+                Op::End => return ending.then_some(Deed::End),
                 _ => {}
             }
         }
@@ -1563,6 +1628,9 @@ impl Battle {
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
+        if deed == Deed::End {
+            return (Phase::Ending(ENDING_TICKS), None);
+        }
         if deed == Deed::Flee {
             let enemy = &mut self.enemies[e];
             (enemy.hp, enemy.fled) = (0, true);
@@ -2339,7 +2407,7 @@ impl Battle {
             }
             _ => {}
         }
-        // A monster that likes the item: its name.
+        // A monster that does something with the item: its name.
         if let Phase::ItemTarget {
             who: Fighter::Enemy(e),
             ..

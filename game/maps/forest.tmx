@@ -335,8 +335,8 @@
     (wait 90)
     (face down)
     (wait 60)))
-(on fed
-  (if (has card-case)
+(on event card-game
+  (if (enough-cards)
     (do
       (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")
       (cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
