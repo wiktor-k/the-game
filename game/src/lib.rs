@@ -2775,7 +2775,7 @@ mod tests {
     }
 
     /// Rock, once learnt, breaks the cracked wall in the old mine; the
-    /// doorway behind it leads to a sealed room with a chest, and back.
+    /// doorway behind it leads to a sealed room with the Sword, and back.
     #[test]
     fn rock_opens_the_sealed_room() {
         let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
@@ -2800,12 +2800,24 @@ mod tests {
         press(&mut game, up, 30);
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(map_id(&game), "cave-nook");
-        let ring = item_index("guard-ring");
+        let sword = item_index("sword");
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
         press(&mut game, up, 40);
+        press(&mut game, right, 8);
+        press(&mut game, up, 4);
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
-        assert_eq!(game.inventory[ring], 1, "no ring from the chest");
-        press(&mut game, down, 60);
+        assert_eq!(game.inventory[sword], 1, "no sword from the chest");
+        press(&mut game, Buttons::default(), 4);
+        let left = Buttons {
+            left: true,
+            ..Buttons::default()
+        };
+        press(&mut game, left, 8);
+        press(&mut game, down, 100);
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(map_id(&game), "cave");
         let wall = game.npcs.iter().find(|n| n.def.name == "cracked wall");

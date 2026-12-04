@@ -361,12 +361,6 @@
    </properties>
    <point/>
   </object>
-  <object id="36" name="chest" x="40" y="462">
-   <properties>
-    <property name="chest" value="sword"/>
-   </properties>
-   <point/>
-  </object>
   <object id="16" name="snake" x="392" y="206">
    <properties>
     <property name="monster" value="snake"/>

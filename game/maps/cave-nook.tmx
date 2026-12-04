@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="4">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="5">
  <properties>
   <property name="name" value="Sealed Room"/>
   <property name="music" value="2 - The Cave"/>
@@ -82,9 +82,15 @@
   </object>
  </objectgroup>
  <objectgroup id="6" name="npcs">
-  <object id="3" name="chest" x="72" y="62">
+  <object id="3" name="chest" x="56" y="62">
    <properties>
-    <property name="chest" value="guard-ring"/>
+    <property name="chest" value="bat-card"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="chest" x="88" y="62">
+   <properties>
+    <property name="chest" value="sword"/>
    </properties>
    <point/>
   </object>
