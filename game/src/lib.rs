@@ -273,6 +273,9 @@ pub struct Game {
     /// How far the player can go from who's talking before it closes, see
     /// [`TALK_RANGE`], while someone is.
     talk_range: Option<i32>,
+    /// A spell cast on the map, see [`Pick::Casting`]: which, where, and
+    /// ticks since.
+    spell_fx: Option<(usize, Point, u16)>,
     /// Puffs of smoke where NPCs vanished, and ticks since.
     puffs: heapless::Vec<(Point, u16), 4>,
     /// A battle a script asked for, while it's on, and how it went.
@@ -542,6 +545,7 @@ impl Game {
             sleep: None,
             healing: None,
             puffs: heapless::Vec::new(),
+            spell_fx: None,
             talk_range: None,
             fight: Fight::None,
             dialogue_top: None,
@@ -862,6 +866,11 @@ impl Game {
             }
             return;
         }
+        // A spell cast on the map plays out; nothing else meanwhile.
+        if self.spell_fx.is_some() {
+            self.update_spell_fx();
+            return;
+        }
         if let Some(menu) = &mut self.menu {
             // The snake's shop takes Scales, from the bag.
             let scales = matches!(self.shop, Some(npc::Shop::Scales(_)));
@@ -879,12 +888,30 @@ impl Game {
                     (self.menu, self.shop) = (None, None);
                     self.play(Sfx::Close);
                 }
+                // A scroll, when casting: used up for its spell.
+                Action::Picked(Some(item)) if matches!(self.pick, Pick::Casting { .. }) => {
+                    self.menu = None;
+                    self.inventory[item] -= 1;
+                    if let Some(skill) = skills::taught(item) {
+                        self.cast_spell(skill);
+                    }
+                }
                 Action::Picked(picked) => {
                     self.menu = None;
                     self.pick = Pick::Picked(picked.map(|item| item as u16));
                     if picked.is_none() {
                         self.play(Sfx::Close);
                     }
+                }
+                // A spell, for its caster's MP.
+                Action::Cast(member, skill) => {
+                    self.menu = None;
+                    let caster = &mut self.party[member];
+                    caster.mp -= caster.cost(skill, None);
+                    if let Some(element) = assets::SKILLS[skill].element() {
+                        caster.lean(element, skills::CAST_STEP);
+                    }
+                    self.cast_spell(skill);
                 }
                 Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
@@ -1034,6 +1061,15 @@ impl Game {
             && self.menu.is_none()
         {
             self.menu = Some(Menu::pick(items, title, pairs));
+            self.play(Sfx::Open);
+        }
+        if let Pick::Casting {
+            spells, scrolls, ..
+        } = self.pick
+            && self.menu.is_none()
+            && self.spell_fx.is_none()
+        {
+            self.menu = Some(Menu::cast(spells, scrolls, &self.party));
             self.play(Sfx::Open);
         }
         // A script deals cards: the opponent's hand from their deck and
@@ -1997,6 +2033,10 @@ impl Game {
         for &(at, t) in &self.puffs {
             battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
         }
+        if let Some((skill, at, t)) = self.spell_fx {
+            let (sheet, width, _) = spell_fx(skill);
+            battle::draw_effect(&mut world, sheet, width, at, t)?;
+        }
         // Sparkles on the party when a script heals it.
         if let Some(t) = self.healing {
             for actor in core::iter::once(&self.player).chain(&self.followers) {
@@ -2172,6 +2212,33 @@ impl Game {
 }
 
 impl Game {
+    /// Casts `skill` at the NPC that asked for it, see [`Pick::Casting`]:
+    /// its look plays there, then the script goes on.
+    fn cast_spell(&mut self, skill: usize) {
+        let Pick::Casting { npc, .. } = self.pick else {
+            return;
+        };
+        let at = self.npcs[npc].actor.px() + Point::new(8, 8);
+        self.spell_fx = Some((skill, at, 0));
+        self.play(spell_fx(skill).2);
+    }
+
+    /// A tick of a spell cast on the map; once it's played, the script
+    /// that asked for it has it.
+    fn update_spell_fx(&mut self) {
+        let Some((skill, at, t)) = self.spell_fx else {
+            return;
+        };
+        let (sheet, width, _) = spell_fx(skill);
+        let frames = (sheet.size().width / width) as u16;
+        if t + 1 < frames * battle::FX_FRAME {
+            self.spell_fx = Some((skill, at, t + 1));
+        } else {
+            self.spell_fx = None;
+            self.pick = Pick::Picked(Some(skill as u16));
+        }
+    }
+
     /// Puts `random` monsters on free spots of the map, away from the
     /// player and each other.
     fn scatter_monsters(&mut self) {
@@ -2206,6 +2273,18 @@ impl Game {
 /// player it must be, in pixels.
 const SCATTER_TRIES: usize = 64;
 const SCATTER_AWAY: i32 = 5 * map::TILE;
+
+/// How a spell looks cast on the map: its effect, frames that wide, and
+/// its sound; healing's sparkles.
+fn spell_fx(skill: usize) -> (&'static assets::Sheet, u32, Sfx) {
+    match assets::SKILLS[skill].element() {
+        Some(element) => {
+            let look = battle::spell_look(element);
+            (look.sheet, look.width, look.sound)
+        }
+        None => (&assets::FX_SPARK, 32, Sfx::Heal),
+    }
+}
 
 fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {
     map.npcs().iter().map(|def| Npc::new(def, map)).collect()
@@ -2636,6 +2715,27 @@ mod tests {
         );
     }
 
+    /// Fire, once learnt, burns the bush over the snake's burrow too: cast
+    /// from the picker for the caster's MP, its flames playing on the bush
+    /// before the bush goes; no scroll needed.
+    #[test]
+    fn casting_fire_at_a_bush() {
+        let mut game = next_to(&assets::FOREST, "burrow bush", Dir::Down, Dir::Up);
+        let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
+        game.party[0].learnt[fire] = 1;
+        let mp = game.party[0].mp;
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("tough bush"));
+        assert!(game.menu.is_some(), "no picker");
+        game.take_audio();
+        tap(&mut game, PRESS_A);
+        assert!(game.spell_fx.is_some(), "no flames");
+        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Fire)));
+        until_cast(&mut game);
+        assert!(said(&mut game, 10).contains("burns away"));
+        assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
+    }
+
     /// A Fire Scroll burns the bush over the snake's burrow; down the
     /// ladder the party strikes a pose until the snake calms them; on the
     /// way out it asks them to keep quiet, once.
@@ -2649,6 +2749,7 @@ mod tests {
         assert!(said(&mut game, 10).contains("tough bush"));
         assert!(game.menu.is_some(), "no scroll to use");
         tap(&mut game, PRESS_A);
+        until_cast(&mut game);
         assert!(said(&mut game, 10).contains("burns away"));
         assert_eq!(game.inventory[fire], 0);
         let up = Buttons {
@@ -3218,6 +3319,7 @@ mod tests {
         assert!(said(&mut game, 10).contains("unless something"));
         assert!(game.menu.is_some(), "no scroll to use");
         tap(&mut game, PRESS_A);
+        until_cast(&mut game);
         assert!(said(&mut game, 10).contains("smash"));
         assert_eq!(game.inventory[scroll], 0);
         assert!(matches!(sprite(&game, 152), Sprite::Soil(None)));
@@ -3255,6 +3357,7 @@ mod tests {
         assert!(said(&mut game, 3).contains("tomorrow"));
         assert!(game.menu.is_some(), "no scroll to use");
         tap(&mut game, PRESS_A);
+        until_cast(&mut game);
         assert!(said(&mut game, 3).contains("ripe already"));
         assert_eq!(game.inventory[care], 0);
         assert!(
@@ -3835,6 +3938,18 @@ mod tests {
         assert_eq!(game.inventory[cup], 1, "the cup is gone");
     }
 
+    /// Until a spell cast on the map has played out.
+    pub(crate) fn until_cast(game: &mut Game) {
+        for _ in 0..120 {
+            if game.spell_fx.is_none() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.spell_fx.is_none(), "still casting");
+        game.update(Buttons::default());
+    }
+
     pub(crate) fn item_index(id: &str) -> usize {
         assets::ITEM_IDS.iter().position(|&i| i == id).unwrap()
     }
@@ -4273,6 +4388,7 @@ mod tests {
         assert!(game.menu.is_some(), "no item picker");
         game.take_audio();
         tap(&mut game, a); // the scroll
+        until_cast(&mut game);
         read_all(&mut game);
         assert!(game.npcs[rubble].hidden, "rubble still there");
         assert_eq!(game.inventory[scroll], 0);

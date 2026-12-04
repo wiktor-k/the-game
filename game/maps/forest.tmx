@@ -277,10 +277,8 @@
   (when burrow-open (hide)))
 (on talk
   (say &quot;A tough bush. Something rustles under it.&quot;)
-  (use
-    (fire-scroll
-      (take fire-scroll)
-      (sound fire)
+  (cast
+    (fire
       (set burrow-open)
       (say &quot;The bush burns away! A ladder leads down into the dark.&quot;)
       (hide))

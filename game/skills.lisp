@@ -19,12 +19,12 @@
 ;
 ; Names: 11 letters at most, as the scrolls'.
 
-(spell fire "Fire" (fire 40) (mp 4) (learn 150) "Burns one foe.")
-(spell ice "Ice" (ice 50) (mp 5) (learn 160) "Freezes one foe.")
-(spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) "Strikes one foe.")
-(spell rock "Rock" (rock 45) (mp 5) (learn 160) "Hurls a rock at one foe.")
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) "A burst of flame.")
+(spell ice "Ice" (ice 50) (mp 5) (learn 160) "A blast of frost.")
+(spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) "A crack of lightning.")
+(spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
 ; Care: leaf magic. Its id stays heal, for saves.
-(spell heal "Care" (heal 30) (mp 4) (learn 120) "Heals one of you.")
+(spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")

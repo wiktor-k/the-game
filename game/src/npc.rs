@@ -11,6 +11,7 @@ use crate::{
     dialogue::{Dialogue, MAX_CHOICES},
     items::{self, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
+    skills,
 };
 
 /// Walking speed in sub-pixels per tick.
@@ -157,6 +158,19 @@ pub enum Op {
         otherwise: Option<u16>,
         pairs: &'static [(u16, u16)],
     },
+    /// Asks the player to cast one of `spells`, or use one of `scrolls`
+    /// for one: as `Use`, the spell what's picked.
+    AskCast {
+        spells: &'static [u16],
+        scrolls: &'static [u16],
+        otherwise: Option<u16>,
+    },
+    /// Whether a scroll for `spell` is in the bag or someone knows it.
+    JumpIfCanCast {
+        spell: u16,
+        value: bool,
+        target: u16,
+    },
     /// Opens a chest's lid until the talk is over.
     Open,
     /// Keeps the player from walking away until the talk is over.
@@ -232,7 +246,15 @@ pub enum Pick {
         title: Option<&'static str>,
         pairs: &'static [(u16, u16)],
     },
-    /// The one they picked, if they did.
+    /// Waiting for the player to cast one of these spells, or use one of
+    /// these scrolls, at NPC `npc`, see [`Op::AskCast`].
+    Casting {
+        spells: &'static [u16],
+        scrolls: &'static [u16],
+        npc: usize,
+    },
+    /// The one they picked, if they did: an item, or after `Casting` a
+    /// spell.
     Picked(Option<u16>),
 }
 
@@ -612,7 +634,7 @@ impl Npc {
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Pick(otherwise) => match *world.pick {
-                    Pick::Asking { .. } => break,
+                    Pick::Asking { .. } | Pick::Casting { .. } => break,
                     Pick::Picked(picked) => {
                         *world.pick = Pick::None;
                         self.picked = picked;
@@ -912,6 +934,35 @@ impl Npc {
                         pairs,
                     };
                     thread.wait = Wait::Pick(otherwise);
+                }
+                Op::AskCast {
+                    spells,
+                    scrolls,
+                    otherwise,
+                } => {
+                    if world.dialogue.is_some() || *world.pick != Pick::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.pick = Pick::Casting {
+                        spells,
+                        scrolls,
+                        npc: me,
+                    };
+                    thread.wait = Wait::Pick(otherwise);
+                }
+                Op::JumpIfCanCast {
+                    spell,
+                    value,
+                    target,
+                } => {
+                    let spell = usize::from(spell);
+                    let scroll = (0..world.inventory.len())
+                        .any(|i| world.inventory[i] > 0 && skills::taught(i) == Some(spell));
+                    let knows = world.party.iter().any(|s| s.learnt[spell] > 0);
+                    if (scroll || knows) == value {
+                        thread.pc = target;
+                    }
                 }
                 Op::Open => thread.open = true,
                 Op::Lock => thread.locked = true,

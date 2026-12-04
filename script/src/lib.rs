@@ -180,6 +180,21 @@ pub enum Op {
         otherwise: Option<usize>,
         pairs: Vec<(u16, u16)>,
     },
+    /// Asks the player to cast one of these spells, or use a scroll that
+    /// teaches one (`scrolls`); the picker takes the scroll or the MP. Then
+    /// as `Use`, with the spell as what was picked.
+    AskCast {
+        spells: Vec<u16>,
+        scrolls: Vec<u16>,
+        otherwise: Option<usize>,
+    },
+    /// Jump to `target` if having a scroll for `spell` in the bag, or
+    /// someone in the party knowing it, equals `value`.
+    JumpIfCanCast {
+        spell: u16,
+        value: bool,
+        target: usize,
+    },
     /// A chest's lid, open until the talk is over.
     Open,
     /// Keeps the player from walking away until the talk is over.
@@ -368,6 +383,20 @@ impl Op {
             } => format!(
                 "Op::Use {{ items: &{items:?}, title: {title:?}, otherwise: {otherwise:?}, pairs: &{pairs:?} }}"
             ),
+            Op::AskCast {
+                spells,
+                scrolls,
+                otherwise,
+            } => format!(
+                "Op::AskCast {{ spells: &{spells:?}, scrolls: &{scrolls:?}, otherwise: {otherwise:?} }}"
+            ),
+            Op::JumpIfCanCast {
+                spell,
+                value,
+                target,
+            } => {
+                format!("Op::JumpIfCanCast {{ spell: {spell}, value: {value}, target: {target} }}")
+            }
             Op::Open => "Op::Open".into(),
             Op::Lock => "Op::Lock".into(),
             Op::Warp { .. } => unreachable!("the build numbers warps once it knows the maps"),
@@ -1203,6 +1232,8 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Defs<'a> {
     pub items: &'a [Item],
+    /// For `(cast …)`.
+    pub skills: &'a [Skill],
     pub cards: &'a [Card],
     pub characters: &'a [Character],
     /// Sound effects, as `(sound name)` names them.
@@ -1252,6 +1283,7 @@ fn compile_with(
         monsters: defs.monsters,
         monster,
         loops: Vec::new(),
+        skills: defs.skills,
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -1269,6 +1301,11 @@ fn compile_with(
         }
         | Op::JumpIfWon { target, .. }
         | Op::JumpIfCards { target, .. }
+        | Op::JumpIfCanCast { target, .. }
+        | Op::AskCast {
+            otherwise: Some(target),
+            ..
+        }
         | Op::JumpIfLost { target, .. }
         | Op::JumpIfFull { target, .. }
         | Op::JumpIfChance { target, .. }
@@ -1284,6 +1321,7 @@ fn compile_with(
 
 struct Compiler<'a> {
     ops: Vec<Op>,
+    skills: &'a [Skill],
     /// Op index of each label.
     labels: Vec<usize>,
     flags: &'a mut Flags,
@@ -1351,6 +1389,15 @@ impl Compiler<'_> {
             .filter(|(_, item)| item.effect.edible())
             .map(|(n, _)| n as u16)
             .collect())
+    }
+
+    /// Number of the spell named by `expr`, from skills.lisp.
+    fn spell(&self, expr: &Expr) -> Result<u16, String> {
+        let id = symbol(expr)?;
+        match self.skills.iter().position(|s| s.id == id) {
+            Some(n) if !matches!(self.skills[n].kind, SkillKind::Gain(..)) => Ok(n as u16),
+            _ => Err(format!("line {}: no spell {id}", expr.line())),
+        }
     }
 
     fn item(&self, expr: &Expr) -> Result<u16, String> {
@@ -1504,8 +1551,8 @@ impl Compiler<'_> {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
         let battle = [
-            "attack", "drain", "fire", "ice", "thunder", "rock", "cast", "heal-all", "revive",
-            "drop", "flee",
+            "attack", "drain", "fire", "ice", "thunder", "rock", "heal-all", "revive", "drop",
+            "flee",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -1527,7 +1574,7 @@ impl Compiler<'_> {
                     .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
             }
             // (cast fire-scroll): a scroll's spell, the scroll shown.
-            "cast" => {
+            "cast" if self.monster => {
                 arity(1..=1)?;
                 let item = self.item(&args[0])?;
                 if !matches!(self.items[usize::from(item)].effect, Effect::Spell(..)) {
@@ -1680,6 +1727,63 @@ impl Compiler<'_> {
                 arity(0..=0)?;
                 self.ops
                     .push(if head == "sleep" { Op::Sleep } else { Op::Wake });
+            }
+            "cast" => {
+                // A branch for each spell: (cast (fire commands…) (else …)).
+                let (mut branches, mut otherwise) = (Vec::new(), None);
+                for arg in args {
+                    let Expr::List(parts, line) = arg else {
+                        return Err(format!("line {line}: expected (spell commands…)"));
+                    };
+                    match parts.split_first() {
+                        Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
+                        Some((spell, body)) => branches.push((self.spell(spell)?, body)),
+                        None => return Err(format!("line {line}: expected (spell commands…)")),
+                    }
+                }
+                if branches.is_empty() {
+                    return Err(format!("line {line}: (cast …) needs a spell"));
+                }
+                let spells: Vec<u16> = branches.iter().map(|&(spell, _)| spell).collect();
+                // The scrolls that teach them do too.
+                let teaches = |item: &Item| {
+                    let skill = self
+                        .skills
+                        .iter()
+                        .position(|s| Some(&s.id) == item.teaches.as_ref());
+                    skill.is_some_and(|s| spells.contains(&(s as u16)))
+                };
+                let scrolls = (self.items.iter().enumerate())
+                    .filter(|(_, item)| teaches(item))
+                    .map(|(n, _)| n as u16)
+                    .collect();
+                let none = otherwise.map(|_| self.label());
+                self.ops.push(Op::AskCast {
+                    spells,
+                    scrolls,
+                    otherwise: none,
+                });
+                let end = self.label();
+                for (spell, body) in branches {
+                    let next = self.label();
+                    self.ops.push(Op::JumpIfPicked {
+                        item: spell,
+                        value: false,
+                        target: next,
+                    });
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
+                    self.ops.push(Op::Jump(end));
+                    self.place(next);
+                }
+                if let (Some(none), Some(body)) = (none, otherwise) {
+                    self.place(none);
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
+                }
+                self.place(end);
             }
             "use" => {
                 // A title first, like "Give what?", instead of "Use what?".
@@ -2128,6 +2232,15 @@ impl Compiler<'_> {
                 });
                 Ok(())
             }
+            ("can-cast", [spell]) => {
+                let spell = self.spell(spell)?;
+                self.ops.push(Op::JumpIfCanCast {
+                    spell,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("enough-cards", []) => {
                 self.ops.push(Op::JumpIfCards {
                     value: when,
@@ -2246,7 +2359,12 @@ mod tests {
         (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
         (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")
         (item key "Key" "Other/Key.png" key "Opens a door.")
-        (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks.")"#;
+        (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks." (teaches rock))"#;
+
+    const SKILLS: &str = r#"
+        (spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
+        (spell care "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
+        (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")"#;
 
     const CHARACTERS: &str = r#"
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
@@ -2260,6 +2378,7 @@ mod tests {
     fn defs() -> Defs<'static> {
         let defs = Defs {
             items: Box::leak(items(ITEMS).unwrap().into_boxed_slice()),
+            skills: Box::leak(skills(SKILLS).unwrap().into_boxed_slice()),
             cards: Box::leak(cards(CARDS).unwrap().into_boxed_slice()),
             characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
             sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
@@ -2576,6 +2695,39 @@ mod tests {
             characters(fond).unwrap()[0].favorite.as_deref(),
             Some("sushi")
         );
+    }
+
+    /// (cast …) asks for spells, their scrolls with them; a branch each.
+    #[test]
+    fn casting_spells() {
+        let mut flags = Flags::default();
+        let src = r#"(on talk
+            (when (can-cast rock) (cast (rock (say "smash")) (care (say "grow")) (else (say "no")))))"#;
+        let script = compile(src, &mut flags, defs()).unwrap();
+        assert!(matches!(
+            script.ops[0],
+            Op::JumpIfCanCast {
+                spell: 0,
+                value: false,
+                ..
+            }
+        ));
+        let Op::AskCast {
+            spells,
+            scrolls,
+            otherwise,
+        } = &script.ops[1]
+        else {
+            panic!("{:?}", script.ops[1]);
+        };
+        assert_eq!(
+            (spells.as_slice(), scrolls.as_slice()),
+            (&[0, 1][..], &[3][..])
+        );
+        assert!(otherwise.is_some());
+        let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+        assert!(err("(on talk (cast (fury)))").contains("no spell fury"));
+        assert!(err("(on talk (cast (else)))").contains("needs a spell"));
     }
 
     /// An NPC's (on event name …) sections, each once.

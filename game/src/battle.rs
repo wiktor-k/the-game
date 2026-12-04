@@ -2545,14 +2545,14 @@ impl Battle {
 
 /// How a spell plays: its effect, `frames` frames `width` wide, and its
 /// sound.
-struct SpellLook {
-    sheet: &'static Sheet,
-    width: u32,
+pub(crate) struct SpellLook {
+    pub sheet: &'static Sheet,
+    pub width: u32,
     frames: u16,
-    sound: Sfx,
+    pub sound: Sfx,
 }
 
-fn spell_look(spell: Spell) -> SpellLook {
+pub(crate) fn spell_look(spell: Spell) -> SpellLook {
     let (sheet, width, frames, sound) = match spell {
         Spell::Fire => (&FX_FIRE, 25, 8, Sfx::Fire),
         Spell::Ice => (&FX_ICE, 32, 9, Sfx::Ice),

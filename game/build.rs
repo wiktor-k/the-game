@@ -155,6 +155,7 @@ fn main() {
     let monsters = fs::read_to_string("monsters.lisp").unwrap();
     let defs = script::Defs {
         items: &ctx.items,
+        skills: &ctx.skills,
         cards: &ctx.cards,
         characters: &ctx.characters,
         sounds: &ctx.sounds,
@@ -768,6 +769,7 @@ impl Context {
     fn compile(&mut self, src: &str, dir: Option<&Path>) -> Result<script::Script, String> {
         let defs = script::Defs {
             items: &self.items,
+            skills: &self.skills,
             cards: &self.cards,
             characters: &self.characters,
             sounds: &self.sounds,
@@ -898,8 +900,8 @@ impl Context {
     }
 }
 
-/// The scroll that ripens what's planted in a garden plot at once.
-const CARE_SCROLL: &str = "heal-scroll";
+/// The spell that ripens what's planted in a garden plot at once.
+const CARE: &str = "heal";
 
 /// Tile layers that are the ground, or lie flat on it: shadows fall on
 /// them; the rest (trees, walls, furniture) stand over shadows.
@@ -1635,10 +1637,9 @@ fn convert_plot(
             "({seed} (take {seed} 1) (set {planted}) (say \"Planted! It'll be ready tomorrow.\"))"
         );
     }
-    // A Care Scroll ripens it at once, from the item picker.
+    // Care, cast or its scroll, ripens it at once.
     let care = format!(
-        "(when (has {CARE_SCROLL}) (use ({CARE_SCROLL} (take {CARE_SCROLL} 1) (sound heal) \
-         (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))"
+        "(when (can-cast {CARE}) (cast ({CARE} (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))"
     );
     let empty = format!(
         "(if {weeds} (do (clear {weeds}) (say \"You pull out the weeds.\")) \
@@ -1653,8 +1654,8 @@ fn convert_plot(
         "bush" => format!(
             "(on talk (if {flag} {empty} (do \
              (say \"A tough bush. Nothing can grow here unless something is done about it.\") \
-             (use (fire-scroll (take fire-scroll 1) (sound fire) (set {flag}) (say \"The bush burns away!\") {then}) \
-             (rock-scroll (take rock-scroll 1) (sound rock) (set {flag}) (say \"Rocks smash the bush to bits!\") {then}) \
+             (cast (fire (set {flag}) (say \"The bush burns away!\") {then}) \
+             (rock (set {flag}) (say \"Rocks smash the bush to bits!\") {then}) \
              (else)))))"
         ),
         item => {

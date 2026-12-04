@@ -2,10 +2,6 @@
 
 ## Important
 
-- Items usable on the field, not only in scripts' `(use …)`: e.g. a scroll
-  on a bush, with the spell's animation playing there (the garden's bushes
-  just vanish now).
-
 - Test saving on the hardware: that erasing a flash sector only blips the
   sound.
 
@@ -24,7 +20,7 @@
   - Tend, Care for the whole party: 20 HP each, 8 MP, learnt in 200 AP;
     a rarer scroll, dropped by tougher monsters. In battle and the menu,
     no one to choose: arrows over everyone, as for an item that heals all.
-    Later, on the field, Care could ripen one garden plot and Tend all.
+    On the field, Tend could ripen every garden plot.
 
 - Cards:
   - The snake could give the Zero Rock.

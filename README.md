@@ -203,11 +203,12 @@ section.
 | `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
 | `(use ((a b) …) …)` | a branch for a pair: picking either one asks "And with what?" for the other, then runs it, e.g. `((onigiri fish) (take onigiri) (take fish) (give sushi))`. One of a pair is greyed out without something in the bag to go with it; an item can't be both alone and in a pair |
 | `(use "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(use "Give what?" (food (take picked) (say "Yum!")))` |
+| `(cast (spell …) … (else …))` | asks "Cast what?": each spell the party has learnt, under its caster and their MP, greyed out if it isn't one of these or costs more MP than they have; right goes to the items, with the scrolls teaching these on top. With none learnt it's only the items, "Use what?". A spell is paid with the caster's MP, a scroll used up; its effect plays on the NPC, then its branch runs: `(cast (fire (set burnt) (hide)) (rock (say "Smashed!")) (else))`. `(else …)` runs if nothing is picked and the script goes on after; without it, the script ends |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object; the script ends there |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
 | `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); against a hand stronger than theirs (in all) they're wary: from 1 up a card of a kind in their hand is guarded, played when the player has one card left to answer with, put where it's hard to take, and taken back first, and at 3 they weigh the player's best answer too; `friendly`: no card changes hands; otherwise the winner takes one card it flipped, or all of them after a perfect game (every card on the board its own). Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(can-cast spell)` (someone has learnt it, or a scroll teaching it is in the bag), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(break)`, `(end)` | `(break)` leaves the loop it's in, going on after it: a question asked again until its last choice, `("Leave" (break))`, like the snake's and the frog's. Walking away from a question ends the script |
 
 A point with a `script` and an `icon` property, an item's id, is that item
@@ -341,12 +342,12 @@ lid closing again, until the player has the Cards.
 
 A `plot` object is a garden square. Its `plot` property says what's on it
 at first, shown by the object's tile: an item to pick (e.g. `cabbage`),
-`bush` (burnt or smashed away with a Fire or Rock Scroll, used up), or
+`bush` (burnt or smashed away by casting Fire or Rock), or
 nothing (`""`, a 16×16 rectangle instead of a tile object). An optional
 `then` runs once that's gone. On the bare soil, any `(seed …)` item can
 be planted; after a night's sleep it's ripe, showing the crop's icon, and
-gives the crop. A Care Scroll (`CARE_SCROLL` in the build), picked from
-the bag at a growing plot, ripens it at once. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
+gives the crop. Casting Care (`CARE` in the build) at a growing plot
+ripens it at once. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
 weeds, pulled out with A. Flags `plot:<map>:<object id>…` remember it all. Bare
 plots are drawn as a hole, what grows in them sunk a third into it
 (`Backgrounds/Garden`).
@@ -493,8 +494,8 @@ monsters are gone until the map is entered again, unless `defeated`.
 (`(teaches …)` in `items.lisp`):
 
 ```lisp
-(spell fire "Fire" (fire 40) (mp 4) (learn 150) "Burns one foe.")
-(spell heal "Care" (heal 30) (mp 4) (learn 120) "Heals one of you.")
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) "A burst of flame.")
+(spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 

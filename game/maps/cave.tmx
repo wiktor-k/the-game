@@ -230,33 +230,31 @@
 
 (on talk
   (set seen-rubble)
-  (unless (has rock-scroll)
+  (unless (can-cast rock)
     (say "Rubble blocks the stairs down. Fists won't move this."))
-  (use
-    (rock-scroll
-      (take rock-scroll)
+  (cast
+    (rock
       (sound boom)
       (set rubble-cleared)
       (hide)
-      (say "BOOM! The rock scroll shatters the rubble. Stairs lead down into the dark."))
+      (say "BOOM! The rubble shatters. Stairs lead down into the dark."))
     (else
-      (unless (has rock-scroll)
+      (unless (can-cast rock)
         (when (in-party rin)
           (say "Rin: The miner might know how to move it. Let's ask him."))))))
 
 (on touch
   (set seen-rubble)
-  (unless (has rock-scroll)
+  (unless (can-cast rock)
     (say "Rubble blocks the stairs down. Fists won't move this."))
-  (use
-    (rock-scroll
-      (take rock-scroll)
+  (cast
+    (rock
       (sound boom)
       (set rubble-cleared)
       (hide)
-      (say "BOOM! The rock scroll shatters the rubble. Stairs lead down into the dark."))
+      (say "BOOM! The rubble shatters. Stairs lead down into the dark."))
     (else
-      (unless (has rock-scroll)
+      (unless (can-cast rock)
         (when (in-party rin)
           (say "Rin: The miner might know how to move it. Let's ask him."))))))</property>
    </properties>

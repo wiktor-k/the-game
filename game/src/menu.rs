@@ -15,7 +15,9 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{CARD_CASE, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, SCALE, SKILLS, Sfx, Sheet},
+    assets::{
+        CARD_CASE, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet,
+    },
     case::Case,
     dialogue,
     items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats},
@@ -33,6 +35,8 @@ enum Tab {
     Sell,
     Status,
     Skills,
+    /// Casting a spell a script asks for.
+    Cast,
     /// Picking an item a script asks for.
     Use,
     Save,
@@ -46,6 +50,7 @@ impl Tab {
             Tab::Sell => "Sell",
             Tab::Status => "Status",
             Tab::Skills => "Skills",
+            Tab::Cast => "Cast what?",
             Tab::Use => "Use what?",
             Tab::Save => "Save",
         }
@@ -58,6 +63,9 @@ const SHOP_TABS: [Tab; 3] = [Tab::Buy, Tab::Sell, Tab::Status];
 /// The snake's: it doesn't buy.
 const SCALE_TABS: [Tab; 2] = [Tab::Buy, Tab::Status];
 const USE_TABS: [Tab; 1] = [Tab::Use];
+/// Casting, or a scroll for it: without anyone knowing a spell, only
+/// the Items, "Use what?".
+const CAST_TABS: [Tab; 2] = [Tab::Cast, Tab::Use];
 
 /// Height of an item row in pixels.
 const ROW: i32 = 12;
@@ -97,6 +105,8 @@ pub enum Action {
     Close,
     /// Close the item picker, with the item picked if one was.
     Picked(Option<usize>),
+    /// Close the cast picker: party member `.0` casts spell `.1`.
+    Cast(usize, usize),
     /// Use up a smoke bomb, this item, to get out of the dungeon.
     Escape(usize),
     /// Open this item, one that turns into something, see
@@ -115,6 +125,8 @@ pub struct Menu {
     wanted: Option<&'static [u16]>,
     /// Wanted items that only go with another, see [`Menu::pick`].
     pairs: &'static [(u16, u16)],
+    /// The spells a script asks for, see [`Menu::cast`].
+    spells: Option<&'static [u16]>,
     title: Option<&'static str>,
     tab: Tab,
     /// Position in the tab's list, see [`Menu::row`].
@@ -162,6 +174,7 @@ impl Menu {
             wares: None,
             wanted: None,
             pairs: &[],
+            spells: None,
             title: None,
             tab: Tab::Items,
             cursor: 0,
@@ -210,7 +223,27 @@ impl Menu {
     }
 
     /// The tabs: Skills only once there's someone for it, see [`skilled`].
+    /// Casting one of `spells`, or using one of `scrolls` for one: on the
+    /// spells if one can be cast, else on the scrolls.
+    pub fn cast(spells: &'static [u16], scrolls: &'static [u16], party: &[Stats]) -> Self {
+        let castable = casts(party)
+            .iter()
+            .any(|&(m, skill)| can_cast(spells, &party[m], skill));
+        Self {
+            spells: Some(spells),
+            tab: if castable { Tab::Cast } else { Tab::Use },
+            ..Self::pick(scrolls, None, &[])
+        }
+    }
+
     fn tabs(&self, party: &[Stats], inventory: &[u8]) -> heapless::Vec<Tab, 4> {
+        if self.spells.is_some() {
+            let known = !casts(party).is_empty();
+            return CAST_TABS
+                .into_iter()
+                .filter(|&t| t != Tab::Cast || known)
+                .collect();
+        }
         let tabs: &[Tab] = if self.wanted.is_some() {
             &USE_TABS
         } else if let Some(Shop::Scales(_)) = self.wares {
@@ -261,7 +294,7 @@ impl Menu {
                 Shop::Scales(wares) => wares.get(n).map(|&(item, _)| usize::from(item)),
             },
             Tab::Sell => sellable(inventory).nth(n),
-            Tab::Status | Tab::Skills | Tab::Save => None,
+            Tab::Status | Tab::Skills | Tab::Cast | Tab::Save => None,
             Tab::Use => {
                 let wanted = self.wanted.unwrap_or_default();
                 let fits = |item: usize| {
@@ -282,7 +315,7 @@ impl Menu {
                 None => 0,
             },
             Tab::Sell => sellable(inventory).count(),
-            Tab::Status | Tab::Skills | Tab::Save => 0,
+            Tab::Status | Tab::Skills | Tab::Cast | Tab::Save => 0,
             Tab::Use => owned(inventory).count(),
         }
     }
@@ -332,6 +365,20 @@ impl Menu {
         saves: &[Option<Save>; save::SLOTS],
     ) -> Action {
         self.message_ticks = self.message_ticks.saturating_sub(1);
+        // Casting or a scroll: left and right between them.
+        let tabs = self.tabs(party, inventory);
+        if self.spells.is_some() && (pressed.left || pressed.right) && tabs.len() > 1 {
+            self.tab = if self.tab == Tab::Cast {
+                Tab::Use
+            } else {
+                Tab::Cast
+            };
+            self.cursor = 0;
+            return Action::Play(Sfx::Cursor);
+        }
+        if self.tab == Tab::Cast {
+            return self.choose_cast(pressed, party);
+        }
         if self.tab == Tab::Use {
             return self.choose_use(pressed, inventory);
         }
@@ -503,6 +550,32 @@ impl Menu {
             return Action::Play(Sfx::Cursor);
         }
         Action::None
+    }
+
+    /// The spells to cast, of everyone: up and down choose, A casts one that
+    /// does something here and that its caster has the MP for; B (or X)
+    /// gives up.
+    fn choose_cast(&mut self, pressed: Buttons, party: &[Stats]) -> Action {
+        if pressed.b || pressed.x {
+            return Action::Picked(None);
+        }
+        let casts = casts(party);
+        if pressed.a {
+            return match casts.get(self.cursor) {
+                Some(&(m, skill))
+                    if can_cast(self.spells.unwrap_or_default(), &party[m], skill) =>
+                {
+                    Action::Cast(m, skill)
+                }
+                _ => Action::Play(Sfx::Denied),
+            };
+        }
+        let before = self.cursor;
+        self.cursor = ui::step(self.cursor, pressed, casts.len());
+        match self.cursor != before {
+            true => Action::Play(Sfx::Cursor),
+            false => Action::None,
+        }
     }
 
     /// What one of `item` costs in the shop's tab: its price on Buy, half
@@ -1126,6 +1199,10 @@ impl Menu {
                     draw_skills(d, &area, &body, stats, self.skill_row, &page)?;
                 }
             }
+            Tab::Cast => {
+                let spells = self.spells.unwrap_or_default();
+                draw_casts(d, &body, party, spells, self.cursor)?;
+            }
             _ => self.draw_list(d, &area, &body, inventory, gold)?,
         }
         Ok((area, body))
@@ -1144,6 +1221,8 @@ impl Menu {
         let tabs = self.tabs(party, inventory);
         let char = CHAR.width as i32;
         let name = |tab: Tab| match tab {
+            // Beside casting, the items.
+            Tab::Use if tabs.len() > 1 => "Items",
             Tab::Use => self.title.unwrap_or(tab.name()),
             _ => tab.name(),
         };
@@ -1774,6 +1853,133 @@ fn scrolls(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(|&item| skills::taught(item).is_some())
 }
 
+/// The spells the party knows, all learnt: whose and which, in order.
+fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKILL_COUNT }> {
+    let mut casts = heapless::Vec::new();
+    for (m, stats) in party.iter().enumerate() {
+        for (skill, progress) in stats.spells() {
+            if progress.is_none() {
+                let _ = casts.push((m, skill));
+            }
+        }
+    }
+    casts
+}
+
+/// Whether `stats` can cast `skill`, learnt, here where `spells` do
+/// something: one of them, with the MP for it.
+fn can_cast(spells: &[u16], stats: &Stats, skill: usize) -> bool {
+    spells.contains(&(skill as u16)) && stats.mp >= stats.cost(skill, None)
+}
+
+/// The spells to cast, in `body`: for each one in the party who knows any,
+/// a line with their name, dots, and their MP; their spells under it as in
+/// battle, grey where they do nothing or there isn't the MP. The cursor on
+/// spell `cursor`, scrolled to show it; what fits of the next row, faded.
+fn draw_casts<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    body: &Rectangle,
+    party: &[Stats],
+    spells: &[u16],
+    cursor: usize,
+) -> Result<(), D::Error> {
+    let (left, top) = (body.top_left.x, body.top_left.y);
+    let (right, bottom) = body.bottom_right().map_or((left, top), |p| (p.x, p.y));
+    let line = CHAR.height as i32 + 2;
+    let casts = casts(party);
+    // Each row's top from the list's, a character's line before their
+    // first spell, a gap before the next character's.
+    let mut ys: heapless::Vec<(i32, Option<usize>), { MAX_PARTY * (SKILL_COUNT + 1) }> =
+        heapless::Vec::new();
+    let mut y = 0;
+    for (i, &(m, _)) in casts.iter().enumerate() {
+        if i == 0 || casts[i - 1].0 != m {
+            if i > 0 {
+                y += 3;
+            }
+            let _ = ys.push((y, None));
+            y += line;
+        }
+        let _ = ys.push((y, Some(i)));
+        y += ROW + 1;
+    }
+    let height = y;
+    // Scrolled so the cursor's row shows, and its character's line if it
+    // can.
+    let room = bottom + 1 - top;
+    let at = ys.iter().position(|&(_, n)| n == Some(cursor)).unwrap_or(0);
+    let row_bottom = ys.get(at).map_or(0, |&(y, _)| y + ROW);
+    let mut scroll = (row_bottom - room).max(0);
+    if let Some(&(y, None)) = at.checked_sub(1).and_then(|h| ys.get(h)) {
+        scroll = scroll.min(y);
+    }
+    let clip = Rectangle::with_corners(Point::new(left - 4, top), Point::new(right + 4, bottom));
+    let mut s = heapless::String::<8>::new();
+    let mut header = None;
+    for &(y, row) in &ys {
+        let y = top + y - scroll;
+        let faded = y + ROW > bottom + 1;
+        let mut d = Dim {
+            inner: &mut d.clipped(&clip),
+            light: if faded { 4 } else { 8 },
+        };
+        match row {
+            None => header = Some(y),
+            Some(n) => {
+                let (m, skill) = casts[n];
+                let stats = &party[m];
+                // Their line, once.
+                if let Some(y) = header.take() {
+                    draw_caster(&mut d, stats, (left, right, y))?;
+                }
+                let cost = stats.cost(skill, None);
+                s.clear();
+                let _ = write!(s, "{cost}");
+                let color = if can_cast(spells, stats, skill) {
+                    WHITE
+                } else {
+                    GREY
+                };
+                let after = [(s.as_str(), color), ("MP", GREY)];
+                skills::draw_row(&mut d, (skill, None), color, (left + 6, right, y), after)?;
+                if n == cursor {
+                    ui::cursor(&mut d, Point::new(left + 4, y + 6), false)?;
+                }
+            }
+        }
+    }
+    let shown = (room.max(0) as usize).min(height.max(1) as usize);
+    let total = height.max(1) as usize;
+    ui::scrollbar(
+        d,
+        right + 3,
+        top,
+        room.max(0) as u32,
+        (scroll.max(0) as usize, shown, total),
+    )
+}
+
+/// A caster's line: their name, a dotted line, and the MP they have.
+fn draw_caster<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    stats: &Stats,
+    (left, right, y): (i32, i32, i32),
+) -> Result<(), D::Error> {
+    let char = CHAR.width as i32;
+    ui::text(d, stats.name, Point::new(left, y), WHITE)?;
+    let label = right - 2 * char;
+    ui::text(d, "MP", Point::new(label, y), GREY)?;
+    let mut s = heapless::String::<8>::new();
+    let _ = write!(s, "{}", stats.mp);
+    ui::text_right(d, &s, Point::new(label - 3, y), WHITE)?;
+    let from = left + (stats.name.len() as i32 + 1) * char;
+    let to = label - 3 - (s.len() as i32 + 1) * char;
+    for x in (from..=to).step_by(2) {
+        d.fill_solid(&Rectangle::new(Point::new(x, y + 4), Size::new(1, 1)), GREY)?;
+    }
+    Ok(())
+}
+
 /// Whether `skill` does something in the menu, healing, and `stats` know
 /// it and have the MP.
 fn usable_here(stats: &Stats, skill: usize, progress: Option<Progress>) -> bool {
@@ -2217,6 +2423,51 @@ mod tests {
         right: true,
         ..NONE
     };
+
+    /// Casting at something that asks for Rock: on the spells when one can
+    /// be cast, beside the Items; only "Use what?" when nobody knows one.
+    #[test]
+    fn casting_or_a_scroll() {
+        let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0), Stats::new(1)]);
+        static SPELLS: [u16; 1] = [3];
+        let (rock, ice) = (skill("rock"), skill("ice"));
+        assert_eq!(SPELLS[0] as usize, rock, "rock isn't spell 3");
+        static SCROLLS: [u16; 0] = [];
+        let menu = Menu::cast(&SPELLS, &SCROLLS, &party);
+        assert_eq!(menu.tabs(&party, &inventory).as_slice(), [Tab::Use]);
+        assert_eq!(menu.tab, Tab::Use);
+        // Ice, known but no use here: grey, on the Items to begin with.
+        party[1].learnt[ice] = 1;
+        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party);
+        assert_eq!(
+            menu.tabs(&party, &inventory).as_slice(),
+            [Tab::Cast, Tab::Use]
+        );
+        assert_eq!(menu.tab, Tab::Use);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        assert_eq!(menu.tab, Tab::Cast);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Denied)
+        );
+        // Rock: there to begin with, cast for its caster's MP.
+        party[0].learnt[rock] = 1;
+        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party);
+        assert_eq!(menu.tab, Tab::Cast);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Cast(0, rock)
+        );
+        party[0].mp = 0;
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Denied)
+        );
+        assert_eq!(
+            press(&mut menu, B, &mut inventory, &mut party),
+            Action::Picked(None)
+        );
+    }
 
     /// Gear to pick from comes best first.
     #[test]
