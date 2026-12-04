@@ -364,6 +364,9 @@ pub struct NpcDef {
     pub random: bool,
 }
 
+/// The event an `(on cast …)` section is, named by the script compiler.
+pub const CAST_EVENT: &str = ":cast";
+
 /// What a script sees and changes outside its own NPC.
 pub struct World<'a> {
     pub map: &'a Map,
@@ -568,6 +571,11 @@ impl Npc {
         if self.talk.is_none() && self.def.touch.is_some() {
             self.talk = Some(self.section(self.def.touch));
         }
+    }
+
+    /// Whether it has an `(on cast …)` section, for Y on the field.
+    pub fn casts(&self) -> bool {
+        self.def.events.iter().any(|&(e, _)| e == CAST_EVENT)
     }
 
     /// Runs its `(on event name …)` section if it has one, like talking.

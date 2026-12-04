@@ -404,6 +404,10 @@ impl Op {
     }
 }
 
+/// The event an `(on cast …)` section is: what spells cast from the field
+/// do to the NPC.
+pub const CAST_EVENT: &str = ":cast";
+
 /// A compiled script: ops and where its sections start.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Script {
@@ -1284,9 +1288,13 @@ fn compile_with(
         monster,
         loops: Vec::new(),
         skills: defs.skills,
+        cast: None,
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
+    if c.cast.is_some_and(|label| c.labels[label] == usize::MAX) {
+        return Err("(cast) needs an (on cast …) section".into());
+    }
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for op in &mut script.ops {
@@ -1335,6 +1343,9 @@ struct Compiler<'a> {
     /// The end of each loop the commands are in, innermost last, for
     /// `(break)`.
     loops: Vec<usize>,
+    /// The `(on cast …)` section's label, once `(cast)` or the section
+    /// asks for it.
+    cast: Option<usize>,
 }
 
 /// What a monster's script can do.
@@ -1486,6 +1497,16 @@ impl Compiler<'_> {
                 named(&mut script.items, "item")?
             }
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
+            // Y on the field casting at it: an event too.
+            ("on", Some("cast"), false) => {
+                if script.events.iter().any(|(e, _)| e == CAST_EVENT) {
+                    return Err(format!("line {line}: (on cast …) defined twice"));
+                }
+                script.events.push((CAST_EVENT.into(), start));
+                let section = self.cast_section();
+                self.place(section);
+                1
+            }
             _ => {
                 let entry = match (head, section, self.monster) {
                     ("on", Some("start"), false) => &mut script.start,
@@ -1501,7 +1522,7 @@ impl Compiler<'_> {
                     }
                     _ => {
                         return Err(format!(
-                            "line {line}: expected (on start …), (on talk …), (on touch …), (on event name …) or (include \"file\")"
+                            "line {line}: expected (on start …), (on talk …), (on touch …), (on cast …), (on event name …) or (include \"file\")"
                         ));
                     }
                 };
@@ -1525,6 +1546,75 @@ impl Compiler<'_> {
         if !chances.is_sorted() {
             return Err(format!("line {line}: list drops rarest first"));
         }
+        Ok(())
+    }
+
+    /// The label of the `(on cast …)` section.
+    fn cast_section(&mut self) -> usize {
+        if self.cast.is_none() {
+            self.cast = Some(self.label());
+        }
+        self.cast.unwrap_or_default()
+    }
+
+    /// `(cast …)`'s branches, one for each spell: `(fire commands…)`, and
+    /// `(else …)` for nothing picked. Asks for one of them, by spell or
+    /// scroll, then runs its branch.
+    fn cast_branches(&mut self, args: &[Expr], line: usize) -> Result<(), String> {
+        let (mut branches, mut otherwise) = (Vec::new(), None);
+        for arg in args {
+            let Expr::List(parts, line) = arg else {
+                return Err(format!("line {line}: expected (spell commands…)"));
+            };
+            match parts.split_first() {
+                Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
+                Some((spell, body)) => branches.push((self.spell(spell)?, body)),
+                None => return Err(format!("line {line}: expected (spell commands…)")),
+            }
+        }
+        if branches.is_empty() {
+            return Err(format!("line {line}: (cast …) needs a spell"));
+        }
+        let spells: Vec<u16> = branches.iter().map(|&(spell, _)| spell).collect();
+        // The scrolls that teach them do too.
+        let teaches = |item: &Item| {
+            let skill = self
+                .skills
+                .iter()
+                .position(|s| Some(&s.id) == item.teaches.as_ref());
+            skill.is_some_and(|s| spells.contains(&(s as u16)))
+        };
+        let scrolls = (self.items.iter().enumerate())
+            .filter(|(_, item)| teaches(item))
+            .map(|(n, _)| n as u16)
+            .collect();
+        let none = otherwise.map(|_| self.label());
+        self.ops.push(Op::AskCast {
+            spells,
+            scrolls,
+            otherwise: none,
+        });
+        let end = self.label();
+        for (spell, body) in branches {
+            let next = self.label();
+            self.ops.push(Op::JumpIfPicked {
+                item: spell,
+                value: false,
+                target: next,
+            });
+            for stmt in body {
+                self.stmt(stmt)?;
+            }
+            self.ops.push(Op::Jump(end));
+            self.place(next);
+        }
+        if let (Some(none), Some(body)) = (none, otherwise) {
+            self.place(none);
+            for stmt in body {
+                self.stmt(stmt)?;
+            }
+        }
+        self.place(end);
         Ok(())
     }
 
@@ -1728,63 +1818,13 @@ impl Compiler<'_> {
                 self.ops
                     .push(if head == "sleep" { Op::Sleep } else { Op::Wake });
             }
-            "cast" => {
-                // A branch for each spell: (cast (fire commands…) (else …)).
-                let (mut branches, mut otherwise) = (Vec::new(), None);
-                for arg in args {
-                    let Expr::List(parts, line) = arg else {
-                        return Err(format!("line {line}: expected (spell commands…)"));
-                    };
-                    match parts.split_first() {
-                        Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
-                        Some((spell, body)) => branches.push((self.spell(spell)?, body)),
-                        None => return Err(format!("line {line}: expected (spell commands…)")),
-                    }
-                }
-                if branches.is_empty() {
-                    return Err(format!("line {line}: (cast …) needs a spell"));
-                }
-                let spells: Vec<u16> = branches.iter().map(|&(spell, _)| spell).collect();
-                // The scrolls that teach them do too.
-                let teaches = |item: &Item| {
-                    let skill = self
-                        .skills
-                        .iter()
-                        .position(|s| Some(&s.id) == item.teaches.as_ref());
-                    skill.is_some_and(|s| spells.contains(&(s as u16)))
-                };
-                let scrolls = (self.items.iter().enumerate())
-                    .filter(|(_, item)| teaches(item))
-                    .map(|(n, _)| n as u16)
-                    .collect();
-                let none = otherwise.map(|_| self.label());
-                self.ops.push(Op::AskCast {
-                    spells,
-                    scrolls,
-                    otherwise: none,
-                });
-                let end = self.label();
-                for (spell, body) in branches {
-                    let next = self.label();
-                    self.ops.push(Op::JumpIfPicked {
-                        item: spell,
-                        value: false,
-                        target: next,
-                    });
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                    self.ops.push(Op::Jump(end));
-                    self.place(next);
-                }
-                if let (Some(none), Some(body)) = (none, otherwise) {
-                    self.place(none);
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                }
-                self.place(end);
+            // Asks for a spell: (cast (fire commands…) (else …)). Without
+            // any, on to the (on cast …) section.
+            "cast" if args.is_empty() => {
+                let section = self.cast_section();
+                self.ops.push(Op::Jump(section));
             }
+            "cast" => self.cast_branches(args, line)?,
             "use" => {
                 // A title first, like "Give what?", instead of "Use what?".
                 let (title, args) = match args.split_first() {
@@ -2701,8 +2741,8 @@ mod tests {
     #[test]
     fn casting_spells() {
         let mut flags = Flags::default();
-        let src = r#"(on talk
-            (when (can-cast rock) (cast (rock (say "smash")) (care (say "grow")) (else (say "no")))))"#;
+        let src = r#"(on talk (when (can-cast rock) (cast)))
+            (on cast (cast (rock (say "smash")) (care (say "grow")) (else (say "no"))))"#;
         let script = compile(src, &mut flags, defs()).unwrap();
         assert!(matches!(
             script.ops[0],
@@ -2712,13 +2752,16 @@ mod tests {
                 ..
             }
         ));
+        // (cast) goes on to the (on cast …) section, an event.
+        assert_eq!(script.ops[1], Op::Jump(3));
+        assert_eq!(script.events, [(CAST_EVENT.to_owned(), 3)]);
         let Op::AskCast {
             spells,
             scrolls,
             otherwise,
-        } = &script.ops[1]
+        } = &script.ops[3]
         else {
-            panic!("{:?}", script.ops[1]);
+            panic!("{:?}", script.ops[3]);
         };
         assert_eq!(
             (spells.as_slice(), scrolls.as_slice()),
@@ -2728,6 +2771,8 @@ mod tests {
         let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
         assert!(err("(on talk (cast (fury)))").contains("no spell fury"));
         assert!(err("(on talk (cast (else)))").contains("needs a spell"));
+        assert!(err("(on talk (cast))").contains("needs an (on cast"));
+        assert!(err("(on cast) (on cast)").contains("twice"));
     }
 
     /// An NPC's (on event name …) sections, each once.
@@ -3245,7 +3290,7 @@ mod tests {
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …), (on talk …), (on touch …), (on event name …) or (include \"file\")"
+            "line 1: expected (on start …), (on talk …), (on touch …), (on cast …), (on event name …) or (include \"file\")"
         );
         assert_eq!(
             err("(on talk (wait))"),

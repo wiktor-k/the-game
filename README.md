@@ -153,8 +153,10 @@ a `when` flag that's set.
 Scripts are S-expressions in sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
 hides itself is never seen); `talk` runs instead while the player talks to
-the NPC (A while facing it), `touch` when the player walks into it, and
-`(on event name …)` when a monster's script triggers that event (see
+the NPC (A while facing it), `touch` when the player walks into it,
+`cast` when Y casts at it (the first NPC with one up to three tiles ahead,
+`CAST_REACH`, while anyone knows a spell or the bag holds a scroll of one),
+and `(on event name …)` when a monster's script triggers that event (see
 Battles), then `start` carries on where it was. A monster doesn't attack
 while its NPC talks or handles an event. Scripts run alongside the game: a text box
 doesn't stop anything, and walking away closes it (further than
@@ -204,6 +206,7 @@ section.
 | `(use ((a b) …) …)` | a branch for a pair: picking either one asks "And with what?" for the other, then runs it, e.g. `((onigiri fish) (take onigiri) (take fish) (give sushi))`. One of a pair is greyed out without something in the bag to go with it; an item can't be both alone and in a pair |
 | `(use "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(use "Give what?" (food (take picked) (say "Yum!")))` |
 | `(cast (spell …) … (else …))` | asks "Cast what?": each spell the party has learnt, under its caster and their MP, greyed out if it isn't one of these or costs more MP than they have; right goes to the items, with the scrolls teaching these on top. With none learnt it's only the items, "Use what?". A spell is paid with the caster's MP, a scroll used up; its effect plays on the NPC, then its branch runs: `(cast (fire (set burnt) (hide)) (rock (say "Smashed!")) (else))`. `(else …)` runs if nothing is picked and the script goes on after; without it, the script ends |
+| `(cast)` | goes on to the `(on cast …)` section, which asks with `(cast …)`, so talking can offer the same as Y: `(on talk (say "A tough bush.") (cast)) (on cast (cast (fire …) (else)))`; the script ends there |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object; the script ends there |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |

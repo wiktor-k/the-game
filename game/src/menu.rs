@@ -1854,7 +1854,7 @@ fn scrolls(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// The spells the party knows, all learnt: whose and which, in order.
-fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKILL_COUNT }> {
+pub fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKILL_COUNT }> {
     let mut casts = heapless::Vec::new();
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {

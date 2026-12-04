@@ -123,6 +123,9 @@ const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
 /// Walking further than this (in pixels) from someone talking closes the
 /// text; for someone further off when it started, this much further.
 const TALK_RANGE: i32 = 48;
+/// How far ahead Y casts on the field, in pixels from the feet: three
+/// tiles, like Golden Sun's Psynergy.
+const CAST_REACH: i32 = 48;
 const TALK_SLACK: i32 = 8;
 /// Length of the fade between maps in ticks; the map changes halfway.
 const TRANSITION: u8 = 24;
@@ -937,6 +940,9 @@ impl Game {
             self.menu = Some(menu);
             self.play(Sfx::Open);
             return;
+        }
+        if pressed.y && self.dialogue.is_none() && !locked {
+            self.cast_ahead();
         }
         // A first puts away a note like "Got Big Sword", so pressing it
         // again and again to get rid of the note doesn't open the chest
@@ -1878,6 +1884,33 @@ impl Game {
                 npc.hidden = true;
             }
             npc.hidden |= npc.beaten;
+        }
+    }
+
+    /// Y on the field: casts at the first thing ahead, up to three tiles
+    /// off, with an `(on cast …)` section, if anyone knows a spell or the
+    /// bag holds a scroll of one.
+    fn cast_ahead(&mut self) {
+        let scroll = |(item, &n): (usize, &u8)| {
+            n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
+        };
+        if menu::casts(&self.party).is_empty() && !self.inventory.iter().enumerate().any(scroll) {
+            return;
+        }
+        let p = &self.player;
+        let target = (2..=CAST_REACH / 4).find_map(|k| {
+            let at = p.feet() + p.dir.delta() * (k * 4);
+            self.npcs.iter().position(|npc| {
+                npc.present()
+                    && npc.casts()
+                    && npc.actor.level == p.level
+                    && npc.actor.hitbox().offset(4).contains(at)
+            })
+        });
+        if let Some(npc) = target
+            && !self.npcs[npc].busy()
+        {
+            self.npcs[npc].trigger(npc::CAST_EVENT);
         }
     }
 
@@ -2872,6 +2905,34 @@ mod tests {
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
         assert_eq!(game.inventory[item_index("gold-stew")], 1);
+    }
+
+    /// Y casts at what's ahead, up to three tiles off: the picker for the
+    /// first thing there that takes spells. Not without a spell or a
+    /// scroll of one, nor at nothing.
+    #[test]
+    fn y_casts_at_what_is_ahead() {
+        let y = Buttons {
+            y: true,
+            ..Buttons::default()
+        };
+        let mut game = next_to(&assets::FOREST, "puddle", Dir::Right, Dir::Left);
+        game.player.pos.x += 34 * actor::SUBPX; // two tiles further off
+        tap(&mut game, y);
+        assert!(game.menu.is_none(), "cast without a spell");
+        let ice = assets::SKILL_IDS.iter().position(|&s| s == "ice").unwrap();
+        game.party[0].learnt[ice] = 1;
+        game.player.dir = Dir::Up;
+        tap(&mut game, y);
+        assert!(game.menu.is_none(), "cast at a tree");
+        game.player.dir = Dir::Left;
+        tap(&mut game, y);
+        assert!(game.menu.is_some(), "no picker");
+        let mp = game.party[0].mp;
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        assert!(said(&mut game, 10).contains("freezes"));
+        assert_eq!(game.party[0].mp, mp - assets::SKILLS[ice].mp);
     }
 
     /// The snake takes cards for Scales, a card's strength each, asked

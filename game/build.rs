@@ -1651,9 +1651,13 @@ fn convert_plot(
             "({seed} (take {seed} 1) (set {planted}) (say \"Planted! It'll be ready tomorrow.\"))"
         );
     }
-    // Care, cast or its scroll, ripens it at once.
-    let care = format!(
-        "(when (can-cast {CARE}) (cast ({CARE} (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))"
+    // Care, cast or its scroll, ripens it at once, asked for after "Something's
+    // growing", or with Y.
+    let care = format!("(when (can-cast {CARE}) (cast))");
+    let care_ask = format!(
+        "(when (and (not {ripe}) (or {})) \
+         (cast ({CARE} (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))",
+        growing.join(" "),
     );
     let empty = format!(
         "(if {weeds} (do (clear {weeds}) (say \"You pull out the weeds.\")) \
@@ -1664,19 +1668,24 @@ fn convert_plot(
         have.join(" "),
     );
     let source = match start.as_str() {
-        "" => format!("(on talk {empty})"),
+        "" => format!("(on talk {empty}) (on cast {care_ask})"),
         "bush" => format!(
             "(on talk (if {flag} {empty} (do \
              (say \"A tough bush. Nothing can grow here unless something is done about it.\") \
+             (cast)))) \
+             (on cast (if {flag} {care_ask} \
              (cast (fire (set {flag}) (say \"The bush burns away!\") {then}) \
              (rock (set {flag}) (say \"Rocks smash the bush to bits!\") {then}) \
-             (else)))))"
+             (else))))"
         ),
         item => {
             if !ctx.items.iter().any(|i| i.id == item) {
                 return Err(format!("unknown item {item}"));
             }
-            format!("(on talk (if {flag} {empty} (do (set {flag}) (give {item} 1) {then})))")
+            format!(
+                "(on talk (if {flag} {empty} (do (set {flag}) (give {item} 1) {then}))) \
+                 (on cast (when {flag} {care_ask}))"
+            )
         }
     };
     let script = ctx.compile(&source, None)?;
