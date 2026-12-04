@@ -68,13 +68,7 @@
     can't be taken out the usual way, like FFX's celestial weapons.
 
 - Cards:
-  - A collector, a snake in a hidden room under a bush in the forest that
-    a fire scroll burns away, a ladder down: the party takes battle poses,
-    the snake calms them, it's friendly. It takes cards for items by their
-    summed strength (5 to 45), with the hand picker (other music) showing
-    the sum; asks them not to tell anyone on the way out. Unique cards
-    given to it can be won back from their owners. It could give the Zero
-    Rock.
+  - The snake could give the Zero Rock.
   - Stronger rematches once there are more cards.
 
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).

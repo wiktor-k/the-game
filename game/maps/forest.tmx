@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="103">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="106">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="37 - Dark Forest"/>
@@ -15,6 +15,7 @@
  <tileset firstgid="1365" source="tilesets/collision-shapes.tsx"/>
  <tileset firstgid="1389" source="tilesets/campfire.tsx"/>
  <tileset firstgid="1485" source="tilesets/house.tsx"/>
+ <tileset firstgid="2244" source="tilesets/element.tsx"/>
  <layer id="1" name="ground" width="40" height="32">
   <data encoding="csv">
 276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,280,276,276,276,276,276,276,276,280,276,277,276,276,276,276,276,276,276,276,276,276,
@@ -90,7 +91,7 @@
  <layer id="3" name="objects" width="40" height="32">
   <data encoding="csv">
 603,604,599,600,599,600,599,600,599,600,599,600,599,600,603,604,599,600,599,600,603,604,603,604,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,
-0,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,603,604,0,0,0,0,603,604,0,
+0,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,599,600,603,604,0,0,0,2421,603,604,0,
 599,600,599,600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,599,600,603,604,599,600,599,600,603,604,599,600,599,600,0,0,0,0,0,0,603,604,
 0,0,0,0,0,0,0,0,0,2214,2215,0,0,0,0,0,0,0,813,603,604,599,600,599,600,599,600,599,600,599,600,0,0,0,0,0,0,599,600,0,
 599,600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,599,600,603,604,599,600,599,600,0,0,0,0,0,0,0,0,0,0,599,600,
@@ -238,6 +239,18 @@
     <property name="to" value="entrance"/>
    </properties>
   </object>
+  <object id="104" name="to burrow" x="576" y="16" width="16" height="16">
+   <properties>
+    <property name="map" value="burrow"/>
+    <property name="to" value="ladder"/>
+   </properties>
+  </object>
+  <object id="105" name="burrow" x="584" y="42">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
   <object id="101" name="tent-door" x="424" y="138">
    <properties>
     <property name="facing" value="down"/>
@@ -258,6 +271,22 @@
   </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
+  <object id="103" name="burrow bush" gid="822" x="576" y="32" width="16" height="16">
+   <properties>
+    <property name="script">(on start
+  (when burrow-open (hide)))
+(on talk
+  (say &quot;A tough bush. Something rustles under it.&quot;)
+  (use
+    (fire-scroll
+      (take fire-scroll)
+      (sound fire)
+      (set burrow-open)
+      (say &quot;The bush burns away! A ladder leads down into the dark.&quot;)
+      (hide))
+    (else)))</property>
+   </properties>
+  </object>
   <object id="3" name="hunter" x="392" y="172">
    <properties>
     <property name="facing" value="left"/>

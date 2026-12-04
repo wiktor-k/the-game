@@ -15,10 +15,11 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{CARD_CASE, CHARACTERS, GOLD, ITEMS, Sfx},
+    assets::{CARD_CASE, CHARACTERS, GOLD, ITEMS, SCALE, Sfx, Sheet},
     case::Case,
     dialogue,
     items::{self, Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
+    npc::Shop,
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
@@ -51,6 +52,8 @@ impl Tab {
 const MENU_TABS: [Tab; 2] = [Tab::Items, Tab::Status];
 const SAVE_TABS: [Tab; 3] = [Tab::Items, Tab::Status, Tab::Save];
 const SHOP_TABS: [Tab; 3] = [Tab::Buy, Tab::Sell, Tab::Status];
+/// The snake's: it doesn't buy.
+const SCALE_TABS: [Tab; 2] = [Tab::Buy, Tab::Status];
 const USE_TABS: [Tab; 1] = [Tab::Use];
 
 /// Height of an item row in pixels.
@@ -83,7 +86,7 @@ pub enum Action {
 
 pub struct Menu {
     /// A shop's wares, or `None` for the menu.
-    wares: Option<&'static [u16]>,
+    wares: Option<Shop>,
     /// The items a script asks the player to pick from, see [`Menu::pick`],
     /// and what it asks instead of "Use what?".
     wanted: Option<&'static [u16]>,
@@ -149,8 +152,9 @@ impl Menu {
         }
     }
 
-    /// A shop selling `wares`.
-    pub fn shop(wares: &'static [u16]) -> Self {
+    /// A shop selling `wares`, for gold or for Scales: the purse the menu
+    /// gets is in that money.
+    pub fn shop(wares: Shop) -> Self {
         Self {
             wares: Some(wares),
             tab: Tab::Buy,
@@ -178,6 +182,8 @@ impl Menu {
     fn tabs(&self) -> &'static [Tab] {
         if self.wanted.is_some() {
             &USE_TABS
+        } else if let Some(Shop::Scales(_)) = self.wares {
+            &SCALE_TABS
         } else if self.wares.is_some() {
             &SHOP_TABS
         } else if self.slots.is_some() {
@@ -214,7 +220,10 @@ impl Menu {
     fn row(&self, inventory: &[u8], n: usize) -> Option<usize> {
         match self.tab {
             Tab::Items => owned(inventory).nth(n),
-            Tab::Buy => self.wares?.get(n).map(|&item| usize::from(item)),
+            Tab::Buy => match self.wares? {
+                Shop::Gold(wares) => wares.get(n).map(|&item| usize::from(item)),
+                Shop::Scales(wares) => wares.get(n).map(|&(item, _)| usize::from(item)),
+            },
             Tab::Sell => sellable(inventory).nth(n),
             Tab::Status | Tab::Save => None,
             Tab::Use => {
@@ -231,7 +240,11 @@ impl Menu {
     fn rows(&self, inventory: &[u8]) -> usize {
         match self.tab {
             Tab::Items => owned(inventory).count(),
-            Tab::Buy => self.wares.map_or(0, <[u16]>::len),
+            Tab::Buy => match self.wares {
+                Some(Shop::Gold(wares)) => wares.len(),
+                Some(Shop::Scales(wares)) => wares.len(),
+                None => 0,
+            },
             Tab::Sell => sellable(inventory).count(),
             Tab::Status | Tab::Save => 0,
             Tab::Use => owned(inventory).count(),
@@ -441,9 +454,21 @@ impl Menu {
     /// What one of `item` costs in the shop's tab: its price on Buy, half
     /// on Sell.
     fn each(&self, item: usize) -> Option<u16> {
-        match self.tab {
-            Tab::Buy => ITEMS[item].price,
+        match (self.tab, self.wares) {
+            (Tab::Buy, Some(Shop::Scales(wares))) => {
+                let ware = wares.iter().find(|&&(ware, _)| usize::from(ware) == item);
+                ware.map(|&(_, price)| price)
+            }
+            (Tab::Buy, _) => ITEMS[item].price,
             _ => ITEMS[item].sell_price(),
+        }
+    }
+
+    /// What the shop takes: a coin, or the snake's Scales.
+    fn money(&self) -> (&'static Sheet, &'static str) {
+        match self.wares {
+            Some(Shop::Scales(_)) => (&SCALE, "Scales"),
+            _ => (&GOLD, "gold"),
         }
     }
 
@@ -466,7 +491,7 @@ impl Menu {
             if self.tab == Tab::Buy && inventory[item] >= MAX_COUNT {
                 self.say(format_args!("Can't carry more."));
             } else if self.tab == Tab::Buy {
-                self.say(format_args!("Not enough gold."));
+                self.say(format_args!("Not enough {}.", self.money().1));
             }
             return Sfx::Denied;
         }
@@ -782,9 +807,10 @@ impl Menu {
             "{}",
             u32::from(self.each(item).unwrap_or(0)) * u32::from(n)
         );
-        let coin = GOLD.size().width as i32 + 2;
+        let money = self.money().0;
+        let coin = money.size().width as i32 + 2;
         let x = middle - (s.len() as i32 * char + coin) / 2;
-        GOLD.draw_all(d, Point::new(x, y + line + 2))?;
+        money.draw_all(d, Point::new(x, y + line + 2))?;
         ui::text(d, &s, Point::new(x + coin, y + line), WHITE)
     }
 
@@ -955,7 +981,7 @@ impl Menu {
                     || matches!(def.effect, Effect::Random(_));
                 !def.usable() && !opens
             }
-            Tab::Buy => gold < u32::from(def.price.unwrap_or(0)),
+            Tab::Buy => gold < u32::from(self.each(item).unwrap_or(0)),
             _ => false,
         };
         let color = if unusable { GREY } else { WHITE };
@@ -964,7 +990,7 @@ impl Menu {
         match self.tab {
             // In a shop, the price; how many there are is under the list.
             Tab::Buy => {
-                let _ = write!(s, "{}", def.price.unwrap_or(0));
+                let _ = write!(s, "{}", self.each(item).unwrap_or(0));
                 ui::text(d, def.name, at + Point::new(20, 0), WHITE)?;
             }
             Tab::Sell => {
@@ -1080,12 +1106,13 @@ impl Menu {
             let _ = write!(s, "Have {}", inventory[item]);
             ui::text(d, &s, at(2), GREY)?;
         }
-        // The gold: a coin and the amount, on the right.
+        // The gold, or Scales: a coin and the amount, on the right.
         s.clear();
         let _ = write!(s, "{gold}");
         ui::text_right(d, &s, Point::new(right, y), WHITE)?;
-        let coin_x = right - (s.len() as u32 * CHAR.width + 2 + GOLD.size().width) as i32;
-        GOLD.draw_all(d, Point::new(coin_x, y + 2))
+        let money = self.money().0;
+        let coin_x = right - (s.len() as u32 * CHAR.width + 2 + money.size().width) as i32;
+        money.draw_all(d, Point::new(coin_x, y + 2))
     }
 }
 
@@ -1481,7 +1508,7 @@ mod tests {
         let action = menu.update(b, &mut inventory, &mut party, &mut 0, &saves);
         assert!(!menu.details && !matches!(action, Action::Close));
         static WARES: [u16; 1] = [0];
-        let mut shop = Menu::shop(&WARES);
+        let mut shop = Menu::shop(Shop::Gold(&WARES));
         shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
         assert!(shop.details);
         shop.update(y, &mut inventory, &mut party, &mut 0, &saves);

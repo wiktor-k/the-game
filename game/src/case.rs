@@ -12,7 +12,7 @@ use embedded_graphics::{
 
 use crate::{
     Buttons,
-    assets::{CARD_COUNT, CARDS},
+    assets::{CARD_COUNT, CARDS, SCALE, Sfx},
     cards::{self, Placed, Side},
     menu::divider,
     scaled::Dim,
@@ -196,6 +196,108 @@ impl Case {
         )?;
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
         self.grid.draw_about(d, cards, at, (right - left) as u32)
+    }
+}
+
+/// The Cards opened to give cards away for Scales, a card's strength each,
+/// one at a time, asked first.
+#[derive(Default)]
+pub struct Giving {
+    pub(crate) grid: Grid,
+    /// Asking whether to give the card with the cursor, the arrow on Yes
+    /// if so.
+    asking: Option<bool>,
+    /// What was given last, or why not, under the grid until the cursor
+    /// moves.
+    said: heapless::String<24>,
+}
+
+impl Giving {
+    /// A tick with the buttons newly `pressed`, giving from `cards` for
+    /// `scales`: whether it's closed now, and a sound.
+    pub fn update(
+        &mut self,
+        pressed: Buttons,
+        cards: &mut [u8],
+        scales: &mut u32,
+    ) -> (bool, Option<Sfx>) {
+        let card = self.grid.cursor;
+        if let Some(yes) = &mut self.asking {
+            return match ui::answer(pressed, yes) {
+                ui::Answer::Moved => (false, Some(Sfx::Cursor)),
+                ui::Answer::No => {
+                    self.asking = None;
+                    (false, Some(Sfx::Close))
+                }
+                ui::Answer::Yes => {
+                    self.asking = None;
+                    let strength = CARDS[card].strength;
+                    cards[card] -= 1;
+                    *scales += u32::from(strength);
+                    self.said.clear();
+                    let _ = write!(self.said, "Got {strength} Scales.");
+                    (false, Some(Sfx::Coin))
+                }
+                ui::Answer::Waiting => (false, None),
+            };
+        }
+        if pressed.b {
+            return (true, Some(Sfx::Close));
+        }
+        if pressed.a {
+            // None to give, or worth nothing.
+            if cards[card] == 0 || CARDS[card].strength == 0 {
+                return (false, Some(Sfx::Denied));
+            }
+            self.asking = Some(false);
+            return (false, Some(Sfx::Open));
+        }
+        if self.grid.update(pressed) {
+            self.said.clear();
+            return (false, Some(Sfx::Cursor));
+        }
+        (false, None)
+    }
+
+    /// Fills `area`, a window: the Scales on top, the grid, the card with
+    /// the cursor, and the question.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        area: &Rectangle,
+        cards: &[u8],
+        scales: u32,
+    ) -> Result<(), D::Error> {
+        ui::window(d, area)?;
+        let left = area.top_left.x + 6;
+        let right = area.top_left.x + area.size.width as i32 - 6;
+        let top = area.top_left.y + 5;
+        ui::text(d, "Give cards", Point::new(left, top), WHITE)?;
+        let mut s = heapless::String::<12>::new();
+        let _ = write!(s, "{scales}");
+        ui::text_right(d, &s, Point::new(right, top), WHITE)?;
+        let icon_x = right - (s.len() as u32 * CHAR.width + 2 + SCALE.size().width) as i32;
+        SCALE.draw_all(d, Point::new(icon_x, top + 2))?;
+        divider(d, area, top + 12)?;
+        divider(d, area, top + 16 + HEIGHT + 1)?;
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
+        let card = self.grid.cursor;
+        let found = cards[card] > 0;
+        draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
+        let at = Point::new(left, bottom + 3 + CHAR.height as i32);
+        if !self.said.is_empty() {
+            ui::text(d, &self.said, at, WHITE)?;
+        } else if found {
+            s.clear();
+            let _ = write!(s, "Worth {}", CARDS[card].strength);
+            ui::text(d, &s, at, GREY)?;
+        }
+        if let Some(yes) = self.asking {
+            let mut question = heapless::String::<24>::new();
+            let _ = write!(question, "Give {}?", CARDS[card].name);
+            ui::question(d, &question, area.center(), yes)?;
+        }
+        Ok(())
     }
 }
 

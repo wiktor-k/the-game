@@ -146,6 +146,12 @@ pub enum Op {
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(Vec<u16>),
+    /// Opens a shop selling these items for Scales, at these prices.
+    ScaleShop(Vec<(u16, u16)>),
+    /// Opens the Cards to give them away, each for its strength in Scales.
+    GiveCards,
+    /// The party stands in a pose on the map, `None` as usual.
+    Pose(Option<Pose>),
     /// Asks the player to pick one of these items from the bag, with
     /// `title` instead of "Use what?"; the script goes on if they do, and
     /// if they don't it jumps to `otherwise`, or stops without one. An item
@@ -321,6 +327,12 @@ impl Op {
             Op::GiveGold(gold) => format!("Op::GiveGold({gold})"),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
+            Op::ScaleShop(wares) => format!("Op::ScaleShop(&{wares:?})"),
+            Op::GiveCards => "Op::GiveCards".into(),
+            Op::Pose(pose) => match pose {
+                Some(pose) => format!("Op::Pose(Some(Pose::{pose:?}))"),
+                None => "Op::Pose(None)".into(),
+            },
             Op::Use {
                 items,
                 title,
@@ -478,6 +490,14 @@ pub enum Slot {
     Weapon,
     Armor,
     Accessory,
+}
+
+/// A pose the party can strike on the map; the names match the game's
+/// `battle::Pose`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pose {
+    Attack,
+    Cheer,
 }
 
 /// What gear raises; the names match the game's `items::Stat`.
@@ -1405,6 +1425,20 @@ impl Compiler<'_> {
                 arity(0..=0)?;
                 self.ops.push(Op::Save);
             }
+            "give-cards" => {
+                arity(0..=0)?;
+                self.ops.push(Op::GiveCards);
+            }
+            "pose" => {
+                arity(1..=1)?;
+                let pose = match symbol(&args[0])? {
+                    "stand" => None,
+                    "attack" => Some(Pose::Attack),
+                    "cheer" => Some(Pose::Cheer),
+                    _ => return Err(format!("line {line}: expected stand, attack or cheer")),
+                };
+                self.ops.push(Op::Pose(pose));
+            }
             "sleep" | "wake" => {
                 arity(0..=0)?;
                 self.ops
@@ -1669,6 +1703,20 @@ impl Compiler<'_> {
                     wares.push(item);
                 }
                 self.ops.push(Op::Shop(wares));
+            }
+            "shop-scales" => {
+                arity(1..=MAX_WARES)?;
+                let mut wares = Vec::new();
+                for ware in args {
+                    let Expr::List(parts, line) = ware else {
+                        return Err(format!("line {}: expected (item price)", ware.line()));
+                    };
+                    let [item, price] = parts.as_slice() else {
+                        return Err(format!("line {line}: expected (item price)"));
+                    };
+                    wares.push((self.item(item)?, int(price, 1..=999)? as u16));
+                }
+                self.ops.push(Op::ScaleShop(wares));
             }
             "sound" => {
                 arity(1..=1)?;
@@ -2588,6 +2636,25 @@ mod tests {
         let twice = r#"(include "talk.lisp") (include "talk.lisp")"#;
         assert!(compile(twice, &mut Flags::default(), defs).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The snake's shop sells for Scales, at its own prices, anything;
+    /// cards go for Scales; the party strikes poses.
+    #[test]
+    fn scales_cards_and_poses() {
+        let src =
+            "(on talk (pose attack) (give-cards) (shop-scales (medipack 8) (key 40)) (pose stand))";
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        assert!(script.ops.contains(&Op::ScaleShop(vec![(1, 8), (2, 40)])));
+        assert!(script.ops.contains(&Op::GiveCards));
+        assert!(script.ops.contains(&Op::Pose(Some(Pose::Attack))));
+        assert_eq!(Op::Pose(None).to_rust(), "Op::Pose(None)");
+        assert_eq!(
+            Op::ScaleShop(vec![(1, 8)]).to_rust(),
+            "Op::ScaleShop(&[(1, 8)])"
+        );
+        assert!(err("(on talk (shop-scales medipack))").contains("(item price)"));
+        assert!(err("(on talk (pose dance))").contains("stand, attack or cheer"));
     }
 
     #[test]

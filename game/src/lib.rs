@@ -233,7 +233,15 @@ pub struct Game {
     notes: heapless::Deque<(Gain, u8), 8>,
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
-    shop: Option<&'static [u16]>,
+    shop: Option<npc::Shop>,
+    /// The snake's money, for cards given it.
+    scales: u32,
+    /// A script waits for the Cards opened to give cards away, `give`, to
+    /// close.
+    giving: bool,
+    give: Option<case::Giving>,
+    /// How the party stands on the map, a script's `(pose …)`.
+    pose: Option<Pose>,
     /// An item a script asks the player to pick, like a key for a door.
     pick: Pick,
     /// The NPC the player is walking into, to run its `touch` section once
@@ -304,6 +312,7 @@ impl Game {
             level: self.player.level,
             dir: self.player.dir,
             gold: self.gold,
+            scales: self.scales,
             flags: self.flags,
             inventory: self.inventory,
             cards: self.cards,
@@ -337,6 +346,7 @@ impl Game {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
+            self.scales = save.scales;
             self.enter(&Warp {
                 area: Rectangle::zero(),
                 map: save.map as u8,
@@ -481,6 +491,10 @@ impl Game {
             notes: heapless::Deque::new(),
             note_ticks: 0,
             shop: None,
+            scales: 0,
+            giving: false,
+            give: None,
+            pose: None,
             pick: Pick::None,
             bumped: None,
             saves: Default::default(),
@@ -794,8 +808,24 @@ impl Game {
             self.transition = (ticks < TRANSITION).then_some((warp, ticks));
             return;
         }
+        // Giving cards away: nothing else until the Cards close.
+        if let Some(give) = &mut self.give {
+            let (closed, sound) = give.update(pressed, &mut self.cards, &mut self.scales);
+            if let Some(sfx) = sound {
+                self.play(sfx);
+            }
+            if closed {
+                (self.give, self.giving) = (None, false);
+            }
+            return;
+        }
         if let Some(menu) = &mut self.menu {
-            let (inventory, party, gold) = (&mut self.inventory, &mut self.party, &mut self.gold);
+            // The snake's shop takes Scales.
+            let gold = match self.shop {
+                Some(npc::Shop::Scales(_)) => &mut self.scales,
+                _ => &mut self.gold,
+            };
+            let (inventory, party) = (&mut self.inventory, &mut self.party);
             match menu.update(pressed, inventory, party, gold, &self.saves) {
                 Action::None => {}
                 Action::Play(sfx) => self.play(sfx),
@@ -945,6 +975,11 @@ impl Game {
             self.menu = Some(Menu::shop(wares));
             self.play(Sfx::Open);
         }
+        // Or opens the Cards, to give them away.
+        if self.giving && self.give.is_none() {
+            self.give = Some(case::Giving::default());
+            self.play(Sfx::Open);
+        }
         if let Pick::Asking {
             items,
             title,
@@ -1057,8 +1092,6 @@ impl Game {
         }
     }
 
-    /// Draws someone on the map; in a battle as the battle says: stepping
-    /// in, blinking, in a pose.
     /// Where the shadow under `actor` goes, and on which level: under
     /// everyone who walks, not the leader in bed.
     fn shadow(&self, actor: &Actor, fighter: Option<Fighter>) -> Option<(Point, u8)> {
@@ -1075,6 +1108,8 @@ impl Game {
         Some((actor.px() + Point::new(2, feet - half), actor.level))
     }
 
+    /// Draws someone on the map; in a battle as the battle says: stepping
+    /// in, blinking, in a pose.
     fn draw_actor<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -1094,6 +1129,10 @@ impl Game {
         {
             let poses = &assets::CHARACTERS[usize::from(self.party[0].character)].poses;
             return poses.cheer.draw_tile(d, (0, 0), actor.px());
+        }
+        // Striking a pose a script asked for.
+        if let (None, Some(pose), Some(Fighter::Party(m))) = (&self.battle, self.pose, fighter) {
+            return Self::draw_member(d, actor, pose, &self.party[m]);
         }
         let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
             // Bosses breathe even standing still.
@@ -1593,6 +1632,7 @@ impl Game {
         self.weather = self.weather_here();
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
+        self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
@@ -1706,6 +1746,8 @@ impl Game {
                 bench: &mut self.bench,
                 sounds: &mut sounds,
                 shop: &mut self.shop,
+                giving: &mut self.giving,
+                pose: &mut self.pose,
                 saving: &mut self.saving,
                 sleep: &mut self.sleep,
                 pick: &mut self.pick,
@@ -1773,10 +1815,10 @@ impl Game {
         let scale = SCALES[self.scale];
         let mut dim = Dim {
             inner: target,
-            // Darker under the menu.
-            light: match self.menu {
-                Some(_) => ui::POPUP_LIGHT.min(self.light()),
-                None => self.light(),
+            // Darker under the menu, or the Cards.
+            light: match self.menu.is_some() || self.give.is_some() {
+                true => ui::POPUP_LIGHT.min(self.light()),
+                false => self.light(),
             },
         };
         let mut screen = Scaled::new(&mut dim, scale);
@@ -1916,14 +1958,24 @@ impl Game {
 
         if let Some(menu) = &self.menu {
             screen.inner().light = 8;
+            let gold = match self.shop {
+                Some(npc::Shop::Scales(_)) => self.scales,
+                _ => self.gold,
+            };
             menu.draw(
                 &mut screen,
                 &self.inventory,
                 &self.cards,
                 &self.party,
-                self.gold,
+                gold,
                 &self.saves,
             )?;
+        }
+        if let Some(give) = &self.give {
+            screen.inner().light = 8;
+            let size = screen.size();
+            let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+            give.draw(&mut screen, &area, &self.cards, self.scales)?;
         }
 
         if let Some(&(gain, count)) = self.notes.front() {
@@ -2454,6 +2506,99 @@ mod tests {
             "no game: {:?}",
             game.fight
         );
+    }
+
+    /// A Fire Scroll burns the bush over the snake's burrow; down the
+    /// ladder the party strikes a pose until the snake calms them; on the
+    /// way out it asks them to keep quiet, once.
+    #[test]
+    fn the_snakes_burrow() {
+        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
+        let mut game = next_to(&assets::FOREST, "burrow bush", Dir::Down, Dir::Up);
+        let fire = item_index("fire-scroll");
+        game.inventory[fire] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("tough bush"));
+        assert!(game.menu.is_some(), "no scroll to use");
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("burns away"));
+        assert_eq!(game.inventory[fire], 0);
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        press(&mut game, up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "burrow");
+        press(&mut game, Buttons::default(), 5);
+        assert!(game.pose.is_some(), "no battle pose");
+        let intro = said(&mut game, 30);
+        assert!(
+            intro.contains("rears up") && intro.contains("Easy"),
+            "{intro}"
+        );
+        assert!(game.pose.is_none(), "still posing");
+        // Up the ladder: asked to keep quiet, then out in the forest.
+        press(&mut game, up, 10);
+        assert!(said(&mut game, 10).contains("Not a word"));
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "forest");
+    }
+
+    /// The snake takes cards for Scales, a card's strength each, asked
+    /// first; they buy its wares.
+    #[test]
+    fn cards_for_scales_and_scales_for_wares() {
+        let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
+        let met = assets::FLAG_NAMES.iter().position(|&f| f == "met-snake");
+        game.flags[met.unwrap()] = true;
+        game.update_npcs();
+        game.dialogue = None;
+        game.inventory[assets::CARD_CASE] = 1;
+        let bear = assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "bear-card")
+            .unwrap();
+        game.cards[bear] = 2;
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        tap(&mut game, PRESS_A);
+        until_choosing(&mut game, 10);
+        tap(&mut game, PRESS_A);
+        tap(&mut game, Buttons::default());
+        assert!(game.give.is_some(), "the Cards didn't open");
+        // To the bear, asked: no, then yes.
+        game.give.as_mut().unwrap().grid.cursor = bear;
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.cards[bear], 2, "given on no");
+        tap(&mut game, PRESS_A);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A);
+        assert_eq!((game.cards[bear], game.scales), (1, 7));
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        tap(&mut game, b);
+        assert!(game.give.is_none());
+        assert!(said(&mut game, 10).contains("Pleasure"));
+        // The wares: a Revive Herb for 8 is too much; with 8, bought.
+        let herb = item_index("revive-herb");
+        tap(&mut game, PRESS_A);
+        until_choosing(&mut game, 10);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A);
+        tap(&mut game, Buttons::default());
+        assert!(game.menu.is_some(), "no shop");
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[herb], 0, "bought for 7 Scales");
+        game.scales = 8;
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        assert_eq!((game.inventory[herb], game.scales), (1, 0));
     }
 
     /// Only whoever stands under the bridge or a tree top goes under it;
@@ -4191,9 +4336,10 @@ mod tests {
             tap(&mut game, PRESS_A);
             said(&mut game, 10);
             tap(&mut game, Buttons::default());
-            game.shop
-                .expect("no shop")
-                .contains(&(item_index("chain-mail") as u16))
+            let Some(npc::Shop::Gold(wares)) = game.shop else {
+                panic!("no shop");
+            };
+            wares.contains(&(item_index("chain-mail") as u16))
         };
         assert!(!wares(false), "chain mail before the Gold Cup");
         assert!(wares(true), "no chain mail after it");

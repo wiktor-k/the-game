@@ -41,6 +41,8 @@ pub struct Save {
     pub level: u8,
     pub dir: Dir,
     pub gold: u32,
+    /// The snake's money.
+    pub scales: u32,
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
     pub cards: [u8; CARD_COUNT],
@@ -208,6 +210,7 @@ impl Save {
             w.name(CARD_IDS[usize::from(c)]);
         }
         w.party(&self.bench);
+        w.put(&self.scales.to_le_bytes());
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -268,6 +271,7 @@ impl Save {
             }
         }
         let bench = r.party().unwrap_or_default();
+        let scales = r.u32().unwrap_or(0);
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -275,6 +279,7 @@ impl Save {
             level,
             dir,
             gold,
+            scales,
             flags,
             inventory,
             cards,
@@ -586,6 +591,7 @@ mod tests {
             level: 1,
             dir: Dir::Left,
             gold: 99,
+            scales: 21,
             flags,
             inventory,
             cards: core::array::from_fn(|c| (c % 3) as u8),
@@ -620,6 +626,7 @@ mod tests {
         assert_eq!(back.cards, save.cards);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
         assert_eq!(back.bench[0].level, 5);
+        assert_eq!(back.scales, 21);
     }
 
     /// Saves from before cards (and the bench) still load, without any.
@@ -632,9 +639,10 @@ mod tests {
         let bytes = save.encode();
         let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
         // Cut off after the order: the cards, the hand, the cards taken and
-        // the bench go, each a count and entries (none on the bench).
+        // the bench go, each a count and entries (none on the bench), and
+        // the Scales.
         let cards = (0..CARD_COUNT).filter(|&c| save.cards[c] > 0).count();
-        let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1;
+        let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;
@@ -644,7 +652,7 @@ mod tests {
         let back = Save::decode(&old).expect("didn't load");
         assert_eq!(back.cards, [0; CARD_COUNT]);
         assert!(back.hand.is_empty() && back.taken.is_empty() && back.bench.is_empty());
-        assert_eq!(back.order, 7);
+        assert_eq!((back.order, back.scales), (7, 0));
     }
 
     #[test]

@@ -69,6 +69,8 @@ const EMOTE_BATTLE: [(&str, &str); 5] = [
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
 const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
+/// The snake's money, a scale.
+const SCALE: &str = "assets/ninja-adventure/Items/Treasure/Scale.png";
 /// Icons for dishes' boosts in battle.
 const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_HASTE", "assets/ninja-adventure/Ui/Boost/Haste.png"),
@@ -283,6 +285,7 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
+    ctx.sheets.insert("SCALE".into(), SCALE.into());
     for &(name, path) in GARDEN.iter().chain(&BOOST_ICONS) {
         ctx.sheets.insert(name.into(), path.into());
     }

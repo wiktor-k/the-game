@@ -7,6 +7,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
+    battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
     items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
@@ -126,6 +127,12 @@ pub enum Op {
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
+    /// Opens a shop selling these items for Scales, at these prices.
+    ScaleShop(&'static [(u16, u16)]),
+    /// Opens the Cards to give them away for Scales.
+    GiveCards,
+    /// The party stands in a pose on the map, `None` as usual.
+    Pose(Option<Pose>),
     /// Asks the player to pick one of these items, with `title` instead of
     /// "Use what?"; goes on if they do, jumps to `otherwise` if they don't,
     /// or stops without one. One in `pairs` needs another to go with it.
@@ -188,6 +195,14 @@ pub enum Fight {
     /// Whether the party won (`Some(true)`) or lost: neither if it ran
     /// away, backed out of cards or drew.
     Fought(Option<bool>),
+}
+
+/// A shop a script opened: what it sells, for gold at the items' prices,
+/// or for Scales at its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shop {
+    Gold(&'static [u16]),
+    Scales(&'static [(u16, u16)]),
 }
 
 /// A script asking the player to pick an item from the bag, see
@@ -325,7 +340,11 @@ pub struct World<'a> {
     /// Sounds the scripts play this tick.
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     /// A shop a script opened, while it's open.
-    pub shop: &'a mut Option<&'static [u16]>,
+    pub shop: &'a mut Option<Shop>,
+    /// The Cards a script opened to give them away, while they're open.
+    pub giving: &'a mut bool,
+    /// How the party stands, see [`Op::Pose`].
+    pub pose: &'a mut Option<Pose>,
     /// The save screen a script opened, while it's open.
     pub saving: &'a mut bool,
     /// The leader asleep in a bed, while they are.
@@ -370,6 +389,8 @@ enum Wait {
     Ask(u16),
     /// Until the shop closes.
     Shop,
+    /// Until the Cards close, given away.
+    Giving,
     /// Until the save screen closes.
     Save,
     /// Until the leader is up again.
@@ -531,6 +552,7 @@ impl Npc {
                     break;
                 }
                 Wait::Shop if world.shop.is_some() => break,
+                Wait::Giving if *world.giving => break,
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Pick(otherwise) => match *world.pick {
@@ -824,14 +846,27 @@ impl Npc {
                 }
                 Op::Open => thread.open = true,
                 Op::Lock => thread.locked = true,
-                Op::Shop(wares) => {
+                Op::Shop(_) | Op::ScaleShop(_) => {
                     if world.dialogue.is_some() || world.shop.is_some() {
                         thread.pc -= 1;
                         break;
                     }
-                    *world.shop = Some(wares);
+                    *world.shop = Some(match op {
+                        Op::ScaleShop(wares) => Shop::Scales(wares),
+                        Op::Shop(wares) => Shop::Gold(wares),
+                        _ => unreachable!(),
+                    });
                     thread.wait = Wait::Shop;
                 }
+                Op::GiveCards => {
+                    if world.dialogue.is_some() || *world.giving {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.giving = true;
+                    thread.wait = Wait::Giving;
+                }
+                Op::Pose(pose) => *world.pose = pose,
                 Op::Save => {
                     if world.dialogue.is_some() || *world.saving {
                         thread.pc -= 1;

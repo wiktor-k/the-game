@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="10" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="4">
+ <properties>
+  <property name="music" value="13 - Mystical"/>
+  <property name="name" value="Snake's Burrow"/>
+ </properties>
+ <tileset firstgid="1" source="tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="tilesets/relief.tsx"/>
+ <tileset firstgid="1289" source="tilesets/relief-detail.tsx"/>
+ <tileset firstgid="1433" source="tilesets/nature.tsx"/>
+ <tileset firstgid="1937" source="tilesets/element.tsx"/>
+ <tileset firstgid="2177" source="tilesets/wall-simple.tsx"/>
+ <tileset firstgid="2287" source="tilesets/dungeon.tsx"/>
+ <tileset firstgid="2335" source="tilesets/collision.tsx"/>
+ <tileset firstgid="2336" source="tilesets/collision-shapes.tsx"/>
+ <layer id="1" name="ground" width="10" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,431,430,430,430,434,430,432,430,0,
+0,430,431,430,430,430,434,430,432,0,
+0,432,430,431,430,430,430,434,430,0,
+0,430,432,430,431,430,430,430,434,0,
+0,434,430,432,430,431,430,430,430,0,
+0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="2" name="walls" width="10" height="9">
+  <data encoding="csv">
+2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,
+2227,1153,1154,1158,1159,1154,1158,1159,1155,2227,
+2227,1193,1194,1198,1199,1194,1198,1199,1195,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,2227,2227,2227,2227,2227,2227,2227,2227,2227
+</data>
+ </layer>
+ <layer id="3" name="decor" width="10" height="9">
+  <data encoding="csv">
+0,0,1328,0,0,0,0,0,0,0,
+0,0,1340,0,0,0,0,0,0,0,
+0,0,1352,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1664,0,0,
+0,0,1325,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="10" height="9" opacity="0.5">
+  <data encoding="csv">
+2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,0,2335,2335,2335,2335,2335,2335,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,2335,2335,2335,2335,2335,2335,2335,2335,2335
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="ladder" x="40" y="58">
+   <properties>
+    <property name="facing" value="right"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs">
+  <object id="2" name="snake" x="72" y="58">
+   <properties>
+    <property name="script">(on start
+  (unless met-snake
+    (set met-snake)
+    (pose attack)
+    (say &quot;A snake! It rears up, hissing.&quot;)
+    (say &quot;Easy, easy! Put those away. If I wanted to bite, you'd know it.&quot;)
+    (pose stand)
+    (say &quot;I collect cards. Bring me yours and I pay in scales, my own:&quot;
+         &quot;each card's worth its strength. Scales buy my wares.&quot;
+         &quot;Talk to me when you're ready.&quot;)))
+(on talk
+  (face player)
+  (ask &quot;Cards for scales, or scales for wares?&quot;
+    (&quot;Give cards&quot;
+      (give-cards)
+      (say &quot;Pleasure doing business.&quot;))
+    (&quot;Wares&quot;
+      (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
+                   (question-seed 25) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))
+    (&quot;Leave&quot;)))</property>
+    <property name="sprite" value="Snake"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="3" name="ladder" x="32" y="32" width="16" height="16">
+   <properties>
+    <property name="script">(on touch
+  (unless snake-secret
+    (set snake-secret)
+    (say &quot;The snake calls after you: \&quot;Not a word about me up there, yes?\&quot;&quot;))
+  (warp forest burrow))</property>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

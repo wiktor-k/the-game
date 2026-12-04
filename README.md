@@ -184,6 +184,9 @@ doesn't stop anything, and walking away closes it.
 | `(wake)` | the leader wakes up in this bed: the screen stays dark while what's said next is read, then fades in and they get up to where they stand. The script goes on right away, so `(wake) (say "Good morning!")` says it in the dark |
 | `(sound name)` | plays a sound effect: `boom`, `item`, `door`, … (`SFX` in `game/build/audio.rs`, lower case) |
 | `(shop item …)` | opens a shop selling these items (they need a price); the script waits until it's closed |
+| `(shop-scales (item price) …)` | the same, selling for Scales, the snake's money, at these prices; it buys nothing |
+| `(give-cards)` | opens the Cards to give cards away, each for its strength in Scales, asked first; the script waits until they're closed |
+| `(pose attack)`, `(pose cheer)`, `(pose stand)` | the party strikes a battle pose on the map, or stands as usual again; a new map ends it |
 | `(save)` | opens the save screen; the script waits until it's closed |
 | `(use item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
 | `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
@@ -338,6 +341,12 @@ the player leaves it:
 Buying or selling asks how many: left and right change it by one, up and
 down by ten, up to what the gold pays for and the bag holds (99 of a
 kind), or what there is to sell.
+
+The snake in its burrow under a bush in the forest's nook (a Fire Scroll
+burns it away) collects cards: `(give-cards)` takes them for Scales, its
+own money, a card's strength each, and `(shop-scales …)` sells for them.
+Scales show only there, and are saved with the rest. Unique cards given
+away come back into their owners' hands, to be won again.
 
 ## Party
 
