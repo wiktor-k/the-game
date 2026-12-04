@@ -165,6 +165,10 @@ pub struct MapData {
     /// How many leaves drift down through the view, from the map property
     /// `leaves`.
     pub leaves: u8,
+    /// How many clouds' shadows drift over it, from `clouds`.
+    pub clouds: u8,
+    /// Whether it rains there on rainy days, from `rain`.
+    pub rain: bool,
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
     /// Where a smoke bomb takes the party out of it, for dungeons.

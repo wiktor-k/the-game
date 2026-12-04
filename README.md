@@ -218,6 +218,14 @@ a spot where a bird pecks the ground; scared off, it flies to another of
 the map's bird spots. A map property `leaves`, an int up to 8, has that
 many leaves drift down through the view.
 
+`clouds`, an int up to 4, has that many clouds' shadows drift slowly
+across the map, darkening everything under them (`FX/Particle/Clouds.png`,
+its edge lighter than its middle); `rain`, a bool, has it rain there on
+rainy days: one day in four (`RAINY_DAYS`), a night's sleep deciding, sets
+the flag `raining`, which scripts can check too. Rain falls and splashes
+(`FX/Particle/Rain.png`, `RainOnFloor.png`) and darkens the map a little.
+The world is drawn through `weather::Shaded`, which does the darkening.
+
 Everyone who walks (characters and animals) has a shadow: the ground under
 their feet drawn again, darker, through an oval mask (`scaled::Shade`), so
 it works on any colour. An animal's feet are the lowest row of its first

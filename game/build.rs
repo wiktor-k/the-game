@@ -35,6 +35,13 @@ const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
 const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
 /// A falling leaf's turns, side by side.
 const LEAF: &str = "assets/ninja-adventure/FX/Particle/Leaf.png";
+/// Weather: rain falling and splashing, three frames each; and a cloud,
+/// its shape the shadow's.
+const RAIN: &str = "assets/ninja-adventure/FX/Particle/Rain.png";
+const RAIN_FLOOR: &str = "assets/ninja-adventure/FX/Particle/RainOnFloor.png";
+const CLOUD: &str = "assets/ninja-adventure/FX/Particle/Clouds.png";
+/// Set on the days it rains, on maps with `rain`.
+const RAINING: &str = "raining";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
 /// Fishing: the rod that lets the player fish, the bait one cast uses up
@@ -281,6 +288,46 @@ fn main() {
     }
     ctx.sheets.insert("ROCK".into(), ROCK.into());
     ctx.sheets.insert("LEAF".into(), LEAF.into());
+    ctx.sheets.insert("RAIN".into(), RAIN.into());
+    ctx.sheets.insert("RAIN_FLOOR".into(), RAIN_FLOOR.into());
+    // The cloud's shadow as bits, and its middle, two pixels in from the
+    // edge, darker.
+    let cloud = decode(Path::new(CLOUD));
+    let height = cloud.pixels.len() as u32 / cloud.width;
+    assert!(cloud.width <= 128, "{CLOUD}: at most 128 wide");
+    let inside = |x: i32, y: i32| {
+        (0..cloud.width as i32).contains(&x)
+            && (0..height as i32).contains(&y)
+            && cloud.pixels[(y as u32 * cloud.width + x as u32) as usize] != TRANSPARENT
+    };
+    let rows = |core: bool| -> Vec<u128> {
+        (0..height as i32)
+            .map(|y| {
+                (0..cloud.width as i32)
+                    .filter(|&x| match core {
+                        false => inside(x, y),
+                        true => (-2..=2).all(|d| inside(x + d, y) && inside(x, y + d)),
+                    })
+                    .fold(0, |row, x| row | 1 << x)
+            })
+            .collect()
+    };
+    writeln!(
+        code,
+        "/// A cloud's shadow, a row of bits each, bit x for column x; and its\n\
+         /// middle, darker.\npub const CLOUD_SIZE: Size = Size::new({}, {height});\n\
+         pub static CLOUD: [u128; {height}] = {:?};\npub static CLOUD_CORE: [u128; {height}] = {:?};",
+        cloud.width,
+        rows(false),
+        rows(true),
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "/// Set on the days it rains.\npub const RAINING: u16 = {};",
+        ctx.flags.id(RAINING)
+    )
+    .unwrap();
     ctx.sheets.insert("CARD_ICON".into(), CARD.into());
     ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
     ctx.sheets.insert("EMOTE_BITE".into(), EMOTE_BITE.into());
@@ -825,6 +872,10 @@ struct MapParts {
     exit: Option<(String, String)>,
     /// How many leaves drift down through the view.
     leaves: u8,
+    /// How many clouds' shadows drift over it, and whether it rains there
+    /// on rainy days.
+    clouds: u8,
+    rain: bool,
 }
 
 impl MapParts {
@@ -899,6 +950,17 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(tiled::PropertyValue::IntValue(_)) => fail("leaves must be 0 to 8"),
             None => 0,
             _ => fail("leaves must be an int"),
+        },
+        clouds: match map.properties.get("clouds") {
+            Some(tiled::PropertyValue::IntValue(n)) if (0..=4).contains(n) => *n as u8,
+            Some(tiled::PropertyValue::IntValue(_)) => fail("clouds must be 0 to 4"),
+            None => 0,
+            _ => fail("clouds must be an int"),
+        },
+        rain: match map.properties.get("rain") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("rain must be a bool"),
         },
     };
     parts.level(0);
@@ -976,6 +1038,8 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     npcs: &[{}],
     birds: &[{}],
     leaves: {},
+    clouds: {},
+    rain: {},
     music: {:?},
     exit: {},
     id: {:?},
@@ -993,6 +1057,8 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
         parts.leaves,
+        parts.clouds,
+        parts.rain,
         parts.music,
         exit,
         parts.name,

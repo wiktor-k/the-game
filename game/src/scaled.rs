@@ -7,7 +7,7 @@ pub struct Dim<'a, D> {
     pub light: u8,
 }
 
-fn dim(color: Rgb565, light: u8) -> Rgb565 {
+pub(crate) fn dim(color: Rgb565, light: u8) -> Rgb565 {
     if light >= 8 {
         return color;
     }

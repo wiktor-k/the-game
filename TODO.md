@@ -78,7 +78,6 @@
   - Stronger rematches once there are more cards.
 
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
-- Cloud shadows drifting over the village and the forest.
 - A simulator for balance: plays the game (prices, cooking, planting,
   EXP or not) to show what a change does; records playthroughs to look at.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.

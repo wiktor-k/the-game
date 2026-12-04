@@ -67,6 +67,14 @@ impl Map {
         self.data.leaves
     }
 
+    pub fn clouds(&self) -> u8 {
+        self.data.clouds
+    }
+
+    pub fn rain(&self) -> bool {
+        self.data.rain
+    }
+
     pub fn level_count(&self) -> usize {
         self.data.levels.len()
     }

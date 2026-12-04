@@ -1,0 +1,262 @@
+//! Weather over a map: clouds' shadows drifting across it, on maps with the
+//! `clouds` property, and on rainy days rain on maps with `rain`.
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{
+    actor::SUBPX,
+    assets::{CLOUD, CLOUD_CORE, CLOUD_SIZE, RAIN, RAIN_FLOOR},
+    scaled::dim,
+};
+
+/// Most clouds at once.
+pub const MAX_CLOUDS: usize = 4;
+/// How fast clouds drift right, in subpixels a tick: across the view in
+/// half a minute.
+const DRIFT: i32 = 1;
+/// How light it is under a cloud's edge and middle, and in the rain, in
+/// eighths.
+const EDGE: u8 = 7;
+const SHADE: u8 = 6;
+const RAINY: u8 = 7;
+
+/// Raindrops at once; how fast they fall, a little to the left, in
+/// subpixels a tick; how long a splash shows, in ticks.
+const DROPS: usize = 24;
+const FALL: Point = Point::new(-8, 48);
+const SPLASH: u16 = 15;
+/// A frame of `RAIN` and `RAIN_FLOOR`: three side by side.
+const FRAME: Size = Size::new(8, 8);
+
+struct Cloud {
+    /// Its top left on the map, in subpixels.
+    at: Point,
+    /// Mirrored, so they're not all alike.
+    flip: bool,
+}
+
+struct Drop {
+    /// Its top left on the map, in subpixels, and the row it lands on.
+    at: Point,
+    ground: i32,
+    /// Ticks since it landed, while it splashes.
+    splash: Option<u16>,
+}
+
+pub struct Weather {
+    clouds: heapless::Vec<Cloud, MAX_CLOUDS>,
+    count: usize,
+    raining: bool,
+    drops: heapless::Vec<Drop, DROPS>,
+    /// Their own numbers, so the weather doesn't change the game's.
+    rng: u32,
+}
+
+impl Weather {
+    /// `clouds` clouds (at most `MAX_CLOUDS`) and rain if `raining`,
+    /// scattered over the view by the first update.
+    pub fn new(clouds: u8, raining: bool) -> Self {
+        Self {
+            clouds: heapless::Vec::new(),
+            count: usize::from(clouds).min(MAX_CLOUDS),
+            raining,
+            drops: heapless::Vec::new(),
+            rng: 0x9e37_79b9,
+        }
+    }
+
+    /// A tick, with the camera showing `view` of the map: clouds that drift
+    /// out of it come again from its left, drops that land splash and fall
+    /// again from its top.
+    pub fn update(&mut self, view: &Rectangle) {
+        let (w, h) = (view.size.width as i32, view.size.height as i32);
+        let (cw, ch) = (CLOUD_SIZE.width as i32, CLOUD_SIZE.height as i32);
+        let top_left = view.top_left;
+        // Anywhere a cloud's shadow could reach the view; a new one from the
+        // left of it.
+        let reach = Rectangle::new(
+            top_left - Point::new(cw, ch),
+            Size::new((w + 2 * cw) as u32, (h + 2 * ch) as u32),
+        );
+        while self.clouds.len() < self.count {
+            let roll = self.roll();
+            let x = top_left.x - cw + (roll % (w + cw) as u32) as i32;
+            let cloud = self.cloud(x, top_left.y, h);
+            let _ = self.clouds.push(cloud);
+        }
+        for i in 0..self.clouds.len() {
+            self.clouds[i].at.x += DRIFT;
+            if !reach.contains(self.clouds[i].at / SUBPX) {
+                self.clouds[i] = self.cloud(top_left.x - cw, top_left.y, h);
+            }
+        }
+        if !self.raining {
+            return;
+        }
+        while self.drops.len() < DROPS {
+            let roll = self.roll();
+            let y = top_left.y - FRAME.height as i32 + (roll % h as u32) as i32;
+            let drop = self.drop(top_left.x, w, y, top_left.y + h);
+            let _ = self.drops.push(drop);
+        }
+        for i in 0..self.drops.len() {
+            let drop = &mut self.drops[i];
+            match drop.splash {
+                Some(t) if t < SPLASH => drop.splash = Some(t + 1),
+                Some(_) => self.drops[i] = self.drop(top_left.x, w, top_left.y, top_left.y + h),
+                None => {
+                    drop.at += FALL;
+                    if drop.at.y / SUBPX >= drop.ground {
+                        drop.splash = Some(0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A cloud with its left edge at `x`, somewhere down the `h` rows from
+    /// `top` it can shade.
+    fn cloud(&mut self, x: i32, top: i32, h: i32) -> Cloud {
+        let roll = self.roll();
+        let ch = CLOUD_SIZE.height as i32;
+        let y = top - ch / 2 + ((roll >> 8) % (h + ch / 2) as u32) as i32;
+        Cloud {
+            at: Point::new(x, y) * SUBPX,
+            flip: roll & 1 != 0,
+        }
+    }
+
+    /// A drop falling from a little above `top`, somewhere along the `w`
+    /// columns from `left`, landing somewhere above `bottom`.
+    fn drop(&mut self, left: i32, w: i32, top: i32, bottom: i32) -> Drop {
+        let roll = self.roll();
+        // From a bit to the right too, as it falls to the left.
+        let x = left + (roll % (w as u32 + 16)) as i32;
+        let ground = top + ((roll >> 12) % (bottom - top).max(1) as u32) as i32;
+        Drop {
+            at: Point::new(x, top - FRAME.height as i32) * SUBPX,
+            ground,
+            splash: None,
+        }
+    }
+
+    fn roll(&mut self) -> u32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        self.rng
+    }
+
+    /// Whether it does anything to the light.
+    fn shades(&self) -> bool {
+        self.raining || !self.clouds.is_empty()
+    }
+
+    /// How light it is at `p` on the map, in eighths: less in the rain and
+    /// under a cloud, the most under its middle.
+    fn light(&self, p: Point) -> u8 {
+        let mut light = 8;
+        for cloud in &self.clouds {
+            let at = p - cloud.at / SUBPX;
+            let (w, h) = (CLOUD_SIZE.width as i32, CLOUD_SIZE.height as i32);
+            if !(0..w).contains(&at.x) || !(0..h).contains(&at.y) {
+                continue;
+            }
+            let x = if cloud.flip { w - 1 - at.x } else { at.x };
+            let bit = 1u128 << x;
+            if CLOUD_CORE[at.y as usize] & bit != 0 {
+                light = SHADE;
+                break;
+            }
+            if CLOUD[at.y as usize] & bit != 0 {
+                light = light.min(EDGE);
+            }
+        }
+        if self.raining {
+            light = light * RAINY / 8;
+        }
+        light
+    }
+
+    /// The rain, falling and splashing, `d` in map coordinates.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        for drop in &self.drops {
+            let (sheet, frame, at) = match drop.splash {
+                Some(t) => (
+                    &RAIN_FLOOR,
+                    t * 3 / SPLASH,
+                    Point::new(drop.at.x / SUBPX, drop.ground),
+                ),
+                None => (&RAIN, (drop.at.y / SUBPX % 3) as u16, drop.at / SUBPX),
+            };
+            let src = Rectangle::new(Point::new(i32::from(frame.min(2)) * 8, 0), FRAME);
+            sheet.draw(d, src, at)?;
+        }
+        Ok(())
+    }
+}
+
+/// Draw target that darkens what's drawn through it where the weather
+/// does: under clouds, in the rain. In map coordinates.
+pub struct Shaded<'a, D> {
+    pub inner: &'a mut D,
+    pub weather: &'a Weather,
+}
+
+impl<D: DrawTarget<Color = Rgb565>> Dimensions for Shaded<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
+    }
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let weather = self.weather;
+        if !weather.shades() {
+            return self.inner.draw_iter(pixels);
+        }
+        let pixels = pixels
+            .into_iter()
+            .map(|Pixel(p, c)| Pixel(p, dim(c, weather.light(p))));
+        self.inner.draw_iter(pixels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Clouds keep drifting over the view, darkening what's under them;
+    /// the rain keeps falling and splashing.
+    #[test]
+    fn clouds_drift_over_and_rain_keeps_falling() {
+        let mut weather = Weather::new(2, true);
+        let view = Rectangle::new(Point::new(100, 100), Size::new(120, 120));
+        let mut shaded = 0;
+        let mut splashes = 0;
+        for t in 0..20_000 {
+            weather.update(&view);
+            if t % 100 == 0 {
+                let under = view
+                    .points()
+                    .step_by(7)
+                    .filter(|&p| weather.light(p) < RAINY);
+                shaded += under.count();
+            }
+            splashes += weather.drops.iter().filter(|d| d.splash == Some(0)).count();
+        }
+        assert_eq!(weather.clouds.len(), 2);
+        assert!(shaded > 0, "never a cloud over the view");
+        assert!(splashes > 1000, "{splashes} splashes");
+        // No clouds, no rain: the same light everywhere.
+        let mut clear = Weather::new(0, false);
+        clear.update(&view);
+        assert!(!clear.shades());
+    }
+}

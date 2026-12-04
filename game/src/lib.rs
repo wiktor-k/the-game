@@ -24,6 +24,7 @@ mod npc;
 mod save;
 mod scaled;
 mod ui;
+mod weather;
 
 use core::{cell::Cell, fmt::Write};
 
@@ -120,6 +121,8 @@ const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
 const TALK_RANGE: i32 = 48;
 /// Length of the fade between maps in ticks; the map changes halfway.
 const TRANSITION: u8 = 24;
+/// It rains one day in so many, after a night's sleep.
+const RAINY_DAYS: u32 = 4;
 /// Around maps smaller than the screen, the dark of the interior tilesets.
 const BACKDROP: Rgb565 = Rgb565::new(20 >> 3, 27 >> 2, 27 >> 3);
 
@@ -169,6 +172,7 @@ pub struct Game {
     npcs: heapless::Vec<Npc, MAX_NPCS>,
     birds: heapless::Vec<birds::Bird, { birds::MAX_BIRDS }>,
     leaves: leaves::Leaves,
+    weather: weather::Weather,
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
@@ -368,6 +372,10 @@ impl Game {
             for plot in assets::PLOTS {
                 plot.grow(&mut self.flags);
             }
+            // Some days it rains.
+            let raining = npc::roll(&mut self.rng).is_multiple_of(RAINY_DAYS);
+            self.flags[usize::from(assets::RAINING)] = raining;
+            self.weather = self.weather_here();
             // Who's away is back.
             for &flag in assets::AWAY {
                 self.flags[usize::from(flag)] = false;
@@ -439,6 +447,7 @@ impl Game {
             npcs: npcs(&map),
             birds: birds::spawn(map.birds()),
             leaves: leaves::Leaves::new(map.leaves()),
+            weather: weather::Weather::new(map.clouds(), false),
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
@@ -606,8 +615,18 @@ impl Game {
         }
     }
 
+    /// The weather on this map today.
+    fn weather_here(&self) -> weather::Weather {
+        let raining = self.map.rain() && self.flags[usize::from(assets::RAINING)];
+        weather::Weather::new(self.map.clouds(), raining)
+    }
+
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
+        // The weather goes on, battles, menus and all.
+        let view = self.view.get();
+        self.weather
+            .update(&Rectangle::new(self.camera(view), view));
         let mut pressed = input.pressed_since(self.prev);
         self.prev = input;
         // Up or down held in a list moves on by itself after a moment, until
@@ -1571,6 +1590,7 @@ impl Game {
         self.rare_monsters();
         self.birds = birds::spawn(self.map.birds());
         self.leaves = leaves::Leaves::new(self.map.leaves());
+        self.weather = self.weather_here();
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         // A new game's morning in bed doesn't come along to a save.
@@ -1808,7 +1828,12 @@ impl Game {
             .filter_map(|&(actor, fighter)| self.shadow(actor, fighter))
             .collect();
         let mut actors = under.into_iter().peekable();
-        let mut world = screen.translated(-view.top_left);
+        let mut moved = screen.translated(-view.top_left);
+        // Darker under clouds and in the rain.
+        let mut world = weather::Shaded {
+            inner: &mut moved,
+            weather: &self.weather,
+        };
         let birds = self.birds.iter().filter(|_| self.battle.is_none());
         for level in 0..self.map.level_count() {
             self.map
@@ -1852,6 +1877,7 @@ impl Game {
         if self.battle.is_none() {
             self.leaves.draw(&mut world)?;
         }
+        self.weather.draw(&mut world)?;
         // Sparkles on the party when a script heals it.
         if let Some(t) = self.healing {
             for actor in core::iter::once(&self.player).chain(&self.followers) {
@@ -2934,6 +2960,24 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 10).contains("weeds"));
         assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
+    }
+
+    /// It rains one day in about four, a night's sleep deciding.
+    #[test]
+    fn it_rains_some_days() {
+        let mut game = in_the_village();
+        let mut rainy = 0;
+        for _ in 0..100 {
+            game.sleep = Some(Sleep {
+                bed: game.player.px(),
+                from: game.player.pos,
+                dir: Dir::Down,
+                ticks: 0,
+            });
+            press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 1);
+            rainy += u32::from(game.flags[usize::from(assets::RAINING)]);
+        }
+        assert!((10..=45).contains(&rainy), "{rainy} rainy days in 100");
     }
 
     /// Rubbing Mitsu's statue brings luck, once in a long while a ? Seed.
@@ -4357,6 +4401,8 @@ mod battle_tests {
             npcs,
             birds: &[],
             leaves: 0,
+            clouds: 0,
+            rain: false,
         }))
     }
 
@@ -5755,6 +5801,8 @@ mod level_tests {
         npcs: &[],
         birds: &[],
         leaves: 0,
+        clouds: 0,
+        rain: false,
     };
 
     fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
@@ -5824,6 +5872,8 @@ mod npc_tests {
     static NPC_MAP: MapData = MapData {
         birds: &[],
         leaves: 0,
+        clouds: 0,
+        rain: false,
         width: 8,
         height: 8,
         levels: &[Level {
@@ -6023,6 +6073,8 @@ mod item_tests {
     static CHEST_MAP: MapData = MapData {
         birds: &[],
         leaves: 0,
+        clouds: 0,
+        rain: false,
         width: 8,
         height: 8,
         levels: &[Level {
@@ -6281,6 +6333,8 @@ mod item_tests {
     static SHOP_MAP: MapData = MapData {
         birds: &[],
         leaves: 0,
+        clouds: 0,
+        rain: false,
         npcs: &[NpcDef {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
@@ -6301,6 +6355,8 @@ mod item_tests {
     static DOOR_MAP: MapData = MapData {
         birds: &[],
         leaves: 0,
+        clouds: 0,
+        rain: false,
         npcs: &[NpcDef {
             name: "door",
             sprite: Sprite::Tile(1),
