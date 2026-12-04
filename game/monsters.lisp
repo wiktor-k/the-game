@@ -111,6 +111,6 @@
   (music "34  - Fight") (boss) (absorb ice)
   (on dead (drop small-key 100) (drop question-seed 2)))
 
-(monster YellowsBat "bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (exp 0) (gold 10)
+(monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (exp 0) (gold 10)
   (immune rock)
-  (on dead (drop question-seed 1)))
+  (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop onigiri 25) (drop apple 50)))

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="23" height="21" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="8">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="23" height="21" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="11">
  <properties>
   <property name="name" value="Mine B3"/>
   <property name="music" value="24 - Final Area"/>
@@ -161,6 +161,45 @@
   <object id="7" name="chest" x="216" y="126">
    <properties>
     <property name="chest" value="cyclops-card"/>
+    <property name="when" value="cyclops-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" name="flam" x="72" y="172">
+   <properties>
+    <property name="monster" value="flam"/>
+    <property name="script">(on start
+  (loop
+    (walk right 3)
+    (wait 40)
+    (walk left 3)
+    (wait 40)))</property>
+    <property name="when" value="cyclops-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="9" name="flam" x="280" y="204">
+   <properties>
+    <property name="monster" value="flam"/>
+    <property name="script">(on start
+  (loop
+    (walk up 3)
+    (wait 50)
+    (walk down 3)
+    (wait 50)))</property>
+    <property name="when" value="cyclops-beaten"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="flam" x="152" y="220">
+   <properties>
+    <property name="monster" value="flam"/>
+    <property name="script">(on start
+  (loop
+    (walk right 4)
+    (wait 30)
+    (walk left 4)
+    (wait 30)))</property>
     <property name="when" value="cyclops-beaten"/>
    </properties>
    <point/>

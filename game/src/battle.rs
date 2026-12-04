@@ -521,12 +521,6 @@ impl Battle {
         self.enemies[i].def.name
     }
 
-    /// The lines after winning: what was gained, levels.
-    #[cfg(test)]
-    pub fn results(&self) -> impl Iterator<Item = &str> {
-        self.results.iter().map(|line| line.as_str())
-    }
-
     /// Battle time between party member `m`'s turns.
     #[cfg(test)]
     pub fn delay_of(&self, m: usize, party: &Party) -> u32 {
@@ -1057,6 +1051,9 @@ impl Battle {
                 }
             }
             Phase::Won(line) => {
+                if self.results.is_empty() {
+                    return (Outcome::Won, None);
+                }
                 if pressed.a || pressed.b {
                     if line + 1 >= self.results.len() {
                         return (Outcome::Won, None);
@@ -1661,12 +1658,17 @@ impl Battle {
         let exp: u32 = beaten().map(|e| u32::from(e.def.exp)).sum();
         let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
         *gold += found;
+        // What was gained, if anything: no line for nothing.
         let mut line = Message::new();
-        let _ = match exp + found {
-            0 => write!(line, "Nothing gained."),
+        let _ = match (exp, found) {
+            (0, 0) => Ok(()),
+            (0, _) => write!(line, "Won! {found} gold"),
+            (_, 0) => write!(line, "Won! {exp} EXP"),
             _ => write!(line, "Won! {exp} EXP, {found} gold"),
         };
-        let _ = self.results.push(line);
+        if !line.is_empty() {
+            let _ = self.results.push(line);
+        }
         // What they left behind as they fell.
         let dropped = self.dropped;
         for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {

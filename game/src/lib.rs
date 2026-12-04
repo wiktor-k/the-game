@@ -1841,14 +1841,10 @@ impl Game {
 
         if let Some(&(gain, count)) = self.notes.front() {
             // At the top, or the bottom when a dialogue is at the top or a
-            // menu is open, over it: "Got",
-            // how many if more than one, the item's icon and its name, as in
-            // the item list; or a card and the card's name.
-            let mut got = heapless::String::<8>::new();
-            let _ = match count {
-                1 => write!(got, "Got"),
-                _ => write!(got, "Got {count}"),
-            };
+            // menu is open, over it: "Got", the item's icon and its name,
+            // how many after it if more than one, as in the item list; or a
+            // card and the card's name.
+            let got = "Got";
             let mut name = heapless::String::<20>::new();
             let icon = match gain {
                 Gain::Item(item) => {
@@ -1864,6 +1860,9 @@ impl Game {
                     assets::ITEMS[assets::CARD_CASE].icon
                 }
             };
+            if count > 1 {
+                let _ = write!(name, " x{count}");
+            }
             // Fitted as in the item list; a tall one makes the box taller.
             let max = Size::new(16, 16);
             let icon_size = icon.fit_size(max);
@@ -1880,7 +1879,7 @@ impl Game {
             ui::window(&mut screen, &area)?;
             let middle = |h: u32| (height as i32 - h as i32) / 2;
             let text_at = |x| area.top_left + Point::new(x, middle(ui::CHAR.height));
-            ui::text(&mut screen, &got, text_at(5), ui::WHITE)?;
+            ui::text(&mut screen, got, text_at(5), ui::WHITE)?;
             let icon_at = area.top_left + Point::new(icon_x, middle(icon_size.height));
             icon.draw_fit(&mut screen, icon_at, max)?;
             ui::text(&mut screen, &name, text_at(name_x), ui::WHITE)?;
@@ -4294,13 +4293,14 @@ mod battle_tests {
                 .is_some_and(|b| b.message().contains("ran away"))
         };
         fight_until(&mut game, &DEFEND, ran);
-        fight_until(&mut game, &[], |game| {
-            game.battle
-                .as_ref()
-                .is_some_and(|b| b.results().next().is_some())
-        });
-        let battle = game.battle.as_ref().unwrap();
-        assert_eq!(battle.results().next(), Some("Nothing gained."));
+        // Nothing to tell: the battle's over without a word.
+        for _ in 0..200 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "still fighting");
         assert_eq!(game.party[0].exp, exp);
     }
 
@@ -4455,7 +4455,9 @@ mod battle_tests {
         }
         assert!(game.battle.is_none(), "battle didn't end");
         assert!(game.npcs[0].hidden, "beaten monster still there");
-        assert!(game.party[0].exp > 0 || game.party[0].level > 1);
+        // Whatever EXP it's worth (none, while gaining it is off).
+        let exp = u32::from(assets::MONSTERS[0].exp);
+        assert!(game.party[0].exp >= exp || game.party[0].level > 1);
         assert_eq!(game.gold, u32::from(assets::MONSTERS[0].gold));
         // Doesn't start again: the monster is gone.
         game.update(Buttons::default());
@@ -4748,7 +4750,7 @@ mod battle_tests {
             .map(String::as_str)
             .filter(|m| m.ends_with("..."))
             .collect();
-        assert_eq!(count, ["Two...", "One..."]);
+        assert_eq!(count, ["Four...", "Three...", "Two...", "One..."]);
         assert!(turns >= 2, "back after {turns} turns");
         // A chance in four each time: if not yet, then soon.
         if !countered.get() {
@@ -4756,7 +4758,27 @@ mod battle_tests {
                 battle(game).message() == "Counter!"
             });
         }
-        assert!(game.npcs.iter().all(|n| !n.hidden || n.def.chest.is_some()));
+        // Nobody vanished but what waits for the Cyclops to be beaten.
+        assert!(game.npcs.iter().all(|n| !n.hidden || n.def.when.is_some()));
+    }
+
+    /// After the Cyclops, Flams roam its hall: where fire scrolls come from.
+    #[test]
+    fn flams_roam_the_hall_after_the_cyclops() {
+        let flams = |beaten: bool| {
+            let mut game = Game::with_map(Map::new(&assets::CAVE3), Point::new(184, 286));
+            let flag = assets::FLAG_NAMES
+                .iter()
+                .position(|&f| f == "cyclops-beaten");
+            game.flags[flag.unwrap()] = beaten;
+            game.update_npcs();
+            game.npcs
+                .iter()
+                .filter(|n| n.def.name == "flam" && !n.hidden)
+                .count()
+        };
+        assert_eq!(flams(false), 2, "the Cyclops's two");
+        assert_eq!(flams(true), 3, "the roaming ones");
     }
 
     /// A monster in ambush is nowhere to be seen until the player comes
