@@ -898,6 +898,9 @@ impl Context {
     }
 }
 
+/// The scroll that ripens what's planted in a garden plot at once.
+const CARE_SCROLL: &str = "heal-scroll";
+
 /// Tile layers that are the ground, or lie flat on it: shadows fall on
 /// them; the rest (trees, walls, furniture) stand over shadows.
 const GROUND_LAYERS: [&str; 4] = ["ground", "details", "rugs", "bridge"];
@@ -1632,10 +1635,15 @@ fn convert_plot(
             "({seed} (take {seed} 1) (set {planted}) (say \"Planted! It'll be ready tomorrow.\"))"
         );
     }
+    // A Care Scroll ripens it at once, from the item picker.
+    let care = format!(
+        "(when (has {CARE_SCROLL}) (use ({CARE_SCROLL} (take {CARE_SCROLL} 1) (sound heal) \
+         (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))"
+    );
     let empty = format!(
         "(if {weeds} (do (clear {weeds}) (say \"You pull out the weeds.\")) \
          (if {ripe} (do {harvest} (clear {ripe})) \
-         (if (or {}) (say \"Something's growing. It'll be ready tomorrow.\") \
+         (if (or {}) (do (say \"Something's growing. It'll be ready tomorrow.\") {care}) \
          (if (or {}) (use \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\")))))",
         growing.join(" "),
         have.join(" "),

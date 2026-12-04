@@ -3152,7 +3152,8 @@ mod tests {
     }
 
     /// Ben's garden: a cabbage to pick, a bush to clear with a scroll, and
-    /// seeds planted in the soil, ripe after a night's sleep.
+    /// seeds planted in the soil, ripe after a night's sleep, or at once
+    /// with a Care Scroll.
     #[test]
     fn the_garden_grows_overnight() {
         let mut game = in_the_village();
@@ -3243,6 +3244,22 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 10).contains("weeds"));
         assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
+        // A Care Scroll from the bag ripens what's planted at once.
+        let care = item_index("heal-scroll");
+        game.inventory[seeds] = 1;
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 3);
+        game.inventory[care] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 3).contains("tomorrow"));
+        assert!(game.menu.is_some(), "no scroll to use");
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 3).contains("ripe already"));
+        assert_eq!(game.inventory[care], 0);
+        assert!(
+            matches!(sprite(&game, 136), Sprite::Soil(Some(s)) if core::ptr::eq(s, ITEMS[turnip].icon))
+        );
     }
 
     /// It rains one day in about four, a night's sleep deciding.
