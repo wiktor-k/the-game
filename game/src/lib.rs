@@ -2886,14 +2886,7 @@ mod tests {
         assert!(game.player.hitbox().top_left.x >= 32, "waded through");
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 10).contains("Too deep"));
-        assert!(game.menu.is_some(), "no picker");
-        tap(
-            &mut game,
-            Buttons {
-                b: true,
-                ..Buttons::default()
-            },
-        );
+        assert!(game.menu.is_none(), "a picker with nothing to pick");
         let ice = assets::SKILL_IDS.iter().position(|&s| s == "ice").unwrap();
         game.party[0].learnt[ice] = 1;
         tap(&mut game, PRESS_A);
@@ -3516,6 +3509,16 @@ mod tests {
         tap(&mut game, PRESS_A);
         tap(&mut game, PRESS_A);
         said(&mut game, 3);
+        // Y knowing only Fire: nothing to cast at it, and no picker.
+        let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
+        game.party[0].learnt[fire] = 1;
+        let y = Buttons {
+            y: true,
+            ..Buttons::default()
+        };
+        tap(&mut game, y);
+        assert!(game.menu.is_none(), "a picker with nothing to pick");
+        game.party[0].learnt[fire] = 0;
         game.inventory[care] = 1;
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 3).contains("tomorrow"));
@@ -4528,20 +4531,14 @@ mod tests {
             .position(|npc| npc.def.name == "rubble")
             .expect("rubble");
         let scroll = item_index("rock-scroll");
-        let b = Buttons {
-            b: true,
-            ..Default::default()
-        };
         let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
         let _ = game.party.push(Stats::new(rin.unwrap() as u16));
         press(&mut game, up, 10); // bump into the rubble
         let text = |game: &Game| game.dialogue.as_ref().map(|d| d.text);
         assert!(text(&game).is_some_and(|t| t.contains("Fists won't")));
-        read_all(&mut game); // what to use?
-        assert!(game.menu.is_some(), "no item picker");
-        tap(&mut game, b); // nothing fits
-        assert!(text(&game).is_some_and(|t| t.contains("miner")));
-        read_all(&mut game);
+        // Nothing to cast: no picker, on to Rin's hint.
+        assert!(said(&mut game, 10).contains("miner"));
+        assert!(game.menu.is_none(), "a picker with nothing to pick");
         assert!(!game.npcs[rubble].hidden, "cleared without a scroll");
 
         // With a rock scroll, straight to it.

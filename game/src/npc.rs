@@ -197,6 +197,14 @@ pub enum Op {
 /// The ways to wander.
 const WANDER: [Dir; 4] = [Dir::Up, Dir::Right, Dir::Down, Dir::Left];
 
+/// Whether someone in the party knows `spell` or the bag holds a scroll
+/// of it.
+fn castable(world: &World, spell: usize) -> bool {
+    let scroll = (0..world.inventory.len())
+        .any(|i| world.inventory[i] > 0 && skills::taught(i) == Some(spell));
+    scroll || world.party.iter().any(|s| s.learnt[spell] > 0)
+}
+
 /// The next of `rng`'s numbers, xorshift.
 pub(crate) fn roll(rng: &mut u32) -> u32 {
     *rng ^= *rng << 13;
@@ -980,6 +988,15 @@ impl Npc {
                         thread.pc -= 1;
                         break;
                     }
+                    // Nobody knows any of them and no scroll of one: as if
+                    // nothing was picked, with no empty picker.
+                    if !spells.iter().any(|&s| castable(world, usize::from(s))) {
+                        match otherwise {
+                            Some(target) => thread.pc = target,
+                            None => thread.wait = Wait::Done,
+                        }
+                        continue;
+                    }
                     *world.pick = Pick::Casting {
                         spells,
                         scrolls,
@@ -992,11 +1009,7 @@ impl Npc {
                     value,
                     target,
                 } => {
-                    let spell = usize::from(spell);
-                    let scroll = (0..world.inventory.len())
-                        .any(|i| world.inventory[i] > 0 && skills::taught(i) == Some(spell));
-                    let knows = world.party.iter().any(|s| s.learnt[spell] > 0);
-                    if (scroll || knows) == value {
+                    if castable(world, usize::from(spell)) == value {
                         thread.pc = target;
                     }
                 }
