@@ -180,7 +180,7 @@ section.
 | `(walk dir tiles)` | `dir` is `up`, `down`, `left` or `right`; waits while blocked |
 | `(wander tiles)` | a tile's step in a free direction, at random, never more than `tiles` from where the NPC started |
 | `(face dir)`, `(face player)` | |
-| `(lock)` | the player can't walk away, or open the menu, until the talk ends |
+| `(lock)` | the player can't walk away, or open the menu, until the talk (or event) ends, and texts stay open however far off whoever says them is: for scenes |
 | `(open)` | a chest's lid opens until the talk ends |
 | `(wait ticks)` | 60 ticks per second |
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |

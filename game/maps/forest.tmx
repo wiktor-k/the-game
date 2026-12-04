@@ -336,6 +336,7 @@
     (face down)
     (wait 60)))
 (on event card-game
+  (lock)
   (if (enough-cards)
     (do
       (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")

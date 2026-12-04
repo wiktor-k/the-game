@@ -1122,9 +1122,11 @@ impl Game {
             self.start_battle(npc, monster);
         }
 
+        // In a scene someone locked, nobody walks away from it.
+        let scene = self.npcs.iter().any(Npc::locks);
         if let Some(dialogue) = &mut self.dialogue {
             dialogue.update();
-            if let Some(speaker) = dialogue.speaker {
+            if let Some(speaker) = dialogue.speaker.filter(|_| !scene) {
                 // Walking away: further than talking range, or than where
                 // it started if that was further, like a monster's reach.
                 let d = self.npcs[speaker].actor.feet() - self.player.feet();
@@ -4807,6 +4809,48 @@ mod battle_tests {
         }
     }
 
+    /// In a locked scene, what's said stays up however far the player is
+    /// taken from the one saying it.
+    #[test]
+    fn a_locked_scene_is_heard_from_afar() {
+        let base = arena(0);
+        let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
+            name: "crier",
+            sprite: Sprite::Hidden(Size::new(8, 8)),
+            chest: None,
+            plot: None,
+            monster: None,
+            feet: Point::new(24, 24),
+            level: 0,
+            dir: Dir::Down,
+            ops: &[npc::Op::Lock, npc::Op::Say("Stay a while."), npc::Op::End],
+            start: None,
+            talk: Some(0),
+            touch: None,
+            when: None,
+            unless: None,
+            defeated: None,
+            reach: 0,
+            ambush: false,
+            random: false,
+            events: &[],
+            away: None,
+        }]));
+        let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));
+        let mut game = Game::with_map(Map::new(data), Point::new(40, 24));
+        game.npcs[0].talk();
+        game.update(Buttons::default());
+        let far = Point::new(120, 120);
+        game.player = Actor::new(Sprite::Character(NINJA), &game.map, far, 0, Dir::Down);
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+        assert_eq!(
+            game.dialogue.as_ref().map(|d| d.text),
+            Some("Stay a while.")
+        );
+    }
+
     /// A map's `init` script sets the weather before the map is shown,
     /// and again after a night's sleep; any script can change it.
     #[test]
@@ -5678,11 +5722,18 @@ mod battle_tests {
         fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[honey] == 1);
         assert!(game.battle.is_some());
         give_the_bear_honey(&mut game);
-        // Long past the moment after a battle when nobody attacks.
+        // Long past the moment after a battle when nobody attacks, trying
+        // to walk away: the player stays for it.
+        let stood = game.player.feet();
+        let away = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
         for _ in 0..4 * TICKS_PER_SECOND {
-            game.update(Buttons::default());
+            game.update(away);
         }
         assert!(game.battle.is_none(), "it attacked");
+        assert_eq!(game.player.feet(), stood, "walked away");
         assert!(said(&mut game, 30).contains("licks the honey"));
         assert!(game.duel.is_some(), "no game of cards");
         // The game over, the bear goes in a puff of smoke, without a fight.

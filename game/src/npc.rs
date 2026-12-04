@@ -519,14 +519,23 @@ impl Npc {
     /// Starts the talk section, if there is one and it isn't running.
     pub fn talk(&mut self) {
         if self.talk.is_none() && self.def.talk.is_some() {
-            self.talk = Some(Thread::new(self.def.talk));
+            self.talk = Some(self.section(self.def.talk));
         }
+    }
+
+    /// A thread for the section from `entry`: locked already if it starts
+    /// with `(lock)`, so the player doesn't get a step away first.
+    fn section(&self, entry: Option<u16>) -> Thread {
+        let mut thread = Thread::new(entry);
+        let first = entry.and_then(|pc| self.def.ops.get(usize::from(pc)));
+        thread.locked = matches!(first, Some(Op::Lock));
+        thread
     }
 
     /// The player walked into it: runs its `touch` section, like talking.
     pub fn touch(&mut self) {
         if self.talk.is_none() && self.def.touch.is_some() {
-            self.talk = Some(Thread::new(self.def.touch));
+            self.talk = Some(self.section(self.def.touch));
         }
     }
 
@@ -534,7 +543,7 @@ impl Npc {
     pub fn trigger(&mut self, event: &str) {
         let section = self.def.events.iter().find(|&&(e, _)| e == event);
         if let Some(&(_, start)) = section {
-            self.talk = Some(Thread::new(Some(start)));
+            self.talk = Some(self.section(Some(start)));
         }
     }
 
