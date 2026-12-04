@@ -12,8 +12,9 @@ use embedded_graphics::{
 
 use crate::{
     Buttons,
-    assets::{CARD_COUNT, CARDS, SCALE, Sfx},
+    assets::{CARD_COUNT, CARDS, ITEMS, SCALE, Sfx},
     cards::{self, Placed, Side},
+    items,
     menu::divider,
     scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
@@ -200,7 +201,8 @@ impl Case {
 }
 
 /// The Cards opened to give cards away for Scales, a card's strength each,
-/// one at a time, asked first.
+/// one at a time, asked first; never the last of a kind, and only while
+/// the Scales fit in the bag.
 #[derive(Default)]
 pub struct Giving {
     pub(crate) grid: Grid,
@@ -219,7 +221,7 @@ impl Giving {
         &mut self,
         pressed: Buttons,
         cards: &mut [u8],
-        scales: &mut u32,
+        scales: &mut u8,
     ) -> (bool, Option<Sfx>) {
         let card = self.grid.cursor;
         if let Some(yes) = &mut self.asking {
@@ -233,7 +235,7 @@ impl Giving {
                     self.asking = None;
                     let strength = CARDS[card].strength;
                     cards[card] -= 1;
-                    *scales += u32::from(strength);
+                    items::add(scales, strength);
                     self.said.clear();
                     let _ = write!(self.said, "Got {strength} Scales.");
                     (false, Some(Sfx::Coin))
@@ -245,12 +247,20 @@ impl Giving {
             return (true, Some(Sfx::Close));
         }
         if pressed.a {
-            // None to give, or worth nothing.
-            if cards[card] == 0 || CARDS[card].strength == 0 {
-                return (false, Some(Sfx::Denied));
-            }
-            self.asking = Some(false);
-            return (false, Some(Sfx::Open));
+            // The last one, or worth nothing, or more Scales than fit.
+            let why = match cards[card] {
+                0 => "",
+                1 => "Keep the last one.",
+                _ if CARDS[card].strength == 0 => "",
+                _ if *scales + CARDS[card].strength > items::MAX_COUNT => "No room for more.",
+                _ => {
+                    self.asking = Some(false);
+                    return (false, Some(Sfx::Open));
+                }
+            };
+            self.said.clear();
+            let _ = self.said.push_str(why);
+            return (false, Some(Sfx::Denied));
         }
         if self.grid.update(pressed) {
             self.said.clear();
@@ -266,7 +276,7 @@ impl Giving {
         d: &mut D,
         area: &Rectangle,
         cards: &[u8],
-        scales: u32,
+        scales: u8,
     ) -> Result<(), D::Error> {
         ui::window(d, area)?;
         let left = area.top_left.x + 6;
@@ -276,17 +286,22 @@ impl Giving {
         let mut s = heapless::String::<12>::new();
         let _ = write!(s, "{scales}");
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
-        let icon_x = right - (s.len() as u32 * CHAR.width + 2 + SCALE.size().width) as i32;
-        SCALE.draw_all(d, Point::new(icon_x, top + 2))?;
+        let icon = ITEMS[SCALE].icon;
+        let icon_x = right - (s.len() as u32 * CHAR.width + 2 + icon.size().width) as i32;
+        icon.draw_all(d, Point::new(icon_x, top + 2))?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
+        // The last of a kind is kept: dimmed.
+        let spare: [u8; CARD_COUNT] = core::array::from_fn(|c| cards[c].saturating_sub(1));
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, &spare)?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
         if !self.said.is_empty() {
             ui::text(d, &self.said, at, WHITE)?;
+        } else if cards[card] == 1 {
+            ui::text(d, "The last one", at, GREY)?;
         } else if found {
             s.clear();
             let _ = write!(s, "Worth {}", CARDS[card].strength);

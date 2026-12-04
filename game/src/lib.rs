@@ -237,8 +237,6 @@ pub struct Game {
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<npc::Shop>,
-    /// The snake's money, for cards given it.
-    scales: u32,
     /// A script waits for the Cards opened to give cards away, `give`, to
     /// close.
     giving: bool,
@@ -315,7 +313,6 @@ impl Game {
             level: self.player.level,
             dir: self.player.dir,
             gold: self.gold,
-            scales: self.scales,
             flags: self.flags,
             inventory: self.inventory,
             cards: self.cards,
@@ -350,7 +347,6 @@ impl Game {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
-            self.scales = save.scales;
             self.enter(&Warp {
                 area: Rectangle::zero(),
                 map: save.map as u8,
@@ -499,7 +495,6 @@ impl Game {
             notes: heapless::Deque::new(),
             note_ticks: 0,
             shop: None,
-            scales: 0,
             giving: false,
             give: None,
             pose: None,
@@ -818,7 +813,8 @@ impl Game {
         }
         // Giving cards away: nothing else until the Cards close.
         if let Some(give) = &mut self.give {
-            let (closed, sound) = give.update(pressed, &mut self.cards, &mut self.scales);
+            let scales = &mut self.inventory[assets::SCALE];
+            let (closed, sound) = give.update(pressed, &mut self.cards, scales);
             if let Some(sfx) = sound {
                 self.play(sfx);
             }
@@ -828,13 +824,16 @@ impl Game {
             return;
         }
         if let Some(menu) = &mut self.menu {
-            // The snake's shop takes Scales.
-            let gold = match self.shop {
-                Some(npc::Shop::Scales(_)) => &mut self.scales,
-                _ => &mut self.gold,
-            };
+            // The snake's shop takes Scales, from the bag.
+            let scales = matches!(self.shop, Some(npc::Shop::Scales(_)));
+            let mut purse = u32::from(self.inventory[assets::SCALE]);
+            let gold = if scales { &mut purse } else { &mut self.gold };
             let (inventory, party) = (&mut self.inventory, &mut self.party);
-            match menu.update(pressed, inventory, party, gold, &self.saves) {
+            let action = menu.update(pressed, inventory, party, gold, &self.saves);
+            if scales {
+                self.inventory[assets::SCALE] = purse as u8;
+            }
+            match action {
                 Action::None => {}
                 Action::Play(sfx) => self.play(sfx),
                 Action::Close => {
@@ -1971,7 +1970,7 @@ impl Game {
         if let Some(menu) = &self.menu {
             screen.inner().light = 8;
             let gold = match self.shop {
-                Some(npc::Shop::Scales(_)) => self.scales,
+                Some(npc::Shop::Scales(_)) => u32::from(self.inventory[assets::SCALE]),
                 _ => self.gold,
             };
             menu.draw(
@@ -1987,7 +1986,12 @@ impl Game {
             screen.inner().light = 8;
             let size = screen.size();
             let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
-            give.draw(&mut screen, &area, &self.cards, self.scales)?;
+            give.draw(
+                &mut screen,
+                &area,
+                &self.cards,
+                self.inventory[assets::SCALE],
+            )?;
         }
 
         if let Some(&(gain, count)) = self.notes.front() {
@@ -2594,7 +2598,7 @@ mod tests {
     }
 
     /// The snake takes cards for Scales, a card's strength each, asked
-    /// first; they buy its wares.
+    /// first, but never the last of a kind; they buy its wares.
     #[test]
     fn cards_for_scales_and_scales_for_wares() {
         let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
@@ -2625,7 +2629,11 @@ mod tests {
         tap(&mut game, PRESS_A);
         tap(&mut game, down);
         tap(&mut game, PRESS_A);
-        assert_eq!((game.cards[bear], game.scales), (1, 7));
+        let scales = |game: &Game| game.inventory[assets::SCALE];
+        assert_eq!((game.cards[bear], scales(&game)), (1, 7));
+        // The last one is kept.
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.cards[bear], 1, "gave the last one");
         let b = Buttons {
             b: true,
             ..Buttons::default()
@@ -2643,10 +2651,10 @@ mod tests {
         assert!(game.menu.is_some(), "no shop");
         tap(&mut game, PRESS_A);
         assert_eq!(game.inventory[herb], 0, "bought for 7 Scales");
-        game.scales = 8;
+        game.inventory[assets::SCALE] = 8;
         tap(&mut game, PRESS_A);
         tap(&mut game, PRESS_A);
-        assert_eq!((game.inventory[herb], game.scales), (1, 0));
+        assert_eq!((game.inventory[herb], scales(&game)), (1, 0));
     }
 
     /// Only whoever stands under the bridge or a tree top goes under it;

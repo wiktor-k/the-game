@@ -14,7 +14,7 @@ use crate::{
     actor::Dir,
     assets::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, GOLD, ITEM_COUNT,
-        ITEM_IDS, MAPS, SKILL_COUNT, SKILL_IDS, Sfx,
+        ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::HAND,
     duel::Taken,
@@ -42,8 +42,6 @@ pub struct Save {
     pub level: u8,
     pub dir: Dir,
     pub gold: u32,
-    /// The snake's money.
-    pub scales: u32,
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
     pub cards: [u8; CARD_COUNT],
@@ -255,7 +253,8 @@ impl Save {
             w.name(CARD_IDS[usize::from(c)]);
         }
         w.party(&self.bench);
-        w.put(&self.scales.to_le_bytes());
+        // Where the snake's Scales were before they were an item.
+        w.put(&0u32.to_le_bytes());
         w.skills(&self.party);
         w.skills(&self.bench);
         let len = (w.0.len() + 4) as u16;
@@ -318,7 +317,9 @@ impl Save {
             }
         }
         let mut bench = r.party().unwrap_or_default();
-        let scales = r.u32().unwrap_or(0);
+        // Scales from before they were an item go in the bag.
+        let scales = r.u32().unwrap_or(0).min(u32::from(items::MAX_COUNT)) as u8;
+        items::add(&mut inventory[SCALE], scales);
         let mut party = party;
         // Skills last, after the bench, for older saves.
         let _ = r.skills(&mut party).and_then(|()| r.skills(&mut bench));
@@ -329,7 +330,6 @@ impl Save {
             level,
             dir,
             gold,
-            scales,
             flags,
             inventory,
             cards,
@@ -657,7 +657,6 @@ mod tests {
             level: 1,
             dir: Dir::Left,
             gold: 99,
-            scales: 21,
             flags,
             inventory,
             cards: core::array::from_fn(|c| (c % 3) as u8),
@@ -699,7 +698,23 @@ mod tests {
         assert_eq!(back.cards, save.cards);
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
         assert_eq!(back.bench[0].attack, 5);
-        assert_eq!(back.scales, 21);
+    }
+
+    /// Scales saved before they were an item come back in the bag.
+    #[test]
+    fn scales_from_older_saves_go_in_the_bag() {
+        let save = save();
+        let mut bytes = save.encode();
+        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
+        let skills: usize = (save.party.iter().chain(&save.bench))
+            .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
+            .sum();
+        let at = len - 4 - skills - 4;
+        bytes[at..at + 4].copy_from_slice(&21u32.to_le_bytes());
+        let sum = hash(&bytes[..len - 4]);
+        bytes[len - 4..len].copy_from_slice(&sum.to_le_bytes());
+        let back = Save::decode(&bytes).expect("didn't load");
+        assert_eq!(back.inventory[SCALE], 21);
     }
 
     /// Saves from before cards (and the bench) still load, without any.
@@ -729,7 +744,7 @@ mod tests {
         let back = Save::decode(&old).expect("didn't load");
         assert_eq!(back.cards, [0; CARD_COUNT]);
         assert!(back.hand.is_empty() && back.taken.is_empty() && back.bench.is_empty());
-        assert_eq!((back.order, back.scales), (7, 0));
+        assert_eq!((back.order, back.inventory[SCALE]), (7, 0));
     }
 
     /// On the latest save, or saving, on the one played from.

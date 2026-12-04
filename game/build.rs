@@ -70,7 +70,6 @@ const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
 const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
 /// The snake's money, a scale.
-const SCALE: &str = "assets/ninja-adventure/Items/Treasure/Scale.png";
 /// Icons for dishes' boosts in battle.
 const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_HASTE", "assets/ninja-adventure/Ui/Boost/Haste.png"),
@@ -289,7 +288,6 @@ fn main() {
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     ctx.sheets.insert("CHEST".into(), CHEST.into());
     ctx.sheets.insert("GOLD".into(), GOLD.into());
-    ctx.sheets.insert("SCALE".into(), SCALE.into());
     for &(name, path) in GARDEN.iter().chain(&BOOST_ICONS) {
         ctx.sheets.insert(name.into(), path.into());
     }
@@ -393,6 +391,12 @@ fn main() {
         let n = ctx.items.iter().position(|item| item.id == id);
         n.unwrap_or_else(|| panic!("items.lisp needs {id}"))
     };
+    writeln!(
+        code,
+        "/// The snake's money, for cards given.\npub const SCALE: usize = {};",
+        item("scale")
+    )
+    .unwrap();
     writeln!(
         code,
         "pub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};",

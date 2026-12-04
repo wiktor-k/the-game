@@ -232,6 +232,9 @@
 (item silver-cup "Silver Cup" "Treasure/SilverCup.png" key
   "It smells of home.")
 
+(item scale "Scales" "Treasure/Scale.png" key
+  "The snake's money, a card's strength each.")
+
 (item card-case "Cards" "Object/Cards.png" key
   "All your cards. Use it to look through them.")
 

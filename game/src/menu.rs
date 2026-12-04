@@ -528,7 +528,7 @@ impl Menu {
     /// What the shop takes: a coin, or the snake's Scales.
     fn money(&self) -> (&'static Sheet, &'static str) {
         match self.wares {
-            Some(Shop::Scales(_)) => (&SCALE, "Scales"),
+            Some(Shop::Scales(_)) => (ITEMS[SCALE].icon, "Scales"),
             _ => (&GOLD, "gold"),
         }
     }

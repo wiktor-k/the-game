@@ -357,8 +357,9 @@ kind), or what there is to sell.
 The snake in its burrow under a bush in the forest's nook (a Fire Scroll
 burns it away) collects cards: `(give-cards)` takes them for Scales, its
 own money, a card's strength each, and `(shop-scales …)` sells for them.
-Scales show only there, and are saved with the rest. Unique cards given
-away come back into their owners' hands, to be won again.
+Scales are an item (`scale`), never sold. Only spare cards can be given:
+the last of a kind is dimmed and kept. Unique cards given away come back
+into their owners' hands, to be won again.
 
 ## Party
 
