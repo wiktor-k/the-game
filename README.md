@@ -435,7 +435,7 @@ which is what the monster does:
 | ------- | - |
 | `(on turn …)` | its turn; without an action (or a script), it attacks |
 | `(on attacked …)` | after someone in the party strikes it: an action is its answer, at whoever struck, and doesn't use up its turn |
-| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); sure ones (100), like a boss's key, all come on top of it. What it leaves goes in the bag as it vanishes, kept even if the party then loses or runs (a note each then); won, one line names it all with the AP and the gold: "Got Apple, 3 AP and $100", scrolling by if it doesn't fit. An action is one last thing before it's gone |
+| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); sure ones (100), like a boss's key, all come on top of it. What it leaves goes in the bag as it vanishes, kept even if the party then loses or runs (a note each then); won, one line names it all, each with its icon, with the AP and the gold: "Got Apple, 3 AP and $100", scrolling by if it doesn't fit. An action is one last thing before it's gone |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
 much; spells, the same as items':

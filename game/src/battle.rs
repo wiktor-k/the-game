@@ -2065,11 +2065,12 @@ impl Battle {
             .iter()
             .any(|s| s.hp > 0 && (0..MAX_SLOTS).any(|n| s.learning(n).is_some()));
         let ap = if learning { ap } else { 0 };
-        // One line for it all, "Got Apple, 3 AP and $100" ($: a coin), and
-        // no note for what's in it.
+        // One line for it all, "Got Apple, 3 AP and $100" (a coin for $,
+        // the apple's icon before it), and no note for what's in it.
         let mut parts: heapless::Vec<heapless::String<24>, 10> = heapless::Vec::new();
         for (gain, n) in core::mem::take(&mut self.drops) {
             let mut part = heapless::String::new();
+            let _ = part.push(icon_char(gain));
             let _ = match gain {
                 Gain::Item(item) => write!(part, "{}", ITEMS[item].name),
                 Gain::Card(card) => write!(part, "{} card", crate::assets::CARDS[card].name),
@@ -2553,41 +2554,45 @@ impl Battle {
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let top = self.panel_top;
-        let window = |rows| {
+        let window = |rows, height| {
             let mut area = message_window(size, rows, top);
+            area.size.height = rows as u32 * height + 8;
+            area.top_left.y = edge(size, area.size.height, top);
             if wide {
                 area.size.width = size.width - 2 * area.top_left.x as u32;
             }
             area
         };
-        let width = window(1).size.width.saturating_sub(10);
-        let columns = (width / CHAR.width).max(1) as usize;
-        let mut wrapped = lines(text, columns);
-        let (first, second, more) = (wrapped.next(), wrapped.next(), wrapped.next().is_some());
-        let area = window(if second.is_some() { 2 } else { 1 });
-        ui::window(d, &area)?;
-        // What doesn't fit in two lines scrolls by on the second.
-        let second = second.map(|line| match more {
-            true => &text[line.as_ptr() as usize - text.as_ptr() as usize..],
-            false => line,
-        });
-        for (i, line) in [first, second].into_iter().flatten().enumerate() {
-            let start = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
-            // A $ is drawn as a coin, wider than a letter.
-            let coins = line.matches('$').count() as u32;
-            let len = (line.len() as u32 - coins) * CHAR.width + coins * (GOLD.size().width + 1);
-            let offset = ui::marquee_offset(len, width, self.tick.into());
-            let mut row = d.clipped(&Rectangle::new(start, Size::new(width, CHAR.height)));
-            let mut at = start - Point::new(offset, 0);
-            // A $ is a coin.
-            for (k, part) in line.split('$').enumerate() {
-                if k > 0 {
-                    GOLD.draw_all(&mut row, at + Point::new(0, 2))?;
-                    at.x += GOLD.size().width as i32 + 1;
-                }
-                ui::text(&mut row, part, at, WHITE)?;
-                at.x += part.len() as i32 * CHAR.width as i32;
+        let width = window(1, CHAR.height).size.width.saturating_sub(10);
+        // With icons, rows as tall as they are, broken where it fits.
+        let (lines, height) = if text.chars().any(|c| icon_of(c).is_some()) {
+            let fits = text
+                .match_indices(' ')
+                .map(|(i, _)| i)
+                .take_while(|&i| rich_width(&text[..i]) <= width)
+                .last();
+            match fits.filter(|_| rich_width(text) > width) {
+                Some(i) => ([Some(&text[..i]), Some(&text[i + 1..])], ICON.height),
+                None => ([Some(text), None], ICON.height),
             }
+        } else {
+            let columns = (width / CHAR.width).max(1) as usize;
+            let mut wrapped = lines(text, columns);
+            let (first, second, more) = (wrapped.next(), wrapped.next(), wrapped.next().is_some());
+            // What doesn't fit in two lines scrolls by on the second.
+            let second = second.map(|line| match more {
+                true => &text[line.as_ptr() as usize - text.as_ptr() as usize..],
+                false => line,
+            });
+            ([first, second], CHAR.height)
+        };
+        let area = window(lines.iter().flatten().count().max(1), height);
+        ui::window(d, &area)?;
+        for (i, line) in lines.into_iter().flatten().enumerate() {
+            let start = area.top_left + Point::new(5, 4 + i as i32 * height as i32);
+            let offset = ui::marquee_offset(rich_width(line), width, self.tick.into());
+            let mut row = d.clipped(&Rectangle::new(start, Size::new(width, height)));
+            draw_rich(&mut row, line, start - Point::new(offset, 0), height)?;
         }
         Ok(())
     }
@@ -2692,6 +2697,78 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
 
 /// A message of `rows` lines at the bottom, or at the top left of the turn
 /// order.
+/// The most an icon takes in a message: in the item list's size.
+const ICON: Size = Size::new(16, 16);
+/// Where icons' characters start in a message, see [`icon_char`]: an
+/// item's, then the card's.
+const ITEM_GLYPHS: u32 = 0xE000;
+const CARD_GLYPH: char = '\u{F000}';
+
+/// A character standing for `gain`'s icon in a message.
+fn icon_char(gain: Gain) -> char {
+    match gain {
+        Gain::Item(item) => char::from_u32(ITEM_GLYPHS + item as u32).unwrap_or(' '),
+        Gain::Card(_) | Gain::Cards => CARD_GLYPH,
+    }
+}
+
+/// The icon a character in a message stands for, see [`icon_char`].
+fn icon_of(c: char) -> Option<&'static Sheet> {
+    match c {
+        CARD_GLYPH => Some(&crate::assets::CARD_ICON),
+        _ => ITEMS
+            .get((c as u32).checked_sub(ITEM_GLYPHS)? as usize)
+            .map(|item| item.icon),
+    }
+}
+
+/// How wide a message's character is drawn: a $ as a coin, an icon's
+/// character as the icon and a gap.
+fn glyph_width(c: char) -> u32 {
+    match (c, icon_of(c)) {
+        ('$', _) => GOLD.size().width + 1,
+        (_, Some(icon)) => icon.fit_size(ICON).width + 2,
+        _ => CHAR.width,
+    }
+}
+
+fn rich_width(text: &str) -> u32 {
+    text.chars().map(glyph_width).sum()
+}
+
+/// Draws a message's `text` from `at`, in a row `height` high, everything
+/// in its middle: a $ as a coin, an icon's character as the icon.
+fn draw_rich<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    text: &str,
+    at: Point,
+    height: u32,
+) -> Result<(), D::Error> {
+    let middle = |h: u32| (height as i32 - h as i32) / 2;
+    let mut x = at.x;
+    let mut rest = text;
+    while !rest.is_empty() {
+        let special = rest.find(|c| c == '$' || icon_of(c).is_some());
+        let (plain, after) = rest.split_at(special.unwrap_or(rest.len()));
+        ui::text(d, plain, Point::new(x, at.y + middle(CHAR.height)), WHITE)?;
+        x += plain.len() as i32 * CHAR.width as i32;
+        let Some(c) = after.chars().next() else {
+            break;
+        };
+        match icon_of(c) {
+            Some(icon) => {
+                let fit = icon.fit_size(ICON);
+                icon.draw_fit(d, Point::new(x, at.y + middle(fit.height)), ICON)?;
+            }
+            // A coin, on the text's baseline.
+            None => GOLD.draw_all(d, Point::new(x, at.y + middle(CHAR.height) + 2))?,
+        }
+        x += glyph_width(c) as i32;
+        rest = &after[c.len_utf8()..];
+    }
+    Ok(())
+}
+
 fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
     let height = rows as u32 * CHAR.height + 8;
     // At the top, beside the turn order column; at the bottom, out of its

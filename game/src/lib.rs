@@ -5244,12 +5244,14 @@ mod battle_tests {
             game.update(A);
             game.update(Buttons::default());
         }
-        // Its sure drops: a scroll and its eye.
+        // Its sure drops: a scroll and its eye, each with its icon, a
+        // character of its own.
         let gold = cyclops.unwrap().gold;
-        assert_eq!(
-            line.unwrap(),
-            format!("Got Fury Scroll, Cyclops Eye and ${gold}")
-        );
+        let line = line.unwrap();
+        let icon = |c: &char| ('\u{E000}'..='\u{F8FF}').contains(c);
+        let text: std::string::String = line.chars().filter(|c| !icon(c)).collect();
+        assert_eq!(text, format!("Got Fury Scroll, Cyclops Eye and ${gold}"));
+        assert_eq!(line.chars().filter(icon).count(), 2, "{line:?}");
         assert!(game.notes.is_empty(), "a note too");
     }
 
