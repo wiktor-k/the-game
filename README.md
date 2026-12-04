@@ -493,7 +493,7 @@ monsters are gone until the map is entered again, unless `defeated`.
 
 ```lisp
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) "Burns one foe.")
-(spell heal "Heal" (heal 30) (mp 4) (learn 120) "Heals one of you.")
+(spell heal "Care" (heal 30) (mp 4) (learn 120) "Heals one of you.")
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 
@@ -507,7 +507,7 @@ the weapon, loses its progress, so both ask first.
 
 A spell (`fire`, `ice`, `thunder` or `rock` damage to one foe, or `heal`
 for one of the party) is learnt once and cast with the Skill command in
-battle (heal from the Skills tab too); a scroll of one already known does
+battle (healing ones, like Care, from the Skills tab too); a scroll of one already known does
 nothing in a slot. While being learnt, at progress p from 0 to 1, it can
 already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
 60p)% of the time, else "The spell fizzles!", the MP gone. A gain

@@ -21,6 +21,10 @@
     learnt. Weapons with bad scrolls that can't be taken out the usual
     way, like FFX's celestial weapons.
   - A debug screen to get any skill and try it.
+  - Tend, Care for the whole party: 20 HP each, 8 MP, learnt in 200 AP;
+    a rarer scroll, dropped by tougher monsters. In battle and the menu,
+    no one to choose: arrows over everyone, as for an item that heals all.
+    Later, on the field, Care could ripen one garden plot and Tend all.
 
 - Cards:
   - The snake could give the Zero Rock.

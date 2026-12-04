@@ -187,7 +187,8 @@
   "Heavy as a stone."
   (price 70) (teaches rock))
 
-(item heal-scroll "Heal Scroll" "Scroll/ScrollPlant.png" (heal 30)
+; Its id stays heal-scroll, for saves.
+(item heal-scroll "Care Scroll" "Scroll/ScrollPlant.png" (heal 30)
   "Smells of fresh herbs."
   (price 50) (teaches heal))
 
