@@ -1,6 +1,10 @@
 //! Windows and text, in the style of Chrono Trigger's blue windows.
 
-use core::{cmp::Ordering, fmt::Write};
+use core::{
+    cmp::Ordering,
+    fmt::Write,
+    sync::atomic::{AtomicU32, Ordering::Relaxed},
+};
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::Rgb565,
@@ -169,10 +173,32 @@ pub fn question<D: DrawTarget<Color = Rgb565>>(
         let at = at + Point::new(6, line * (i as i32 + 1));
         text(d, choice, at, WHITE)?;
         if (i == 0) == yes {
-            arrow(d, at + Point::new(-3, 4), false)?;
+            cursor(d, at + Point::new(-3, 4), false)?;
         }
     }
     Ok(())
+}
+
+/// Ticks since the game started, as of the frame being drawn: for things
+/// that move on their own, like [`cursor`].
+pub static CLOCK: AtomicU32 = AtomicU32::new(0);
+
+/// Ticks a [`cursor`] stays back, then forward.
+const BOB: u32 = 16;
+
+/// An [`arrow`] for what's chosen, bobbing back and forth: a pixel back,
+/// away from its tip, every other `BOB` ticks.
+pub fn cursor<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tip: Point,
+    down: bool,
+) -> Result<(), D::Error> {
+    let back = (CLOCK.load(Relaxed) / BOB % 2) as i32;
+    let tip = match down {
+        true => tip - Point::new(0, back),
+        false => tip - Point::new(back, 0),
+    };
+    arrow(d, tip, down)
 }
 
 /// A small triangle pointing right (`down` false) or down, `tip` at its point.

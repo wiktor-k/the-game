@@ -1730,20 +1730,20 @@ impl Battle {
         let above = |at: Point| at + Point::new(8, -3);
         match self.phase {
             Phase::Target { enemy, .. } => {
-                ui::arrow(d, above(self.over(Fighter::Enemy(enemy))), true)?
+                ui::cursor(d, above(self.over(Fighter::Enemy(enemy))), true)?
             }
             // Everyone at once, blinking, or one.
             Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                 if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
                     for m in pointed_at(item, party) {
-                        ui::arrow(d, above(self.spots[m]), true)?;
+                        ui::cursor(d, above(self.spots[m]), true)?;
                     }
                 }
             }
-            Phase::ItemTarget { member, .. } => ui::arrow(d, above(self.spots[member]), true)?,
+            Phase::ItemTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
             Phase::Command(_) | Phase::Item => {
                 if let Fighter::Party(i) = self.turn {
-                    ui::arrow(d, above(self.spots[i]), true)?;
+                    ui::cursor(d, above(self.spots[i]), true)?;
                 }
             }
             _ => {}
@@ -1943,7 +1943,7 @@ impl Battle {
                     let at = area.top_left + Point::new(10, 4 + i as i32 * line);
                     ui::text(d, command, at, WHITE)?;
                     if i == cursor {
-                        ui::arrow(d, at + Point::new(-3, 4), false)?;
+                        ui::cursor(d, at + Point::new(-3, 4), false)?;
                     }
                 }
             }

@@ -1689,6 +1689,7 @@ impl Game {
     }
 
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, target: &mut D) -> Result<(), D::Error> {
+        ui::CLOCK.store(self.tick, core::sync::atomic::Ordering::Relaxed);
         if let Some(slots) = &self.slots {
             // Big enough for the slots, at most as big as the game.
             let fits = (target.bounding_box().size.height / SLOTS_HEIGHT).max(1);

@@ -220,7 +220,7 @@ impl Dialogue {
         for (i, choice) in self.choices.iter().enumerate() {
             ui::text(screen, choice, at, ui::WHITE)?;
             if i == self.choice {
-                ui::arrow(screen, at + Point::new(-3, 4), false)?;
+                ui::cursor(screen, at + Point::new(-3, 4), false)?;
             }
             at.y += CHAR.height as i32;
         }

@@ -489,7 +489,7 @@ impl Slots {
         if self.mode == Mode::Load {
             ui::text(d, "New Game", Point::new(left, y + 2), WHITE)?;
             if self.cursor == 0 {
-                ui::arrow(d, Point::new(left - 3, y + 6), false)?;
+                ui::cursor(d, Point::new(left - 3, y + 6), false)?;
             }
             y += NEW_GAME;
         }
@@ -538,7 +538,7 @@ impl Slots {
                 None => ui::text(d, "Empty", Point::new(left, y + 10), GREY)?,
             }
             if chosen {
-                ui::arrow(d, Point::new(left - 3, y + 14), false)?;
+                ui::cursor(d, Point::new(left - 3, y + 14), false)?;
             }
             y += ROW;
         }

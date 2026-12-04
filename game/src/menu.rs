@@ -865,10 +865,10 @@ impl Menu {
             }
             let blink = (self.shown_ticks / u32::from(ui::BLINK_ARROWS)).is_multiple_of(2);
             if all && stats.hp > 0 && blink {
-                ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
+                ui::cursor(d, Point::new(left - 2, y + line - 1), false)?;
             }
             if i == target && !all {
-                ui::arrow(d, Point::new(left - 2, y + line - 1), false)?;
+                ui::cursor(d, Point::new(left - 2, y + line - 1), false)?;
                 if let Some((old, label, now, after)) = replaced {
                     let at = Point::new(left + 20, y + row);
                     draw_icon(d, old, Point::new(left - 4, at.y), line, ICON)?;
@@ -941,7 +941,7 @@ impl Menu {
         }
         ui::text_right(d, &s, Point::new(right, at.y), color)?;
         if n == self.cursor && (!picking || usable > 0) {
-            ui::arrow(d, at + Point::new(3, 4), false)?;
+            ui::cursor(d, at + Point::new(3, 4), false)?;
         }
         Ok(())
     }
@@ -1163,7 +1163,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
             )?,
         }
         if slot == Some(n) {
-            ui::arrow(d, Point::new(left + 3, y + 4), false)?;
+            ui::cursor(d, Point::new(left + 3, y + 4), false)?;
         }
     }
     Ok(())
@@ -1232,7 +1232,7 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
             }
         }
         if i == pick {
-            ui::arrow(d, Point::new(left - 5, y + 4), false)?;
+            ui::cursor(d, Point::new(left - 5, y + 4), false)?;
         }
     }
 
