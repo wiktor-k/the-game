@@ -86,9 +86,10 @@ pub fn taught(item: usize) -> Option<usize> {
 }
 
 impl Progress {
-    /// Its share of `n`, rounded: `n` × p.
+    /// Its share of `n`, rounded down: `n` × p. Only what's learnt in full
+    /// gets all of it, never 99%.
     fn of(self, n: u32) -> u32 {
-        (n * self.ap + self.needed / 2) / self.needed.max(1)
+        n * self.ap / self.needed.max(1)
     }
 }
 
@@ -501,11 +502,10 @@ mod tests {
         let Kind::Gain(_, gain) = SKILLS[fury].kind else {
             panic!("fury isn't a gain");
         };
-        assert_eq!(
-            stats.attack,
-            attack + gain.div_ceil(2),
-            "half way, half of it"
-        );
+        assert_eq!(stats.attack, attack + gain / 2, "half way, half of it");
+        // A step short, short of all of it.
+        assert!(stats.teach(needed - needed / 2 - 1).is_empty());
+        assert!(stats.attack < attack + gain, "all of it a step short");
         assert_eq!(stats.teach(needed).as_slice(), [fury]);
         assert_eq!((stats.attack, stats.learnt[fury]), (attack + gain, 1));
         assert_eq!(stats.scrolls[0], None, "the scroll didn't crumble");
@@ -582,5 +582,13 @@ mod tests {
         assert_eq!(stats.power(ice, start), power / 2);
         assert_eq!(stats.power(ice, None), power);
         assert_eq!(success(None), 100);
+        // A step short of learnt, still short of all of it.
+        let nearly = Some(Progress {
+            ap: 99,
+            needed: 100,
+        });
+        assert!(stats.power(ice, nearly) < power);
+        assert!(stats.cost(ice, nearly) > SKILLS[ice].mp);
+        assert!(success(nearly) < 100);
     }
 }

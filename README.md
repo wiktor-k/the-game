@@ -523,7 +523,7 @@ nothing in a slot. While being learnt, at progress p from 0 to 1, it can
 already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
 60p)% of the time, else "The spell fizzles!", the MP gone. A gain
 (`attack`, `defense`, `speed`, `max-hp`, `max-mp`) counts in as it's
-learnt, and can be learnt again and again, each time slower: `learn` × (1
+learnt (by progress, rounded down: all of it only once learnt), and can be learnt again and again, each time slower: `learn` × (1
 + times / 2). Constants are in `game/src/skills.rs`.
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
