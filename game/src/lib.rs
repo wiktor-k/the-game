@@ -2989,6 +2989,25 @@ mod tests {
     /// The snake takes cards for Scales, a card's strength each, asked
     /// first, but never the last of a kind; they buy its wares. It asks
     /// again until the player leaves.
+    /// With Rin along, the master gives her his quick draw's scroll, once.
+    #[test]
+    fn the_master_gives_rin_the_quick_draw() {
+        let mut game = next_to(&assets::HOUSE3, "monk", Dir::Down, Dir::Up);
+        let scroll = item_index("draw-scroll");
+        let talk = |game: &mut Game| {
+            game.notes.clear();
+            tap(game, PRESS_A);
+            said(game, 20)
+        };
+        assert!(!talk(&mut game).contains("quick draw"), "without Rin");
+        let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
+        let _ = game.party.push(Stats::new(rin.unwrap() as u16));
+        assert!(talk(&mut game).contains("quick draw"));
+        assert_eq!(game.inventory[scroll], 1);
+        assert!(!talk(&mut game).contains("quick draw"), "twice");
+        assert_eq!(game.inventory[scroll], 1);
+    }
+
     /// With every card there is, closing the snake's Cards wins its prize,
     /// the Star Qube, once.
     #[test]
@@ -6137,6 +6156,59 @@ mod battle_tests {
             Pose::Cheer
         );
         assert_eq!(game.party[1].hp, 1);
+    }
+
+    /// Quick Draw, the master's technique: a strike at half again a plain
+    /// one's damage, its defense counting, for 3 MP, with rank 2; for
+    /// battles only, not cast on the field.
+    #[test]
+    fn quick_draw_strikes_harder_and_sooner() {
+        let mut game = fight(0);
+        let draw = skill_index("quick-draw");
+        game.party[0].learnt[draw] = 1;
+        game.party[0].mp = 10;
+        assert!(
+            crate::menu::casts(&game.party).is_empty(),
+            "cast on the field"
+        );
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 999);
+        for _ in 0..200 {
+            if game.battle.as_ref().unwrap().commanding() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        let press = |game: &mut Game, button: Buttons| {
+            game.update(button);
+            game.update(Buttons::default());
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        // Skill, Quick Draw, at the monster.
+        for button in [down, A, A] {
+            press(&mut game, button);
+        }
+        let battle = game.battle.as_ref().unwrap();
+        let order = battle.turn_order(&game.party);
+        let next = order.iter().skip(1).find(|&&(f, _)| f == Fighter::Party(0));
+        let (attack, defense) = (
+            game.party[0].get(crate::items::Stat::Attack),
+            assets::MONSTERS[0].defense,
+        );
+        press(&mut game, A);
+        for _ in 0..100 {
+            game.update(Buttons::default());
+        }
+        let lost = 999 - game.battle.as_ref().unwrap().enemy_hp(0);
+        let low = attack.saturating_sub(defense / 2).max(1) * 3 / 2;
+        let high = (attack + attack / 2).saturating_sub(defense / 2) * 3 / 2;
+        assert!((low..=high).contains(&lost), "{lost} not in {low}..={high}");
+        assert_eq!(game.party[0].mp, 7);
+        // Rank 2: two thirds of the usual wait, as the column showed.
+        let plain = game.battle.as_ref().unwrap().delay_of(0, &game.party);
+        assert_eq!(next.unwrap().1, plain * 2 / 3);
     }
 
     /// Ranks, as in Final Fantasy X: defending brings the next turn sooner

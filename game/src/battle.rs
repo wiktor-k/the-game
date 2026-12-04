@@ -670,6 +670,7 @@ impl Battle {
                 let power = stats.power(skill, progress);
                 let _ = match SKILLS[skill].kind {
                     Kind::Spell(..) => write!(second, "{power} damage"),
+                    Kind::Tech(_) => write!(second, "{power}% of a hit"),
                     _ => write!(second, "Heals {power} HP"),
                 };
                 WHITE
@@ -949,7 +950,10 @@ impl Battle {
         let (cost, power) = (stats.cost(skill, progress), stats.power(skill, progress));
         stats.mp = stats.mp.saturating_sub(cost);
         if self.roll() % 100 >= skills::success(progress) {
-            self.say(format_args!("The spell fizzles!"));
+            match SKILLS[skill].kind {
+                Kind::Tech(_) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
+                _ => self.say(format_args!("The spell fizzles!")),
+            }
             self.phase = Phase::Show(SHOW_TICKS);
             return Some(Sfx::Denied);
         }
@@ -966,6 +970,21 @@ impl Battle {
                 };
                 self.phase = Phase::Act(cast, 0);
                 Some(spell_look(spell).sound)
+            }
+            // A technique: a strike, `power` in a hundred of a plain one.
+            (Kind::Tech(_), Fighter::Enemy(e)) => {
+                let attack = self.attack(member, party);
+                let damage =
+                    u32::from(self.damage(attack, self.defense(e))) * u32::from(power) / 100;
+                let strike = Act::Strike {
+                    who: Fighter::Party(member),
+                    target,
+                    damage: (damage as u16).max(1),
+                    critical: false,
+                    drain: false,
+                };
+                self.phase = Phase::Act(strike, 0);
+                None
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
                 let healed = &mut party[m];

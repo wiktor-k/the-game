@@ -217,6 +217,12 @@
   "Green, and somehow warm."
   (teaches life))
 
+; Techniques' scrolls are plain: no element. The master's quick draw, for
+; Rin.
+(item draw-scroll "Draw Scroll" "Scroll/Scroll.png" scroll
+  "The master's own brushwork."
+  (teaches quick-draw))
+
 ; Smoke bombs are the way out of a battle.
 
 (item smoke-bomb "Smoke Bomb" "Projectile/Bomb.png" flee

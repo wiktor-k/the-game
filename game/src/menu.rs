@@ -1858,7 +1858,8 @@ pub fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKI
     let mut casts = heapless::Vec::new();
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {
-            if progress.is_none() {
+            // Techniques are for battles.
+            if progress.is_none() && !matches!(SKILLS[skill].kind, Kind::Tech(_)) {
                 let _ = casts.push((m, skill));
             }
         }

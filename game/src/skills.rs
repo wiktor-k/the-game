@@ -34,6 +34,9 @@ pub enum Kind {
     Heal(u16),
     /// So much more of a stat, for good, each time it's learnt.
     Gain(Growth, u16),
+    /// A technique: a strike at one foe, so many in a hundred of a plain
+    /// attack's damage, its defense counting; no element.
+    Tech(u16),
 }
 
 impl SkillDef {
@@ -215,7 +218,7 @@ impl Stats {
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
                 Kind::Spell(spell, _) => self.lean(spell, AFFINITY_STEP),
-                Kind::Heal(_) => {}
+                Kind::Heal(_) | Kind::Tech(_) => {}
             }
             let _ = learnt.push(skill);
         }
@@ -304,7 +307,7 @@ impl Stats {
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
         let (base, element) = match SKILLS[skill].kind {
             Kind::Spell(spell, n) => (u32::from(n), Some(spell)),
-            Kind::Heal(n) => (u32::from(n), None),
+            Kind::Heal(n) | Kind::Tech(n) => (u32::from(n), None),
             Kind::Gain(_, n) => (u32::from(n), None),
         };
         let learnt = match progress {
@@ -377,22 +380,21 @@ pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     crisp(d, ITEMS[scroll_of(skill)].icon, Point::new(left, y))?;
     let name = SKILLS[skill].name;
     let at = Point::new(left + 14, y + 1);
-    match progress {
-        Some(p) => {
-            ui::text(d, name, at, GREY)?;
-            bar(
-                d,
-                at + Point::new(0, CHAR.height as i32),
-                name.len() as u32 * CHAR.width,
-                p,
-            )?;
-        }
-        None => ui::text(d, name, at, color)?,
-    }
     let [(first, first_color), (last, last_color)] = after;
     let x = right - last.len() as i32 * CHAR.width as i32;
     ui::text(d, last, Point::new(x, y + 1), last_color)?;
-    ui::text_right(d, first, Point::new(x - 3, y + 1), first_color)
+    ui::text_right(d, first, Point::new(x - 3, y + 1), first_color)?;
+    // The name in what's left, scrolling if it doesn't fit.
+    let room = (x - 3 - first.len() as i32 * CHAR.width as i32 - 2 - at.x).max(0) as u32;
+    let ticks = ui::CLOCK.load(core::sync::atomic::Ordering::Relaxed);
+    let width = (name.len() as u32 * CHAR.width).min(room);
+    match progress {
+        Some(p) => {
+            ui::marquee(d, name, at, room, ticks, GREY)?;
+            bar(d, at + Point::new(0, CHAR.height as i32), width, p)
+        }
+        None => ui::marquee(d, name, at, room, ticks, color),
+    }
 }
 
 /// A learning bar `width` wide.

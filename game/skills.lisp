@@ -14,6 +14,11 @@
 ;   in Final Fantasy X: 3 (as an attack) unless given, 2 for something
 ;   quick, up to 8 for something mighty. A wait of rank/3 times their usual.
 ;
+; (tech id "Name" (hit n) (mp n) (learn n) "About.")
+; - a technique: a strike at one foe, n in a hundred of a plain attack's
+;   damage, its defense counting; no element, so it moves no affinity.
+;   Learnt and cast like a spell, rank too, but only in battle.
+;
 ; (gain id "Name" what (learn n) "About.")
 ; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
 ;   more of it for good; while it's being learnt, as much of it as is
@@ -28,6 +33,9 @@
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
 ; Care: leaf magic. Its id stays heal, for saves.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
+
+; The master's, for Rin: quicker than a plain attack, and harder.
+(tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) "A cut faster than the eye.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")

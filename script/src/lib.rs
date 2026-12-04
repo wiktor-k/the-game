@@ -545,6 +545,9 @@ pub enum SkillKind {
     Heal(u16),
     /// So much more of a stat, for good, each time it's learnt.
     Gain(Growth, u16),
+    /// A technique: a strike at one foe, so many in a hundred of a plain
+    /// attack's damage, its defense counting; no element.
+    Tech(u16),
 }
 
 impl SkillKind {
@@ -557,6 +560,7 @@ impl SkillKind {
                 format!("Kind::Gain(Growth::Stat(Stat::{stat:?}), {n})")
             }
             SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
+            SkillKind::Tech(n) => format!("Kind::Tech({n})"),
         }
     }
 }
@@ -609,7 +613,8 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
-                 fire, ice, thunder, rock or heal; or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
+                 fire, ice, thunder, rock or heal; (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
+                 or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
                  attack, defense, speed, max-hp or max-mp"
             )
         };
@@ -625,6 +630,13 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
+                (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
+            }
+            ("tech", [id, name, what, mp, learn, about]) => {
+                let (("hit", [n], _), ("mp", [mp], _)) = (form(what)?, form(mp)?) else {
+                    return Err(usage());
+                };
+                let kind = SkillKind::Tech(int(n, 1..=999)? as u16);
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             ("gain", [id, name, what, learn, about]) => {
@@ -1446,7 +1458,14 @@ impl Compiler<'_> {
     fn spell(&self, expr: &Expr) -> Result<u16, String> {
         let id = symbol(expr)?;
         match self.skills.iter().position(|s| s.id == id) {
-            Some(n) if !matches!(self.skills[n].kind, SkillKind::Gain(..)) => Ok(n as u16),
+            Some(n)
+                if matches!(
+                    self.skills[n].kind,
+                    SkillKind::Spell(..) | SkillKind::Heal(_)
+                ) =>
+            {
+                Ok(n as u16)
+            }
             _ => Err(format!("line {}: no spell {id}", expr.line())),
         }
     }
@@ -2970,6 +2989,13 @@ mod tests {
         assert!(skills(r#"(spell x "X" (fire 1) (mp 1) (learn 1) (rank 9) "")"#).is_err());
         assert!(skills(r#"(gain x "X" (attack 1) (learn 1) (rank 2) "")"#).is_err());
         assert_eq!(list[0].kind, SkillKind::Spell(Spell::Fire, 40));
+        let tech = skills(r#"(tech cut "Cut" (hit 150) (mp 3) (learn 120) (rank 2) "Swift.")"#);
+        let tech = &tech.unwrap()[0];
+        assert_eq!(
+            (tech.kind, tech.mp, tech.rank),
+            (SkillKind::Tech(150), 3, 2)
+        );
+        assert_eq!(tech.kind.to_rust(), "Kind::Tech(150)");
         assert_eq!((list[0].mp, list[0].learn), (6, 150));
         assert_eq!(list[1].kind, SkillKind::Heal(30));
         assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));
