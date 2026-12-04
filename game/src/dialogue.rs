@@ -12,7 +12,7 @@ const MARGIN: u32 = 2;
 /// Height of the box in pixels.
 const HEIGHT: u32 = LINES as u32 * CHAR.height + 2 * PADDING;
 /// Most choices in a question.
-pub const MAX_CHOICES: usize = 3;
+pub const MAX_CHOICES: usize = 4;
 
 pub struct Dialogue {
     pub text: &'static str,

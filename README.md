@@ -189,7 +189,7 @@ section.
 | `(tomorrow flag)` | sets `flag` after the next night's sleep (`tomorrow:flag` until then), like an egg the hen lays |
 | `(set here:flag)` | a flag starting with `here:` lasts only while the player stays on the map: entering any map clears it, like ice that thaws |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
-| `(ask "text" ("choice" …) ("choice" …))` | a question with 2 or 3 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
+| `(ask "text" ("choice" …) ("choice" …))` | a question with 2 to 4 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
 | `(hide)`, `(show)`, `(vanish)` | removes the NPC from the map until it's entered again, or brings it back; `(vanish)` hides it in a puff of smoke |
 | `(heal)` | restores everyone's HP and MP |
@@ -386,6 +386,8 @@ own money, a card's strength each, and `(shop-scales …)` sells for them.
 Scales are an item (`scale`), never sold. Only spare cards can be given:
 the last of a kind is dimmed and kept. Unique cards given away come back
 into their owners' hands, to be won again.
+With 20 Scales to show (kept), it plays cards too, at skill 2, with the
+Zero Rock, unique, in its hand.
 
 ## Party
 

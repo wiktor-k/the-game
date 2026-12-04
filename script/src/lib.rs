@@ -1255,6 +1255,8 @@ pub const TOMORROW: &str = "tomorrow:";
 /// A flag starting with this is cleared when a map is entered: it lasts
 /// only while the player stays on the map, like ice that thaws.
 pub const HERE: &str = "here:";
+/// Most choices a question has, as many as the game's text box shows.
+pub const MAX_CHOICES: usize = 4;
 /// What `(use …)` asks for the second of a pair.
 const SECOND_TITLE: &str = "And with what?";
 
@@ -2114,7 +2116,7 @@ impl Compiler<'_> {
                 self.ops.push(Op::Sound(n as u16));
             }
             "ask" => {
-                arity(3..=4)?;
+                arity(3..=1 + MAX_CHOICES)?;
                 let question = ascii(string(&args[0])?, args[0].line())?;
                 self.ops.push(Op::Ask(question.to_owned()));
                 // The choices right after the question, then their branches.

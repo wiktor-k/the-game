@@ -23,7 +23,6 @@
     On the field, Tend could ripen every garden plot.
 
 - Cards:
-  - The snake could give the Zero Rock.
   - Stronger rematches once there are more cards.
 
 - A small pond in the middle of the forest, with a tiny island holding the

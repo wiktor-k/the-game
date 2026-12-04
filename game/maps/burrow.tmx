@@ -90,14 +90,32 @@
 (on talk
   (face player)
   (loop
-    (ask &quot;Cards for scales, or scales for wares?&quot;
-      (&quot;Give cards&quot;
-        (give-cards)
-        (say &quot;Pleasure doing business.&quot;))
-      (&quot;Wares&quot;
-        (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
-                     (question-seed 25) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))
-      (&quot;Leave&quot; (break)))))</property>
+    ; A game of cards only for those with scales to show: 20, kept.
+    (if (and (has scale 20) (enough-cards))
+      (ask &quot;Cards for scales, scales for wares, or a game?&quot;
+        (&quot;Give cards&quot;
+          (give-cards)
+          (say &quot;Pleasure doing business.&quot;))
+        (&quot;Wares&quot; (set here:snake-wares))
+        (&quot;Play&quot;
+          (cards snake (deck zero-card snake-card spider-card owl-card eye-card) (skill 2))
+          (if (won)
+            (say &quot;Sss... you play like a snake yourself. Take it.&quot;)
+            (if (lost)
+              (say &quot;Mine now! Win it back, if you can.&quot;)
+              (say &quot;Another time, then.&quot;))))
+        (&quot;Leave&quot; (break)))
+      (ask &quot;Cards for scales, or scales for wares?&quot;
+        (&quot;Give cards&quot;
+          (give-cards)
+          (say &quot;Pleasure doing business.&quot;))
+        (&quot;Wares&quot; (set here:snake-wares))
+        (&quot;Leave&quot; (break))))
+    ; The wares, asked for either way.
+    (when here:snake-wares
+      (clear here:snake-wares)
+      (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
+                   (question-seed 25) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))))</property>
     <property name="sprite" value="Snake"/>
    </properties>
    <point/>

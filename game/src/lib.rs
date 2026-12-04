@@ -2948,6 +2948,46 @@ mod tests {
     /// The snake takes cards for Scales, a card's strength each, asked
     /// first, but never the last of a kind; they buy its wares. It asks
     /// again until the player leaves.
+    /// With 20 Scales to show, the snake has a game of cards too, its Zero
+    /// Rock in its hand (a deck of five); the Scales aren't taken.
+    #[test]
+    fn the_snake_plays_cards_with_those_who_have_scales() {
+        let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
+        let met = assets::FLAG_NAMES.iter().position(|&f| f == "met-snake");
+        game.flags[met.unwrap()] = true;
+        game.update_npcs();
+        game.dialogue = None;
+        game.inventory[assets::CARD_CASE] = 1;
+        let bear = assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "bear-card")
+            .unwrap();
+        game.cards[bear] = 5;
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        // The third choice: leaving with 19, playing with 20.
+        let third = |game: &mut Game| {
+            tap(game, PRESS_A);
+            until_choosing(game, 10);
+            tap(game, down);
+            tap(game, down);
+            tap(game, PRESS_A);
+            press(game, Buttons::default(), 5);
+        };
+        game.inventory[assets::SCALE] = 19;
+        third(&mut game);
+        assert!(
+            game.duel.is_none() && game.dialogue.is_none(),
+            "played with 19"
+        );
+        game.inventory[assets::SCALE] = 20;
+        third(&mut game);
+        assert!(game.duel.is_some(), "no game of cards");
+        assert_eq!(game.inventory[assets::SCALE], 20, "the Scales were taken");
+    }
+
     #[test]
     fn cards_for_scales_and_scales_for_wares() {
         let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
