@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="7" nextobjectid="4">
+ <properties>
+  <property name="name" value="Sealed Room"/>
+  <property name="music" value="2 - The Cave"/>
+  <property name="exit" value="village cave-door"/>
+ </properties>
+ <tileset firstgid="1" source="tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="tilesets/relief.tsx"/>
+ <tileset firstgid="1289" source="tilesets/relief-detail.tsx"/>
+ <tileset firstgid="1433" source="tilesets/nature.tsx"/>
+ <tileset firstgid="1937" source="tilesets/element.tsx"/>
+ <tileset firstgid="2177" source="tilesets/wall-simple.tsx"/>
+ <tileset firstgid="2287" source="tilesets/dungeon.tsx"/>
+ <tileset firstgid="2335" source="tilesets/collision.tsx"/>
+ <tileset firstgid="2336" source="tilesets/collision-shapes.tsx"/>
+ <layer id="1" name="ground" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,430,430,434,431,430,430,430,0,
+0,434,431,430,430,430,434,431,0,
+0,430,430,430,434,431,430,430,0,
+0,0,0,0,431,0,0,0,0,
+0,0,0,0,434,0,0,0,0,
+0,0,0,0,430,0,0,0,0
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="9">
+  <data encoding="csv">
+2227,2227,2227,2227,2227,2227,2227,2227,2227,
+2227,1153,1154,1158,1159,1154,1158,1155,2227,
+2227,1193,1194,1198,1199,1194,1198,1195,2227,
+2227,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,2227,
+2227,2227,2227,2227,0,2227,2227,2227,2227,
+2227,2227,2227,2227,0,2227,2227,2227,2227,
+2227,2227,2227,2227,0,2227,2227,2227,2227
+</data>
+ </layer>
+ <layer id="3" name="decor" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,1349,0,0,
+0,0,1325,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="9" height="9" opacity="0.5">
+  <data encoding="csv">
+2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,2335,
+2335,2335,2335,2335,0,2335,2335,2335,2335,
+2335,2335,2335,2335,0,2335,2335,2335,2335,
+2335,2335,2335,2335,0,2335,2335,2335,2335
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="to cave" x="64" y="128" width="16" height="16">
+   <properties>
+    <property name="map" value="cave"/>
+    <property name="to" value="sealed-door"/>
+   </properties>
+  </object>
+  <object id="2" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs">
+  <object id="3" name="chest" x="72" y="62">
+   <properties>
+    <property name="chest" value="guard-ring"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

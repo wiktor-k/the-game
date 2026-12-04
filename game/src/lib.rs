@@ -2774,6 +2774,44 @@ mod tests {
         assert_eq!(map_id(&game), "forest");
     }
 
+    /// Rock, once learnt, breaks the cracked wall in the old mine; the
+    /// doorway behind it leads to a sealed room with a chest, and back.
+    #[test]
+    fn rock_opens_the_sealed_room() {
+        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
+        let mut game = next_to(&assets::CAVE, "cracked wall", Dir::Down, Dir::Up);
+        let rock = assets::SKILL_IDS.iter().position(|&s| s == "rock").unwrap();
+        game.party[0].learnt[rock] = 1;
+        tap(&mut game, PRESS_A);
+        assert!(game.menu.is_some(), "no picker");
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        assert!(said(&mut game, 10).contains("crumble"));
+        let (up, down) = (
+            Buttons {
+                up: true,
+                ..Buttons::default()
+            },
+            Buttons {
+                down: true,
+                ..Buttons::default()
+            },
+        );
+        press(&mut game, up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "cave-nook");
+        let ring = item_index("guard-ring");
+        press(&mut game, up, 40);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(game.inventory[ring], 1, "no ring from the chest");
+        press(&mut game, down, 60);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "cave");
+        let wall = game.npcs.iter().find(|n| n.def.name == "cracked wall");
+        assert!(wall.unwrap().hidden, "the wall is back");
+    }
+
     /// The snake takes cards for Scales, a card's strength each, asked
     /// first, but never the last of a kind; they buy its wares. It asks
     /// again until the player leaves.

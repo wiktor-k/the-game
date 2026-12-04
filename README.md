@@ -368,7 +368,7 @@ Buying or selling asks how many: left and right change it by one, up and
 down by ten, up to what the gold pays for and the bag holds (99 of a
 kind), or what there is to sell.
 
-The snake in its burrow under a bush in the forest's nook (a Fire Scroll
+The snake in its burrow under a bush in the forest's nook (casting Fire
 burns it away) collects cards: `(give-cards)` takes them for Scales, its
 own money, a card's strength each, and `(shop-scales …)` sells for them.
 Scales are an item (`scale`), never sold. Only spare cards can be given:
