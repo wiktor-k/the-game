@@ -274,7 +274,9 @@ is opened from the menu into one of these items or cards, by weight out of
 their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`,
 `attack`, `defense` or `speed` by n for good, eaten from the menu (who eats
 it chosen with the stat before and after, like gear) or in battle, for a
-turn. Levels never raise speed: only gear and such dishes do.
+turn. Scrolls in a weapon's slots teach skills (see Skills below):
+`(teaches skill)` names the one from `skills.lisp`, and a `scroll` effect
+is for a scroll that does nothing else.
 
 The `(price n)` at the end is optional: it's what shops ask, and they buy
 the item back for half. Items without one can't be bought or sold. Food
@@ -303,7 +305,9 @@ damage); gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
 picker list every stat a swap changes. `Items/Gear` holds armor and accessory
-icons cut out of the pack's `Ui/Skill Icon`.
+icons cut out of the pack's `Ui/Skill Icon`. A weapon's `(slots n)`, 1
+or 2 (`MAX_SLOTS`), holds scrolls; they show as rings after its name,
+filled where a scroll is.
 
 A chest is an object with a `chest` property naming the item (or card) in
 it, plus an optional `count`, `level` and `say` (a line said on opening
@@ -355,7 +359,7 @@ one starts in it, scripts add others with `(join id)` and take them out
 with `(leave id)`:
 
 ```lisp
-(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki))
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki) (affinity (thunder 10) (rock -10)))
 ```
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
@@ -363,10 +367,12 @@ its sprite walks on the map and shows in the menu. It can be a monster's
 from `Actor/Monster` too, like `Skull`; those have no poses of their own,
 so they strike, fall and cheer as they stand. Stats are without gear;
 `(gear …)` lists what they start with on; `(favorite …)`, a food that
-heals them half as much again ("Loves it!", a heart in battle). The party
+heals them half as much again ("Loves it!", a heart in battle);
+`(affinity …)`, how at home they are in each element, −50 to 50 (0 if
+left out; see Skills). The party
 holds three
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
-`(party-full)` first. Whoever leaves keeps their level and stats (the save
+`(party-full)` first. Whoever leaves keeps their stats and skills (the save
 keeps them too) for when they join again; the first in the party is the one
 walking on the map, the others `FOLLOW_GAP` steps behind each other.
 
@@ -375,7 +381,7 @@ walking on the map, the others `FOLLOW_GAP` steps behind each other.
 `game/monsters.lisp` lists the monsters:
 
 ```lisp
-(monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (exp 8) (gold 4)
+(monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
   (on dead (drop onigiri 25) (drop apple 50)))
@@ -395,7 +401,7 @@ which is what the monster does:
 | ------- | - |
 | `(on turn …)` | its turn; without an action (or a script), it attacks |
 | `(on attacked …)` | after someone in the party strikes it: an action is its answer, at whoever struck, and doesn't use up its turn |
-| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); a sure one (100), like a boss's key, comes on top of it. An action is one last thing before it's gone |
+| `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); sure ones (100), like a boss's key, all come on top of it. An action is one last thing before it's gone |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
 much; spells, the same as items':
@@ -403,7 +409,7 @@ much; spells, the same as items':
 scroll's spell, with its icon and name shown; `(heal n)`, n HP back to a hurt one
 of its side at random, itself too, or `(heal-all n)` to each hurt one;
 `(revive)`, bringing back the others
-that fell; `(flee)`, running away, gone without leaving EXP, gold or drops.
+that fell; `(flee)`, running away, gone without leaving AP, gold or drops.
 Heal and revive only happen if there's anyone to heal or bring back; else
 the script goes on. `(say "text")` puts up a battle message.
 Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
@@ -446,6 +452,39 @@ plain damage.
 
 Monsters within three tiles of the one touched join the battle. Beaten
 monsters are gone until the map is entered again, unless `defeated`.
+
+## Skills
+
+`game/skills.lisp` lists the skills, each taught by a scroll
+(`(teaches …)` in `items.lisp`):
+
+```lisp
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) "Burns one foe.")
+(spell heal "Heal" (heal 30) (mp 4) (learn 120) "Heals one of you.")
+(gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
+```
+
+A scroll goes in a weapon's slot from the Skills tab (shown once someone
+knows a skill, or has a weapon with slots and a scroll). Battles won give
+the monsters' `(ap n)` to each scroll in the weapons of those standing (75%
+each with two learning, 150% for two of the same); at `learn` AP the skill
+is learnt and the scroll crumbles away. Taking a scroll out, or changing
+the weapon, loses its progress, so both ask first.
+
+A spell (`fire`, `ice`, `thunder` or `rock` damage to one foe, or `heal`
+for one of the party) is learnt once and cast with the Skill command in
+battle (heal from the Skills tab too); a scroll of one already known does
+nothing in a slot. While being learnt, at progress p from 0 to 1, it can
+already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
+60p)% of the time, else "The spell fizzles!", the MP gone. A gain
+(`attack`, `defense`, `speed`, `max-hp`, `max-mp`) counts in as it's
+learnt, and can be learnt again and again, each time slower: `learn` × (1
++ times / 2). Constants are in `game/src/skills.rs`.
+
+Affinity: learning a spell adds 10 to its element and takes 10 from the
+opposite one (fire and ice, thunder and rock), within ±50. Spells learn
+(100 + a)% as fast and are (100 + a/2)% as strong. The status screen
+shows the element they're most at home in.
 
 ## Fishing
 

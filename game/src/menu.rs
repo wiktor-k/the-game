@@ -1608,6 +1608,12 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     let right = body.bottom_right().map_or(left, |p| p.x);
     text(d, side, WHITE, format_args!("{}", stats.name))?;
     ui::text_right(d, page, Point::new(right, top), GREY)?;
+    // The elements they're at home in.
+    let mut x = side.x + (stats.name.len() as i32 + 1) * CHAR.width as i32;
+    for element in skills::leaning(stats) {
+        skills::crisp(d, skills::element_icon(element), Point::new(x, top - 1))?;
+        x += 13;
+    }
     // Two columns: HP, MP; attack, defence, speed with gear.
     let rows = [
         (

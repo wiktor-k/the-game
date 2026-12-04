@@ -4614,7 +4614,7 @@ mod battle_tests {
     }
 
     /// A fallen monster leaves one thing at most, cards only with the
-    /// Cards; a boss's sure drop comes on top.
+    /// Cards; a boss's sure drops, its key and a scroll, come on top.
     #[test]
     fn one_drop_a_monster() {
         let mut game = fight(0);
@@ -4633,7 +4633,7 @@ mod battle_tests {
         let cyclops = assets::MONSTERS.iter().find(|m| m.name == "Cyclops");
         battle.set_def(0, cyclops.unwrap());
         for _ in 0..200 {
-            assert!((1..=2).contains(&battle.leaves(0).0));
+            assert!((2..=3).contains(&battle.leaves(0).0));
         }
     }
 

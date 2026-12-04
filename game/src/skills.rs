@@ -337,6 +337,21 @@ impl Stats {
     }
 }
 
+/// The elements they're most at home in, if above none: both on a tie.
+pub fn leaning(stats: &Stats) -> impl Iterator<Item = Spell> + '_ {
+    const ELEMENTS: [Spell; 4] = [Spell::Fire, Spell::Ice, Spell::Thunder, Spell::Rock];
+    let most = stats.affinity.iter().copied().max().unwrap_or(0);
+    ELEMENTS
+        .into_iter()
+        .filter(move |&e| most > 0 && stats.affinity[e as usize] == most)
+}
+
+/// An element's icon: that of the scroll teaching its spell.
+pub fn element_icon(element: Spell) -> &'static Sheet {
+    let skill = (0..SKILL_COUNT).find(|&s| SKILLS[s].element() == Some(element));
+    ITEMS[skill.map_or(0, scroll_of)].icon
+}
+
 /// The scroll that teaches `skill`, for its icon.
 pub fn scroll_of(skill: usize) -> usize {
     (0..ITEMS.len())
@@ -550,6 +565,20 @@ mod tests {
         assert_eq!(stats.learning(0), None, "a known spell learnt again");
         assert!(stats.teach(9999).is_empty());
         assert!(stats.scrolls[0].is_some(), "used up for nothing");
+    }
+
+    /// The status screen's element: the one they're most at home in,
+    /// both on a tie, none if none is above nothing.
+    #[test]
+    fn leaning_towards_an_element() {
+        let mut stats = Stats::new(0);
+        let lean = |stats: &Stats| leaning(stats).collect::<std::vec::Vec<_>>();
+        stats.affinity = [10, -10, 0, 0];
+        assert_eq!(lean(&stats), [Spell::Fire]);
+        stats.affinity = [10, -10, 10, 0];
+        assert_eq!(lean(&stats), [Spell::Fire, Spell::Thunder]);
+        stats.affinity = [0, -10, 0, 0];
+        assert!(lean(&stats).is_empty());
     }
 
     /// Two scrolls share a battle's AP; two of the same learn faster.
