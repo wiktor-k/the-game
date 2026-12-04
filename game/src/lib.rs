@@ -120,8 +120,10 @@ const GAP: i32 = 3;
 /// Size of a character's sprite.
 const SPRITE: Size = Size::new(16, 16);
 const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
-/// Walking further than this (in pixels) from someone talking closes the text.
+/// Walking further than this (in pixels) from someone talking closes the
+/// text; for someone further off when it started, this much further.
 const TALK_RANGE: i32 = 48;
+const TALK_SLACK: i32 = 8;
 /// Length of the fade between maps in ticks; the map changes halfway.
 const TRANSITION: u8 = 24;
 /// It rains one day in so many, after a night's sleep.
@@ -268,6 +270,9 @@ pub struct Game {
     sleep: Option<Sleep>,
     /// Ticks since a script healed the party, while it sparkles.
     healing: Option<u16>,
+    /// How far the player can go from who's talking before it closes, see
+    /// [`TALK_RANGE`], while someone is.
+    talk_range: Option<i32>,
     /// Puffs of smoke where NPCs vanished, and ticks since.
     puffs: heapless::Vec<(Point, u16), 4>,
     /// A battle a script asked for, while it's on, and how it went.
@@ -537,6 +542,7 @@ impl Game {
             sleep: None,
             healing: None,
             puffs: heapless::Vec::new(),
+            talk_range: None,
             fight: Fight::None,
             dialogue_top: None,
         };
@@ -1119,12 +1125,21 @@ impl Game {
         if let Some(dialogue) = &mut self.dialogue {
             dialogue.update();
             if let Some(speaker) = dialogue.speaker {
+                // Walking away: further than talking range, or than where
+                // it started if that was further, like a monster's reach.
                 let d = self.npcs[speaker].actor.feet() - self.player.feet();
-                if d.x * d.x + d.y * d.y > TALK_RANGE * TALK_RANGE {
+                let far = (d.x * d.x + d.y * d.y).isqrt();
+                let range = *self
+                    .talk_range
+                    .get_or_insert(TALK_RANGE.max(far + TALK_SLACK));
+                if far > range {
                     self.dialogue = None;
                     self.npcs[speaker].stop_talking();
                 }
             }
+        }
+        if self.dialogue.is_none() {
+            self.talk_range = None;
         }
         let new_page = self.dialogue.as_ref().map(Dialogue::page_id);
         if new_page.is_some() && new_page != page {
@@ -2483,6 +2498,11 @@ mod tests {
     fn next_to(map: &'static assets::MapData, name: &str, side: Dir, facing: Dir) -> Game {
         let npc = map.npcs.iter().find(|n| n.name == name).unwrap();
         let mut game = Game::with_map(Map::new(map), npc.feet + side.delta() * 12);
+        // Whatever is said on coming in, like the morning's, said.
+        for _ in 0..4 {
+            (game.sleep, game.dialogue) = (None, None);
+            game.update_npcs();
+        }
         (game.sleep, game.dialogue) = (None, None);
         game.player.dir = facing;
         game
@@ -5596,7 +5616,30 @@ mod battle_tests {
 
     /// Into battle with the bear, honey in the bag, and `cards` cards.
     fn bear_with_honey(cards: u8) -> Game {
-        let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(136, 76));
+        bear_with_honey_from(cards, Dir::Right)
+    }
+
+    /// The same, coming to it from its `side`.
+    fn bear_with_honey_from(cards: u8, side: Dir) -> Game {
+        let (from, walk) = match side {
+            // From the bottom right, as far off as it reaches.
+            Dir::Down => (
+                Point::new(104, 120),
+                Buttons {
+                    up: true,
+                    left: true,
+                    ..Buttons::default()
+                },
+            ),
+            _ => (
+                Point::new(136, 76),
+                Buttons {
+                    left: true,
+                    ..Buttons::default()
+                },
+            ),
+        };
+        let mut game = Game::with_map(Map::new(&assets::FOREST), from);
         let honey = item_index("honey");
         (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (2, 1);
         game.cards[0] = cards;
@@ -5605,10 +5648,7 @@ mod battle_tests {
             if game.battle.is_some() {
                 break;
             }
-            game.update(Buttons {
-                left: true,
-                ..Buttons::default()
-            });
+            game.update(walk);
         }
         assert!(game.battle.is_some(), "the bear didn't come");
         game
@@ -5658,6 +5698,19 @@ mod battle_tests {
         }
         let bear = game.npcs.iter().find(|n| n.def.name == "bear").unwrap();
         assert!(bear.hidden && puffed, "didn't go");
+    }
+
+    /// Coming to the bear from below, a bit further off, it plays all the
+    /// same.
+    #[test]
+    fn honey_for_the_bear_from_below() {
+        let mut game = bear_with_honey_from(5, Dir::Down);
+        give_the_bear_honey(&mut game);
+        for _ in 0..5 {
+            game.update(Buttons::default());
+        }
+        assert!(said(&mut game, 30).contains("licks the honey"));
+        assert!(game.duel.is_some(), "no game of cards");
     }
 
     /// Without enough cards to play, the bear eats the honey and goes.

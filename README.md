@@ -157,7 +157,10 @@ the NPC (A while facing it), `touch` when the player walks into it, and
 `(on event name …)` when a monster's script triggers that event (see
 Battles), then `start` carries on where it was. A monster doesn't attack
 while its NPC talks or handles an event. Scripts run alongside the game: a text box
-doesn't stop anything, and walking away closes it.
+doesn't stop anything, and walking away closes it (further than
+`TALK_RANGE`, or a little further than where it started for someone
+further off, like a monster that reached for the party), ending that
+section.
 
 ```lisp
 (on start
