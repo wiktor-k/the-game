@@ -1,5 +1,5 @@
 //! Desktop simulator. Usage: `cargo run [-- WIDTHxHEIGHT]`, default 240x240
-//! (Waveshare Pico-LCD-1.3).
+//! (Waveshare Pico-LCD-1.3); 128x128 is the Raspberry Pi's OLED (`pi/`).
 //!
 //! Keys: arrows = joystick, Space = joystick press (cycles pixel scale),
 //! Z/X/A/S = buttons A/B/X/Y, Enter = X (menu), Esc = quit.
@@ -45,6 +45,7 @@ fn main() {
     let stored: [Vec<u8>; SLOTS] =
         std::array::from_fn(|slot| fs::read(save_file(&saves, slot)).unwrap_or_default());
     let mut game = Game::boot(stored.each_ref().map(Vec::as_slice));
+    game.fit(size);
     let mut buttons = Buttons::default();
     let mut pad = Pad::new();
     let tick = Duration::from_secs(1) / TICKS_PER_SECOND;

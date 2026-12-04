@@ -15,6 +15,8 @@ the same game code runs in a desktop simulator and in the browser. See
 - `sim/` – desktop simulator.
 - `firmware/` – [Embassy](https://embassy.dev) firmware for the RP2350.
 - `web/` – WebAssembly build and page for the browser.
+- `pi/` – on a Raspberry Pi with a 128×128 OLED, for trying a small
+  screen; wiring and setup in `pi/README.md`.
 - `script/` – compiler for NPC scripts, used by `game/build.rs`.
 
 `cargo build` / `cargo test` in the repository root cover `game` and `sim`.

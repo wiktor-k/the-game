@@ -1,0 +1,15 @@
+[package]
+name = "pi"
+description = "On a Raspberry Pi with a Waveshare 1.5\" RGB OLED (SSD1351, 128×128)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+game = { path = "../game" }
+embedded-graphics.workspace = true
+# The Pi's SPI and GPIO.
+rppal = "0.22.1"
+# The keyboard, keys held and let go.
+evdev = "0.13.2"

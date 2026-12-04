@@ -277,6 +277,13 @@ impl Game {
         game
     }
 
+    /// Zooms in as far as a `screen` that size still shows 120 pixels each
+    /// way, as a 240×240 screen does at 2×: 1× on a 128×128 one.
+    pub fn fit(&mut self, screen: Size) {
+        let side = screen.width.min(screen.height);
+        self.scale = SCALES.iter().rposition(|&s| side / s >= 120).unwrap_or(0);
+    }
+
     /// A save for the frontend to store: the slot and its bytes, none if
     /// the save was deleted. Check after every update.
     pub fn take_save(&mut self) -> Option<(usize, heapless::Vec<u8, SAVE_SIZE>)> {
@@ -2042,6 +2049,16 @@ mod tests {
         game.update(Buttons::default());
         press(&mut game, center, 3 * ZOOM_HOLD);
         assert_eq!(SCALES[game.scale], 3);
+    }
+
+    /// Zoomed in as far as still shows 120 pixels each way.
+    #[test]
+    fn the_zoom_fits_the_screen() {
+        let mut game = Game::new();
+        for (side, scale) in [(240, 2), (128, 1), (100, 1), (360, 3), (320, 2)] {
+            game.fit(Size::new(side + 80, side));
+            assert_eq!(SCALES[game.scale], scale, "{side}");
+        }
     }
 
     /// Rin in the dojo joins when asked, and only then.
