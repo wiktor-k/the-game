@@ -344,6 +344,9 @@ pub struct Script {
     pub talk: Option<usize>,
     /// Runs when the player walks into it.
     pub touch: Option<usize>,
+    /// A monster's on the map: runs when the party gives it what it likes
+    /// in battle, which ends the battle.
+    pub fed: Option<usize>,
     /// A monster's: deciding its turn, what it does when attacked, and as
     /// it falls.
     pub turn: Option<usize>,
@@ -889,6 +892,9 @@ pub struct Monster {
     /// A rare kind it is now and then instead, chance in a hundred:
     /// `(rare gold-slime 5)`.
     pub rare: Option<(String, u8)>,
+    /// An item it likes, `(likes honey)`: used on it in battle, that ends
+    /// the battle and its NPC's `(on fed …)` runs.
+    pub likes: Option<String>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -933,6 +939,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             element: None,
             script: Script::default(),
             rare: None,
+            likes: None,
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -951,6 +958,14 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("rare", [kind, n], _) => {
                     m.rare = Some((symbol(kind)?.to_owned(), int(n, 1..=99)? as u8));
+                    continue;
+                }
+                ("likes", [item], line) => {
+                    let item = symbol(item)?;
+                    if !defs.items.iter().any(|i| i.id == item) {
+                        return Err(format!("line {line}: no item {item}"));
+                    }
+                    m.likes = Some(item.to_owned());
                     continue;
                 }
                 (affinity @ ("immune" | "absorb"), [element], line) => {
@@ -1194,6 +1209,7 @@ impl Compiler<'_> {
             ("on", Some("start"), false) => &mut script.start,
             ("on", Some("talk"), false) => &mut script.talk,
             ("on", Some("touch"), false) => &mut script.touch,
+            ("on", Some("fed"), false) => &mut script.fed,
             ("on", Some("turn"), true) => &mut script.turn,
             ("on", Some("attacked"), true) => &mut script.attacked,
             ("on", Some("dead"), true) => &mut script.dead,
@@ -1204,7 +1220,7 @@ impl Compiler<'_> {
             }
             _ => {
                 return Err(format!(
-                    "line {line}: expected (on start …), (on talk …), (on touch …) or (include \"file\")"
+                    "line {line}: expected (on start …), (on talk …), (on touch …), (on fed …) or (include \"file\")"
                 ));
             }
         };
@@ -2181,6 +2197,14 @@ mod tests {
         assert_eq!(monsters_of(rare).unwrap()[0].rare, Some(("b".into(), 5)));
         let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare zz 5))"#;
         assert!(monsters_of(rare).unwrap_err().contains("no monster zz"));
+        // What it likes is an item.
+        let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (likes medipack))"#;
+        assert_eq!(
+            monsters_of(sweet).unwrap()[0].likes.as_deref(),
+            Some("medipack")
+        );
+        let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (likes cake))"#;
+        assert!(monsters_of(sweet).unwrap_err().contains("no item cake"));
         // One drop each, so the rarest come first; sure ones go anywhere.
         let drops =
             "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";
@@ -2659,7 +2683,7 @@ mod tests {
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …), (on talk …), (on touch …) or (include \"file\")"
+            "line 1: expected (on start …), (on talk …), (on touch …), (on fed …) or (include \"file\")"
         );
         assert_eq!(
             err("(on talk (wait))"),

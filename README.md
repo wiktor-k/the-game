@@ -133,18 +133,22 @@ object, placed where its feet are. Properties:
   level (default: the level of the layer group it's in).
 - `when`: a flag; the NPC (or chest) is only there while it's set.
 - `unless`: a flag; the NPC is gone while it's set.
+- `away`: a flag; the NPC is gone while it's set, and a night's sleep
+  clears it. A monster's is set when it's beaten: the bear is back every
+  day.
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
-  after the map is entered again.
+  after the map is entered again, unless it has `away`.
 - `reach`: for monsters, how close in tiles the player can come before it
   attacks (default 1; 0 is touching it).
 - `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
   out in a puff of smoke. Give it a `reach` so it springs as the player
   passes.
 
-Scripts are S-expressions with up to three sections. `start` runs from the
+Scripts are S-expressions with up to four sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
 hides itself is never seen); `talk` runs instead while the player talks to
-the NPC (A while facing it), `touch` when the player walks into it, then
+the NPC (A while facing it), `touch` when the player walks into it, `fed`
+when the party gives a monster what it likes in battle (see Battles), then
 `start` carries on where it was. Scripts run alongside the game: a text box
 doesn't stop anything, and walking away closes it.
 
@@ -393,6 +397,11 @@ turn like that; `(hp-below n)`, under n in a hundred of its HP.
 instead, looking like it from the start, at most one each time the map is
 entered: a slime is sometimes a gold slime, which runs off unless beaten
 quickly.
+
+`(likes item)`: in battle, that item goes to the monster instead of the
+party (Use, the item, then which of them). It takes it and the battle is
+over, nothing won; its NPC's `(on fed …)` runs: the bear eats honey, then
+plays cards for its own.
 
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running

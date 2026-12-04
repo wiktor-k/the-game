@@ -42,6 +42,9 @@ pub struct MonsterDef {
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
+    /// An item it likes: used on it, that ends the battle, see
+    /// [`Outcome::Fed`].
+    pub likes: Option<u16>,
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -194,6 +197,8 @@ const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
 pub(crate) const FLEE_TICKS: u16 = 16;
+/// How long a monster given what it likes takes before the battle ends.
+const FED_TICKS: u16 = 60;
 const COMMANDS: [&str; 3] = ["Attack", "Defend", "Use"];
 const COMMANDS_WIDTH: u32 = 52;
 /// Chance in a hundred of a critical hit, before the weapon's.
@@ -218,6 +223,9 @@ pub enum Outcome {
     Won,
     Fled,
     Lost,
+    /// A monster given what it likes, its NPC's index: the battle's over,
+    /// and its `fed` section runs.
+    Fed(usize),
 }
 
 struct Enemy {
@@ -308,7 +316,8 @@ enum Phase {
     Gather(u16),
     /// A party member chooses: Attack, Defend or Use (an item).
     Command(usize),
-    /// Choosing whom to attack, or to cast the spell `item` at.
+    /// Choosing whom to attack, or to cast the spell `item` at, or to
+    /// give `item` to, one who likes it.
     Target {
         enemy: usize,
         item: Option<usize>,
@@ -329,6 +338,8 @@ enum Phase {
     /// Results, one line at a time.
     Won(usize),
     Fled(u16),
+    /// Ticks left, and the monster given what it likes.
+    Fed(u16, usize),
     Lost,
 }
 
@@ -746,6 +757,14 @@ impl Battle {
         (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
     }
 
+    /// Whom `item` goes to: anyone standing for a spell or no item, else
+    /// those who like it.
+    fn targets_for(&self, item: Option<usize>) -> impl Iterator<Item = usize> + '_ {
+        let liked = item.filter(|&i| !matches!(ITEMS[i].effect, Effect::Spell(..)));
+        self.targets()
+            .filter(move |&e| liked.is_none_or(|i| self.enemies[e].def.likes == Some(i as u16)))
+    }
+
     /// A tick with buttons newly `pressed`. Defeated monsters are hidden
     /// from the map right away; gold is the party's purse.
     pub fn update(
@@ -810,7 +829,7 @@ impl Battle {
                 enemy: target,
                 item,
             } => {
-                let targets: heapless::Vec<usize, MAX_ENEMIES> = self.targets().collect();
+                let targets: heapless::Vec<usize, MAX_ENEMIES> = self.targets_for(item).collect();
                 let at = targets.iter().position(|&t| t == target).unwrap_or(0);
                 let moved = pressed.up || pressed.down || pressed.left || pressed.right;
                 let forward = pressed.down || pressed.right;
@@ -847,6 +866,14 @@ impl Battle {
                     };
                     self.phase = Phase::Act(cast, 0);
                     sound = Some(spell_look(spell).sound);
+                } else if let (true, Some(item)) = (pressed.a, item) {
+                    // What it likes: it takes it, and the battle's over.
+                    self.items = None;
+                    inventory[item] -= 1;
+                    let name = self.enemies[target].def.name;
+                    self.say(format_args!("The {name} takes the {}!", ITEMS[item].name));
+                    self.phase = Phase::Fed(FED_TICKS, target);
+                    sound = Some(Sfx::Item);
                 } else if pressed.a {
                     let attack = self.attack(member, party);
                     let damage = self.damage(attack, self.defense(target));
@@ -882,13 +909,15 @@ impl Battle {
                 match menu.update(pressed, inventory, party, gold, &no_saves) {
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
-                        self.phase = if let Effect::Spell(..) = ITEMS[item].effect {
-                            Phase::Target {
-                                enemy: self.targets().next().unwrap_or(0),
+                        // A spell, or what a monster likes, goes to one of
+                        // them.
+                        let target = self.targets_for(Some(item)).next();
+                        self.phase = match target {
+                            Some(enemy) => Phase::Target {
+                                enemy,
                                 item: Some(item),
-                            }
-                        } else {
-                            Phase::ItemTarget { item, member }
+                            },
+                            None => Phase::ItemTarget { item, member },
                         };
                     }
                     Action::Picked(None) => {
@@ -1063,6 +1092,8 @@ impl Battle {
             }
             Phase::Fled(ticks) if ticks > 0 => self.phase = Phase::Fled(ticks - 1),
             Phase::Fled(_) => return (Outcome::Fled, None),
+            Phase::Fed(ticks, e) if ticks > 0 => self.phase = Phase::Fed(ticks - 1, e),
+            Phase::Fed(_, e) => return (Outcome::Fed(self.enemies[e].npc), None),
             Phase::Lost => {
                 if pressed.a {
                     return (Outcome::Lost, None);

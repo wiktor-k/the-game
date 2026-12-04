@@ -243,11 +243,12 @@ fn main() {
             let n = ctx.monsters.iter().position(|other| other.id == *kind);
             (n.expect("checked by the script crate"), *chance)
         });
+        let likes = m.likes.as_ref().map(|item| ctx.item_index(item));
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, exp: {}, gold: {}, music: {music:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, likes: {likes:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -527,6 +528,12 @@ fn main() {
     .unwrap();
     writeln!(
         code,
+        "/// NPCs' `away` flags, cleared by a night's sleep.\npub static AWAY: &[u16] = &{:?};",
+        ctx.away
+    )
+    .unwrap();
+    writeln!(
+        code,
         "pub const FLAG_COUNT: usize = {};\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
         ctx.flags.names().len(),
         ctx.flags.names()
@@ -579,6 +586,8 @@ struct Context {
     warps: Vec<(String, String)>,
     /// Garden squares, `Plot` expressions, see `PLOTS`.
     plots: Vec<String>,
+    /// NPCs' `away` flags, see `AWAY`.
+    away: Vec<u16>,
     /// Partly solid collision tiles, see `SHAPES`.
     shapes: Vec<[u16; 16]>,
     /// The width of each collision tileset's image, and which of its
@@ -1557,8 +1566,9 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
 }
 
 /// A `NpcDef` expression. Also reads the object's optional `when` (a flag:
-/// only there while it's set) and, for monsters, `defeated` (a flag set when
-/// it's beaten; gone for good then).
+/// only there while it's set), `away` (a flag: gone while it's set, until a
+/// night's sleep clears it) and, for monsters, `defeated` (a flag set when
+/// it's beaten; gone for good then, unless it has `away`, set too).
 #[allow(clippy::too_many_arguments)] // one per field
 fn npc_def(
     object: &tiled::Object,
@@ -1581,6 +1591,12 @@ fn npc_def(
     let when = flag("when")?;
     let unless = flag("unless")?;
     let defeated = flag("defeated")?;
+    let away = flag("away")?;
+    if let Some(away) = away
+        && !ctx.away.contains(&away)
+    {
+        ctx.away.push(away);
+    }
     let reach = match object.properties.get("reach") {
         Some(tiled::PropertyValue::IntValue(n)) => u8::try_from(*n).map_err(|_| "bad reach")?,
         // Monsters spring at whoever comes within a tile.
@@ -1619,12 +1635,13 @@ fn npc_def(
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
-         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, \
-         when: {when:?}, unless: {unless:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",
+         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, fed: {:?}, \
+         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",
         ops.join(", "),
         script.start,
         script.talk,
         script.touch,
+        script.fed,
     ))
 }
 

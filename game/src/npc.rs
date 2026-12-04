@@ -287,15 +287,20 @@ pub struct NpcDef {
     pub level: u8,
     pub dir: Dir,
     pub ops: &'static [Op],
-    /// Where the `start`, `talk` and `touch` sections begin.
+    /// Where the `start`, `talk`, `touch` and `fed` sections begin.
     pub start: Option<u16>,
     pub talk: Option<u16>,
     pub touch: Option<u16>,
+    pub fed: Option<u16>,
     /// Only there while this flag is set, like a chest that appears.
     pub when: Option<u16>,
     /// Gone while this flag is set, like a prize taken.
     pub unless: Option<u16>,
-    /// For monsters: a flag set when it's beaten; gone for good then.
+    /// Gone while this flag is set, until a night's sleep clears it; a
+    /// monster's is set when it's beaten.
+    pub away: Option<u16>,
+    /// For monsters: a flag set when it's beaten; gone for good then,
+    /// unless it has `away`.
     pub defeated: Option<u16>,
     /// For monsters: how close (in tiles) the player can come before it
     /// attacks; 0 means touching.
@@ -459,6 +464,14 @@ impl Npc {
     pub fn touch(&mut self) {
         if self.talk.is_none() && self.def.touch.is_some() {
             self.talk = Some(Thread::new(self.def.touch));
+        }
+    }
+
+    /// The party gave it what it likes in battle: runs its `fed` section,
+    /// like talking.
+    pub fn fed(&mut self) {
+        if self.def.fed.is_some() {
+            self.talk = Some(Thread::new(self.def.fed));
         }
     }
 

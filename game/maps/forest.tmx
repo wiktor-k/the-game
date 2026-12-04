@@ -294,6 +294,7 @@
   </object>
   <object id="4" name="bear" x="56" y="76">
    <properties>
+    <property name="away" value="bear-away"/>
     <property name="monster" value="bear"/>
     <property name="reach" type="int" value="2"/>
     <property name="defeated" value="bear-beaten"/>
@@ -302,14 +303,17 @@
     (face right)
     (wait 90)
     (face down)
-    (wait 60)))</property>
-   </properties>
-   <point/>
-  </object>
-  <object id="5" name="chest" x="40" y="62">
-   <properties>
-    <property name="chest" value="bear-card"/>
-    <property name="when" value="bear-beaten"/>
+    (wait 60)))
+(on fed
+  (if (has card-case)
+    (do
+      (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")
+      (cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
+      (if (won)
+        (say "The bear grunts and lumbers off into the trees.")
+        (say "The bear hugs its cards and lumbers off into the trees.")))
+    (say "The bear licks the honey jar clean and lumbers off into the trees, happy."))
+  (set bear-away))</property>
    </properties>
    <point/>
   </object>

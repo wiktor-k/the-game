@@ -73,8 +73,6 @@
     the sum; asks them not to tell anyone on the way out. Unique cards
     given to it can be won back from their owners. It could give the Zero
     Rock (now in a chest in the forest's nook).
-  - The bear back every day, no chest: honey used on it ends the battle
-    and starts a surprise game of cards where its card can be won.
   - Stronger rematches once there are more cards.
 
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).

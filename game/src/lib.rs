@@ -368,6 +368,10 @@ impl Game {
             for plot in assets::PLOTS {
                 plot.grow(&mut self.flags);
             }
+            // Who's away is back.
+            for &flag in assets::AWAY {
+                self.flags[usize::from(flag)] = false;
+            }
             // What a script left for tomorrow, like an egg.
             for &(tonight, tomorrow) in assets::TOMORROW {
                 if core::mem::take(&mut self.flags[usize::from(tonight)]) {
@@ -731,11 +735,16 @@ impl Game {
                     // Lost: the load screen, to go on from a save.
                     Outcome::Lost if !scripted => self.slots = Some(Slots::load(&self.saves)),
                     _ => {
-                        if outcome == Outcome::Fled {
+                        if matches!(outcome, Outcome::Fled | Outcome::Fed(_)) {
                             self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
                         }
-                        // Beaten monsters with a `defeated` flag stay gone;
-                        // what they left behind gets a note.
+                        // Given what it likes: what its script does then.
+                        if let Outcome::Fed(npc) = outcome {
+                            self.npcs[npc].fed();
+                        }
+                        // Beaten monsters with a `defeated` flag stay gone,
+                        // or with an `away` one till tomorrow; what they
+                        // left behind gets a note.
                         if outcome == Outcome::Won {
                             for &drop in &drops {
                                 let _ = self.notes.push_back(drop);
@@ -744,7 +753,7 @@ impl Game {
                                 self.play(Sfx::Item);
                             }
                             for npc in self.npcs.iter().filter(|npc| npc.hidden) {
-                                if let Some(flag) = npc.def.defeated {
+                                for flag in [npc.def.defeated, npc.def.away].into_iter().flatten() {
                                     self.flags[usize::from(flag)] = true;
                                 }
                             }
@@ -1640,7 +1649,8 @@ impl Game {
             if let Some(flag) = npc.def.unless {
                 npc.hidden = self.flags[usize::from(flag)];
             }
-            if let Some(flag) = npc.def.defeated
+            // Beaten for good, unless back after a night.
+            if let Some(flag) = npc.def.away.or(npc.def.defeated)
                 && self.flags[usize::from(flag)]
             {
                 npc.hidden = true;
@@ -3480,7 +3490,7 @@ mod tests {
 
     /// Everything said until the dialogue closes, A going on, at most `n`
     /// taps.
-    fn said(game: &mut Game, n: usize) -> std::string::String {
+    pub(crate) fn said(game: &mut Game, n: usize) -> std::string::String {
         let mut said = std::string::String::new();
         for _ in 0..n {
             let Some(dialogue) = &game.dialogue else {
@@ -4064,13 +4074,16 @@ mod tests {
         assert!(!collides(&game));
     }
 
-    /// The bear stays gone once beaten, and its card is there to take.
+    /// Beaten, the bear is away till a night's sleep, and back after it;
+    /// its card isn't lying about.
     #[test]
-    fn the_bear_sits_on_its_card() {
-        let at = |beaten: bool| {
+    fn the_bear_is_back_every_day() {
+        let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
+        let (beaten, away) = (flag("bear-beaten"), flag("bear-away"));
+        assert!(assets::AWAY.contains(&(away as u16)));
+        let at = |flags: (bool, bool)| {
             let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(0, 0));
-            let flag = assets::FLAG_NAMES.iter().position(|&f| f == "bear-beaten");
-            game.flags[flag.unwrap()] = beaten;
+            (game.flags[beaten], game.flags[away]) = flags;
             game.update_npcs();
             let shown = |name: &str| {
                 game.npcs.iter().any(|n| {
@@ -4079,8 +4092,9 @@ mod tests {
             };
             (shown("bear"), shown("chest"))
         };
-        assert_eq!(at(false), (true, false));
-        assert_eq!(at(true), (false, true));
+        assert_eq!(at((false, false)), (true, false));
+        assert_eq!(at((true, true)), (false, false));
+        assert_eq!(at((true, false)), (true, false));
     }
 
     /// A fallen tree blocks the trail to the forest until the Gold Cup is
@@ -4282,6 +4296,7 @@ mod battle_tests {
         battle::Fighter,
         items::Stat,
         npc::NpcDef,
+        tests::{item_index, said},
     };
 
     static OPEN: [u8; 64] = [0; 64];
@@ -4324,6 +4339,8 @@ mod battle_tests {
             defeated: None,
             reach: u8::from(ambush),
             ambush,
+            fed: None,
+            away: None,
         }]));
         Box::leak(Box::new(MapData {
             width: 8,
@@ -5145,6 +5162,34 @@ mod battle_tests {
         panic!("never done");
     }
 
+    /// Honey for the bear in battle: it takes it, the battle's over, and it
+    /// sits down to a game of cards.
+    #[test]
+    fn honey_for_the_bear() {
+        let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(136, 76));
+        let honey = item_index("honey");
+        (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (1, 1);
+        game.cards[0] = 5;
+        for _ in 0..100 {
+            if game.battle.is_some() {
+                break;
+            }
+            game.update(Buttons {
+                left: true,
+                ..Buttons::default()
+            });
+        }
+        assert!(game.battle.is_some(), "the bear didn't come");
+        // Use, the honey, at the bear.
+        fight_until(&mut game, &[UP, A, A, A], |game| game.battle.is_none());
+        assert_eq!(game.inventory[honey], 0);
+        for _ in 0..5 {
+            game.update(Buttons::default());
+        }
+        assert!(said(&mut game, 30).contains("licks the honey"));
+        assert!(game.duel.is_some(), "no game of cards");
+    }
+
     /// A scroll casts its spell at the monster chosen: its damage, whatever
     /// the defense. Backing out of choosing keeps it.
     #[test]
@@ -5801,6 +5846,8 @@ mod npc_tests {
                 defeated: None,
                 reach: 0,
                 ambush: false,
+                fed: None,
+                away: None,
             },
             NpcDef {
                 name: "walker",
@@ -5820,6 +5867,8 @@ mod npc_tests {
                 defeated: None,
                 reach: 0,
                 ambush: false,
+                fed: None,
+                away: None,
             },
         ],
         // Right below the talker, facing up.
@@ -6007,6 +6056,8 @@ mod item_tests {
             defeated: None,
             reach: 0,
             ambush: false,
+            fed: None,
+            away: None,
         }],
     };
 

@@ -85,8 +85,10 @@
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (exp 0) (gold 120)
   (on turn (when (chance 35) (flee)))
   (on dead (drop question-seed 40)))
-; The bear: no need to fight it, but it sits on its card, and on meat.
+; The bear: back every day. Beaten, it leaves meat; given honey, it plays
+; cards for its own.
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (exp 0) (gold 80)
+  (likes honey)
   (on turn
     (when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))
     (attack))
