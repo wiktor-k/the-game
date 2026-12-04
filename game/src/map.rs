@@ -2,7 +2,10 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::assets::{self, Level, MapData, Warp, Water};
+use crate::{
+    assets::{self, Level, MapData, Warp, Water},
+    scaled::Shade,
+};
 
 /// Tile size in pixels.
 pub const TILE: i32 = 16;
@@ -168,6 +171,26 @@ impl Map {
             .filter(|(n, _)| levels.contains(n));
         for (_, level) in levels {
             self.draw_layers(d, level.layers, view, time_ms)?;
+        }
+        Ok(())
+    }
+
+    /// Draws `levels` for `area` again through `shade`, dark on the ground
+    /// layers, as they are on the rest: a shadow on the ground, under what
+    /// stands on it.
+    pub fn draw_shadow<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        shade: &mut Shade<'_, D>,
+        levels: impl core::ops::RangeBounds<usize>,
+        area: &Rectangle,
+        time_ms: u32,
+    ) -> Result<(), D::Error> {
+        let shown = self.data.levels.iter().enumerate();
+        for (_, level) in shown.filter(|(n, _)| levels.contains(n)) {
+            for (i, layer) in level.layers.iter().enumerate() {
+                shade.dark = level.ground & (1 << i) != 0;
+                self.draw_layers(shade, &[layer], area, time_ms)?;
+            }
         }
         Ok(())
     }

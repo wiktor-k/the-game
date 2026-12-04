@@ -291,7 +291,7 @@ impl Save {
         for _ in 0..r.u8()? {
             let (item, count) = (r.u32()?, r.u8()?);
             if let Some(i) = find(ITEM_IDS, item) {
-                inventory[i] = count;
+                inventory[i] = count.min(items::MAX_COUNT);
             }
         }
         let party = r.party()?;
@@ -301,7 +301,7 @@ impl Save {
         for _ in 0..r.u8().unwrap_or(0) {
             let (card, count) = (r.u32()?, r.u8()?);
             if let Some(c) = find(CARD_IDS, card) {
-                cards[c] = count;
+                cards[c] = count.min(items::MAX_COUNT);
             }
         }
         let mut hand = heapless::Vec::new();
@@ -400,9 +400,14 @@ impl Slots {
         Self::new(Mode::Load, saves)
     }
 
-    /// To save, the cursor on the latest save.
-    pub fn save(saves: &[Option<Save>; SLOTS]) -> Self {
-        Self::new(Mode::Save, saves)
+    /// To save, the cursor on `slot`, the one loaded or saved in last, or
+    /// else the latest save.
+    pub fn save(saves: &[Option<Save>; SLOTS], slot: Option<usize>) -> Self {
+        let mut slots = Self::new(Mode::Save, saves);
+        if let Some(slot) = slot.filter(|&s| saves[s].is_some()) {
+            slots.cursor = slots.first() + slot;
+        }
+        slots
     }
 
     fn new(mode: Mode, saves: &[Option<Save>; SLOTS]) -> Self {
@@ -727,18 +732,29 @@ mod tests {
         assert_eq!((back.order, back.scales), (7, 0));
     }
 
+    /// On the latest save, or saving, on the one played from.
     #[test]
     fn the_cursor_starts_on_the_latest_save() {
         let at = |order| Some(Save { order, ..save() });
         let mut saves = [None, None, None];
         assert_eq!(Slots::load(&saves).cursor, 0, "on New Game");
-        assert_eq!(Slots::save(&saves).cursor, 0);
+        assert_eq!(Slots::save(&saves, None).cursor, 0);
         saves = [at(1), None, at(2)];
         assert_eq!(Slots::load(&saves).slot(), Some(2));
-        assert_eq!(Slots::save(&saves).slot(), Some(2));
+        assert_eq!(Slots::save(&saves, None).slot(), Some(2));
+        assert_eq!(
+            Slots::save(&saves, Some(0)).slot(),
+            Some(0),
+            "the one loaded"
+        );
+        assert_eq!(
+            Slots::save(&saves, Some(1)).slot(),
+            Some(2),
+            "deleted since"
+        );
         // Older saves don't count: the first of them.
         saves = [None, at(0), at(0)];
-        assert_eq!(Slots::save(&saves).slot(), Some(1));
+        assert_eq!(Slots::save(&saves, None).slot(), Some(1));
     }
 
     /// Saving, in an empty slot or over one, says so for a moment.
@@ -748,7 +764,7 @@ mod tests {
             a: true,
             ..Buttons::default()
         };
-        let mut slots = Slots::save(&[None, None, None]);
+        let mut slots = Slots::save(&[None, None, None], None);
         assert_eq!(slots.update(a, &[None, None, None]), SlotAction::Save(0));
         assert_eq!(slots.saved, Some((0, 1)));
         let saves = [Some(save()), None, None];

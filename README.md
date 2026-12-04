@@ -143,6 +143,12 @@ object, placed where its feet are. Properties:
 - `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
   out in a puff of smoke. Give it a `reach` so it springs as the player
   passes.
+- `random`: for monsters, `true` puts it on a free spot of the map each
+  time it's entered, at least `SCATTER_AWAY` from the player, like the
+  Flams roaming the Cyclops's room.
+
+Any monster beaten stays gone until the map is entered again, even with
+a `when` flag that's set.
 
 Scripts are S-expressions with up to four sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
@@ -231,8 +237,10 @@ The world is drawn through `weather::Shaded`, which does the darkening.
 
 Everyone who walks (characters and animals) has a shadow: the ground under
 their feet drawn again, darker, through an oval mask (`scaled::Shade`), so
-it works on any colour. An animal's feet are the lowest row of its first
-frame, found by the build.
+it works on any colour. Only the ground layers darken (named `ground`,
+`details`, `rugs` or `bridge`, `GROUND_LAYERS` in the build); the others,
+like trees and furniture, are drawn over the shadow. An animal's feet are
+the lowest row of its first frame, found by the build.
 
 A point object with a `sign` property is something to read: A while facing
 it shows the text. Draw the sign with tiles and put collision under it;

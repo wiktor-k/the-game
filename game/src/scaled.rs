@@ -52,6 +52,9 @@ const SHADOW_LIGHT: u8 = 5;
 pub struct Shade<'a, D> {
     pub inner: &'a mut D,
     pub at: Point,
+    /// Whether what's drawn now is darkened, or only drawn as it is: the
+    /// ground is, what stands on it isn't.
+    pub dark: bool,
 }
 
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Shade<'_, D> {
@@ -68,7 +71,7 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shade<'_, D> {
     where
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
-        let at = self.at;
+        let (at, light) = (self.at, if self.dark { SHADOW_LIGHT } else { 8 });
         let inside = move |p: Point| {
             let Point { x, y } = p - at;
             (0..12).contains(&x) && (0..7).contains(&y) && SHADOW[y as usize] & (0x800 >> x) != 0
@@ -76,7 +79,7 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shade<'_, D> {
         let pixels = pixels
             .into_iter()
             .filter(|&Pixel(p, _)| inside(p))
-            .map(|Pixel(p, c)| Pixel(p, dim(c, SHADOW_LIGHT)));
+            .map(|Pixel(p, c)| Pixel(p, dim(c, light)));
         self.inner.draw_iter(pixels)
     }
 }

@@ -9,7 +9,7 @@ use crate::{
     assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
-    items::{MAX_COUNT, Party, SLOTS, Spell, Stats},
+    items::{self, Party, SLOTS, Spell, Stats},
     map::{Map, TILE},
 };
 
@@ -322,6 +322,8 @@ pub struct NpcDef {
     pub reach: u8,
     /// For monsters: unseen until it attacks.
     pub ambush: bool,
+    /// For monsters: somewhere else on the map each time it's entered.
+    pub random: bool,
 }
 
 /// What a script sees and changes outside its own NPC.
@@ -438,6 +440,9 @@ pub struct Npc {
     pub actor: Actor,
     /// Gone from the map: not drawn, not in the way, can't be talked to.
     pub hidden: bool,
+    /// Beaten in battle: hidden until the map is entered again, whatever
+    /// its flags say.
+    pub beaten: bool,
     /// An ambush not sprung yet: like hidden, but it attacks.
     pub lurking: bool,
     start: Thread,
@@ -460,6 +465,7 @@ impl Npc {
             home: actor.feet(),
             actor,
             hidden: false,
+            beaten: false,
             lurking: def.ambush,
             monster: def.monster,
             start: Thread::new(def.start),
@@ -467,6 +473,15 @@ impl Npc {
             picked: None,
             won: None,
         }
+    }
+
+    /// Puts it at `feet` instead, as if it had started there.
+    pub fn place(&mut self, feet: Point, map: &Map) {
+        let def = self.def;
+        let sprite = self.actor.sprite;
+        self.actor = Actor::new(def.sprite, map, feet, def.level, def.dir);
+        self.actor.sprite = sprite;
+        self.home = self.actor.feet();
     }
 
     /// Drawn, in the way, there to talk to.
@@ -619,13 +634,9 @@ impl Npc {
                 Op::Wait(ticks) => thread.wait = Wait::Ticks(ticks),
                 Op::Set(flag) => world.flags[usize::from(flag)] = true,
                 Op::Clear(flag) => world.flags[usize::from(flag)] = false,
-                Op::Give(item, count) => {
-                    let n = &mut world.inventory[usize::from(item)];
-                    *n = n.saturating_add(count).min(MAX_COUNT);
-                }
+                Op::Give(item, count) => items::add(&mut world.inventory[usize::from(item)], count),
                 Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
-                    let n = &mut world.cards[usize::from(card)];
-                    *n = n.saturating_add(count).min(MAX_COUNT);
+                    items::add(&mut world.cards[usize::from(card)], count);
                 }
                 Op::GiveCard(..) => {}
                 Op::Take(item, count) => {

@@ -16,9 +16,7 @@ use crate::{
         FX_THUNDER, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{
-        self, Boost, Effect, Gain, MAX_COUNT, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats,
-    },
+    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
     menu::{Action, Menu},
     npc::{Npc, Op},
     skills::{self, Kind, MAX_SLOTS},
@@ -1346,7 +1344,8 @@ impl Battle {
                     Act::Heal { .. } => {}
                     Act::Vanish(e) => {
                         if ticks == BLINK {
-                            npcs[self.enemies[e].npc].hidden = true;
+                            let npc = &mut npcs[self.enemies[e].npc];
+                            (npc.hidden, npc.beaten) = (true, true);
                         }
                         if ticks >= VANISH_TICKS {
                             self.phase = Phase::Show(AFTER);
@@ -2000,12 +1999,12 @@ impl Battle {
         // What they left behind as they fell.
         let dropped = self.dropped;
         for (item, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
-            inventory[item] = (inventory[item] + n).min(MAX_COUNT);
+            items::add(&mut inventory[item], n);
             let _ = self.drops.push((Gain::Item(item), n));
         }
         let dropped = self.dropped_cards;
         for (card, &n) in dropped.iter().enumerate().filter(|(_, n)| **n > 0) {
-            cards[card] = (cards[card] + n).min(MAX_COUNT);
+            items::add(&mut cards[card], n);
             let _ = self.drops.push((Gain::Card(card), n));
         }
         for stats in party.iter_mut().filter(|s| s.hp == 0) {

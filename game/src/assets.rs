@@ -185,6 +185,8 @@ pub struct Level {
     pub layers: &'static [&'static [u16]],
     /// 1 for tiles that block the player while on this level.
     pub collision: &'static [u8],
+    /// Which layers are the ground, a bit each: shadows fall on them.
+    pub ground: u16,
 }
 
 /// While the player's feet are in `area`, the player is on `level`.

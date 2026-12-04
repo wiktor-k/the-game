@@ -885,12 +885,17 @@ impl Context {
     }
 }
 
+/// Tile layers that are the ground, or lie flat on it: shadows fall on
+/// them; the rest (trees, walls, furniture) stand over shadows.
+const GROUND_LAYERS: [&str; 4] = ["ground", "details", "rugs", "bridge"];
+
 /// A map while it is being converted.
 struct MapParts {
     width: u32,
     height: u32,
-    /// Per height level: tile layers and collision.
-    levels: Vec<(Vec<Vec<u16>>, Vec<u8>)>,
+    /// Per height level: tile layers, collision, and which layers are the
+    /// ground, a bit each (see `GROUND_LAYERS`).
+    levels: Vec<(Vec<Vec<u16>>, Vec<u8>, u16)>,
     above: Vec<Vec<u16>>,
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
@@ -926,8 +931,8 @@ struct MapParts {
 }
 
 impl MapParts {
-    fn level(&mut self, level: u8) -> &mut (Vec<Vec<u16>>, Vec<u8>) {
-        let empty = (Vec::new(), vec![0; (self.width * self.height) as usize]);
+    fn level(&mut self, level: u8) -> &mut (Vec<Vec<u16>>, Vec<u8>, u16) {
+        let empty = (Vec::new(), vec![0; (self.width * self.height) as usize], 0);
         if self.levels.len() <= level.into() {
             self.levels.resize(usize::from(level) + 1, empty);
         }
@@ -1036,9 +1041,9 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     let levels: Vec<String> = parts
         .levels
         .iter()
-        .map(|(tiles, collision)| {
+        .map(|(tiles, collision, ground)| {
             format!(
-                "Level {{ layers: {}, collision: &{collision:?} }}",
+                "Level {{ layers: {}, collision: &{collision:?}, ground: {ground} }}",
                 layers(tiles)
             )
         })
@@ -1206,7 +1211,11 @@ fn add_layer(
             if name.starts_with("above") {
                 parts.above.push(data);
             } else {
-                parts.level(level).0.push(data);
+                let (layers, _, ground) = parts.level(level);
+                if GROUND_LAYERS.contains(&name.as_str()) {
+                    *ground |= 1 << layers.len();
+                }
+                layers.push(data);
             }
         }
         tiled::LayerType::Tiles(tiled::TileLayer::Infinite(_)) => {
@@ -1722,9 +1731,14 @@ fn npc_def(
         None => false,
         _ => return Err("ambush must be a bool".into()),
     };
+    let random = match object.properties.get("random") {
+        Some(tiled::PropertyValue::BoolValue(b)) => *b,
+        None => false,
+        _ => return Err("random must be a bool".into()),
+    };
     let plot = plot.map_or("None".into(), |n| format!("Some(&PLOT_{n})"));
-    if monster.is_none() && (defeated.is_some() || reach > 0 || ambush) {
-        return Err("only monsters can have defeated, reach or ambush".into());
+    if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random) {
+        return Err("only monsters can have defeated, reach, ambush or random".into());
     }
     let ops: Vec<String> = script
         .ops
@@ -1749,7 +1763,7 @@ fn npc_def(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, fed: {:?}, \
-         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush} }}",
+         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random} }}",
         ops.join(", "),
         script.start,
         script.talk,

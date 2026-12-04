@@ -219,6 +219,8 @@ pub struct Game {
     /// Up or down pressed in a list and still held: down or up, and for
     /// how many ticks.
     repeat: Option<(bool, u16)>,
+    /// The save slot loaded or saved in last: saving starts on it.
+    slot: Option<usize>,
     prev: Buttons,
     tick: u32,
     /// Show the scale label until this tick.
@@ -327,6 +329,7 @@ impl Game {
         };
         self.to_store = Some((slot, save.encode()));
         self.saves[slot] = Some(save);
+        self.slot = Some(slot);
         self.play(Sfx::Item);
     }
 
@@ -441,7 +444,10 @@ impl Game {
             SlotAction::None => {}
             SlotAction::Play(sfx) => self.play(sfx),
             SlotAction::NewGame => self.start(None),
-            SlotAction::Load(slot) => self.start(self.saves[slot].clone()),
+            SlotAction::Load(slot) => {
+                self.start(self.saves[slot].clone());
+                self.slot = Some(slot);
+            }
             SlotAction::Delete(slot) => self.delete_save(slot),
             SlotAction::Save(slot) => self.save_to(slot),
             SlotAction::Close => {
@@ -483,6 +489,7 @@ impl Game {
             scale: DEFAULT_SCALE,
             zoom_hold: 0,
             repeat: None,
+            slot: None,
             prev: Buttons::default(),
             tick: 0,
             label_until: 0,
@@ -859,7 +866,7 @@ impl Game {
         // Some talks keep the player there until they're over.
         let locked = self.npcs.iter().any(Npc::locks);
         if pressed.x && self.dialogue.is_none() && !locked {
-            let slots = self.map.safe().then(|| Slots::save(&self.saves));
+            let slots = self.map.safe().then(|| Slots::save(&self.saves, self.slot));
             let mut menu = Menu::new(slots);
             menu.escape = self.map.exit().is_some();
             self.menu = Some(menu);
@@ -1031,7 +1038,7 @@ impl Game {
         }
         // A save point.
         if self.saving && self.slots.is_none() {
-            self.slots = Some(Slots::save(&self.saves));
+            self.slots = Some(Slots::save(&self.saves, self.slot));
             self.play(Sfx::Open);
             return;
         }
@@ -1471,9 +1478,9 @@ impl Game {
         self.inventory[item] -= 1;
         match gain {
             Gain::Item(got) => {
-                self.inventory[got] = self.inventory[got].saturating_add(1).min(items::MAX_COUNT);
+                items::add(&mut self.inventory[got], 1);
             }
-            Gain::Card(card) => self.cards[card] = self.cards[card].saturating_add(1),
+            Gain::Card(card) => items::add(&mut self.cards[card], 1),
             Gain::Cards => return,
         }
         let _ = self.notes.push_back((gain, 1));
@@ -1534,9 +1541,9 @@ impl Game {
                 match what {
                     Gain::Item(item) => {
                         let n = &mut self.inventory[item];
-                        *n = n.saturating_add(1).min(items::MAX_COUNT);
+                        items::add(n, 1);
                     }
-                    Gain::Card(card) => self.cards[card] = self.cards[card].saturating_add(1),
+                    Gain::Card(card) => items::add(&mut self.cards[card], 1),
                     Gain::Cards => {}
                 }
                 if let Some(fishing) = &mut self.fishing {
@@ -1595,7 +1602,7 @@ impl Game {
             _ => Default::default(),
         };
         for card in won {
-            self.cards[card] = self.cards[card].saturating_add(1);
+            items::add(&mut self.cards[card], 1);
             let theirs = self.taken.iter().position(|&t| t == (who, card as u8));
             if let Some(i) = theirs {
                 self.taken.remove(i);
@@ -1633,6 +1640,7 @@ impl Game {
         self.weather = self.weather_here();
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
+        self.scatter_monsters();
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -1710,12 +1718,13 @@ impl Game {
             if let Some(flag) = npc.def.unless {
                 npc.hidden = self.flags[usize::from(flag)];
             }
-            // Beaten for good, unless back after a night.
+            // Beaten for good, unless back after a night; or for now.
             if let Some(flag) = npc.def.away.or(npc.def.defeated)
                 && self.flags[usize::from(flag)]
             {
                 npc.hidden = true;
             }
+            npc.hidden |= npc.beaten;
         }
         // Hidden NPCs are on a level nobody else is.
         let presence = |npc: &Npc| {
@@ -1881,15 +1890,17 @@ impl Game {
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
-            // Shadows on it, under everyone: the ground again, darker.
+            // Shadows on it, under everyone: the ground again, darker, and
+            // what stands on it over them.
             for &(at, _) in shadows.iter().filter(|&&(_, l)| usize::from(l) == level) {
                 let mut shade = Shade {
                     inner: &mut world,
                     at,
+                    dark: true,
                 };
                 let area = Rectangle::new(at, SHADOW_SIZE);
                 self.map
-                    .draw_levels(&mut shade, 0..=level, &area, time_ms)?;
+                    .draw_shadow(&mut shade, 0..=level, &area, time_ms)?;
             }
             // Birds on the ground: under everyone, under tree tops.
             if level == 0 {
@@ -2085,6 +2096,42 @@ impl Game {
         }
     }
 }
+
+impl Game {
+    /// Puts `random` monsters on free spots of the map, away from the
+    /// player and each other.
+    fn scatter_monsters(&mut self) {
+        let size = self.map.size_px() / map::TILE as u32;
+        let (width, height) = (size.width, size.height);
+        for i in 0..self.npcs.len() {
+            if !self.npcs[i].def.random {
+                continue;
+            }
+            for _ in 0..SCATTER_TRIES {
+                let tx = npc::roll(&mut self.rng) % width;
+                let ty = npc::roll(&mut self.rng) % height;
+                let feet = Point::new(tx as i32, ty as i32) * map::TILE + Point::new(8, 14);
+                let mut moved = Npc::new(self.npcs[i].def, &self.map);
+                moved.place(feet, &self.map);
+                let area = moved.actor.hitbox();
+                let near = (feet - self.player.feet()).abs();
+                let free = !self.map.is_blocked(&area, moved.actor.level)
+                    && near.x.max(near.y) >= SCATTER_AWAY
+                    && !(0..self.npcs.len())
+                        .any(|j| j != i && overlaps(&self.npcs[j].actor.hitbox(), &area));
+                if free {
+                    self.npcs[i].place(feet, &self.map);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// How often to try a spot for a `random` monster, and how far from the
+/// player it must be, in pixels.
+const SCATTER_TRIES: usize = 64;
+const SCATTER_AWAY: i32 = 5 * map::TILE;
 
 fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {
     map.npcs().iter().map(|def| Npc::new(def, map)).collect()
@@ -4476,6 +4523,7 @@ mod battle_tests {
     static LEVELS: [Level; 1] = [Level {
         layers: &[],
         collision: &OPEN,
+        ground: 0,
     }];
 
     /// An open 8×8 room with a monster (`MONSTERS[n]`) at tile (3, 2).
@@ -4512,6 +4560,7 @@ mod battle_tests {
             defeated: None,
             reach: u8::from(ambush),
             ambush,
+            random: false,
             fed: None,
             away: None,
         }]));
@@ -4768,6 +4817,54 @@ mod battle_tests {
         // Doesn't start again: the monster is gone.
         game.update(Buttons::default());
         assert!(game.battle.is_none());
+    }
+
+    /// Once the Cyclops is beaten, Flams roam its room: each time it's
+    /// entered somewhere else, away from the door, and beaten ones stay
+    /// gone till the next time.
+    #[test]
+    fn flams_roam_the_cyclops_room() {
+        let cave3 = assets::MAPS.iter().position(|m| m.id == "cave3").unwrap();
+        let mut game = Game::new();
+        let beaten = assets::FLAG_NAMES
+            .iter()
+            .position(|&f| f == "cyclops-beaten");
+        game.flags[beaten.unwrap()] = true;
+        let warp = |game: &mut Game| {
+            let door = Point::new(184, 286);
+            game.enter(&Warp {
+                area: Rectangle::zero(),
+                map: cave3 as u8,
+                to: door,
+                facing: None,
+            });
+        };
+        warp(&mut game);
+        let roaming = |game: &Game| -> std::vec::Vec<usize> {
+            (0..game.npcs.len())
+                .filter(|&i| game.npcs[i].def.random)
+                .collect()
+        };
+        let flams = roaming(&game);
+        assert_eq!(flams.len(), 3);
+        let spots = |game: &Game| -> std::vec::Vec<Point> {
+            flams.iter().map(|&i| game.npcs[i].actor.feet()).collect()
+        };
+        let first = spots(&game);
+        for (&i, &at) in flams.iter().zip(&first) {
+            let npc = &game.npcs[i];
+            assert!(!game.map.is_blocked(&npc.actor.hitbox(), 0), "{at:?}");
+            let away = (at - game.player.feet()).abs();
+            assert!(away.x.max(away.y) >= SCATTER_AWAY, "{at:?} by the door");
+        }
+        warp(&mut game);
+        assert_ne!(spots(&game), first, "the same spots again");
+        // Beaten: gone, though its flag says it's there.
+        game.npcs[flams[0]].beaten = true;
+        game.update(Buttons::default());
+        assert!(game.npcs[flams[0]].hidden);
+        warp(&mut game);
+        assert!(!game.npcs[flams[0]].hidden, "back next time");
     }
 
     /// The Cyclops plays its own music and can't be fled from with a
@@ -5968,10 +6065,12 @@ mod level_tests {
             Level {
                 layers: &[],
                 collision: &GROUND,
+                ground: 0,
             },
             Level {
                 layers: &[],
                 collision: &BRIDGE,
+                ground: 0,
             },
         ],
         above: &[],
@@ -6063,6 +6162,7 @@ mod npc_tests {
         levels: &[Level {
             layers: &[],
             collision: &OPEN,
+            ground: 0,
         }],
         above: &[],
         zones: &[],
@@ -6091,6 +6191,7 @@ mod npc_tests {
                 defeated: None,
                 reach: 0,
                 ambush: false,
+                random: false,
                 fed: None,
                 away: None,
             },
@@ -6112,6 +6213,7 @@ mod npc_tests {
                 defeated: None,
                 reach: 0,
                 ambush: false,
+                random: false,
                 fed: None,
                 away: None,
             },
@@ -6269,6 +6371,7 @@ mod item_tests {
         levels: &[Level {
             layers: &[],
             collision: &OPEN,
+            ground: 0,
         }],
         above: &[],
         zones: &[],
@@ -6308,6 +6411,7 @@ mod item_tests {
             defeated: None,
             reach: 0,
             ambush: false,
+            random: false,
             fed: None,
             away: None,
         }],

@@ -7,7 +7,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     assets::{ITEMS, SKILL_COUNT, SKILLS, Sheet},
-    items::{Growth, MAX_COUNT, Slot, Spell, Stat, Stats},
+    items::{Growth, Slot, Spell, Stat, Stats},
     ui::{self, CHAR, GREY},
 };
 
@@ -236,7 +236,7 @@ impl Stats {
         }
         if let Some(had) = had {
             self.set_ap(n, 0);
-            inventory[had] = inventory[had].saturating_add(1).min(MAX_COUNT);
+            crate::items::add(&mut inventory[had], 1);
         }
         self.scrolls[n] = scroll.map(|scroll| {
             inventory[scroll] -= 1;

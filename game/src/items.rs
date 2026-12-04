@@ -258,6 +258,12 @@ impl ItemDef {
 /// Most of one item the player can carry.
 pub const MAX_COUNT: u8 = 99;
 
+/// Adds `n` to how many there are of an item or card, `count`, up to
+/// [`MAX_COUNT`].
+pub fn add(count: &mut u8, n: u8) {
+    *count = count.saturating_add(n).min(MAX_COUNT);
+}
+
 /// Short text shown after using an item.
 pub type Message = heapless::String<40>;
 
@@ -390,7 +396,7 @@ impl Stats {
             return false;
         };
         let count = &mut inventory[usize::from(item)];
-        *count = count.saturating_add(1).min(MAX_COUNT);
+        add(count, 1);
         true
     }
 
