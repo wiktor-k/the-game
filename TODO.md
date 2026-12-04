@@ -81,8 +81,6 @@
 
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
 - Cloud shadows drifting over the village and the forest.
-- Y in shops shows the equip preview; the same in Items, or Y opens a
-  bigger popup with the details and the preview in both (to decide).
 - Items: on the empty last line for gear, the party in tiny sprites with
   a green up, grey equals or red down arrow each.
 - A simulator for balance: plays the game (prices, cooking, planting,

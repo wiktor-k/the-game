@@ -17,6 +17,7 @@ use crate::{
     Buttons,
     assets::{CARD_CASE, CHARACTERS, GOLD, ITEMS, Sfx},
     case::Case,
+    dialogue,
     items::{self, Effect, MAX_COUNT, Message, SLOTS, Slot, Stat, Stats},
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
@@ -108,9 +109,9 @@ pub struct Menu {
     /// How long the same item has been under the cursor, for lines that
     /// scroll.
     shown_ticks: u32,
-    /// In a shop: under the list, what the gear with the cursor does for
-    /// each of the party instead.
-    compare: bool,
+    /// Y on an item, in the bag or a shop: a window with all about it, over
+    /// the list, following the cursor.
+    details: bool,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
     /// The Cards, open over the menu.
@@ -141,7 +142,7 @@ impl Menu {
             message: Message::new(),
             message_ticks: 0,
             shown_ticks: 0,
-            compare: false,
+            details: false,
             case: None,
             amount: None,
             confirm: None,
@@ -326,6 +327,9 @@ impl Menu {
         if let Some(amount) = self.amount {
             return self.choose_amount(pressed, inventory, gold, amount);
         }
+        if self.details {
+            return self.browse_details(pressed, inventory);
+        }
         if let (Some(slot), Some(pick)) = (self.slot, self.pick) {
             return self.choose_gear(pressed, inventory, party, SLOTS[slot], pick);
         }
@@ -367,10 +371,13 @@ impl Menu {
         if self.cursor != before {
             sound = Some(Sfx::Cursor);
         }
-        // In a shop, Y shows or hides what gear does for each of the party.
-        if pressed.y && matches!(self.tab, Tab::Buy | Tab::Sell) {
-            self.compare = !self.compare;
-            sound = Some(Sfx::Cursor);
+        // Y: all about the item, in the bag or a shop.
+        if pressed.y
+            && matches!(self.tab, Tab::Items | Tab::Buy | Tab::Sell)
+            && self.row(inventory, self.cursor).is_some()
+        {
+            self.details = true;
+            sound = Some(Sfx::Open);
         }
         if pressed.a
             && let Some(item) = self.row(inventory, self.cursor)
@@ -656,6 +663,27 @@ impl Menu {
         Action::None
     }
 
+    /// With an item's details open: up and down go on to the next ones, B
+    /// or Y close them; nothing else.
+    fn browse_details(&mut self, pressed: Buttons, inventory: &[u8]) -> Action {
+        if pressed.b || pressed.y || self.row(inventory, self.cursor).is_none() {
+            self.details = false;
+            return Action::Play(Sfx::Close);
+        }
+        let before = self.cursor;
+        if pressed.up {
+            self.cursor = self.cursor.saturating_sub(1);
+        }
+        if pressed.down {
+            self.cursor = (self.cursor + 1).min(self.rows(inventory).saturating_sub(1));
+        }
+        if self.cursor == before {
+            return Action::None;
+        }
+        self.shown_ticks = 0;
+        Action::Play(Sfx::Cursor)
+    }
+
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -673,6 +701,7 @@ impl Menu {
         let popup = self.target.is_some()
             || (self.slot.is_some() && self.pick.is_some())
             || self.amount.is_some()
+            || self.details
             || asking;
         let (area, body) = if popup {
             let mut dim = Dim {
@@ -700,6 +729,11 @@ impl Menu {
             && let Some(item) = self.row(inventory, self.cursor)
         {
             self.draw_amount(d, &area, item, n, self.most(item, inventory, gold))?;
+        }
+        if self.details
+            && let Some(item) = self.row(inventory, self.cursor)
+        {
+            draw_details(d, &area, item, inventory[item], party)?;
         }
         if let Some(yes) = self.confirm {
             ui::question(d, "Open it?", area.center(), yes)?;
@@ -801,7 +835,7 @@ impl Menu {
                     draw_status(d, &area, &body, stats, self.slot, &page)?;
                 }
             }
-            _ => self.draw_list(d, &area, &body, inventory, party, gold)?,
+            _ => self.draw_list(d, &area, &body, inventory, gold)?,
         }
         Ok((area, body))
     }
@@ -952,7 +986,6 @@ impl Menu {
         area: &Rectangle,
         body: &Rectangle,
         inventory: &[u8],
-        party: &[Stats],
         gold: u32,
     ) -> Result<(), D::Error> {
         let (left, right) = (body.top_left.x, body.bottom_right().unwrap().x);
@@ -1011,21 +1044,6 @@ impl Menu {
         let selected = self
             .row(inventory, self.cursor)
             .filter(|_| !picking || usable > 0);
-        if let Some(item) = selected
-            && self.compare
-            && self.message_ticks == 0
-            && matches!(ITEMS[item].effect, Effect::Equip(..))
-        {
-            for (i, stats) in party.iter().take(lines as usize).enumerate() {
-                let name: heapless::String<4> = stats.name.chars().take(4).collect();
-                ui::text(d, &name, at(i as i32), WHITE)?;
-                if let Some((label, now, after)) = stats.effect_of(item) {
-                    let change_at = at(i as i32) + Point::new(5 * CHAR.width as i32, 0);
-                    ui::change(d, change_at, label, now, Some(after))?;
-                }
-            }
-            return Ok(());
-        }
         let first_line = if self.message_ticks > 0 {
             self.message.as_str()
         } else if picking && usable == 0 {
@@ -1072,6 +1090,79 @@ impl Menu {
 fn window<D: DrawTarget<Color = Rgb565>>(d: &D) -> Rectangle {
     let size = d.bounding_box().size;
     Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)))
+}
+
+/// All about an item, `have` of it, in a window over `area`: its icon,
+/// name and how many; the whole description; what it does; then what it
+/// would do for each of the party, gear or food.
+fn draw_details<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    item: usize,
+    have: u8,
+    party: &[Stats],
+) -> Result<(), D::Error> {
+    let def = &ITEMS[item];
+    let line = CHAR.height as i32 + 1;
+    let width = area.size.width - 6;
+    let columns = ((width - 12) / CHAR.width) as usize;
+    let description = || dialogue::lines(def.description, columns);
+    let mut effect = heapless::String::<24>::new();
+    def.write_effect(&mut effect);
+    let effects = || {
+        party
+            .iter()
+            .filter_map(|stats| Some((stats, stats.effect_of(item)?)))
+    };
+    // As tall as what's in it, in the middle of the menu.
+    let rows = description().count() as i32 + i32::from(!effect.is_empty());
+    let changes = effects().count() as i32;
+    let height = 5 + ROW + 4 + rows * line + if changes > 0 { 4 + changes * line } else { 0 } + 3;
+    let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
+    let window = Rectangle::new(
+        Point::new(area.top_left.x + 3, top),
+        Size::new(width, height as u32),
+    );
+    ui::window(d, &window)?;
+    let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
+    let mut y = top + 5;
+    draw_icon(d, item, Point::new(left, y), ROW, ICON)?;
+    ui::text(d, def.name, Point::new(left + 20, y), WHITE)?;
+    if have > 0 {
+        let mut s = heapless::String::<4>::new();
+        let _ = write!(s, "x{have}");
+        ui::text_right(d, &s, Point::new(right, y), GREY)?;
+    }
+    y += ROW;
+    divider(d, &window, y + 1)?;
+    y += 4;
+    for text in description() {
+        ui::text(d, text, Point::new(left, y), WHITE)?;
+        y += line;
+    }
+    if !effect.is_empty() {
+        ui::text(d, &effect, Point::new(left, y), GREY)?;
+        // A dish's boost in battle: its icon after the effect.
+        if let Some(boost) = def.boost {
+            let end = left + effect.len() as i32 * CHAR.width as i32 + 2;
+            boost
+                .icon()
+                .draw_fit(d, Point::new(end, y - 1), Size::new(ICON, ICON))?;
+        }
+        y += line;
+    }
+    if changes > 0 {
+        divider(d, &window, y + 1)?;
+        y += 4;
+        for (stats, (label, now, after)) in effects() {
+            let name: heapless::String<4> = stats.name.chars().take(4).collect();
+            ui::text(d, &name, Point::new(left, y), WHITE)?;
+            let at = Point::new(left + 5 * CHAR.width as i32, y);
+            ui::change(d, at, label, now, Some(after))?;
+            y += line;
+        }
+    }
+    Ok(())
 }
 
 /// A character: sprite, name, level, stats, and their gear below, with the
@@ -1336,24 +1427,46 @@ mod tests {
         assert_eq!(menu.shown_ticks, 0);
     }
 
+    /// Y opens an item's details, in the bag and in a shop alike; up and
+    /// down go through the list with them open, Y or B close them.
     #[test]
-    fn y_compares_gear_only_in_a_shop() {
-        let y = Buttons {
-            y: true,
-            ..Buttons::default()
-        };
+    fn y_shows_an_items_details() {
+        let (y, b, down) = (
+            Buttons {
+                y: true,
+                ..Buttons::default()
+            },
+            Buttons {
+                b: true,
+                ..Buttons::default()
+            },
+            Buttons {
+                down: true,
+                ..Buttons::default()
+            },
+        );
         let mut inventory = [0; ITEM_COUNT];
         let mut party = [Stats::new(0)];
         let saves = core::array::from_fn(|_| None);
+        // Nothing in the bag: nothing to show.
         let mut menu = Menu::new(None);
         menu.update(y, &mut inventory, &mut party, &mut 0, &saves);
-        assert!(!menu.compare);
+        assert!(!menu.details);
+        inventory[0] = 1;
+        inventory[1] = 1;
+        menu.update(y, &mut inventory, &mut party, &mut 0, &saves);
+        assert!(menu.details);
+        menu.update(down, &mut inventory, &mut party, &mut 0, &saves);
+        assert_eq!((menu.cursor, menu.details), (1, true));
+        // B closes them, not the menu.
+        let action = menu.update(b, &mut inventory, &mut party, &mut 0, &saves);
+        assert!(!menu.details && !matches!(action, Action::Close));
         static WARES: [u16; 1] = [0];
         let mut shop = Menu::shop(&WARES);
         shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
-        assert!(shop.compare);
+        assert!(shop.details);
         shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
-        assert!(!shop.compare);
+        assert!(!shop.details);
     }
 
     #[test]
