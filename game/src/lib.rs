@@ -1488,31 +1488,43 @@ impl Game {
             Fight::Cards { who, .. } => save::hash(who.as_bytes()),
             _ => 0,
         };
-        match outcome {
+        // The cards won and lost: one, or all after a perfect game.
+        let (won, lost): (
+            heapless::Vec<usize, { cards::HAND }>,
+            heapless::Vec<usize, { cards::HAND }>,
+        ) = match outcome {
             duel::Outcome::Won(Some(card)) => {
-                self.cards[card] = self.cards[card].saturating_add(1);
-                let theirs = self.taken.iter().position(|&t| t == (who, card as u8));
-                if let Some(i) = theirs {
-                    self.taken.remove(i);
-                }
-                let _ = self.notes.push_back((Gain::Card(card), 1));
+                (heapless::Vec::from_iter([card]), heapless::Vec::new())
             }
             duel::Outcome::Lost(Some(card)) => {
-                self.cards[card] = self.cards[card].saturating_sub(1);
-                // Full: the oldest the player still has one of goes, so a
-                // card there's only one of can be won back.
-                if self.taken.is_full() {
-                    let owned = |t: &(u32, u8)| self.cards[usize::from(t.1)] > 0;
-                    let oldest = self.taken.iter().position(owned).unwrap_or(0);
-                    self.taken.remove(oldest);
-                }
-                let _ = self.taken.push((who, card as u8));
+                (heapless::Vec::new(), heapless::Vec::from_iter([card]))
             }
-            _ => {}
+            duel::Outcome::WonAll => (duel.all_taken().collect(), heapless::Vec::new()),
+            duel::Outcome::LostAll => (heapless::Vec::new(), duel.all_taken().collect()),
+            _ => Default::default(),
+        };
+        for card in won {
+            self.cards[card] = self.cards[card].saturating_add(1);
+            let theirs = self.taken.iter().position(|&t| t == (who, card as u8));
+            if let Some(i) = theirs {
+                self.taken.remove(i);
+            }
+            let _ = self.notes.push_back((Gain::Card(card), 1));
+        }
+        for card in lost {
+            self.cards[card] = self.cards[card].saturating_sub(1);
+            // Full: the oldest the player still has one of goes, so a card
+            // there's only one of can be won back.
+            if self.taken.is_full() {
+                let owned = |t: &(u32, u8)| self.cards[usize::from(t.1)] > 0;
+                let oldest = self.taken.iter().position(owned).unwrap_or(0);
+                self.taken.remove(oldest);
+            }
+            let _ = self.taken.push((who, card as u8));
         }
         self.fight = Fight::Fought(match outcome {
-            duel::Outcome::Won(_) => Some(true),
-            duel::Outcome::Lost(_) => Some(false),
+            duel::Outcome::Won(_) | duel::Outcome::WonAll => Some(true),
+            duel::Outcome::Lost(_) | duel::Outcome::LostAll => Some(false),
             _ => None,
         });
         if let Some(track) = self.music {

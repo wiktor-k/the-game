@@ -2,7 +2,8 @@
 //! from the Cards, then taking turns placing cards on the board, their
 //! hand face down on top and the player's below, the score beside the
 //! board. Then, unless it's friendly, the winner takes one of the loser's
-//! cards it flipped.
+//! cards it flipped: all of them after a perfect game, every card the
+//! winner's.
 
 use core::fmt::Write;
 
@@ -81,6 +82,11 @@ pub enum Outcome {
     Won(Option<usize>),
     /// With the card they took, if any.
     Lost(Option<usize>),
+    /// A perfect game: every card on the board the player's, all of theirs
+    /// taken ([`Duel::all_taken`]).
+    WonAll,
+    /// Every card theirs: all of the player's taken.
+    LostAll,
     Draw,
 }
 
@@ -494,11 +500,37 @@ impl Duel {
         })
     }
 
+    /// In a perfect game, the cards the winner takes: all the loser's.
+    pub fn all_taken(&self) -> impl Iterator<Item = usize> + '_ {
+        let winner = match self.result {
+            Outcome::WonAll => Some(Side::You),
+            Outcome::LostAll => Some(Side::Them),
+            _ => None,
+        };
+        winner
+            .into_iter()
+            .flat_map(|winner| self.spoils(winner))
+            .filter_map(|at| self.board.card(at).map(|p| usize::from(p.card)))
+    }
+
     /// After the score: unless it's friendly or a draw, the player chooses
-    /// a card to take, or the opponent takes one at random.
+    /// a card to take, or the opponent takes one at random; after a perfect
+    /// game the winner takes them all.
     fn settle(&mut self) -> Option<Sfx> {
         match self.result {
             _ if self.friendly => self.done = true,
+            Outcome::Won(_) if self.board.count(Side::Them) == 0 => {
+                self.result = Outcome::WonAll;
+                self.phase = Phase::Taken;
+                self.say(format_args!("Perfect! All yours!"));
+                return Some(Sfx::Item);
+            }
+            Outcome::Lost(_) if self.board.count(Side::You) == 0 => {
+                self.result = Outcome::LostAll;
+                self.phase = Phase::Taken;
+                self.say(format_args!("They took them all."));
+                return Some(Sfx::Denied);
+            }
             Outcome::Won(_) => {
                 let first = self.spoils(Side::You).next();
                 self.square = first.unwrap_or(0);
@@ -563,10 +595,20 @@ impl Duel {
                 inner: &mut *d,
                 light,
             })?;
-            if self.phase == Phase::Take {
-                self.draw_spoils(d, owned)?;
-            } else if self.result != Outcome::Lost(None) {
-                self.draw_square(d, self.square)?;
+            match (self.phase, self.result) {
+                (Phase::Take, _) => self.draw_spoils(d, owned)?,
+                (_, Outcome::WonAll) => {
+                    for at in self.spoils(Side::You) {
+                        self.draw_square(d, at)?;
+                    }
+                }
+                (_, Outcome::LostAll) => {
+                    for at in self.spoils(Side::Them) {
+                        self.draw_square(d, at)?;
+                    }
+                }
+                (_, Outcome::Lost(None)) => {}
+                _ => self.draw_square(d, self.square)?,
             }
         } else {
             self.draw_table(d)?;
@@ -1095,5 +1137,21 @@ mod tests {
         // A draw: nothing.
         let mut duel = over(5);
         assert_eq!(duel.update(A, &owned).0, Outcome::Draw);
+    }
+
+    /// A perfect game, every card the winner's: it takes all the loser's.
+    #[test]
+    fn a_perfect_game_takes_them_all() {
+        let owned = owned();
+        let mut duel = over(10);
+        duel.update(A, &owned);
+        assert_eq!(duel.phase, Phase::Taken, "nothing to choose");
+        let taken: Vec<usize> = duel.all_taken().collect();
+        assert_eq!(taken, [1, 3, 0, 2, 4], "theirs at 1, 3, 5, 7 and 9");
+        assert_eq!(duel.update(A, &owned).0, Outcome::WonAll);
+        let mut duel = over(0);
+        duel.update(A, &owned);
+        assert_eq!(duel.all_taken().count(), 5, "all the player's");
+        assert_eq!(duel.update(A, &owned).0, Outcome::LostAll);
     }
 }
