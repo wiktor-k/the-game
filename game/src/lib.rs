@@ -3474,7 +3474,7 @@ mod tests {
         assert_eq!(game.inventory[cup], 1, "the cup is gone");
     }
 
-    fn item_index(id: &str) -> usize {
+    pub(crate) fn item_index(id: &str) -> usize {
         assets::ITEM_IDS.iter().position(|&i| i == id).unwrap()
     }
 
@@ -5953,6 +5953,7 @@ mod item_tests {
         assets::{ITEMS, Level, MapData},
         items::{Effect, Stat},
         npc::{NpcDef, Op},
+        tests::item_index,
     };
 
     static OPEN: [u8; 64] = [0; 64];
@@ -6567,33 +6568,39 @@ mod item_tests {
         );
     }
 
+    /// Besides the stat it raises, gear lists every other one that
+    /// changes, with the piece it comes from: its own trade-off, or what
+    /// comes off.
     #[test]
-    fn swapping_gear_shows_what_comes_off() {
-        // Two accessories raising different stats.
-        let accessories: Vec<(usize, Stat, u16)> = ITEMS
-            .iter()
-            .enumerate()
-            .filter_map(|(i, item)| match item.effect {
-                Effect::Equip(Slot::Accessory, stat, n) => Some((i, stat, n)),
-                _ => None,
-            })
-            .collect();
-        let (worn, lost, n) = accessories[0];
-        let &(new, ..) = accessories
-            .iter()
-            .find(|(_, stat, _)| *stat != lost)
-            .expect("accessories raising two different stats");
+    fn swapping_gear_shows_what_else_changes() {
+        let (boots, ring, mail) = (
+            item_index("swift-boots"),
+            item_index("guard-ring"),
+            item_index("chain-mail"),
+        );
         let mut inventory = [1; assets::ITEM_COUNT];
         let mut stats = Stats::new(0);
-        assert_eq!(stats.replaced(new), None, "nothing on yet");
-        stats.use_item(&mut inventory, worn);
-        let with = stats.get(lost);
-        assert_eq!(
-            stats.replaced(new),
-            Some((worn, lost.label(), with, with - n))
-        );
-        // The same stat isn't listed twice: the main line has it.
-        assert_eq!(stats.replaced(worn), None);
+        let (def, spd) = (stats.get(Stat::Defense), stats.get(Stat::Speed));
+        // Chain mail: DEF up, SPD down, its own.
+        let mut others = stats.side_effects(Slot::Armor, Some(mail));
+        assert_eq!(others.pop(), Some((mail, "SPD", spd, spd - 1)));
+        assert!(others.is_empty());
+        // Boots, then a ring over them: SPD goes with the boots, and their
+        // DEF down too, not listed, DEF is the ring's line.
+        stats.use_item(&mut inventory, boots);
+        assert_eq!(stats.get(Stat::Defense), def - 1);
+        let mut others = stats.side_effects(Slot::Accessory, Some(ring));
+        assert_eq!(others.pop(), Some((boots, "SPD", spd + 3, spd)));
+        assert!(others.is_empty());
+        assert_eq!(stats.effect_of(ring), Some(("DEF", def - 1, def + 2)));
+        // Taking them off: DEF back up too.
+        let mut others = stats.side_effects(Slot::Accessory, None);
+        assert_eq!(others.pop(), Some((boots, "DEF", def - 1, def)));
+        // The same again changes nothing.
+        assert!(stats.side_effects(Slot::Accessory, Some(boots)).is_empty());
+        let mut effect = heapless::String::<24>::new();
+        ITEMS[boots].write_effect(&mut effect);
+        assert_eq!(effect, "SPD +3, DEF -1");
     }
 
     #[test]

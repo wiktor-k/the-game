@@ -854,10 +854,13 @@ impl Menu {
         let line = CHAR.height as i32;
         let row = 2 * line + 1;
         let header = line + 5;
-        // The one with the cursor gets a line more if the gear it would
-        // take off raised another stat, marked with that piece's icon.
-        let replaced = party.get(target).and_then(|stats| stats.replaced(item));
-        let extra = if replaced.is_some() { EXTRA } else { 0 };
+        // The one with the cursor gets a line more for each other stat the
+        // gear changes, marked with the piece's icon it comes from.
+        let others = party
+            .get(target)
+            .map(|stats| others(stats, item))
+            .unwrap_or_default();
+        let extra = others.len() as i32 * EXTRA;
         let room = menu.size.height as i32 - 18 - 3 - header - 6 - extra;
         let visible = ((room / row).max(1) as usize).min(party.len().max(1));
         let area = Rectangle::new(
@@ -903,12 +906,12 @@ impl Menu {
             }
             if i == target && !all {
                 ui::cursor(d, Point::new(left - 2, y + line - 1), false)?;
-                if let Some((old, label, now, after)) = replaced {
-                    let at = Point::new(left + 20, y + row);
-                    draw_icon(d, old, Point::new(left - 4, at.y), line, ICON)?;
+                for (n, &(piece, label, now, after)) in others.iter().enumerate() {
+                    let at = Point::new(left + 20, y + row + n as i32 * EXTRA);
+                    draw_icon(d, piece, Point::new(left - 4, at.y), line, ICON)?;
                     ui::change(d, at, label, now, Some(after))?;
-                    y += extra;
                 }
+                y += extra;
             }
             y += row;
         }
@@ -1094,7 +1097,7 @@ fn window<D: DrawTarget<Color = Rgb565>>(d: &D) -> Rectangle {
 
 /// All about an item, `have` of it, in a window over `area`: its icon,
 /// name and how many; the whole description; what it does; then what it
-/// would do for each of the party, gear or food.
+/// would do for each of the party, gear or food, a line for each stat.
 fn draw_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
@@ -1112,11 +1115,13 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     let effects = || {
         party
             .iter()
-            .filter_map(|stats| Some((stats, stats.effect_of(item)?)))
+            .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))))
     };
     // As tall as what's in it, in the middle of the menu.
     let rows = description().count() as i32 + i32::from(!effect.is_empty());
-    let changes = effects().count() as i32;
+    let changes = effects()
+        .map(|(.., others)| 1 + others.len() as i32)
+        .sum::<i32>();
     let height = 5 + ROW + 4 + rows * line + if changes > 0 { 4 + changes * line } else { 0 } + 3;
     let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
     let window = Rectangle::new(
@@ -1126,8 +1131,8 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     ui::window(d, &window)?;
     let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
     let mut y = top + 5;
-    draw_icon(d, item, Point::new(left, y), ROW, ICON)?;
-    ui::text(d, def.name, Point::new(left + 20, y), WHITE)?;
+    draw_icon(d, item, Point::new(left - 6, y), ROW, ICON)?;
+    ui::text(d, def.name, Point::new(left + 14, y), WHITE)?;
     if have > 0 {
         let mut s = heapless::String::<4>::new();
         let _ = write!(s, "x{have}");
@@ -1154,12 +1159,16 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     if changes > 0 {
         divider(d, &window, y + 1)?;
         y += 4;
-        for (stats, (label, now, after)) in effects() {
+        for (stats, (label, now, after), others) in effects() {
             let name: heapless::String<4> = stats.name.chars().take(4).collect();
             ui::text(d, &name, Point::new(left, y), WHITE)?;
-            let at = Point::new(left + 5 * CHAR.width as i32, y);
-            ui::change(d, at, label, now, Some(after))?;
+            let at = |y| Point::new(left + 5 * CHAR.width as i32, y);
+            ui::change(d, at(y), label, now, Some(after))?;
             y += line;
+            for (_, label, now, after) in others {
+                ui::change(d, at(y), label, now, Some(after))?;
+                y += line;
+            }
         }
     }
     Ok(())
@@ -1289,8 +1298,9 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
             Some((stat.label(), stats.get(stat), bare.get(stat)))
         }),
     };
-    let replaced = picked.and_then(|item| stats.replaced(item));
-    let footer = line + 6 + if replaced.is_some() { EXTRA + 2 } else { 0 };
+    // Then each other stat it changes, with the piece's icon it comes from.
+    let others = stats.side_effects(slot, picked);
+    let footer = line + 6 + others.len() as i32 * EXTRA + if others.is_empty() { 0 } else { 2 };
     let entries = 1 + fitting(inventory, slot).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
@@ -1343,12 +1353,21 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     if let Some((label, now, after)) = change {
         ui::change(d, at, label, now, Some(after))?;
     }
-    if let Some((old, label, now, after)) = replaced {
-        let at = at + Point::new(0, line + 1);
-        draw_icon(d, old, Point::new(left - 7, at.y), line, ICON)?;
+    for (n, &(piece, label, now, after)) in others.iter().enumerate() {
+        let at = at + Point::new(0, line + 1 + n as i32 * EXTRA);
+        draw_icon(d, piece, Point::new(left - 7, at.y), line, ICON)?;
         ui::change(d, at, label, now, Some(after))?;
     }
     Ok(())
+}
+
+/// What else gear `item` would change for `stats`, see
+/// [`Stats::side_effects`]; nothing for what isn't gear.
+fn others(stats: &Stats, item: usize) -> heapless::Vec<(usize, &'static str, u16, u16), 2> {
+    match ITEMS[item].effect {
+        Effect::Equip(slot, ..) => stats.side_effects(slot, Some(item)),
+        _ => heapless::Vec::new(),
+    }
 }
 
 /// Item `item`'s icon centred in the 12 pixels after `at.x + 6`, on a row

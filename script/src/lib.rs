@@ -605,6 +605,8 @@ pub struct Item {
     pub critical: u8,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
+    /// For gear: another stat it changes, up or down.
+    pub also: Option<(Stat, i16)>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
 }
@@ -614,6 +616,7 @@ pub struct Item {
 /// ```text
 /// (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
 /// (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4) (critical 15)) "A fine blade.")
+/// (item mail "Mail" "Gear/Armor.png" (armor (defense 4) (speed -1)) "Heavy.")
 /// (item sushi "Sushi" "Food/Sushi.png" (heal 80) "Fresh." (price 120) (boost haste))
 /// ```
 pub fn items(src: &str) -> Result<Vec<Item>, String> {
@@ -649,11 +652,12 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (seed item n), (random (item n) …), (grow max-hp|attack|defense|speed n), \
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
-                 a weapon may add (critical n), any gear (counter n)",
+                 a weapon may add (critical n), any gear (counter n) and another stat, \
+                 up or down, like (speed -1)",
                 effect.line()
             )
         };
-        let (mut critical, mut counter) = (0, 0);
+        let (mut critical, mut counter, mut also) = (0, 0, None);
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(flee, _) if flee == "flee" => Effect::Flee,
@@ -694,27 +698,39 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         "armor" => Slot::Armor,
                         _ => Slot::Accessory,
                     };
+                    let stat = |name| match name {
+                        "attack" => Some(Stat::Attack),
+                        "defense" => Some(Stat::Defense),
+                        "speed" => Some(Stat::Speed),
+                        _ => None,
+                    };
+                    let (raised, [n], _) = form(raise)? else {
+                        return Err(wrong());
+                    };
+                    let raised = stat(raised).ok_or_else(wrong)?;
                     // A weapon may add to the chance of critical hits, any
-                    // gear a chance to strike back.
-                    for chance in extra {
-                        match (slot, form(chance)?) {
+                    // gear a chance to strike back, and another stat.
+                    for extra in extra {
+                        match (slot, form(extra)?) {
                             (Slot::Weapon, ("critical", [n], _)) => {
                                 critical = int(n, 0..=100)? as u8;
                             }
                             (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
+                            (_, (name, [n], _))
+                                if let Some(other) = stat(name)
+                                    && other != raised
+                                    && also.is_none() =>
+                            {
+                                let n = int(n, -999..=999)?;
+                                if n == 0 {
+                                    return Err(wrong());
+                                }
+                                also = Some((other, n as i16));
+                            }
                             _ => return Err(wrong()),
                         }
                     }
-                    let (stat, [n], _) = form(raise)? else {
-                        return Err(wrong());
-                    };
-                    let stat = match stat {
-                        "attack" => Stat::Attack,
-                        "defense" => Stat::Defense,
-                        "speed" => Stat::Speed,
-                        _ => return Err(wrong()),
-                    };
-                    Effect::Equip(slot, stat, int(n, 1..=999)? as u16)
+                    Effect::Equip(slot, raised, int(n, 1..=999)? as u16)
                 }
                 _ => return Err(wrong()),
             },
@@ -732,6 +748,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             price,
             critical,
             counter,
+            also,
             boost,
         });
     }
@@ -2594,6 +2611,14 @@ mod tests {
         assert_eq!(sharp.unwrap()[0].critical, 15);
         let charm = super::items(r#"(item c "C" "c.png" (accessory (defense 2) (counter 25)) "")"#);
         assert_eq!(charm.unwrap()[0].counter, 25);
+        let heavy = super::items(r#"(item m "M" "m.png" (armor (defense 4) (speed -1)) "")"#);
+        assert_eq!(heavy.unwrap()[0].also, Some((Stat::Speed, -1)));
+        // Not the stat it raises, nor two more.
+        assert!(
+            super::items(r#"(item m "M" "m.png" (armor (defense 4) (defense -1)) "")"#).is_err()
+        );
+        let two = r#"(item m "M" "m.png" (armor (defense 4) (speed -1) (attack 1)) "")"#;
+        assert!(super::items(two).is_err());
         assert!(
             super::items(r#"(item r "R" "r.png" (armor (defense 2) (critical 5)) "")"#).is_err()
         );

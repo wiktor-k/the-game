@@ -11,6 +11,7 @@
 ;   used up, or gear, worn by one party member and raising one of attack,
 ;   defense or speed: (weapon (attack n)), (armor (defense n)),
 ;   (accessory (speed n)).
+;   Gear may change one more stat, up or down: (armor (defense 4) (speed -1)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5. Any gear may
@@ -228,7 +229,7 @@
 (item dojo-blade "Dojo Blade" "Weapons/Sword2/Sprite.png" (weapon (attack 6) (critical 12))
   "The master's own sword.")
 
-(item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4))
+(item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
   "Iron-ring armor."
   (price 250))
 
@@ -236,7 +237,7 @@
   "Wards off blows."
   (price 150))
 
-(item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3))
+(item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3) (defense -1))
   "Light and quick."
   (price 200))
 

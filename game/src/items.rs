@@ -20,6 +20,8 @@ pub struct ItemDef {
     pub critical: u8,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
+    /// For gear: another stat it changes, up or down.
+    pub also: Option<(Stat, i16)>,
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
 }
@@ -167,6 +169,8 @@ pub enum Stat {
     Speed,
 }
 
+pub const STATS: [Stat; 3] = [Stat::Attack, Stat::Defense, Stat::Speed];
+
 impl Stat {
     pub fn label(self) -> &'static str {
         match self {
@@ -210,6 +214,10 @@ impl ItemDef {
             Effect::Spell(spell, n) => write!(w, "{n} {} damage", spell.name()),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
+            // With another stat, no room for the slot.
+            Effect::Equip(_, stat, n) if let Some((other, m)) = self.also => {
+                write!(w, "{} +{n}, {} {m:+}", stat.label(), other.label())
+            }
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
             Effect::Grow(growth, n) => write!(w, "{} +{n} for good", growth.label()),
         };
@@ -316,12 +324,18 @@ impl Stats {
             Stat::Speed => self.speed,
         };
         let worn = self.gear.iter().flatten();
-        base + worn
-            .map(|&item| match ITEMS[usize::from(item)].effect {
-                Effect::Equip(_, raised, n) if raised == stat => n,
-                _ => 0,
+        let gear = worn
+            .map(|&item| {
+                let def = &ITEMS[usize::from(item)];
+                let raised = match def.effect {
+                    Effect::Equip(_, raised, n) if raised == stat => n as i32,
+                    _ => 0,
+                };
+                let also = def.also.filter(|&(s, _)| s == stat).map_or(0, |(_, n)| n);
+                raised + i32::from(also)
             })
-            .sum::<u16>()
+            .sum::<i32>();
+        (i32::from(base) + gear).max(0) as u16
     }
 
     /// The item worn in `slot`.
@@ -452,22 +466,32 @@ impl Stats {
         Some(("HP", self.hp, after))
     }
 
-    /// What putting on gear `item` takes off, if that raised a different
-    /// stat than `item` does: the piece, and that stat now and after.
-    pub fn replaced(&self, item: usize) -> Option<(usize, &'static str, u16, u16)> {
-        let Effect::Equip(slot, stat, _) = ITEMS[item].effect else {
-            return None;
+    /// What else putting `item` in `slot` changes (`None`: taking off
+    /// what's there), besides the stat the piece put on or taken off
+    /// raises: each other stat now and after, with the piece it comes
+    /// from, the new one for its own other stat, or else the old one.
+    pub fn side_effects(
+        &self,
+        slot: Slot,
+        item: Option<usize>,
+    ) -> heapless::Vec<(usize, &'static str, u16, u16), 2> {
+        let old = self.worn(slot);
+        let raised = |item: usize| match ITEMS[item].effect {
+            Effect::Equip(_, stat, _) => Some(stat),
+            _ => None,
         };
-        let old = self.worn(slot)?;
-        let Effect::Equip(_, lost, _) = ITEMS[old].effect else {
-            return None;
-        };
-        if lost == stat {
-            return None;
-        }
-        let mut geared = *self;
-        geared.gear[slot as usize] = Some(item as u16);
-        Some((old, lost.label(), self.get(lost), geared.get(lost)))
+        let main = item.or(old).and_then(raised);
+        let mut changed = *self;
+        changed.gear[slot as usize] = item.map(|item| item as u16);
+        STATS
+            .into_iter()
+            .filter(|&stat| Some(stat) != main)
+            .filter_map(|stat| {
+                let (now, after) = (self.get(stat), changed.get(stat));
+                let own = item.filter(|&i| ITEMS[i].also.is_some_and(|(s, _)| s == stat));
+                (now != after).then_some((own.or(old)?, stat.label(), now, after))
+            })
+            .collect()
     }
 
     /// Uses one of item `item` from `inventory`, if it would do anything;

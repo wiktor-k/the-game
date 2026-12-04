@@ -277,7 +277,7 @@ or `speed`):
 
 ```lisp
 (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A samurai's sword.")
-(item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4)) "Iron rings.")
+(item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1)) "Iron rings.")
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3)) "Light boots.")
 ```
 
@@ -285,7 +285,9 @@ A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
 `Items/Weapons` do) shows in the hand when striking. A weapon's hidden
 `(critical n)` adds n in a hundred to the 5 of a critical hit (twice the
 damage); gear's hidden `(counter n)` strikes back at a monster that hits
-its wearer, n times in a hundred. `Items/Gear` holds armor and accessory
+its wearer, n times in a hundred. Gear may change one more stat, up or
+down, like the chain mail's `(speed -1)`; the item's details and the gear
+picker list every stat a swap changes. `Items/Gear` holds armor and accessory
 icons cut out of the pack's `Ui/Skill Icon`.
 
 A chest is an object with a `chest` property naming the item (or card) in
