@@ -1360,7 +1360,7 @@ impl Game {
         let others = |hitbox: &Rectangle| {
             self.npcs.iter().enumerate().any(|(j, other)| {
                 Some(j) != me
-                    && other.present()
+                    && other.solid()
                     && other.actor.level == level
                     && overlaps(&other.actor.hitbox(), hitbox)
             })
@@ -1772,7 +1772,7 @@ impl Game {
             map.is_blocked(area, level)
                 || npcs.iter().any(|npc| {
                     let other = npc.actor.hitbox();
-                    npc.present()
+                    npc.solid()
                         && npc.actor.level == level
                         && overlaps(&other, area)
                         && !overlaps(&other, &at)
@@ -1804,7 +1804,7 @@ impl Game {
         let presence = |npc: &Npc| {
             (
                 npc.actor.hitbox(),
-                if npc.present() {
+                if npc.solid() {
                     npc.actor.level
                 } else {
                     u8::MAX
@@ -1889,7 +1889,7 @@ impl Game {
         let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
         let at = |reach: Point| {
             self.npcs.iter().position(|npc| {
-                npc.present()
+                npc.solid()
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(reach)
             })
@@ -1954,7 +1954,7 @@ impl Game {
             .npcs
             .iter()
             .enumerate()
-            .filter(|(_, npc)| npc.present())
+            .filter(|(_, npc)| npc.present() && !npc.flat())
         {
             let enemy = self
                 .battle
@@ -1988,6 +1988,14 @@ impl Game {
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
+            // What lies flat on it, like ice, is part of the ground.
+            let flat = self
+                .npcs
+                .iter()
+                .filter(|npc| npc.present() && npc.flat() && usize::from(npc.actor.level) == level);
+            for npc in flat.clone() {
+                npc.actor.draw(&mut world)?;
+            }
             // Shadows on it, under everyone: the ground again, darker, and
             // what stands on it over them.
             for &(at, _) in shadows.iter().filter(|&&(_, l)| usize::from(l) == level) {
@@ -1999,6 +2007,9 @@ impl Game {
                 let area = Rectangle::new(at, SHADOW_SIZE);
                 self.map
                     .draw_shadow(&mut shade, 0..=level, &area, time_ms)?;
+                for npc in flat.clone() {
+                    npc.actor.draw(&mut shade)?;
+                }
             }
             // Birds on the ground: under everyone, under tree tops.
             if level == 0 {
@@ -2822,6 +2833,45 @@ mod tests {
         assert_eq!(map_id(&game), "cave");
         let wall = game.npcs.iter().find(|n| n.def.name == "cracked wall");
         assert!(wall.unwrap().hidden, "the wall is back");
+    }
+
+    /// A puddle in the forest keeps a chest out of reach until Ice
+    /// freezes it; the ice lies flat, to walk over.
+    #[test]
+    fn ice_over_the_puddle() {
+        let mut game = next_to(&assets::FOREST, "puddle", Dir::Right, Dir::Left);
+        game.player.pos.x += 2 * actor::SUBPX; // not overlapping it
+        let left = Buttons {
+            left: true,
+            ..Buttons::default()
+        };
+        press(&mut game, left, 20);
+        let x = game.player.pos.x;
+        assert!(game.player.hitbox().top_left.x >= 32, "waded through");
+        tap(&mut game, PRESS_A);
+        assert!(said(&mut game, 10).contains("Too deep"));
+        assert!(game.menu.is_some(), "no picker");
+        tap(
+            &mut game,
+            Buttons {
+                b: true,
+                ..Buttons::default()
+            },
+        );
+        let ice = assets::SKILL_IDS.iter().position(|&s| s == "ice").unwrap();
+        game.party[0].learnt[ice] = 1;
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        assert!(said(&mut game, 10).contains("freezes"));
+        press(&mut game, left, 40);
+        assert!(
+            game.player.pos.x < x - 12 * actor::SUBPX,
+            "the ice holds no one"
+        );
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(game.inventory[item_index("gold-stew")], 1);
     }
 
     /// The snake takes cards for Scales, a card's strength each, asked

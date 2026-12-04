@@ -228,6 +228,12 @@ is an NPC drawn as that tile, a prop like a locked door:
   (hide))
 ```
 
+A tile object with `flat` (a bool) lies flat on the ground instead: drawn
+with it, under everyone and their shadows, and walked over, like the ice
+on the forest's puddle (`when puddle-frozen`). The puddle itself is a prop
+that Ice freezes: `(cast (ice (set puddle-frozen) …))` with
+`unless puddle-frozen`.
+
 A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
 a spot where a bird pecks the ground; scared off, it flies to another of
 the map's bird spots. A map property `leaves`, an int up to 8, has that

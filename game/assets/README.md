@@ -12,7 +12,9 @@ Added to it in the same style: `Items/Gear/Armor.png`, `Boot.png` and
 `GoldenEgg.png` (recoloured from the pack's),
 `QuestionSeed.png`, `Okonomiyaki.png`, `Stew.png`, `MeatStew.png` (recoloured) and `Worms.png`,
 `Actor/Monster/GoldTurnip`, `Actor/Monster/GoldSlime` (recoloured), `Backgrounds/Garden` and `Ui/Boost` (cut out of
-`Ui/Skill Icon`, and `Items/Resource/feather.png`; `Garden/Weeds.png` out of `TilesetNature.png`), `Items/Resource/Ore.png` (`Rock.png` with specks), `Items/Treasure/Scale.png` (drawn for the snake's Scales).
+`Ui/Skill Icon`, and `Items/Resource/feather.png`; `Garden/Weeds.png` out of `TilesetNature.png`), `Items/Resource/Ore.png` (`Rock.png` with specks), `Items/Treasure/Scale.png` (drawn for the snake's Scales),
+`Backgrounds/Tilesets/TilesetPuddle.png` (a puddle and its ice, in the
+colours of `TilesetWater.png`).
 `Backgrounds/Animated/Campfire` is put together from the camp tileset's
 fire pit, `FX/Particle/Fire.png` and `FX/Smoke/Smoke`.
 `Items/Projectile/Bomb.png` is changed.

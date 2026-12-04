@@ -1264,9 +1264,16 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
-                if ["sprite", "animal", "monster", "script", "script-file"]
-                    .iter()
-                    .any(|key| object.properties.contains_key(*key))
+                if [
+                    "sprite",
+                    "animal",
+                    "monster",
+                    "script",
+                    "script-file",
+                    "flat",
+                ]
+                .iter()
+                .any(|key| object.properties.contains_key(*key))
                 {
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
@@ -1364,8 +1371,14 @@ fn convert_npc(
     dir: &Path,
     ctx: &mut Context,
 ) -> Result<String, String> {
-    use tiled::PropertyValue::{FileValue, IntValue, StringValue};
+    use tiled::PropertyValue::{BoolValue, FileValue, IntValue, StringValue};
     let props = &object.properties;
+    // A tile lying flat on the ground, walked over, like ice on a puddle.
+    let flat = match props.get("flat") {
+        Some(BoolValue(b)) if object.get_tile().is_some() => *b,
+        None => false,
+        _ => return Err("flat must be a bool, on a tile object".into()),
+    };
     let (sprite, monster) = match (
         props.get("sprite"),
         props.get("animal"),
@@ -1391,7 +1404,8 @@ fn convert_npc(
                 let n = ctx
                     .atlas
                     .add(tile.get_tileset(), tile.id(), &mut ctx.images);
-                (format!("Sprite::Tile({n})"), None)
+                let kind = if flat { "Flat" } else { "Tile" };
+                (format!("Sprite::{kind}({n})"), None)
             }
             // An item lying about, like an egg: its icon.
             None if let Some(StringValue(id)) = props.get("icon") => {

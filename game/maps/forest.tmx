@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="107">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="110">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="37 - Dark Forest"/>
@@ -16,6 +16,7 @@
  <tileset firstgid="1389" source="tilesets/campfire.tsx"/>
  <tileset firstgid="1485" source="tilesets/house.tsx"/>
  <tileset firstgid="2244" source="tilesets/element.tsx"/>
+ <tileset firstgid="2484" source="tilesets/puddle.tsx"/>
  <layer id="1" name="ground" width="40" height="32">
   <data encoding="csv">
 276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,280,276,276,276,276,276,276,276,280,276,277,276,276,276,276,276,276,276,276,276,276,
@@ -68,7 +69,7 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1078,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-1109,1112,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,1109,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -450,6 +451,31 @@
   (say "Meat sizzles on the spit."
        "Hunter: Hey, that's my supper! Hungry? Come over here."))</property>
    </properties>
+  </object>
+  <object id="107" name="puddle" gid="2484" x="16" y="240" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (unless (can-cast ice)
+    (say "A deep puddle fills the gap. Too deep to wade through."))
+  (cast
+    (ice
+      (set puddle-frozen)
+      (say "The puddle freezes solid! The ice looks safe to walk on."))
+    (else)))</property>
+    <property name="unless" value="puddle-frozen"/>
+   </properties>
+  </object>
+  <object id="108" name="ice" gid="2485" x="16" y="240" width="16" height="16">
+   <properties>
+    <property name="flat" type="bool" value="true"/>
+    <property name="when" value="puddle-frozen"/>
+   </properties>
+  </object>
+  <object id="109" name="chest" x="8" y="238">
+   <properties>
+    <property name="chest" value="gold-stew"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

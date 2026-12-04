@@ -538,6 +538,15 @@ impl Npc {
         !self.hidden && !self.lurking
     }
 
+    /// Whether it's there and in the way: anything but what lies flat.
+    pub fn solid(&self) -> bool {
+        self.present() && !self.flat()
+    }
+
+    pub fn flat(&self) -> bool {
+        matches!(self.actor.sprite, Sprite::Flat(_))
+    }
+
     /// Starts the talk section, if there is one and it isn't running.
     pub fn talk(&mut self) {
         if self.talk.is_none() && self.def.talk.is_some() {
