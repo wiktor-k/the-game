@@ -4857,6 +4857,34 @@ mod tests {
         assert!(seen.len() > 4, "hardly moved: {seen:?}");
     }
 
+    /// Someone in a wanderer's way doesn't hold it up for good: it gives
+    /// way and wanders elsewhere, so neither waits on the other.
+    #[test]
+    fn wanderers_give_way() {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(8, 8));
+        let dog = game.npcs.iter().position(|n| n.def.name == "dog").unwrap();
+        // Once it sets off, the player steps right in front of it.
+        for _ in 0..3000 {
+            game.update(Buttons::default());
+            if game.npcs[dog].actor.walk > 0 {
+                break;
+            }
+        }
+        let actor = game.npcs[dog].actor;
+        assert!(actor.walk > 0, "the dog never set off");
+        game.player.pos = actor.pos + actor.dir.delta() * (12 * actor::SUBPX);
+        game.player.dir = actor.dir;
+        // Bumped into the player by now.
+        press(&mut game, Buttons::default(), 40);
+        let stopped = game.npcs[dog].actor.pos;
+        let mut moved = false;
+        for _ in 0..600 {
+            game.update(Buttons::default());
+            moved |= game.npcs[dog].actor.pos != stopped;
+        }
+        assert!(moved, "the dog waits for the player for good");
+    }
+
     #[test]
     fn the_party_follows_in_the_players_steps() {
         let mut game = in_the_village();

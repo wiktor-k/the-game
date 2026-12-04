@@ -432,6 +432,9 @@ enum Wait {
     Ticks(u16),
     /// Direction and sub-pixels left to walk.
     Walk(Dir, i32),
+    /// The same, wandering: given up when something's in the way, so
+    /// nobody waits on anybody for good.
+    Stroll(Dir, i32),
     /// Until our text box is closed.
     Say,
     /// Until our question is answered; the `Ask` op's index.
@@ -638,6 +641,14 @@ impl Npc {
                     thread.wait = Wait::Walk(dir, left - moved);
                     break;
                 }
+                Wait::Stroll(dir, left) if left > 0 => {
+                    moved = self.walk(dir, SPEED.min(left), me, world);
+                    thread.wait = match moved {
+                        0 => Wait::Ready,
+                        _ => Wait::Stroll(dir, left - moved),
+                    };
+                    break;
+                }
                 Wait::Say
                     if world
                         .dialogue
@@ -809,17 +820,25 @@ impl Npc {
                 Op::Wander(tiles) => {
                     let reach = i32::from(tiles) * TILE;
                     let first = roll(world.rng) as usize;
+                    let level = self.actor.level;
+                    // Someone else there, the player first.
+                    let taken = |to: &Rectangle| {
+                        (world.actors.iter().enumerate()).any(|(i, (hitbox, l))| {
+                            i != me + 1 && *l == level && overlaps(hitbox, to)
+                        })
+                    };
                     let free = (0..4).map(|k| WANDER[(first + k) % 4]).find(|dir| {
                         let step = dir.delta() * TILE;
                         let away = self.actor.feet() + step - self.home;
                         let to = self.actor.hitbox().translate(step);
                         away.x.abs() <= reach
                             && away.y.abs() <= reach
-                            && !world.map.is_blocked(&to, self.actor.level)
+                            && !world.map.is_blocked(&to, level)
+                            && !taken(&to)
                     });
                     if let Some(dir) = free {
                         self.actor.dir = dir;
-                        thread.wait = Wait::Walk(dir, TILE * SUBPX);
+                        thread.wait = Wait::Stroll(dir, TILE * SUBPX);
                     }
                 }
                 Op::Jump(target) => thread.pc = target,

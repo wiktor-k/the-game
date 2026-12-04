@@ -273,8 +273,10 @@ Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
 the counter.
 
-A walking NPC waits while something is in its way, so keep its route clear
-of walls and of other NPCs' routes.
+An NPC walking with `(walk …)` waits while something is in its way, so
+keep its route clear of walls and of other NPCs' routes. One that
+`(wander …)`s only sets off where nobody is, and gives up a step when
+someone gets in the way, so nobody waits on it for good.
 
 Mistakes are reported at build time with the NPC's name and line, including
 item names that aren't in `items.lisp`. In the compiled script flags and
