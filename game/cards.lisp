@@ -10,8 +10,8 @@
 ; - strength: 1 to 9, who wins when two cards point at each other.
 ; - arrows: which ways it points, of n ne e se s sw w nw. An arrow flips the
 ;   card it points at, unless that card points back: then they fight.
-;   (strength 0) and (arrows) with none: a blocker, turning to rock where
-;   it's put, no one's, never won or lost.
+;   (strength 0) and (arrows) with none: a blocker, like a rock where it's
+;   put: no one's, never flipped; only a perfect game takes it.
 ; - About it: a line shown in the Cards.
 ; - unique: optional, one of a kind. Once the player has one, opponents
 ;   don't play it, so there's never two; unless they won it from the
@@ -97,6 +97,6 @@
 (card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
   "Grown from a ? Seed. Lucky.")
 
-; A blocker: a rock where it's put, no one's. In the forest's nook.
+; A blocker: like a rock where it's put, no one's.
 (card zero-card "Zero Rock" "Resource/Rock.png" (strength 0) (arrows)
-  "Blocks a square. Never lost.")
+  "Blocks a square, like a rock.")

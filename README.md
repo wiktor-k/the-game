@@ -452,8 +452,9 @@ The third part is a folder in `Actor/Monster` or `Actor/Character`: the card
 shows its first frame; or an icon file in `Items`. Arrows, of `n ne e se s
 sw w nw`, are drawn on the card's edges and corners; the strength, 1 to 9,
 at the bottom right. A card with `(strength 0)` and no arrows is a
-blocker, half blue half red: put down, it turns into a rock like the
-board's, no one's, so it's never counted, won or lost.
+blocker, half blue half red: put down, it's like the board's rocks, no
+one's, never flipped or counted, so never won or lost, but a perfect game
+takes it with the rest.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then

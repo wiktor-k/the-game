@@ -500,17 +500,21 @@ impl Duel {
         })
     }
 
-    /// In a perfect game, the cards the winner takes: all the loser's.
+    /// In a perfect game, the cards the winner takes: all the loser's,
+    /// blockers too.
     pub fn all_taken(&self) -> impl Iterator<Item = usize> + '_ {
         let winner = match self.result {
             Outcome::WonAll => Some(Side::You),
             Outcome::LostAll => Some(Side::Them),
             _ => None,
         };
-        winner
-            .into_iter()
-            .flat_map(|winner| self.spoils(winner))
-            .filter_map(|at| self.board.card(at).map(|p| usize::from(p.card)))
+        let taken = move |p: &Placed, winner| p.owner != winner && (p.side == winner || p.blocks());
+        winner.into_iter().flat_map(move |winner| {
+            (0..SQUARES).filter_map(move |at| {
+                let p = self.board.card(at).filter(|p| taken(p, winner))?;
+                Some(usize::from(p.card))
+            })
+        })
     }
 
     /// After the score: unless it's friendly or a draw, the player chooses
@@ -1153,5 +1157,23 @@ mod tests {
         duel.update(A, &owned);
         assert_eq!(duel.all_taken().count(), 5, "all the player's");
         assert_eq!(duel.update(A, &owned).0, Outcome::LostAll);
+    }
+
+    /// A blocker never changes sides, so it's never taken; but a perfect
+    /// game takes it too.
+    #[test]
+    fn only_a_perfect_game_takes_a_blocker() {
+        let owned = owned();
+        let ids = crate::assets::CARD_IDS;
+        let zero = ids.iter().position(|&c| c == "zero-card").unwrap();
+        let blocker = Square::Card(Placed::of(zero, Side::You));
+        let mut duel = over(4);
+        duel.board.0[10] = blocker;
+        duel.update(A, &owned);
+        assert!(matches!(duel.result, Outcome::Lost(Some(card)) if card != zero));
+        let mut duel = over(0);
+        duel.board.0[10] = blocker;
+        duel.update(A, &owned);
+        assert!(duel.all_taken().any(|card| card == zero));
     }
 }

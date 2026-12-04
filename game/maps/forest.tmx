@@ -402,12 +402,6 @@
    </properties>
    <point/>
   </object>
-  <object id="102" name="chest" x="584" y="30">
-   <properties>
-    <property name="chest" value="zero-card"/>
-   </properties>
-   <point/>
-  </object>
   <object id="14" name="frog" x="144" y="48" width="32" height="16">
    <properties>
     <property name="script-file" type="file" value="frog.lisp"/>

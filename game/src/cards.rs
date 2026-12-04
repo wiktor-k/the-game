@@ -215,7 +215,8 @@ impl Placed {
         self.arrows & 1 << dir != 0
     }
 
-    /// A blocker: strength 0 and no arrows, a rock once put down.
+    /// A blocker: strength 0 and no arrows. On the board it's like a rock:
+    /// no one's, never flipped; only a perfect game takes it.
     pub fn blocks(&self) -> bool {
         self.strength == 0 && self.arrows == 0
     }
@@ -277,9 +278,9 @@ impl Board {
         (0..SQUARES).filter(|&at| self.0[at] == Square::Empty)
     }
 
-    /// How many cards on the board are `side`'s.
+    /// How many cards on the board are `side`'s, blockers aside.
     pub fn count(&self, side: Side) -> usize {
-        let theirs = |s: &Square| matches!(s, Square::Card(p) if p.side == side);
+        let theirs = |s: &Square| matches!(s, Square::Card(p) if p.side == side && !p.blocks());
         self.0.iter().filter(|s| theirs(s)).count()
     }
 
@@ -291,33 +292,32 @@ impl Board {
     }
 
     /// Turns the card at `at` over to `to`, noting it in `events` if it
-    /// wasn't `to`'s.
+    /// wasn't `to`'s; never a blocker.
     pub fn flip(&mut self, at: usize, to: Side, events: &mut Events) {
         if let Square::Card(p) = &mut self.0[at]
             && p.side != to
+            && !p.blocks()
         {
             p.side = to;
             let _ = events.push(Event::Flip(at));
         }
     }
 
-    /// Places `card` at `at`, an empty square; a blocker, with no arrows,
-    /// turns into a rock, no one's. Each enemy card it points at
+    /// Places `card` at `at`, an empty square. Each enemy card it points at
     /// is fought if it points back, else flipped. A fight goes to the
     /// stronger, the defender on a tie; the loser flips, and so do the cards
     /// of its side it points at: a combo. A card that loses a fight fights
     /// no more and takes nothing.
     pub fn place(&mut self, card: Placed, at: usize) -> Events {
         let mut events = Events::new();
-        if card.blocks() {
-            self.0[at] = Square::Rock;
-            return events;
-        }
         self.0[at] = Square::Card(card);
         let side = card.side;
         let foes = |board: &Board, dir: usize| {
             let n = neighbor(at, dir)?;
-            board.card(n).filter(|p| p.side != side).map(|p| (n, p))
+            board
+                .card(n)
+                .filter(|p| p.side != side && !p.blocks())
+                .map(|p| (n, p))
         };
         // Those that point back fight first, clockwise from up.
         for dir in (0..8).filter(|&d| card.points(d)) {
@@ -364,7 +364,7 @@ impl Board {
     /// for each, the empty squares next to it it doesn't point at.
     fn exposed(&self, side: Side) -> usize {
         (0..SQUARES)
-            .filter(|&at| self.card(at).is_some_and(|p| p.side == side))
+            .filter(|&at| self.card(at).is_some_and(|p| p.side == side && !p.blocks()))
             .map(|at| self.exposed_at(at))
             .sum()
     }
@@ -496,16 +496,16 @@ mod tests {
         y * SIDE + x
     }
 
-    /// A blocker turns to rock: no one's, never taken, it takes nothing.
+    /// A blocker is like a rock: no one's, never taken, it takes nothing.
     #[test]
-    fn a_blocker_is_a_rock() {
+    fn a_blocker_is_like_a_rock() {
         let mut board = Board::new(&[]);
-        assert!(board.place(card(Side::You, 0, &[]), sq(1, 1)).is_empty());
-        assert_eq!(board.0[sq(1, 1)], Square::Rock);
+        let zero = card(Side::You, 0, &[]);
+        assert!(board.place(zero, sq(1, 1)).is_empty());
         assert_eq!(board.count(Side::You), 0);
         let events = board.place(card(Side::Them, 9, &["e"]), sq(0, 1));
         assert!(events.is_empty());
-        assert_eq!(board.0[sq(1, 1)], Square::Rock);
+        assert_eq!(board.0[sq(1, 1)], Square::Card(zero));
     }
 
     #[test]

@@ -72,7 +72,7 @@
     summed strength (5 to 45), with the hand picker (other music) showing
     the sum; asks them not to tell anyone on the way out. Unique cards
     given to it can be won back from their owners. It could give the Zero
-    Rock (now in a chest in the forest's nook).
+    Rock.
   - Stronger rematches once there are more cards.
 
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
