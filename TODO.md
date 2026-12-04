@@ -26,6 +26,9 @@
   - The snake could give the Zero Rock.
   - Stronger rematches once there are more cards.
 
+- `(picked item)` after a `(cast …)` compares the item with the spell's
+  number (the picker keeps spells and items in one slot), so it can be
+  true by mistake. Nothing checks that now; keep them apart if needed.
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
 - A simulator for balance: plays the game (prices, cooking, planting,
   AP) to show what a change does; records playthroughs to look at.
