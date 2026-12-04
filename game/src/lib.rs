@@ -785,9 +785,12 @@ impl Game {
                 &mut self.npcs,
             );
             let fleeing = battle.fleeing();
-            // What a fallen monster left, in the bag already: a note.
-            for drop in core::mem::take(&mut battle.drops) {
-                let _ = self.notes.push_back(drop);
+            // What fallen monsters left, in the bag already: a note each,
+            // unless it was won, when the "Got" line named it all.
+            if outcome != Outcome::Fighting {
+                for drop in core::mem::take(&mut battle.drops) {
+                    let _ = self.notes.push_back(drop);
+                }
             }
             let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
             if let Some(sfx) = sound {
@@ -5189,7 +5192,8 @@ mod battle_tests {
     }
 
     /// What a monster leaves behind is in the bag as soon as it's gone,
-    /// with a note, while the battle goes on.
+    /// while the battle goes on; winning names it all in one line, with
+    /// the AP and the gold, and no note.
     #[test]
     fn drops_go_in_the_bag_as_monsters_fall() {
         let mut game = fight(0);
@@ -5198,17 +5202,27 @@ mod battle_tests {
         let battle = game.battle.as_mut().unwrap();
         battle.set_def(0, cyclops.unwrap());
         battle.set_enemy_hp(0, 1);
+        let mut line = None;
         for _ in 0..500 {
-            assert!(game.battle.is_some(), "over before the note");
-            if !game.notes.is_empty() {
+            let Some(battle) = &game.battle else {
                 break;
+            };
+            if line.is_none() {
+                line = battle.result().map(std::string::String::from);
+                if line.is_some() {
+                    assert_eq!(game.inventory[eye], 1, "not in the bag yet");
+                }
             }
             game.update(A);
             game.update(Buttons::default());
         }
-        assert_eq!(game.inventory[eye], 1);
-        assert!(game.battle.is_some(), "only once it was over");
-        assert!(game.notes.iter().any(|&n| n == (Gain::Item(eye), 1)));
+        // Its sure drops: a scroll and its eye.
+        let gold = cyclops.unwrap().gold;
+        assert_eq!(
+            line.unwrap(),
+            format!("Got Fury Scroll, Cyclops Eye and ${gold}")
+        );
+        assert!(game.notes.is_empty(), "a note too");
     }
 
     /// A monster under a tree top walks out into plain view when the battle
@@ -5448,20 +5462,20 @@ mod battle_tests {
         }
         assert_eq!(game.inventory[bomb], 1, "the smoke bomb was used up");
         let eye = item_index("cyclops-eye");
-        let mut noted = false;
+        let mut said = std::string::String::new();
         for _ in 0..2000 {
-            if game.battle.is_none() {
+            let Some(battle) = &game.battle else {
                 break;
-            }
-            noted |= game.notes.iter().any(|&n| n == (Gain::Item(eye), 1));
+            };
+            said += battle.result().unwrap_or("");
             game.update(A);
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "battle didn't end");
         assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
-        // It always leaves its eye behind, with a note.
+        // It always leaves its eye behind, named in the end.
         assert_eq!(game.inventory[eye], 1);
-        assert!(noted, "no note for the eye");
+        assert!(said.contains("Cyclops Eye"), "{said}");
 
         let warp = assets::CAVE2
             .warps

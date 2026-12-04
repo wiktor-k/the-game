@@ -101,16 +101,16 @@ pub fn marquee<D: DrawTarget<Color = Rgb565>>(
     ticks: u32,
     color: Rgb565,
 ) -> Result<(), D::Error> {
-    let over = (s.len() as u32 * CHAR.width).saturating_sub(width);
-    let period = 2 * MARQUEE_HOLD + over * MARQUEE_TICKS;
-    let offset = ((ticks % period).saturating_sub(MARQUEE_HOLD) / MARQUEE_TICKS).min(over);
+    let offset = marquee_offset(s.len() as u32 * CHAR.width, width, ticks);
     let line = Rectangle::new(at, Size::new(width, CHAR.height));
-    text(
-        &mut d.clipped(&line),
-        s,
-        at - Point::new(offset as i32, 0),
-        color,
-    )
+    text(&mut d.clipped(&line), s, at - Point::new(offset, 0), color)
+}
+
+/// How far [`marquee`] has scrolled a line `len` pixels long in `width`.
+pub fn marquee_offset(len: u32, width: u32, ticks: u32) -> i32 {
+    let over = len.saturating_sub(width);
+    let period = 2 * MARQUEE_HOLD + over * MARQUEE_TICKS;
+    ((ticks % period).saturating_sub(MARQUEE_HOLD) / MARQUEE_TICKS).min(over) as i32
 }
 
 /// Draws `text` ending at `right`.

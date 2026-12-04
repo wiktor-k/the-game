@@ -404,11 +404,12 @@ pub struct Battle {
     /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
-    results: heapless::Vec<Message, 16>,
+    results: heapless::Vec<heapless::String<80>, 16>,
     /// What a monster falling left behind, until it's gone and it goes in
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
-    /// What went in the bag, for "Got" notes, until the game takes them.
+    /// What went in the bag: named in the "Got" line when it's won, or
+    /// "Got" notes otherwise, once the game takes them.
     pub drops: heapless::Vec<(Gain, u8), 8>,
     dropped_cards: [u8; CARD_COUNT],
     /// Events monsters' scripts triggered, see [`Battle::events`].
@@ -1484,20 +1485,30 @@ impl Battle {
         sound
     }
 
-    /// Puts what fallen monsters left behind in the bag, for a "Got" note
-    /// each ([`Battle::drops`]): whether there was anything.
+    /// Puts what fallen monsters left behind in the bag, and in
+    /// [`Battle::drops`]: whether there was anything.
     fn collect(&mut self, inventory: &mut [u8], cards: &mut [u8]) -> bool {
         let items = core::mem::replace(&mut self.dropped, [0; ITEM_COUNT]);
-        for (item, n) in items.into_iter().enumerate().filter(|&(_, n)| n > 0) {
-            items::add(&mut inventory[item], n);
-            let _ = self.drops.push((Gain::Item(item), n));
-        }
         let cards_left = core::mem::replace(&mut self.dropped_cards, [0; CARD_COUNT]);
-        for (card, n) in cards_left.into_iter().enumerate().filter(|&(_, n)| n > 0) {
-            items::add(&mut cards[card], n);
-            let _ = self.drops.push((Gain::Card(card), n));
+        let mut any = false;
+        let gains = (items.into_iter().enumerate())
+            .map(|(item, n)| (Gain::Item(item), n))
+            .chain((cards_left.into_iter().enumerate()).map(|(card, n)| (Gain::Card(card), n)))
+            .filter(|&(_, n)| n > 0);
+        for (gain, n) in gains {
+            match gain {
+                Gain::Item(item) => items::add(&mut inventory[item], n),
+                Gain::Card(card) => items::add(&mut cards[card], n),
+                Gain::Cards => {}
+            }
+            // The same from two monsters: once, how many in all.
+            match self.drops.iter_mut().find(|(g, _)| *g == gain) {
+                Some((_, count)) => *count = count.saturating_add(n),
+                None => drop(self.drops.push((gain, n))),
+            }
+            any = true;
         }
-        !self.drops.is_empty()
+        any
     }
 
     /// Whether a drop of `chance` in a hundred comes up, if none has yet.
@@ -2054,15 +2065,41 @@ impl Battle {
             .iter()
             .any(|s| s.hp > 0 && (0..MAX_SLOTS).any(|n| s.learning(n).is_some()));
         let ap = if learning { ap } else { 0 };
-        let mut line = Message::new();
-        let _ = match (ap, found) {
-            (0, 0) => Ok(()),
-            // $: a coin.
-            (0, _) => write!(line, "Won! ${found}"),
-            (_, 0) => write!(line, "Won! {ap} AP"),
-            _ => write!(line, "Won! {ap} AP, ${found}"),
-        };
-        if !line.is_empty() {
+        // One line for it all, "Got Apple, 3 AP and $100" ($: a coin), and
+        // no note for what's in it.
+        let mut parts: heapless::Vec<heapless::String<24>, 10> = heapless::Vec::new();
+        for (gain, n) in core::mem::take(&mut self.drops) {
+            let mut part = heapless::String::new();
+            let _ = match gain {
+                Gain::Item(item) => write!(part, "{}", ITEMS[item].name),
+                Gain::Card(card) => write!(part, "{} card", crate::assets::CARDS[card].name),
+                Gain::Cards => write!(part, "cards"),
+            };
+            if n > 1 {
+                let _ = write!(part, " x{n}");
+            }
+            let _ = parts.push(part);
+        }
+        if ap > 0 {
+            let mut part = heapless::String::new();
+            let _ = write!(part, "{ap} AP");
+            let _ = parts.push(part);
+        }
+        if found > 0 {
+            let mut part = heapless::String::new();
+            let _ = write!(part, "${found}");
+            let _ = parts.push(part);
+        }
+        if let Some((last, rest)) = parts.split_last() {
+            let mut line = heapless::String::new();
+            let _ = line.push_str("Got ");
+            for (i, part) in rest.iter().enumerate() {
+                let _ = write!(line, "{}{part}", if i > 0 { ", " } else { "" });
+            }
+            let _ = match rest.is_empty() {
+                true => write!(line, "{last}"),
+                false => write!(line, " and {last}"),
+            };
             let _ = self.results.push(line);
         }
         // The standing learn from their scrolls.
@@ -2070,13 +2107,13 @@ impl Battle {
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
             for skill in stats.teach(ap) {
                 let def = &SKILLS[skill];
-                let mut line = Message::new();
+                let mut line = heapless::String::new();
                 let _ = write!(line, "{} learnt {}!", stats.name, def.name);
                 if let Kind::Gain(growth, n) = def.kind {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
                 let _ = self.results.push(line);
-                let mut line = Message::new();
+                let mut line = heapless::String::new();
                 let _ = line.push_str("The scroll crumbles away.");
                 let _ = self.results.push(line);
                 sound = Sfx::LevelUp;
@@ -2523,19 +2560,32 @@ impl Battle {
             }
             area
         };
-        let columns = (window(1).size.width.saturating_sub(10) / CHAR.width).max(1) as usize;
-        let rows = lines(text, columns).take(2).count().max(1);
-        let area = window(rows);
+        let width = window(1).size.width.saturating_sub(10);
+        let columns = (width / CHAR.width).max(1) as usize;
+        let mut wrapped = lines(text, columns);
+        let (first, second, more) = (wrapped.next(), wrapped.next(), wrapped.next().is_some());
+        let area = window(if second.is_some() { 2 } else { 1 });
         ui::window(d, &area)?;
-        for (i, line) in lines(text, columns).take(2).enumerate() {
-            let mut at = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
+        // What doesn't fit in two lines scrolls by on the second.
+        let second = second.map(|line| match more {
+            true => &text[line.as_ptr() as usize - text.as_ptr() as usize..],
+            false => line,
+        });
+        for (i, line) in [first, second].into_iter().flatten().enumerate() {
+            let start = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
+            // A $ is drawn as a coin, wider than a letter.
+            let coins = line.matches('$').count() as u32;
+            let len = (line.len() as u32 - coins) * CHAR.width + coins * (GOLD.size().width + 1);
+            let offset = ui::marquee_offset(len, width, self.tick.into());
+            let mut row = d.clipped(&Rectangle::new(start, Size::new(width, CHAR.height)));
+            let mut at = start - Point::new(offset, 0);
             // A $ is a coin.
             for (k, part) in line.split('$').enumerate() {
                 if k > 0 {
-                    GOLD.draw_all(d, at + Point::new(0, 2))?;
+                    GOLD.draw_all(&mut row, at + Point::new(0, 2))?;
                     at.x += GOLD.size().width as i32 + 1;
                 }
-                ui::text(d, part, at, WHITE)?;
+                ui::text(&mut row, part, at, WHITE)?;
                 at.x += part.len() as i32 * CHAR.width as i32;
             }
         }
