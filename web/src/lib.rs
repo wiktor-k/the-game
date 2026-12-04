@@ -54,6 +54,8 @@ struct State {
     /// Saves to store, and the one `take_save` handed out.
     saves: VecDeque<(usize, Vec<u8>)>,
     saved: Vec<u8>,
+    /// The longest shake asked for since `take_buzz`, in milliseconds.
+    buzz: u32,
 }
 
 thread_local! {
@@ -94,6 +96,7 @@ pub extern "C" fn init(width: u32, height: u32) {
         samples: Vec::new(),
         saves: VecDeque::new(),
         saved: Vec::new(),
+        buzz: 0,
     }));
 }
 
@@ -120,11 +123,13 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
             screen,
             mixer,
             saves,
+            buzz,
             ..
         } = state.as_mut().expect("init must be called first");
         for _ in 0..ticks {
             game.update(input);
             for event in game.take_audio() {
+                *buzz = (*buzz).max(event.buzz());
                 mixer.handle(event);
             }
             if let Some((slot, bytes)) = game.take_save() {
@@ -176,6 +181,13 @@ pub extern "C" fn saved_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn saved_len() -> u32 {
     STATE.with_borrow(|state| state.as_ref().map_or(0, |s| s.saved.len() as u32))
+}
+
+/// How long to vibrate for what happened since the last call, in
+/// milliseconds; 0 for nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_buzz() -> u32 {
+    STATE.with_borrow_mut(|state| state.as_mut().map_or(0, |s| core::mem::take(&mut s.buzz)))
 }
 
 #[unsafe(no_mangle)]

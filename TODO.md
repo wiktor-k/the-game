@@ -87,8 +87,7 @@
   a green up, grey equals or red down arrow each.
 - A simulator for balance: plays the game (prices, cooking, planting,
   EXP or not) to show what a change does; records playthroughs to look at.
-- Vibration (the web's `navigator.vibrate`, Android only; a motor on the
-  console), e.g. for the rock scroll.
+- Vibration on the console: a small motor for `AudioEvent::buzz`.
 - Try a Waveshare 1.5" OLED (SSD1351, 128×128) on a Raspberry Pi 400.
 
 - Garden plots left unused for some nights grow over with weeds again.

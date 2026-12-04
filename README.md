@@ -469,7 +469,8 @@ offline too: `web/sw.js`, a service worker, fetches everything from the
 network while there is one (so a refresh gets the latest build) and keeps
 the last page and wasm for when there isn't. With
 `web/manifest.webmanifest` and the icons (the hero, facing down) it can be
-put on a phone's home screen. To run it locally:
+put on a phone's home screen. Phones that can vibrate do for the big blasts
+(`AudioEvent::buzz`). To run it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown

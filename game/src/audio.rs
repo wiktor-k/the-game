@@ -25,6 +25,18 @@ pub enum AudioEvent {
     Sfx(Sfx),
 }
 
+impl AudioEvent {
+    /// How long to shake for this, in milliseconds, where there's a way to
+    /// (a phone's vibration, a motor): for the big blasts only.
+    pub fn buzz(self) -> u32 {
+        match self {
+            AudioEvent::Sfx(Sfx::Boom) => 150,
+            AudioEvent::Sfx(Sfx::Rock) => 80,
+            _ => 0,
+        }
+    }
+}
+
 /// Volumes in 1/256.
 const MUSIC_VOLUME: i32 = 200;
 const SFX_VOLUME: i32 = 256;
