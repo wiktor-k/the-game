@@ -514,6 +514,27 @@ pub fn scroll_of(skill: usize) -> usize {
         .unwrap_or(0)
 }
 
+/// Whether `skill` heals: one of the party, or mastered, everyone.
+pub fn heals(skill: usize) -> bool {
+    match SKILLS[skill].kind {
+        Kind::Heal(_) => true,
+        Kind::Star { of, .. } => matches!(SKILLS[of].kind, Kind::Heal(_)),
+        _ => false,
+    }
+}
+
+/// Whether `skill` heals everyone.
+pub fn heals_all(skill: usize) -> bool {
+    heals(skill)
+        && matches!(
+            SKILLS[skill].kind,
+            Kind::Star {
+                spread: Spread::All,
+                ..
+            }
+        )
+}
+
 /// Who does double technique `skill` with party member `m`: the one doing
 /// its technique and the one giving its element, `m` and another standing,
 /// each knowing theirs.

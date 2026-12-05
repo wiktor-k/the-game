@@ -576,7 +576,7 @@ n)`, `(rank n)`) the skill gets a star; beside it (`(zone)`, `(line)` or
 `(all)` with `(mp n)`, spells only) the build adds a starred skill of its
 own (`fire*`) after the plain one, listed once that's mastered: the spell's
 effect on every foe it reaches at once, its element and status counting,
-or healing the whole party.
+or healing the whole party (from the Skills tab too).
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1

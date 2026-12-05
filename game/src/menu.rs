@@ -866,7 +866,7 @@ impl Menu {
     }
 
     /// Who the skill with the cursor heals: up and down choose, A heals,
-    /// B goes back.
+    /// B goes back; one that heals everyone, A heals those standing.
     fn choose_healed(&mut self, pressed: Buttons, party: &mut [Stats], target: usize) -> Action {
         let skill = party
             .get(self.member)
@@ -880,7 +880,12 @@ impl Menu {
             self.message_ticks = 0;
             return Action::Play(Sfx::Close);
         }
-        let chosen = ui::step(target, pressed, party.len());
+        let all = skills::heals_all(skill);
+        let chosen = if all {
+            target
+        } else {
+            ui::step(target, pressed, party.len())
+        };
         self.target = Some(chosen);
         if !pressed.a {
             return match chosen != target {
@@ -890,6 +895,28 @@ impl Menu {
         }
         let healer = &party[self.member];
         let (cost, power) = (healer.cost(skill, None), healer.power(skill, None));
+        if all {
+            let gives = |s: &Stats| match s.hp {
+                0 => 0,
+                hp => hp.saturating_add(power).min(s.max_hp) - hp,
+            };
+            let total: u16 = party.iter().map(gives).sum();
+            let why = match () {
+                _ if healer.mp < cost => "Not enough MP.",
+                _ if total == 0 => "HP is full.",
+                _ => "",
+            };
+            if !why.is_empty() {
+                self.say(format_args!("{why}"));
+                return Action::Play(Sfx::Denied);
+            }
+            for stats in party.iter_mut() {
+                stats.hp += gives(stats);
+            }
+            party[self.member].mp -= cost;
+            self.say(format_args!("+{total} HP"));
+            return Action::Play(Sfx::Heal);
+        }
         let healed = &party[chosen];
         let after = healed.hp.saturating_add(power).min(healed.max_hp);
         let why = match () {
@@ -1281,7 +1308,10 @@ impl Menu {
             (Some(stats), Using::Item(item, _)) => others(stats, item),
             _ => heapless::Vec::new(),
         };
-        let all = matches!(using, Using::Item(item, _) if ITEMS[item].for_all());
+        let all = match using {
+            Using::Item(item, _) => ITEMS[item].for_all(),
+            Using::Heal { skill, .. } => skills::heals_all(skill),
+        };
         let effect = |stats: &Stats| match using {
             Using::Item(item, _) => stats.effect_of(item),
             Using::Heal { power, .. } => {
@@ -1327,6 +1357,16 @@ impl Menu {
             ui::marquee(d, &self.message, Point::new(left, top), width, ticks, WHITE)?;
         } else {
             ui::text(d, name, Point::new(left, top), WHITE)?;
+            // Mastered beside its plain one, starred.
+            if let Using::Heal { skill, .. } = using
+                && matches!(SKILLS[skill].kind, Kind::Star { .. })
+            {
+                let after = Point::new(
+                    left + (name.len() * CHAR.width as usize) as i32 + 1,
+                    top + 2,
+                );
+                skills::star(d, after, skills::YELLOW)?;
+            }
         }
         divider(d, &area, top + line + 1)?;
 
@@ -1988,8 +2028,7 @@ fn draw_caster<D: DrawTarget<Color = Rgb565>>(
 /// Whether `skill` does something in the menu, healing, and `stats` know
 /// it and have the MP.
 fn usable_here(stats: &Stats, skill: usize, progress: Option<Progress>) -> bool {
-    let heals = matches!(SKILLS[skill].kind, Kind::Heal(_));
-    heals && progress.is_none() && stats.mp >= stats.cost(skill, None)
+    skills::heals(skill) && progress.is_none() && stats.mp >= stats.cost(skill, None)
 }
 
 /// Item `item`'s name at `at`, `color`, and if it's a weapon with slots,
@@ -2558,6 +2597,41 @@ mod tests {
         );
         assert_eq!(party[0].mp, mp - SKILLS[heal].mp);
         assert!(party[1].hp > 1);
+    }
+
+    /// Care mastered beside Care heals everyone from the Skills tab too,
+    /// those standing, for its MP once; not when everyone's HP is full.
+    #[test]
+    fn healing_everyone_from_the_skills_tab() {
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0), Stats::new(1)];
+        let (heal, all) = (skill("heal"), skill("heal*"));
+        party[0].learnt[heal] = 2;
+        (party[0].mp, party[0].hp, party[1].hp) = (30, 1, 1);
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Open)
+        );
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(menu.target, Some(0), "choosing one");
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Heal)
+        );
+        assert_eq!(party[0].mp, 30 - SKILLS[all].mp);
+        assert!(party[0].hp > 1 && party[1].hp > 1, "not everyone healed");
+        for stats in &mut party {
+            stats.hp = stats.max_hp;
+        }
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Denied)
+        );
     }
 
     /// Changing a weapon with scrolls being learnt in it, on the status

@@ -20,7 +20,7 @@ use crate::{
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
-    skills::{self, Kind, MAX_SLOTS, Progress, Reach, Spread},
+    skills::{self, Kind, MAX_SLOTS, Progress, Reach, Spread, heals, heals_all},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -3417,27 +3417,6 @@ enum Aim {
     One,
     All,
     Reach(usize, Reach),
-}
-
-/// Whether `skill` heals: one of the party, or mastered, everyone.
-fn heals(skill: usize) -> bool {
-    match SKILLS[skill].kind {
-        Kind::Heal(_) => true,
-        Kind::Star { of, .. } => matches!(SKILLS[of].kind, Kind::Heal(_)),
-        _ => false,
-    }
-}
-
-/// Whether `skill` heals everyone.
-fn heals_all(skill: usize) -> bool {
-    heals(skill)
-        && matches!(
-            SKILLS[skill].kind,
-            Kind::Star {
-                spread: Spread::All,
-                ..
-            }
-        )
 }
 
 /// The monsters (a bit mask) a sweep's `hits` reach.
