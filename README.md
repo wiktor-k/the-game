@@ -567,9 +567,12 @@ learnt (by progress, rounded down: all of it only once learnt), and can be learn
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1
-(`CAST_STEP`), within ±50. Spells learn
-(100 + a)% as fast and are (100 + a/2)% as strong. The status screen
-shows the element they're most at home in.
+(`CAST_STEP`), within ±50. Spells learn (100 + a)% as fast and are
+(100 + 2a)% as strong above 0, (100 + a)% below: twice as strong at 50,
+half at −50. A scroll used in battle is a quarter stronger than its
+spell's base, so more than one cast with no affinity, less than one at
+home in the element. The status screen shows the element they're most at
+home in.
 
 ## Fishing
 

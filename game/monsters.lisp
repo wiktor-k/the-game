@@ -65,7 +65,7 @@
   (on dead (drop question-seed 1) (drop life-scroll 2) (drop snake-card 4) (drop ice-scroll 5) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (immune ice)
-  (on turn (when (chance 10) (cast rock-scroll)) (attack))
+  (on turn (when (chance 10) (rock 35)) (attack))
   (on dead
     (drop question-seed 1) (drop skull-card 3) (drop wall-scroll 3) (drop sushi 5) (drop rock-scroll 15) (drop cookie 25)
     (drop apple 50)
@@ -74,7 +74,7 @@
   (on dead (drop question-seed 1) (drop life-scroll 3) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (absorb fire)
-  (on turn (when (chance 15) (cast fire-scroll)) (attack))
+  (on turn (when (chance 15) (fire 30)) (attack))
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fury-scroll 3) (drop fire-scroll 6) (drop noodles 20) (drop apple 50)))
 ; Hinoki Forest.
 ; Mushrooms are slow and tough and mend each other.

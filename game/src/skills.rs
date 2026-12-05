@@ -336,8 +336,9 @@ impl Stats {
         })
     }
 
-    /// How strong casting `skill` is for them: half at first, more for an
-    /// element they're at home in.
+    /// How strong casting `skill` is for them: half at first; up to twice
+    /// as strong in an element they're at home in, down to half in one
+    /// they aren't.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
         let (base, element) = match SKILLS[skill].kind {
             Kind::Spell(spell, n) => (u32::from(n), Some(spell)),
@@ -349,7 +350,8 @@ impl Stats {
             None => base,
         };
         let lean = element.map_or(0, |e| i32::from(self.affinity[e as usize]));
-        (learnt as i32 * (200 + lean) / 200).max(1) as u16
+        let scale = if lean > 0 { 100 + 2 * lean } else { 100 + lean };
+        (learnt as i32 * scale / 100).max(1) as u16
     }
 }
 
@@ -641,6 +643,26 @@ mod tests {
         let (mut same, _) = hero(&["fury-scroll", "fury-scroll"]);
         same.teach(40);
         assert_eq!(same.scrolls.map(|s| s.map(|s| s.ap)), [Some(60), Some(60)]);
+    }
+
+    /// Affinity: a spell twice as strong at home in its element, half as
+    /// strong against it; its scroll in between, stronger than it with
+    /// none.
+    #[test]
+    fn affinity_against_scrolls() {
+        let (mut stats, _) = hero(&[]);
+        let fire = skill("fire");
+        let (Kind::Spell(_, base), crate::items::Effect::Spell(_, scroll)) =
+            (SKILLS[fire].kind, ITEMS[item("fire-scroll")].effect)
+        else {
+            panic!("fire isn't a spell");
+        };
+        let mut at = |affinity: i8| {
+            stats.affinity[Spell::Fire as usize] = affinity;
+            stats.power(fire, None)
+        };
+        assert_eq!((at(50), at(-50)), (2 * base, base / 2));
+        assert!(at(0) < scroll && scroll < at(25));
     }
 
     /// Being learnt, a spell costs more, hits softer and may fizzle.

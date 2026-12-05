@@ -171,26 +171,28 @@
   "Golden egg on rice, light as a feather.")
 
 ; Scrolls cast a spell in battle; monsters drop them now and then. In a
-; weapon's slot, they teach their skill instead (skills.lisp).
+; weapon's slot, they teach their skill instead (skills.lisp). A quarter
+; stronger than the spell's base: more than it's cast with no affinity,
+; less than at home in its element.
 
-(item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 30)
+(item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 50)
   "Warm to the touch."
   (price 40) (teaches fire))
 
-(item ice-scroll "Ice Scroll" "Scroll/ScrollIce.png" (ice 40)
+(item ice-scroll "Ice Scroll" "Scroll/ScrollIce.png" (ice 60)
   "Frost on the edges."
   (price 60) (teaches ice))
 
-(item thunder-scroll "Bolt Scroll" "Scroll/ScrollThunder.png" (thunder 50)
+(item thunder-scroll "Bolt Scroll" "Scroll/ScrollThunder.png" (thunder 75)
   "It crackles."
   (price 80) (teaches bolt))
 
-(item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35)
+(item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 55)
   "Heavy as a stone."
   (price 70) (teaches rock))
 
 ; Its id stays heal-scroll, for saves.
-(item heal-scroll "Care Scroll" "Scroll/ScrollPlant.png" (heal 30)
+(item heal-scroll "Care Scroll" "Scroll/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
   (price 50) (teaches heal))
 

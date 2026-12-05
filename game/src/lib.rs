@@ -6643,6 +6643,7 @@ mod battle_tests {
         while game.battle.is_none() {
             game.update(right);
         }
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 200);
         let hp = game.battle.as_ref().unwrap().enemy_hp(0);
         // Use, the scroll, back out, the scroll again, at the snake.
         fight_until(&mut game, &[up, A, A, b, A, A], |game| {
@@ -6656,7 +6657,7 @@ mod battle_tests {
     }
 
     /// In a battle in the arena with `monster`, the party hard to hurt,
-    /// holding `scroll`.
+    /// holding `scroll`, the monster sturdy enough to take it.
     fn scroll_fight(monster: &str, scroll: &str) -> (Game, usize) {
         let kind = assets::MONSTERS.iter().position(|m| m.name == monster);
         let mut game = Game::with_map(Map::new(arena(kind.unwrap() as u16)), Point::new(16, 46));
@@ -6670,6 +6671,7 @@ mod battle_tests {
         while game.battle.is_none() {
             game.update(right);
         }
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 200);
         (game, scroll)
     }
 
@@ -6801,18 +6803,18 @@ mod battle_tests {
         game.battle.as_mut().unwrap().set_enemy_hp(0, 200);
         cast(&mut game, scroll);
         let battle = game.battle.as_ref().unwrap();
-        assert_eq!(battle.enemy_hp(0), 200 - 60);
+        assert_eq!(battle.enemy_hp(0), 200 - 100);
         assert_eq!(battle.status_of(0), Some(battle::Status::Burn));
         // Burning, a tenth of its HP at each of its turns.
         let hp = |game: &Game| game.battle.as_ref().unwrap().enemy_hp(0);
-        fight_until(&mut game, &DEFEND, |game| hp(game) < 140);
-        assert_eq!(hp(&game), 140 - 6);
+        fight_until(&mut game, &DEFEND, |game| hp(game) < 100);
+        assert_eq!(hp(&game), 100 - 6);
         // Slime3 absorbs ice: fire, three times. A boss: no status.
         let (mut game, scroll) = scroll_fight("Slime3", "fire-scroll");
         let hp = game.battle.as_ref().unwrap().enemy_hp(0);
         cast(&mut game, scroll);
         let battle = game.battle.as_ref().unwrap();
-        assert_eq!(battle.enemy_hp(0), hp - 90);
+        assert_eq!(battle.enemy_hp(0), hp - 150);
         assert_eq!(battle.status_of(0), None, "a status on a boss");
     }
 
@@ -6842,7 +6844,7 @@ mod battle_tests {
             Some(usize::from(rock))
         );
         fight_until(&mut game, &DEFEND, |game| game.party[0].hp < hp);
-        assert_eq!(game.party[0].hp, hp.saturating_sub(35));
+        assert_eq!(game.party[0].hp, hp.saturating_sub(55));
     }
 
     /// Something that heals all, in battle: no one to choose, everyone
