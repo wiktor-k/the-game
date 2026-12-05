@@ -503,6 +503,13 @@ impl Duel {
     /// In a perfect game, the cards the winner takes: all the loser's,
     /// blockers too.
     pub fn all_taken(&self) -> impl Iterator<Item = usize> + '_ {
+        let card = |at| self.board.card(at).map(|p| usize::from(p.card));
+        self.all_taken_at().filter_map(card)
+    }
+
+    /// Where the cards [`Duel::all_taken`] takes lie: the ones shown
+    /// taken.
+    fn all_taken_at(&self) -> impl Iterator<Item = usize> + '_ {
         let winner = match self.result {
             Outcome::WonAll => Some(Side::You),
             Outcome::LostAll => Some(Side::Them),
@@ -510,10 +517,7 @@ impl Duel {
         };
         let taken = move |p: &Placed, winner| p.owner != winner && (p.side == winner || p.blocks());
         winner.into_iter().flat_map(move |winner| {
-            (0..SQUARES).filter_map(move |at| {
-                let p = self.board.card(at).filter(|p| taken(p, winner))?;
-                Some(usize::from(p.card))
-            })
+            (0..SQUARES).filter(move |&at| self.board.card(at).is_some_and(|p| taken(&p, winner)))
         })
     }
 
@@ -601,13 +605,9 @@ impl Duel {
             })?;
             match (self.phase, self.result) {
                 (Phase::Take, _) => self.draw_spoils(d, owned)?,
-                (_, Outcome::WonAll) => {
-                    for at in self.spoils(Side::You) {
-                        self.draw_square(d, at)?;
-                    }
-                }
-                (_, Outcome::LostAll) => {
-                    for at in self.spoils(Side::Them) {
+                // What a perfect game takes: blockers too, never flipped.
+                (_, Outcome::WonAll | Outcome::LostAll) => {
+                    for at in self.all_taken_at() {
                         self.draw_square(d, at)?;
                     }
                 }
@@ -1161,7 +1161,7 @@ mod tests {
     }
 
     /// A blocker never changes sides, so it's never taken; but a perfect
-    /// game takes it too.
+    /// game takes it too, and shows it taken.
     #[test]
     fn only_a_perfect_game_takes_a_blocker() {
         let owned = owned();
@@ -1176,5 +1176,7 @@ mod tests {
         duel.board.0[10] = blocker;
         duel.update(A, &owned);
         assert!(duel.all_taken().any(|card| card == zero));
+        assert!(duel.all_taken_at().any(|at| at == 10), "not shown taken");
+        assert_eq!(duel.all_taken_at().count(), duel.all_taken().count());
     }
 }
