@@ -353,10 +353,8 @@ impl Stats {
             let Some((skill, progress)) = self.learning(n) else {
                 continue;
             };
-            // Spells learn faster in an element they're at home in.
-            let lean = SKILLS[skill]
-                .element()
-                .map_or(0, |e| i32::from(self.affinity[e as usize]));
+            // Spells learn faster in what they're at home in.
+            let lean = home(skill).map_or(0, |h| i32::from(self.affinity[h]));
             let gained = ap * share / 100 * (100 + lean).max(0) as u32 / 100;
             let total = progress.ap + gained;
             if total < progress.needed {
@@ -369,8 +367,8 @@ impl Stats {
             self.learnt[skill] = self.learnt[skill].saturating_add(1);
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
-                Kind::Spell(spell, _) => self.lean(spell, AFFINITY_STEP),
-                Kind::Heal(_) | Kind::Tech(..) | Kind::Double { .. } | Kind::Star { .. } => {}
+                Kind::Spell(..) | Kind::Heal(_) => self.lean_with(skill, AFFINITY_STEP),
+                Kind::Tech(..) | Kind::Double { .. } | Kind::Star { .. } => {}
             }
             let _ = learnt.push(skill);
         }
@@ -380,12 +378,28 @@ impl Stats {
     /// Moves their affinity `by` towards `element`, and as far away from
     /// the opposite one, within `MAX_AFFINITY`.
     pub fn lean(&mut self, element: Spell, by: i8) {
-        let mut lean = |e: Spell, by: i8| {
-            let a = &mut self.affinity[e as usize];
-            *a = (*a + by).clamp(-MAX_AFFINITY, MAX_AFFINITY);
+        self.lean_home(element as usize, by);
+        self.lean_home(element.opposite() as usize, -by);
+    }
+
+    /// Moves their affinity `by` towards what `skill` is cast in (for a
+    /// mastered one, its plain one's): an element, or leaf magic, which has
+    /// no opposite.
+    pub fn lean_with(&mut self, skill: usize, by: i8) {
+        let skill = match SKILLS[skill].kind {
+            Kind::Star { of, .. } => of,
+            _ => skill,
         };
-        lean(element, by);
-        lean(element.opposite(), -by);
+        match SKILLS[skill].kind {
+            Kind::Spell(spell, _) => self.lean(spell, by),
+            Kind::Heal(_) => self.lean_home(LEAF, by),
+            _ => {}
+        }
+    }
+
+    fn lean_home(&mut self, home: usize, by: i8) {
+        let a = &mut self.affinity[home];
+        *a = (*a + by).clamp(-MAX_AFFINITY, MAX_AFFINITY);
     }
 
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,
@@ -462,18 +476,18 @@ impl Stats {
     /// as strong in an element they're at home in, down to half in one
     /// they aren't.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
-        let (base, element) = match SKILLS[skill].kind {
+        let base = match SKILLS[skill].kind {
             // As strong as its plain one.
             Kind::Star { of, .. } => return self.power(of, None),
-            Kind::Spell(spell, n) => (u32::from(n), Some(spell)),
-            Kind::Heal(n) | Kind::Tech(n, _) | Kind::Double { hit: n, .. } => (u32::from(n), None),
-            Kind::Gain(_, n) => (u32::from(n), None),
+            Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) => n,
+            Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
         };
+        let base = u32::from(base);
         let learnt = match progress {
             Some(p) => (base + p.of(base)) / 2,
             None => base,
         };
-        let lean = element.map_or(0, |e| i32::from(self.affinity[e as usize]));
+        let lean = home(skill).map_or(0, |h| i32::from(self.affinity[h]));
         let scale = if lean > 0 { 100 + 2 * lean } else { 100 + lean };
         // Mastered in its place, stronger still.
         let scale = match SKILLS[skill].master {
@@ -486,18 +500,30 @@ impl Stats {
     }
 }
 
-/// The elements they're most at home in, if above none: both on a tie.
-pub fn leaning(stats: &Stats) -> impl Iterator<Item = Spell> + '_ {
-    const ELEMENTS: [Spell; 4] = [Spell::Fire, Spell::Ice, Spell::Thunder, Spell::Rock];
-    let most = stats.affinity.iter().copied().max().unwrap_or(0);
-    ELEMENTS
-        .into_iter()
-        .filter(move |&e| most > 0 && stats.affinity[e as usize] == most)
+/// Where leaf magic's affinity is kept, after the elements'.
+pub const LEAF: usize = 4;
+
+/// What `skill` is cast in, by its place in `Stats::affinity`: its
+/// element, or for healing, leaf magic.
+fn home(skill: usize) -> Option<usize> {
+    match SKILLS[skill].kind {
+        Kind::Spell(spell, _) => Some(spell as usize),
+        Kind::Heal(_) => Some(LEAF),
+        _ => None,
+    }
 }
 
-/// An element's icon: that of the scroll teaching its spell.
-pub fn element_icon(element: Spell) -> &'static Sheet {
-    let skill = (0..SKILL_COUNT).find(|&s| SKILLS[s].element() == Some(element));
+/// What they're most at home in, if above none, all of them on a tie: by
+/// place in `Stats::affinity`, elements then leaf.
+pub fn leaning(stats: &Stats) -> impl Iterator<Item = usize> + '_ {
+    let most = stats.affinity.iter().copied().max().unwrap_or(0);
+    (0..stats.affinity.len()).filter(move |&h| most > 0 && stats.affinity[h] == most)
+}
+
+/// The icon of what's at place `home` in `Stats::affinity`: that of the
+/// scroll teaching its spell, Care's for leaf.
+pub fn home_icon(home: usize) -> &'static Sheet {
+    let skill = (0..SKILL_COUNT).find(|&s| self::home(s) == Some(home));
     ITEMS[skill.map_or(0, scroll_of)].icon
 }
 
@@ -804,11 +830,14 @@ mod tests {
     fn leaning_towards_an_element() {
         let mut stats = Stats::new(0);
         let lean = |stats: &Stats| leaning(stats).collect::<std::vec::Vec<_>>();
-        stats.affinity = [10, -10, 0, 0];
-        assert_eq!(lean(&stats), [Spell::Fire]);
-        stats.affinity = [10, -10, 10, 0];
-        assert_eq!(lean(&stats), [Spell::Fire, Spell::Thunder]);
-        stats.affinity = [0, -10, 0, 0];
+        stats.affinity = [10, -10, 0, 0, 0];
+        assert_eq!(lean(&stats), [Spell::Fire as usize]);
+        stats.affinity = [10, -10, 10, 0, 10];
+        assert_eq!(
+            lean(&stats),
+            [Spell::Fire as usize, Spell::Thunder as usize, LEAF]
+        );
+        stats.affinity = [0, -10, 0, 0, 0];
         assert!(lean(&stats).is_empty());
     }
 
@@ -901,6 +930,34 @@ mod tests {
         assert!(at(0) < scroll && scroll < at(25));
     }
 
+    /// Leaf magic: Care (and Care mastered) heals as an element's spell
+    /// hurts, twice as much at home in it, half against it; learning it
+    /// and casting it move leaf affinity, which has no opposite.
+    #[test]
+    fn leaf_affinity() {
+        let (care, star) = (skill("heal"), skill("heal*"));
+        let (mut stats, _) = hero(&["heal-scroll"]);
+        stats.affinity = [0; 5];
+        let needed = stats.needed(care);
+        assert_eq!(stats.teach(needed).as_slice(), [care]);
+        assert_eq!(stats.affinity, [0, 0, 0, 0, 10]);
+        stats.lean_with(star, CAST_STEP);
+        assert_eq!(stats.affinity, [0, 0, 0, 0, 11]);
+        let Kind::Heal(base) = SKILLS[care].kind else {
+            panic!("Care doesn't heal");
+        };
+        let mut at = |leaf: i8| {
+            stats.affinity[LEAF] = leaf;
+            (stats.power(care, None), stats.power(star, None))
+        };
+        assert_eq!(at(0), (base, base));
+        assert_eq!(at(50), (2 * base, 2 * base));
+        assert_eq!(at(-50).0, base / 2);
+        assert_eq!(leaning(&stats).collect::<heapless::Vec<_, 5>>(), []);
+        stats.affinity[LEAF] = 20;
+        assert_eq!(leaning(&stats).collect::<heapless::Vec<_, 5>>(), [LEAF]);
+    }
+
     /// Being learnt, a spell costs more, hits softer and may fizzle.
     #[test]
     fn spells_being_learnt_are_weaker() {
@@ -909,7 +966,7 @@ mod tests {
         let start = stats.spells()[0].1;
         assert_eq!(stats.cost(ice, start), 2 * SKILLS[ice].mp);
         assert_eq!(success(start), FIRST_SUCCESS);
-        stats.affinity = [0; 4];
+        stats.affinity = [0; 5];
         let Kind::Spell(_, power) = SKILLS[ice].kind else {
             panic!("ice isn't a spell");
         };

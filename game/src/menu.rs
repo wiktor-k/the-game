@@ -914,6 +914,7 @@ impl Menu {
                 stats.hp += gives(stats);
             }
             party[self.member].mp -= cost;
+            party[self.member].lean_with(skill, skills::CAST_STEP);
             self.say(format_args!("+{total} HP"));
             return Action::Play(Sfx::Heal);
         }
@@ -932,6 +933,7 @@ impl Menu {
         self.say(format_args!("+{} HP", after - healed.hp));
         party[chosen].hp = after;
         party[self.member].mp -= cost;
+        party[self.member].lean_with(skill, skills::CAST_STEP);
         Action::Play(Sfx::Heal)
     }
 
@@ -1687,8 +1689,8 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     ui::text_right(d, page, Point::new(right, top), GREY)?;
     // The elements they're at home in.
     let mut x = side.x + (stats.name.len() as i32 + 1) * CHAR.width as i32;
-    for element in skills::leaning(stats) {
-        skills::crisp(d, skills::element_icon(element), Point::new(x, top - 1))?;
+    for home in skills::leaning(stats) {
+        skills::crisp(d, skills::home_icon(home), Point::new(x, top - 1))?;
         x += 13;
     }
     // Two columns: HP, MP; attack, defence, speed with gear.

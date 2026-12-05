@@ -14,6 +14,8 @@
   - Double techs, as in Chrono Trigger: a tech combined with an element
     (doing the same, elementally) or with the other hero's tech.
   - A chance to turn a monster into its card; a 30% critical.
+  - Sap: a monster's action taking MP, its number in a colour of its own
+    (darker blue or violet); check how Chrono Trigger shows Osmose first.
   - Passive scrolls that work only while socketed (max HP +20%), never
     learnt. Weapons with bad scrolls that can't be taken out the usual
     way, like FFX's celestial weapons.

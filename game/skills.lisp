@@ -10,6 +10,7 @@
 ;   (twice at first), and it's weaker (half at first) and may fizzle.
 ; - learn: the AP to learn it; faster in an element the character is at
 ;   home in (party.lisp's affinity), which learning it moves their way.
+;   Healing is leaf magic, with an affinity of its own and no opposite.
 ; - (rank n), optional: how long until the caster's next turn, 1 to 8, as
 ;   in Final Fantasy X: 3 (as an attack) unless given, 2 for something
 ;   quick, up to 8 for something mighty. A wait of rank/3 times their usual.

@@ -20,7 +20,7 @@ use crate::{
     duel::Taken,
     items::{self, Party, Stats},
     scaled::Dim,
-    skills::Socketed,
+    skills::{self, Socketed},
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -136,7 +136,17 @@ impl Writer {
                 self.name(SKILL_IDS[k]);
                 self.put(&[s.learnt[k]]);
             }
-            self.put(&s.affinity.map(|a| a as u8));
+            // The elements'; leaf, added later, at the end.
+            for &a in &s.affinity[..skills::LEAF] {
+                self.put(&[a as u8]);
+            }
+        }
+    }
+
+    /// Each one's affinity for leaf magic.
+    fn leaf(&mut self, party: &Party) {
+        for s in party {
+            self.put(&[s.affinity[skills::LEAF] as u8]);
         }
     }
 }
@@ -175,7 +185,18 @@ impl Reader<'_> {
                     s.learnt[k] = n;
                 }
             }
-            s.affinity = self.take::<4>()?.map(|a| a as i8);
+            let elements = self.take::<{ skills::LEAF }>()?;
+            for (a, &b) in s.affinity.iter_mut().zip(&elements) {
+                *a = b as i8;
+            }
+        }
+        Some(())
+    }
+
+    /// See [`Writer::leaf`].
+    fn leaf(&mut self, party: &mut Party) -> Option<()> {
+        for s in party.iter_mut() {
+            s.affinity[skills::LEAF] = self.u8()? as i8;
         }
         Some(())
     }
@@ -257,6 +278,8 @@ impl Save {
         w.put(&0u32.to_le_bytes());
         w.skills(&self.party);
         w.skills(&self.bench);
+        w.leaf(&self.party);
+        w.leaf(&self.bench);
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -323,6 +346,8 @@ impl Save {
         let mut party = party;
         // Skills last, after the bench, for older saves.
         let _ = r.skills(&mut party).and_then(|()| r.skills(&mut bench));
+        // Leaf affinity after that, for older saves still.
+        let _ = r.leaf(&mut party).and_then(|()| r.leaf(&mut bench));
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -643,7 +668,7 @@ mod tests {
                 }),
             ],
             learnt,
-            affinity: [-20, 0, 30, 0],
+            affinity: [-20, 0, 30, 0, 15],
             ..Stats::new(1)
         });
         let mut inventory = [0; ITEM_COUNT];
@@ -700,6 +725,26 @@ mod tests {
         assert_eq!(back.bench[0].attack, 5);
     }
 
+    /// Saves from before leaf affinity load, with what the characters
+    /// start with.
+    #[test]
+    fn older_saves_have_no_leaf() {
+        let save = save();
+        let bytes = save.encode();
+        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
+        let leaf = save.party.len() + save.bench.len();
+        let mut old: heapless::Vec<u8, SAVE_SIZE> =
+            heapless::Vec::from_slice(&bytes[..len - 4 - leaf]).unwrap();
+        let new_len = (old.len() + 4) as u16;
+        old[3..5].copy_from_slice(&new_len.to_le_bytes());
+        let sum = hash(&old);
+        let _ = old.extend_from_slice(&sum.to_le_bytes());
+        let back = Save::decode(&old).expect("didn't load");
+        let (was, rin) = (save.party[1].affinity, back.party[1].affinity);
+        assert_eq!(rin[..skills::LEAF], was[..skills::LEAF]);
+        assert_eq!(rin[skills::LEAF], Stats::new(1).affinity[skills::LEAF]);
+    }
+
     /// Scales saved before they were an item come back in the bag.
     #[test]
     fn scales_from_older_saves_go_in_the_bag() {
@@ -709,7 +754,8 @@ mod tests {
         let skills: usize = (save.party.iter().chain(&save.bench))
             .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
             .sum();
-        let at = len - 4 - skills - 4;
+        let leaf = save.party.len() + save.bench.len();
+        let at = len - 4 - leaf - skills - 4;
         bytes[at..at + 4].copy_from_slice(&21u32.to_le_bytes());
         let sum = hash(&bytes[..len - 4]);
         bytes[len - 4..len].copy_from_slice(&sum.to_le_bytes());
@@ -734,7 +780,7 @@ mod tests {
             .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
             .sum();
         let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
-        let after = after + skills;
+        let after = after + skills + save.party.len();
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;

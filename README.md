@@ -412,8 +412,8 @@ from `Actor/Monster` too, like `Skull`; those have no poses of their own,
 so they strike, fall and cheer as they stand. Stats are without gear;
 `(gear …)` lists what they start with on; `(favorite …)`, a food that
 heals them half as much again ("Loves it!", a heart in battle);
-`(affinity …)`, how at home they are in each element, −50 to 50 (0 if
-left out; see Skills). The party
+`(affinity …)`, how at home they are in each element and in leaf magic
+(`(leaf n)`), −50 to 50 (0 if left out; see Skills). The party
 holds three
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
 `(party-full)` first. Whoever leaves keeps their stats and skills (the save
@@ -581,12 +581,13 @@ or healing the whole party (from the Skills tab too).
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1
-(`CAST_STEP`), within ±50. Spells learn (100 + a)% as fast and are
-(100 + 2a)% as strong above 0, (100 + a)% below: twice as strong at 50,
-half at −50. A scroll used in battle is a quarter stronger than its
-spell's base, so more than one cast with no affinity, less than one at
-home in the element. The status screen shows the element they're most at
-home in.
+(`CAST_STEP`), within ±50. Healing (Care) is leaf magic, the same with no
+opposite (`affinity[LEAF]`, after the four elements; saved at the end, so
+older saves load). Spells learn (100 + a)% as fast and are (100 + 2a)% as
+strong above 0, (100 + a)% below: twice as strong at 50, half at −50. A
+scroll used in battle is a quarter stronger than its spell's base, so
+more than one cast with no affinity, less than one at home in the
+element. The status screen shows what they're most at home in.
 
 ## Fishing
 

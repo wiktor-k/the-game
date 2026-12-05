@@ -1152,6 +1152,7 @@ impl Battle {
                 Some(spell_look(spell).sound)
             }
             (Kind::Star { .. }, Fighter::Party(_)) => {
+                party[member].lean_with(skill, skills::CAST_STEP);
                 let mut healed = 0;
                 for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
                     stats.hp = stats.hp.saturating_add(power).min(stats.max_hp);
@@ -1166,6 +1167,7 @@ impl Battle {
                 Some(Sfx::Heal)
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
+                party[member].lean_with(skill, skills::CAST_STEP);
                 let healed = &mut party[m];
                 let hp = healed.hp;
                 healed.hp = healed.hp.saturating_add(power).min(healed.max_hp);

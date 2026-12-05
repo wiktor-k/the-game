@@ -12,7 +12,8 @@
 ;   much again.
 ; - (affinity (fire n) …): optional, how at home they are with each
 ;   element, -50 to 50: spells in it learn faster and hit harder, up to
-;   twice as hard at 50, half as hard at -50.
+;   twice as hard at 50, half as hard at -50. (leaf n): the same for leaf
+;   magic, healing, which has no opposite.
 
 (character hiro "Hero" "Boy" (hp 64 100) (mp 10 10) (attack 9) (defense 8) (speed 10) (gear ninjaku) (favorite okonomiyaki) (affinity (fire 10) (ice -10)))
 (character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki) (affinity (thunder 10) (rock -10)))

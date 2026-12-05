@@ -915,9 +915,7 @@ impl Game {
                     self.menu = None;
                     let caster = &mut self.party[member];
                     caster.mp -= caster.cost(skill, None);
-                    if let Some(element) = assets::SKILLS[skill].element() {
-                        caster.lean(element, skills::CAST_STEP);
-                    }
+                    caster.lean_with(skill, skills::CAST_STEP);
                     self.cast_spell(skill);
                 }
                 Action::Save(slot) => self.save_to(slot),

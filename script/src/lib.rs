@@ -1309,8 +1309,9 @@ pub struct Character {
     /// The id of a food that heals them half as much again.
     pub favorite: Option<String>,
     /// How at home with each element they are, -50 to 50, in the order of
-    /// [`Spell`]: faster to learn, stronger to cast.
-    pub affinity: [i8; 4],
+    /// [`Spell`], then leaf magic (healing): faster to learn, stronger to
+    /// cast.
+    pub affinity: [i8; 5],
 }
 
 /// Reads the character list; a character's number is its position in it.
@@ -1344,7 +1345,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             speed: 0,
             gear: Vec::new(),
             favorite: None,
-            affinity: [0; 4],
+            affinity: [0; 5],
         };
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
         for expr in stats {
@@ -1365,10 +1366,13 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                         let (name, [n], line) = form(element)? else {
                             return Err(format!("line {}: expected (fire n)", element.line()));
                         };
-                        let Some(spell) = Spell::named(name) else {
-                            return Err(format!("line {line}: no element {name}"));
+                        // Leaf magic after the elements, with no opposite.
+                        let at = match (Spell::named(name), name) {
+                            (Some(spell), _) => spell as usize,
+                            (None, "leaf") => 4,
+                            _ => return Err(format!("line {line}: no element {name}")),
                         };
-                        c.affinity[spell as usize] = int(n, -50..=50)? as i8;
+                        c.affinity[at] = int(n, -50..=50)? as i8;
                     }
                 }
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
@@ -3340,7 +3344,11 @@ mod tests {
             r#"(character h "H" "Boy" (hp 1 1) (mp 0 0) (speed 1) (affinity (fire 10) (ice -10)))"#,
         )
         .unwrap();
-        assert_eq!(hero[0].affinity, [10, -10, 0, 0]);
+        assert_eq!(hero[0].affinity, [10, -10, 0, 0, 0]);
+        let healer = characters(
+            r#"(character h "H" "Boy" (hp 1 1) (mp 0 0) (speed 1) (affinity (leaf 20)))"#,
+        );
+        assert_eq!(healer.unwrap()[0].affinity, [0, 0, 0, 0, 20]);
     }
 
     #[test]

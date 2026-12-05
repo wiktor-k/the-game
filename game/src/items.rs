@@ -296,7 +296,7 @@ pub struct CharacterDef {
     /// A food that heals them half as much again.
     pub favorite: Option<u16>,
     /// How at home with each element, -50 to 50, see [`Stats::affinity`].
-    pub affinity: [i8; 4],
+    pub affinity: [i8; 5],
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -331,8 +331,10 @@ pub struct Stats {
     /// and again.
     pub learnt: [u8; SKILL_COUNT],
     /// How at home with each element they are, -50 to 50, in the order of
-    /// [`Spell`]: spells learn faster and hit harder. Learning one moves it.
-    pub affinity: [i8; 4],
+    /// [`Spell`], then leaf magic (healing, `skills::LEAF`, with no
+    /// opposite): spells learn faster and are stronger. Learning one, and
+    /// casting it, moves it.
+    pub affinity: [i8; 5],
 }
 
 impl Stats {
