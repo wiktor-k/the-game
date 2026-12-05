@@ -7069,9 +7069,36 @@ mod battle_tests {
             });
         }
         fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[water] == 0);
-        let [hp, _, mp] = game.battle.as_ref().unwrap().numbers();
+        let [hp, _, mp, _] = game.battle.as_ref().unwrap().numbers();
         assert_eq!((hp, mp), (vec![], vec![10]));
         assert_eq!(game.party[0].mp, 11);
+    }
+
+    /// Sap, an ice spell, takes MP from whoever in the party has most, no
+    /// more than they have, the number white with "MP".
+    #[test]
+    fn sap_takes_mp() {
+        let (mut game, _) = scroll_fight("Snake", "rock-scroll");
+        let _ = game.party.push(Stats::new(1));
+        let ops: &'static [crate::npc::Op] =
+            Box::leak(Box::new([crate::npc::Op::Sap(3), crate::npc::Op::End]));
+        let sapper = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops,
+            turn: Some(0),
+            ..assets::MONSTERS[0]
+        }));
+        game.battle.as_mut().unwrap().set_def(0, sapper);
+        for stats in game.party.iter_mut() {
+            (stats.max_hp, stats.hp, stats.defense) = (999, 999, 999);
+        }
+        (game.party[0].mp, game.party[1].mp) = (2, 10);
+        fight_until(&mut game, &DEFEND, |game| game.party[1].mp < 10);
+        assert_eq!((game.party[0].mp, game.party[1].mp), (2, 7));
+        (game.party[0].mp, game.party[1].mp) = (2, 1);
+        fight_until(&mut game, &DEFEND, |game| game.party[0].mp < 2);
+        assert_eq!((game.party[0].mp, game.party[1].mp), (0, 1));
+        let [hp, _, _, lost] = game.battle.as_ref().unwrap().numbers();
+        assert!(hp.is_empty() && lost.ends_with(&[2]), "{lost:?}");
     }
 
     /// A dish only heals outside battle; in battle it's eaten for its

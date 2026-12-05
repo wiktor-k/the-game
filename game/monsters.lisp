@@ -37,7 +37,8 @@
 ;   HP a turn), ice slows (turns half as often), thunder shocks (defense
 ;   halved).
 ;
-; Actions: (attack); (drain), a weaker bite that heals it as much; spells,
+; Actions: (attack); (drain), a weaker bite that heals it as much; (sap n),
+; an ice spell taking n MP from whoever in the party has most; spells,
 ; (fire n), (ice n), (thunder n) and (rock n), n damage whatever the
 ; defense, or (cast fire-scroll), a scroll's spell, the scroll shown; (heal n),
 ; n HP back to a hurt one of its side, itself too, at random, or (heal-all n)
@@ -122,4 +123,5 @@
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (immune rock)
+  (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
   (on dead (drop question-seed 1) (drop dash-scroll 3) (drop bat-card 5) (drop thunder-scroll 6) (drop onigiri 25) (drop apple 50)))

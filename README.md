@@ -448,7 +448,9 @@ which is what the monster does:
 | `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); sure ones (100), like a boss's key, all come on top of it. What it leaves goes in the bag as it vanishes, kept even if the party then loses or runs (a note each then); won, one line names it all, each with its icon, with the AP and the gold: "Got Apple, 3 AP and $100", scrolling by if it doesn't fit. An action is one last thing before it's gone |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
-much; spells, the same as items':
+much; `(sap n)`, an ice spell taking n MP (no more than they have) from
+whoever in the party has most, the number white with a small "MP" (MP
+back is blue); spells, the same as items':
 `(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)`; `(cast fire-scroll)`, a
 scroll's spell, with its icon and name shown; `(heal n)`, n HP back to a hurt one
 of its side at random, itself too, or `(heal-all n)` to each hurt one;

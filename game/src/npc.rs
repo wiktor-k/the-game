@@ -98,6 +98,8 @@ pub enum Op {
     },
     Attack,
     Drain,
+    /// So much MP from whoever in the party has most.
+    Sap(u16),
     Spell(Spell, u16),
     /// Uses up a scroll, item `n`, casting its spell, and shows it.
     Cast(u16),
@@ -826,6 +828,7 @@ impl Npc {
                 | Op::JumpIfHpBelow { .. }
                 | Op::Attack
                 | Op::Drain
+                | Op::Sap(_)
                 | Op::Spell(..)
                 | Op::Cast(_)
                 | Op::HealAlly(_)

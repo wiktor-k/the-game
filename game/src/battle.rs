@@ -115,6 +115,8 @@ fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
 enum Deed {
     Attack,
     Drain,
+    /// So much MP from whoever in the party has most: an ice spell.
+    Sap(u16),
     Spell(Spell, u16),
     /// Using up a scroll, an item: its spell.
     Cast(usize),
@@ -281,19 +283,20 @@ struct Popup {
 }
 
 /// What a number rising over a head is, by its colour, as in Chrono
-/// Trigger: damage white, HP back green, MP back blue with a small "MP"
-/// after it, as in Final Fantasy X.
+/// Trigger: damage white, HP back green, MP back blue; MP with a small
+/// "MP" after it, as in Final Fantasy X, white if taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Number {
     Damage,
     Hp,
     Mp,
+    MpLost,
 }
 
 impl Number {
     fn color(self) -> Rgb565 {
         match self {
-            Number::Damage => WHITE,
+            Number::Damage | Number::MpLost => WHITE,
             Number::Hp => ui::GREEN,
             Number::Mp => Rgb565::new(8, 44, 31),
         }
@@ -319,13 +322,14 @@ enum Act {
     /// Monster `i` was beaten: it blinks, then goes up in smoke.
     Vanish(usize),
     /// `who` casts `spell` at `target`, without stepping in; a monster
-    /// using a `scroll` shows it.
+    /// using a `scroll` shows it. A sap takes `damage` MP instead of HP.
     Spell {
         spell: Spell,
         who: Fighter,
         target: Fighter,
         damage: u16,
         scroll: Option<usize>,
+        sap: bool,
     },
     /// The monsters in the bit mask `revived` are back.
     Revive { revived: u8 },
@@ -796,14 +800,19 @@ impl Battle {
         ui::marquee(d, &second, at + Point::new(0, line), width, ticks, color)
     }
 
-    /// The numbers rising over heads: HP back, damage and MP back.
+    /// The numbers rising over heads: HP back, damage, MP back and taken.
     #[cfg(test)]
-    pub fn numbers(&self) -> [std::vec::Vec<u16>; 3] {
+    pub fn numbers(&self) -> [std::vec::Vec<u16>; 4] {
         let of = |kind: Number| {
             let numbers = self.popups.iter().filter(move |p| p.kind == kind);
             numbers.map(|p| p.value).collect()
         };
-        [of(Number::Hp), of(Number::Damage), of(Number::Mp)]
+        [
+            of(Number::Hp),
+            of(Number::Damage),
+            of(Number::Mp),
+            of(Number::MpLost),
+        ]
     }
 
     #[cfg(test)]
@@ -1110,6 +1119,7 @@ impl Battle {
                     target,
                     damage: power,
                     scroll: None,
+                    sap: false,
                 };
                 self.phase = Phase::Act(cast, 0);
                 Some(spell_look(spell).sound)
@@ -1629,6 +1639,7 @@ impl Battle {
                         target: Fighter::Enemy(target),
                         damage,
                         scroll: None,
+                        sap: false,
                     };
                     self.phase = Phase::Act(cast, 0);
                     sound = Some(spell_look(spell).sound);
@@ -1833,13 +1844,21 @@ impl Battle {
                         target,
                         damage,
                         scroll,
+                        sap,
                     } => {
                         let (lead, frame) = spell_pace(scroll);
                         if scroll.is_some() && ticks == lead {
                             sound = Some(spell_look(spell).sound);
                         }
                         if ticks == spell_land(scroll) {
-                            self.spell_lands(spell, who, target, damage, party);
+                            match (sap, target) {
+                                (true, Fighter::Party(m)) => {
+                                    let taken = damage.min(party[m].mp);
+                                    party[m].mp -= taken;
+                                    self.popup(self.spots[m], taken, Number::MpLost);
+                                }
+                                _ => self.spell_lands(spell, who, target, damage, party),
+                            }
                             sound = Some(Sfx::Hit);
                         }
                         if ticks >= lead + spell_look(spell).frames * frame {
@@ -2052,6 +2071,7 @@ impl Battle {
                 Op::Attack
                     | Op::Flee
                     | Op::Drain
+                    | Op::Sap(_)
                     | Op::Spell(..)
                     | Op::Cast(_)
                     | Op::HealAlly(_)
@@ -2069,6 +2089,7 @@ impl Battle {
                 }
                 Op::Flee => return Some(Deed::Flee),
                 Op::Drain => return Some(Deed::Drain),
+                Op::Sap(mp) => return Some(Deed::Sap(mp)),
                 Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
                 Op::Cast(item) => return Some(Deed::Cast(usize::from(item))),
                 // Only with someone to heal or bring back.
@@ -2185,6 +2206,24 @@ impl Battle {
         }
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
+        // Sapping: whoever has the most MP, an ice spell taking it.
+        if let Deed::Sap(mp) = deed {
+            let Some(&target) = alive
+                .iter()
+                .max_by_key(|&&m| (party[m].mp, core::cmp::Reverse(m)))
+            else {
+                return (self.after_act(), None);
+            };
+            let sap = Act::Spell {
+                spell: Spell::Ice,
+                who: Fighter::Enemy(e),
+                target: Fighter::Party(target),
+                damage: mp,
+                scroll: None,
+                sap: true,
+            };
+            return (Phase::Act(sap, 0), Some(spell_look(Spell::Ice).sound));
+        }
         let target = match target.filter(|&m| party[m].hp > 0) {
             Some(m) => m,
             None if alive.is_empty() => return (self.after_act(), None),
@@ -2217,6 +2256,7 @@ impl Battle {
                     target: Fighter::Party(target),
                     damage,
                     scroll,
+                    sap: false,
                 };
                 // A scroll's spell sounds once it plays.
                 let sound = scroll.is_none().then_some(spell_look(spell).sound);
@@ -2990,7 +3030,7 @@ impl Battle {
             let _ = write!(text, "{}", popup.value);
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
             let digits = (text.len() as u32 * CHAR.width) as i32;
-            let mp = popup.kind == Number::Mp;
+            let mp = matches!(popup.kind, Number::Mp | Number::MpLost);
             let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
             let at = popup.at + Point::new(8 - width / 2, -8 - rise);
             // A pixel in from the edges, the shadow a pixel more.

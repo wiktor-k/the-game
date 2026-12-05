@@ -235,6 +235,8 @@ pub enum Op {
     /// on.
     Attack,
     Drain,
+    /// So much MP from whoever in the party has most: an ice spell.
+    Sap(u16),
     Spell(Spell, u16),
     /// Uses up a scroll, an item, casting its spell; it shows which.
     Cast(u16),
@@ -334,6 +336,7 @@ impl Op {
             ),
             Op::Attack => "Op::Attack".into(),
             Op::Drain => "Op::Drain".into(),
+            Op::Sap(mp) => format!("Op::Sap({mp})"),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::Cast(item) => format!("Op::Cast({item})"),
             Op::HealAlly(hp) => format!("Op::HealAlly({hp})"),
@@ -1659,6 +1662,7 @@ const MONSTER_COMMANDS: &[&str] = &[
     "one-of",
     "attack",
     "drain",
+    "sap",
     "fire",
     "ice",
     "thunder",
@@ -1949,8 +1953,8 @@ impl Compiler<'_> {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
         let battle = [
-            "attack", "drain", "fire", "ice", "thunder", "rock", "heal-all", "revive", "drop",
-            "flee",
+            "attack", "drain", "sap", "fire", "ice", "thunder", "rock", "heal-all", "revive",
+            "drop", "flee",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -1965,6 +1969,10 @@ impl Compiler<'_> {
                     "flee" => Op::Flee,
                     _ => Op::Revive,
                 });
+            }
+            "sap" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Sap(int(&args[0], 1..=999)? as u16));
             }
             _ if let Some(spell) = Spell::named(head) => {
                 arity(1..=1)?;
