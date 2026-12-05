@@ -223,6 +223,13 @@ const COMMANDS_WIDTH: u32 = 52;
 const SKILL_ROWS: usize = 4;
 const SKILL_ROWS_WIDE: usize = 3;
 const SKILL_ROW: i32 = 13;
+/// An overkill, as in Final Fantasy X: a blow felling a monster that does
+/// at least this many in a hundred of its max HP...
+pub const OVERKILL: u32 = 100;
+/// ...and its AP, and the HP it took towards mastering, count this many
+/// in a hundred.
+pub const OVERKILL_BONUS: u32 = 150;
+
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
 /// How long a critical hit flashes the screen white.
@@ -269,8 +276,8 @@ struct Enemy {
     bubble: u16,
     /// Ran away: nothing for beating it.
     fled: bool,
-    /// Felled by a blow of at least its max HP, as in Final Fantasy X:
-    /// its AP count half again, and its drop has two goes.
+    /// Felled by an overkill: its AP count more, and its drop has two
+    /// goes.
     overkilled: bool,
     /// Its fall was seen to: its last act, and gone. One of several a
     /// blast felled waits its turn for that.
@@ -669,6 +676,12 @@ impl Battle {
     #[cfg(test)]
     pub fn set_overkilled(&mut self, i: usize) {
         self.enemies[i].overkilled = true;
+    }
+
+    /// Whether monster `i` was felled by an overkill.
+    #[cfg(test)]
+    pub fn overkilled(&self, i: usize) -> bool {
+        self.enemies[i].overkilled
     }
 
     /// Makes monster `i` another kind, for trying out scripts.
@@ -2497,8 +2510,8 @@ impl Battle {
             Fighter::Enemy(e) => {
                 let enemy = &self.enemies[e];
                 let taken = damage.min(enemy.hp);
-                // Felling it with a blow of its max HP or more.
-                let overkill = enemy.hp > 0 && taken == enemy.hp && damage >= enemy.def.hp;
+                let big = u32::from(damage) * 100 >= u32::from(enemy.def.hp) * OVERKILL;
+                let overkill = enemy.hp > 0 && taken == enemy.hp && big;
                 let counted = if overkill {
                     overkill_bonus(taken.into())
                 } else {
@@ -3111,7 +3124,12 @@ impl Battle {
             if popup.kind == Number::Overkill {
                 let x = at.x + digits / 2 - OVERKILL_WIDTH / 2;
                 let x = x.clamp(min.x + 1, (max.x - OVERKILL_WIDTH - 1).max(min.x + 1));
-                small(d, Point::new(x, at.y - over), &OVERKILL, OVERKILL_COLOR)?;
+                small(
+                    d,
+                    Point::new(x, at.y - over),
+                    &SMALL_OVERKILL,
+                    OVERKILL_COLOR,
+                )?;
             }
         }
         Ok(())
@@ -3579,7 +3597,7 @@ const SMALL_MP: [&str; 5] = [
 const SMALL_MP_WIDTH: i32 = 10;
 
 /// A small "OVERKILL", over an overkill's damage, [`OVERKILL_WIDTH`] wide.
-const OVERKILL: [&str; 5] = [
+const SMALL_OVERKILL: [&str; 5] = [
     "###.#.#.###.##..#.#.###.#...#..",
     "#.#.#.#.#...#.#.#.#..#..#...#..",
     "#.#.#.#.##..##..##...#..#...#..",
@@ -3589,9 +3607,9 @@ const OVERKILL: [&str; 5] = [
 const OVERKILL_WIDTH: i32 = 31;
 const OVERKILL_COLOR: Rgb565 = Rgb565::new(31, 40, 4);
 
-/// What an overkill counts for, AP or HP towards mastering: half again.
+/// What an overkill counts for, AP or HP towards mastering.
 fn overkill_bonus(n: u32) -> u32 {
-    n * 3 / 2
+    n * OVERKILL_BONUS / 100
 }
 
 /// What a party member is aiming at: one monster, all of them, or as far

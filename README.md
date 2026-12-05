@@ -466,7 +466,9 @@ Overkill, as in Final Fantasy X: a blow that fells a monster and does at
 least its max HP shows a small orange "OVERKILL" over the number. Its AP
 count half again, as does the HP it took towards mastering the skill that
 did it, and each of its drops gets two goes, as if the rarer of two were
-left.
+left. Both numbers are constants in `game/src/battle.rs`: `OVERKILL`, the
+blow in a hundred of the max HP, and `OVERKILL_BONUS`, what AP and HP
+count, in a hundred.
 
 `(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
 instead, looking like it from the start, at most one each time the map is

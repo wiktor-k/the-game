@@ -5307,9 +5307,9 @@ mod battle_tests {
         }
     }
 
-    /// A blow of a monster's max HP or more that fells it is an overkill,
-    /// as in Final Fantasy X: its AP count half again, and its drop has two
-    /// goes, so as if the rarer of two were left.
+    /// A big enough blow that fells a monster is an overkill, as in Final
+    /// Fantasy X: its AP count more, and its drop has two goes, so as if
+    /// the rarer of two were left.
     #[test]
     fn overkills() {
         let mut game = fight(0);
@@ -5329,8 +5329,8 @@ mod battle_tests {
             game.update(A);
             game.update(Buttons::default());
         }
-        let ap = assets::MONSTERS[0].ap;
-        assert!(said.contains(&format!("{} AP", ap * 3 / 2)), "{said}");
+        let ap = u32::from(assets::MONSTERS[0].ap) * battle::OVERKILL_BONUS / 100;
+        assert!(said.contains(&format!("{ap} AP")), "{said}");
         // Most of the time something, rather than two times in three.
         let mut game = fight(0);
         let battle = game.battle.as_mut().unwrap();
@@ -6801,9 +6801,9 @@ mod battle_tests {
     }
 
     /// A scroll of a spell known already, in the weapon, masters it: what
-    /// its casts take off foes counts, no more than they had (half again
-    /// for an overkill); once it's enough, after the battle, it's mastered
-    /// and the scroll crumbles.
+    /// its casts take off foes counts, no more than they had (more for an
+    /// overkill); once it's enough, after the battle, it's mastered and the
+    /// scroll crumbles.
     #[test]
     fn casting_masters_a_spell() {
         let fire = skill_index("fire");
@@ -6819,7 +6819,7 @@ mod battle_tests {
                 hero.scrolls[n].as_mut().unwrap().ap = ap;
             }
             game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
-            let mut said = std::string::String::new();
+            let (mut said, mut overkill) = (std::string::String::new(), false);
             // Skill, Fire, at the snake.
             let fire_at_it = [DEFEND[0], A, A, A];
             for _ in 0..3000 {
@@ -6827,6 +6827,7 @@ mod battle_tests {
                     break;
                 };
                 said += battle.result().unwrap_or("");
+                overkill |= battle.overkilled(0);
                 if battle.commanding() {
                     for &input in &fire_at_it {
                         game.update(input);
@@ -6837,21 +6838,26 @@ mod battle_tests {
                 }
                 game.update(Buttons::default());
             }
-            (game, said)
+            (game, said, overkill)
         };
-        let (game, said) = fight(0, 1);
+        let (game, said, overkill) = fight(0, 1);
         let hero = &game.party[0];
-        // The snake's 10 HP left, by a Fire of over its max HP.
-        assert_eq!(hero.mastering(0).map(|(_, p)| p.ap), Some(15), "{said}");
+        // The snake's 10 HP left, more if Fire did enough of its max HP.
+        let hp = if overkill {
+            10 * battle::OVERKILL_BONUS / 100
+        } else {
+            10
+        };
+        assert_eq!(hero.mastering(0).map(|(_, p)| p.ap), Some(hp), "{said}");
         assert!(!said.contains("mastered"), "{said}");
         let needed = assets::SKILLS[fire].master.unwrap().points();
-        let (game, said) = fight(needed - 5, 1);
+        let (game, said, _) = fight(needed - 5, 1);
         let hero = &game.party[0];
         assert!(said.contains("Hero mastered Fire!"), "{said}");
         assert!(said.contains("The scroll crumbles away."), "{said}");
         assert_eq!((hero.learnt[fire], hero.scrolls[0]), (2, None));
         // Two of them, together: both used up.
-        let (game, said) = fight(needed / 2 - 3, 2);
+        let (game, said, _) = fight(needed / 2 - 3, 2);
         assert!(said.contains("Both scrolls crumble away."), "{said}");
         assert_eq!(game.party[0].scrolls, [None; crate::skills::MAX_SLOTS]);
     }
