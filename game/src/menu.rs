@@ -800,8 +800,9 @@ impl Menu {
         let chosen = ui::step(row, pressed, rows(self.member));
         self.skill_row = Some(chosen);
         if pressed.a && chosen < stats.slots() {
-            let learning = stats.learning(chosen).is_some_and(|(_, p)| p.ap > 0);
-            if learning {
+            // Asked first if it's learning or mastering, and has begun.
+            let doing = stats.learning(chosen).or(stats.mastering(chosen));
+            if doing.is_some_and(|(_, p)| p.ap > 0) {
                 self.confirm = Some((Asking::Reset, false));
             } else {
                 self.scroll_pick = Some(usize::from(scrolls(inventory).next().is_some()));
@@ -2572,6 +2573,34 @@ mod tests {
         assert_eq!(menu.scroll_pick, Some(0), "no other scroll to pick");
         press(&mut menu, A, &mut inventory, &mut party);
         assert_eq!((party[0].scrolls[0], inventory[fury]), (None, 1));
+    }
+
+    /// Changing a scroll mastering a skill asks first too, once it's
+    /// begun: not before its uses have done anything.
+    #[test]
+    fn changing_a_scroll_mastering_asks() {
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0)];
+        let (fire, scroll, staff) = (skill("fire"), item("fire-scroll"), item("bo-staff"));
+        party[0].learnt[fire] = 1;
+        party[0].gear[Slot::Weapon as usize] = Some(staff as u16);
+        inventory[scroll] = 1;
+        party[0].socket(&mut inventory, 0, Some(scroll));
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        assert_eq!(menu.tab, Tab::Skills);
+        press(&mut menu, A, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(
+            (menu.confirm, menu.scroll_pick.is_some()),
+            (None, true),
+            "not begun"
+        );
+        press(&mut menu, B, &mut inventory, &mut party);
+        party[0].practise(fire, 5);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(menu.confirm, Some((Asking::Reset, false)));
     }
 
     /// Heal, once known, can be used from the Skills tab.
