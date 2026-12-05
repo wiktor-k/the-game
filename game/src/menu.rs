@@ -9,7 +9,7 @@
 //! the bag, with Remove on top: A puts the piece on (or takes it off), B
 //! goes back. Where there are no monsters, a Save tab lists the save slots.
 
-use core::fmt::Write;
+use core::{cell::Cell, fmt::Write};
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -150,6 +150,10 @@ pub struct Menu {
     /// Y on an item, in the bag or a shop: a window with all about it, over
     /// the list, following the cursor.
     details: bool,
+    /// The first line shown under a skill's name in its details, and the
+    /// furthest down it goes, as last drawn.
+    details_first: usize,
+    details_most: Cell<usize>,
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
     /// The Cards, open over the menu.
@@ -187,6 +191,8 @@ impl Menu {
             message_ticks: 0,
             shown_ticks: 0,
             details: false,
+            details_first: 0,
+            details_most: Cell::new(0),
             case: None,
             amount: None,
             confirm: None,
@@ -430,6 +436,27 @@ impl Menu {
         }
         if let Some(amount) = self.amount {
             return self.choose_amount(pressed, inventory, gold, amount);
+        }
+        // All about a skill or a scroll: up and down scroll it, B or Y
+        // closes it.
+        if self.details && self.tab == Tab::Skills {
+            if pressed.b || pressed.y {
+                self.details = false;
+                return Action::Play(Sfx::Close);
+            }
+            let most = self.details_most.get();
+            let first = match () {
+                _ if pressed.down => (self.details_first + 1).min(most),
+                _ if pressed.up => self.details_first.saturating_sub(1),
+                _ => self.details_first,
+            };
+            let moved = first != self.details_first;
+            self.details_first = first;
+            return if moved {
+                Action::Play(Sfx::Cursor)
+            } else {
+                Action::None
+            };
         }
         if self.details {
             return self.browse_details(pressed, inventory);
@@ -799,6 +826,11 @@ impl Menu {
         };
         let chosen = ui::step(row, pressed, rows(self.member));
         self.skill_row = Some(chosen);
+        // Y: all about it, a scroll in a slot too.
+        if pressed.y && (chosen >= stats.slots() || stats.scrolls[chosen].is_some()) {
+            (self.details, self.details_first) = (true, 0);
+            return Action::Play(Sfx::Open);
+        }
         if pressed.a && chosen < stats.slots() {
             // Asked first if it's learning or mastering, and has begun.
             if stats.begun(chosen) {
@@ -1107,6 +1139,10 @@ impl Menu {
             && let Some(item) = self.row(inventory, self.cursor)
         {
             draw_details(d, &area, item, inventory[item], party)?;
+        }
+        if let (true, Tab::Skills, Some(row)) = (self.details, self.tab, self.skill_row) {
+            let scroll = (self.details_first, &self.details_most);
+            draw_skill_details(d, &area, party, (self.member, row), scroll)?;
         }
         match self.confirm {
             Some((Asking::Open, yes)) => ui::question(d, "Open it?", area.center(), yes)?,
@@ -2177,6 +2213,199 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
+/// A line of [`draw_skill_details`]: text, a learning or mastering bar, a
+/// divider, or a double and whom it's done with.
+enum Detail<'a> {
+    Text(&'a str, Rgb565),
+    Bar(Progress),
+    Divider,
+    Double(usize, usize),
+}
+
+/// All about what's on `row` of party member `member`'s Skills tab, in a
+/// window over `area`: a scroll in a slot, or a skill they can cast. Its
+/// icon, name and MP; the description; what it does for them, by their
+/// affinity, and its rank; how far it's learnt or mastered, in numbers;
+/// and the doubles they can do with it in this party, whatever the MP.
+/// What mastering it brings stays a surprise. What's under the name
+/// scrolls from line `scroll.0`, and sets `scroll.1` to the furthest it
+/// can.
+fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    party: &[Stats],
+    (member, row): (usize, usize),
+    scroll: (usize, &Cell<usize>),
+) -> Result<(), D::Error> {
+    let Some(stats) = party.get(member) else {
+        return Ok(());
+    };
+    let slot = (row < stats.slots()).then_some(row);
+    let (skill, progress) = match slot {
+        Some(n) => {
+            let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
+            else {
+                return Ok(());
+            };
+            (skill, stats.learning(n).or(stats.mastering(n)))
+        }
+        // A skill: being learnt, or mastered by a scroll in a slot.
+        None => match stats.spells().get(row - stats.slots()) {
+            Some(&(skill, progress)) => {
+                let mastering = (0..stats.slots())
+                    .find_map(|n| stats.mastering(n).filter(|&(s, _)| s == skill));
+                (skill, progress.map(|p| (skill, p)).or(mastering))
+            }
+            None => return Ok(()),
+        },
+    };
+    let progress = progress.map(|(_, p)| p);
+    let def = &SKILLS[skill];
+    let line = CHAR.height as i32 + 1;
+    let width = area.size.width - 6;
+    let columns = ((width - 12) / CHAR.width) as usize;
+    let about = || dialogue::lines(def.about, columns);
+    // What it does for them, then its rank: none for a gain.
+    let mut does = heapless::String::<32>::new();
+    let learning = progress.filter(|p| !p.mastery);
+    let power = stats.power(skill, learning);
+    let rank = stats.rank(skill);
+    let _ = match def.kind {
+        Kind::Spell(spell, _) => write!(does, "{power} {} damage, rank {rank}", spell.name()),
+        Kind::Heal(_) => write!(does, "Heals {power} HP, rank {rank}"),
+        Kind::Tech(_, reach) => {
+            let reach = match () {
+                _ if reach.line() => ", a line",
+                _ if reach.zone() => ", a zone",
+                _ => "",
+            };
+            write!(does, "{power}% of a hit{reach}, rank {rank}")
+        }
+        Kind::Star { .. } if skills::heals(skill) => {
+            write!(does, "Heals {power} HP each, rank {rank}")
+        }
+        Kind::Star { of, .. } => {
+            let element = SKILLS[of].element().map_or("", items::Spell::name);
+            write!(does, "{power} {element} damage each, rank {rank}")
+        }
+        Kind::Gain(growth, n) => write!(does, "{} +{n}", growth.short()),
+        Kind::Double { .. } => Ok(()),
+    };
+    let does = || dialogue::lines(&does, columns);
+    // How far along: learning or mastering, the numbers beside the bar;
+    // or mastered.
+    let along = match progress {
+        Some(p) if p.mastery => "Mastering",
+        Some(_) => "Learning",
+        None if stats.mastered(skill) => "Mastered",
+        None => "",
+    };
+
+    // The doubles they can do with it, and with whom.
+    let doubles: heapless::Vec<(usize, usize), 8> = (0..crate::assets::SKILL_COUNT)
+        .filter_map(|double| {
+            let Kind::Double { tech, spell, .. } = SKILLS[double].kind else {
+                return None;
+            };
+            let (_, partner, _) = skills::shares(party, member, double)?;
+            (skill == tech || skill == spell).then_some((double, partner))
+        })
+        .collect();
+    // Under the name, a line at a time, to scroll through.
+    let mut body: heapless::Vec<Detail, 48> = heapless::Vec::new();
+    let texts = about().map(|t| (t, WHITE)).chain(does().map(|t| (t, GREY)));
+    body.extend(texts.map(|(text, color)| Detail::Text(text, color)));
+    match progress {
+        Some(p) => {
+            let _ = body.push(Detail::Text(along, WHITE));
+            let _ = body.push(Detail::Bar(p));
+        }
+        None if !along.is_empty() => {
+            let _ = body.push(Detail::Text(along, YELLOW));
+        }
+        None => {}
+    }
+    if !doubles.is_empty() {
+        let _ = body.push(Detail::Divider);
+        let _ = body.push(Detail::Text("Doubles with", GREY));
+        body.extend(
+            doubles
+                .iter()
+                .map(|&(double, partner)| Detail::Double(double, partner)),
+        );
+    }
+    let tall = |detail: &Detail| match detail {
+        Detail::Divider => 4,
+        Detail::Double(..) => ROW,
+        Detail::Text(..) | Detail::Bar(_) => line,
+    };
+    // As tall as what's in it, up to the menu's height: then it scrolls,
+    // up to where the last line shows.
+    let head = 5 + ROW + 4;
+    let all: i32 = body.iter().map(tall).sum();
+    let height = (head + all + 3).min(area.size.height as i32 - 4);
+    let room = height - head - 3;
+    let (mut most, mut fits) = (body.len(), 0);
+    while most > 0 && fits + tall(&body[most - 1]) <= room {
+        most -= 1;
+        fits += tall(&body[most]);
+    }
+    scroll.1.set(most);
+    let first = scroll.0.min(most);
+    let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
+    let window = Rectangle::new(
+        Point::new(area.top_left.x + 3, top),
+        Size::new(width, height as u32),
+    );
+    ui::window(d, &window)?;
+    let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
+    let mut y = top + 5;
+    let mut s = heapless::String::<8>::new();
+    if !matches!(def.kind, Kind::Gain(..)) {
+        let _ = write!(s, "{} MP", stats.cost(skill, learning));
+    }
+    let row = (skill, None, stats.starred(skill));
+    skills::draw_row(d, row, WHITE, (left, right, y), [("", GREY), (&s, GREY)])?;
+    y += ROW;
+    divider(d, &window, y + 1)?;
+    y += 4;
+    let (body_top, mut shown) = (y, 0);
+    for detail in body.iter().skip(first) {
+        if y + tall(detail) > body_top + room {
+            break;
+        }
+        match *detail {
+            Detail::Text(text, color) => ui::text(d, text, Point::new(left, y), color)?,
+            // The numbers beside the bar.
+            Detail::Bar(p) => {
+                let mut numbers = heapless::String::<16>::new();
+                let unit = if p.mastery { "" } else { " AP" };
+                let _ = write!(numbers, "{}/{}{unit}", p.ap, p.needed);
+                ui::text_right(d, &numbers, Point::new(right, y), WHITE)?;
+                let width = (right - left - numbers.len() as i32 * CHAR.width as i32 - 4).max(0);
+                let at = Point::new(left, y + CHAR.height as i32 / 2);
+                skills::bar(d, at, width as u32, p)?;
+            }
+            Detail::Divider => divider(d, &window, y + 1)?,
+            // With whom, on the right.
+            Detail::Double(double, partner) => {
+                let with = [("", GREY), (party[partner].name, GREY)];
+                skills::draw_row(d, (double, None, false), WHITE, (left, right, y), with)?;
+            }
+        }
+        y += tall(detail);
+        shown += 1;
+    }
+    ui::scrollbar(
+        d,
+        right + 3,
+        body_top,
+        room as u32,
+        (first, shown, body.len()),
+    )?;
+    Ok(())
+}
+
 /// The window over the Skills tab listing what can go in weapon slot
 /// `slot`: Remove, then the scrolls in the bag, the cursor on `pick`; and
 /// at the bottom the skill it teaches.
@@ -2467,6 +2696,7 @@ mod tests {
     };
     const A: Buttons = Buttons { a: true, ..NONE };
     const B: Buttons = Buttons { b: true, ..NONE };
+    const Y: Buttons = Buttons { y: true, ..NONE };
     const UP: Buttons = Buttons { up: true, ..NONE };
     const DOWN: Buttons = Buttons { down: true, ..NONE };
     const RIGHT: Buttons = Buttons {
@@ -2600,6 +2830,48 @@ mod tests {
         party[0].practise(fire, 5);
         press(&mut menu, A, &mut inventory, &mut party);
         assert_eq!(menu.confirm, Some((Asking::Reset, false)));
+    }
+
+    /// Y on a skill shows all about it, scrolling once that's taller than
+    /// the menu; B or Y closes it.
+    #[test]
+    fn skill_details() {
+        use embedded_graphics::mock_display::MockDisplay;
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0), Stats::new(1)];
+        party[0].learnt[skill("fire")] = 1;
+        party[1].learnt[skill("passing-cut")] = 1;
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(
+            press(&mut menu, Y, &mut inventory, &mut party),
+            Action::Play(Sfx::Open)
+        );
+        // Too small a screen for all of it.
+        let mut d = MockDisplay::<Rgb565>::new();
+        d.set_allow_out_of_bounds_drawing(true);
+        d.set_allow_overdraw(true);
+        let saves = core::array::from_fn(|_| None);
+        menu.draw(&mut d, &inventory, &[], &party, 0, &saves)
+            .unwrap();
+        let most = menu.details_most.get();
+        assert!(most > 0);
+        for _ in 0..most + 2 {
+            press(&mut menu, DOWN, &mut inventory, &mut party);
+        }
+        assert_eq!(menu.details_first, most, "no further than the last line");
+        assert_eq!(
+            press(&mut menu, UP, &mut inventory, &mut party),
+            Action::Play(Sfx::Cursor)
+        );
+        assert_eq!(
+            press(&mut menu, B, &mut inventory, &mut party),
+            Action::Play(Sfx::Close)
+        );
+        assert!(!menu.details);
+        assert_eq!(menu.tab, Tab::Skills);
     }
 
     /// Heal, once known, can be used from the Skills tab.

@@ -542,7 +542,11 @@ same way); at `learn` AP the skill is learnt and the scroll crumbles away.
 Two of the same spell or technique learn or master it together, so half
 as fast again, and both crumble; two of the same gain each learn one of
 their own. Taking a scroll out, or changing the weapon, loses its
-progress, so both ask first once it has any.
+progress, so both ask first once it has any. Y on a skill or a scroll
+there shows all about it: its MP, what it does for that member (their
+affinity counting) and its rank, how far it's learnt or mastered, and the
+doubles it makes with the party (MP aside), scrolling with up and down
+when taller than the menu; what mastering brings stays a surprise.
 
 A spell (`fire`, `ice`, `thunder` or `rock` damage to one foe, or `heal`
 for one of the party) is learnt once and cast with the Skill command in
