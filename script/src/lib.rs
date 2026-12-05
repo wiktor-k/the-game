@@ -469,6 +469,8 @@ pub enum Effect {
     HealAll(u16),
     /// A fallen party member back on their feet with so much HP.
     Revive(u16),
+    /// So much MP to one of the party.
+    Mp(u16),
     /// Not used up: kept for scripts to check and take.
     Key,
     /// Only goes in a weapon's slot, to learn its skill from.
@@ -980,6 +982,7 @@ impl Effect {
             Effect::HealFull => "Effect::HealFull".into(),
             Effect::HealAll(hp) => format!("Effect::HealAll({hp})"),
             Effect::Revive(hp) => format!("Effect::Revive({hp})"),
+            Effect::Mp(mp) => format!("Effect::Mp({mp})"),
             Effect::Key => "Effect::Key".into(),
             Effect::Scroll => "Effect::Scroll".into(),
             Effect::Flee => "Effect::Flee".into(),
@@ -1172,6 +1175,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 ("blast", [n], _) => Effect::Blast(int(n, 1..=9999)? as u16),
                 ("revive", [hp], _) => Effect::Revive(int(hp, 1..=9999)? as u16),
                 ("heal", [hp], _) => Effect::Heal(int(hp, 1..=9999)? as u16),
+                ("mp", [mp], _) => Effect::Mp(int(mp, 1..=999)? as u16),
                 ("grow", [stat, n], _) => {
                     let growth = match symbol(stat)? {
                         "max-hp" => Growth::MaxHp,

@@ -45,6 +45,8 @@ pub enum Effect {
     /// A fallen one back on their feet with so much HP; other healing
     /// doesn't reach the fallen.
     Revive(u16),
+    /// So much MP to one of the party, standing.
+    Mp(u16),
     /// Kept for a script to take, like a key.
     Key,
     /// Only goes in a weapon's slot, to learn its skill from.
@@ -240,6 +242,7 @@ impl ItemDef {
             Effect::HealFull => w.write_str("Restores all HP"),
             Effect::HealAll(hp) => write!(w, "Everyone +{hp} HP"),
             Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
+            Effect::Mp(mp) => write!(w, "Restores {mp} MP"),
             Effect::Key => w.write_str("Key item"),
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
@@ -454,6 +457,13 @@ impl Stats {
                 };
                 return Some(("HP", self.hp, after));
             }
+            Effect::Mp(mp) => {
+                let after = match self.hp {
+                    0 => self.mp,
+                    _ => self.mp.saturating_add(mp).min(self.max_mp),
+                };
+                return Some(("MP", self.mp, after));
+            }
             Effect::Equip(slot, stat, _) => {
                 let mut geared = *self;
                 geared.gear[slot as usize] = Some(item as u16);
@@ -535,6 +545,19 @@ impl Stats {
             self.gear[slot as usize] = Some(item as u16);
             inventory[item] -= 1;
             let _ = message.push_str("Equipped.");
+        } else if let Effect::Mp(_) = ITEMS[item].effect {
+            if after == now {
+                let full = if self.hp == 0 {
+                    "Needs reviving first."
+                } else {
+                    "MP is full."
+                };
+                let _ = message.push_str(full);
+            } else {
+                self.mp = after;
+                inventory[item] -= 1;
+                let _ = write!(message, "+{} MP", after - now);
+            }
         } else if after == now {
             let _ = message.push_str(match ITEMS[item].effect {
                 Effect::Revive(_) => "Still standing.",

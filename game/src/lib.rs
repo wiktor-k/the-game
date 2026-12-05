@@ -8255,6 +8255,29 @@ mod item_tests {
         assert_eq!(inventory[herb], 1);
     }
 
+    /// Spring Water gives MP back, up to the most, not to the fallen.
+    #[test]
+    fn spring_water_gives_mp() {
+        let water = item_index("spring-water");
+        let Effect::Mp(mp) = ITEMS[water].effect else {
+            panic!("it gives no MP");
+        };
+        let mut inventory = [0; assets::ITEM_COUNT];
+        inventory[water] = 3;
+        let mut rin = Stats::new(1);
+        rin.mp = 1;
+        assert_eq!(
+            rin.use_item(&mut inventory, water),
+            format!("+{mp} MP").as_str()
+        );
+        assert_eq!((rin.mp, inventory[water]), (1 + mp, 2));
+        rin.mp = rin.max_mp;
+        assert_eq!(rin.use_item(&mut inventory, water), "MP is full.");
+        (rin.hp, rin.mp) = (0, 0);
+        assert_eq!(rin.use_item(&mut inventory, water), "Needs reviving first.");
+        assert_eq!((rin.mp, inventory[water]), (0, 2));
+    }
+
     /// The items that are worn in `slot`, with what they add.
     fn gear(slot: Slot) -> Vec<(usize, u16)> {
         ITEMS

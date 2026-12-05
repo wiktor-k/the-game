@@ -5,7 +5,8 @@
 ; - icon: image in assets/ninja-adventure/Items
 ; - effect: (heal hp), (heal full): all of one's HP, (heal-all hp): hp to
 ;   everyone in the party, (revive hp): a fallen one back up with hp (other
-;   healing doesn't reach the fallen), flee: gets the party away from a battle
+;   healing doesn't reach the fallen), (mp n): n MP to one standing,
+;   flee: gets the party away from a battle
 ;   (not a boss's), a spell at one monster in battle: (fire n), (ice n) or
 ;   (thunder n) or (rock n), n damage whatever its defense, (blast n): n
 ;   damage to every monster in battle, whatever its defense and element,
@@ -68,6 +69,10 @@
 (item roast-meat "Roast Meat" "Food/Meat.png" (heal-all 40)
   "Plenty to share."
   (price 100))
+
+; Rare: a little MP back.
+(item spring-water "Spring Water" "Potion/WaterPot.png" (mp 10)
+  "From a hidden spring. It clears the head.")
 
 (item revive-herb "Revive Herb" "Food/TeaLeaf.png" (revive 30)
   "Bitter, but it wakes."

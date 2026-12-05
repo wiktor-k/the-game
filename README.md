@@ -298,7 +298,8 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 
 Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
 `(revive n)` (a fallen one back up with n HP; healing doesn't reach the
-fallen), `flee` (away from a battle; from the menu, out of a dungeon),
+fallen), `(mp n)` (n MP to one standing), `flee` (away from a battle; from
+the menu, out of a dungeon),
 `(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)` (n damage to one monster,
 whatever its defense, in battle only; see elements below), `(blast n)` (n
 damage to every monster at once, whatever its defense and element, in

@@ -67,7 +67,7 @@
   (immune ice)
   (on turn (when (chance 10) (rock 35)) (attack))
   (on dead
-    (drop question-seed 1) (drop skull-card 3) (drop wall-scroll 3) (drop sushi 5) (drop rock-scroll 15) (drop cookie 25)
+    (drop question-seed 1) (drop spring-water 2) (drop skull-card 3) (drop wall-scroll 3) (drop sushi 5) (drop rock-scroll 15) (drop cookie 25)
     (drop apple 50)
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (ap 20) (gold 10)
@@ -80,7 +80,7 @@
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
-  (on dead (drop question-seed 1) (drop life-scroll 2) (drop heal-scroll 4) (drop mushroom-card 5) (drop revive-herb 8) (drop apple 40)))
+  (on dead (drop question-seed 1) (drop life-scroll 2) (drop spring-water 3) (drop heal-scroll 4) (drop mushroom-card 5) (drop revive-herb 8) (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop fury-scroll 2) (drop spider-card 5) (drop yakitori 15) (drop apple 40)))
