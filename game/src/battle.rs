@@ -281,7 +281,8 @@ struct Popup {
 }
 
 /// What a number rising over a head is, by its colour, as in Chrono
-/// Trigger: damage white, HP back green, MP back blue.
+/// Trigger: damage white, HP back green, MP back blue with a small "MP"
+/// after it, as in Final Fantasy X.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Number {
     Damage,
@@ -2988,7 +2989,9 @@ impl Battle {
             text.clear();
             let _ = write!(text, "{}", popup.value);
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
-            let width = (text.len() as u32 * CHAR.width) as i32;
+            let digits = (text.len() as u32 * CHAR.width) as i32;
+            let mp = popup.kind == Number::Mp;
+            let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
             let at = popup.at + Point::new(8 - width / 2, -8 - rise);
             // A pixel in from the edges, the shadow a pixel more.
             let (min, max) = (screen.top_left, screen.bottom_right().unwrap_or_default());
@@ -2998,6 +3001,9 @@ impl Battle {
             );
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
             ui::text(d, &text, at, popup.kind.color())?;
+            if mp {
+                small_mp(d, at + Point::new(digits + 1, 4))?;
+            }
         }
         Ok(())
     }
@@ -3432,6 +3438,29 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
         size.height as i32 - height as i32 - 2
     }
 }
+
+/// A small "MP", 9×5 with its top left at `at`, white with a shadow, after
+/// a number of MP.
+fn small_mp<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
+    const MP: [&str; 5] = [
+        "#...#.###",
+        "##.##.#.#",
+        "#.#.#.###",
+        "#...#.#..",
+        "#...#.#..",
+    ];
+    for (shadow, color) in [(Point::new(1, 1), Rgb565::BLACK), (Point::zero(), WHITE)] {
+        for (y, row) in MP.iter().enumerate() {
+            for (x, _) in row.bytes().enumerate().filter(|&(_, c)| c == b'#') {
+                Pixel(at + shadow + Point::new(x as i32, y as i32), color).draw(d)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Room for [`small_mp`] after a number, a pixel apart.
+const SMALL_MP_WIDTH: i32 = 10;
 
 /// What a party member is aiming at: one monster, all of them, or as far
 /// as a technique done by party member `.0` reaches.
