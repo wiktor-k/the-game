@@ -21,6 +21,7 @@
 ; - (on dead …): as it falls. (drop item chance) leaves an item (or card)
 ;   behind, chance in a hundred: just one, the first that comes up, so list
 ;   them rarest first; sure ones (100), like a boss's key, all come on top.
+;   An overkill gives each two goes.
 ;   Cards drop only with the Cards. An action is one last thing before it's
 ;   gone.
 ; - (on item id …): when the party gives it that item in battle (a choice

@@ -462,6 +462,12 @@ Conditions: `(chance n)`, n in a hundred (NPCs have it too); `(alone)`,
 the others it fought beside have all fallen; `(alone n)`, and it's its nth
 turn like that; `(hp-below n)`, under n in a hundred of its HP.
 
+Overkill, as in Final Fantasy X: a blow that fells a monster and does at
+least its max HP shows a small orange "OVERKILL" over the number. Its AP
+count half again, as does the HP it took towards mastering the skill that
+did it, and each of its drops gets two goes, as if the rarer of two were
+left.
+
 `(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
 instead, looking like it from the start, at most one each time the map is
 entered: a slime is sometimes a gold slime, which runs off unless beaten

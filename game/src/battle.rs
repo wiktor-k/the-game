@@ -269,6 +269,9 @@ struct Enemy {
     bubble: u16,
     /// Ran away: nothing for beating it.
     fled: bool,
+    /// Felled by a blow of at least its max HP, as in Final Fantasy X:
+    /// its AP count half again, and its drop has two goes.
+    overkilled: bool,
     /// Its fall was seen to: its last act, and gone. One of several a
     /// blast felled waits its turn for that.
     down: bool,
@@ -284,10 +287,12 @@ struct Popup {
 
 /// What a number rising over a head is, by its colour, as in Chrono
 /// Trigger: damage white, HP back green, MP back blue; MP with a small
-/// "MP" after it, as in Final Fantasy X, white if taken.
+/// "MP" after it, as in Final Fantasy X, white if taken; an overkill's
+/// damage with a small "OVERKILL" over it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Number {
     Damage,
+    Overkill,
     Hp,
     Mp,
     MpLost,
@@ -296,7 +301,7 @@ enum Number {
 impl Number {
     fn color(self) -> Rgb565 {
         match self {
-            Number::Damage | Number::MpLost => WHITE,
+            Number::Damage | Number::Overkill | Number::MpLost => WHITE,
             Number::Hp => ui::GREEN,
             Number::Mp => Rgb565::new(8, 44, 31),
         }
@@ -574,6 +579,7 @@ impl Battle {
                 status: None,
                 bubble: 0,
                 fled: false,
+                overkilled: false,
                 down: false,
             });
         }
@@ -657,6 +663,12 @@ impl Battle {
     #[cfg(test)]
     pub fn set_enemy_hp(&mut self, i: usize, hp: u16) {
         self.enemies[i].hp = hp;
+    }
+
+    /// Marks monster `i` as felled by an overkill.
+    #[cfg(test)]
+    pub fn set_overkilled(&mut self, i: usize) {
+        self.enemies[i].overkilled = true;
     }
 
     /// Makes monster `i` another kind, for trying out scripts.
@@ -803,8 +815,19 @@ impl Battle {
     /// The numbers rising over heads: HP back, damage, MP back and taken.
     #[cfg(test)]
     pub fn numbers(&self) -> [std::vec::Vec<u16>; 4] {
+        // An overkill's is damage too.
         let of = |kind: Number| {
-            let numbers = self.popups.iter().filter(move |p| p.kind == kind);
+            let as_damage = |n| {
+                if n == Number::Overkill {
+                    Number::Damage
+                } else {
+                    n
+                }
+            };
+            let numbers = self
+                .popups
+                .iter()
+                .filter(move |p| as_damage(p.kind) == kind);
             numbers.map(|p| p.value).collect()
         };
         [
@@ -2043,9 +2066,11 @@ impl Battle {
         any
     }
 
-    /// Whether a drop of `chance` in a hundred comes up, if none has yet.
-    fn drop(&mut self, dropped: &mut bool, chance: u8) -> bool {
-        let hit = !*dropped && self.roll() % 100 < u32::from(chance);
+    /// Whether a drop of `chance` in a hundred comes up, if none has yet;
+    /// `twice`, with two goes, so as if the rarer of two lots were left.
+    fn drop(&mut self, dropped: &mut bool, chance: u8, twice: bool) -> bool {
+        let mut roll = || self.roll() % 100 < u32::from(chance);
+        let hit = !*dropped && (roll() || twice && roll());
         *dropped |= hit;
         hit
     }
@@ -2053,7 +2078,7 @@ impl Battle {
     /// Runs monster `e`'s script from `start`: saying things, leaving
     /// things behind, until it decides what to do, if anything.
     fn decide(&mut self, e: usize, start: Option<u16>) -> Option<Deed> {
-        let def = self.enemies[e].def;
+        let (def, twice) = (self.enemies[e].def, self.enemies[e].overkilled);
         let mut pc = usize::from(start?);
         let (mut dropped, mut ending) = (false, false);
         for _ in 0..MAX_STEPS {
@@ -2102,12 +2127,14 @@ impl Battle {
                 // One thing left behind, the first that comes up (the
                 // rarest), and anything sure on top; cards only with the
                 // Cards to keep them in.
-                Op::Drop { item, chance } if chance >= 100 || self.drop(&mut dropped, chance) => {
+                Op::Drop { item, chance }
+                    if chance >= 100 || self.drop(&mut dropped, chance, twice) =>
+                {
                     let n = &mut self.dropped[usize::from(item)];
                     *n = n.saturating_add(1);
                 }
                 Op::DropCard { card, chance }
-                    if self.cards && (chance >= 100 || self.drop(&mut dropped, chance)) =>
+                    if self.cards && (chance >= 100 || self.drop(&mut dropped, chance, twice)) =>
                 {
                     let n = &mut self.dropped_cards[usize::from(card)];
                     *n = n.saturating_add(1);
@@ -2175,7 +2202,7 @@ impl Battle {
             self.enemies[e].alone = 0;
             for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
                 let enemy = &mut self.enemies[o];
-                (enemy.hp, enemy.down) = (enemy.def.hp, false);
+                (enemy.hp, enemy.down, enemy.overkilled) = (enemy.def.hp, false, false);
                 npcs[enemy.npc].hidden = false;
                 let fighter = Fighter::Enemy(o);
                 self.wait[Self::slot(fighter)] = self.delay(fighter, party);
@@ -2468,11 +2495,25 @@ impl Battle {
     fn land(&mut self, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
         match target {
             Fighter::Enemy(e) => {
-                let taken = damage.min(self.enemies[e].hp);
-                self.practise(party, taken);
+                let enemy = &self.enemies[e];
+                let taken = damage.min(enemy.hp);
+                // Felling it with a blow of its max HP or more.
+                let overkill = enemy.hp > 0 && taken == enemy.hp && damage >= enemy.def.hp;
+                let counted = if overkill {
+                    overkill_bonus(taken.into())
+                } else {
+                    taken.into()
+                };
+                self.practise(party, counted.min(u16::MAX.into()) as u16);
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
-                self.popup(self.over(target), damage, Number::Damage);
+                enemy.overkilled |= overkill;
+                let kind = if overkill {
+                    Number::Overkill
+                } else {
+                    Number::Damage
+                };
+                self.popup(self.over(target), damage, kind);
                 Sfx::Slash
             }
             Fighter::Party(m) => {
@@ -2671,7 +2712,11 @@ impl Battle {
         // Nothing for one that ran away.
         let beaten = || self.enemies.iter().filter(|e| !e.fled);
         let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
-        let ap: u32 = beaten().map(|e| u32::from(e.def.ap)).sum();
+        let ap = |e: &Enemy| match e.overkilled {
+            true => overkill_bonus(e.def.ap.into()),
+            false => e.def.ap.into(),
+        };
+        let ap: u32 = beaten().map(ap).sum();
         *gold += found;
         // What was gained, if anything: no line for nothing, nor for AP
         // with no scroll to learn from.
@@ -3044,18 +3089,29 @@ impl Battle {
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
             let digits = (text.len() as u32 * CHAR.width) as i32;
             let mp = matches!(popup.kind, Number::Mp | Number::MpLost);
+            // Room for "OVERKILL" over it.
+            let over = if popup.kind == Number::Overkill { 7 } else { 0 };
             let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
             let at = popup.at + Point::new(8 - width / 2, -8 - rise);
             // A pixel in from the edges, the shadow a pixel more.
             let (min, max) = (screen.top_left, screen.bottom_right().unwrap_or_default());
             let at = Point::new(
                 at.x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1)),
-                at.y.clamp(min.y + 1, (max.y - CHAR.height as i32 - 1).max(min.y + 1)),
+                at.y.clamp(
+                    min.y + 1 + over,
+                    (max.y - CHAR.height as i32 - 1).max(min.y + 1),
+                ),
             );
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
             ui::text(d, &text, at, popup.kind.color())?;
             if mp {
-                small_mp(d, at + Point::new(digits + 1, 4))?;
+                small(d, at + Point::new(digits + 1, 4), &SMALL_MP, WHITE)?;
+            }
+            // Over the number, as far in from the edges.
+            if popup.kind == Number::Overkill {
+                let x = at.x + digits / 2 - OVERKILL_WIDTH / 2;
+                let x = x.clamp(min.x + 1, (max.x - OVERKILL_WIDTH - 1).max(min.x + 1));
+                small(d, Point::new(x, at.y - over), &OVERKILL, OVERKILL_COLOR)?;
             }
         }
         Ok(())
@@ -3492,18 +3548,16 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
     }
 }
 
-/// A small "MP", 9×5 with its top left at `at`, white with a shadow, after
-/// a number of MP.
-fn small_mp<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
-    const MP: [&str; 5] = [
-        "#...#.###",
-        "##.##.#.#",
-        "#.#.#.###",
-        "#...#.#..",
-        "#...#.#..",
-    ];
-    for (shadow, color) in [(Point::new(1, 1), Rgb565::BLACK), (Point::zero(), WHITE)] {
-        for (y, row) in MP.iter().enumerate() {
+/// Small letters, 5 high, `#` for a pixel, with their top left at `at`, in
+/// `color` with a shadow.
+fn small<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    letters: &[&str; 5],
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    for (shadow, color) in [(Point::new(1, 1), Rgb565::BLACK), (Point::zero(), color)] {
+        for (y, row) in letters.iter().enumerate() {
             for (x, _) in row.bytes().enumerate().filter(|&(_, c)| c == b'#') {
                 Pixel(at + shadow + Point::new(x as i32, y as i32), color).draw(d)?;
             }
@@ -3512,8 +3566,33 @@ fn small_mp<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D
     Ok(())
 }
 
-/// Room for [`small_mp`] after a number, a pixel apart.
+/// A small "MP", after a number of MP.
+const SMALL_MP: [&str; 5] = [
+    "#...#.###",
+    "##.##.#.#",
+    "#.#.#.###",
+    "#...#.#..",
+    "#...#.#..",
+];
+
+/// Room for [`SMALL_MP`] after a number, a pixel apart.
 const SMALL_MP_WIDTH: i32 = 10;
+
+/// A small "OVERKILL", over an overkill's damage, [`OVERKILL_WIDTH`] wide.
+const OVERKILL: [&str; 5] = [
+    "###.#.#.###.##..#.#.###.#...#..",
+    "#.#.#.#.#...#.#.#.#..#..#...#..",
+    "#.#.#.#.##..##..##...#..#...#..",
+    "#.#.#.#.#...#.#.#.#..#..#...#..",
+    "###..#..###.#.#.#.#.###.###.###",
+];
+const OVERKILL_WIDTH: i32 = 31;
+const OVERKILL_COLOR: Rgb565 = Rgb565::new(31, 40, 4);
+
+/// What an overkill counts for, AP or HP towards mastering: half again.
+fn overkill_bonus(n: u32) -> u32 {
+    n * 3 / 2
+}
 
 /// What a party member is aiming at: one monster, all of them, or as far
 /// as a technique done by party member `.0` reaches.
