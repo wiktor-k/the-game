@@ -161,16 +161,20 @@ impl Course {
         course
     }
 
+    /// Until when it cuts, in ticks.
+    pub fn cutting(&self) -> u16 {
+        match self.reach {
+            Reach::One | Reach::Dash | Reach::Stone => self.go,
+            Reach::Shuriken | Reach::Spin => self.go + TURN,
+        }
+    }
+
     /// When each of `foes` is hit, in ticks, by their numbers; 0 for the
     /// rest: when what cuts passes closest.
     pub fn hits(&self, foes: &[(usize, Point)]) -> [u16; MAX_ENEMIES] {
-        let cutting = match self.reach {
-            Reach::One | Reach::Dash | Reach::Stone => self.go,
-            Reach::Shuriken | Reach::Spin => self.go + TURN,
-        };
         let mut hits = [0; MAX_ENEMIES];
         for &(e, at) in foes {
-            let closest = (1..=cutting.max(1))
+            let closest = (1..=self.cutting().max(1))
                 .filter_map(|t| Some((len(self.mover(t)? - at), t)))
                 .min();
             hits[e] = closest.map_or(1, |(_, t)| t);

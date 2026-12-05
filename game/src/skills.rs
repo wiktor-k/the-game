@@ -38,6 +38,11 @@ pub enum Kind {
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
     Tech(u16, Reach),
+    /// A double technique, as in Chrono Trigger: one does technique `tech`
+    /// and another gives it spell `spell`'s element, `hit` in a hundred of
+    /// a plain attack's damage. Never learnt: there whenever both know
+    /// theirs, see [`pair`].
+    Double { hit: u16, tech: usize, spell: usize },
 }
 
 /// How a technique is done, and so whom it reaches.
@@ -71,7 +76,7 @@ impl Reach {
 impl SkillDef {
     /// Whether it's cast, a spell or healing, not a gain.
     pub fn cast(&self) -> bool {
-        !matches!(self.kind, Kind::Gain(..))
+        !matches!(self.kind, Kind::Gain(..) | Kind::Double { .. })
     }
 
     /// The element it moves and draws on, if any.
@@ -247,7 +252,7 @@ impl Stats {
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
                 Kind::Spell(spell, _) => self.lean(spell, AFFINITY_STEP),
-                Kind::Heal(_) | Kind::Tech(..) => {}
+                Kind::Heal(_) | Kind::Tech(..) | Kind::Double { .. } => {}
             }
             let _ = learnt.push(skill);
         }
@@ -336,7 +341,7 @@ impl Stats {
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
         let (base, element) = match SKILLS[skill].kind {
             Kind::Spell(spell, n) => (u32::from(n), Some(spell)),
-            Kind::Heal(n) | Kind::Tech(n, _) => (u32::from(n), None),
+            Kind::Heal(n) | Kind::Tech(n, _) | Kind::Double { hit: n, .. } => (u32::from(n), None),
             Kind::Gain(_, n) => (u32::from(n), None),
         };
         let learnt = match progress {
@@ -365,9 +370,46 @@ pub fn element_icon(element: Spell) -> &'static Sheet {
 
 /// The scroll that teaches `skill`, for its icon.
 pub fn scroll_of(skill: usize) -> usize {
+    // A double's: its element's.
+    if let Kind::Double { spell, .. } = SKILLS[skill].kind {
+        return scroll_of(spell);
+    }
     (0..ITEMS.len())
         .find(|&i| taught(i) == Some(skill))
         .unwrap_or(0)
+}
+
+/// Who does double technique `skill` with party member `m`: the one doing
+/// its technique and the one giving its element, `m` and another standing,
+/// each knowing theirs.
+pub fn pair(party: &[Stats], m: usize, skill: usize) -> Option<(usize, usize)> {
+    let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+        return None;
+    };
+    let knows = |who: usize, s: usize| party[who].hp > 0 && party[who].learnt[s] > 0;
+    (0..party.len()).filter(|&p| p != m).find_map(|p| {
+        if knows(m, tech) && knows(p, spell) {
+            Some((m, p))
+        } else if knows(p, tech) && knows(m, spell) {
+            Some((p, m))
+        } else {
+            None
+        }
+    })
+}
+
+/// What double technique `skill` costs party member `m`, who does it with
+/// them and what it costs them: the MP of what each does.
+pub fn shares(party: &[Stats], m: usize, skill: usize) -> Option<(u16, usize, u16)> {
+    let (doer, giver) = pair(party, m, skill)?;
+    let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+        return None;
+    };
+    let (tech, spell) = (SKILLS[tech].mp, SKILLS[spell].mp);
+    Some(match doer == m {
+        true => (tech, giver, spell),
+        false => (spell, doer, tech),
+    })
 }
 
 /// A learning bar: light as far as learnt.

@@ -12,15 +12,15 @@ use crate::{
     actor::{Dir, Sprite},
     assets::{
         CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
-        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_PEBBLE, FX_PETAL, FX_RING, FX_ROCK, FX_SHURIKEN,
-        FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR, FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS,
-        SKILLS, Sfx, Sheet,
+        EMOTE_STUN, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE, FX_PETAL, FX_RING,
+        FX_ROCK, FX_SHARD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR, FX_THUNDER, GOLD,
+        ITEM_COUNT, ITEMS, MONSTERS, SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
-    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
+    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
-    skills::{self, Kind, MAX_SLOTS, Reach},
+    skills::{self, Kind, MAX_SLOTS, Progress, Reach},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -216,7 +216,10 @@ pub(crate) const FLEE_TICKS: u16 = 16;
 const ENDING_TICKS: u16 = 60;
 const COMMANDS_WIDTH: u32 = 52;
 /// Skills shown at once in the battle's picker, a row each this tall.
+/// Skills shown at once: fewer at the bottom, where the window is the
+/// whole width, so it clears the turn order column.
 const SKILL_ROWS: usize = 4;
+const SKILL_ROWS_WIDE: usize = 3;
 const SKILL_ROW: i32 = 13;
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
@@ -312,7 +315,8 @@ enum Act {
     /// Party member `who`'s technique done `reach`'s way at monster
     /// `target`: a strike `power` in a hundred of a plain one at each
     /// monster it reaches, landing as many ticks in as `hits` says for
-    /// them (0 for the rest), over by `end`; see [`Course`].
+    /// them (0 for the rest), over by `end`; see [`Course`]. A double
+    /// is `with` an element another gives it first, see [`lead`].
     Sweep {
         who: usize,
         reach: Reach,
@@ -320,6 +324,7 @@ enum Act {
         power: u16,
         hits: [u16; MAX_ENEMIES],
         end: u16,
+        with: Option<(Spell, usize)>,
     },
 }
 
@@ -416,12 +421,44 @@ const ALL_COMMANDS: [Command; 4] = [
 ];
 const NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Use];
 
-/// What `stats` can do: Skill only with a spell to cast.
-fn commands(stats: &Stats) -> &'static [Command] {
-    match stats.spells().is_empty() {
+/// What party member `m` can do: Skill only with a spell to cast.
+fn commands(party: &Party, m: usize) -> &'static [Command] {
+    match skill_list(party, m).is_empty() {
         true => &NO_SKILL,
         false => &ALL_COMMANDS,
     }
+}
+
+/// What party member `m` can do with Skill: their spells, then the double
+/// techniques they can do with someone.
+pub(crate) fn skill_list(
+    party: &Party,
+    m: usize,
+) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
+    let mut list = party[m].spells();
+    for double in (0..SKILL_COUNT).filter(|&s| skills::pair(party, m, s).is_some()) {
+        let _ = list.push((double, None));
+    }
+    list
+}
+
+/// Whether party member `m` has the MP for `skill`, `progress` along; for
+/// a double, whoever does it with them too.
+pub(crate) fn affordable(
+    party: &Party,
+    m: usize,
+    (skill, progress): (usize, Option<Progress>),
+) -> bool {
+    match skills::shares(party, m, skill) {
+        Some((mine, p, theirs)) => mine <= party[m].mp && theirs <= party[p].mp,
+        None => party[m].cost(skill, progress) <= party[m].mp,
+    }
+}
+
+/// How long the element of a double is given before the technique: its
+/// effect, played twice as fast.
+fn lead(element: Spell) -> u16 {
+    spell_look(element).frames * FX_FRAME / 2
 }
 
 pub struct Battle {
@@ -568,8 +605,19 @@ impl Battle {
 
     /// The monsters (a bit mask) being aimed at.
     #[cfg(test)]
-    pub fn aimed_now(&self) -> u8 {
-        self.aimed()
+    pub fn aimed_now(&self, party: &Party) -> u8 {
+        self.aimed(party)
+    }
+
+    #[cfg(test)]
+    pub fn is_boss(&self, e: usize) -> bool {
+        self.enemies[e].def.boss
+    }
+
+    /// Whose turn it is, and how long until party member `m`'s next.
+    #[cfg(test)]
+    pub fn turn_and_wait(&self, m: usize) -> (Fighter, u32) {
+        (self.turn, self.wait[m])
     }
 
     #[cfg(test)]
@@ -608,8 +656,9 @@ impl Battle {
     }
 
     /// The skill picker, where the commands go: whose MP on top, their
-    /// spells, four at a time; what the one with the `cursor` does in a note
-    /// at the other edge.
+    /// spells, a few at a time (as wide as the screen at the bottom, beside
+    /// the turn order at the top); what the one with the `cursor` does in a
+    /// note at the other edge.
     fn draw_skills<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -621,11 +670,13 @@ impl Battle {
         };
         let size = d.bounding_box().size;
         let (top, stats) = (self.panel_top, &party[member]);
-        let spells = stats.spells();
+        let spells = skill_list(party, member);
         let line = CHAR.height as i32;
-        let height = 4 + line + 3 + SKILL_ROWS as i32 * SKILL_ROW + 2;
-        // As wide as the messages beside the turns.
-        let width = size.width.saturating_sub(COLUMN_MAX + 6);
+        let (rows, width) = match top {
+            true => (SKILL_ROWS, size.width.saturating_sub(COLUMN_MAX + 6)),
+            false => (SKILL_ROWS_WIDE, size.width.saturating_sub(4)),
+        };
+        let height = 4 + line + 3 + rows as i32 * SKILL_ROW + 2;
         let area = Rectangle::new(
             Point::new(2, edge(size, height as u32, top)),
             Size::new(width, height as u32),
@@ -645,28 +696,27 @@ impl Battle {
         );
         d.fill_solid(&divider, GREY)?;
         let list_top = y + line + 4;
-        let first = cursor.saturating_sub(SKILL_ROWS - 1);
-        for (row, &(skill, progress)) in spells.iter().enumerate().skip(first).take(SKILL_ROWS) {
+        let first = cursor.saturating_sub(rows - 1);
+        for (row, &(skill, progress)) in spells.iter().enumerate().skip(first).take(rows) {
             let y = list_top + (row - first) as i32 * SKILL_ROW;
-            let cost = stats.cost(skill, progress);
+            // A double's MP is theirs and their partner's.
             s.clear();
-            let _ = write!(s, "{cost}");
+            let _ = match skills::shares(party, member, skill) {
+                Some((mine, _, theirs)) => write!(s, "{mine}+{theirs}"),
+                None => write!(s, "{}", stats.cost(skill, progress)),
+            };
             // Grey without the MP for it.
-            let color = if cost > stats.mp { GREY } else { WHITE };
-            let after = [(s.as_str(), color), ("MP", GREY)];
+            let affordable = affordable(party, member, (skill, progress));
+            let color = if affordable { WHITE } else { GREY };
+            // No "MP" after it, as it's on top: room for the name.
+            let after = [(s.as_str(), color), ("", GREY)];
             skills::draw_row(d, (skill, progress), color, (left + 4, right, y), after)?;
             if row == cursor {
                 ui::cursor(d, Point::new(left + 2, y + 6), false)?;
             }
         }
-        let shown = (SKILL_ROWS * SKILL_ROW as usize) as u32;
-        ui::scrollbar(
-            d,
-            right + 4,
-            list_top,
-            shown,
-            (first, SKILL_ROWS, spells.len()),
-        )?;
+        let shown = (rows * SKILL_ROW as usize) as u32;
+        ui::scrollbar(d, right + 4, list_top, shown, (first, rows, spells.len()))?;
         // What it does, in a note on the other side: the whole width at the
         // bottom, beside the turns at the top.
         let Some(&(skill, progress)) = spells.get(cursor) else {
@@ -678,10 +728,16 @@ impl Battle {
         let width = note.size.width - 10;
         let ticks = u32::from(self.tick);
         ui::marquee(d, SKILLS[skill].about, at, width, ticks, WHITE)?;
-        let mut second = heapless::String::<24>::new();
-        let color = match (stats.cost(skill, progress) > stats.mp, progress) {
-            (true, _) => {
-                let _ = second.push_str("Not enough MP");
+        let mut second = heapless::String::<32>::new();
+        let partner = skills::shares(party, member, skill);
+        let color = match (affordable(party, member, (skill, progress)), progress) {
+            (false, _) => {
+                let _ = match partner {
+                    Some((mine, p, _)) if mine <= stats.mp => {
+                        write!(second, "{} lacks MP", party[p].name)
+                    }
+                    _ => second.write_str("Not enough MP"),
+                };
                 GREY
             }
             (_, Some(_)) => {
@@ -690,9 +746,13 @@ impl Battle {
             }
             _ => {
                 let power = stats.power(skill, progress);
-                let _ = match SKILLS[skill].kind {
-                    Kind::Spell(..) => write!(second, "{power} damage"),
-                    Kind::Tech(..) => write!(second, "{power}% of a hit"),
+                let _ = match (SKILLS[skill].kind, partner) {
+                    (Kind::Spell(..), _) => write!(second, "{power} damage"),
+                    (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
+                    (Kind::Double { spell, .. }, Some((_, p, _))) => {
+                        let element = SKILLS[spell].element().map_or("", Spell::name);
+                        write!(second, "{power}% {element}, with {}", party[p].name)
+                    }
                     _ => write!(second, "Heals {power} HP"),
                 };
                 WHITE
@@ -871,6 +931,11 @@ impl Battle {
         let mut wait = self.wait;
         if let Some(rank) = self.pending_rank(party) {
             wait[Self::slot(self.turn)] = self.delay(self.turn, party) * rank / NORMAL_RANK;
+            // A double holds back whoever does it with them too.
+            if let Some(p) = self.pending_partner(party) {
+                let other = Fighter::Party(p);
+                wait[p] += self.delay(other, party) * rank / NORMAL_RANK;
+            }
         }
         while !order.is_full() {
             let Some(next) = self.first(&wait, party) else {
@@ -878,6 +943,24 @@ impl Battle {
             };
             let _ = order.push((next, wait[Self::slot(next)]));
             wait[Self::slot(next)] += self.delay(next, party);
+        }
+        // Choosing a double, whoever does it with them shows, last if
+        // that's later.
+        if let Some(p) = self.pending_partner(party)
+            && !order.iter().skip(1).any(|&(f, _)| f == Fighter::Party(p))
+        {
+            for _ in 0..PREVIEW * 8 {
+                let Some(next) = self.first(&wait, party) else {
+                    break;
+                };
+                if next == Fighter::Party(p) {
+                    if let Some(last) = order.last_mut() {
+                        *last = (next, wait[Self::slot(next)]);
+                    }
+                    break;
+                }
+                wait[Self::slot(next)] += self.delay(next, party);
+            }
         }
         order
     }
@@ -953,7 +1036,7 @@ impl Battle {
 
     /// Where `skill` is among `member`'s spells, for the cursor.
     fn skill_cursor(&self, party: &Party, member: usize, skill: usize) -> usize {
-        let spells = party[member].spells();
+        let spells = skill_list(party, member);
         spells.iter().position(|&(s, _)| s == skill).unwrap_or(0)
     }
 
@@ -966,6 +1049,9 @@ impl Battle {
         skill: usize,
         target: Fighter,
     ) -> Option<Sfx> {
+        if let (Kind::Double { .. }, Fighter::Enemy(e)) = (SKILLS[skill].kind, target) {
+            return self.double(party, member, skill, e);
+        }
         let spells = party[member].spells();
         let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
         let stats = &mut party[member];
@@ -1007,17 +1093,7 @@ impl Battle {
             }
             // At a line or a zone of them, one after another.
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
-                let hit = self.reached(member, reach, e);
-                let course = self.course(member, reach, e, hit);
-                let sweep = Act::Sweep {
-                    who: member,
-                    reach,
-                    target: e,
-                    power,
-                    hits: course.hits(&self.middles(hit)),
-                    end: course.end(),
-                };
-                self.phase = Phase::Act(sweep, 0);
+                self.phase = Phase::Act(self.sweep(member, reach, e, power, None), 0);
                 None
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
@@ -1033,6 +1109,66 @@ impl Battle {
                 Some(Sfx::Heal)
             }
             _ => None,
+        }
+    }
+
+    /// Party member `member` does double technique `skill` at monster
+    /// `target` with whoever does it with them: both pay their MP, and the
+    /// other's next turn waits as if they'd done it alone.
+    fn double(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        skill: usize,
+        target: usize,
+    ) -> Option<Sfx> {
+        let Kind::Double { hit, tech, spell } = SKILLS[skill].kind else {
+            return None;
+        };
+        let (Kind::Tech(_, reach), Kind::Spell(element, _)) =
+            (SKILLS[tech].kind, SKILLS[spell].kind)
+        else {
+            return None;
+        };
+        let (doer, giver) = skills::pair(party, member, skill)?;
+        party[doer].mp = party[doer].mp.saturating_sub(SKILLS[tech].mp);
+        party[giver].mp = party[giver].mp.saturating_sub(SKILLS[spell].mp);
+        party[giver].lean(element, skills::CAST_STEP);
+        let other = Fighter::Party(if doer == member { giver } else { doer });
+        let rank = u32::from(SKILLS[skill].rank);
+        self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
+        let sweep = self.sweep(doer, reach, target, hit, Some((element, giver)));
+        self.phase = Phase::Act(sweep, 0);
+        Some(spell_look(element).sound)
+    }
+
+    /// Party member `who`'s technique done `reach`'s way at monster
+    /// `target`, `power` in a hundred of a strike; `with` an element
+    /// someone gives it first, for a double.
+    fn sweep(
+        &self,
+        who: usize,
+        reach: Reach,
+        target: usize,
+        power: u16,
+        with: Option<(Spell, usize)>,
+    ) -> Act {
+        let hit = self.reached(who, reach, target);
+        let course = self.course(who, reach, target, hit);
+        let lead = with.map_or(0, |(element, _)| lead(element));
+        let mut hits = course.hits(&self.middles(hit));
+        for when in hits.iter_mut().filter(|when| **when > 0) {
+            *when += lead;
+        }
+        let end = lead + course.end();
+        Act::Sweep {
+            who,
+            reach,
+            target,
+            power,
+            hits,
+            end,
+            with,
         }
     }
 
@@ -1088,14 +1224,31 @@ impl Battle {
     /// The monsters (a bit mask) the party member choosing whom to strike
     /// is aiming at: every one for a blast, a line or a zone of them for a
     /// technique done so, or the one pointed at.
-    fn aimed(&self) -> u8 {
-        let Phase::Target { enemy, item, skill } = self.phase else {
+    fn aimed(&self, party: &Party) -> u8 {
+        let Phase::Target { enemy, item, .. } = self.phase else {
             return 0;
         };
-        match (skill.map(|s| SKILLS[s].kind), self.turn) {
+        match self.aiming(party) {
             _ if blasts(item) => self.targets().fold(0, |mask, e| mask | 1 << e),
-            (Some(Kind::Tech(_, reach)), Fighter::Party(m)) => self.reached(m, reach, enemy),
-            _ => 1 << enemy,
+            Some((doer, reach)) => self.reached(doer, reach, enemy),
+            None => 1 << enemy,
+        }
+    }
+
+    /// While aiming a technique, who does it and how it reaches: the one
+    /// choosing, or for a double whoever does its technique.
+    fn aiming(&self, party: &Party) -> Option<(usize, Reach)> {
+        let (Phase::Target { skill: Some(s), .. }, Fighter::Party(m)) = (self.phase, self.turn)
+        else {
+            return None;
+        };
+        match SKILLS[s].kind {
+            Kind::Tech(_, reach) => Some((m, reach)),
+            Kind::Double { tech, .. } => match SKILLS[tech].kind {
+                Kind::Tech(_, reach) => Some((skills::pair(party, m, s)?.0, reach)),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -1211,11 +1364,11 @@ impl Battle {
         };
         let skill = |s: usize| u32::from(SKILLS[s].rank);
         match self.phase {
-            Phase::Command(cursor) => Some(match commands(&party[m]).get(cursor)? {
+            Phase::Command(cursor) => Some(match commands(party, m).get(cursor)? {
                 Command::Attack | Command::Skill => NORMAL_RANK,
                 Command::Defend | Command::Use => QUICK_RANK,
             }),
-            Phase::Skill(cursor) => party[m].spells().get(cursor).map(|&(s, _)| skill(s)),
+            Phase::Skill(cursor) => skill_list(party, m).get(cursor).map(|&(s, _)| skill(s)),
             Phase::SkillTarget { skill: s, .. } | Phase::Target { skill: Some(s), .. } => {
                 Some(skill(s))
             }
@@ -1225,6 +1378,19 @@ impl Battle {
             Phase::Target { .. } => Some(NORMAL_RANK),
             _ => None,
         }
+    }
+
+    /// Who'd do the double technique a party member is choosing with them.
+    fn pending_partner(&self, party: &Party) -> Option<usize> {
+        let Fighter::Party(m) = self.turn else {
+            return None;
+        };
+        let skill = match self.phase {
+            Phase::Skill(cursor) => skill_list(party, m).get(cursor)?.0,
+            Phase::Target { skill: Some(s), .. } => s,
+            _ => return None,
+        };
+        skills::shares(party, m, skill).map(|(_, p, _)| p)
     }
 
     /// The phase's part of [`Battle::update`].
@@ -1242,7 +1408,7 @@ impl Battle {
         let mut sound = None;
         match self.phase {
             Phase::Command(before) => {
-                let commands = commands(&party[member]);
+                let commands = commands(party, member);
                 let cursor = ui::step(before, pressed, commands.len());
                 self.phase = Phase::Command(cursor);
                 if cursor != before {
@@ -1270,7 +1436,7 @@ impl Battle {
                 }
             }
             Phase::Skill(before) => {
-                let spells = party[member].spells();
+                let spells = skill_list(party, member);
                 let cursor = ui::step(before, pressed, spells.len());
                 self.phase = Phase::Skill(cursor);
                 if cursor != before {
@@ -1281,9 +1447,8 @@ impl Battle {
                 } else if pressed.a
                     && let Some(&(skill, progress)) = spells.get(cursor)
                 {
-                    let stats = &party[member];
                     sound = Some(Sfx::Cursor);
-                    if stats.cost(skill, progress) > stats.mp {
+                    if !affordable(party, member, (skill, progress)) {
                         sound = Some(Sfx::Denied);
                     } else if let Kind::Heal(_) = SKILLS[skill].kind {
                         self.phase = Phase::SkillTarget { skill, member };
@@ -1432,7 +1597,7 @@ impl Battle {
                     }
                     Action::Picked(None) => {
                         self.items = None;
-                        let commands = commands(&party[member]);
+                        let commands = commands(party, member);
                         let used = commands.iter().position(|&c| c == Command::Use);
                         self.phase = Phase::Command(used.unwrap_or(0));
                     }
@@ -1603,11 +1768,24 @@ impl Battle {
                         power,
                         hits,
                         end,
+                        with,
                         ..
                     } => {
                         for e in (0..self.enemies.len()).filter(|&e| hits[e] == ticks) {
-                            let damage = self.tech_damage(who, e, power, party);
-                            sound = Some(self.land(Fighter::Enemy(e), damage, party));
+                            let (damage, foe) =
+                                (self.tech_damage(who, e, power, party), Fighter::Enemy(e));
+                            // A double's element counts, as a spell's.
+                            match with {
+                                Some((element, _)) => self.spell_lands(
+                                    element,
+                                    Fighter::Party(who),
+                                    foe,
+                                    damage,
+                                    party,
+                                ),
+                                None => _ = self.land(foe, damage, party),
+                            }
+                            sound = Some(Sfx::Slash);
                         }
                         if ticks >= end {
                             (self.phase, sound) = self.next_fall(Fighter::Party(who), party, npcs);
@@ -2293,9 +2471,21 @@ impl Battle {
                     reach,
                     target,
                     hits,
+                    with,
                     ..
                 } => {
-                    if who == Fighter::Party(user) {
+                    // A double: first the other gives the element, at them.
+                    let lead = with.map_or(0, |(element, _)| lead(element));
+                    if let Some((_, giver)) = with
+                        && who == Fighter::Party(giver)
+                        && t < lead
+                    {
+                        look.pose = Pose::Attack;
+                        look.face = Some(Dir::towards(self.at(who), self.at(Fighter::Party(user))));
+                    }
+                    if who == Fighter::Party(user)
+                        && let Some(t) = t.checked_sub(lead)
+                    {
                         let course = self.course(user, reach, target, mask(&hits));
                         let (offset, face, striking) = course.user(t);
                         (look.offset, look.face) = (offset, Some(face));
@@ -2424,31 +2614,27 @@ impl Battle {
         }
         let above = |at: Point| at + Point::new(8, -3);
         // A technique's line or zone, dotted.
-        if let (
-            Phase::Target {
-                enemy,
-                skill: Some(s),
-                ..
-            },
-            Fighter::Party(m),
-        ) = (self.phase, self.turn)
-            && let Kind::Tech(_, reach) = SKILLS[s].kind
+        if let (Phase::Target { enemy, .. }, Some((doer, reach))) = (self.phase, self.aiming(party))
         {
-            for dot in self.course(m, reach, enemy, self.aimed()).guide() {
+            for dot in self.course(doer, reach, enemy, self.aimed(party)).guide() {
                 Pixel(dot, WHITE).draw(d)?;
             }
         }
         match self.phase {
-            // Every monster reached, blinking but for the one pointed at;
-            // all of them for a blast.
+            // Every monster reached: faint but for the one pointed at, as
+            // in Chrono Trigger; for a blast all of them, blinking.
             Phase::Target { enemy, item, .. } => {
                 let (blink, aimed) = (
                     (self.tick / ui::BLINK_ARROWS).is_multiple_of(2),
-                    self.aimed(),
+                    self.aimed(party),
                 );
                 for e in self.targets().filter(|&e| aimed & 1 << e != 0) {
-                    if blink || (e == enemy && !blasts(item)) {
-                        ui::cursor(d, above(self.over(Fighter::Enemy(e))), true)?;
+                    let tip = above(self.over(Fighter::Enemy(e)));
+                    match (blasts(item), e == enemy) {
+                        (true, _) if blink => ui::cursor(d, tip, true)?,
+                        (false, true) => ui::cursor(d, tip, true)?,
+                        (false, false) => ui::cursor_in(d, tip, true, GREY)?,
+                        _ => {}
                     }
                 }
             }
@@ -2537,11 +2723,32 @@ impl Battle {
                     let _ = effects.push((&FX_STAR, 32, at, t));
                 }
             }
-            // Blades cut each as they pass; the stone just hits.
-            Phase::Act(Act::Sweep { reach, hits, .. }, t) if reach != Reach::Stone => {
+            // Blades cut each as they pass, the stone just hits; a double's
+            // element bursts on each, and first on whoever is given it.
+            Phase::Act(
+                Act::Sweep {
+                    who,
+                    reach,
+                    hits,
+                    with,
+                    ..
+                },
+                t,
+            ) => {
+                let (sheet, width) = match with {
+                    Some((element, _)) => (spell_look(element).sheet, spell_look(element).width),
+                    None => (&FX_SLASH, 32),
+                };
+                if let Some((element, _)) = with
+                    && t < lead(element)
+                {
+                    let _ = effects.push((sheet, width, self.middle(Fighter::Party(who)), t * 2));
+                }
                 for e in enemies.filter(|&e| hits[e] > 0 && t >= hits[e]) {
-                    let at = self.middle(Fighter::Enemy(e));
-                    let _ = effects.push((&FX_SLASH, 32, at, t - hits[e]));
+                    if with.is_some() || reach != Reach::Stone {
+                        let at = self.middle(Fighter::Enemy(e));
+                        let _ = effects.push((sheet, width, at, t - hits[e]));
+                    }
                 }
             }
             // The smoke bomb's puff where the party stood, sped up to
@@ -2564,22 +2771,41 @@ impl Battle {
         for (sheet, width, at, t) in effects {
             draw_effect(d, sheet, width, at, t)?;
         }
-        // The stone, the shuriken spinning, the petals.
+        // The stone, the shuriken spinning, the petals; a double's trail
+        // of embers or glints.
         if let Phase::Act(
             Act::Sweep {
                 who,
                 reach,
                 target,
                 hits,
+                with,
                 ..
             },
             t,
         ) = self.phase
+            && let Some(t) = t.checked_sub(with.map_or(0, |(element, _)| lead(element)))
         {
             let course = self.course(who, reach, target, mask(&hits));
-            let (sheet, width, frame) = match reach {
-                Reach::Stone => (&FX_PEBBLE, 16, 1),
-                Reach::Shuriken => (&FX_SHURIKEN, 23, t / 2 % 2),
+            let element = with.map(|(element, _)| element);
+            if element.is_some() && reach.line() {
+                let (sheet, width, frames) = match element {
+                    Some(Spell::Fire) => (&FX_EMBER, 8, 12),
+                    _ => (&FX_GLINT, 10, 7),
+                };
+                for spawned in (1..=t.min(course.cutting())).step_by(2) {
+                    let (Some(at), frame) = (course.mover(spawned), (t - spawned) / 2) else {
+                        continue;
+                    };
+                    if frame < frames {
+                        draw_effect(d, sheet, width, at + Point::new(0, 4), frame * FX_FRAME)?;
+                    }
+                }
+            }
+            let (sheet, width, frame) = match (reach, element) {
+                (Reach::Stone, Some(Spell::Ice)) => (&FX_SHARD, 18, t / 2 % 8),
+                (Reach::Stone, _) => (&FX_PEBBLE, 16, 1),
+                (Reach::Shuriken, _) => (&FX_SHURIKEN, 23, t / 2 % 2),
                 _ => (&FX_PETAL, 12, t / 3 % 6),
             };
             let thrown = match reach {
@@ -2663,16 +2889,27 @@ impl Battle {
             }
             let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
             ui::backdrop(d, &column)?;
-            let aimed = self.aimed();
-            let chosen = |fighter: Fighter| match self.phase {
-                Phase::Target { .. } => matches!(fighter, Fighter::Enemy(e) if aimed & 1 << e != 0),
-                Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
-                    matches!(fighter, Fighter::Party(m) if pointed_at(item, party).contains(&m))
+            // The rest a technique reaches lit less than the one aimed at.
+            let aimed = self.aimed(party);
+            let chosen = |fighter: Fighter| match (self.phase, fighter) {
+                (Phase::Target { enemy, item, .. }, Fighter::Enemy(e)) if aimed & 1 << e != 0 => {
+                    Some(match e == enemy || blasts(item) {
+                        true => CHOSEN_TAG,
+                        false => REACHED_TAG,
+                    })
                 }
-                Phase::ItemTarget { who, .. } => fighter == who,
-                Phase::SkillTarget { member, .. } => fighter == Fighter::Party(member),
-                _ => false,
+                (Phase::ItemTarget { item, .. }, Fighter::Party(m)) if ITEMS[item].for_all() => {
+                    pointed_at(item, party).contains(&m).then_some(CHOSEN_TAG)
+                }
+                (Phase::ItemTarget { who, .. }, _) => (fighter == who).then_some(CHOSEN_TAG),
+                (Phase::SkillTarget { member, .. }, _) => {
+                    (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
+                }
+                _ => None,
             };
+            // Choosing a double: both doing it, at their next turns.
+            let partner = self.pending_partner(party);
+            let mut marked = 0u8;
             for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
                 let y = i as i32 * TAG.height as i32;
                 let (sprite, color) = match fighter {
@@ -2682,7 +2919,16 @@ impl Battle {
                     ),
                     Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
                 };
-                let color = if chosen(fighter) { CHOSEN_TAG } else { color };
+                let doing = matches!(fighter, Fighter::Party(m) if partner.is_some()
+                    && (fighter == self.turn || partner == Some(m)) && i > 0 && marked & 1 << m == 0);
+                if let (true, Fighter::Party(m)) = (doing, fighter) {
+                    marked |= 1 << m;
+                }
+                let color = match chosen(fighter) {
+                    Some(chosen) => chosen,
+                    None if doing => DOING_TAG,
+                    None => color,
+                };
                 let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
                 d.fill_solid(&tag, color)?;
                 draw_face(d, sprite, tag.top_left)?;
@@ -2707,7 +2953,7 @@ impl Battle {
                     Fighter::Party(m) => m,
                     Fighter::Enemy(_) => 0,
                 };
-                let commands = commands(&party[member]);
+                let commands = commands(party, member);
                 let area = menu(commands.len(), COMMANDS_WIDTH);
                 ui::window(d, &area)?;
                 for (i, command) in commands.iter().enumerate() {
@@ -2748,7 +2994,7 @@ impl Battle {
             Phase::Target { enemy, .. } => {
                 let mut text = heapless::String::<24>::new();
                 let _ = write!(text, "{}", self.enemies[enemy].def.name);
-                if let more @ 1.. = self.aimed().count_ones() - 1 {
+                if let more @ 1.. = self.aimed(party).count_ones() - 1 {
                     let _ = write!(text, " +{more}");
                 }
                 self.message_box(d, &text, false)?;
@@ -3010,6 +3256,8 @@ const FULL_STEP: u32 = TURN / 6;
 const PARTY_TAG: Rgb565 = Rgb565::new(8, 26, 28);
 const ENEMY_TAG: Rgb565 = Rgb565::new(20, 10, 6);
 const CHOSEN_TAG: Rgb565 = Rgb565::new(28, 52, 8);
+const REACHED_TAG: Rgb565 = Rgb565::new(16, 30, 4);
+const DOING_TAG: Rgb565 = Rgb565::new(10, 46, 31);
 /// A health bar between a half and a quarter full.
 const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 
@@ -3031,8 +3279,6 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
     }
 }
 
-/// A message of `rows` lines at the bottom, or at the top left of the turn
-/// order.
 /// The monsters (a bit mask) a sweep's `hits` reach.
 fn mask(hits: &[u16; MAX_ENEMIES]) -> u8 {
     (0..MAX_ENEMIES)
@@ -3117,6 +3363,8 @@ fn draw_rich<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// A message of `rows` lines at the bottom, or at the top left of the turn
+/// order.
 fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
     let height = rows as u32 * CHAR.height + 8;
     // At the top, beside the turn order column; at the bottom, out of its

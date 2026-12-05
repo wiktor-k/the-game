@@ -25,6 +25,15 @@
 ;   at: (zone shuriken), a shuriken flies round it, or (zone spin), the
 ;   user spins there in a swirl of petals.
 ;
+; (double id "Name" (of tech spell) (hit n) "About.")
+; - a double technique, as in Chrono Trigger: one does the technique, a
+;   line or a zone one, and another gives it the spell's element; both
+;   listed before. n in a hundred of a plain attack's damage to each foe
+;   reached, the element counting as for the spell, its status too. Never
+;   learnt: in the Skill list of either while one knows the technique and
+;   the other the spell. Each pays the MP of theirs, and both wait (rank
+;   too) as if each had done it.
+;
 ; (gain id "Name" what (learn n) "About.")
 ; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
 ;   more of it for good; while it's being learnt, as much of it as is
@@ -52,6 +61,11 @@
   "A big shuriken flung round a foe and those near.")
 (tech falling-petals "Falling Petals" (hit 130) (zone spin) (mp 8) (learn 240) (rank 5)
   "A spinning cut in a swirl of petals.")
+; Doubles: harder than the technique alone, as they cost both their turns.
+(double flame-cut "Flame Cut" (of passing-cut fire) (hit 150) (rank 4)
+  "Passing Cut through a trail of fire.")
+(double frost-skip "Frost Skip" (of stone-skip ice) (hit 130)
+  "Stone Skip with a stone of ice.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")

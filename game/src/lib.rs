@@ -6260,7 +6260,7 @@ mod battle_tests {
             for button in [down, A, A] {
                 press(&mut game, button);
             }
-            let aimed = |game: &Game| game.battle.as_ref().unwrap().aimed_now();
+            let aimed = |game: &Game| game.battle.as_ref().unwrap().aimed_now(&game.party);
             let most = (0..foes).map(|_| {
                 let now = aimed(&game);
                 press(&mut game, right);
@@ -6280,6 +6280,119 @@ mod battle_tests {
                 let hurt = battle.enemy_hp(e) < 999;
                 assert_eq!(hurt, most & 1 << e != 0, "{id}: monster {e}");
             }
+        }
+    }
+
+    /// A double technique: in the Skill list of either while one knows the
+    /// technique and the other the spell; both pay their MP, the other's
+    /// next turn waits too, and the element counts on each foe hit.
+    #[test]
+    fn double_techs_take_both() {
+        let cave3 = &assets::CAVE3;
+        let feet = cave3.npcs[0].feet + Point::new(0, 60);
+        let mut game = Game::with_map(Map::new(cave3), feet);
+        let _ = game.party.push(crate::items::Stats::new(1));
+        let (skip, ice, frost) = (
+            skill_index("stone-skip"),
+            skill_index("ice"),
+            skill_index("frost-skip"),
+        );
+        for stats in game.party.iter_mut() {
+            (stats.max_hp, stats.hp, stats.max_mp, stats.mp) = (9999, 9999, 50, 50);
+        }
+        let list = |game: &Game, m: usize| -> Vec<usize> {
+            battle::skill_list(&game.party, m)
+                .iter()
+                .map(|&(s, _)| s)
+                .collect()
+        };
+        game.party[0].learnt[skip] = 1;
+        assert!(!list(&game, 0).contains(&frost), "without the spell");
+        game.party[1].learnt[ice] = 1;
+        assert!(list(&game, 0).contains(&frost) && list(&game, 1).contains(&frost));
+        game.party[1].mp = 1;
+        assert!(
+            !battle::affordable(&game.party, 0, (frost, None)),
+            "Rin short"
+        );
+        game.party[1].mp = 50;
+        for _ in 0..400 {
+            if game.battle.as_ref().is_some_and(|b| b.commanding()) {
+                break;
+            }
+            let up = game.battle.is_none();
+            game.update(Buttons {
+                up,
+                ..Buttons::default()
+            });
+        }
+        let foes = game.battle.as_ref().unwrap().enemy_count();
+        for e in 0..foes {
+            game.battle.as_mut().unwrap().set_enemy_hp(e, 999);
+        }
+        let Fighter::Party(m) = game.battle.as_ref().unwrap().turn_and_wait(0).0 else {
+            panic!("a monster's turn");
+        };
+        let other = 1 - m;
+        let press = |game: &mut Game, button: Buttons| {
+            game.update(button);
+            game.update(Buttons::default());
+        };
+        let (down, right) = (
+            Buttons {
+                down: true,
+                ..Buttons::default()
+            },
+            Buttons {
+                right: true,
+                ..Buttons::default()
+            },
+        );
+        // Skill, Frost Skip, then whichever monster it reaches most.
+        press(&mut game, down);
+        press(&mut game, A);
+        let at = list(&game, m).iter().position(|&s| s == frost).unwrap();
+        for _ in 0..at {
+            press(&mut game, down);
+        }
+        press(&mut game, A);
+        let aimed = |game: &Game| game.battle.as_ref().unwrap().aimed_now(&game.party);
+        let most = (0..foes)
+            .map(|_| {
+                let now = aimed(&game);
+                press(&mut game, right);
+                now
+            })
+            .max_by_key(|m| m.count_ones())
+            .unwrap();
+        assert!(most.count_ones() >= 2, "reaches one at most");
+        while aimed(&game) != most {
+            press(&mut game, right);
+        }
+        let waited = game.battle.as_ref().unwrap().turn_and_wait(other).1;
+        press(&mut game, A);
+        let battle = game.battle.as_ref().unwrap();
+        let held = battle.delay_of(other, &game.party) * u32::from(assets::SKILLS[frost].rank) / 3;
+        assert_eq!(
+            battle.turn_and_wait(other).1,
+            waited + held,
+            "the other's turn"
+        );
+        let ice_mp = assets::SKILLS[ice].mp;
+        let skip_mp = assets::SKILLS[skip].mp;
+        assert_eq!(
+            (game.party[0].mp, game.party[1].mp),
+            (50 - skip_mp, 50 - ice_mp)
+        );
+        for _ in 0..150 {
+            game.update(Buttons::default());
+        }
+        let battle = game.battle.as_ref().unwrap();
+        for e in 0..foes {
+            let reached = most & 1 << e != 0;
+            assert_eq!(battle.enemy_hp(e) < 999, reached, "monster {e}");
+            let slowed = battle.status_of(e) == Some(crate::battle::Status::Slow);
+            assert_eq!(slowed, reached && !battle.is_boss(e), "monster {e} slowed");
         }
     }
 

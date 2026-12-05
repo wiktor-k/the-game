@@ -223,12 +223,22 @@ pub fn cursor<D: DrawTarget<Color = Rgb565>>(
     tip: Point,
     down: bool,
 ) -> Result<(), D::Error> {
+    cursor_in(d, tip, down, WHITE)
+}
+
+/// Like [`cursor`], in `color`.
+pub fn cursor_in<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tip: Point,
+    down: bool,
+    color: Rgb565,
+) -> Result<(), D::Error> {
     let back = (CLOCK.load(Relaxed) / BOB % 2) as i32;
     let tip = match down {
         true => tip - Point::new(0, back),
         false => tip - Point::new(back, 0),
     };
-    arrow(d, tip, down)
+    arrow_in(d, tip, down, color)
 }
 
 /// A small triangle pointing right (`down` false) or down, `tip` at its point.
@@ -237,13 +247,22 @@ pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     tip: Point,
     down: bool,
 ) -> Result<(), D::Error> {
+    arrow_in(d, tip, down, WHITE)
+}
+
+fn arrow_in<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    tip: Point,
+    down: bool,
+    color: Rgb565,
+) -> Result<(), D::Error> {
     for i in 0..3 {
         let (at, size) = if down {
             (tip + Point::new(-i, -i), Size::new(2 * i as u32 + 1, 1))
         } else {
             (tip + Point::new(-i, -i), Size::new(1, 2 * i as u32 + 1))
         };
-        d.fill_solid(&Rectangle::new(at, size), WHITE)?;
+        d.fill_solid(&Rectangle::new(at, size), color)?;
     }
     Ok(())
 }

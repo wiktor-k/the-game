@@ -548,8 +548,16 @@ plain (`ScrollEmpty.png`), and the master gives Rin his Quick Draw's. With
 `(line dash)` or `(line stone)` it reaches every foe on the line from the
 user through the one aimed at and on (10 px either side), with `(zone
 shuriken)` or `(zone spin)` every foe within 24 px of it; while aiming, a
-dotted line or circle and cursors show them, and each is hit in turn as
-the dash, stone, shuriken or spin passes (`game/src/sweep.rs`). While
+dotted line or circle shows them, a white cursor over the one aimed at and
+faint ones over the rest, as in Chrono Trigger (lit less in the turn
+column too), and each is hit in turn as
+the dash, stone, shuriken or spin passes (`game/src/sweep.rs`). A double
+(`(double id "Name" (of tech spell) (hit n) …)`) is in the Skill list of
+either of two party members while one knows the technique (a line or zone
+one) and the other the spell: each pays the MP of theirs ("6+4", grey if
+either is short), both their next turns wait by its rank (both lit in the
+turn column while choosing), and the element and its status count on each
+foe hit, as for the spell. While
 being learnt, at progress p from 0 to 1, it can
 already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
 60p)% of the time, else "The spell fizzles!", the MP gone. A gain

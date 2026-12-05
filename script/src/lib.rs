@@ -549,6 +549,10 @@ pub enum SkillKind {
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
     Tech(u16, Reach),
+    /// A double technique, as in Chrono Trigger: one does technique `tech`
+    /// (a skill's number) and another gives it spell `spell`'s element,
+    /// `hit` in a hundred of a plain attack's damage.
+    Double { hit: u16, tech: usize, spell: usize },
 }
 
 /// How a technique is done, and so whom it reaches.
@@ -578,6 +582,9 @@ impl SkillKind {
             }
             SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
             SkillKind::Tech(n, reach) => format!("Kind::Tech({n}, Reach::{reach:?})"),
+            SkillKind::Double { hit, tech, spell } => {
+                format!("Kind::Double {{ hit: {hit}, tech: {tech}, spell: {spell} }}")
+            }
         }
     }
 }
@@ -609,6 +616,7 @@ pub const NORMAL_RANK: u8 = 3;
 /// (spell fire "Fire" (fire 40) (mp 6) (learn 150) "Burns one foe.")
 /// (spell heal "Heal" (heal 30) (mp 5) (learn 120) (rank 2) "Heals one of you.")
 /// (gain power "Power" (attack 3) (learn 100) "Hits harder.")
+/// (double flame-cut "Flame Cut" (of passing-cut fire) (hit 150) "Fiery.")
 /// ```
 pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
     let mut skills: Vec<Skill> = Vec::new();
@@ -638,6 +646,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 _ => args.push(arg.clone()),
             }
         }
+        if head == "double" {
+            skills.push(double(&skills, &args, line, rank)?);
+            continue;
+        }
         if head == "gain" && rank.is_some() {
             return Err(format!("line {line}: a gain has no rank, it isn't cast"));
         }
@@ -651,6 +663,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
                  fire, ice, thunder, rock or heal; (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
+                 (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
                  attack, defense, speed, max-hp or max-mp"
             )
@@ -717,6 +730,52 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         });
     }
     Ok(skills)
+}
+
+/// A double technique, from what's in its form but its rank: a technique
+/// reaching a line or a zone, and an elemental spell, both listed before.
+fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Result<Skill, String> {
+    let usage =
+        || format!("line {line}: expected (double id \"Name\" (of tech spell) (hit n) \"About.\")");
+    let [id, name, of, hit, about] = args else {
+        return Err(usage());
+    };
+    let (("of", [tech, spell], _), ("hit", [hit], _)) = (form(of)?, form(hit)?) else {
+        return Err(usage());
+    };
+    let find = |what: &Expr| {
+        let id = symbol(what)?;
+        skills
+            .iter()
+            .position(|s| s.id == id)
+            .ok_or(format!("line {line}: no skill {id} before it"))
+    };
+    let (tech, spell) = (find(tech)?, find(spell)?);
+    match (skills[tech].kind, skills[spell].kind) {
+        (SkillKind::Tech(_, reach), SkillKind::Spell(..)) if reach != Reach::One => {}
+        _ => {
+            return Err(format!(
+                "line {line}: a double is a technique reaching a line or a zone, and a spell"
+            ));
+        }
+    }
+    let id = symbol(id)?;
+    if skills.iter().any(|s| s.id == id) {
+        return Err(format!("line {line}: skill {id} defined twice"));
+    }
+    Ok(Skill {
+        id: id.to_owned(),
+        name: ascii(string(name)?, name.line())?.to_owned(),
+        kind: SkillKind::Double {
+            hit: int(hit, 1..=999)? as u16,
+            tech,
+            spell,
+        },
+        mp: 0,
+        learn: 0,
+        about: ascii(string(about)?, about.line())?.to_owned(),
+        rank: rank.unwrap_or(NORMAL_RANK),
+    })
 }
 
 /// What a cooked dish does in battle besides healing, for a few turns;
@@ -3038,6 +3097,21 @@ mod tests {
         assert_eq!(wide.unwrap()[0].kind, SkillKind::Tech(110, Reach::Spin));
         assert!(skills(r#"(tech w "W" (hit 1) (zone dash) (mp 1) (learn 1) "")"#).is_err());
         assert!(skills(r#"(spell w "W" (fire 1) (line dash) (mp 1) (learn 1) "")"#).is_err());
+        // A double: a technique reaching more than one, and a spell.
+        let src = r#"(spell f "F" (fire 1) (mp 1) (learn 1) "")
+            (tech c "C" (hit 1) (line dash) (mp 1) (learn 1) "")
+            (tech q "Q" (hit 1) (mp 1) (learn 1) "")"#;
+        let with = |double: &str| skills(&format!("{src} {double}"));
+        let doubles = with(r#"(double fc "FC" (of c f) (hit 150) (rank 5) "")"#).unwrap();
+        let expected = SkillKind::Double {
+            hit: 150,
+            tech: 1,
+            spell: 0,
+        };
+        assert_eq!((doubles[3].kind, doubles[3].rank), (expected, 5));
+        assert!(with(r#"(double fq "FQ" (of q f) (hit 150) "")"#).is_err());
+        assert!(with(r#"(double ff "FF" (of c c) (hit 150) "")"#).is_err());
+        assert!(with(r#"(double fx "FX" (of c x) (hit 150) "")"#).is_err());
         assert_eq!((list[0].mp, list[0].learn), (6, 150));
         assert_eq!(list[1].kind, SkillKind::Heal(30));
         assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));

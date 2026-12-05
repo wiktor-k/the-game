@@ -344,8 +344,8 @@ fn main() {
         ctx.sheets.insert(name.into(), path.into());
     }
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30,
-    // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23
-    // and petal 12×7.
+    // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23,
+    // petal 12×7, ember 8×12, glint 10×8 and ice shard 18×10.
     for (name, file) in [
         ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
         ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
@@ -360,6 +360,9 @@ fn main() {
         ("FX_PEBBLE", "Particle/RockGray.png"),
         ("FX_SHURIKEN", "Projectile/BigShuriken.png"),
         ("FX_PETAL", "Particle/LeafPink.png"),
+        ("FX_EMBER", "Particle/Fire.png"),
+        ("FX_GLINT", "Particle/Spark.png"),
+        ("FX_SHARD", "Projectile/IceSpike.png"),
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }
@@ -490,10 +493,13 @@ fn main() {
     // Skills, learnt from scrolls; each taught by some scroll.
     writeln!(code, "pub static SKILLS: &[SkillDef] = &[").unwrap();
     for skill in &ctx.skills {
+        // Doubles aren't learnt.
         assert!(
-            ctx.items
-                .iter()
-                .any(|i| i.teaches.as_ref() == Some(&skill.id)),
+            matches!(skill.kind, script::SkillKind::Double { .. })
+                || ctx
+                    .items
+                    .iter()
+                    .any(|i| i.teaches.as_ref() == Some(&skill.id)),
             "skills.lisp: no scroll teaches {}",
             skill.id
         );
