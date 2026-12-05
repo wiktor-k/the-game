@@ -34,7 +34,8 @@
   true by mistake. Nothing checks that now; keep them apart if needed.
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
 - A simulator for balance: plays the game (prices, cooking, planting,
-  AP) to show what a change does; records playthroughs to look at.
+  AP, battles: spell, technique and mastery numbers) to show what a change
+  does; records playthroughs to look at.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
 
 - Skills that raise the chance of rare drops like the ? Seed.
