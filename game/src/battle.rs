@@ -12,14 +12,16 @@ use crate::{
     actor::{Dir, Sprite},
     assets::{
         CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
-        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_RING, FX_ROCK, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_STAR, FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILLS, Sfx, Sheet,
+        EMOTE_STUN, FX_CLAW, FX_FIRE, FX_ICE, FX_PEBBLE, FX_PETAL, FX_RING, FX_ROCK, FX_SHURIKEN,
+        FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR, FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS,
+        SKILLS, Sfx, Sheet,
     },
     dialogue::lines,
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat, Stats},
     menu::{Action, Menu},
     npc::{Npc, Op},
-    skills::{self, Kind, MAX_SLOTS},
+    skills::{self, Kind, MAX_SLOTS, Reach},
+    sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
 };
 
@@ -307,6 +309,18 @@ enum Act {
     /// `damage` to each monster in the bit mask `hit`, from `who`'s item:
     /// stars over them all.
     Blast { who: Fighter, damage: u16, hit: u8 },
+    /// Party member `who`'s technique done `reach`'s way at monster
+    /// `target`: a strike `power` in a hundred of a plain one at each
+    /// monster it reaches, landing as many ticks in as `hits` says for
+    /// them (0 for the rest), over by `end`; see [`Course`].
+    Sweep {
+        who: usize,
+        reach: Reach,
+        target: usize,
+        power: u16,
+        hits: [u16; MAX_ENEMIES],
+        end: u16,
+    },
 }
 
 /// How to draw a fighter right now.
@@ -320,6 +334,8 @@ pub struct Look {
     pub face: Option<Dir>,
     /// Walking animation, for running away.
     pub walk: u32,
+    /// Afterimages, dashing: from where it stands.
+    pub trail: [Option<Point>; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -550,6 +566,12 @@ impl Battle {
         matches!(self.phase, Phase::ItemTarget { .. })
     }
 
+    /// The monsters (a bit mask) being aimed at.
+    #[cfg(test)]
+    pub fn aimed_now(&self) -> u8 {
+        self.aimed()
+    }
+
     #[cfg(test)]
     pub fn set_enemy_hp(&mut self, i: usize, hp: u16) {
         self.enemies[i].hp = hp;
@@ -670,7 +692,7 @@ impl Battle {
                 let power = stats.power(skill, progress);
                 let _ = match SKILLS[skill].kind {
                     Kind::Spell(..) => write!(second, "{power} damage"),
-                    Kind::Tech(_) => write!(second, "{power}% of a hit"),
+                    Kind::Tech(..) => write!(second, "{power}% of a hit"),
                     _ => write!(second, "Heals {power} HP"),
                 };
                 WHITE
@@ -951,7 +973,7 @@ impl Battle {
         stats.mp = stats.mp.saturating_sub(cost);
         if self.roll() % 100 >= skills::success(progress) {
             match SKILLS[skill].kind {
-                Kind::Tech(_) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
+                Kind::Tech(..) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
                 _ => self.say(format_args!("The spell fizzles!")),
             }
             self.phase = Phase::Show(SHOW_TICKS);
@@ -972,18 +994,30 @@ impl Battle {
                 Some(spell_look(spell).sound)
             }
             // A technique: a strike, `power` in a hundred of a plain one.
-            (Kind::Tech(_), Fighter::Enemy(e)) => {
-                let attack = self.attack(member, party);
-                let damage =
-                    u32::from(self.damage(attack, self.defense(e))) * u32::from(power) / 100;
+            (Kind::Tech(_, Reach::One), Fighter::Enemy(e)) => {
                 let strike = Act::Strike {
                     who: Fighter::Party(member),
                     target,
-                    damage: (damage as u16).max(1),
+                    damage: self.tech_damage(member, e, power, party),
                     critical: false,
                     drain: false,
                 };
                 self.phase = Phase::Act(strike, 0);
+                None
+            }
+            // At a line or a zone of them, one after another.
+            (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
+                let hit = self.reached(member, reach, e);
+                let course = self.course(member, reach, e, hit);
+                let sweep = Act::Sweep {
+                    who: member,
+                    reach,
+                    target: e,
+                    power,
+                    hits: course.hits(&self.middles(hit)),
+                    end: course.end(),
+                };
+                self.phase = Phase::Act(sweep, 0);
                 None
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
@@ -1005,6 +1039,64 @@ impl Battle {
     /// Living enemies' indices.
     fn targets(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
+    }
+
+    /// Party member `m`'s technique's damage to monster `e`: `power` in a
+    /// hundred of a plain strike's.
+    fn tech_damage(&mut self, m: usize, e: usize, power: u16, party: &Party) -> u16 {
+        let attack = self.attack(m, party);
+        let damage = u32::from(self.damage(attack, self.defense(e))) * u32::from(power) / 100;
+        (damage as u16).max(1)
+    }
+
+    /// The middle of a fighter's sprite.
+    fn middle(&self, who: Fighter) -> Point {
+        self.body(who).center()
+    }
+
+    /// The monsters in the bit mask `hit`, and their middles.
+    fn middles(&self, hit: u8) -> heapless::Vec<(usize, Point), MAX_ENEMIES> {
+        (0..self.enemies.len())
+            .filter(|&e| hit & 1 << e != 0)
+            .map(|e| (e, self.middle(Fighter::Enemy(e))))
+            .collect()
+    }
+
+    /// The living monsters (a bit mask) party member `m`'s technique done
+    /// `reach`'s way at monster `target` reaches.
+    fn reached(&self, m: usize, reach: Reach, target: usize) -> u8 {
+        let (from, to) = (
+            self.middle(Fighter::Party(m)),
+            self.middle(Fighter::Enemy(target)),
+        );
+        self.targets()
+            .filter(|&e| {
+                e == target || sweep::reaches(reach, from, to, self.middle(Fighter::Enemy(e)))
+            })
+            .fold(0, |mask, e| mask | 1 << e)
+    }
+
+    /// How such a technique reaching the monsters in `hit` plays out.
+    fn course(&self, m: usize, reach: Reach, target: usize, hit: u8) -> Course {
+        let (from, to) = (
+            self.middle(Fighter::Party(m)),
+            self.middle(Fighter::Enemy(target)),
+        );
+        Course::new(reach, from, to, &self.middles(hit))
+    }
+
+    /// The monsters (a bit mask) the party member choosing whom to strike
+    /// is aiming at: every one for a blast, a line or a zone of them for a
+    /// technique done so, or the one pointed at.
+    fn aimed(&self) -> u8 {
+        let Phase::Target { enemy, item, skill } = self.phase else {
+            return 0;
+        };
+        match (skill.map(|s| SKILLS[s].kind), self.turn) {
+            _ if blasts(item) => self.targets().fold(0, |mask, e| mask | 1 << e),
+            (Some(Kind::Tech(_, reach)), Fighter::Party(m)) => self.reached(m, reach, enemy),
+            _ => 1 << enemy,
+        }
     }
 
     /// Who `item` can go to: the party, then any monster that does
@@ -1504,6 +1596,21 @@ impl Battle {
                         }
                         if ticks >= BLAST_TICKS {
                             (self.phase, sound) = self.next_fall(who, party, npcs);
+                        }
+                    }
+                    Act::Sweep {
+                        who,
+                        power,
+                        hits,
+                        end,
+                        ..
+                    } => {
+                        for e in (0..self.enemies.len()).filter(|&e| hits[e] == ticks) {
+                            let damage = self.tech_damage(who, e, power, party);
+                            sound = Some(self.land(Fighter::Enemy(e), damage, party));
+                        }
+                        if ticks >= end {
+                            (self.phase, sound) = self.next_fall(Fighter::Party(who), party, npcs);
                         }
                     }
                     Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = self.after_act(),
@@ -2091,6 +2198,7 @@ impl Battle {
             pose: Pose::Stand,
             face: None,
             walk: 0,
+            trail: [None; 2],
         };
         // `amount` of `LUNGE` from `from` towards `to`.
         let towards = |from: Point, to: Point, amount: i32, of: i32| {
@@ -2178,6 +2286,30 @@ impl Battle {
                         && revived & 1 << e != 0
                     {
                         look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
+                    }
+                }
+                Act::Sweep {
+                    who: user,
+                    reach,
+                    target,
+                    hits,
+                    ..
+                } => {
+                    if who == Fighter::Party(user) {
+                        let course = self.course(user, reach, target, mask(&hits));
+                        let (offset, face, striking) = course.user(t);
+                        (look.offset, look.face) = (offset, Some(face));
+                        if striking {
+                            look.pose = Pose::Attack;
+                        }
+                        look.trail = course.trail(t);
+                    }
+                    if let Fighter::Enemy(e) = who
+                        && hits[e] > 0
+                        && (hits[e]..hits[e] + 8).contains(&t)
+                    {
+                        look.visible = (t / 2).is_multiple_of(2);
+                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
                     }
                 }
                 _ => {}
@@ -2291,17 +2423,34 @@ impl Battle {
             }
         }
         let above = |at: Point| at + Point::new(8, -3);
+        // A technique's line or zone, dotted.
+        if let (
+            Phase::Target {
+                enemy,
+                skill: Some(s),
+                ..
+            },
+            Fighter::Party(m),
+        ) = (self.phase, self.turn)
+            && let Kind::Tech(_, reach) = SKILLS[s].kind
+        {
+            for dot in self.course(m, reach, enemy, self.aimed()).guide() {
+                Pixel(dot, WHITE).draw(d)?;
+            }
+        }
         match self.phase {
-            // A blast: every monster, blinking.
-            Phase::Target { item, .. } if blasts(item) => {
-                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
-                    for e in self.targets() {
+            // Every monster reached, blinking but for the one pointed at;
+            // all of them for a blast.
+            Phase::Target { enemy, item, .. } => {
+                let (blink, aimed) = (
+                    (self.tick / ui::BLINK_ARROWS).is_multiple_of(2),
+                    self.aimed(),
+                );
+                for e in self.targets().filter(|&e| aimed & 1 << e != 0) {
+                    if blink || (e == enemy && !blasts(item)) {
                         ui::cursor(d, above(self.over(Fighter::Enemy(e))), true)?;
                     }
                 }
-            }
-            Phase::Target { enemy, .. } => {
-                ui::cursor(d, above(self.over(Fighter::Enemy(enemy))), true)?
             }
             // Everyone at once, blinking, or one.
             Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
@@ -2388,6 +2537,13 @@ impl Battle {
                     let _ = effects.push((&FX_STAR, 32, at, t));
                 }
             }
+            // Blades cut each as they pass; the stone just hits.
+            Phase::Act(Act::Sweep { reach, hits, .. }, t) if reach != Reach::Stone => {
+                for e in enemies.filter(|&e| hits[e] > 0 && t >= hits[e]) {
+                    let at = self.middle(Fighter::Enemy(e));
+                    let _ = effects.push((&FX_SLASH, 32, at, t - hits[e]));
+                }
+            }
             // The smoke bomb's puff where the party stood, sped up to
             // clear before they're gone.
             Phase::Fled(left) => {
@@ -2407,6 +2563,32 @@ impl Battle {
         }
         for (sheet, width, at, t) in effects {
             draw_effect(d, sheet, width, at, t)?;
+        }
+        // The stone, the shuriken spinning, the petals.
+        if let Phase::Act(
+            Act::Sweep {
+                who,
+                reach,
+                target,
+                hits,
+                ..
+            },
+            t,
+        ) = self.phase
+        {
+            let course = self.course(who, reach, target, mask(&hits));
+            let (sheet, width, frame) = match reach {
+                Reach::Stone => (&FX_PEBBLE, 16, 1),
+                Reach::Shuriken => (&FX_SHURIKEN, 23, t / 2 % 2),
+                _ => (&FX_PETAL, 12, t / 3 % 6),
+            };
+            let thrown = match reach {
+                Reach::Stone | Reach::Shuriken => course.mover(t),
+                _ => None,
+            };
+            for at in thrown.into_iter().chain(course.petals(t)) {
+                draw_effect(d, sheet, width, at, frame * FX_FRAME)?;
+            }
         }
         // A status's bubble, up and to the right of the head, out of the
         // numbers' way.
@@ -2481,11 +2663,9 @@ impl Battle {
             }
             let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
             ui::backdrop(d, &column)?;
+            let aimed = self.aimed();
             let chosen = |fighter: Fighter| match self.phase {
-                Phase::Target { item, .. } if blasts(item) => {
-                    matches!(fighter, Fighter::Enemy(e) if self.enemies[e].hp > 0)
-                }
-                Phase::Target { enemy, .. } => fighter == Fighter::Enemy(enemy),
+                Phase::Target { .. } => matches!(fighter, Fighter::Enemy(e) if aimed & 1 << e != 0),
                 Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
                     matches!(fighter, Fighter::Party(m) if pointed_at(item, party).contains(&m))
                 }
@@ -2564,9 +2744,14 @@ impl Battle {
                 ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
             }
             Phase::Target { item, .. } if blasts(item) => self.message_box(d, "All foes", false)?,
+            // The one pointed at, and how many more are reached.
             Phase::Target { enemy, .. } => {
-                let name = self.enemies[enemy].def.name;
-                self.message_box(d, name, false)?;
+                let mut text = heapless::String::<24>::new();
+                let _ = write!(text, "{}", self.enemies[enemy].def.name);
+                if let more @ 1.. = self.aimed().count_ones() - 1 {
+                    let _ = write!(text, " +{more}");
+                }
+                self.message_box(d, &text, false)?;
             }
             // The item picker over everything; it's out of the way while
             // choosing who gets the item.
@@ -2848,6 +3033,13 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
 
 /// A message of `rows` lines at the bottom, or at the top left of the turn
 /// order.
+/// The monsters (a bit mask) a sweep's `hits` reach.
+fn mask(hits: &[u16; MAX_ENEMIES]) -> u8 {
+    (0..MAX_ENEMIES)
+        .filter(|&e| hits[e] > 0)
+        .fold(0, |mask, e| mask | 1 << e)
+}
+
 /// Whether `item` is one that hits every monster at once.
 fn blasts(item: Option<usize>) -> bool {
     item.is_some_and(|item| matches!(ITEMS[item].effect, Effect::Blast(_)))

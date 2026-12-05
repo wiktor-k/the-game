@@ -912,7 +912,7 @@
   </object>
   <object id="67" name="chest" x="328" y="14">
    <properties>
-    <property name="chest" value="gold-stew"/>
+    <property name="chest" value="skip-scroll"/>
     <property name="level" type="int" value="1"/>
    </properties>
    <point/>

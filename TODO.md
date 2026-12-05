@@ -11,8 +11,9 @@
   - Non-elemental tech scrolls with the plain scroll icon, usable once as
     items too: Steal ("Grab Scroll"), Quick Hit, Scan, Cover. They don't
     move affinity.
-  - A chance to turn a monster into its card; a 30% critical; a slash
-    through a line of monsters, or a cyclone hitting all.
+  - Double techs, as in Chrono Trigger: a tech combined with an element
+    (doing the same, elementally) or with the other hero's tech.
+  - A chance to turn a monster into its card; a 30% critical.
   - Passive scrolls that work only while socketed (max HP +20%), never
     learnt. Weapons with bad scrolls that can't be taken out the usual
     way, like FFX's celestial weapons.

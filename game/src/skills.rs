@@ -34,9 +34,38 @@ pub enum Kind {
     Heal(u16),
     /// So much more of a stat, for good, each time it's learnt.
     Gain(Growth, u16),
-    /// A technique: a strike at one foe, so many in a hundred of a plain
-    /// attack's damage, its defense counting; no element.
-    Tech(u16),
+    /// A technique: a strike, so many in a hundred of a plain attack's
+    /// damage, each foe's defense counting; no element. At one foe, or more
+    /// in a line or a zone, by how it's done.
+    Tech(u16, Reach),
+}
+
+/// How a technique is done, and so whom it reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// One foe, stepped up to.
+    One,
+    /// A line from the user through the foe aimed at and on: dashed along,
+    /// cutting each.
+    Dash,
+    /// The same line, a stone skipping from foe to foe.
+    Stone,
+    /// A zone round the foe aimed at: a shuriken spinning round it.
+    Shuriken,
+    /// The same zone: the user spins through it.
+    Spin,
+}
+
+impl Reach {
+    /// Whether it reaches a line of foes.
+    pub fn line(self) -> bool {
+        matches!(self, Reach::Dash | Reach::Stone)
+    }
+
+    /// Whether it reaches a zone of foes.
+    pub fn zone(self) -> bool {
+        matches!(self, Reach::Shuriken | Reach::Spin)
+    }
 }
 
 impl SkillDef {
@@ -218,7 +247,7 @@ impl Stats {
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
                 Kind::Spell(spell, _) => self.lean(spell, AFFINITY_STEP),
-                Kind::Heal(_) | Kind::Tech(_) => {}
+                Kind::Heal(_) | Kind::Tech(..) => {}
             }
             let _ = learnt.push(skill);
         }
@@ -307,7 +336,7 @@ impl Stats {
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
         let (base, element) = match SKILLS[skill].kind {
             Kind::Spell(spell, n) => (u32::from(n), Some(spell)),
-            Kind::Heal(n) | Kind::Tech(n) => (u32::from(n), None),
+            Kind::Heal(n) | Kind::Tech(n, _) => (u32::from(n), None),
             Kind::Gain(_, n) => (u32::from(n), None),
         };
         let learnt = match progress {

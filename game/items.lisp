@@ -218,10 +218,26 @@
   (teaches life))
 
 ; Techniques' scrolls are plain: no element. The master's quick draw, for
-; Rin.
-(item draw-scroll "Draw Scroll" "Scroll/Scroll.png" scroll
+; Rin; the rest found behind a puzzle, sold dear, or dropped rarely.
+(item draw-scroll "Draw Scroll" "Scroll/ScrollEmpty.png" scroll
   "The master's own brushwork."
   (teaches quick-draw))
+
+(item cut-scroll "Cut Scroll" "Scroll/ScrollEmpty.png" scroll
+  "One long stroke across the paper."
+  (teaches passing-cut))
+
+(item skip-scroll "Skip Scroll" "Scroll/ScrollEmpty.png" scroll
+  "Ripples drawn in a row."
+  (teaches stone-skip))
+
+(item wheel-scroll "Wheel Scroll" "Scroll/ScrollEmpty.png" scroll
+  "A circle drawn in one turn of the brush."
+  (teaches pinwheel))
+
+(item petal-scroll "Petal Scroll" "Scroll/ScrollEmpty.png" scroll
+  "Pressed petals between the lines."
+  (teaches falling-petals))
 
 ; Smoke bombs are the way out of a battle.
 

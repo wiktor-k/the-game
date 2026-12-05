@@ -91,7 +91,7 @@
   (on dead (drop question-seed 1) (drop dash-scroll 2) (drop racoon-card 5) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (on turn (when (chance 35) (flee)))
-  (on dead (drop question-seed 40)))
+  (on dead (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)

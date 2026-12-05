@@ -24,6 +24,7 @@ mod npc;
 mod save;
 mod scaled;
 mod skills;
+mod sweep;
 mod ui;
 mod weather;
 
@@ -1268,6 +1269,14 @@ impl Game {
                 return shown.draw(d);
             }
         };
+        // Afterimages, dashing, every other tick.
+        if self.tick.is_multiple_of(2) {
+            for offset in look.trail.into_iter().flatten() {
+                let mut ghost = shown;
+                ghost.pos = actor.pos + offset * actor::SUBPX;
+                Self::draw_member(d, &ghost, look.pose, &self.party[m])?;
+            }
+        }
         // A dish's boost blinks a ring around them.
         if let Some(color) = battle.boost_ring(m) {
             let area = shown.bounds_at(shown.px()).offset(1);
@@ -2904,7 +2913,7 @@ mod tests {
         );
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
-        assert_eq!(game.inventory[item_index("gold-stew")], 1);
+        assert_eq!(game.inventory[item_index("wheel-scroll")], 1);
         // Back on the map, the ice has thawed.
         let forest = assets::MAPS.iter().position(|m| m.id == "forest").unwrap();
         game.enter(&assets::Warp {
@@ -2977,7 +2986,7 @@ mod tests {
         press(&mut game, right, 60);
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
-        assert_eq!(game.inventory[item_index("gold-stew")], 1);
+        assert_eq!(game.inventory[item_index("skip-scroll")], 1);
         // Down again, onto the ground.
         press(&mut game, Buttons::default(), 4);
         game.player.pos.x = start.x;
@@ -6209,6 +6218,69 @@ mod battle_tests {
         // Rank 2: two thirds of the usual wait, as the column showed.
         let plain = game.battle.as_ref().unwrap().delay_of(0, &game.party);
         assert_eq!(next.unwrap().1, plain * 2 / 3);
+    }
+
+    /// A technique done in a line or a zone hits every monster there, in
+    /// turn, and only them; aiming, the cursors show them all.
+    #[test]
+    fn area_techs_hit_all_they_reach() {
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        let press = |game: &mut Game, button: Buttons| {
+            game.update(button);
+            game.update(Buttons::default());
+        };
+        for id in ["passing-cut", "stone-skip", "pinwheel", "falling-petals"] {
+            let cave3 = &assets::CAVE3;
+            let feet = cave3.npcs[0].feet + Point::new(0, 60);
+            let mut game = Game::with_map(Map::new(cave3), feet);
+            let hero = &mut game.party[0];
+            (hero.max_hp, hero.hp, hero.mp) = (9999, 9999, 99);
+            hero.learnt[skill_index(id)] = 1;
+            for _ in 0..400 {
+                if game.battle.as_ref().is_some_and(|b| b.commanding()) {
+                    break;
+                }
+                game.update(Buttons {
+                    up: game.battle.is_none(),
+                    ..Buttons::default()
+                });
+            }
+            let foes = game.battle.as_ref().unwrap().enemy_count();
+            for e in 0..foes {
+                game.battle.as_mut().unwrap().set_enemy_hp(e, 999);
+            }
+            // Skill, the technique, then whichever monster it reaches most.
+            for button in [down, A, A] {
+                press(&mut game, button);
+            }
+            let aimed = |game: &Game| game.battle.as_ref().unwrap().aimed_now();
+            let most = (0..foes).map(|_| {
+                let now = aimed(&game);
+                press(&mut game, right);
+                now
+            });
+            let most = most.max_by_key(|m| m.count_ones()).unwrap();
+            assert!(most.count_ones() >= 2, "{id} reaches one at most");
+            while aimed(&game) != most {
+                press(&mut game, right);
+            }
+            press(&mut game, A);
+            for _ in 0..150 {
+                game.update(Buttons::default());
+            }
+            let battle = game.battle.as_ref().unwrap();
+            for e in 0..foes {
+                let hurt = battle.enemy_hp(e) < 999;
+                assert_eq!(hurt, most & 1 << e != 0, "{id}: monster {e}");
+            }
+        }
     }
 
     /// Ranks, as in Final Fantasy X: defending brings the next turn sooner

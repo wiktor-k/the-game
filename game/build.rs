@@ -101,8 +101,8 @@ mod audio;
 /// Must match `MAX_NPCS` in `src/lib.rs`.
 const MAX_NPCS: usize = 40;
 /// Longest item name: what fits next to the icon and the count in the item
-/// list, and in a "Got" note.
-const MAX_ITEM_NAME: usize = 11;
+/// list (only just, with ten or more), and in a "Got" note.
+const MAX_ITEM_NAME: usize = 12;
 
 const TILE: u32 = 16;
 
@@ -343,8 +343,9 @@ fn main() {
         let path = format!("assets/ninja-adventure/Ui/Emote/{file}.png");
         ctx.sheets.insert(name.into(), path.into());
     }
-    // Battle effects: frames side by side, 32×32 but for the fire's 25×30
-    // and the thunder's 20×28.
+    // Battle effects: frames side by side, 32×32 but for the fire's 25×30,
+    // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23
+    // and petal 12×7.
     for (name, file) in [
         ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
         ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
@@ -356,6 +357,9 @@ fn main() {
         ("FX_ICE", "Elemental/Ice/SpriteSheetB.png"),
         ("FX_THUNDER", "Elemental/Thunder/SpriteSheet.png"),
         ("FX_ROCK", "Elemental/RockSpike/SpriteSheet.png"),
+        ("FX_PEBBLE", "Particle/RockGray.png"),
+        ("FX_SHURIKEN", "Projectile/BigShuriken.png"),
+        ("FX_PETAL", "Particle/LeafPink.png"),
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }

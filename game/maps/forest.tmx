@@ -477,7 +477,7 @@
   </object>
   <object id="109" name="chest" x="8" y="238">
    <properties>
-    <property name="chest" value="gold-stew"/>
+    <property name="chest" value="wheel-scroll"/>
    </properties>
    <point/>
   </object>

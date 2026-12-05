@@ -545,9 +545,26 @@ pub enum SkillKind {
     Heal(u16),
     /// So much more of a stat, for good, each time it's learnt.
     Gain(Growth, u16),
-    /// A technique: a strike at one foe, so many in a hundred of a plain
-    /// attack's damage, its defense counting; no element.
-    Tech(u16),
+    /// A technique: a strike, so many in a hundred of a plain attack's
+    /// damage, each foe's defense counting; no element. At one foe, or more
+    /// in a line or a zone, by how it's done.
+    Tech(u16, Reach),
+}
+
+/// How a technique is done, and so whom it reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// One foe, stepped up to.
+    One,
+    /// A line from the user through the foe aimed at and on: dashed along,
+    /// cutting each.
+    Dash,
+    /// The same line, a stone skipping from foe to foe.
+    Stone,
+    /// A zone round the foe aimed at: a shuriken spinning round it.
+    Shuriken,
+    /// The same zone: the user spins through it.
+    Spin,
 }
 
 impl SkillKind {
@@ -560,7 +577,7 @@ impl SkillKind {
                 format!("Kind::Gain(Growth::Stat(Stat::{stat:?}), {n})")
             }
             SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
-            SkillKind::Tech(n) => format!("Kind::Tech({n})"),
+            SkillKind::Tech(n, reach) => format!("Kind::Tech({n}, Reach::{reach:?})"),
         }
     }
 }
@@ -597,17 +614,37 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
     let mut skills: Vec<Skill> = Vec::new();
     for expr in read(src)? {
         let (head, all, line) = form(&expr)?;
-        // A spell's rank, wherever it is.
+        // A spell's rank and a technique's reach, wherever they are.
         let mut rank = None;
+        let mut reach = None;
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
+                Ok((shape @ ("line" | "zone"), [how], _)) => {
+                    reach = Some(match (shape, symbol(how)?) {
+                        ("line", "dash") => Reach::Dash,
+                        ("line", "stone") => Reach::Stone,
+                        ("zone", "shuriken") => Reach::Shuriken,
+                        ("zone", "spin") => Reach::Spin,
+                        _ => {
+                            return Err(format!(
+                                "line {line}: expected (line dash), (line stone), \
+                                 (zone shuriken) or (zone spin)"
+                            ));
+                        }
+                    })
+                }
                 _ => args.push(arg.clone()),
             }
         }
         if head == "gain" && rank.is_some() {
             return Err(format!("line {line}: a gain has no rank, it isn't cast"));
+        }
+        if head != "tech" && reach.is_some() {
+            return Err(format!(
+                "line {line}: only a technique reaches a line or a zone"
+            ));
         }
         let args = args.as_slice();
         let usage = || {
@@ -636,7 +673,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let (("hit", [n], _), ("mp", [mp], _)) = (form(what)?, form(mp)?) else {
                     return Err(usage());
                 };
-                let kind = SkillKind::Tech(int(n, 1..=999)? as u16);
+                let kind = SkillKind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             ("gain", [id, name, what, learn, about]) => {
@@ -2993,9 +3030,14 @@ mod tests {
         let tech = &tech.unwrap()[0];
         assert_eq!(
             (tech.kind, tech.mp, tech.rank),
-            (SkillKind::Tech(150), 3, 2)
+            (SkillKind::Tech(150, Reach::One), 3, 2)
         );
-        assert_eq!(tech.kind.to_rust(), "Kind::Tech(150)");
+        assert_eq!(tech.kind.to_rust(), "Kind::Tech(150, Reach::One)");
+        // A line or a zone, and how.
+        let wide = skills(r#"(tech w "W" (hit 110) (zone spin) (mp 6) (learn 1) "")"#);
+        assert_eq!(wide.unwrap()[0].kind, SkillKind::Tech(110, Reach::Spin));
+        assert!(skills(r#"(tech w "W" (hit 1) (zone dash) (mp 1) (learn 1) "")"#).is_err());
+        assert!(skills(r#"(spell w "W" (fire 1) (line dash) (mp 1) (learn 1) "")"#).is_err());
         assert_eq!((list[0].mp, list[0].learn), (6, 150));
         assert_eq!(list[1].kind, SkillKind::Heal(30));
         assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));

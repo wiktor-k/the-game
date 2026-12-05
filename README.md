@@ -526,6 +526,7 @@ or target under the cursor.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
 (spell quake "Quake" (rock 120) (mp 20) (learn 400) (rank 6) "Shakes the earth.")
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) "A cut faster than the eye.")
+(tech pinwheel "Pinwheel" (hit 110) (zone shuriken) (mp 6) (learn 180) (rank 4) "…")
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 
@@ -543,7 +544,12 @@ battle (healing ones, like Care, from the Skills tab too); a scroll of one alrea
 nothing in a slot. A technique (`tech`) is learnt and used the same way,
 in battle only: a strike at one foe, `(hit n)` in a hundred of a plain
 attack's damage, its defense counting, with no element; its scroll is
-plain (`Scroll.png`), and the master gives Rin his Quick Draw's. While
+plain (`ScrollEmpty.png`), and the master gives Rin his Quick Draw's. With
+`(line dash)` or `(line stone)` it reaches every foe on the line from the
+user through the one aimed at and on (10 px either side), with `(zone
+shuriken)` or `(zone spin)` every foe within 24 px of it; while aiming, a
+dotted line or circle and cursors show them, and each is hit in turn as
+the dash, stone, shuriken or spin passes (`game/src/sweep.rs`). While
 being learnt, at progress p from 0 to 1, it can
 already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
 60p)% of the time, else "The spell fizzles!", the MP gone. A gain

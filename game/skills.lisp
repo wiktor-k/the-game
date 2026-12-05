@@ -18,6 +18,12 @@
 ; - a technique: a strike at one foe, n in a hundred of a plain attack's
 ;   damage, its defense counting; no element, so it moves no affinity.
 ;   Learnt and cast like a spell, rank too, but only in battle.
+; - (line how) or (zone how), optional: it reaches more than one foe, each
+;   hit as hard (its own defense counting). A line runs from the user
+;   through the foe aimed at and on: (line dash), the user dashes along it,
+;   or (line stone), a stone skips along it. A zone is round the foe aimed
+;   at: (zone shuriken), a shuriken flies round it, or (zone spin), the
+;   user spins there in a swirl of petals.
 ;
 ; (gain id "Name" what (learn n) "About.")
 ; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
@@ -25,7 +31,7 @@
 ;   learnt. Learnt again and again, each time half as slow again as the
 ;   first.
 ;
-; Names: 11 letters at most, as the scrolls'.
+; Names: longer than 11 letters or so scroll in lists.
 
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) "A burst of flame.")
 (spell ice "Ice" (ice 50) (mp 5) (learn 160) "A blast of frost.")
@@ -36,6 +42,16 @@
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) "A cut faster than the eye.")
+; At more than one foe: harder than a plain attack too, as they cost MP and
+; a longer wait.
+(tech passing-cut "Passing Cut" (hit 120) (line dash) (mp 6) (learn 180) (rank 4)
+  "A dash through a line of foes, cutting each.")
+(tech stone-skip "Stone Skip" (hit 100) (line stone) (mp 4) (learn 150)
+  "A stone skipped down a line of foes.")
+(tech pinwheel "Pinwheel" (hit 110) (zone shuriken) (mp 6) (learn 180) (rank 4)
+  "A big shuriken flung round a foe and those near.")
+(tech falling-petals "Falling Petals" (hit 130) (zone spin) (mp 8) (learn 240) (rank 5)
+  "A spinning cut in a swirl of petals.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")

@@ -123,7 +123,7 @@
     (when here:snake-wares
       (clear here:snake-wares)
       (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
-                   (question-seed 25) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))))</property>
+                   (question-seed 25) (cut-scroll 30) (gold-sushi 35) (gold-mochi 35) (gold-tamago 35) (guard-ring 40)))))</property>
     <property name="sprite" value="Snake"/>
    </properties>
    <point/>
