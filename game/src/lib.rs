@@ -6770,6 +6770,163 @@ mod battle_tests {
         }
     }
 
+    /// A scroll of a spell known already, in the weapon, masters it: what
+    /// its casts take off foes counts, no more than they had; once it's
+    /// enough, after the battle, it's mastered and the scroll crumbles.
+    #[test]
+    fn casting_masters_a_spell() {
+        let fire = skill_index("fire");
+        let fight = |ap: u16| {
+            let (mut game, scroll) = scroll_fight("Snake", "fire-scroll");
+            let hero = &mut game.party[0];
+            hero.learnt[fire] = 1;
+            (hero.mp, hero.max_mp) = (99, 99);
+            hero.gear[crate::items::Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
+            hero.socket(&mut game.inventory, 0, Some(scroll));
+            hero.scrolls[0].as_mut().unwrap().ap = ap;
+            game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
+            let mut said = std::string::String::new();
+            // Skill, Fire, at the snake.
+            let fire_at_it = [DEFEND[0], A, A, A];
+            for _ in 0..3000 {
+                let Some(battle) = &game.battle else {
+                    break;
+                };
+                said += battle.result().unwrap_or("");
+                if battle.commanding() {
+                    for &input in &fire_at_it {
+                        game.update(input);
+                        game.update(Buttons::default());
+                    }
+                } else {
+                    game.update(A);
+                }
+                game.update(Buttons::default());
+            }
+            (game, said)
+        };
+        let (game, said) = fight(0);
+        let hero = &game.party[0];
+        assert_eq!(hero.mastering(0).map(|(_, p)| p.ap), Some(10), "{said}");
+        assert!(!said.contains("mastered"), "{said}");
+        let needed = assets::SKILLS[fire].master.unwrap().points();
+        let (game, said) = fight(needed - 5);
+        let hero = &game.party[0];
+        assert!(said.contains("Hero mastered Fire!"), "{said}");
+        assert_eq!((hero.learnt[fire], hero.scrolls[0]), (2, None));
+    }
+
+    /// Mastered beside its plain one: Fire round the foe aimed at, every
+    /// one there hit; Care healing everyone.
+    #[test]
+    fn mastered_spells_reach_more() {
+        let cave3 = &assets::CAVE3;
+        let feet = cave3.npcs[0].feet + Point::new(0, 60);
+        let mut game = Game::with_map(Map::new(cave3), feet);
+        let _ = game.party.push(Stats::new(1));
+        let (fire, care) = (skill_index("fire"), skill_index("heal"));
+        for stats in game.party.iter_mut() {
+            (stats.max_hp, stats.hp, stats.max_mp, stats.mp) = (9999, 9999, 99, 99);
+        }
+        game.party[0].learnt[fire] = 2;
+        game.party[1].learnt[care] = 2;
+        for _ in 0..400 {
+            if game.battle.as_ref().is_some_and(|b| b.commanding()) {
+                break;
+            }
+            let up = game.battle.is_none();
+            game.update(Buttons {
+                up,
+                ..Buttons::default()
+            });
+        }
+        let foes = game.battle.as_ref().unwrap().enemy_count();
+        for e in 0..foes {
+            game.battle.as_mut().unwrap().set_enemy_hp(e, 999);
+        }
+        let press = |game: &mut Game, button: Buttons| {
+            game.update(button);
+            game.update(Buttons::default());
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let mut done = [false; 2];
+        for _ in 0..6 {
+            if done == [true; 2] {
+                break;
+            }
+            let battle = game.battle.as_ref().unwrap();
+            let Fighter::Party(m) = battle.turn_and_wait(0).0 else {
+                panic!("a monster's turn");
+            };
+            done[m] = true;
+            let star = skill_index(if m == 0 { "fire*" } else { "heal*" });
+            let list: Vec<usize> = battle::skill_list(&game.party, m)
+                .iter()
+                .map(|&(s, _)| s)
+                .collect();
+            let at = list
+                .iter()
+                .position(|&s| s == star)
+                .expect("no starred one");
+            press(&mut game, down);
+            press(&mut game, A);
+            for _ in 0..at {
+                press(&mut game, down);
+            }
+            if m == 1 {
+                // Everyone, hurt.
+                game.party[0].hp = 100;
+                game.party[1].hp = 200;
+                press(&mut game, A);
+                press(&mut game, A);
+                for _ in 0..60 {
+                    game.update(Buttons::default());
+                }
+                assert!(
+                    game.party[0].hp > 100 && game.party[1].hp > 200,
+                    "not everyone healed"
+                );
+            } else {
+                press(&mut game, A);
+                let aimed = |game: &Game| game.battle.as_ref().unwrap().aimed_now(&game.party);
+                let most = (0..foes)
+                    .map(|_| {
+                        let now = aimed(&game);
+                        press(&mut game, right);
+                        now
+                    })
+                    .max_by_key(|m| m.count_ones())
+                    .unwrap();
+                assert!(most.count_ones() >= 2, "reaches one at most");
+                while aimed(&game) != most {
+                    press(&mut game, right);
+                }
+                press(&mut game, A);
+                for _ in 0..80 {
+                    game.update(Buttons::default());
+                }
+                let battle = game.battle.as_ref().unwrap();
+                for e in 0..foes {
+                    assert_eq!(battle.enemy_hp(e) < 999, most & 1 << e != 0, "monster {e}");
+                }
+            }
+            for _ in 0..400 {
+                if game.battle.as_ref().unwrap().commanding() {
+                    break;
+                }
+                game.update(Buttons::default());
+            }
+        }
+        assert_eq!(done, [true; 2], "both didn't get a turn");
+    }
+
     /// A rock scroll stuns: the monster loses its next turn, then it's
     /// over.
     #[test]

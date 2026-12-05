@@ -1858,8 +1858,11 @@ pub fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKI
     let mut casts = heapless::Vec::new();
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {
-            // Techniques are for battles.
-            if progress.is_none() && !matches!(SKILLS[skill].kind, Kind::Tech(..)) {
+            // Techniques and mastered skills beside their plain ones are
+            // for battles.
+            if progress.is_none()
+                && !matches!(SKILLS[skill].kind, Kind::Tech(..) | Kind::Star { .. })
+            {
                 let _ = casts.push((m, skill));
             }
         }
@@ -1942,7 +1945,8 @@ fn draw_casts<D: DrawTarget<Color = Rgb565>>(
                     GREY
                 };
                 let after = [(s.as_str(), color), ("MP", GREY)];
-                skills::draw_row(&mut d, (skill, None), color, (left + 6, right, y), after)?;
+                let row = (skill, None, stats.starred(skill));
+                skills::draw_row(&mut d, row, color, (left + 6, right, y), after)?;
                 if n == cursor {
                     ui::cursor(&mut d, Point::new(left + 4, y + 6), false)?;
                 }
@@ -2060,8 +2064,8 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
             Some(socketed) => {
                 let scroll = usize::from(socketed.scroll);
                 skills::crisp(d, ITEMS[scroll].icon, Point::new(x, y))?;
-                // A spell they know already: it does nothing.
-                let learning = stats.learning(n);
+                // A spell they know already: mastering it, or doing nothing.
+                let learning = stats.learning(n).or(stats.mastering(n));
                 let color = if learning.is_some() { WHITE } else { GREY };
                 let at = Point::new(x + 14, y + 1);
                 ui::text(d, ITEMS[scroll].name, at, color)?;
@@ -2113,7 +2117,7 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
         };
         skills::draw_row(
             &mut d,
-            (skill, progress),
+            (skill, progress, stats.starred(skill)),
             color,
             (left + 6, right, y),
             after,
@@ -2196,13 +2200,17 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     let height = (bottom - 2 - list_top) as u32;
     ui::scrollbar(d, right + 2, list_top, height, (first, visible, entries))?;
 
-    // What the scroll teaches, as in the list; a spell they know, grey.
+    // What the scroll teaches, as in the list; a spell they know, grey,
+    // or to master.
     let picked = pick.checked_sub(1).and_then(|n| scrolls(inventory).nth(n));
     let Some(skill) = picked.and_then(skills::taught) else {
         return Ok(());
     };
     s.clear();
     let (after, color) = match SKILLS[skill].kind {
+        _ if SKILLS[skill].master.is_some() && SKILLS[skill].cast() && stats.learnt[skill] == 1 => {
+            ([("", GREY), ("Master", skills::YELLOW)], WHITE)
+        }
         _ if SKILLS[skill].cast() && stats.learnt[skill] > 0 => {
             ([("", GREY), ("Known", GREY)], GREY)
         }
@@ -2217,7 +2225,7 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     };
     skills::draw_row(
         d,
-        (skill, None),
+        (skill, None, stats.starred(skill)),
         color,
         (left - 1, right, bottom + 3),
         after,
@@ -2430,9 +2438,9 @@ mod tests {
     #[test]
     fn casting_or_a_scroll() {
         let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0), Stats::new(1)]);
-        static SPELLS: [u16; 1] = [3];
+        static SPELLS: [u16; 1] = [6];
         let (rock, ice) = (skill("rock"), skill("ice"));
-        assert_eq!(SPELLS[0] as usize, rock, "rock isn't spell 3");
+        assert_eq!(SPELLS[0] as usize, rock, "rock isn't spell 6");
         static SCROLLS: [u16; 0] = [];
         let menu = Menu::cast(&SPELLS, &SCROLLS, &party);
         assert_eq!(menu.tabs(&party, &inventory).as_slice(), [Tab::Use]);

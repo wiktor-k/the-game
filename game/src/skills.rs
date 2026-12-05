@@ -23,6 +23,47 @@ pub struct SkillDef {
     /// How long until the caster's next turn, in thirds of their usual
     /// wait, see `battle::NORMAL_RANK`.
     pub rank: u8,
+    /// How it's mastered, and what for.
+    pub master: Option<Master>,
+}
+
+/// Mastering a skill, as in Tales of Phantasia: a scroll of a skill known
+/// already, in a weapon's slot, counts the HP its uses take off foes or
+/// heal in battle; at `points` it's mastered, a star after its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Master {
+    /// In its place, so many in a hundred as strong, and its rank.
+    Better {
+        points: u16,
+        power: u16,
+        rank: Option<u8>,
+    },
+    /// Beside it, reaching more for its own MP.
+    Beside {
+        points: u16,
+        spread: Spread,
+        mp: u16,
+    },
+}
+
+/// Whom a mastered skill beside its plain one reaches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spread {
+    /// Every foe round the one aimed at.
+    Zone,
+    /// Every foe on the line from the caster through the one aimed at.
+    Line,
+    /// Every foe, or for healing, the whole party.
+    All,
+}
+
+impl Master {
+    /// What mastering it takes: HP its uses take off foes or heal.
+    pub fn points(self) -> u16 {
+        match self {
+            Master::Better { points, .. } | Master::Beside { points, .. } => points,
+        }
+    }
 }
 
 /// What a skill does, with its numbers once learnt.
@@ -43,6 +84,9 @@ pub enum Kind {
     /// a plain attack's damage. Never learnt: there whenever both know
     /// theirs, see [`pair`].
     Double { hit: u16, tech: usize, spell: usize },
+    /// Spell `of` mastered, beside it: the same, reaching more, for its
+    /// own MP. Never learnt: there once `of` is mastered.
+    Star { of: usize, spread: Spread },
 }
 
 /// How a technique is done, and so whom it reaches.
@@ -76,7 +120,10 @@ impl Reach {
 impl SkillDef {
     /// Whether it's cast, a spell or healing, not a gain.
     pub fn cast(&self) -> bool {
-        !matches!(self.kind, Kind::Gain(..) | Kind::Double { .. })
+        !matches!(
+            self.kind,
+            Kind::Gain(..) | Kind::Double { .. } | Kind::Star { .. }
+        )
     }
 
     /// The element it moves and draws on, if any.
@@ -100,11 +147,13 @@ pub struct Socketed {
     pub gained: u8,
 }
 
-/// How far along learning is: AP had, of AP needed.
+/// How far along learning is: AP had, of AP needed; or mastering, points
+/// had of points needed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub ap: u32,
     pub needed: u32,
+    pub mastery: bool,
 }
 
 /// With two scrolls learning, each gets this share of the AP, in percent;
@@ -152,8 +201,77 @@ impl Stats {
         let progress = Progress {
             ap: u32::from(socketed.ap),
             needed: self.needed(skill),
+            mastery: false,
         };
         Some((skill, progress))
+    }
+
+    /// The skill the scroll in slot `n` masters, if it's one they know and
+    /// haven't mastered, and how far along it is.
+    pub fn mastering(&self, n: usize) -> Option<(usize, Progress)> {
+        let socketed = self.scrolls[n]?;
+        let skill = taught(usize::from(socketed.scroll))?;
+        let master = SKILLS[skill].master?;
+        if self.learnt[skill] != 1 || !SKILLS[skill].cast() {
+            return None;
+        }
+        let progress = Progress {
+            ap: u32::from(socketed.ap),
+            needed: u32::from(master.points()),
+            mastery: true,
+        };
+        Some((skill, progress))
+    }
+
+    /// Whether they've mastered `skill`.
+    pub fn mastered(&self, skill: usize) -> bool {
+        SKILLS[skill].cast() && self.learnt[skill] > 1
+    }
+
+    /// Whether `skill` has a star after its name for them: mastered, in its
+    /// place or beside it.
+    pub fn starred(&self, skill: usize) -> bool {
+        matches!(SKILLS[skill].kind, Kind::Star { .. })
+            || self.mastered(skill) && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
+    }
+
+    /// A use of `skill` in battle took `hp` off a foe or healed it: towards
+    /// mastering it, if a scroll of it is.
+    pub fn practise(&mut self, skill: usize, hp: u16) {
+        for n in 0..MAX_SLOTS {
+            if let (Some((s, progress)), Some(socketed)) = (self.mastering(n), &mut self.scrolls[n])
+                && s == skill
+            {
+                socketed.ap = (u32::from(socketed.ap) + u32::from(hp)).min(progress.needed) as u16;
+            }
+        }
+    }
+
+    /// What they've mastered, after a battle: skills by number, each scroll
+    /// mastered with gone.
+    pub fn master(&mut self) -> heapless::Vec<usize, MAX_SLOTS> {
+        let mut mastered = heapless::Vec::new();
+        for n in 0..MAX_SLOTS {
+            if let Some((skill, progress)) = self.mastering(n)
+                && progress.ap >= progress.needed
+            {
+                self.scrolls[n] = None;
+                self.learnt[skill] = 2;
+                let _ = mastered.push(skill);
+            }
+        }
+        mastered
+    }
+
+    /// Their rank with `skill`, see `battle::NORMAL_RANK`: its own, or
+    /// mastered, its master's if it has one.
+    pub fn rank(&self, skill: usize) -> u8 {
+        match SKILLS[skill].master {
+            Some(Master::Better {
+                rank: Some(rank), ..
+            }) if self.mastered(skill) => rank,
+            _ => SKILLS[skill].rank,
+        }
     }
 
     /// AP the skill needs to be learnt now: a gain more each time, half as
@@ -252,7 +370,7 @@ impl Stats {
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
                 Kind::Spell(spell, _) => self.lean(spell, AFFINITY_STEP),
-                Kind::Heal(_) | Kind::Tech(..) | Kind::Double { .. } => {}
+                Kind::Heal(_) | Kind::Tech(..) | Kind::Double { .. } | Kind::Star { .. } => {}
             }
             let _ = learnt.push(skill);
         }
@@ -300,10 +418,13 @@ impl Stats {
         }
     }
 
-    /// The spells they can cast: those learnt, then those being learnt,
-    /// with how far along.
+    /// The spells they can cast: those learnt (each mastered beside its
+    /// plain one after it), then those being learnt, with how far along.
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
-        let learnt = (0..SKILL_COUNT).filter(|&s| SKILLS[s].cast() && self.learnt[s] > 0);
+        let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
+            Kind::Star { of, .. } => self.mastered(of),
+            _ => SKILLS[s].cast() && self.learnt[s] > 0,
+        });
         let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
             learnt.map(|s| (s, None)).collect();
         for n in 0..MAX_SLOTS {
@@ -327,11 +448,12 @@ impl Stats {
         }
     }
 
-    /// The scrolls in their weapon that would lose what they've learnt if
-    /// they came out, and how far along.
+    /// The scrolls in their weapon that would lose what they've learnt, or
+    /// mastered, if they came out, and how far along.
     pub fn at_stake(&self) -> impl Iterator<Item = (usize, Progress)> + '_ {
         (0..MAX_SLOTS).filter_map(|n| {
-            let (_, progress) = self.learning(n).filter(|(_, p)| p.ap > 0)?;
+            let doing = self.learning(n).or(self.mastering(n));
+            let (_, progress) = doing.filter(|(_, p)| p.ap > 0)?;
             Some((usize::from(self.scrolls[n]?.scroll), progress))
         })
     }
@@ -341,6 +463,8 @@ impl Stats {
     /// they aren't.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
         let (base, element) = match SKILLS[skill].kind {
+            // As strong as its plain one.
+            Kind::Star { of, .. } => return self.power(of, None),
             Kind::Spell(spell, n) => (u32::from(n), Some(spell)),
             Kind::Heal(n) | Kind::Tech(n, _) | Kind::Double { hit: n, .. } => (u32::from(n), None),
             Kind::Gain(_, n) => (u32::from(n), None),
@@ -351,6 +475,13 @@ impl Stats {
         };
         let lean = element.map_or(0, |e| i32::from(self.affinity[e as usize]));
         let scale = if lean > 0 { 100 + 2 * lean } else { 100 + lean };
+        // Mastered in its place, stronger still.
+        let scale = match SKILLS[skill].master {
+            Some(Master::Better { power, .. }) if self.mastered(skill) => {
+                scale * i32::from(power) / 100
+            }
+            _ => scale,
+        };
         (learnt as i32 * scale / 100).max(1) as u16
     }
 }
@@ -372,9 +503,11 @@ pub fn element_icon(element: Spell) -> &'static Sheet {
 
 /// The scroll that teaches `skill`, for its icon.
 pub fn scroll_of(skill: usize) -> usize {
-    // A double's: its element's.
-    if let Kind::Double { spell, .. } = SKILLS[skill].kind {
-        return scroll_of(spell);
+    // A double's: its element's; a mastered one's, its plain one's.
+    match SKILLS[skill].kind {
+        Kind::Double { spell, .. } => return scroll_of(spell),
+        Kind::Star { of, .. } => return scroll_of(of),
+        _ => {}
     }
     (0..ITEMS.len())
         .find(|&i| taught(i) == Some(skill))
@@ -441,11 +574,11 @@ pub fn crisp<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// A skill's row from `left` to `right` at `y`: the icon of its scroll,
-/// its name, `color`, or grey with a bar under it while being learnt; and
-/// on the right, `after`, like "4 MP".
+/// its name, `color`, or grey with a bar under it while being learnt, a
+/// star after it if `starred`; and on the right, `after`, like "4 MP".
 pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    (skill, progress): (usize, Option<Progress>),
+    (skill, progress, starred): (usize, Option<Progress>, bool),
     color: Rgb565,
     (left, right, y): (i32, i32, i32),
     after: [(&str, Rgb565); 2],
@@ -459,8 +592,13 @@ pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     ui::text_right(d, first, Point::new(x - 3, y + 1), first_color)?;
     // The name in what's left, scrolling if it doesn't fit.
     let room = (x - 3 - first.len() as i32 * CHAR.width as i32 - 2 - at.x).max(0) as u32;
+    let room = room.saturating_sub(if starred { STAR_WIDTH } else { 0 });
     let ticks = ui::CLOCK.load(core::sync::atomic::Ordering::Relaxed);
     let width = (name.len() as u32 * CHAR.width).min(room);
+    if starred {
+        let shine = if color == GREY { GREY } else { YELLOW };
+        star(d, at + Point::new(width as i32 + 1, 2), shine)?;
+    }
     match progress {
         Some(p) => {
             ui::marquee(d, name, at, room, ticks, GREY)?;
@@ -470,7 +608,7 @@ pub fn draw_row<D: DrawTarget<Color = Rgb565>>(
     }
 }
 
-/// A learning bar `width` wide.
+/// A learning bar `width` wide, yellow for mastering.
 pub fn bar<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
@@ -479,7 +617,26 @@ pub fn bar<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     d.fill_solid(&Rectangle::new(at, Size::new(width, 1)), BAR_EMPTY)?;
     let lit = (width * p.ap / p.needed.max(1)).min(width);
-    d.fill_solid(&Rectangle::new(at, Size::new(lit, 1)), BAR_FILL)
+    let color = if p.mastery { YELLOW } else { BAR_FILL };
+    d.fill_solid(&Rectangle::new(at, Size::new(lit, 1)), color)
+}
+
+/// Room for a star after a name.
+const STAR_WIDTH: u32 = 7;
+
+/// A mastered skill's star, 5×6 at `at`, in `color`.
+pub fn star<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    const STAR: [&str; 6] = ["  #  ", "  #  ", "#####", " ### ", " # # ", "#   #"];
+    for (y, row) in STAR.iter().enumerate() {
+        for (x, _) in row.bytes().enumerate().filter(|&(_, c)| c == b'#') {
+            Pixel(at + Point::new(x as i32, y as i32), color).draw(d)?;
+        }
+    }
+    Ok(())
 }
 
 /// A weapon's `count` slots, after its name at `at`: grey rings in the
@@ -645,6 +802,64 @@ mod tests {
         assert_eq!(same.scrolls.map(|s| s.map(|s| s.ap)), [Some(60), Some(60)]);
     }
 
+    /// Mastering: a scroll of a spell known already counts what its uses
+    /// do, up to what it needs; then, after the battle, it's mastered and
+    /// the scroll crumbles. Battles' AP don't count.
+    #[test]
+    fn mastering_counts_uses() {
+        let fire = skill("fire");
+        let (mut stats, _) = hero(&["fire-scroll"]);
+        assert!(stats.mastering(0).is_none(), "mastering what isn't known");
+        stats.learnt[fire] = 1;
+        let (mastering, progress) = stats.mastering(0).unwrap();
+        assert_eq!((mastering, progress.ap, progress.mastery), (fire, 0, true));
+        assert!(stats.learning(0).is_none());
+        stats.teach(1000);
+        stats.practise(fire, 30);
+        stats.practise(skill("ice"), 30);
+        assert_eq!(stats.mastering(0).unwrap().1.ap, 30);
+        assert_eq!(stats.at_stake().count(), 1, "nothing to lose");
+        assert!(stats.master().is_empty());
+        stats.practise(fire, u16::MAX);
+        assert_eq!(stats.mastering(0).unwrap().1.ap, progress.needed);
+        assert_eq!(stats.master().as_slice(), [fire]);
+        assert_eq!((stats.learnt[fire], stats.scrolls[0]), (2, None));
+        assert!(stats.mastered(fire));
+    }
+
+    /// Mastered in its place, a skill is better and starred; beside it, a
+    /// starred one comes after the plain one.
+    #[test]
+    fn mastered_skills() {
+        let (mut stats, _) = hero(&[]);
+        let (rock, draw, fire) = (skill("rock"), skill("quick-draw"), skill("fire"));
+        for s in [rock, draw, fire] {
+            stats.learnt[s] = 1;
+        }
+        let (power, rank) = (stats.power(rock, None), stats.rank(draw));
+        let known = |stats: &Stats| {
+            stats
+                .spells()
+                .iter()
+                .map(|&(s, _)| s)
+                .collect::<heapless::Vec<_, 32>>()
+        };
+        let plain = known(&stats);
+        for s in [rock, draw, fire] {
+            stats.learnt[s] = 2;
+        }
+        assert_eq!(stats.power(rock, None), power * 3 / 2);
+        assert!(stats.rank(draw) < rank);
+        assert!(stats.starred(rock) && !stats.starred(fire));
+        let star = skill("fire*");
+        let known = known(&stats);
+        assert_eq!(known.len(), plain.len() + 1);
+        let at = known.iter().position(|&s| s == fire).unwrap();
+        assert_eq!(known[at + 1], star);
+        assert!(stats.starred(star));
+        assert_eq!(stats.power(star, None), stats.power(fire, None));
+    }
+
     /// Affinity: a spell twice as strong at home in its element, half as
     /// strong against it; its scroll in between, stronger than it with
     /// none.
@@ -684,6 +899,7 @@ mod tests {
         let nearly = Some(Progress {
             ap: 99,
             needed: 100,
+            mastery: false,
         });
         assert!(stats.power(ice, nearly) < power);
         assert!(stats.cost(ice, nearly) > SKILLS[ice].mp);

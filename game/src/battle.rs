@@ -20,7 +20,7 @@ use crate::{
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Npc, Op},
-    skills::{self, Kind, MAX_SLOTS, Progress, Reach},
+    skills::{self, Kind, MAX_SLOTS, Progress, Reach, Spread},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -310,8 +310,14 @@ enum Act {
     /// The monsters in the bit mask `revived` are back.
     Revive { revived: u8 },
     /// `damage` to each monster in the bit mask `hit`, from `who`'s item:
-    /// stars over them all.
-    Blast { who: Fighter, damage: u16, hit: u8 },
+    /// stars over them all; or a mastered `spell`'s, its element counting,
+    /// its effect on each.
+    Blast {
+        who: Fighter,
+        damage: u16,
+        hit: u8,
+        spell: Option<Spell>,
+    },
     /// Party member `who`'s technique done `reach`'s way at monster
     /// `target`: a strike `power` in a hundred of a plain one at each
     /// monster it reaches, landing as many ticks in as `hits` says for
@@ -500,6 +506,9 @@ pub struct Battle {
     /// Whether the menu and messages are at the top, not the bottom; Y
     /// moves them.
     pub panel_top: bool,
+    /// The party member using a skill this turn, and which: what it takes
+    /// off foes or heals goes towards mastering it.
+    practising: Option<(usize, usize)>,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
     /// Whether the party has the Cards to keep cards in; no cards drop
@@ -564,6 +573,7 @@ impl Battle {
             boosts: [None; MAX_PARTY],
             hearts: [0; MAX_PARTY],
             panel_top: false,
+            practising: None,
             sparring: false,
             cards: false,
             items: None,
@@ -710,7 +720,8 @@ impl Battle {
             let color = if affordable { WHITE } else { GREY };
             // No "MP" after it, as it's on top: room for the name.
             let after = [(s.as_str(), color), ("", GREY)];
-            skills::draw_row(d, (skill, progress), color, (left + 4, right, y), after)?;
+            let entry = (skill, progress, stats.starred(skill));
+            skills::draw_row(d, entry, color, (left + 4, right, y), after)?;
             if row == cursor {
                 ui::cursor(d, Point::new(left + 2, y + 6), false)?;
             }
@@ -749,6 +760,10 @@ impl Battle {
                 let _ = match (SKILLS[skill].kind, partner) {
                     (Kind::Spell(..), _) => write!(second, "{power} damage"),
                     (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
+                    (Kind::Star { .. }, _) if heals(skill) => {
+                        write!(second, "Heals {power} HP each")
+                    }
+                    (Kind::Star { .. }, _) => write!(second, "{power} damage each"),
                     (Kind::Double { spell, .. }, Some((_, p, _))) => {
                         let element = SKILLS[spell].element().map_or("", Spell::name);
                         write!(second, "{power}% {element}, with {}", party[p].name)
@@ -966,6 +981,7 @@ impl Battle {
     }
 
     fn next_turn(&mut self, party: &mut Party) {
+        self.practising = None;
         let Some(next) = self.first(&self.wait, party) else {
             return;
         };
@@ -1065,6 +1081,7 @@ impl Battle {
             self.phase = Phase::Show(SHOW_TICKS);
             return Some(Sfx::Denied);
         }
+        self.practising = Some((member, skill));
         match (SKILLS[skill].kind, target) {
             (Kind::Spell(spell, _), Fighter::Enemy(_)) => {
                 // Each cast a little more at home in its element.
@@ -1096,9 +1113,47 @@ impl Battle {
                 self.phase = Phase::Act(self.sweep(member, reach, e, power, None), 0);
                 None
             }
+            // Mastered beside its plain one: a spell at a zone, a line or
+            // every monster, its element counting; healing for everyone.
+            (Kind::Star { of, spread }, Fighter::Enemy(e)) => {
+                let Kind::Spell(spell, _) = SKILLS[of].kind else {
+                    return None;
+                };
+                party[member].lean(spell, skills::CAST_STEP);
+                let hit = match spread {
+                    Spread::Zone => self.reached(member, Reach::Spin, e),
+                    Spread::Line => self.reached(member, Reach::Dash, e),
+                    Spread::All => self.targets().fold(0, |mask, e| mask | 1 << e),
+                };
+                let blast = Act::Blast {
+                    who: Fighter::Party(member),
+                    damage: power,
+                    hit,
+                    spell: Some(spell),
+                };
+                self.phase = Phase::Act(blast, 0);
+                Some(spell_look(spell).sound)
+            }
+            (Kind::Star { .. }, Fighter::Party(_)) => {
+                let mut healed = 0;
+                for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
+                    stats.hp = stats.hp.saturating_add(power).min(stats.max_hp);
+                    self.popup(self.spots[m], power, true);
+                    healed |= 1 << m;
+                }
+                let heal = Act::Heal {
+                    party: healed,
+                    enemies: 0,
+                };
+                self.phase = Phase::Act(heal, 0);
+                Some(Sfx::Heal)
+            }
             (Kind::Heal(_), Fighter::Party(m)) => {
                 let healed = &mut party[m];
+                let hp = healed.hp;
                 healed.hp = healed.hp.saturating_add(power).min(healed.max_hp);
+                let gave = party[m].hp - hp;
+                self.practise(party, gave);
                 // What it gives, even past their max.
                 self.popup(self.spots[m], power, true);
                 let heal = Act::Heal {
@@ -1222,33 +1277,44 @@ impl Battle {
     }
 
     /// The monsters (a bit mask) the party member choosing whom to strike
-    /// is aiming at: every one for a blast, a line or a zone of them for a
-    /// technique done so, or the one pointed at.
+    /// is aiming at, see [`Aim`].
     fn aimed(&self, party: &Party) -> u8 {
-        let Phase::Target { enemy, item, .. } = self.phase else {
+        let Phase::Target { enemy, .. } = self.phase else {
             return 0;
         };
-        match self.aiming(party) {
-            _ if blasts(item) => self.targets().fold(0, |mask, e| mask | 1 << e),
-            Some((doer, reach)) => self.reached(doer, reach, enemy),
-            None => 1 << enemy,
+        match self.aim(party) {
+            Aim::One => 1 << enemy,
+            Aim::All => self.targets().fold(0, |mask, e| mask | 1 << e),
+            Aim::Reach(doer, reach) => self.reached(doer, reach, enemy),
         }
     }
 
-    /// While aiming a technique, who does it and how it reaches: the one
-    /// choosing, or for a double whoever does its technique.
-    fn aiming(&self, party: &Party) -> Option<(usize, Reach)> {
-        let (Phase::Target { skill: Some(s), .. }, Fighter::Party(m)) = (self.phase, self.turn)
-        else {
-            return None;
+    /// What the party member choosing whom to strike is aiming: a
+    /// technique, a double (whoever does its technique), or a spell
+    /// mastered to a zone or a line, as far as it reaches; a blast or a
+    /// spell mastered to all, every monster.
+    fn aim(&self, party: &Party) -> Aim {
+        let (Phase::Target { item, skill, .. }, Fighter::Party(m)) = (self.phase, self.turn) else {
+            return Aim::One;
+        };
+        if blasts(item) {
+            return Aim::All;
+        }
+        let Some(s) = skill else {
+            return Aim::One;
         };
         match SKILLS[s].kind {
-            Kind::Tech(_, reach) => Some((m, reach)),
-            Kind::Double { tech, .. } => match SKILLS[tech].kind {
-                Kind::Tech(_, reach) => Some((skills::pair(party, m, s)?.0, reach)),
-                _ => None,
+            Kind::Tech(_, reach) => Aim::Reach(m, reach),
+            Kind::Double { tech, .. } => match (SKILLS[tech].kind, skills::pair(party, m, s)) {
+                (Kind::Tech(_, reach), Some((doer, _))) => Aim::Reach(doer, reach),
+                _ => Aim::One,
             },
-            _ => None,
+            Kind::Star { spread, .. } => match spread {
+                Spread::Zone => Aim::Reach(m, Reach::Spin),
+                Spread::Line => Aim::Reach(m, Reach::Dash),
+                Spread::All => Aim::All,
+            },
+            _ => Aim::One,
         }
     }
 
@@ -1362,7 +1428,7 @@ impl Battle {
         let Fighter::Party(m) = self.turn else {
             return None;
         };
-        let skill = |s: usize| u32::from(SKILLS[s].rank);
+        let skill = |s: usize| u32::from(party[m].rank(s));
         match self.phase {
             Phase::Command(cursor) => Some(match commands(party, m).get(cursor)? {
                 Command::Attack | Command::Skill => NORMAL_RANK,
@@ -1450,7 +1516,7 @@ impl Battle {
                     sound = Some(Sfx::Cursor);
                     if !affordable(party, member, (skill, progress)) {
                         sound = Some(Sfx::Denied);
-                    } else if let Kind::Heal(_) = SKILLS[skill].kind {
+                    } else if heals(skill) {
                         self.phase = Phase::SkillTarget { skill, member };
                     } else {
                         let enemy = self.targets().next().unwrap_or(0);
@@ -1473,7 +1539,7 @@ impl Battle {
                 self.phase = Phase::SkillTarget { skill, member: who };
                 if pressed.b {
                     self.phase = Phase::Skill(self.skill_cursor(party, member, skill));
-                } else if pressed.a && party[who].hp == 0 {
+                } else if pressed.a && party[who].hp == 0 && !heals_all(skill) {
                     // Healing doesn't reach the fallen.
                     sound = Some(Sfx::Denied);
                 } else if pressed.a {
@@ -1524,7 +1590,13 @@ impl Battle {
                     inventory[item] -= 1;
                     let hit = self.targets().fold(0, |mask, e| mask | 1 << e);
                     let who = Fighter::Party(member);
-                    self.phase = Phase::Act(Act::Blast { who, damage, hit }, 0);
+                    let blast = Act::Blast {
+                        who,
+                        damage,
+                        hit,
+                        spell: None,
+                    };
+                    self.phase = Phase::Act(blast, 0);
                     sound = Some(Sfx::Thunder);
                 } else if let (true, Some(item)) = (pressed.a, item)
                     && let Effect::Spell(spell, damage) = ITEMS[item].effect
@@ -1752,14 +1824,27 @@ impl Battle {
                             sound = after;
                         }
                     }
-                    Act::Blast { who, damage, hit } => {
-                        if ticks == BLAST_LAND {
+                    Act::Blast {
+                        who,
+                        damage,
+                        hit,
+                        spell,
+                    } => {
+                        let (land, end) = match spell {
+                            Some(spell) => (SPELL_LAND, spell_look(spell).frames * FX_FRAME),
+                            None => (BLAST_LAND, BLAST_TICKS),
+                        };
+                        if ticks == land {
                             for e in (0..self.enemies.len()).filter(|&e| hit & 1 << e != 0) {
-                                self.land(Fighter::Enemy(e), damage, party);
+                                let foe = Fighter::Enemy(e);
+                                match spell {
+                                    Some(spell) => self.spell_lands(spell, who, foe, damage, party),
+                                    None => _ = self.land(foe, damage, party),
+                                }
                             }
                             sound = Some(Sfx::Hit);
                         }
-                        if ticks >= BLAST_TICKS {
+                        if ticks >= end {
                             (self.phase, sound) = self.next_fall(who, party, npcs);
                         }
                     }
@@ -2307,10 +2392,20 @@ impl Battle {
         (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
     }
 
+    /// What a skill being used took off a foe or healed, `hp`, towards its
+    /// user mastering it.
+    fn practise(&self, party: &mut Party, hp: u16) {
+        if let Some((m, skill)) = self.practising {
+            party[m].practise(skill, hp);
+        }
+    }
+
     /// A strike lands: the damage, its number, its sound.
     fn land(&mut self, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
         match target {
             Fighter::Enemy(e) => {
+                let taken = damage.min(self.enemies[e].hp);
+                self.practise(party, taken);
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
                 self.popup(self.over(target), damage, false);
@@ -2575,6 +2670,20 @@ impl Battle {
                 sound = Sfx::LevelUp;
             }
         }
+        // And master what they've used enough.
+        for stats in party.iter_mut() {
+            for skill in stats.master() {
+                for text in [
+                    format_args!("{} mastered {}!", stats.name, SKILLS[skill].name),
+                    format_args!("The scroll crumbles away."),
+                ] {
+                    let mut line = heapless::String::new();
+                    let _ = line.write_fmt(text);
+                    let _ = self.results.push(line);
+                }
+                sound = Sfx::LevelUp;
+            }
+        }
         for stats in party.iter_mut().filter(|s| s.hp == 0) {
             // Back on their feet, barely.
             stats.hp = 1;
@@ -2614,7 +2723,8 @@ impl Battle {
         }
         let above = |at: Point| at + Point::new(8, -3);
         // A technique's line or zone, dotted.
-        if let (Phase::Target { enemy, .. }, Some((doer, reach))) = (self.phase, self.aiming(party))
+        if let (Phase::Target { enemy, .. }, Aim::Reach(doer, reach)) =
+            (self.phase, self.aim(party))
         {
             for dot in self.course(doer, reach, enemy, self.aimed(party)).guide() {
                 Pixel(dot, WHITE).draw(d)?;
@@ -2622,15 +2732,16 @@ impl Battle {
         }
         match self.phase {
             // Every monster reached: faint but for the one pointed at, as
-            // in Chrono Trigger; for a blast all of them, blinking.
-            Phase::Target { enemy, item, .. } => {
+            // in Chrono Trigger; at all of them, all blinking.
+            Phase::Target { enemy, .. } => {
                 let (blink, aimed) = (
                     (self.tick / ui::BLINK_ARROWS).is_multiple_of(2),
                     self.aimed(party),
                 );
+                let all = self.aim(party) == Aim::All;
                 for e in self.targets().filter(|&e| aimed & 1 << e != 0) {
                     let tip = above(self.over(Fighter::Enemy(e)));
-                    match (blasts(item), e == enemy) {
+                    match (all, e == enemy) {
                         (true, _) if blink => ui::cursor(d, tip, true)?,
                         (false, true) => ui::cursor(d, tip, true)?,
                         (false, false) => ui::cursor_in(d, tip, true, GREY)?,
@@ -2651,6 +2762,14 @@ impl Battle {
                 ..
             } => ui::cursor(d, above(self.spots[member]), true)?,
             Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
+            // Healing everyone: everyone standing, blinking.
+            Phase::SkillTarget { skill, .. } if heals_all(skill) => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
+                        ui::cursor(d, above(self.spots[m]), true)?;
+                    }
+                }
+            }
             Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
             Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
                 if let Fighter::Party(i) = self.turn {
@@ -2717,10 +2836,14 @@ impl Battle {
                     let _ = effects.push((&FX_RING, 32, at, t));
                 }
             }
-            Phase::Act(Act::Blast { hit, .. }, t) => {
+            Phase::Act(Act::Blast { hit, spell, .. }, t) => {
+                let (sheet, width) = match spell {
+                    Some(spell) => (spell_look(spell).sheet, spell_look(spell).width),
+                    None => (&FX_STAR, 32),
+                };
                 for e in enemies.filter(|&e| hit & 1 << e != 0) {
                     let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_STAR, 32, at, t));
+                    let _ = effects.push((sheet, width, at, t));
                 }
             }
             // Blades cut each as they pass, the stone just hits; a double's
@@ -2890,10 +3013,10 @@ impl Battle {
             let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
             ui::backdrop(d, &column)?;
             // The rest a technique reaches lit less than the one aimed at.
-            let aimed = self.aimed(party);
+            let (aimed, all) = (self.aimed(party), self.aim(party) == Aim::All);
             let chosen = |fighter: Fighter| match (self.phase, fighter) {
-                (Phase::Target { enemy, item, .. }, Fighter::Enemy(e)) if aimed & 1 << e != 0 => {
-                    Some(match e == enemy || blasts(item) {
+                (Phase::Target { enemy, .. }, Fighter::Enemy(e)) if aimed & 1 << e != 0 => {
+                    Some(match e == enemy || all {
                         true => CHOSEN_TAG,
                         false => REACHED_TAG,
                     })
@@ -2902,6 +3025,9 @@ impl Battle {
                     pointed_at(item, party).contains(&m).then_some(CHOSEN_TAG)
                 }
                 (Phase::ItemTarget { who, .. }, _) => (fighter == who).then_some(CHOSEN_TAG),
+                (Phase::SkillTarget { skill, .. }, Fighter::Party(m)) if heals_all(skill) => {
+                    (party[m].hp > 0).then_some(CHOSEN_TAG)
+                }
                 (Phase::SkillTarget { member, .. }, _) => {
                     (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
                 }
@@ -2965,6 +3091,9 @@ impl Battle {
                 }
             }
             Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
+            Phase::SkillTarget { skill, .. } if heals_all(skill) => {
+                self.message_box(d, "Everyone", false)?
+            }
             Phase::SkillTarget { skill, member } => {
                 // Who gets it, and their HP before and after.
                 let area = message_window(size, 2, top);
@@ -2989,7 +3118,9 @@ impl Battle {
                 };
                 ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
             }
-            Phase::Target { item, .. } if blasts(item) => self.message_box(d, "All foes", false)?,
+            Phase::Target { .. } if self.aim(party) == Aim::All => {
+                self.message_box(d, "All foes", false)?
+            }
             // The one pointed at, and how many more are reached.
             Phase::Target { enemy, .. } => {
                 let mut text = heapless::String::<24>::new();
@@ -3277,6 +3408,36 @@ fn edge(size: Size, height: u32, top: bool) -> i32 {
     } else {
         size.height as i32 - height as i32 - 2
     }
+}
+
+/// What a party member is aiming at: one monster, all of them, or as far
+/// as a technique done by party member `.0` reaches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Aim {
+    One,
+    All,
+    Reach(usize, Reach),
+}
+
+/// Whether `skill` heals: one of the party, or mastered, everyone.
+fn heals(skill: usize) -> bool {
+    match SKILLS[skill].kind {
+        Kind::Heal(_) => true,
+        Kind::Star { of, .. } => matches!(SKILLS[of].kind, Kind::Heal(_)),
+        _ => false,
+    }
+}
+
+/// Whether `skill` heals everyone.
+fn heals_all(skill: usize) -> bool {
+    heals(skill)
+        && matches!(
+            SKILLS[skill].kind,
+            Kind::Star {
+                spread: Spread::All,
+                ..
+            }
+        )
 }
 
 /// The monsters (a bit mask) a sweep's `hits` reach.

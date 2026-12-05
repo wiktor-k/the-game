@@ -553,6 +553,9 @@ pub enum SkillKind {
     /// (a skill's number) and another gives it spell `spell`'s element,
     /// `hit` in a hundred of a plain attack's damage.
     Double { hit: u16, tech: usize, spell: usize },
+    /// Spell `of` mastered, beside it: the same, reaching more. Never
+    /// learnt: there once `of` is mastered. Made by `(master …)`.
+    Star { of: usize, spread: Spread },
 }
 
 /// How a technique is done, and so whom it reaches.
@@ -585,6 +588,9 @@ impl SkillKind {
             SkillKind::Double { hit, tech, spell } => {
                 format!("Kind::Double {{ hit: {hit}, tech: {tech}, spell: {spell} }}")
             }
+            SkillKind::Star { of, spread } => {
+                format!("Kind::Star {{ of: {of}, spread: Spread::{spread:?} }}")
+            }
         }
     }
 }
@@ -604,6 +610,107 @@ pub struct Skill {
     /// For a spell, how long until the caster's next turn, in thirds of
     /// their usual wait: 1 to 8, `NORMAL_RANK` if not given.
     pub rank: u8,
+    /// How it's mastered, and what for.
+    pub master: Option<Master>,
+}
+
+/// Mastering a skill, as in Tales of Phantasia: a scroll of a skill known
+/// already, in a weapon's slot, counts the HP its uses take off foes or
+/// heal in battle; at `points` it's mastered, a star after its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Master {
+    /// In its place, so many in a hundred as strong, and its rank.
+    Better {
+        points: u16,
+        power: u16,
+        rank: Option<u8>,
+    },
+    /// Beside it, reaching more for its own MP.
+    Beside {
+        points: u16,
+        spread: Spread,
+        mp: u16,
+    },
+}
+
+/// Whom a mastered skill beside its plain one reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spread {
+    /// Every foe round the one aimed at.
+    Zone,
+    /// Every foe on the line from the caster through the one aimed at.
+    Line,
+    /// Every foe, or for healing, the whole party.
+    All,
+}
+
+impl Master {
+    /// Rust expression building the game's `skills::Master`.
+    pub fn to_rust(&self) -> String {
+        match self {
+            Master::Better {
+                points,
+                power,
+                rank,
+            } => {
+                let rank = rank.map_or("None".into(), |r| format!("Some({r})"));
+                format!("Master::Better {{ points: {points}, power: {power}, rank: {rank} }}")
+            }
+            Master::Beside { points, spread, mp } => {
+                format!(
+                    "Master::Beside {{ points: {points}, spread: Spread::{spread:?}, mp: {mp} }}"
+                )
+            }
+        }
+    }
+}
+
+/// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
+/// beside it `(zone)`, `(line)` or `(all)` with `(mp n)`.
+fn master(args: &[Expr], kind: SkillKind, line: usize) -> Result<Master, String> {
+    let usage = || {
+        format!(
+            "line {line}: expected (master n (power n) (rank n)), either or both, or \
+             (master n (zone) (mp n)), zone, line or all"
+        )
+    };
+    let [points, what @ ..] = args else {
+        return Err(usage());
+    };
+    let points = int(points, 1..=60000)? as u16;
+    let (mut power, mut rank, mut spread, mut mp) = (None, None, None, None);
+    for arg in what {
+        match form(arg)? {
+            ("power", [n], _) => power = Some(int(n, 101..=999)? as u16),
+            ("rank", [n], _) => rank = Some(int(n, 1..=8)? as u8),
+            ("mp", [n], _) => mp = Some(int(n, 0..=99)? as u16),
+            ("zone", [], _) => spread = Some(Spread::Zone),
+            ("line", [], _) => spread = Some(Spread::Line),
+            ("all", [], _) => spread = Some(Spread::All),
+            _ => return Err(usage()),
+        }
+    }
+    match (power, rank, spread, mp, kind) {
+        (None, None, Some(Spread::All), Some(mp), SkillKind::Spell(..) | SkillKind::Heal(_)) => {
+            Ok(Master::Beside {
+                points,
+                spread: Spread::All,
+                mp,
+            })
+        }
+        (None, None, Some(spread), Some(mp), SkillKind::Spell(..)) => {
+            Ok(Master::Beside { points, spread, mp })
+        }
+        (None, None, Some(_), Some(_), _) => Err(format!(
+            "line {line}: only a spell masters to a zone or a line, or healing to all"
+        )),
+        (power, rank, None, None, _) if power.is_some() || rank.is_some() => Ok(Master::Better {
+            points,
+            power: power.unwrap_or(100),
+            rank,
+        }),
+        _ => Err(usage()),
+    }
 }
 
 /// A spell's rank unless it says otherwise, and an attack's, as in Final
@@ -622,13 +729,16 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
     let mut skills: Vec<Skill> = Vec::new();
     for expr in read(src)? {
         let (head, all, line) = form(&expr)?;
-        // A spell's rank and a technique's reach, wherever they are.
+        // A spell's rank, a technique's reach and how a skill's mastered,
+        // wherever they are.
         let mut rank = None;
         let mut reach = None;
+        let mut mastery = None;
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
+                Ok(("master", what, line)) => mastery = Some((what.to_vec(), line)),
                 Ok((shape @ ("line" | "zone"), [how], _)) => {
                     reach = Some(match (shape, symbol(how)?) {
                         ("line", "dash") => Reach::Dash,
@@ -645,6 +755,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 }
                 _ => args.push(arg.clone()),
             }
+        }
+        if mastery.is_some() && !matches!(head, "spell" | "tech") {
+            return Err(format!(
+                "line {line}: only a spell or a technique is mastered"
+            ));
         }
         if head == "double" {
             skills.push(double(&skills, &args, line, rank)?);
@@ -719,7 +834,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if skills.iter().any(|s| s.id == id) {
             return Err(format!("line {line}: skill {id} defined twice"));
         }
-        skills.push(Skill {
+        let master = match mastery {
+            Some((what, line)) => Some(master(&what, kind, line)?),
+            None => None,
+        };
+        let skill = Skill {
             id: id.to_owned(),
             name: ascii(string(name)?, name.line())?.to_owned(),
             kind,
@@ -727,7 +846,32 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             learn: int(learn, 1..=9999)? as u16,
             about: ascii(string(about)?, about.line())?.to_owned(),
             rank: rank.unwrap_or(NORMAL_RANK),
-        });
+            master,
+        };
+        // Mastered beside it: a skill of its own, right after it.
+        let star = match master {
+            Some(Master::Beside { spread, mp, .. }) => Some(Skill {
+                id: format!("{id}*"),
+                kind: SkillKind::Star {
+                    of: skills.len(),
+                    spread,
+                },
+                mp,
+                learn: 0,
+                about: match (spread, kind) {
+                    (Spread::Zone, _) => "All round the foe aimed at.",
+                    (Spread::Line, _) => "All along a line of foes.",
+                    (Spread::All, SkillKind::Heal(_)) => "The whole party.",
+                    (Spread::All, _) => "Every foe.",
+                }
+                .into(),
+                master: None,
+                ..skill.clone()
+            }),
+            _ => None,
+        };
+        skills.push(skill);
+        skills.extend(star);
     }
     Ok(skills)
 }
@@ -775,6 +919,7 @@ fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Res
         learn: 0,
         about: ascii(string(about)?, about.line())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
+        master: None,
     })
 }
 
@@ -3112,6 +3257,57 @@ mod tests {
         assert!(with(r#"(double fq "FQ" (of q f) (hit 150) "")"#).is_err());
         assert!(with(r#"(double ff "FF" (of c c) (hit 150) "")"#).is_err());
         assert!(with(r#"(double fx "FX" (of c x) (hit 150) "")"#).is_err());
+        // Mastering: in its place, or beside it.
+        let master = |src: &str| skills(src).map(|list| list[0].master);
+        let better =
+            master(r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 4000 (power 150)) "")"#);
+        let expected = Master::Better {
+            points: 4000,
+            power: 150,
+            rank: None,
+        };
+        assert_eq!(better, Ok(Some(expected)));
+        let beside =
+            master(r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#);
+        let expected = Master::Beside {
+            points: 9,
+            spread: Spread::Zone,
+            mp: 8,
+        };
+        assert_eq!(beside, Ok(Some(expected)));
+        let all = master(r#"(spell h "H" (heal 1) (mp 1) (learn 1) (master 9 (all) (mp 8)) "")"#);
+        assert!(matches!(
+            all,
+            Ok(Some(Master::Beside {
+                spread: Spread::All,
+                ..
+            }))
+        ));
+        // Beside it, a skill of its own right after it.
+        let stars =
+            skills(r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#);
+        let star = &stars.unwrap()[1];
+        assert_eq!(
+            (star.id.as_str(), star.name.as_str(), star.mp),
+            ("f*", "F", 8)
+        );
+        assert_eq!(
+            star.kind,
+            SkillKind::Star {
+                of: 0,
+                spread: Spread::Zone
+            }
+        );
+        for wrong in [
+            r#"(spell h "H" (heal 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#,
+            r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 9 (line) (mp 8)) "")"#,
+            r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone)) "")"#,
+            r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (power 150) (mp 8)) "")"#,
+            r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9) "")"#,
+            r#"(gain g "G" (attack 1) (learn 1) (master 9 (power 150)) "")"#,
+        ] {
+            assert!(master(wrong).is_err(), "{wrong}");
+        }
         assert_eq!((list[0].mp, list[0].learn), (6, 150));
         assert_eq!(list[1].kind, SkillKind::Heal(30));
         assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));

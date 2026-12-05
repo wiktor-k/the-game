@@ -565,6 +565,19 @@ already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
 learnt (by progress, rounded down: all of it only once learnt), and can be learnt again and again, each time slower: `learn` × (1
 + times / 2). Constants are in `game/src/skills.rs`.
 
+Mastering, as in Tales of Phantasia (`(master n …)` on a spell or a
+technique): a scroll of a skill known already, in a weapon's slot, counts
+the HP its uses take off foes or heal in battle, no more than they had or
+lacked, up to n; a yellow bar in the Skills tab, nothing in battle. After
+the battle that gets there, the skill is mastered (`learnt` 2, so saves
+need nothing more) and the scroll crumbles; taking it out or changing the
+weapon loses the count, as for learning. Mastered in its place (`(power
+n)`, `(rank n)`) the skill gets a star; beside it (`(zone)`, `(line)` or
+`(all)` with `(mp n)`, spells only) the build adds a starred skill of its
+own (`fire*`) after the plain one, listed once that's mastered: the spell's
+effect on every foe it reaches at once, its element and status counting,
+or healing the whole party.
+
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1
 (`CAST_STEP`), within ±50. Spells learn (100 + a)% as fast and are

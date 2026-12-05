@@ -40,27 +40,47 @@
 ;   learnt. Learnt again and again, each time half as slow again as the
 ;   first.
 ;
+; (master n what…), optional, in a spell or a technique: how it's mastered,
+;   as in Tales of Phantasia. A scroll of a skill known already, in a
+;   weapon's slot, counts the HP its uses take off foes or heal in battle
+;   (no more than they had, or lacked); unseen in battle, a yellow bar in
+;   the Skills tab. At n, after the battle, it's mastered and the scroll
+;   crumbles away; a star after its name. Taking the scroll out or changing
+;   the weapon loses the count, as for learning.
+;   - In its place: (power n), n in a hundred as strong; (rank n), a
+;     quicker rank; either or both.
+;   - Beside it, the plain one still there: (zone) round the foe aimed at,
+;     (line) from the caster through it, or (all) every foe (for healing,
+;     the whole party), with (mp n), its own MP. A spell only.
+;
 ; Names: longer than 11 letters or so scroll in lists.
 
-(spell fire "Fire" (fire 40) (mp 4) (learn 150) "A burst of flame.")
-(spell ice "Ice" (ice 50) (mp 5) (learn 160) "A blast of frost.")
-(spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) "A crack of lightning.")
-(spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
+; Mastering: a long grind, a few thousand HP of uses.
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8))
+  "A burst of flame.")
+(spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9))
+  "A blast of frost.")
+(spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) (master 5000 (all) (mp 14))
+  "A crack of lightning.")
+(spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
+  "A falling boulder.")
 ; Care: leaf magic. Its id stays heal, for saves.
-(spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
+(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10))
+  "Leaf magic that heals.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
-(tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) "A cut faster than the eye.")
+(tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) (master 4000 (rank 1))
+  "A cut faster than the eye.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.
 (tech passing-cut "Passing Cut" (hit 120) (line dash) (mp 6) (learn 180) (rank 4)
-  "A dash through a line of foes, cutting each.")
+  (master 4000 (power 150)) "A dash through a line of foes, cutting each.")
 (tech stone-skip "Stone Skip" (hit 100) (line stone) (mp 4) (learn 150)
-  "A stone skipped down a line of foes.")
+  (master 4000 (power 150)) "A stone skipped down a line of foes.")
 (tech pinwheel "Pinwheel" (hit 110) (zone shuriken) (mp 6) (learn 180) (rank 4)
-  "A big shuriken flung round a foe and those near.")
+  (master 4000 (power 150)) "A big shuriken flung round a foe and those near.")
 (tech falling-petals "Falling Petals" (hit 130) (zone spin) (mp 8) (learn 240) (rank 5)
-  "A spinning cut in a swirl of petals.")
+  (master 4000 (rank 3)) "A spinning cut in a swirl of petals.")
 ; Doubles: harder than the technique alone, as they cost both their turns.
 (double flame-cut "Flame Cut" (of passing-cut fire) (hit 150) (rank 4)
   "Passing Cut through a trail of fire.")

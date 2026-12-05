@@ -495,23 +495,26 @@ fn main() {
     for skill in &ctx.skills {
         // Doubles aren't learnt.
         assert!(
-            matches!(skill.kind, script::SkillKind::Double { .. })
-                || ctx
-                    .items
-                    .iter()
-                    .any(|i| i.teaches.as_ref() == Some(&skill.id)),
+            matches!(
+                skill.kind,
+                script::SkillKind::Double { .. } | script::SkillKind::Star { .. }
+            ) || ctx
+                .items
+                .iter()
+                .any(|i| i.teaches.as_ref() == Some(&skill.id)),
             "skills.lisp: no scroll teaches {}",
             skill.id
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {} }},",
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, master: {} }},",
             skill.name,
             skill.kind.to_rust(),
             skill.mp,
             skill.learn,
             skill.about,
             skill.rank,
+            skill.master.map_or("None".into(), |m| format!("Some({})", m.to_rust())),
         )
         .unwrap();
     }
