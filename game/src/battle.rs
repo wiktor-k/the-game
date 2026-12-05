@@ -276,8 +276,27 @@ struct Popup {
     /// Above whose head, in map pixels.
     at: Point,
     value: u16,
-    heal: bool,
+    kind: Number,
     ticks: u16,
+}
+
+/// What a number rising over a head is, by its colour, as in Chrono
+/// Trigger: damage white, HP back green, MP back blue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Number {
+    Damage,
+    Hp,
+    Mp,
+}
+
+impl Number {
+    fn color(self) -> Rgb565 {
+        match self {
+            Number::Damage => WHITE,
+            Number::Hp => ui::GREEN,
+            Number::Mp => Rgb565::new(8, 44, 31),
+        }
+    }
 }
 
 /// Something happening, animated.
@@ -776,16 +795,14 @@ impl Battle {
         ui::marquee(d, &second, at + Point::new(0, line), width, ticks, color)
     }
 
-    /// The numbers rising over heads: healing ones, and the rest.
+    /// The numbers rising over heads: HP back, damage and MP back.
     #[cfg(test)]
-    pub fn numbers(&self) -> (std::vec::Vec<u16>, std::vec::Vec<u16>) {
-        let of = |heal: bool| {
-            self.popups
-                .iter()
-                .filter(move |p| p.heal == heal)
-                .map(|p| p.value)
+    pub fn numbers(&self) -> [std::vec::Vec<u16>; 3] {
+        let of = |kind: Number| {
+            let numbers = self.popups.iter().filter(move |p| p.kind == kind);
+            numbers.map(|p| p.value).collect()
         };
-        (of(true).collect(), of(false).collect())
+        [of(Number::Hp), of(Number::Damage), of(Number::Mp)]
     }
 
     #[cfg(test)]
@@ -999,7 +1016,7 @@ impl Battle {
             if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp > 0 {
                 let regen = (stats.max_hp / 10).max(1);
                 stats.hp = stats.hp.saturating_add(regen).min(stats.max_hp);
-                self.popup(self.spots[m], regen, true);
+                self.popup(self.spots[m], regen, Number::Hp);
             }
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
@@ -1033,14 +1050,14 @@ impl Battle {
         (attack + extra).saturating_sub(defense / 2).max(1)
     }
 
-    fn popup(&mut self, at: Point, value: u16, heal: bool) {
+    fn popup(&mut self, at: Point, value: u16, kind: Number) {
         if self.popups.is_full() {
             self.popups.remove(0);
         }
         let _ = self.popups.push(Popup {
             at,
             value,
-            heal,
+            kind,
             ticks: POPUP_TICKS,
         });
     }
@@ -1138,7 +1155,7 @@ impl Battle {
                 let mut healed = 0;
                 for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
                     stats.hp = stats.hp.saturating_add(power).min(stats.max_hp);
-                    self.popup(self.spots[m], power, true);
+                    self.popup(self.spots[m], power, Number::Hp);
                     healed |= 1 << m;
                 }
                 let heal = Act::Heal {
@@ -1155,7 +1172,7 @@ impl Battle {
                 let gave = party[m].hp - hp;
                 self.practise(party, gave);
                 // What it gives, even past their max.
-                self.popup(self.spots[m], power, true);
+                self.popup(self.spots[m], power, Number::Hp);
                 let heal = Act::Heal {
                     party: 1 << m,
                     enemies: 0,
@@ -1714,7 +1731,7 @@ impl Battle {
                     let healed = party[who].hp - before;
                     let restored = party[who].mp - mp;
                     if restored > 0 {
-                        self.say(format_args!("{}: +{restored} MP", party[who].name));
+                        self.popup(self.spots[who], restored, Number::Mp);
                     }
                     // A golden dish: what it raised, for good.
                     let grown = match ITEMS[item].effect {
@@ -1745,7 +1762,7 @@ impl Battle {
                     if healed > 0 || restored > 0 || boost.is_some() || grown.is_some() {
                         // What it gives, even past their max.
                         if let Some(heal) = party[who].heal_of(item) {
-                            self.popup(self.spots[who], heal, true);
+                            self.popup(self.spots[who], heal, Number::Hp);
                         }
                         sound = Some(Sfx::Heal);
                         let heal = Act::Heal {
@@ -1798,7 +1815,7 @@ impl Battle {
                             if let (true, Fighter::Enemy(e)) = (drain, who) {
                                 let enemy = &mut self.enemies[e];
                                 enemy.hp = (enemy.hp + damage).min(enemy.def.hp);
-                                self.popup(self.over(who), damage, true);
+                                self.popup(self.over(who), damage, Number::Hp);
                             }
                         }
                         if ticks >= STRIKE_TICKS {
@@ -1961,7 +1978,7 @@ impl Battle {
                 let burn = (enemy.def.hp / 10).max(1);
                 enemy.hp = enemy.hp.saturating_sub(burn);
                 let (who, gone) = (Fighter::Enemy(i), enemy.hp == 0);
-                self.popup(self.over(who), burn, false);
+                self.popup(self.over(who), burn, Number::Damage);
                 if gone {
                     let (phase, sound) = self.after_hit(who, who, false, party, npcs);
                     self.phase = phase;
@@ -2154,7 +2171,7 @@ impl Battle {
             for o in hurt {
                 let enemy = &mut self.enemies[o];
                 enemy.hp = enemy.hp.saturating_add(hp).min(enemy.def.hp);
-                self.popup(self.over(Fighter::Enemy(o)), hp, true);
+                self.popup(self.over(Fighter::Enemy(o)), hp, Number::Hp);
                 healed |= 1 << o;
             }
             let heal = Act::Heal {
@@ -2248,7 +2265,7 @@ impl Battle {
         let mut fed = 0;
         for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
             if let Some(heal) = party[m].heal_of(item) {
-                self.popup(self.spots[m], heal, true);
+                self.popup(self.spots[m], heal, Number::Hp);
             }
             if let Some(boost) = boost {
                 self.give_boost(m, boost);
@@ -2379,7 +2396,7 @@ impl Battle {
         if heals {
             let enemy = &mut self.enemies[e];
             enemy.hp = enemy.hp.saturating_add(damage).min(enemy.def.hp);
-            self.popup(self.over(target), damage, true);
+            self.popup(self.over(target), damage, Number::Hp);
             return;
         }
         self.land(target, damage, party);
@@ -2412,12 +2429,12 @@ impl Battle {
                 self.practise(party, taken);
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
-                self.popup(self.over(target), damage, false);
+                self.popup(self.over(target), damage, Number::Damage);
                 Sfx::Slash
             }
             Fighter::Party(m) => {
                 party[m].hp = party[m].hp.saturating_sub(damage);
-                self.popup(self.spots[m], damage, false);
+                self.popup(self.spots[m], damage, Number::Damage);
                 Sfx::Hit
             }
         }
@@ -2978,7 +2995,7 @@ impl Battle {
                 at.y.clamp(min.y + 1, (max.y - CHAR.height as i32 - 1).max(min.y + 1)),
             );
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
-            ui::text(d, &text, at, if popup.heal { ui::GREEN } else { WHITE })?;
+            ui::text(d, &text, at, popup.kind.color())?;
         }
         Ok(())
     }

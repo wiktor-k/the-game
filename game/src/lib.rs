@@ -7054,6 +7054,28 @@ mod battle_tests {
         assert_eq!(game.inventory[medipack], 0);
     }
 
+    /// MP back in battle rises over the head in blue, as in Chrono
+    /// Trigger: a number of its own, not healing's green.
+    #[test]
+    fn mp_back_in_battle_shows_blue() {
+        let water = item_index("spring-water");
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
+        (hero.max_mp, hero.mp) = (50, 1);
+        game.inventory[water] = 1;
+        while game.battle.is_none() {
+            game.update(Buttons {
+                right: true,
+                ..Buttons::default()
+            });
+        }
+        fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[water] == 0);
+        let [hp, _, mp] = game.battle.as_ref().unwrap().numbers();
+        assert_eq!((hp, mp), (vec![], vec![10]));
+        assert_eq!(game.party[0].mp, 11);
+    }
+
     /// A dish only heals outside battle; in battle it's eaten for its
     /// boost even at full HP. Haste brings turns twice as often, Regen
     /// heals at each turn, and a boost wears off after a few turns.
@@ -7088,7 +7110,7 @@ mod battle_tests {
         assert_eq!(boost(&game), Some(items::Boost::Haste));
         assert_eq!(game.inventory[sushi], 0, "not eaten");
         // At full HP, the 80 it gives still shows.
-        assert!(game.battle.as_ref().unwrap().numbers().0.contains(&80));
+        assert!(game.battle.as_ref().unwrap().numbers()[0].contains(&80));
         let battle = game.battle.as_ref().unwrap();
         assert_eq!(battle.delay_of(0, &game.party), delay / 2);
         assert!(battle.message().contains("Haste"), "{}", battle.message());
