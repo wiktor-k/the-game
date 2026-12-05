@@ -801,8 +801,7 @@ impl Menu {
         self.skill_row = Some(chosen);
         if pressed.a && chosen < stats.slots() {
             // Asked first if it's learning or mastering, and has begun.
-            let doing = stats.learning(chosen).or(stats.mastering(chosen));
-            if doing.is_some_and(|(_, p)| p.ap > 0) {
+            if stats.begun(chosen) {
                 self.confirm = Some((Asking::Reset, false));
             } else {
                 self.scroll_pick = Some(usize::from(scrolls(inventory).next().is_some()));

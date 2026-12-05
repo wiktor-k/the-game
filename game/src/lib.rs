@@ -6774,14 +6774,17 @@ mod battle_tests {
     #[test]
     fn casting_masters_a_spell() {
         let fire = skill_index("fire");
-        let fight = |ap: u16| {
+        let fight = |ap: u16, slots: usize| {
             let (mut game, scroll) = scroll_fight("Snake", "fire-scroll");
+            game.inventory[scroll] = slots as u8;
             let hero = &mut game.party[0];
             hero.learnt[fire] = 1;
             (hero.mp, hero.max_mp) = (99, 99);
             hero.gear[crate::items::Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
-            hero.socket(&mut game.inventory, 0, Some(scroll));
-            hero.scrolls[0].as_mut().unwrap().ap = ap;
+            for n in 0..slots {
+                hero.socket(&mut game.inventory, n, Some(scroll));
+                hero.scrolls[n].as_mut().unwrap().ap = ap;
+            }
             game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
             let mut said = std::string::String::new();
             // Skill, Fire, at the snake.
@@ -6803,15 +6806,20 @@ mod battle_tests {
             }
             (game, said)
         };
-        let (game, said) = fight(0);
+        let (game, said) = fight(0, 1);
         let hero = &game.party[0];
         assert_eq!(hero.mastering(0).map(|(_, p)| p.ap), Some(10), "{said}");
         assert!(!said.contains("mastered"), "{said}");
         let needed = assets::SKILLS[fire].master.unwrap().points();
-        let (game, said) = fight(needed - 5);
+        let (game, said) = fight(needed - 5, 1);
         let hero = &game.party[0];
         assert!(said.contains("Hero mastered Fire!"), "{said}");
+        assert!(said.contains("The scroll crumbles away."), "{said}");
         assert_eq!((hero.learnt[fire], hero.scrolls[0]), (2, None));
+        // Two of them, together: both used up.
+        let (game, said) = fight(needed / 2 - 3, 2);
+        assert!(said.contains("Both scrolls crumble away."), "{said}");
+        assert_eq!(game.party[0].scrolls, [None; crate::skills::MAX_SLOTS]);
     }
 
     /// Mastered beside its plain one: Fire round the foe aimed at, every

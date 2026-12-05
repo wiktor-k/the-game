@@ -2719,7 +2719,21 @@ impl Battle {
         }
         // The standing learn from their scrolls.
         let mut sound = Sfx::Win;
+        // Two scrolls of a spell or technique learn and master it together,
+        // and crumble together; a gain's, each its own.
+        let crumble = |skill: usize, scrolls: &[Option<skills::Socketed>]| {
+            let of = |s: &&Option<skills::Socketed>| {
+                s.and_then(|s| skills::taught(usize::from(s.scroll))) == Some(skill)
+            };
+            match scrolls.iter().filter(of).count() {
+                2.. if !matches!(SKILLS[skill].kind, Kind::Gain(..)) => {
+                    "Both scrolls crumble away."
+                }
+                _ => "The scroll crumbles away.",
+            }
+        };
         for stats in party.iter_mut().filter(|s| s.hp > 0) {
+            let had = stats.scrolls;
             for skill in stats.teach(ap) {
                 let def = &SKILLS[skill];
                 let mut line = heapless::String::new();
@@ -2728,23 +2742,22 @@ impl Battle {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
                 let _ = self.results.push(line);
-                let mut line = heapless::String::new();
-                let _ = line.push_str("The scroll crumbles away.");
-                let _ = self.results.push(line);
+                let _ = self
+                    .results
+                    .push(heapless::String::try_from(crumble(skill, &had)).unwrap_or_default());
                 sound = Sfx::LevelUp;
             }
         }
         // And master what they've used enough.
         for stats in party.iter_mut() {
+            let had = stats.scrolls;
             for skill in stats.master() {
-                for text in [
-                    format_args!("{} mastered {}!", stats.name, SKILLS[skill].name),
-                    format_args!("The scroll crumbles away."),
-                ] {
-                    let mut line = heapless::String::new();
-                    let _ = line.write_fmt(text);
-                    let _ = self.results.push(line);
-                }
+                let mut line = heapless::String::new();
+                let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
+                let _ = self.results.push(line);
+                let _ = self
+                    .results
+                    .push(heapless::String::try_from(crumble(skill, &had)).unwrap_or_default());
                 sound = Sfx::LevelUp;
             }
         }

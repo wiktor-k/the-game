@@ -11,6 +11,9 @@
 ; - learn: the AP to learn it; faster in an element the character is at
 ;   home in (party.lisp's affinity), which learning it moves their way.
 ;   Healing is leaf magic, with an affinity of its own and no opposite.
+;   With both of a weapon's slots learning (or mastering), each scroll gets
+;   three quarters; two of the same skill learn it together, half as fast
+;   again, and both crumble. Two of the same gain learn one each.
 ; - (rank n), optional: how long until the caster's next turn, 1 to 8, as
 ;   in Final Fantasy X: 3 (as an attack) unless given, 2 for something
 ;   quick, up to 8 for something mighty. A wait of rank/3 times their usual.

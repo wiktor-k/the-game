@@ -156,10 +156,10 @@ pub struct Progress {
     pub mastery: bool,
 }
 
-/// With two scrolls learning, each gets this share of the AP, in percent;
-/// two of the same learn faster.
+/// With both slots learning or mastering, each gets this share of a
+/// battle's AP or of a use's HP, in percent: two of the same together
+/// half as fast again.
 const SHARED: u32 = 75;
-const DOUBLED: u32 = 150;
 /// How far learning a spell moves affinity, towards its element and away
 /// from the opposite one, and casting it; and how far it goes.
 const AFFINITY_STEP: i8 = 10;
@@ -191,32 +191,49 @@ impl Stats {
 
     /// The skill the scroll in slot `n` teaches, and how far along it is;
     /// `None` if there's none, or it's a spell they know already: then it
-    /// does nothing.
+    /// masters it, or does nothing.
     pub fn learning(&self, n: usize) -> Option<(usize, Progress)> {
-        let socketed = self.scrolls[n]?;
-        let skill = taught(usize::from(socketed.scroll))?;
+        let skill = self.teaches(n)?;
         if SKILLS[skill].cast() && self.learnt[skill] > 0 {
             return None;
         }
         let progress = Progress {
-            ap: u32::from(socketed.ap),
+            ap: self.together(n, skill),
             needed: self.needed(skill),
             mastery: false,
         };
         Some((skill, progress))
     }
 
+    /// The skill the scroll in slot `n` teaches, if any.
+    fn teaches(&self, n: usize) -> Option<usize> {
+        taught(usize::from(self.scrolls[n]?.scroll))
+    }
+
+    /// How far along the scroll in slot `n` is with `skill`: with the same
+    /// in the other slot, both together; a gain alone, each scroll of one
+    /// learning a gain of its own.
+    fn together(&self, n: usize, skill: usize) -> u32 {
+        let own = |m: usize| self.scrolls[m].map_or(0, |s| u32::from(s.ap));
+        match SKILLS[skill].kind {
+            Kind::Gain(..) => own(n),
+            _ => (0..MAX_SLOTS)
+                .filter(|&m| self.teaches(m) == Some(skill))
+                .map(own)
+                .sum(),
+        }
+    }
+
     /// The skill the scroll in slot `n` masters, if it's one they know and
     /// haven't mastered, and how far along it is.
     pub fn mastering(&self, n: usize) -> Option<(usize, Progress)> {
-        let socketed = self.scrolls[n]?;
-        let skill = taught(usize::from(socketed.scroll))?;
+        let skill = self.teaches(n)?;
         let master = SKILLS[skill].master?;
         if self.learnt[skill] != 1 || !SKILLS[skill].cast() {
             return None;
         }
         let progress = Progress {
-            ap: u32::from(socketed.ap),
+            ap: self.together(n, skill),
             needed: u32::from(master.points()),
             mastery: true,
         };
@@ -236,31 +253,44 @@ impl Stats {
     }
 
     /// A use of `skill` in battle took `hp` off a foe or healed it: towards
-    /// mastering it, if a scroll of it is.
+    /// mastering it, if a scroll of it is, its share of it.
     pub fn practise(&mut self, skill: usize, hp: u16) {
-        for n in 0..MAX_SLOTS {
+        let shares: [u32; MAX_SLOTS] = core::array::from_fn(|n| self.share(n));
+        for (n, share) in shares.into_iter().enumerate() {
             if let (Some((s, progress)), Some(socketed)) = (self.mastering(n), &mut self.scrolls[n])
                 && s == skill
             {
-                socketed.ap = (u32::from(socketed.ap) + u32::from(hp)).min(progress.needed) as u16;
+                let own = u32::from(socketed.ap) + u32::from(hp) * share / 100;
+                socketed.ap = own.min(progress.needed) as u16;
             }
         }
     }
 
-    /// What they've mastered, after a battle: skills by number, each scroll
-    /// mastered with gone.
+    /// What they've mastered, after a battle: skills by number, the scrolls
+    /// mastered with gone, both if both were.
     pub fn master(&mut self) -> heapless::Vec<usize, MAX_SLOTS> {
         let mut mastered = heapless::Vec::new();
         for n in 0..MAX_SLOTS {
             if let Some((skill, progress)) = self.mastering(n)
                 && progress.ap >= progress.needed
             {
-                self.scrolls[n] = None;
+                self.used_up(skill, n);
                 self.learnt[skill] = 2;
                 let _ = mastered.push(skill);
             }
         }
         mastered
+    }
+
+    /// The scroll in slot `n`, learnt or mastered with, used up: for
+    /// anything but a gain, the same in the other slot too.
+    fn used_up(&mut self, skill: usize, n: usize) {
+        let gain = matches!(SKILLS[skill].kind, Kind::Gain(..));
+        for m in 0..MAX_SLOTS {
+            if m == n || !gain && self.teaches(m) == Some(skill) {
+                self.scrolls[m] = None;
+            }
+        }
     }
 
     /// Their rank with `skill`, see `battle::NORMAL_RANK`: its own, or
@@ -332,38 +362,39 @@ impl Stats {
         self.bump(growth, i32::from(gained) - i32::from(had));
     }
 
-    /// Their share of a battle's `ap` for the scroll in slot `n`, in
-    /// percent: all of it alone, less with two learning, more if they're
-    /// the same.
+    /// The share of a battle's AP, or of a use's HP, for the scroll in
+    /// slot `n`, in percent: all of it alone, less with the other slot
+    /// learning or mastering too.
     fn share(&self, n: usize) -> u32 {
-        let other = self.learning(1 - n.min(1));
-        match (self.learning(n), other) {
-            (_, None) => 100,
-            (Some((a, _)), Some((b, _))) if a == b => DOUBLED,
-            _ => SHARED,
+        let other = 1 - n.min(1);
+        match self.learning(other).or(self.mastering(other)) {
+            Some(_) => SHARED,
+            None => 100,
         }
     }
 
     /// A battle's `ap` for the scrolls in their weapon: what they learnt,
-    /// skills by number, each scroll learnt from gone.
+    /// skills by number, the scrolls learnt from gone (both if both were).
     pub fn teach(&mut self, ap: u32) -> heapless::Vec<usize, MAX_SLOTS> {
         let shares: [u32; MAX_SLOTS] = core::array::from_fn(|n| self.share(n));
-        let mut learnt = heapless::Vec::new();
         for (n, share) in shares.into_iter().enumerate() {
-            let Some((skill, progress)) = self.learning(n) else {
+            let Some((skill, _)) = self.learning(n) else {
                 continue;
             };
             // Spells learn faster in what they're at home in.
             let lean = home(skill).map_or(0, |h| i32::from(self.affinity[h]));
             let gained = ap * share / 100 * (100 + lean).max(0) as u32 / 100;
-            let total = progress.ap + gained;
-            if total < progress.needed {
-                self.set_ap(n, total as u16);
+            let own = self.scrolls[n].map_or(0, |s| u32::from(s.ap));
+            self.set_ap(n, (own + gained).min(u32::from(u16::MAX)) as u16);
+        }
+        let mut learnt = heapless::Vec::new();
+        for n in 0..MAX_SLOTS {
+            let Some((skill, _)) = self.learning(n).filter(|(_, p)| p.ap >= p.needed) else {
                 continue;
-            }
-            // Learnt: the whole gain for good, the scroll used up.
+            };
+            // Learnt: the whole gain for good, the scrolls used up.
             let had = self.scrolls[n].map_or(0, |s| i32::from(s.gained));
-            self.scrolls[n] = None;
+            self.used_up(skill, n);
             self.learnt[skill] = self.learnt[skill].saturating_add(1);
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
@@ -465,11 +496,17 @@ impl Stats {
     /// The scrolls in their weapon that would lose what they've learnt, or
     /// mastered, if they came out, and how far along.
     pub fn at_stake(&self) -> impl Iterator<Item = (usize, Progress)> + '_ {
-        (0..MAX_SLOTS).filter_map(|n| {
-            let doing = self.learning(n).or(self.mastering(n));
-            let (_, progress) = doing.filter(|(_, p)| p.ap > 0)?;
+        (0..MAX_SLOTS).filter(|&n| self.begun(n)).filter_map(|n| {
+            let (_, progress) = self.learning(n).or(self.mastering(n))?;
             Some((usize::from(self.scrolls[n]?.scroll), progress))
         })
+    }
+
+    /// Whether the scroll in slot `n` has learnt or mastered anything yet
+    /// itself, to lose if it came out.
+    pub fn begun(&self, n: usize) -> bool {
+        self.learning(n).or(self.mastering(n)).is_some()
+            && self.scrolls[n].is_some_and(|s| s.ap > 0)
     }
 
     /// How strong casting `skill` is for them: half at first; up to twice
@@ -841,15 +878,67 @@ mod tests {
         assert!(lean(&stats).is_empty());
     }
 
-    /// Two scrolls share a battle's AP; two of the same learn faster.
+    /// Two scrolls share a battle's AP, three quarters each; two of the
+    /// same gain each learn one of their own, that slower.
     #[test]
     fn two_slots_share() {
+        let ap = |stats: &Stats| stats.scrolls.map(|s| s.map(|s| s.ap));
         let (mut two, _) = hero(&["fury-scroll", "wall-scroll"]);
         two.teach(100);
-        assert_eq!(two.scrolls.map(|s| s.map(|s| s.ap)), [Some(75), Some(75)]);
+        assert_eq!(ap(&two), [Some(75), Some(75)]);
+        let fury = skill("fury");
         let (mut same, _) = hero(&["fury-scroll", "fury-scroll"]);
         same.teach(40);
-        assert_eq!(same.scrolls.map(|s| s.map(|s| s.ap)), [Some(60), Some(60)]);
+        assert_eq!(ap(&same), [Some(30), Some(30)]);
+        assert_eq!(same.learning(0).unwrap().1.ap, 30, "a gain's alone");
+        // Each its own gain: the first learnt, then the second.
+        let needed = same.needed(fury);
+        assert_eq!(same.teach(needed * 4 / 3).as_slice(), [fury]);
+        assert_eq!(
+            (same.learnt[fury], same.scrolls[0], ap(&same)[1].is_some()),
+            (1, None, true)
+        );
+        assert_eq!(same.teach(same.needed(fury) * 4 / 3).as_slice(), [fury]);
+        assert_eq!(same.learnt[fury], 2);
+    }
+
+    /// Two of the same spell learn it together, three quarters each, half
+    /// as fast again as one; learnt, both crumble, the one that came later
+    /// too.
+    #[test]
+    fn two_of_a_spell_learn_it_together() {
+        let ice = skill("ice");
+        let (mut stats, mut bag) = hero(&["ice-scroll"]);
+        stats.affinity = [0; 5];
+        stats.teach(20);
+        bag[item("ice-scroll")] = 1;
+        stats.socket(&mut bag, 1, Some(item("ice-scroll")));
+        assert_eq!(stats.learning(1).unwrap().1.ap, 20, "theirs together");
+        assert!(!stats.begun(1), "the later one has done nothing yet");
+        assert_eq!(stats.needed(ice), 160);
+        stats.teach(80);
+        assert_eq!(stats.learning(0).unwrap().1.ap, 20 + 60 + 60);
+        assert_eq!(stats.teach(20).as_slice(), [ice]);
+        assert_eq!((stats.learnt[ice], stats.scrolls), (1, [None; MAX_SLOTS]));
+    }
+
+    /// Two of the same spell master it together the same way; with the
+    /// other slot learning something else, three quarters still.
+    #[test]
+    fn two_of_a_spell_master_it_together() {
+        let fire = skill("fire");
+        let (mut stats, _) = hero(&["fire-scroll", "fire-scroll"]);
+        stats.learnt[fire] = 1;
+        stats.practise(fire, 100);
+        let (_, progress) = stats.mastering(1).unwrap();
+        assert_eq!(progress.ap, 150);
+        stats.practise(fire, u16::MAX);
+        assert_eq!(stats.master().as_slice(), [fire]);
+        assert_eq!((stats.learnt[fire], stats.scrolls), (2, [None; MAX_SLOTS]));
+        let (mut stats, _) = hero(&["fire-scroll", "ice-scroll"]);
+        stats.learnt[fire] = 1;
+        stats.practise(fire, 100);
+        assert_eq!(stats.mastering(0).unwrap().1.ap, 75);
     }
 
     /// Mastering: a scroll of a spell known already counts what its uses
