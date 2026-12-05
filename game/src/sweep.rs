@@ -6,10 +6,8 @@ use embedded_graphics::prelude::*;
 
 use crate::{actor::Dir, battle::MAX_ENEMIES, skills::Reach};
 
-/// How far either side of its line a line reaches, and round its monster a
-/// zone does, in pixels.
+/// How far either side of its line a line reaches, in pixels.
 pub const LINE_REACH: i32 = 10;
-pub const ZONE_REACH: i32 = 24;
 /// Pixels a tick a dash or a shuriken goes, and a stone.
 const SPEED: i32 = 4;
 const STONE_SPEED: i32 = 3;
@@ -20,9 +18,8 @@ const HOLD: u16 = 10;
 const BACK: u16 = 8;
 /// Ticks of the throw before the stone flies.
 const THROW: u16 = 6;
-/// A zone's turn round its monster, in ticks, and how far out it goes.
+/// A zone's turn round its monster, in ticks.
 const TURN: u16 = 32;
-const RADIUS: i32 = 20;
 /// How far short of its monster the user stops to spin.
 const SHORT: i32 = 12;
 /// Petals in a spin.
@@ -65,6 +62,15 @@ const ROUND: [(i32, i32); 32] = [
 /// Facing round, spinning.
 const SPIN: [Dir; 4] = [Dir::Down, Dir::Left, Dir::Up, Dir::Right];
 
+/// How far round its monster a zone reaches, and how far out the shuriken
+/// or the petals go round it, in pixels: the shuriken flies wider.
+fn zone(reach: Reach) -> (i32, i32) {
+    match reach {
+        Reach::Shuriken => (32, 28),
+        _ => (24, 20),
+    }
+}
+
 fn len(v: Point) -> i32 {
     (v.x * v.x + v.y * v.y).isqrt()
 }
@@ -94,7 +100,7 @@ pub fn reaches(reach: Reach, from: Point, to: Point, at: Point) -> bool {
             let (ahead, off) = along(from, to, at);
             ahead > 0 && off <= LINE_REACH
         }
-        Reach::Shuriken | Reach::Spin => len(at - to) <= ZONE_REACH,
+        Reach::Shuriken | Reach::Spin => len(at - to) <= zone(reach).0,
     }
 }
 
@@ -195,7 +201,7 @@ impl Course {
     /// The point `step`s of [`ROUND`] round a zone's turn.
     fn round(&self, step: usize) -> Point {
         let (x, y) = ROUND[(self.start + step) % ROUND.len()];
-        self.to + Point::new(x, y) * RADIUS / 64
+        self.to + Point::new(x, y) * zone(self.reach).1 / 64
     }
 
     /// Where the user spins, from where they stand.
@@ -301,7 +307,7 @@ impl Course {
             .then_some(ROUND)
             .into_iter()
             .flatten()
-            .map(|(x, y)| self.to + Point::new(x, y) * ZONE_REACH / 64);
+            .map(|(x, y)| self.to + Point::new(x, y) * zone(self.reach).0 / 64);
         line.chain(zone)
     }
 }
@@ -318,8 +324,9 @@ mod tests {
         let reach = |reach, x, y| reaches(reach, FROM, to, Point::new(x, y));
         assert!(reach(Reach::Dash, 80, 8) && reach(Reach::Stone, 20, -10));
         assert!(!reach(Reach::Dash, 80, 14) && !reach(Reach::Dash, -20, 0));
-        assert!(reach(Reach::Spin, 40, 24) && reach(Reach::Shuriken, 24, 0));
-        assert!(!reach(Reach::Spin, 70, 0) && !reach(Reach::Shuriken, 40, 25));
+        assert!(reach(Reach::Spin, 40, 24) && !reach(Reach::Spin, 40, 25));
+        // The shuriken's wider.
+        assert!(reach(Reach::Shuriken, 40, 32) && !reach(Reach::Shuriken, 40, 33));
     }
 
     #[test]

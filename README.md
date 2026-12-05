@@ -547,11 +547,11 @@ attack's damage, its defense counting, with no element; its scroll is
 plain (`ScrollEmpty.png`), and the master gives Rin his Quick Draw's. With
 `(line dash)` or `(line stone)` it reaches every foe on the line from the
 user through the one aimed at and on (10 px either side), with `(zone
-shuriken)` or `(zone spin)` every foe within 24 px of it; while aiming, a
-dotted line or circle shows them, a white cursor over the one aimed at and
-faint ones over the rest, as in Chrono Trigger (lit less in the turn
-column too), and each is hit in turn as
-the dash, stone, shuriken or spin passes (`game/src/sweep.rs`). A double
+shuriken)` or `(zone spin)` every foe within 32 px of it (24 for a spin);
+while aiming, a dotted line or circle shows them, a white cursor over the
+one aimed at and faint ones over the rest, as in Chrono Trigger (lit less
+in the turn column too), and each is hit in turn as the dash, stone,
+shuriken or spin passes (`game/src/sweep.rs`). A double
 (`(double id "Name" (of tech spell) (hit n) …)`) is in the Skill list of
 either of two party members while one knows the technique (a line or zone
 one) and the other the spell: each pays the MP of theirs ("6+4", grey if
