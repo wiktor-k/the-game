@@ -228,7 +228,7 @@ const SKILL_ROW: i32 = 13;
 pub const OVERKILL: u32 = 100;
 /// ...and its AP, and the HP it took towards mastering, count this many
 /// in a hundred.
-pub const OVERKILL_BONUS: u32 = 150;
+pub const OVERKILL_BONUS: u32 = 1000;
 
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
