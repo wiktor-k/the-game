@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="8">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="8">
  <properties>
-  <property name="name" value="Dojo"/>
   <property name="music" value="4 - Village"/>
+  <property name="name" value="Dojo"/>
  </properties>
  <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
  <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
@@ -113,6 +113,7 @@
   </object>
   <object id="3" name="Rin" x="136" y="62">
    <properties>
+    <property name="facing" value="left"/>
     <property name="script">(on start
   (when (in-party rin) (hide)))
 
@@ -120,48 +121,30 @@
   (face player)
   (if met-rin
     (one-of
-      (say "Hey, you! Back to lose at arm wrestling again?")
-      (say "Everyone's playing cards these days. Not me: I'm not getting lazy like them."))
+      (say &quot;Hey, you! Back to lose at arm wrestling again?&quot;)
+      (say &quot;Everyone's playing cards these days. Not me: I'm not getting lazy like them.&quot;))
     (do
-      (say "Hey, it's you! I wondered when you'd drop by."
-           "Remember when we were kids and you fell in the pond chasing a frog? I still laugh about it."
-           "Everyone in the village is playing cards these days. Not me: I'm not getting lazy like them."
-           "I even threw my own card in the bin. Practice, practice, practice!")
+      (say &quot;Hey, it's you! I wondered when you'd drop by.&quot;
+           &quot;Remember when we were kids and you fell in the pond chasing a frog? I still laugh about it.&quot;
+           &quot;Everyone in the village is playing cards these days. Not me: I'm not getting lazy like them.&quot;
+           &quot;I even threw my own card in the bin. Practice, practice, practice!&quot;)
       (set met-rin)))
-  (ask "Going into that old mine? Want me to come along?"
-    ("Yes, join me!"
+  (ask &quot;Going into that old mine? Want me to come along?&quot;
+    (&quot;Yes, join me!&quot;
       (if (party-full)
-        (say "Your party's full. Make some room and come back.")
-        (do (say "Just like old times! Lead the way.")
+        (say &quot;Your party's full. Make some room and come back.&quot;)
+        (do (say &quot;Just like old times! Lead the way.&quot;)
             (join rin)
             (hide))))
-    ("Not now."
-      (say "Suit yourself. I'll be here, punching wood."))))</property>
+    (&quot;Not now.&quot;
+      (say &quot;Suit yourself. I'll be here, punching wood.&quot;))))</property>
     <property name="sprite" value="Samurai"/>
-    <property name="facing" value="left"/>
    </properties>
    <point/>
   </object>
   <object id="4" name="monk" x="88" y="62">
    <properties>
-    <property name="script">(on talk
-  (face player)
-  (say "East of the pond, in the cliff, there's an old mine."
-       "Something has been moving down there at night."
-       "If you go, take food. Lots of food.")
-  (say "And look after Rin. She's my best student."
-       "One day she'll surpass me, I'm certain of it.")
-  (unless got-guard-ring
-    (say "And take this. It turned many blows in its day.")
-    (give guard-ring)
-    (set got-guard-ring))
-  ; With Rin along: his quick draw, for her.
-  (when (and (in-party rin) (not got-draw-scroll))
-    (say "Rin. Your hands have grown quick. It is time."
-         "My quick draw, written down. Put it in your blade and learn it.")
-    (say "Rin: Master... thank you! I won't let you down.")
-    (give draw-scroll)
-    (set got-draw-scroll)))</property>
+    <property name="script-file" type="file" value="master-monk.lisp"/>
     <property name="sprite" value="Monk"/>
    </properties>
    <point/>
