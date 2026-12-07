@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="5">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="5">
  <properties>
-  <property name="name" value="Elder's House"/>
   <property name="music" value="4 - Village"/>
+  <property name="name" value="Elder's House"/>
  </properties>
  <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
  <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
@@ -92,7 +92,7 @@
   <object id="2" name="to village" x="64" y="112" width="16" height="16">
    <properties>
     <property name="map" value="village"/>
-    <property name="to" value="house5-door"/>
+    <property name="to" value="house-elder-door"/>
    </properties>
   </object>
  </objectgroup>
@@ -101,7 +101,7 @@
    <properties>
     <property name="script">(on talk
   (if elder-jar
-    (say "An empty jar.")
+    (say &quot;An empty jar.&quot;)
     (do
       (set elder-jar)
       (give apple))))</property>
@@ -110,72 +110,72 @@
   </object>
   <object id="4" name="Elder" x="72" y="62">
    <properties>
+    <property name="facing" value="down"/>
     <property name="script">(on talk
   (face player)
   (lock)
   (if got-permit
     (do
       (unless (has gold-cup)
-        (say "The Gold Cup lies at the bottom of the mine, where the worst of them nest."
-             "Bring it to me."))
-      (say "What is it?")
-      (use "Show what?"
+        (say &quot;The Gold Cup lies at the bottom of the mine, where the worst of them nest.&quot;
+             &quot;Bring it to me.&quot;))
+      (say &quot;What is it?&quot;)
+      (use &quot;Show what?&quot;
         ; Cards only with the Cards to play them.
         (silver-cup
           (if (has card-case)
             (do
-              (say "The Silver Cup? Ha! You want a game, then."
-                   "A friendly one: no cards change hands.")
+              (say &quot;The Silver Cup? Ha! You want a game, then.&quot;
+                   &quot;A friendly one: no cards change hands.&quot;)
               (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3) friendly)
               (if (won)
-                (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
-                (say "Practice makes perfect. Come back any time.")))
-            (say "Yes, yes, the Silver Cup. Now bring me the Gold Cup.")))
+                (say &quot;Not bad at all. Now bring me the Gold Cup, and we'll play for real.&quot;)
+                (say &quot;Practice makes perfect. Come back any time.&quot;)))
+            (say &quot;Yes, yes, the Silver Cup. Now bring me the Gold Cup.&quot;)))
         (gold-cup
           (set brought-gold-cup)
-          (say "The Gold Cup! The mine is ours again, thanks to you."
-               "While you were down there, our workers cleared the fallen tree past the bridge."
-               "The trail to Hinoki Forest is open again.")
+          (say &quot;The Gold Cup! The mine is ours again, thanks to you.&quot;
+               &quot;While you were down there, our workers cleared the fallen tree past the bridge.&quot;
+               &quot;The trail to Hinoki Forest is open again.&quot;)
           (if (has card-case)
             (do
-              (say "And now you've earned my trial: the hardest game of cards in the village."
-                   "This one is for keeps. Show me what you've got!")
+              (say &quot;And now you've earned my trial: the hardest game of cards in the village.&quot;
+                   &quot;This one is for keeps. Show me what you've got!&quot;)
               (cards elder (deck elder-card cyclops-card master-card skull-card flam-card eye-card) (skill 3))
               (if (won)
-                (say "Remarkable. I haven't lost like that in forty years.")
+                (say &quot;Remarkable. I haven't lost like that in forty years.&quot;)
                 (if (lost)
-                  (say "Experience wins today. Come back when you're ready."
-                       "Beat me in a rematch, and the card is yours again.")
-                  (say "Another time, then. I'm not going anywhere."))))
-            (say "Rest now, you've earned it."))
-          (say "And go see your mother. She'll want to hear all about it."))))
+                  (say &quot;Experience wins today. Come back when you're ready.&quot;
+                       &quot;Beat me in a rematch, and the card is yours again.&quot;)
+                  (say &quot;Another time, then. I'm not going anywhere.&quot;))))
+            (say &quot;Rest now, you've earned it.&quot;))
+          (say &quot;And go see your mother. She'll want to hear all about it.&quot;))))
     (do
       (unless asked-for-help
-        (say "Ah, there you are. Sit, sit."
-             "Monsters have crept into the old mine. More come out every night."
-             "The miners can't work, and soon they'll reach the village.")
-        (ask "Will you help us?"
-          ("Of course!"
-            (say "I knew I could count on you."))
-          ("Do I have to?"
-            (say "Ha! You'll help anyway, I can see it in your eyes.")))
+        (say &quot;Ah, there you are. Sit, sit.&quot;
+             &quot;Monsters have crept into the old mine. More come out every night.&quot;
+             &quot;The miners can't work, and soon they'll reach the village.&quot;)
+        (ask &quot;Will you help us?&quot;
+          (&quot;Of course!&quot;
+            (say &quot;I knew I could count on you.&quot;))
+          (&quot;Do I have to?&quot;
+            (say &quot;Ha! You'll help anyway, I can see it in your eyes.&quot;)))
         (set asked-for-help))
       (if (not (has silver-cup))
-        (say "First, show me the Silver Cup, our token of courage."
-             "It's gone missing. Find it, and come back.")
+        (say &quot;First, show me the Silver Cup, our token of courage.&quot;
+             &quot;It's gone missing. Find it, and come back.&quot;)
         (if (not (in-party rin))
-          (say "The Silver Cup! Splendid."
-               "But it's dangerous to go alone. Take a friend; Rin at the dojo, perhaps.")
+          (say &quot;The Silver Cup! Splendid.&quot;
+               &quot;But it's dangerous to go alone. Take a friend; Rin at the dojo, perhaps.&quot;)
           (do
-            (say "The Silver Cup, and Rin at your side. Very well."
-                 "Here is a permit for the mine. Show it to the guard.")
+            (say &quot;The Silver Cup, and Rin at your side. Very well.&quot;
+                 &quot;Here is a permit for the mine. Show it to the guard.&quot;)
             (give permit)
-            (say "And take these, in case of trouble.")
+            (say &quot;And take these, in case of trouble.&quot;)
             (give smoke-bomb 3)
-            (say "Clear out the mine, and come back to me with the Gold Cup.")
+            (say &quot;Clear out the mine, and come back to me with the Gold Cup.&quot;)
             (set got-permit)))))))</property>
     <property name="sprite" value="OldMan3"/>
-    <property name="facing" value="down"/>
    </properties>
    <point/>
   </object>

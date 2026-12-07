@@ -418,11 +418,11 @@
   </object>
   <object id="39" name="to house5" x="256" y="304" width="16" height="16">
    <properties>
-    <property name="map" value="house5"/>
+    <property name="map" value="house-elder"/>
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="40" name="house5-door" x="264" y="334">
+  <object id="40" name="house-elder-door" x="264" y="334">
    <properties>
     <property name="facing" value="down"/>
    </properties>
