@@ -662,7 +662,7 @@
               (set fed-fisher))))
         (&quot;No&quot; (say &quot;Oh... I'll just sit here and starve, then.&quot;)))))
   (face down))</property>
-    <property name="sprite" value="Woman"/>
+    <property name="sprite" value="Inspector"/>
    </properties>
    <point/>
   </object>
