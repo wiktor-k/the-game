@@ -92,7 +92,7 @@
   <object id="2" name="to village" x="80" y="112" width="16" height="16">
    <properties>
     <property name="map" value="village"/>
-    <property name="to" value="house3-door"/>
+    <property name="to" value="dojo-door"/>
    </properties>
   </object>
  </objectgroup>

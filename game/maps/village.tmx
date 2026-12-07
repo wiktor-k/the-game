@@ -362,13 +362,13 @@
    </properties>
    <point/>
   </object>
-  <object id="4" name="to house1" x="64" y="80" width="16" height="16">
+  <object id="4" name="to house-ben" x="64" y="80" width="16" height="16">
    <properties>
-    <property name="map" value="house1"/>
+    <property name="map" value="house-ben"/>
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="5" name="house1-door" x="72" y="110">
+  <object id="5" name="house-ben-door" x="72" y="110">
    <properties>
     <property name="facing" value="down"/>
    </properties>
@@ -386,13 +386,13 @@
    </properties>
    <point/>
   </object>
-  <object id="9" name="to house3" x="64" y="192" width="16" height="16">
+  <object id="9" name="to dojo" x="64" y="192" width="16" height="16">
    <properties>
-    <property name="map" value="house3"/>
+    <property name="map" value="dojo"/>
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="10" name="house3-door" x="72" y="222">
+  <object id="10" name="dojo-door" x="72" y="222">
    <properties>
     <property name="facing" value="down"/>
    </properties>
@@ -797,7 +797,7 @@
   </object>
   <object id="30" name="apples" x="440" y="126">
    <properties>
-    <property name="chest" value="heal-scroll"/>
+    <property name="chest" value="apple"/>
     <property name="count" type="int" value="3"/>
    </properties>
    <point/>
