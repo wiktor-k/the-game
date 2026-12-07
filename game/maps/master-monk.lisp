@@ -1,15 +1,8 @@
 (on talk
   (face player)
   (if (not (has gold-cup))
-  (do
     (say "Something has been moving down the mine at night."
-        "If you go, take food. Lots of food.")
-    (unless got-guard-ring
-        (say "And take this. It turned many blows in its day.")
-        (give guard-ring)
-        (set got-guard-ring))
-    (say "Look after Rin... She's my best student.")
-  )
+        "If you go, take this dojo's ring from the chest.")
     ; With Rin along: his quick draw, for her.
     (if (and (in-party rin) (not got-draw-scroll))
         (do
@@ -20,7 +13,7 @@
             (set got-draw-scroll))
         (do
             (say "Rin is my best student.")
-            (say "I'm sure she will surpass me one day.")
+            (say "I'm sure she will surpass me one day but until then... please protect her.")
         )
     )
   ))

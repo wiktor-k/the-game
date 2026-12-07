@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="9">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Dojo"/>
@@ -49,7 +49,7 @@
  <layer id="4" name="furniture" width="11" height="8">
   <data encoding="csv">
 0,0,0,0,0,0,597,0,0,0,0,
-0,0,0,0,0,0,613,0,1579,1581,0,
+0,0,0,0,0,0,613,0,0,0,0,
 0,1608,1610,0,0,0,0,0,1612,1614,0,
 0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,
@@ -73,7 +73,7 @@
  <layer id="9" name="above" width="11" height="8">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,
-0,1575,1577,0,0,0,0,0,0,0,0,
+0,1575,1577,0,0,0,0,0,1579,1581,0,
 0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,
 0,0,539,0,0,0,0,0,539,0,0,
@@ -85,7 +85,7 @@
  <layer id="6" name="collision" width="11" height="8" opacity="0.5">
   <data encoding="csv">
 1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,
-1652,0,0,0,1652,1652,1652,0,1652,1652,1652,
+1652,0,0,0,0,0,1652,0,0,0,1652,
 1652,1652,1652,0,0,0,0,0,1652,1652,1652,
 1652,0,0,0,0,0,0,0,0,0,1652,
 1652,0,0,0,0,0,0,0,0,0,1652,
@@ -161,17 +161,24 @@
    </properties>
    <point/>
   </object>
-  <object id="5" name="sword" gid="1031" x="64" y="32" width="16" height="16">
+  <object id="5" name="sword" gid="1031" x="64" y="17" width="16" height="16">
    <properties>
     <property name="script-file" type="file" value="dojo-sword.lisp"/>
     <property name="unless" value="dojo-blade-won"/>
    </properties>
   </object>
-  <object id="6" name="sword" gid="1032" x="80" y="32" width="16" height="16">
+  <object id="6" name="sword" gid="1032" x="80" y="17" width="16" height="16">
    <properties>
     <property name="script-file" type="file" value="dojo-sword.lisp"/>
     <property name="unless" value="dojo-blade-won"/>
    </properties>
+  </object>
+  <object id="8" x="23.612" y="26.6391">
+   <properties>
+    <property name="chest" value="guard-ring"/>
+    <property name="say" value="That must be Master's ring."/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

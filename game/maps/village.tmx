@@ -230,7 +230,7 @@
 1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1099,0,0,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,
 1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,1049,1050,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
-1052,0,0,1553,1554,1555,1556,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2798,2799,2800,0,0,0,0,0,1051,
+1052,0,0,1553,1554,1555,1556,3160,0,0,0,0,0,0,0,0,0,0,0,0,0,2798,2799,2800,0,0,0,0,0,1051,
 1051,1052,0,1586,1587,1588,1589,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,1052,
 1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1051,
 1051,1052,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1569,1570,1571,2031,0,2249,2250,0,0,0,1051,1052,
@@ -475,7 +475,7 @@
    </properties>
    <point/>
   </object>
-  <object id="11" name="chest" x="440" y="286">
+  <object id="11" name="chest" x="454.667" y="299.667">
    <properties>
     <property name="chest" value="swift-boots"/>
    </properties>
@@ -795,13 +795,6 @@
     <property name="script-file" type="file" value="frog.lisp"/>
    </properties>
   </object>
-  <object id="30" name="apples" x="440" y="126">
-   <properties>
-    <property name="chest" value="apple"/>
-    <property name="count" type="int" value="3"/>
-   </properties>
-   <point/>
-  </object>
   <object id="31" name="bird" x="248" y="124">
    <properties>
     <property name="bird" value="Parrot/Red"/>
@@ -829,7 +822,7 @@
   <object id="35" name="entrance" x="384.439" y="146.224">
    <point/>
   </object>
-  <object id="36" name="chest" x="72.0824" y="137.986">
+  <object id="36" name="chest" x="55.0824" y="59.6527">
    <properties>
     <property name="chest" value="larva-card"/>
     <property name="say" value="There's no Silver Cup here, just an old card."/>
@@ -886,9 +879,7 @@
 (on cast
   (cast
     (heal
-      (set here:bamboo-grown)
-      (say &quot;The shoot surges up the cliff! It looks sturdy enough to climb.&quot;))
-    (else)))</property>
+      (set here:bamboo-grown))))</property>
     <property name="unless" value="here:bamboo-grown"/>
    </properties>
   </object>
