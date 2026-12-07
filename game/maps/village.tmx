@@ -374,13 +374,13 @@
    </properties>
    <point/>
   </object>
-  <object id="7" name="to house2" x="304" y="128" width="16" height="16">
+  <object id="7" name="to shop" x="304" y="128" width="16" height="16">
    <properties>
-    <property name="map" value="house2"/>
+    <property name="map" value="shop"/>
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="8" name="house2-door" x="312" y="158">
+  <object id="8" name="shop-door" x="312" y="158">
    <properties>
     <property name="facing" value="down"/>
    </properties>
