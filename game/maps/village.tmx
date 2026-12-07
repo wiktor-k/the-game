@@ -433,21 +433,21 @@
   <object id="57" name="fallen tree" gid="1373" x="32" y="416" width="16" height="16">
    <properties>
     <property name="script">(on talk
-  (say "A fallen tree blocks the trail."))</property>
+  (say &quot;A fallen tree blocks the trail.&quot;))</property>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
   </object>
   <object id="58" name="fallen tree" gid="1421" x="32" y="432" width="16" height="16">
    <properties>
     <property name="script">(on talk
-  (say "A fallen tree blocks the trail."))</property>
+  (say &quot;A fallen tree blocks the trail.&quot;))</property>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
   </object>
   <object id="59" name="fallen tree" gid="1246" x="48" y="416" width="16" height="16">
    <properties>
     <property name="script">(on talk
-  (say "A fallen tree blocks the trail."))</property>
+  (say &quot;A fallen tree blocks the trail.&quot;))</property>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
   </object>
@@ -456,8 +456,8 @@
     <property name="facing" value="right"/>
     <property name="script">(on talk
   (face player)
-  (say "Careful! A tree came down across the trail to Hinoki Forest."
-       "We'd clear it, but with monsters coming out of the mine, the elder needs every hand in the village."))</property>
+  (say &quot;Careful! A tree came down across the trail to Hinoki Forest.&quot;
+       &quot;We'd clear it, but with monsters coming out of the mine, the elder needs every hand in the village.&quot;))</property>
     <property name="sprite" value="Villager3"/>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
@@ -841,12 +841,12 @@
     <property name="facing" value="down"/>
     <property name="script">(on talk
   (face player)
-  (say "Halt! Entry to the mine requires the elder's permit. Show me the Permit.")
-  (use "Show what?"
+  (say &quot;Halt! Entry to the mine requires the elder's permit. Show me the Permit.&quot;)
+  (use &quot;Show what?&quot;
     (permit
       (take permit)
-      (say "A permit from the elder. Everything's in order; I'll keep this."
-           "Mind the bats down there.")
+      (say &quot;A permit from the elder. Everything's in order; I'll keep this.&quot;
+           &quot;Mind the bats down there.&quot;)
       (walk left 1)
       (face right)
       (set guard-moved))))</property>
@@ -860,18 +860,18 @@
     <property name="facing" value="right"/>
     <property name="script">(on talk
   (face player)
-  (say "Your permit's in order. Be careful down there.")
+  (say &quot;Your permit's in order. Be careful down there.&quot;)
   (when (has card-case)
-    (ask "Standing here is dull. A game of cards?"
-      ("Yes"
+    (ask &quot;Standing here is dull. A game of cards?&quot;
+      (&quot;Yes&quot;
         (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card) (skill 1))
         (if (won)
-          (say "Well played. You've earned that card.")
+          (say &quot;Well played. You've earned that card.&quot;)
           (if (lost)
-            (say "The guard wins! I'll keep that one."
-                 "Win a rematch, and it's yours again.")
-            (say "Another time, then."))))
-      ("Not now"))))</property>
+            (say &quot;The guard wins! I'll keep that one.&quot;
+                 &quot;Win a rematch, and it's yours again.&quot;)
+            (say &quot;Another time, then.&quot;))))
+      (&quot;Not now&quot;))))</property>
     <property name="sprite" value="Knight"/>
     <property name="when" value="guard-moved"/>
    </properties>
@@ -881,33 +881,33 @@
    <properties>
     <property name="script">(on talk
   (unless (can-cast heal)
-    (say "A bamboo shoot against the cliff. Bamboo grows fast, but not this fast."))
+    (say &quot;A bamboo shoot against the cliff. Bamboo grows fast, but not this fast.&quot;))
   (cast))
 (on cast
   (cast
     (heal
-      (set bamboo-grown)
-      (say "The shoot surges up the cliff! It looks sturdy enough to climb."))
+      (set here:bamboo-grown)
+      (say &quot;The shoot surges up the cliff! It looks sturdy enough to climb.&quot;))
     (else)))</property>
-    <property name="unless" value="bamboo-grown"/>
+    <property name="unless" value="here:bamboo-grown"/>
    </properties>
   </object>
   <object id="64" name="bamboo" gid="1252" x="272" y="48" width="16" height="16">
    <properties>
     <property name="flat" type="bool" value="true"/>
-    <property name="when" value="bamboo-grown"/>
+    <property name="when" value="here:bamboo-grown"/>
    </properties>
   </object>
   <object id="65" name="bamboo" gid="1276" x="272" y="64" width="16" height="16">
    <properties>
     <property name="flat" type="bool" value="true"/>
-    <property name="when" value="bamboo-grown"/>
+    <property name="when" value="here:bamboo-grown"/>
    </properties>
   </object>
   <object id="66" name="bamboo" gid="1300" x="272" y="80" width="16" height="16">
    <properties>
     <property name="flat" type="bool" value="true"/>
-    <property name="when" value="bamboo-grown"/>
+    <property name="when" value="here:bamboo-grown"/>
    </properties>
   </object>
   <object id="67" name="chest" x="328" y="14">
