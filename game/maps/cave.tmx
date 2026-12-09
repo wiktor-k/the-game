@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="21">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="21">
  <properties>
-  <property name="name" value="Old Mine"/>
-  <property name="music" value="2 - The Cave"/>
   <property name="exit" value="village cave-door"/>
+  <property name="music" value="2 - The Cave"/>
+  <property name="name" value="Old Mine"/>
  </properties>
  <tileset firstgid="1" source="tilesets/floor.tsx"/>
  <tileset firstgid="573" source="tilesets/water.tsx"/>
@@ -114,7 +114,7 @@
 2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,0,0,0,0,0,0,0,0,0,0,0,0,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
-2335,2335,2335,2335,2335,0,0,0,0,0,0,0,0,0,0,0,0,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,2335,2335,2335,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
@@ -139,14 +139,14 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1150,1152,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,1170,1172,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -157,7 +157,7 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
- <layer id="7" name="collision" width="32" height="24" opacity="0.5">
+ <layer id="7" name="collision" width="32" height="24" visible="0" opacity="0.5">
   <data encoding="csv">
 2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
@@ -186,10 +186,8 @@
 </data>
  </layer>
  <objectgroup id="8" name="markers">
-  <object id="1" name="level 1" x="80" y="192" width="16" height="16">
-  </object>
-  <object id="2" name="level 0" x="80" y="240" width="16" height="16">
-  </object>
+  <object id="1" name="level 1" x="80" y="192" width="16" height="16"/>
+  <object id="2" name="level 0" x="80" y="240" width="16" height="16"/>
   <object id="4" name="to village" x="256" y="368" width="32" height="16">
    <properties>
     <property name="map" value="village"/>
@@ -243,13 +241,13 @@
 (on talk
   (set seen-rubble)
   (unless (can-cast rock)
-    (say "Rubble blocks the stairs down. Fists won't move this."))
+    (say &quot;Rubble blocks the stairs down. Fists won't move this.&quot;))
   (cast))
 
 (on touch
   (set seen-rubble)
   (unless (can-cast rock)
-    (say "Rubble blocks the stairs down. Fists won't move this."))
+    (say &quot;Rubble blocks the stairs down. Fists won't move this.&quot;))
   (cast))
 
 (on cast
@@ -258,11 +256,11 @@
       (sound boom)
       (set rubble-cleared)
       (hide)
-      (say "BOOM! The rubble shatters. Stairs lead down into the dark."))
+      (say &quot;BOOM! The rubble shatters. Stairs lead down into the dark.&quot;))
     (else
       (unless (can-cast rock)
         (when (in-party rin)
-          (say "Rin: The miner might know how to move it. Let's ask him."))))))</property>
+          (say &quot;Rin: The miner might know how to move it. Let's ask him.&quot;))))))</property>
    </properties>
   </object>
   <object id="20" name="cracked wall" gid="1350" x="320" y="240" width="16" height="16">
@@ -272,7 +270,7 @@
 
 (on talk
   (unless (can-cast rock)
-    (say "Old stones fill a doorway here, loose and cracked."))
+    (say &quot;Old stones fill a doorway here, loose and cracked.&quot;))
   (cast))
 (on cast
   (cast
@@ -280,7 +278,7 @@
       (sound boom)
       (set wall-broken)
       (hide)
-      (say "The stones crumble away! A passage lies behind them."))
+      (say &quot;The stones crumble away! A passage lies behind them.&quot;))
     (else)))</property>
    </properties>
   </object>
@@ -346,14 +344,14 @@
   </object>
   <object id="13" name="miner" x="296" y="318">
    <properties>
+    <property name="facing" value="left"/>
     <property name="script">(on talk
   (face player)
-  (say "Careful! Something hisses in the dark further in."
-       "I saw a chest up on that ledge, but how do you get up there?")
+  (say &quot;Careful! Something hisses in the dark further in.&quot;
+       &quot;I saw a chest up on that ledge, but how do you get up there?&quot;)
   (unless rubble-cleared
-    (say "The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.")))</property>
+    (say &quot;The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.&quot;)))</property>
     <property name="sprite" value="Caveman"/>
-    <property name="facing" value="left"/>
    </properties>
    <point/>
   </object>
