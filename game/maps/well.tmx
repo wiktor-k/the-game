@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="14">
+ <properties>
+  <property name="music" value="37 - Dark Forest"/>
+  <property name="name" value="Hunter's Tent"/>
+ </properties>
+ <tileset firstgid="1" source="tilesets/interior.tsx"/>
+ <tileset firstgid="321" source="tilesets/camp.tsx"/>
+ <tileset firstgid="528" source="tilesets/collision.tsx"/>
+ <tileset firstgid="529" source="tilesets/interior-floor.tsx"/>
+ <tileset firstgid="903" source="tilesets/house.tsx"/>
+ <tileset firstgid="1662" source="tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1686" source="tilesets/element.tsx"/>
+ <tileset firstgid="1926" source="tilesets/floor-detail.tsx"/>
+ <layer id="7" name="ground" width="9" height="9">
+  <data encoding="csv">
+0,827,827,827,827,827,827,827,0,
+827,804,805,827,805,805,827,806,827,
+827,826,827,827,827,827,827,828,827,
+827,826,827,849,849,827,827,828,827,
+827,310,310,827,827,826,827,828,827,
+827,826,827,827,805,827,827,828,827,
+827,870,871,832,827,827,827,828,827,
+0,827,827,827,849,850,807,851,827,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="1" name="walls" width="9" height="9">
+  <data encoding="csv">
+0,162,166,163,182,164,1011,165,167,
+177,178,0,179,0,0,0,0,215,
+210,0,0,0,0,0,0,0,215,
+210,0,0,0,0,0,0,0,215,
+193,310,310,194,195,0,0,0,215,
+177,166,166,178,0,0,0,0,215,
+210,0,0,0,0,0,0,0,215,
+306,310,310,290,0,0,291,0,215,
+0,0,0,306,310,310,307,310,200
+</data>
+ </layer>
+ <layer id="3" name="objects" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,1939,0,0,1690,0,1690,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,1941,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,1521,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,1941,0,1940,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="9" height="9" opacity="0.5">
+  <data encoding="csv">
+0,528,528,528,528,528,0,528,528,
+528,1674,528,528,0,0,0,0,528,
+528,0,0,0,0,0,0,0,528,
+528,0,0,528,0,0,0,0,528,
+528,528,528,528,528,0,0,0,528,
+528,0,528,1674,0,0,0,0,528,
+528,0,0,0,0,0,0,0,528,
+528,528,528,1676,0,528,528,528,528,
+0,0,0,528,528,528,528,528,528
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="entrance" x="25.4602" y="105.359">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to forest" x="16" y="80" width="16" height="16">
+   <properties>
+    <property name="map" value="village"/>
+    <property name="to" value="well-front"/>
+   </properties>
+  </object>
+  <object id="12" name="door-front" x="103.041" y="21.7693">
+   <point/>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs" visible="0">
+  <object id="9" name="door" gid="1010" x="96.009" y="15.9015" width="16" height="16">
+   <properties>
+    <property name="script" value="(on talk (say &quot;Stays shut.&quot;))"/>
+    <property name="unless" value="here:door-open"/>
+   </properties>
+  </object>
+  <object id="10" gid="1691" x="80" y="32" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (say &quot;A bucket of water.&quot;))
+(on cast
+  (cast
+    (fire
+      (do (set here:water-evaporated-1)
+      (if here:water-evaporated-2 (do (set here:door-open) (sound door))
+      (do (wait 120) (unless here:door-open (clear here:water-evaporated-1))))))))</property>
+    <property name="unless" value="here:water-evaporated-1"/>
+   </properties>
+  </object>
+  <object id="11" gid="1691" x="112" y="32" width="16" height="16">
+   <properties>
+    <property name="script">(on talk
+  (say &quot;A bucket of water.&quot;))
+(on cast
+  (cast
+    (fire
+      (do (set here:water-evaporated-2)
+      (if here:water-evaporated-1 (do (set here:door-open) (sound door))
+      (do (wait 120) (unless here:door-open (clear here:water-evaporated-2))))))))</property>
+    <property name="unless" value="here:water-evaporated-2"/>
+   </properties>
+  </object>
+  <object id="13" name="to well 2" x="96.009" y="0.06271" width="15.8387" height="16">
+   <properties>
+    <property name="map" value="well-2"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

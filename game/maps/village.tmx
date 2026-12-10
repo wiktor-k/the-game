@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="70">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="72">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="4 - Village"/>
@@ -425,6 +425,18 @@
   <object id="40" name="house-elder-door" x="264" y="334">
    <properties>
     <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="70" name="well-front" x="119" y="85">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="71" name="well" x="119" y="65.6667">
+   <properties>
+    <property name="script" value="(on talk (ask &quot;It's pitch dark inside.&quot; (&quot;Go in&quot; (warp well entrance)) (&quot;...&quot;)))"/>
    </properties>
    <point/>
   </object>
@@ -885,8 +897,7 @@
   <object id="68" name="bamboo" gid="2860" x="224" y="240" width="16" height="16">
    <properties>
     <property name="script">(on talk
-  (say &quot;A bucket of water.&quot;)
-  (cast))
+  (say &quot;A bucket of water.&quot;))
 (on cast
   (cast
     (fire

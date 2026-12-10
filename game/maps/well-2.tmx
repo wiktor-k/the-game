@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="13">
+ <properties>
+  <property name="music" value="37 - Dark Forest"/>
+  <property name="name" value="Hunter's Tent"/>
+ </properties>
+ <tileset firstgid="1" source="tilesets/interior.tsx"/>
+ <tileset firstgid="321" source="tilesets/camp.tsx"/>
+ <tileset firstgid="528" source="tilesets/collision.tsx"/>
+ <tileset firstgid="529" source="tilesets/interior-floor.tsx"/>
+ <tileset firstgid="903" source="tilesets/house.tsx"/>
+ <tileset firstgid="1662" source="tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1686" source="tilesets/element.tsx"/>
+ <tileset firstgid="1926" source="tilesets/floor-detail.tsx"/>
+ <layer id="7" name="ground" width="9" height="9">
+  <data encoding="csv">
+0,827,827,827,827,827,827,827,0,
+827,804,805,805,805,805,805,806,827,
+827,826,827,827,827,827,827,828,827,
+827,826,827,827,827,827,827,828,827,
+827,826,827,827,827,827,827,828,827,
+827,826,827,827,827,827,827,828,827,
+827,826,827,827,827,827,827,828,827,
+0,848,849,849,849,849,807,851,827,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="1" name="walls" width="9" height="9">
+  <data encoding="csv">
+0,162,166,163,182,164,166,165,167,
+177,178,0,0,0,0,0,0,215,
+210,0,0,0,0,0,0,0,215,
+210,0,0,0,0,0,0,0,215,
+193,0,0,0,0,0,0,0,215,
+177,0,0,0,0,0,0,0,215,
+210,0,0,0,0,0,0,0,215,
+210,0,0,0,0,849,827,850,215,
+289,310,310,310,310,310,829,310,200
+</data>
+ </layer>
+ <layer id="3" name="objects" width="9" height="9">
+  <data encoding="csv">
+0,0,1383,166,166,166,0,166,0,
+0,1383,1416,1284,0,0,1386,1353,0,
+0,1416,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1940,0,
+210,0,0,1413,0,0,0,0,0,
+210,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,1939,0,0,0,0,
+0,0,0,0,0,308,0,309,0
+</data>
+ </layer>
+ <layer id="4" name="collision" width="9" height="9" opacity="0.5">
+  <data encoding="csv">
+0,528,528,528,528,528,528,528,528,
+528,1674,528,528,0,0,528,528,528,
+528,528,0,0,0,0,0,0,528,
+528,0,0,0,0,0,0,528,528,
+528,0,0,528,0,0,0,0,528,
+528,0,0,0,0,0,0,0,528,
+528,0,0,0,0,0,0,0,528,
+528,0,0,0,528,0,0,0,528,
+528,528,528,528,528,528,0,528,528
+</data>
+ </layer>
+ <layer id="8" name="above" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,1380,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <objectgroup id="5" name="markers">
+  <object id="1" name="entrance" x="104.226" y="122.761">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to well" x="96.8268" y="128.084" width="16" height="16">
+   <properties>
+    <property name="map" value="well"/>
+    <property name="to" value="door-front"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="6" name="npcs">
+  <object id="12" x="88.1539" y="70.5231">
+   <properties>
+    <property name="script">(on talk (face player) (say &quot;What do you want?&quot;) (ask &quot;Do you want to learn our arts?&quot;
+(&quot;Yes&quot; (if shop-basket (say &quot;Great, I see you have some potential!&quot;) (say &quot;I need to test you. Go and steal some apples from the store.&quot;)))
+(&quot;No&quot; (say &quot;Then beat it!&quot;))))</property>
+    <property name="sprite" value="NinjaDark"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>
