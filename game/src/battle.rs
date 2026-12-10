@@ -225,10 +225,10 @@ const SKILL_ROWS_WIDE: usize = 3;
 const SKILL_ROW: i32 = 13;
 /// An overkill, as in Final Fantasy X: a blow felling a monster that does
 /// at least this many in a hundred of its max HP...
-pub const OVERKILL: u32 = 100;
+pub const OVERKILL: u32 = 110;
 /// ...and its AP, and the HP it took towards mastering, count this many
 /// in a hundred.
-pub const OVERKILL_BONUS: u32 = 1000;
+pub const OVERKILL_BONUS: u32 = 200;
 
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
