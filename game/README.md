@@ -139,8 +139,9 @@ with `(leave id)`:
 
 The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
 its sprite walks on the map and shows in the menu. On the map the party
-runs, two steps a tick (`RUN`), unless B is held to walk, as in the newer
-Chrono Trigger; those following keep 16 steps behind either way. It can be a monster's
+runs, one and a half steps a tick (`RUN`), unless B is held to walk, as
+in the newer Chrono Trigger; those following keep 16 steps behind either
+way. It can be a monster's
 from `Actor/Monster` too, like `Skull`; those have no poses of their own,
 so they strike, fall and cheer as they stand. Stats are without gear;
 `(gear …)` lists what they start with on; `(favorite …)`, a food that

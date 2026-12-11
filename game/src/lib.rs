@@ -73,10 +73,10 @@ const REPEAT_EVERY: u16 = 5;
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
-/// Steps a tick running, as the party does unless B is held to walk, as
-/// in the newer Chrono Trigger: each a step of the trail, so those
-/// following keep their distance.
-const RUN: usize = 2;
+/// Steps every two ticks running, one and a half a tick, as the party
+/// does unless B is held to walk, as in the newer Chrono Trigger: each a
+/// step of the trail, so those following keep their distance.
+const RUN: [usize; 2] = [1, 2];
 /// How many pixels off a wall in the way can be to still slip past it.
 const SLIP: i32 = 4;
 /// Most NPCs on a map, `build.rs` checks it.
@@ -1068,7 +1068,12 @@ impl Game {
             self.player.walk = 0;
         } else {
             self.repeat = None;
-            for _ in 0..if input.b { 1 } else { RUN } {
+            let steps = if input.b {
+                1
+            } else {
+                RUN[self.tick as usize % 2]
+            };
+            for _ in 0..steps {
                 let from = self.player.pos;
                 self.move_player(input);
                 if self.player.pos != from {
@@ -1495,16 +1500,28 @@ impl Game {
     }
 
     /// A monster NPC close enough to attack: right next to the player, or
-    /// within its reach. Lurking ones too.
+    /// with the player within its reach ahead of it, the quarter of a
+    /// circle it faces; one in ambush, unseen, all round it. Lurking ones
+    /// too.
     fn monster_near(&self) -> Option<(usize, u16)> {
         let player = self.player.hitbox();
         self.npcs.iter().enumerate().find_map(|(i, npc)| {
+            let body = npc.actor.hitbox();
             let reach = 2 + i32::from(npc.def.reach) * map::TILE;
+            let touching = overlaps(&body.offset(2), &player);
+            let around = npc.def.ambush && overlaps(&body.offset(reach), &player);
+            // Centre to centre: its reach from the edges of both.
+            let d = player.center() - body.center();
+            let ahead = npc.actor.dir.delta();
+            let along = d.x * ahead.x + d.y * ahead.y;
+            let side = (d.x * ahead.y + d.y * ahead.x).abs();
+            let r = reach + (body.size.width + player.size.width) as i32 / 2;
+            let seen = along > 0 && side <= along && along * along + side * side <= r * r;
             // Not while busy, like with an event.
             let near = !npc.hidden
                 && !npc.busy()
                 && npc.actor.level == self.player.level
-                && overlaps(&npc.actor.hitbox().offset(reach), &player);
+                && (touching || around || seen);
             npc.monster.filter(|_| near).map(|m| (i, m))
         })
     }
@@ -5341,7 +5358,7 @@ mod tests {
             "should start on the player"
         );
         // Down onto the lane, walking with B held, then running along it,
-        // twice as far a tick: she keeps her distance.
+        // half as far again a tick: she keeps her distance.
         press(
             &mut game,
             Buttons {
@@ -5361,14 +5378,15 @@ mod tests {
             32,
         );
         let (rin, hiro) = (game.followers[0].px(), game.player.px());
-        assert_eq!(hiro.x, x + 64, "ran a pixel a step, two steps a tick");
+        assert_eq!(hiro.x, x + 48, "ran a pixel a step, one and a half a tick");
         assert_eq!((rin.x, rin.y), (hiro.x - FOLLOW_GAP as i32, hiro.y));
         assert!(game.followers[0].walk > 0);
         // Standing still: so does she.
         press(&mut game, Buttons::default(), 30);
         assert_eq!(game.followers[0].px(), rin);
         assert_eq!(game.followers[0].walk, 0);
-        // Through a door, everyone arrives together.
+        // Back the way they came, then through a door: everyone arrives
+        // together.
         press(
             &mut game,
             Buttons {
@@ -5376,7 +5394,7 @@ mod tests {
                 b: true,
                 ..Default::default()
             },
-            64,
+            48,
         );
         press(
             &mut game,
@@ -5428,14 +5446,15 @@ mod battle_tests {
 
     /// The same, with `above` layers.
     fn arena_under(monster: u16, above: &'static [&'static [u16]]) -> &'static MapData {
-        arena_with(monster, above, false)
+        arena_with(monster, above, (0, false))
     }
 
-    /// The same, the monster lying in ambush, a tile's reach.
+    /// The same, the monster with a reach (in tiles), maybe lying in
+    /// ambush; facing left.
     fn arena_with(
         monster: u16,
         above: &'static [&'static [u16]],
-        ambush: bool,
+        (reach, ambush): (u8, bool),
     ) -> &'static MapData {
         let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
             name: "foe",
@@ -5454,7 +5473,7 @@ mod battle_tests {
             when: None,
             unless: None,
             defeated: None,
-            reach: u8::from(ambush),
+            reach,
             ambush,
             random: false,
             events: &[],
@@ -7001,11 +7020,32 @@ mod battle_tests {
         assert_eq!(flams(true), 3, "the roaming ones");
     }
 
+    /// A monster sees ahead of it: within its reach, in the quarter of a
+    /// circle it faces, the battle starts; beside or behind it, only
+    /// touching it does.
+    #[test]
+    fn monsters_see_ahead() {
+        let starts = |feet: Point| {
+            let map = arena_with(0, &[], (2, false));
+            let mut game = Game::with_map(Map::new(map), feet);
+            game.update(Buttons::default());
+            game.battle.is_some()
+        };
+        // It's at (56, 46), facing left.
+        assert!(starts(Point::new(26, 46)), "ahead");
+        assert!(starts(Point::new(30, 30)), "ahead, a little aside");
+        assert!(!starts(Point::new(10, 46)), "out of reach");
+        assert!(!starts(Point::new(86, 46)), "behind");
+        assert!(!starts(Point::new(56, 16)), "beside");
+        assert!(starts(Point::new(66, 46)), "touching it from behind");
+    }
+
     /// A monster in ambush is nowhere to be seen until the player comes
     /// within its reach; then it jumps out.
     #[test]
     fn an_ambush_springs_when_passing_by() {
-        let mut game = Game::with_map(Map::new(arena_with(0, &[], true)), Point::new(14, 46));
+        let map = arena_with(0, &[], (1, true));
+        let mut game = Game::with_map(Map::new(map), Point::new(14, 46));
         for _ in 0..30 {
             game.update(Buttons::default());
         }

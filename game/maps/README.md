@@ -100,8 +100,10 @@ object, placed where its feet are. Properties:
   day.
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again, unless it has `away`.
-- `reach`: for monsters, how close in tiles the player can come before it
-  attacks (default 1; 0 is touching it).
+- `reach`: for monsters, how far in tiles it sees the player coming and
+  attacks (default 1; 0 is touching it): only ahead of it, in the quarter
+  of a circle it faces; beside or behind it, only touching it starts a
+  battle. One in `ambush`, unseen, springs all round.
 - `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
   out in a puff of smoke. Give it a `reach` so it springs as the player
   passes.
