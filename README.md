@@ -334,7 +334,8 @@ a ring in its colour around them and named when eaten; outside, it only
 heals.
 
 Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
-or `speed`):
+or `speed`, and for an accessory `luck`, shown as LCK on the Status
+screen):
 
 ```lisp
 (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A samurai's sword.")

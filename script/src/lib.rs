@@ -1016,6 +1016,8 @@ pub enum Stat {
     Attack,
     Defense,
     Speed,
+    /// Only from an accessory.
+    Luck,
 }
 
 impl Effect {
@@ -1202,7 +1204,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, scroll, \
                  (seed item n), (random (item n) …), (grow max-hp|attack|defense|speed n), \
                  or gear: (weapon (attack n)), \
-                 (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed; \
+                 (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
+                 (and luck for an accessory); \
                  a weapon may add (critical n) and (slots 1 or 2), any gear (counter n) \
                  and another stat, up or down, like (speed -1)",
                 effect.line()
@@ -1256,6 +1259,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         "attack" => Some(Stat::Attack),
                         "defense" => Some(Stat::Defense),
                         "speed" => Some(Stat::Speed),
+                        "luck" if slot == Slot::Accessory => Some(Stat::Luck),
                         _ => None,
                     };
                     let (raised, [n], _) = form(raise)? else {
@@ -4212,7 +4216,15 @@ mod tests {
             katana[1].effect.to_rust(),
             "Effect::Equip(Slot::Accessory, Stat::Speed, 2)"
         );
+        // Luck from an accessory only.
         assert!(super::items(r#"(item x "X" "x.png" (armor (luck 2)) "")"#).is_err());
+        let lucky = super::items(r#"(item x "X" "x.png" (accessory (luck 2)) "")"#).unwrap();
+        assert_eq!(
+            lucky[0].effect.to_rust(),
+            "Effect::Equip(Slot::Accessory, Stat::Luck, 2)"
+        );
+        let also = super::items(r#"(item x "X" "x.png" (accessory (speed 1) (luck 3)) "")"#);
+        assert_eq!(also.unwrap()[0].also, Some((Stat::Luck, 3)));
         let sharp = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (critical 15)) "")"#);
         assert_eq!(sharp.unwrap()[0].critical, 15);
         let charm = super::items(r#"(item c "C" "c.png" (accessory (defense 2) (counter 25)) "")"#);

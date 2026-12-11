@@ -1860,6 +1860,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
             Stat::Defense,
         ),
         (format_args!(""), Stat::Speed),
+        (format_args!(""), Stat::Luck),
     ];
     for (n, (left_column, stat)) in rows.into_iter().enumerate() {
         let y = top + (n as i32 + 2) * line;

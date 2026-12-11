@@ -355,6 +355,8 @@ impl Stats {
             Growth::Stat(Stat::Attack) => self.attack = change(self.attack),
             Growth::Stat(Stat::Defense) => self.defense = change(self.defense),
             Growth::Stat(Stat::Speed) => self.speed = change(self.speed),
+            // Never a gain: it comes from accessories.
+            Growth::Stat(Stat::Luck) => {}
         }
     }
 

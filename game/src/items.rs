@@ -194,9 +194,11 @@ pub enum Stat {
     Attack,
     Defense,
     Speed,
+    /// How likely strikes land, against a foe's; from accessories.
+    Luck,
 }
 
-pub const STATS: [Stat; 3] = [Stat::Attack, Stat::Defense, Stat::Speed];
+pub const STATS: [Stat; 4] = [Stat::Attack, Stat::Defense, Stat::Speed, Stat::Luck];
 
 impl Stat {
     pub fn label(self) -> &'static str {
@@ -204,6 +206,7 @@ impl Stat {
             Stat::Attack => "ATK",
             Stat::Defense => "DEF",
             Stat::Speed => "SPD",
+            Stat::Luck => "LCK",
         }
     }
 }
@@ -366,6 +369,7 @@ impl Stats {
             Stat::Attack => self.attack,
             Stat::Defense => self.defense,
             Stat::Speed => self.speed,
+            Stat::Luck => CHARACTERS[usize::from(self.character)].luck,
         };
         let worn = self.gear.iter().flatten();
         let gear = worn
@@ -426,6 +430,8 @@ impl Stats {
             Growth::Stat(Stat::Attack) => &mut self.attack,
             Growth::Stat(Stat::Defense) => &mut self.defense,
             Growth::Stat(Stat::Speed) => &mut self.speed,
+            // Never grown: it comes from accessories.
+            Growth::Stat(Stat::Luck) => return,
         };
         *stat = stat.saturating_add(n);
     }

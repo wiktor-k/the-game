@@ -13,7 +13,7 @@
 ;   key: kept for scripts, not
 ;   used up, or gear, worn by one party member and raising one of attack,
 ;   defense or speed: (weapon (attack n)), (armor (defense n)),
-;   (accessory (speed n)).
+;   (accessory (speed n)); an accessory may raise luck too: (accessory (luck n)).
 ;   Gear may change one more stat, up or down: (armor (defense 4) (speed -1)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred

@@ -98,8 +98,6 @@
   - Timed hits (Mario RPG): one window per skill, A as it lands; stacks
     with crits and overkill; a small word and a sound.
   - Mimic chests; weak roaming monsters fleeing from a strong party.
-  - Luck on the Status screen, once the Equip tab frees room; luck from
-    gear.
 - Map:
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).

@@ -1147,7 +1147,7 @@ impl Battle {
     /// A fighter's luck.
     fn luck(&self, who: Fighter, party: &Party) -> u16 {
         match who {
-            Fighter::Party(m) => CHARACTERS[usize::from(party[m].character)].luck,
+            Fighter::Party(m) => party[m].get(Stat::Luck),
             Fighter::Enemy(e) => self.enemies[e].def.luck,
         }
     }
