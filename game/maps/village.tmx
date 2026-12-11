@@ -436,7 +436,7 @@
   </object>
   <object id="71" name="well" x="119" y="65.6667">
    <properties>
-    <property name="script" value="(on interact (ask &quot;It's pitch dark inside.&quot; (&quot;Go in&quot; (warp well entrance)) (&quot;...&quot;)))"/>
+    <property name="script-file" type="file" value="well.lisp"/>
    </properties>
    <point/>
   </object>
