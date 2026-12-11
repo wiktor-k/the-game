@@ -88,8 +88,9 @@ impl Weather {
 
     /// A tick, with the camera showing `view` of the map: clouds that drift
     /// out of it come again from its left, drops that land splash and fall
-    /// again from its top.
-    pub fn update(&mut self, view: &Rectangle) {
+    /// again from its top. They splash only where `bare` (not on tree tops
+    /// or roofs); elsewhere they just fall again.
+    pub fn update(&mut self, view: &Rectangle, bare: impl Fn(Point) -> bool) {
         let (w, h) = (view.size.width as i32, view.size.height as i32);
         let (cw, ch) = (CLOUD_SIZE.width as i32, CLOUD_SIZE.height as i32);
         let top_left = view.top_left;
@@ -127,8 +128,12 @@ impl Weather {
                 Some(_) => self.drops[i] = self.drop(top_left.x, w, top_left.y, top_left.y + h),
                 None => {
                     drop.at += FALL;
-                    if drop.at.y / SUBPX >= drop.ground {
+                    let at = drop.at / SUBPX;
+                    if at.y < drop.ground {
+                    } else if bare(Point::new(at.x, drop.ground)) {
                         drop.splash = Some(0);
+                    } else {
+                        self.drops[i] = self.drop(top_left.x, w, top_left.y, top_left.y + h);
                     }
                 }
             }
@@ -262,7 +267,7 @@ mod tests {
         let mut shaded = 0;
         let mut splashes = 0;
         for t in 0..20_000 {
-            weather.update(&view);
+            weather.update(&view, |_| true);
             if t % 100 == 0 {
                 let under = view
                     .points()
@@ -277,7 +282,23 @@ mod tests {
         assert!(splashes > 1000, "{splashes} splashes");
         // No clouds, no rain: the same light everywhere.
         let mut clear = Weather::new(0, false);
-        clear.update(&view);
+        clear.update(&view, |_| true);
         assert!(!clear.shades());
+    }
+
+    /// Drops splash only on bare ground, not on tree tops or roofs: under
+    /// those they fall again.
+    #[test]
+    fn rain_splashes_only_on_bare_ground() {
+        let mut weather = Weather::new(0, true);
+        let view = Rectangle::new(Point::zero(), Size::new(120, 120));
+        let bare = |p: Point| p.x < 60;
+        for _ in 0..5_000 {
+            weather.update(&view, bare);
+            for drop in weather.drops.iter().filter(|d| d.splash.is_some()) {
+                assert!(bare(Point::new(drop.at.x / SUBPX, drop.ground)));
+            }
+        }
+        assert_eq!(weather.drops.len(), DROPS, "they keep falling");
     }
 }

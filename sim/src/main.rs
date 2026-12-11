@@ -120,10 +120,10 @@ fn start_sound(mixer: Arc<Mutex<Mixer>>) -> Option<AudioDevice<Sound>> {
 
 fn set_key(buttons: &mut Buttons, key: Keycode, pressed: bool) {
     let button = match key {
-        Keycode::Up => &mut buttons.up,
-        Keycode::Down => &mut buttons.down,
-        Keycode::Left => &mut buttons.left,
-        Keycode::Right => &mut buttons.right,
+        Keycode::Up | Keycode::I => &mut buttons.up,
+        Keycode::Down | Keycode::K => &mut buttons.down,
+        Keycode::Left | Keycode::J => &mut buttons.left,
+        Keycode::Right | Keycode::L => &mut buttons.right,
         Keycode::Space => &mut buttons.center,
         Keycode::Z => &mut buttons.a,
         Keycode::X => &mut buttons.b,

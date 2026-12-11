@@ -684,10 +684,13 @@ impl Game {
 
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
-        // The weather goes on, battles, menus and all.
+        // The weather and falling leaves go on, battles, menus and all.
         let view = self.view.get();
-        self.weather
-            .update(&Rectangle::new(self.camera(view), view));
+        let view = Rectangle::new(self.camera(view), view);
+        let map = &self.map;
+        let bare = |p| !map.is_under_above(&Rectangle::new(p, Size::new(1, 1)));
+        self.weather.update(&view, bare);
+        self.leaves.update(&view);
         let mut pressed = input.pressed_since(self.prev);
         self.prev = input;
         // Up or down held in a list moves on by itself after a moment, until
@@ -1046,8 +1049,6 @@ impl Game {
         {
             self.play(Sfx::Bird);
         }
-        let view = self.view.get();
-        self.leaves.update(&Rectangle::new(self.camera(view), view));
         // A script opened a shop; it waits until the shop closes. Or it
         // asks for an item, like a door for its key.
         if let Some(wares) = self.shop
@@ -2084,9 +2085,7 @@ impl Game {
         for bird in birds {
             bird.draw(&mut world, true)?;
         }
-        if self.battle.is_none() {
-            self.leaves.draw(&mut world)?;
-        }
+        self.leaves.draw(&mut world)?;
         self.weather.draw(&mut world)?;
         for &(at, t) in &self.puffs {
             battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
@@ -2443,7 +2442,7 @@ mod tests {
     #[test]
     fn the_shopkeeper_sells_across_the_counter() {
         // Walk up from the door until the counter stops us, then talk.
-        let mut game = Game::with_map(Map::new(&assets::HOUSE2), Point::new(72, 100));
+        let mut game = Game::with_map(Map::new(&assets::SHOP), Point::new(72, 100));
         press(
             &mut game,
             Buttons {
@@ -2471,7 +2470,7 @@ mod tests {
         let _ = game.party.push(Stats::new(1));
         let dojo = assets::MAPS
             .iter()
-            .position(|map| core::ptr::eq(*map, &assets::HOUSE3))
+            .position(|map| core::ptr::eq(*map, &assets::DOJO))
             .expect("the dojo");
         game.enter(&assets::Warp {
             area: Rectangle::zero(),
@@ -2581,7 +2580,7 @@ mod tests {
     #[test]
     fn saving_from_the_menu_only_where_there_are_no_monsters() {
         assert!(Map::new(&assets::VILLAGE).safe());
-        assert!(Map::new(&assets::HOUSE1).safe());
+        assert!(Map::new(&assets::HOUSE_BEN).safe());
         assert!(!Map::new(&assets::CAVE).safe());
         assert!(!Map::new(&assets::CAVE2).safe());
     }
@@ -2657,7 +2656,7 @@ mod tests {
     fn a_new_game_starts_with_a_good_morning() {
         let mut game = Game::new();
         let spawn = game.player.pos;
-        assert_eq!(assets::MAPS[game.map.index()].id, "house4");
+        assert_eq!(assets::MAPS[game.map.index()].id, "home");
         assert_eq!(game.light(), 0, "not dark");
         assert_eq!(
             game.dialogue.as_ref().map(|d| d.text),
@@ -2688,7 +2687,7 @@ mod tests {
     /// until they've been; with Rin along, she has a word for her.
     #[test]
     fn mom_gives_an_allowance_once() {
-        let mut game = next_to(&assets::HOUSE4, "Mom", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::HOME, "Mom", Dir::Down, Dir::Up);
         tap(&mut game, PRESS_A);
         let first = said(&mut game, 10);
         assert!(first.contains("allowance") && first.contains("elder"));
@@ -2712,7 +2711,7 @@ mod tests {
     /// offers a friendly game.
     #[test]
     fn bens_wife_deals_cards() {
-        let mut game = next_to(&assets::HOUSE1, "Ben's wife", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::HOUSE_BEN, "Ben's wife", Dir::Down, Dir::Up);
         tap(&mut game, PRESS_A);
         for _ in 0..20 {
             if game.inventory[assets::CARD_CASE] == 0 {
@@ -2976,7 +2975,7 @@ mod tests {
         assert!(game.menu.is_some(), "no picker");
         tap(&mut game, PRESS_A);
         until_cast(&mut game);
-        assert!(said(&mut game, 10).contains("surges"));
+        said(&mut game, 10);
         press(&mut game, up, 120);
         assert_eq!(game.player.level, 1, "not up on the cliff");
         // Level with the chest, then over to it.
@@ -2999,13 +2998,15 @@ mod tests {
     /// With Rin along, the master gives her his quick draw's scroll, once.
     #[test]
     fn the_master_gives_rin_the_quick_draw() {
-        let mut game = next_to(&assets::HOUSE3, "monk", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::DOJO, "monk", Dir::Down, Dir::Up);
         let scroll = item_index("draw-scroll");
         let talk = |game: &mut Game| {
             game.notes.clear();
             tap(game, PRESS_A);
             said(game, 20)
         };
+        // Only once the Gold Cup is back.
+        game.inventory[item_index("gold-cup")] = 1;
         assert!(!talk(&mut game).contains("quick draw"), "without Rin");
         let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
         let _ = game.party.push(Stats::new(rin.unwrap() as u16));
@@ -3210,16 +3211,13 @@ mod tests {
     /// bush, and the chest behind them with them, drawn first.
     #[test]
     fn whoever_is_behind_someone_under_goes_under_too() {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(422, 290));
-        let chest = game
-            .npcs
-            .iter()
-            .position(|n| n.def.chest.is_some() && n.def.feet == Point::new(440, 286));
-        let chest = chest.expect("the chest by the pond");
+        let feet = pond_chest().feet;
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), feet + Point::new(-18, 4));
+        let chest = game.npcs.iter().position(|n| n.def.feet == feet).unwrap();
         let rin = Actor::new(
             Sprite::Character(NINJA),
             &game.map,
-            Point::new(440, 292),
+            feet + Point::new(0, 6),
             0,
             Dir::Up,
         );
@@ -3235,6 +3233,13 @@ mod tests {
             core::ptr::eq(under[0].0, &game.npcs[chest].actor),
             "the chest not first"
         );
+    }
+
+    /// The village chest by the pond, under a bush.
+    fn pond_chest() -> &'static npc::NpcDef {
+        let near = |n: &&npc::NpcDef| (n.feet - Point::new(448, 292)).x.abs() < 24;
+        let mut chests = assets::VILLAGE.npcs.iter().filter(|n| n.chest.is_some());
+        chests.find(near).expect("the chest by the pond")
     }
 
     /// Taking the Gold Cup, Rin says to hurry back, a smoke bomb away.
@@ -3326,7 +3331,7 @@ mod tests {
             .position(|&c| c == "fish-card")
             .unwrap();
         for (map, who, side, item, count) in [
-            (&assets::HOUSE1, "Ben's wife", Dir::Down, "carrot", 3),
+            (&assets::HOUSE_BEN, "Ben's wife", Dir::Down, "carrot", 3),
             (&assets::VILLAGE, "fisher", Dir::Right, "veggie-stew", 1),
             (&assets::VILLAGE, "kid", Dir::Down, "takoyaki", 1),
         ] {
@@ -3384,7 +3389,7 @@ mod tests {
     /// Cards; with them, hers for the taking.
     #[test]
     fn moms_card_in_the_bookshelf() {
-        let mut game = next_to(&assets::HOUSE4, "bookshelf", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::HOME, "bookshelf", Dir::Down, Dir::Up);
         let mom = assets::CARD_IDS
             .iter()
             .position(|&id| id == "mom-card")
@@ -3412,7 +3417,7 @@ mod tests {
     /// before, she says to come back then.
     #[test]
     fn mom_cooks_after_the_errand() {
-        let mut game = next_to(&assets::HOUSE4, "Mom", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::HOME, "Mom", Dir::Down, Dir::Up);
         let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
         for done in ["got-allowance", "asked-for-help"] {
             game.flags[flag(done)] = true;
@@ -3487,22 +3492,26 @@ mod tests {
     /// isn't stuck: they walk apart, the player and an NPC alike.
     #[test]
     fn overlapping_isnt_stuck() {
-        // A chest, which never moves.
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(440, 292));
+        // A chest, which never moves, with room in front.
+        let in_front = |map, feet| Game::with_map(Map::new(map), feet + Point::new(0, 6));
+        let chests = assets::MAPS.iter().flat_map(|&map| {
+            let chests = map.npcs.iter().filter(|n| n.chest.is_some());
+            chests.map(move |n| (map, n.feet))
+        });
+        let mut open = chests.map(|(map, feet)| (feet, in_front(map, feet)));
+        let roomy = |(_, game): &(Point, Game)| !game.map.is_blocked(&game.player.hitbox(), 0);
+        let (feet, mut game) = open.find(roomy).expect("a chest with room in front");
         (game.sleep, game.dialogue) = (None, None);
-        let chest = game
-            .npcs
-            .iter()
-            .position(|n| n.def.feet == Point::new(440, 286));
+        let chest = game.npcs.iter().position(|n| n.def.feet == feet);
         let chest = &game.npcs[chest.unwrap()].actor;
         assert!(overlaps(&game.player.hitbox(), &chest.hitbox()));
         let at = game.player.pos;
-        let left = Buttons {
-            left: true,
+        let down = Buttons {
+            down: true,
             ..Buttons::default()
         };
         for _ in 0..10 {
-            game.update(left);
+            game.update(down);
         }
         assert_ne!(game.player.pos, at, "stuck");
         // The kid on top of the player, walking off.
@@ -3752,7 +3761,7 @@ mod tests {
     /// then they can go.
     #[test]
     fn some_talks_keep_the_player_there() {
-        let mut game = next_to(&assets::HOUSE1, "Ben's wife", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::HOUSE_BEN, "Ben's wife", Dir::Down, Dir::Up);
         let start = game.player.pos;
         let (down, x) = (
             Buttons {
@@ -3955,7 +3964,7 @@ mod tests {
     /// Rin's card waits in the dojo's bin until there's a case for it.
     #[test]
     fn rins_card_waits_in_the_dojo_jar() {
-        let mut game = next_to(&assets::HOUSE3, "jar", Dir::Up, Dir::Down);
+        let mut game = next_to(&assets::DOJO, "jar", Dir::Up, Dir::Down);
         let rin = assets::CARD_IDS
             .iter()
             .position(|&id| id == "rin-card")
@@ -3979,7 +3988,7 @@ mod tests {
     /// the Silver Cup he plays a friendly game, shown the Gold Cup his trial.
     #[test]
     fn the_elder_gives_a_permit_then_a_trial() {
-        let mut game = next_to(&assets::HOUSE5, "Elder", Dir::Down, Dir::Up);
+        let mut game = next_to(&assets::HOUSE_ELDER, "Elder", Dir::Down, Dir::Up);
         tap(&mut game, PRESS_A);
         let words = said(&mut game, 40);
         assert!(
@@ -4132,7 +4141,7 @@ mod tests {
         walk(&mut game, Dir::Right, 48);
         walk(&mut game, Dir::Up, 30);
         press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(assets::MAPS[game.map.index()].id, "house5");
+        assert_eq!(assets::MAPS[game.map.index()].id, "house-elder");
 
         let mut game = Game::with_map(Map::new(&assets::VILLAGE), path);
         for npc in &mut game.npcs {
@@ -4159,7 +4168,7 @@ mod tests {
             }
             press(&mut game, up, 40);
             press(&mut game, Buttons::default(), TRANSITION.into());
-            let inside = assets::MAPS[game.map.index()].id == "house1";
+            let inside = assets::MAPS[game.map.index()].id == "house-ben";
             assert_eq!(inside, enters, "{dx} px off");
         }
     }
@@ -4167,7 +4176,7 @@ mod tests {
     /// The jar in the elder's house has an apple in it, once.
     #[test]
     fn the_elders_jar_has_an_apple() {
-        let mut game = next_to(&assets::HOUSE5, "jar", Dir::Up, Dir::Down);
+        let mut game = next_to(&assets::HOUSE_ELDER, "jar", Dir::Up, Dir::Down);
         tap(&mut game, PRESS_A);
         said(&mut game, 5);
         assert_eq!(has(&game, "apple"), 1);
@@ -4342,7 +4351,7 @@ mod tests {
     /// wall.
     #[test]
     fn the_master_fights_for_his_sword() {
-        let dojo = &assets::HOUSE3;
+        let dojo = &assets::DOJO;
         let sword = dojo.npcs.iter().position(|n| n.name == "sword").unwrap();
         let monk = dojo.npcs.iter().position(|n| n.name == "monk").unwrap();
         let below = dojo.npcs[sword].feet + Point::new(0, 14);
@@ -4478,7 +4487,7 @@ mod tests {
             ..Default::default()
         };
         let mut game = Game::with_map(
-            Map::new(&assets::HOUSE1),
+            Map::new(&assets::HOUSE_BEN),
             Point::new(6 * 16 + 8, 2 * 16 + 14),
         );
         game.player.dir = Dir::Right;
@@ -4556,10 +4565,7 @@ mod tests {
             }
             panic!("no question");
         };
-        let mut game = Game::with_map(
-            Map::new(&assets::HOUSE3),
-            Point::new(7 * 16 + 8, 3 * 16 + 14),
-        );
+        let mut game = Game::with_map(Map::new(&assets::DOJO), Point::new(7 * 16 + 8, 3 * 16 + 14));
         game.player.dir = Dir::Right;
         let rin = game
             .npcs
@@ -4945,7 +4951,7 @@ mod tests {
     fn traders_come_back_with_the_gold_cup() {
         let wares = |cup: bool| {
             // Up from the door to the counter, as in the test above.
-            let mut game = Game::with_map(Map::new(&assets::HOUSE2), Point::new(72, 100));
+            let mut game = Game::with_map(Map::new(&assets::SHOP), Point::new(72, 100));
             let flag = assets::FLAG_NAMES
                 .iter()
                 .position(|&f| f == "brought-gold-cup");

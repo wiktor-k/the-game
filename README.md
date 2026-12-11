@@ -100,13 +100,13 @@ cargo run              # 240x240, like the Pico-LCD-1.3
 cargo run -- 320x240   # any other screen size
 ```
 
-| Key        | Button                                            |
-| ---------- | ------------------------------------------------- |
-| arrows     | joystick                                          |
-| Space      | joystick press – hold 1 s to cycle scale 1×/2×/3× |
-| Z, X, A, S | A, B, X, Y                                        |
-| Enter      | X (menu)                                          |
-| Esc        | quit                                              |
+| Key          | Button                                            |
+| ------------ | ------------------------------------------------- |
+| arrows, IJKL | joystick                                          |
+| Space        | joystick press – hold 1 s to cycle scale 1×/2×/3× |
+| Z, X, A, S   | A, B, X, Y                                        |
+| Enter        | X (menu)                                          |
+| Esc          | quit                                              |
 
 A game controller works too (Xbox and the others SDL knows): d-pad or left
 stick for the joystick, stick press for the joystick press, A/B/X/Y for
