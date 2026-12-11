@@ -99,7 +99,7 @@
  <objectgroup id="8" name="npcs">
   <object id="3" name="shopkeeper" x="72" y="46">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (say &quot;Welcome! Have a look around.&quot;)
   ; Until the mine is safe, no traders come: only what the village makes.
@@ -123,7 +123,7 @@
   </object>
   <object id="6" name="basket" x="119.711" y="89.1641">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (if shop-basket
     (say &quot;Hey! No shoplifting!&quot;)
     (do

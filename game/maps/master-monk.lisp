@@ -1,4 +1,4 @@
-(on talk
+(on interact
   (face player)
   (if (not (has gold-cup))
     (say "Something has been moving down the mine at night."

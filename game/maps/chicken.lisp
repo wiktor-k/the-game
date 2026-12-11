@@ -1,7 +1,7 @@
 ; Talking to the hen: fed a worm, she lays an egg in the pen by the next
 ; morning, one at a time, golden one time in ten. `tomorrow:egg-laid` is what (tomorrow egg-laid)
 ; sets until then.
-(on talk
+(on interact
   (say "Cluck?")
   (when (has worms)
     (if (or egg-laid tomorrow:egg-laid golden-laid tomorrow:golden-laid)

@@ -1,6 +1,6 @@
 ; The master's sword on the dojo wall, both halves of it. Touching it, the
 ; master offers a fight for it; losing just gets mocked.
-(on talk
+(on interact
   (ask "Master: Your eyes are on my sword. Do you want it?"
     ("I want it!"
       (say "Master: Then take it from me. Show me what you've got!")

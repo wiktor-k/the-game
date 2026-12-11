@@ -87,7 +87,7 @@
     (say &quot;I collect cards. Bring me yours and I pay in scales, my own:&quot;
          &quot;each card's worth its strength. Scales buy my wares.&quot;
          &quot;Talk to me when you're ready.&quot;)))
-(on talk
+(on interact
   (face player)
   (loop
     ; A game of cards only for those with scales to show: 20, kept.

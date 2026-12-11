@@ -105,7 +105,7 @@
  <objectgroup id="8" name="npcs">
   <object id="6" name="bookshelf" x="71.5046" y="30.3137">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (if mom-card-found
     (say &quot;Mom's old books.&quot;)
     (if (has card-case)
@@ -126,7 +126,7 @@
     (say &quot;Good morning, Hero!&quot;
          &quot;The elder is waiting for you. Don't keep him waiting!&quot;)))
 
-(on talk
+(on interact
   (ask &quot;Your own bed. Rest a while?&quot;
     (&quot;Yes, please.&quot;
       (sleep)
@@ -149,7 +149,7 @@
       (face down))
     (wait 1)))
 
-(on talk
+(on interact
   (face player)
   (unless got-allowance
     (say &quot;Here's your allowance. Don't spend it all at once!&quot;)
@@ -159,7 +159,7 @@
   (if (has gold-cup)
     (ask &quot;Hungry? What shall we make?&quot;
       (&quot;I have an idea&quot;
-        (use &quot;Cook with what?&quot;
+        (pick-item &quot;Cook with what?&quot;
           ((onigiri fish) (take onigiri) (take fish) (give sushi)
             (say &quot;Sushi, rolled just right!&quot; &quot;Eat it in a fight and you'll be quick as a fish.&quot;))
           ((onigiri shrimp) (take onigiri) (take shrimp) (give sushi)
@@ -206,7 +206,7 @@
   </object>
   <object id="9" name="herb-2" gid="613" x="112" y="48" width="16" height="16">
    <properties>
-    <property name="script" value="(on talk (give revive-herb) (set got-herb))"/>
+    <property name="script" value="(on interact (give revive-herb) (set got-herb))"/>
     <property name="unless" value="got-herb"/>
    </properties>
   </object>
@@ -218,7 +218,7 @@
   </object>
   <object id="14" gid="1189" x="112" y="112" width="16" height="16">
    <properties>
-    <property name="script" value="(on talk (give egg 3) (set got-eggs))"/>
+    <property name="script" value="(on interact (give egg 3) (set got-eggs))"/>
     <property name="unless" value="got-eggs"/>
    </properties>
   </object>

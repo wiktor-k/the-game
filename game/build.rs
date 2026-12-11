@@ -1600,7 +1600,7 @@ fn convert_chest(
         }
         false => take,
     };
-    let source = format!("(on talk (if {flag} (say \"It's empty.\") {take}))");
+    let source = format!("(on interact (if {flag} (say \"It's empty.\") {take}))");
     let script = ctx.compile(&source, None)?;
     let opened = ctx.flags.id(&flag);
     let feet = (object.x as i32, object.y as i32);
@@ -1686,28 +1686,28 @@ fn convert_plot(
     }
     // Care, cast or its scroll, ripens it at once, asked for after "Something's
     // growing", or with Y.
-    let care = format!("(when (can-cast {CARE}) (cast))");
+    let care = format!("(when (can-cast {CARE}) (take-spell))");
     let care_ask = format!(
         "(when (and (not {ripe}) (or {})) \
-         (cast ({CARE} (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))",
+         (take-spell ({CARE} (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))",
         growing.join(" "),
     );
     let empty = format!(
         "(if {weeds} (do (clear {weeds}) (say \"You pull out the weeds.\")) \
          (if {ripe} (do {harvest} (clear {ripe})) \
          (if (or {}) (do (say \"Something's growing. It'll be ready tomorrow.\") {care}) \
-         (if (or {}) (use \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\")))))",
+         (if (or {}) (pick-item \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\")))))",
         growing.join(" "),
         have.join(" "),
     );
     let source = match start.as_str() {
-        "" => format!("(on talk {empty}) (on cast {care_ask})"),
+        "" => format!("(on interact {empty}) (on cast {care_ask})"),
         "bush" => format!(
-            "(on talk (if {flag} {empty} (do \
+            "(on interact (if {flag} {empty} (do \
              (say \"A tough bush. Nothing can grow here unless something is done about it.\") \
-             (cast)))) \
+             (take-spell)))) \
              (on cast (if {flag} {care_ask} \
-             (cast (fire (set {flag}) (say \"The bush burns away!\") {then}) \
+             (take-spell (fire (set {flag}) (say \"The bush burns away!\") {then}) \
              (rock (set {flag}) (say \"Rocks smash the bush to bits!\") {then}) \
              (else))))"
         ),
@@ -1716,7 +1716,7 @@ fn convert_plot(
                 return Err(format!("unknown item {item}"));
             }
             format!(
-                "(on talk (if {flag} {empty} (do (set {flag}) (give {item} 1) {then}))) \
+                "(on interact (if {flag} {empty} (do (set {flag}) (give {item} 1) {then}))) \
                  (on cast (when {flag} {care_ask}))"
             )
         }
@@ -1779,7 +1779,7 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
     let Some(tiled::PropertyValue::StringValue(text)) = object.properties.get("sign") else {
         return Err("sign must be a string".into());
     };
-    let script = ctx.compile(&format!("(on talk (say {text:?}))"), None)?;
+    let script = ctx.compile(&format!("(on interact (say {text:?}))"), None)?;
     let (sprite, feet) = hidden(object);
     npc_def(
         object, ctx, &sprite, None, None, None, feet, level, "Down", &script,

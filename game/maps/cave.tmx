@@ -238,29 +238,27 @@
     <property name="script">(on start
   (when rubble-cleared (hide)))
 
-(on talk
+(on interact
   (set seen-rubble)
   (unless (can-cast rock)
     (say &quot;Rubble blocks the stairs down. Fists won't move this.&quot;))
-  (cast))
+  (take-spell))
 
 (on touch
   (set seen-rubble)
   (unless (can-cast rock)
     (say &quot;Rubble blocks the stairs down. Fists won't move this.&quot;))
-  (cast))
+  (take-spell))
 
-(on cast
-  (cast
-    (rock
-      (sound boom)
-      (set rubble-cleared)
-      (hide)
-      (say &quot;BOOM! The rubble shatters. Stairs lead down into the dark.&quot;))
-    (else
-      (unless (can-cast rock)
-        (when (in-party rin)
-          (say &quot;Rin: The miner might know how to move it. Let's ask him.&quot;))))))</property>
+(on cast rock
+  (sound boom)
+  (set rubble-cleared)
+  (hide)
+  (say &quot;BOOM! The rubble shatters. Stairs lead down into the dark.&quot;))
+(on cast else
+  (unless (can-cast rock)
+    (when (in-party rin)
+      (say &quot;Rin: The miner might know how to move it. Let's ask him.&quot;))))</property>
    </properties>
   </object>
   <object id="20" name="cracked wall" gid="1350" x="320" y="240" width="16" height="16">
@@ -268,18 +266,16 @@
     <property name="script">(on start
   (when wall-broken (hide)))
 
-(on talk
+(on interact
   (unless (can-cast rock)
     (say &quot;Old stones fill a doorway here, loose and cracked.&quot;))
-  (cast))
-(on cast
-  (cast
-    (rock
-      (sound boom)
-      (set wall-broken)
-      (hide)
-      (say &quot;The stones crumble away! A passage lies behind them.&quot;))
-    (else)))</property>
+  (take-spell))
+(on cast rock
+  (sound boom)
+  (set wall-broken)
+  (hide)
+  (say &quot;The stones crumble away! A passage lies behind them.&quot;))
+(on cast else)</property>
    </properties>
   </object>
   <object id="9" name="slime" x="104" y="302">
@@ -345,7 +341,7 @@
   <object id="13" name="miner" x="296" y="318">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (say &quot;Careful! Something hisses in the dark further in.&quot;
        &quot;I saw a chest up on that ledge, but how do you get up there?&quot;)
@@ -358,7 +354,7 @@
   <object id="15" name="ore" x="72" y="252">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-1)
   (give ore))</property>
@@ -369,7 +365,7 @@
   <object id="16" name="ore" x="280" y="252">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-2)
   (give ore))</property>
@@ -380,7 +376,7 @@
   <object id="17" name="ore" x="472" y="220">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-3)
   (give ore))</property>

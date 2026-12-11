@@ -77,7 +77,7 @@
   <object id="3" name="apples" x="120" y="92">
    <properties>
     <property name="icon" value="apple"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say "A basket of apples. Surely nobody will miss two.")
   (set tent-apples)
   (give apple 2))</property>
@@ -87,20 +87,20 @@
   </object>
   <object id="4" name="journal" x="96" y="96" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say "A hunting journal: page after page of bear tracks."
        "On the last one, a sketch of a very angry bear."))</property>
    </properties>
   </object>
   <object id="5" name="bedroll" x="80" y="48" width="32" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say "A bedroll. It smells of smoke and pine needles."))</property>
    </properties>
   </object>
   <object id="6" name="barrel" x="16" y="64" width="32" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say "A barrel of salt, for the meat. The lid is nailed shut."))</property>
    </properties>
   </object>

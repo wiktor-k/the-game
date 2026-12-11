@@ -436,7 +436,7 @@
   </object>
   <object id="71" name="well" x="119" y="65.6667">
    <properties>
-    <property name="script" value="(on talk (ask &quot;It's pitch dark inside.&quot; (&quot;Go in&quot; (warp well entrance)) (&quot;...&quot;)))"/>
+    <property name="script" value="(on interact (ask &quot;It's pitch dark inside.&quot; (&quot;Go in&quot; (warp well entrance)) (&quot;...&quot;)))"/>
    </properties>
    <point/>
   </object>
@@ -444,21 +444,21 @@
  <objectgroup id="12" name="npcs">
   <object id="57" name="fallen tree" gid="1373" x="32" y="416" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;A fallen tree blocks the trail.&quot;))</property>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
   </object>
   <object id="58" name="fallen tree" gid="1421" x="32" y="432" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;A fallen tree blocks the trail.&quot;))</property>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
   </object>
   <object id="59" name="fallen tree" gid="1246" x="48" y="416" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;A fallen tree blocks the trail.&quot;))</property>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
@@ -466,7 +466,7 @@
   <object id="60" name="worker" x="72" y="428">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (say &quot;Careful! A tree came down across the trail to Hinoki Forest.&quot;
        &quot;We'd clear it, but with monsters coming out of the mine, the elder needs every hand in the village.&quot;))</property>
@@ -501,7 +501,7 @@
   </object>
   <object id="18" name="statue" x="216" y="190">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Mitsu, founder of Hinoki Village. The statue shines from all the hands rubbing it for luck.&quot;)
   (ask &quot;Rub it?&quot;
     (&quot;Yes&quot;
@@ -544,7 +544,7 @@
   </object>
   <object id="19" name="old man" x="168" y="94">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (if (not met-old-man)
     (do
@@ -580,7 +580,7 @@
       (do (face left) (wait 50) (face right) (wait 50))
       (do (face down) (wait 120)))))
 
-(on talk
+(on interact
   (face player)
   ; A rock scroll for the rubble, only while it's there and the party has
   ; none: one to read at the rubble, not to use up in battles.
@@ -614,7 +614,7 @@
       (wait 60)
       (do (face left) (wait 15) (face right) (wait 15) (face up) (wait 30)))))
 
-(on talk
+(on interact
   (face player)
   (say &quot;Hyah! Master says I hit like a sleepy panda.&quot;)
   (when (has card-case)
@@ -634,7 +634,7 @@
   </object>
   <object id="22" name="fisher" x="280" y="366">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (if fed-fisher
     (do
@@ -661,7 +661,7 @@
            &quot;Not a single bite in three days. I'm starving!&quot;)
       (ask &quot;Got anything to eat?&quot;
         (&quot;Yes&quot;
-          (use &quot;Give what?&quot;
+          (pick-item &quot;Give what?&quot;
             (food
               (take picked)
               (say &quot;Mmm! I feel alive again. Thank you!&quot;
@@ -689,7 +689,7 @@
       (do (wander 3) (wander 3))
       (do (face left) (wait 30) (face right) (wait 30)))))
 
-(on talk
+(on interact
   (face player)
   (say &quot;I'm not allowed on the bridge alone!&quot;)
   (unless (has silver-cup)
@@ -738,7 +738,7 @@
       (wait 120)
       (do (wander 4) (wander 4) (wander 4)))))
 
-(on talk
+(on interact
   (face player)
   (say &quot;Woof! Woof!&quot;))</property>
    </properties>
@@ -747,7 +747,7 @@
   <object id="25" name="cat" x="264" y="126">
    <properties>
     <property name="animal" value="Cat"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Mrrr...&quot; &quot;The cat doesn't care about you at all.&quot;))</property>
    </properties>
    <point/>
@@ -755,7 +755,7 @@
   <object id="50" name="egg" x="120" y="286">
    <properties>
     <property name="icon" value="egg"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;A fresh egg in the straw, still warm.&quot;)
   (clear egg-laid)
   (give egg))</property>
@@ -766,7 +766,7 @@
   <object id="51" name="golden egg" x="120" y="286">
    <properties>
     <property name="icon" value="golden-egg"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;An egg in the straw... it's golden!&quot;)
   (clear golden-laid)
   (give golden-egg))</property>
@@ -794,7 +794,7 @@
     (wander 1)
     (one-of (wait 30) (wait 60) (wait 100))))
 
-(on talk
+(on interact
   (say &quot;Cock-a-doodle-doo!&quot;)
   (when (has worms)
     (say &quot;The rooster puffs himself up. Eggs are the hen's business.&quot;)))</property>
@@ -843,10 +843,10 @@
   <object id="41" name="guard" x="360" y="94">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (say &quot;Halt! Entry to the mine requires the elder's permit. Show me the Permit.&quot;)
-  (use &quot;Show what?&quot;
+  (pick-item &quot;Show what?&quot;
     (permit
       (take permit)
       (say &quot;A permit from the elder. Everything's in order; I'll keep this.&quot;
@@ -862,7 +862,7 @@
   <object id="42" name="guard" x="344" y="94">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (say &quot;Your permit's in order. Be careful down there.&quot;)
   (when (has card-case)
@@ -883,25 +883,21 @@
   </object>
   <object id="63" name="bamboo shoot" gid="1301" x="288" y="96" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (unless (can-cast heal)
     (say &quot;A bamboo shoot against the cliff. Bamboo grows fast, but not this fast.&quot;))
-  (cast))
-(on cast
-  (cast
-    (heal
-      (set here:bamboo-grown))))</property>
+  (take-spell))
+(on cast heal
+  (set here:bamboo-grown))</property>
     <property name="unless" value="here:bamboo-grown"/>
    </properties>
   </object>
   <object id="68" name="bamboo" gid="2860" x="224" y="240" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;A bucket of water.&quot;))
-(on cast
-  (cast
-    (fire
-      (do (set here:water-evaporated) (when raining (wait 120) (clear here:water-evaporated))))))</property>
+(on cast fire
+  (do (set here:water-evaporated) (when raining (wait 120) (clear here:water-evaporated))))</property>
     <property name="unless" value="here:water-evaporated"/>
    </properties>
   </object>

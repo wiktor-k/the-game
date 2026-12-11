@@ -3,7 +3,7 @@
 ; and reads out its fortune, a hint. The cups stay the party's: the Gold Cup
 ; takes them to Grod, the Silver Cup back to the village. It asks again
 ; until there's nothing more.
-(on talk
+(on interact
   (one-of
     (say "Ribbit. The pond never hurries, yet the lilies always bloom.")
     (say "Ribbit. Even the longest road is crossed one hop at a time.")
@@ -18,7 +18,7 @@
     (ask "What brings you here?"
       ("Save" (save))
       ("Offer"
-        (use
+        (pick-item
           (apple
             (take apple)
             (sound rest)

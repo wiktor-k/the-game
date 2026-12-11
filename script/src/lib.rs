@@ -5,7 +5,7 @@
 //! ```text
 //! (on start
 //!   (loop (walk left 2) (wait 60) (walk right 2)))
-//! (on talk
+//! (on interact
 //!   (face player)
 //!   (if met-old-man
 //!     (say "Still here?")
@@ -1572,7 +1572,7 @@ pub const TOMORROW: &str = "tomorrow:";
 pub const HERE: &str = "here:";
 /// Most choices a question has, as many as the game's text box shows.
 pub const MAX_CHOICES: usize = 4;
-/// What `(use …)` asks for the second of a pair.
+/// What `(pick-item …)` asks for the second of a pair.
 const SECOND_TITLE: &str = "And with what?";
 
 /// Compiles a script.
@@ -1609,11 +1609,15 @@ fn compile_with(
         loops: Vec::new(),
         skills: defs.skills,
         cast: None,
+        cast_blocks: Vec::new(),
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
+    if !c.cast_blocks.is_empty() {
+        c.cast_dispatch(&mut script)?;
+    }
     if c.cast.is_some_and(|label| c.labels[label] == usize::MAX) {
-        return Err("(cast) needs an (on cast …) section".into());
+        return Err("(take-spell) needs an (on cast spell …) section".into());
     }
     // Jump targets are label numbers until here.
     script.ops = c.ops;
@@ -1664,9 +1668,12 @@ struct Compiler<'a> {
     /// The end of each loop the commands are in, innermost last, for
     /// `(break)`.
     loops: Vec<usize>,
-    /// The `(on cast …)` section's label, once `(cast)` or the section
-    /// asks for it.
+    /// The `(on cast …)` sections' asking label, once `(take-spell)` or a
+    /// section needs it.
     cast: Option<usize>,
+    /// Each `(on cast spell …)` section, `None` for `(on cast else …)`, and
+    /// its label.
+    cast_blocks: Vec<(Option<u16>, usize)>,
 }
 
 /// What a monster's script can do.
@@ -1826,7 +1833,23 @@ impl Compiler<'_> {
                 named(&mut script.items, "item")?
             }
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
-            // Y on the field casting at it: an event too.
+            // Y on the field casting a spell at it, one section each, and
+            // (on cast else …) for nothing cast.
+            ("on", Some("cast"), false) if args.get(1).is_some_and(|a| symbol(a).is_ok()) => {
+                let spell = match &args[1] {
+                    arg if symbol(arg) == Ok("else") => None,
+                    arg => Some(self.spell(arg)?),
+                };
+                if self.cast_blocks.iter().any(|&(s, _)| s == spell) {
+                    return Err(format!("line {line}: the same (on cast …) twice"));
+                }
+                let label = self.label();
+                self.place(label);
+                self.cast_blocks.push((spell, label));
+                2
+            }
+            // Or one section asking itself, with (take-spell (spell …) …),
+            // maybe only now and then.
             ("on", Some("cast"), false) => {
                 if script.events.iter().any(|(e, _)| e == CAST_EVENT) {
                     return Err(format!("line {line}: (on cast …) defined twice"));
@@ -1839,7 +1862,7 @@ impl Compiler<'_> {
             _ => {
                 let entry = match (head, section, self.monster) {
                     ("on", Some("start"), false) => &mut script.start,
-                    ("on", Some("talk"), false) => &mut script.talk,
+                    ("on", Some("interact"), false) => &mut script.talk,
                     ("on", Some("touch"), false) => &mut script.touch,
                     ("on", Some("turn"), true) => &mut script.turn,
                     ("on", Some("attacked"), true) => &mut script.attacked,
@@ -1851,7 +1874,7 @@ impl Compiler<'_> {
                     }
                     _ => {
                         return Err(format!(
-                            "line {line}: expected (on start …), (on talk …), (on touch …), (on cast …), (on event name …) or (include \"file\")"
+                            "line {line}: expected (on start …), (on interact …), (on touch …), (on cast spell …), (on event name …) or (include \"file\")"
                         ));
                     }
                 };
@@ -1878,15 +1901,55 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// The label of the `(on cast …)` section.
-    fn cast_section(&mut self) -> usize {
-        if self.cast.is_none() {
-            self.cast = Some(self.label());
+    /// After the `(on cast spell …)` sections: asking which spell (or
+    /// scroll), then on to its section. Y on the field starts here.
+    fn cast_dispatch(&mut self, script: &mut Script) -> Result<(), String> {
+        if script.events.iter().any(|(e, _)| e == CAST_EVENT) {
+            return Err("(on cast spell …) and a plain (on cast …) both".into());
         }
-        self.cast.unwrap_or_default()
+        script.events.push((CAST_EVENT.into(), self.ops.len()));
+        let section = self.cast_section();
+        self.place(section);
+        let blocks = std::mem::take(&mut self.cast_blocks);
+        let spells: Vec<u16> = blocks.iter().filter_map(|&(s, _)| s).collect();
+        if spells.is_empty() {
+            return Err("(on cast else …) needs an (on cast spell …)".into());
+        }
+        let otherwise = blocks.iter().find(|(s, _)| s.is_none()).map(|&(_, l)| l);
+        self.ops.push(Op::AskCast {
+            scrolls: self.scrolls_teaching(&spells),
+            spells,
+            otherwise,
+        });
+        for (spell, label) in blocks {
+            if let Some(spell) = spell {
+                self.ops.push(Op::JumpIfPicked {
+                    item: spell,
+                    value: true,
+                    target: label,
+                });
+            }
+        }
+        self.ops.push(Op::End);
+        Ok(())
     }
 
-    /// `(cast …)`'s branches, one for each spell: `(fire commands…)`, and
+    /// The scrolls that teach any of `spells`.
+    fn scrolls_teaching(&self, spells: &[u16]) -> Vec<u16> {
+        let teaches = |item: &Item| {
+            let skill = self
+                .skills
+                .iter()
+                .position(|s| Some(&s.id) == item.teaches.as_ref());
+            skill.is_some_and(|s| spells.contains(&(s as u16)))
+        };
+        (self.items.iter().enumerate())
+            .filter(|(_, item)| teaches(item))
+            .map(|(n, _)| n as u16)
+            .collect()
+    }
+
+    /// `(take-spell …)`'s branches, one for each spell: `(fire commands…)`, and
     /// `(else …)` for nothing picked. Asks for one of them, by spell or
     /// scroll, then runs its branch.
     fn cast_branches(&mut self, args: &[Expr], line: usize) -> Result<(), String> {
@@ -1902,7 +1965,7 @@ impl Compiler<'_> {
             }
         }
         if branches.is_empty() {
-            return Err(format!("line {line}: (cast …) needs a spell"));
+            return Err(format!("line {line}: (take-spell …) needs a spell"));
         }
         let spells: Vec<u16> = branches.iter().map(|&(spell, _)| spell).collect();
         // The scrolls that teach them do too.
@@ -1945,6 +2008,14 @@ impl Compiler<'_> {
         }
         self.place(end);
         Ok(())
+    }
+
+    /// The label of the `(on cast …)` sections' asking.
+    fn cast_section(&mut self) -> usize {
+        if self.cast.is_none() {
+            self.cast = Some(self.label());
+        }
+        self.cast.unwrap_or_default()
     }
 
     fn label(&mut self) -> usize {
@@ -2151,25 +2222,30 @@ impl Compiler<'_> {
                 self.ops
                     .push(if head == "sleep" { Op::Sleep } else { Op::Wake });
             }
-            // Asks for a spell: (cast (fire commands…) (else …)). Without
-            // any, on to the (on cast …) section.
-            "cast" if args.is_empty() => {
+            // Asks which spell, as Y does, and goes on to its (on cast …)
+            // section; the script ends there. With branches, asks for one of
+            // them: (take-spell (fire commands…) (else …)).
+            "take-spell" if args.is_empty() => {
                 let section = self.cast_section();
                 self.ops.push(Op::Jump(section));
             }
-            "cast" => self.cast_branches(args, line)?,
-            "use" => {
+            "take-spell" => self.cast_branches(args, line)?,
+            "pick-item" | "take-items" => {
+                let take = head == "take-items";
                 // A title first, like "Give what?", instead of "Use what?".
                 let (title, args) = match args.split_first() {
                     Some((Expr::Str(title, _), rest)) => (Some(title.clone()), rest),
                     _ => (None, args),
                 };
                 if args.is_empty() || args.len() > MAX_WARES {
-                    return Err(format!("line {line}: (use …) takes 1 to {MAX_WARES} items"));
+                    return Err(format!(
+                        "line {line}: ({head} …) takes 1 to {MAX_WARES} items"
+                    ));
                 }
                 // The items, for (picked …) to check after, or a branch for
-                // each: (use (apple commands…) (cookie commands…)). `food` is
-                // anything edible.
+                // each: (pick-item (apple commands…) (cookie commands…)).
+                // `food` is anything edible. take-items takes what's picked
+                // from the bag first.
                 if !args.iter().all(|arg| matches!(arg, Expr::List(..))) {
                     let mut items = Vec::new();
                     for arg in args {
@@ -2181,6 +2257,9 @@ impl Compiler<'_> {
                         otherwise: None,
                         pairs: Vec::new(),
                     });
+                    if take {
+                        self.ops.push(Op::TakePicked);
+                    }
                     return Ok(());
                 }
                 // (else commands…) runs if nothing is picked. A branch is
@@ -2208,7 +2287,7 @@ impl Compiler<'_> {
                     }
                 }
                 if branches.is_empty() && pairs.is_empty() {
-                    return Err(format!("line {line}: (use …) needs an item"));
+                    return Err(format!("line {line}: (pick-item …) needs an item"));
                 }
                 // Each item means one thing when picked first.
                 let mut items: Vec<u16> = branches
@@ -2258,6 +2337,9 @@ impl Compiler<'_> {
                         target: next,
                     });
                     self.place(run);
+                    if take {
+                        self.ops.push(Op::TakePicked);
+                    }
                     for stmt in body {
                         self.stmt(stmt)?;
                     }
@@ -2302,8 +2384,12 @@ impl Compiler<'_> {
                 if !pairs.is_empty() {
                     self.ops.push(Op::Jump(end));
                 }
-                for ((_, body), run) in pairs.into_iter().zip(runs) {
+                for (((a, b), body), run) in pairs.into_iter().zip(runs) {
                     self.place(run);
+                    if take {
+                        self.ops.push(Op::Take(a, 1));
+                        self.ops.push(Op::Take(b, 1));
+                    }
                     for stmt in body {
                         self.stmt(stmt)?;
                     }
@@ -2915,7 +3001,7 @@ mod tests {
 
     #[test]
     fn ask_branches_and_join() {
-        let src = r#"(on talk
+        let src = r#"(on interact
             (when (in-party rin) (say "Let's go!") (end))
             (ask "Join?"
               ("Yes" (join rin) (say "Great."))
@@ -2930,9 +3016,9 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["Join?", "Great.", "Bye."]);
         assert_eq!(state.party, [1]);
         assert_eq!(talk(src, &mut state), ["Let's go!"]);
-        talk("(on talk (leave rin))", &mut state);
+        talk("(on interact (leave rin))", &mut state);
         assert!(state.party.is_empty());
-        let full = r#"(on talk (if (party-full) (say "No room.") (join rin)))"#;
+        let full = r#"(on interact (if (party-full) (say "No room.") (join rin)))"#;
         state.party = vec![0, 2, 3];
         assert_eq!(talk(full, &mut state), ["No room."]);
         assert_eq!(state.party, [0, 2, 3]);
@@ -3001,7 +3087,7 @@ mod tests {
         };
         assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
         // Running away is a monster's; a rare kind must be one.
-        assert!(err("(on talk (flee))").contains("is for monsters"));
+        assert!(err("(on interact (flee))").contains("is for monsters"));
         let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare b 5)) (monster b "B" "B" (hp 9) (speed 1))"#;
         assert_eq!(monsters_of(rare).unwrap()[0].rare, Some(("b".into(), 5)));
         let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare zz 5))"#;
@@ -3022,7 +3108,7 @@ mod tests {
         assert!(monsters_of(twice).unwrap_err().contains("defined twice"));
         let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (on item cake))"#;
         assert!(monsters_of(sweet).unwrap_err().contains("no item cake"));
-        assert!(err("(on talk (trigger yum))").contains("is for monsters"));
+        assert!(err("(on interact (trigger yum))").contains("is for monsters"));
         // One drop each, so the rarest come first; sure ones go anywhere.
         let drops =
             "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";
@@ -3031,17 +3117,18 @@ mod tests {
             monster_err("(on dead (drop potion 30) (drop slime-card 2))")
                 .contains("list drops rarest first")
         );
-        assert!(monster_err("(on talk (say \"Hi\"))").contains("expected (on turn"));
-        assert!(err("(on talk (attack))").contains("is for monsters"));
-        assert!(err("(on talk (thunder 3))").contains("is for monsters"));
+        assert!(monster_err("(on interact (say \"Hi\"))").contains("expected (on turn"));
+        assert!(err("(on interact (attack))").contains("is for monsters"));
+        assert!(err("(on interact (thunder 3))").contains("is for monsters"));
         assert!(monster_err("(on turn (fire))").contains("wrong number"));
         assert!(monster_err("(on turn (heal))").contains("wrong number"));
-        assert!(err("(on talk (when (alone) (say \"x\")))").contains("expected a flag"));
+        assert!(err("(on interact (when (alone) (say \"x\")))").contains("expected a flag"));
         assert!(
-            err("(on talk (join kai))").contains("unknown character kai (characters: hiro, rin)")
+            err("(on interact (join kai))")
+                .contains("unknown character kai (characters: hiro, rin)")
         );
-        assert!(err(r#"(on talk (ask "Q?" ("Only one")))"#).contains("wrong number"));
-        assert!(err("(on talk (sound bang))").contains("unknown sound bang (sounds: boom)"));
+        assert!(err(r#"(on interact (ask "Q?" ("Only one")))"#).contains("wrong number"));
+        assert!(err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom)"));
         let geared =
             &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
         assert_eq!(geared.gear, ["sai", "gi"]);
@@ -3077,12 +3164,13 @@ mod tests {
         );
     }
 
-    /// (cast …) asks for spells, their scrolls with them; a branch each.
+    /// (take-spell …) asks for spells, their scrolls with them; a branch
+    /// each.
     #[test]
     fn casting_spells() {
         let mut flags = Flags::default();
-        let src = r#"(on talk (when (can-cast rock) (cast)))
-            (on cast (cast (rock (say "smash")) (care (say "grow")) (else (say "no"))))"#;
+        let src = r#"(on interact (when (can-cast rock) (take-spell)))
+            (on cast (take-spell (rock (say "smash")) (care (say "grow")) (else (say "no"))))"#;
         let script = compile(src, &mut flags, defs()).unwrap();
         assert!(matches!(
             script.ops[0],
@@ -3092,7 +3180,7 @@ mod tests {
                 ..
             }
         ));
-        // (cast) goes on to the (on cast …) section, an event.
+        // (take-spell) goes on to the (on cast …) section, an event.
         assert_eq!(script.ops[1], Op::Jump(3));
         assert_eq!(script.events, [(CAST_EVENT.to_owned(), 3)]);
         let Op::AskCast {
@@ -3109,10 +3197,51 @@ mod tests {
         );
         assert!(otherwise.is_some());
         let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
-        assert!(err("(on talk (cast (fury)))").contains("no spell fury"));
-        assert!(err("(on talk (cast (else)))").contains("needs a spell"));
-        assert!(err("(on talk (cast))").contains("needs an (on cast"));
-        assert!(err("(on cast) (on cast)").contains("twice"));
+        assert!(err("(on interact (take-spell (fury)))").contains("no spell fury"));
+        assert!(err("(on interact (take-spell (else)))").contains("needs a spell"));
+        assert!(err("(on interact (take-spell))").contains("needs an (on cast"));
+        assert!(err("(on cast (end)) (on cast (end))").contains("twice"));
+    }
+
+    /// (on cast spell …) sections, one per spell: one question for them
+    /// all, Y's too, then on to the spell's section.
+    #[test]
+    fn a_section_per_spell() {
+        let mut flags = Flags::default();
+        let src = r#"(on interact (take-spell))
+            (on cast rock (say "smash"))
+            (on cast care (say "grow"))
+            (on cast else (say "no"))"#;
+        let script = compile(src, &mut flags, defs()).unwrap();
+        let (_, ask) = script.events[0];
+        assert_eq!(script.events[0].0, CAST_EVENT);
+        assert_eq!(script.ops[0], Op::Jump(ask));
+        let Op::AskCast {
+            spells,
+            scrolls,
+            otherwise: Some(otherwise),
+        } = &script.ops[ask]
+        else {
+            panic!("{:?}", script.ops[ask]);
+        };
+        assert_eq!(
+            (spells.as_slice(), scrolls.as_slice()),
+            (&[0, 1][..], &[3][..])
+        );
+        assert_eq!(script.ops[*otherwise], Op::Say("no".into()));
+        let Op::JumpIfPicked {
+            item: 1,
+            value: true,
+            target,
+        } = script.ops[ask + 2]
+        else {
+            panic!("{:?}", script.ops[ask + 2]);
+        };
+        assert_eq!(script.ops[target], Op::Say("grow".into()));
+        let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+        assert!(err("(on cast rock) (on cast rock)").contains("twice"));
+        assert!(err("(on cast else)").contains("needs an (on cast spell"));
+        assert!(err("(on cast rock) (on cast (end))").contains("both"));
     }
 
     /// An NPC's (on event name …) sections, each once.
@@ -3131,7 +3260,7 @@ mod tests {
             script.ops[0],
             Op::JumpIfCards { value: false, .. }
         ));
-        let all = compile("(on talk (when (all-cards) (end)))", &mut flags, defs()).unwrap();
+        let all = compile("(on interact (when (all-cards) (end)))", &mut flags, defs()).unwrap();
         assert!(matches!(
             all.ops[0],
             Op::JumpIfAllCards { value: false, .. }
@@ -3143,18 +3272,18 @@ mod tests {
     /// (break) leaves the loop it's in, going on after it.
     #[test]
     fn break_leaves_a_loop() {
-        let src = r#"(on talk
+        let src = r#"(on interact
             (loop (say "again") (when done (break)) (set done))
             (say "out"))"#;
         assert_eq!(talk(src, &mut State::default()), ["again", "again", "out"]);
         let mut flags = Flags::default();
-        let err = compile("(on talk (break))", &mut flags, defs()).unwrap_err();
+        let err = compile("(on interact (break))", &mut flags, defs()).unwrap_err();
         assert!(err.contains("break outside a loop"), "{err}");
     }
 
     #[test]
     fn if_with_flags() {
-        let src = r#"(on talk (if met (say "again") (do (say "hello") (set met))))"#;
+        let src = r#"(on interact (if met (say "again") (do (say "hello") (set met))))"#;
         let mut state = State::default();
         assert_eq!(talk(src, &mut state), ["hello"]);
         assert_eq!(talk(src, &mut state), ["again"]);
@@ -3165,7 +3294,7 @@ mod tests {
     #[test]
     fn tomorrow_sets_its_own_flag() {
         let mut flags = Flags::default();
-        let script = compile("(on talk (tomorrow egg))", &mut flags, defs()).unwrap();
+        let script = compile("(on interact (tomorrow egg))", &mut flags, defs()).unwrap();
         let id = flags.id("tomorrow:egg");
         assert_eq!(script.ops[0], Op::Set(id));
         assert_eq!(
@@ -3177,7 +3306,7 @@ mod tests {
 
     #[test]
     fn and_or_not() {
-        let src = r#"(on talk
+        let src = r#"(on interact
             (when (and a (not b)) (say "and"))
             (when (or a b) (say "or"))
             (unless (or a b) (say "neither")))"#;
@@ -3197,7 +3326,7 @@ mod tests {
 
     #[test]
     fn items_are_numbered_and_counted() {
-        let src = r#"(on talk
+        let src = r#"(on interact
             (if (has medipack 2)
               (do (take medipack 2) (say "traded"))
               (do (give potion) (say "have a potion"))))"#;
@@ -3212,7 +3341,7 @@ mod tests {
     #[test]
     fn doors_ask_for_an_item_when_walked_into() {
         let script = compile(
-            "(on touch (use potion) (take potion))",
+            "(on touch (pick-item potion) (take potion))",
             &mut Flags::default(),
             defs(),
         )
@@ -3234,8 +3363,8 @@ mod tests {
 
     #[test]
     fn offering_an_item_branches_on_which() {
-        let src = r#"(on talk
-            (use potion medipack)
+        let src = r#"(on interact
+            (pick-item potion medipack)
             (if (picked potion) (do (take potion) (say "Yum.")) (warp grod entrance)))"#;
         let mut state = State {
             items: [1, 1],
@@ -3245,7 +3374,7 @@ mod tests {
         assert_eq!(state.items, [0, 1]);
         state.picked = 1;
         assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
-        assert!(err("(on talk (warp grod))").contains("wrong number of arguments"));
+        assert!(err("(on interact (warp grod))").contains("wrong number of arguments"));
     }
 
     /// Spells cost MP, gains none; both take AP to learn. Scrolls teach
@@ -3402,7 +3531,7 @@ mod tests {
         assert!(cards(one).unwrap()[0].unique);
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows n) "x" rare)"#).contains("unique"));
         let script = compile(
-            "(on talk (give rin-card) (give slime-card 2) (give potion))",
+            "(on interact (give rin-card) (give slime-card 2) (give potion))",
             &mut Flags::default(),
             defs(),
         )
@@ -3421,7 +3550,7 @@ mod tests {
     #[test]
     fn playing_cards() {
         let script = compile(
-            "(on talk (cards mira (deck slime-card rin-card slime-card) (skill 2) friendly))",
+            "(on interact (cards mira (deck slime-card rin-card slime-card) (skill 2) friendly))",
             &mut Flags::default(),
             defs(),
         )
@@ -3438,7 +3567,7 @@ mod tests {
             r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: 2, friendly: true }"#
         );
         let script = compile(
-            "(on talk (cards ben (deck slime-card)))",
+            "(on interact (cards ben (deck slime-card)))",
             &mut Flags::default(),
             defs(),
         );
@@ -3450,11 +3579,11 @@ mod tests {
                 ..
             }
         ));
-        assert!(err("(on talk (cards ben (skill 1)))").contains("needs a (deck"));
-        assert!(err("(on talk (cards ben (deck potion)))").contains("unknown card"));
-        assert!(err("(on talk (cards ben (deck slime-card) (skill 4)))").contains("0..=3"));
+        assert!(err("(on interact (cards ben (skill 1)))").contains("needs a (deck"));
+        assert!(err("(on interact (cards ben (deck potion)))").contains("unknown card"));
+        assert!(err("(on interact (cards ben (deck slime-card) (skill 4)))").contains("0..=3"));
         // Won, lost, or neither: backed out, or a draw.
-        let src = r#"(on talk
+        let src = r#"(on interact
             (cards ben (deck slime-card))
             (if (won) (say "Well played.") (if (lost) (say "Mine now.") (say "Another time."))))"#;
         for (won, lost, said) in [
@@ -3473,19 +3602,31 @@ mod tests {
 
     #[test]
     fn allowance_once_and_waking_up() {
-        let src = r#"(on talk (unless paid (set paid) (give gold 200)) (say "Be good."))"#;
+        let src = r#"(on interact (unless paid (set paid) (give gold 200)) (say "Be good."))"#;
         let mut state = State::default();
         assert_eq!(talk(src, &mut state), ["200 gold", "Be good."]);
         assert_eq!(talk(src, &mut state), ["Be good."]);
         let script = compile("(on start (wake))", &mut Flags::default(), defs()).unwrap();
         assert_eq!(script.ops[0], Op::Wake);
-        assert!(err("(on talk (give gold))").contains("unknown item gold"));
+        assert!(err("(on interact (give gold))").contains("unknown item gold"));
+    }
+
+    /// (take-items …) is (pick-item …) taking what's picked first.
+    #[test]
+    fn taking_an_item_runs_its_branch() {
+        let src = r#"(on interact (take-items (potion (say "Yum.")) (medipack (say "Ouch."))))"#;
+        let mut state = State {
+            items: [1, 1],
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["Yum."]);
+        assert_eq!(state.items, [0, 1]);
     }
 
     #[test]
     fn offering_an_item_runs_its_branch() {
-        let src = r#"(on talk
-            (use (potion (take potion) (say "Yum.")) (medipack (say "Ouch.")))
+        let src = r#"(on interact
+            (pick-item (potion (take potion) (say "Yum.")) (medipack (say "Ouch.")))
             (say "Bye."))"#;
         let mut state = State {
             items: [1, 1],
@@ -3498,15 +3639,15 @@ mod tests {
         // Nothing picked: the talk stops.
         state.picked = 2;
         assert_eq!(talk(src, &mut state), Vec::<String>::new());
-        assert!(err("(on talk (use (potion) medipack))").contains("expected a name"));
-        assert!(err("(on talk (use ()))").contains("expected (item commands…)"));
+        assert!(err("(on interact (pick-item (potion) medipack))").contains("expected a name"));
+        assert!(err("(on interact (pick-item ()))").contains("expected (item commands…)"));
     }
 
     /// A title instead of "Use what?", and `food` for anything edible: what
     /// heals or revives, not keys.
     #[test]
     fn offering_food_by_another_name() {
-        let src = r#"(on talk (use "Give what?" (food (say "Yum."))) (say "Bye."))"#;
+        let src = r#"(on interact (pick-item "Give what?" (food (say "Yum."))) (say "Bye."))"#;
         let script = compile(src, &mut Flags::default(), defs()).unwrap();
         let title = Some("Give what?".to_string());
         assert_eq!(
@@ -3530,7 +3671,12 @@ mod tests {
             };
             assert_eq!(talk(src, &mut state), said, "picked {picked}");
         }
-        let script = compile("(on talk (use food))", &mut Flags::default(), defs()).unwrap();
+        let script = compile(
+            "(on interact (pick-item food))",
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap();
         assert_eq!(
             script.ops[0],
             Op::Use {
@@ -3540,11 +3686,11 @@ mod tests {
                 pairs: vec![]
             }
         );
-        assert!(err(r#"(on talk (use "Give what?"))"#).contains("takes 1 to"));
-        assert!(err(r#"(on talk (use (else (say "No?"))))"#).contains("needs an item"));
+        assert!(err(r#"(on interact (pick-item "Give what?"))"#).contains("takes 1 to"));
+        assert!(err(r#"(on interact (pick-item (else (say "No?"))))"#).contains("needs an item"));
         // A pair: either item first, then the other; one alone, at once.
-        let src = r#"(on talk
-            (use ((potion medipack) (say "Mixed.")) (key (say "Locked.")) (else (say "None?")))
+        let src = r#"(on interact
+            (pick-item ((potion medipack) (say "Mixed.")) (key (say "Locked.")) (else (say "None?")))
             (say "Bye."))"#;
         for (picks, said) in [
             (vec![0, 1], vec!["Mixed.", "Bye."]),
@@ -3562,13 +3708,13 @@ mod tests {
         let script = compile(src, &mut Flags::default(), defs()).unwrap();
         assert!(matches!(&script.ops[0], Op::Use { items, pairs, .. }
             if *items == [2, 0, 1] && *pairs == [(0, 1)]));
-        let use_err = |branches: &str| err(&format!("(on talk (use {branches}))"));
+        let use_err = |branches: &str| err(&format!("(on interact (pick-item {branches}))"));
         assert!(use_err("((potion potion) (say \"x\"))").contains("two different items"));
         assert!(use_err("((potion) (say \"x\"))").contains("a pair is two items"));
         assert!(use_err("((potion key)) ((key potion))").contains("a pair twice"));
         assert!(use_err("((potion key)) (key)").contains("key is both alone and in a pair"));
         // Nothing picked runs (else …) instead of stopping.
-        let src = r#"(on talk (use (potion (say "Thanks.")) (else (say "None?"))) (say "Bye."))"#;
+        let src = r#"(on interact (pick-item (potion (say "Thanks.")) (else (say "None?"))) (say "Bye."))"#;
         for (picked, said) in [(0, vec!["Thanks.", "Bye."]), (2, vec!["None?", "Bye."])] {
             let mut state = State {
                 items: [1, 1],
@@ -3581,8 +3727,8 @@ mod tests {
 
     #[test]
     fn fights_one_of_and_taking_what_was_picked() {
-        let src = r#"(on talk
-            (use potion medipack)
+        let src = r#"(on interact
+            (pick-item potion medipack)
             (take picked)
             (fight sensei slime)
             (if (won) (say "You win.") (one-of (say "Ha!") (say "Weak!"))))"#;
@@ -3597,7 +3743,7 @@ mod tests {
         (state.won, state.one_of, state.items) = (false, 1, [1, 1]);
         assert_eq!(talk(src, &mut state), ["fight sensei", "Weak!"]);
         assert_eq!(
-            err("(on talk (fight sensei dragon))"),
+            err("(on interact (fight sensei dragon))"),
             "line 1: unknown monster dragon"
         );
         assert!(err("(include \"x.lisp\")").contains("expected (include"));
@@ -3607,7 +3753,7 @@ mod tests {
     fn include_brings_in_a_files_sections() {
         let dir = std::env::temp_dir().join(format!("script-include-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("talk.lisp"), r#"(on talk (say "Hi"))"#).unwrap();
+        std::fs::write(dir.join("talk.lisp"), r#"(on interact (say "Hi"))"#).unwrap();
         let defs = Defs {
             dir: Some(&dir),
             ..defs()
@@ -3624,8 +3770,7 @@ mod tests {
     /// cards go for Scales; the party strikes poses.
     #[test]
     fn scales_cards_and_poses() {
-        let src =
-            "(on talk (pose attack) (give-cards) (shop-scales (medipack 8) (key 40)) (pose stand))";
+        let src = "(on interact (pose attack) (give-cards) (shop-scales (medipack 8) (key 40)) (pose stand))";
         let script = compile(src, &mut Flags::default(), defs()).unwrap();
         assert!(script.ops.contains(&Op::ScaleShop(vec![(1, 8), (2, 40)])));
         assert!(script.ops.contains(&Op::GiveCards));
@@ -3635,17 +3780,17 @@ mod tests {
             Op::ScaleShop(vec![(1, 8)]).to_rust(),
             "Op::ScaleShop(&[(1, 8)])"
         );
-        assert!(err("(on talk (shop-scales medipack))").contains("(item price)"));
-        assert!(err("(on talk (pose dance))").contains("stand, attack or cheer"));
+        assert!(err("(on interact (shop-scales medipack))").contains("(item price)"));
+        assert!(err("(on interact (pose dance))").contains("stand, attack or cheer"));
     }
 
     #[test]
     fn shops_sell_priced_items() {
-        let script = compile("(on talk (shop potion))", &mut Flags::default(), defs()).unwrap();
+        let script = compile("(on interact (shop potion))", &mut Flags::default(), defs()).unwrap();
         assert!(script.ops.contains(&Op::Shop(vec![0])));
         assert_eq!(Op::Shop(vec![0, 3]).to_rust(), "Op::Shop(&[0, 3])");
         assert_eq!(
-            err("(on talk (shop medipack))"),
+            err("(on interact (shop medipack))"),
             "line 1: medipack has no (price n) in items.lisp"
         );
         let items = items(ITEMS).unwrap();
@@ -3725,21 +3870,24 @@ mod tests {
 
     #[test]
     fn errors() {
-        assert_eq!(err("(on talk\n (dance))"), "line 2: unknown command dance");
         assert_eq!(
-            err("(on talk (walk sideways))"),
+            err("(on interact\n (dance))"),
+            "line 2: unknown command dance"
+        );
+        assert_eq!(
+            err("(on interact (walk sideways))"),
             "line 1: expected up, down, left or right"
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …), (on talk …), (on touch …), (on cast …), (on event name …) or (include \"file\")"
+            "line 1: expected (on start …), (on interact …), (on touch …), (on cast spell …), (on event name …) or (include \"file\")"
         );
         assert_eq!(
-            err("(on talk (wait))"),
+            err("(on interact (wait))"),
             "line 1: wrong number of arguments for wait"
         );
         assert_eq!(
-            err("(on talk (give porion))"),
+            err("(on interact (give porion))"),
             "line 1: unknown item porion (items: potion, medipack, key, rock-scroll)"
         );
     }

@@ -306,11 +306,11 @@
     <property name="script">(on start
   (when stairs-unlocked (hide)))
 
-(on talk
+(on interact
   (say &quot;A locked door. Stairs lead down behind it.&quot;))
 
 (on touch
-  (use small-key)
+  (pick-item small-key)
   (take small-key)
   (sound door)
   (set stairs-unlocked)
@@ -513,7 +513,7 @@
   <object id="32" name="ore" x="168" y="204">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-4)
   (give ore))</property>
@@ -524,7 +524,7 @@
   <object id="33" name="ore" x="472" y="204">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-5)
   (give ore))</property>
@@ -535,7 +535,7 @@
   <object id="34" name="ore" x="552" y="108">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-6)
   (give ore))</property>
@@ -546,7 +546,7 @@
   <object id="35" name="ore" x="344" y="460">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Ore glints in the rubble at the wall.&quot;)
   (set ore-7)
   (give ore))</property>

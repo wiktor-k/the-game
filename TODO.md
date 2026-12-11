@@ -122,7 +122,7 @@
 - A small pond in the middle of the forest, with a tiny island holding the
   Bo Staff's chest; on one side the water is a single tile wide, for Ice to
   freeze and cross.
-- `(picked item)` after a `(cast …)` compares the item with the spell's
+- `(picked item)` after a `(take-spell …)` compares the item with the spell's
   number (the picker keeps spells and items in one slot), so it can be
   true by mistake. Nothing checks that now; keep them apart if needed.
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).

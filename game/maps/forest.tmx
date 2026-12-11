@@ -276,22 +276,20 @@
    <properties>
     <property name="script">(on start
   (when burrow-open (hide)))
-(on talk
+(on interact
   (say &quot;A tough bush. Something rustles under it.&quot;)
-  (cast))
-(on cast
-  (cast
-    (fire
-      (set burrow-open)
-      (say &quot;The bush burns away! A ladder leads down into the dark.&quot;)
-      (hide))
-    (else)))</property>
+  (take-spell))
+(on cast fire
+  (set burrow-open)
+  (say &quot;The bush burns away! A ladder leads down into the dark.&quot;)
+  (hide))
+(on cast else)</property>
    </properties>
   </object>
   <object id="3" name="hunter" x="392" y="172">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (face player)
   (unless met-hunter
     (set met-hunter)
@@ -449,23 +447,21 @@
   </object>
   <object id="15" name="spit" x="320" y="160" width="32" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say "Meat sizzles on the spit."
        "Hunter: Hey, that's my supper! Hungry? Come over here."))</property>
    </properties>
   </object>
   <object id="107" name="puddle" gid="2484" x="16" y="240" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (unless (can-cast ice)
     (say "A deep puddle fills the gap. Too deep to wade through."))
-  (cast))
-(on cast
-  (cast
-    (ice
-      (set here:puddle-frozen)
-      (say "The puddle freezes solid! The ice looks safe to walk on."))
-    (else)))</property>
+  (take-spell))
+(on cast ice
+  (set here:puddle-frozen)
+  (say "The puddle freezes solid! The ice looks safe to walk on."))
+(on cast else)</property>
     <property name="unless" value="here:puddle-frozen"/>
    </properties>
   </object>

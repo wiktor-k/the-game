@@ -154,9 +154,9 @@ a `when` flag that's set.
 
 Scripts are S-expressions in sections. `start` runs from the
 beginning, its first steps before the map is even shown (so an NPC that
-hides itself is never seen); `talk` runs instead while the player talks to
-the NPC (A while facing it), `touch` when the player walks into it,
-`cast` when Y casts at it (the first NPC with one up to three tiles ahead,
+hides itself is never seen); `interact` runs instead while the player
+talks to the NPC (A while facing it), `touch` when the player walks into
+it, `cast` when Y casts at it (the first NPC with one up to three tiles ahead,
 `CAST_REACH`, while anyone knows a spell or the bag holds a scroll of one),
 and `(on event name …)` when a monster's script triggers that event (see
 Battles), then `start` carries on where it was. A monster doesn't attack
@@ -170,7 +170,7 @@ section.
 (on start
   (loop (walk right 4) (wait 90) (walk left 4) (wait 90)))
 
-(on talk
+(on interact
   (face player)
   (if met-old-man
     (say "Still here?")
@@ -190,7 +190,7 @@ section.
 | `(set flag)`, `(clear flag)` | flags are global and created on first use |
 | `(tomorrow flag)` | sets `flag` after the next night's sleep (`tomorrow:flag` until then), like an egg the hen lays |
 | `(set here:flag)` | a flag starting with `here:` lasts only while the player stays on the map: entering any map clears it, like ice that thaws |
-| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(use …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
+| `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(pick-item …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 to 4 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
 | `(hide)`, `(show)`, `(vanish)` | removes the NPC from the map until it's entered again, or brings it back; `(vanish)` hides it in a puff of smoke |
@@ -204,17 +204,19 @@ section.
 | `(pose attack)`, `(pose cheer)`, `(pose stand)` | the party strikes a battle pose on the map, or stands as usual again; a new map ends it |
 | `(clouds n)`, `(rain)`, `(rain off)`, `(leaves n)` | the map's weather until it's left: n clouds' shadows (up to 4), rain or none, n falling leaves (up to 8) |
 | `(save)` | opens the save screen; the script waits until it's closed |
-| `(use item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
-| `(use (item …) …)` | the same, with what to do for each: `(use (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
-| `(use ((a b) …) …)` | a branch for a pair: picking either one asks "And with what?" for the other, then runs it, e.g. `((onigiri fish) (take onigiri) (take fish) (give sushi))`. One of a pair is greyed out without something in the bag to go with it; an item can't be both alone and in a pair |
-| `(use "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(use "Give what?" (food (take picked) (say "Yum!")))` |
-| `(cast (spell …) … (else …))` | asks "Cast what?": each spell the party has learnt, under its caster and their MP, greyed out if it isn't one of these or costs more MP than they have; right goes to the items, with the scrolls teaching these on top. With none learnt it's only the items, "Use what?". If nobody knows any of these and there's no scroll of one, it asks nothing: as if nothing was picked. A spell is paid with the caster's MP, a scroll used up; its effect plays on the NPC, then its branch runs: `(cast (fire (set burnt) (hide)) (rock (say "Smashed!")) (else))`. `(else …)` runs if nothing is picked and the script goes on after; without it, the script ends |
-| `(cast)` | goes on to the `(on cast …)` section, which asks with `(cast …)`, so talking can offer the same as Y: `(on talk (say "A tough bush.") (cast)) (on cast (cast (fire …) (else)))`; the script ends there |
+| `(pick-item item …)` | asks the player to pick one of these items, listed on top; the rest are greyed out and can't be picked. Goes on if one is picked, ends the script otherwise |
+| `(pick-item (item …) …)` | the same, with what to do for each: `(pick-item (apple (take apple) (heal)) (cookie (say "Crunch.")))`; an `(else …)` among them runs if nothing is picked, and the script goes on after |
+| `(pick-item ((a b) …) …)` | a branch for a pair: picking either one asks "And with what?" for the other, then runs it, e.g. `((onigiri fish) (take onigiri) (take fish) (give sushi))`. One of a pair is greyed out without something in the bag to go with it; an item can't be both alone and in a pair |
+| `(pick-item "Give what?" …)` | either, asked with that instead of "Use what?". `food` stands for anything edible (what heals or revives): `(pick-item "Give what?" (food (take picked) (say "Yum!")))` |
+| `(take-items …)` | `(pick-item …)`, taking what's picked from the bag first (both of a pair) |
+| `(on cast spell …)` | a section per spell cast at the NPC, by Y or `(take-spell)`, and `(on cast else …)` for nothing cast: `(on cast fire (set burnt) (hide)) (on cast rock (say "Smashed!"))`. One question offers them all: each spell the party has learnt, under its caster and their MP, greyed out if it costs more MP than they have; right goes to the items, with the scrolls teaching these on top. With none learnt it's only the items, "Use what?". If nobody knows any and there's no scroll of one, it asks nothing. A spell is paid with the caster's MP, a scroll used up; its effect plays on the NPC, then its section runs |
+| `(take-spell)` | goes on to the `(on cast …)` sections' question, so talking can offer the same as Y: `(on interact (say "A tough bush.") (take-spell))`; the script ends there |
+| `(take-spell (spell …) … (else …))` | asks for one of these spells there and then, for asking only now and then: a plain `(on cast …)` section (instead of per-spell ones) with `(when ready (take-spell (care …)))`. `(else …)` runs if nothing is picked and the script goes on after; without it, the script ends |
 | `(warp map point)` | takes the player to the point named `point` in `map` (its file name), like a warp object; the script ends there |
 | `(one-of …)` | does one of the commands in it, at random |
 | `(fight npc monster)` | a battle against the NPC named `npc` on the map, as `monster` from `monsters.lisp`; waits until it's over. Losing it isn't game over |
 | `(cards who (deck card …) (skill n) friendly)` | a game of cards against `who`, a name that remembers the cards they win (the last 32, `TAKEN`); their hand is those cards (the newest five at most), so they can be won back, filled up from the deck. `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3 also keeping its cards covered (0 if left out); against a hand stronger than theirs (in all) they're wary: from 1 up a card of a kind in their hand is guarded, played when the player has one card left to answer with, put where it's hard to take, and taken back first, and at 3 they weigh the player's best answer too; `friendly`: no card changes hands; otherwise the winner takes one card it flipped, or all of them after a perfect game (every card on the board its own). Waits until it's over, then `(won)` says whether the player won and `(lost)` whether they lost: neither if they backed out or drew |
-| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(use …)` got), `(can-cast spell)` (someone has learnt it, or a scroll teaching it is in the bag), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(all-cards)` (every card there is), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
+| `(if cond then else)`, `(when cond …)`, `(unless cond …)` | `cond`: a flag, `(has item n)`, `(in-party character)`, `(picked item)` (what the last `(pick-item …)` got), `(can-cast spell)` (someone has learnt it, or a scroll teaching it is in the bag), `(won)` and `(lost)` (the last `(fight …)` or `(cards …)`; running away is neither), `(enough-cards)` (the Cards and a hand's worth to play), `(all-cards)` (every card there is), `(party-full)`, `(chance n)` (n in a hundred), `(not …)`, `(and …)`, `(or …)` |
 | `(do …)`, `(loop …)`, `(break)`, `(end)` | `(break)` leaves the loop it's in, going on after it: a question asked again until its last choice, `("Leave" (break))`, like the snake's and the frog's. Walking away from a question ends the script |
 
 A point with a `script` and an `icon` property, an item's id, is that item
@@ -227,7 +229,7 @@ is an NPC drawn as that tile, a prop like a locked door:
 (on start
   (when stairs-unlocked (hide)))
 (on touch
-  (use small-key)
+  (pick-item small-key)
   (take small-key)
   (sound door)
   (set stairs-unlocked)
@@ -237,7 +239,7 @@ is an NPC drawn as that tile, a prop like a locked door:
 A tile object with `flat` (a bool) lies flat on the ground instead: drawn
 with it, under everyone and their shadows, and walked over, like the ice
 on the forest's puddle (`when here:puddle-frozen`). The puddle itself is a
-prop that Ice freezes: `(cast (ice (set here:puddle-frozen) …))` with
+prop that Ice freezes: `(on cast ice (set here:puddle-frozen) …)` with
 `unless here:puddle-frozen`; it thaws when the map is entered again. The
 bamboo by the mine is flat too (`when bamboo-grown`, which Care on its
 shoot sets): climbed like the cave's ladder, `level 1` and `level 0`
@@ -306,8 +308,8 @@ the menu, out of a dungeon),
 whatever its defense, in battle only; see elements below), `(blast n)` (n
 damage to every monster at once, whatever its defense and element, in
 battle only, like the Star Qube) and `key` (never used up; scripts check for it
-with `(has …)`, ask for it with `(use …)` and take it with `(take …)`).
-Healing items are food, with icons from `Items/Food`: `food` in `(use …)`
+with `(has …)`, ask for it with `(pick-item …)` and take it with `(take …)`).
+Healing items are food, with icons from `Items/Food`: `food` in `(pick-item …)`
 means anything that heals or revives. `(seed crop n)` is planted in a
 garden plot and grows n of `crop` overnight (see below); `(random (id n) …)`
 is opened from the menu into one of these items or cards, by weight out of
@@ -378,7 +380,7 @@ plots are drawn as a hole, what grows in them sunk a third into it
 the player leaves it:
 
 ```lisp
-(on talk
+(on interact
   (say "Welcome! Have a look around.")
   (shop onigiri cookie ninjaku katana chain-mail)
   (say "Come again!"))

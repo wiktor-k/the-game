@@ -417,7 +417,7 @@
  <objectgroup id="11" name="markers">
   <object id="28" name="gość" x="364.517" y="268.841">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (say &quot;Be careful. right is abandoned version of village.&quot;))</property>
     <property name="sprite" value="oldman"/>
    </properties>
@@ -431,7 +431,7 @@
     (wait 40)
     (walk right 2)
     (wait 40)))
-(on talk
+(on interact
   (say &quot;Green slimes is stronger than blue slime but green is slowly.&quot;))</property>
     <property name="sprite" value="hunter"/>
    </properties>
@@ -439,7 +439,7 @@
   </object>
   <object id="42" name="sign" x="389.029" y="506.845">
    <properties>
-    <property name="sign">(on talk
+    <property name="sign">(on interact
   (say &quot;Don't go to this cave..&quot;))</property>
     <property name="sprite" value="OldMan"/>
    </properties>
@@ -456,25 +456,25 @@
   </object>
   <object id="47" gid="3364" x="287.725" y="477.681" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (leave MIKSEN))</property>
    </properties>
   </object>
   <object id="48" gid="3363" x="257.678" y="510.891" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (leave Knight))</property>
    </properties>
   </object>
   <object id="49" gid="3366" x="319.354" y="511.682" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (leave rin))</property>
    </properties>
   </object>
   <object id="50" gid="3367" x="289.307" y="500.612" width="16" height="16">
    <properties>
-    <property name="script">(on talk
+    <property name="script">(on interact
   (leave hiro))</property>
    </properties>
   </object>

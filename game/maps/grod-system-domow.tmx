@@ -433,7 +433,7 @@
   </properties>
   <object id="50" gid="3849" x="314.609" y="151.909" width="16" height="16">
    <properties>
-    <property name="script" value="(on talk (save))"/>
+    <property name="script" value="(on interact (save))"/>
    </properties>
   </object>
   <object id="52" name="chest" x="347.121" y="408.797">
@@ -449,7 +449,7 @@
     <property name="script">(on start
   (when (in-party MIKSEN) (hide)))
 
-(on talk
+(on interact
   (face player)
   (if met-MIXEN
     (say &quot;Back again?NOW YOU GOING TO DEFEAT KING OF THE SLIMES?&quot;)
@@ -480,7 +480,7 @@
     <property name="script">(on start
   (when (in-party Knight) (hide)))
 
-(on talk
+(on interact
   (face player)
   (if met-Slime-y
     (say &quot;Back again?NOW YOU GET ME TO THE SQUAD!?I am bored....&quot;)
@@ -504,11 +504,11 @@
     <property name="script">(on start
   (when stairs-unlocke (hide)))
 
-(on talk
+(on interact
   (say &quot;A locked door. Stairs lead down behind it.&quot;))
 
 (on touch
-  (use small-key)
+  (pick-item small-key)
   (take small-key)
   (sound door)
   (set stairs-unlocke)
@@ -521,11 +521,11 @@
     <property name="script">(on start
   (when stairs-unlocke (hide)))
 
-(on talk
+(on interact
   (say &quot;A locked door. Stairs lead down behind it.&quot;))
 
 (on touch
-  (use silver-cup)
+  (pick-item silver-cup)
   (sound door)
   (set stairs-unlocke)
   (hide)
@@ -537,11 +537,11 @@
     <property name="script">(on start
   (when stairs-unlocke (hide)))
 
-(on talk
+(on interact
   (say &quot;A locked door. Stairs lead down behind it.&quot;))
 
 (on touch
-  (use big-sword)
+  (pick-item big-sword)
   (sound door)
   (set stairs-unlocke)
   (hide)
@@ -553,11 +553,11 @@
     <property name="script">(on start
   (when stairs-unlocke (hide)))
 
-(on talk
+(on interact
   (say &quot;A locked door. Stairs lead down behind it.&quot;))
 
 (on touch
-  (use gold-cup)
+  (pick-item gold-cup)
   (sound door)
   (set stairs-unlocke)
   (hide)

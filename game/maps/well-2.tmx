@@ -94,7 +94,7 @@
  <objectgroup id="6" name="npcs">
   <object id="12" x="88.1539" y="70.5231">
    <properties>
-    <property name="script">(on talk (face player) (say &quot;What do you want?&quot;) (ask &quot;Do you want to learn our arts?&quot;
+    <property name="script">(on interact (face player) (say &quot;What do you want?&quot;) (ask &quot;Do you want to learn our arts?&quot;
 (&quot;Yes&quot; (if shop-basket (say &quot;Great, I see you have some potential!&quot;) (say &quot;I need to test you. Go and steal some apples from the store.&quot;)))
 (&quot;No&quot; (say &quot;Then beat it!&quot;))))</property>
     <property name="sprite" value="NinjaDark"/>
