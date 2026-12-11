@@ -72,6 +72,21 @@ icons cut out of the pack's `Ui/Skill Icon`. A weapon's `(slots n)`, 1
 or 2 (`MAX_SLOTS`), holds scrolls; they show as rings after its name,
 filled where a scroll is.
 
+`(burned scroll …)` burns scrolls into a weapon's first slots: they're
+there while it's worn (in the bag its rings show empty), greyed in the
+Equip tab, and never come out (A says so, Y says what it does). A dark
+scroll, `(curse …)` instead of `(teaches …)`, makes the weapon cursed:
+once put on, with a jingle and "It won't let go of Rin!", it won't come
+off (nor be swapped) until the stone frog, offered ginseng, lifts every
+curse in the party, the pieces going into the bag, still cursed; a
+character leaving keeps it. A dark scroll gets no AP, so it never wears
+off, and keeps leaf scrolls out of the other slot. The Night Fang has the
+Blood Scroll, `(curse (blood 2))`: techniques, doubles' too, cost twice
+their MP in HP and no MP, shown as "6HP", never taking the last HP (grey
+without enough), the HP lost rising over them. The Thorn Blade has the
+Bane Scroll, `(curse (recoil 8))`: an eighth of every blow its wearer
+lands on a monster, rounded up, comes back at them, never the last HP.
+
 ## Shops
 
 `(shop item …)` opens a shop selling these items; the script carries on once

@@ -1,19 +1,23 @@
 ; The stone frog: a save point with a saying, that takes offerings, only
 ; those that do something: it eats an apple and heals the party, or a cookie
-; and reads out its fortune, a hint. The cups stay the party's: the Gold Cup
-; takes them to Grod, the Silver Cup back to the village. It asks again
-; until there's nothing more.
+; and reads out its fortune, a hint, or ginseng, drawing out a curse: every
+; cursed piece the party wears comes off, into the bag. With one worn, it
+; greets with a remark about it instead. The cups stay the party's: the
+; Gold Cup takes them to Grod, the Silver Cup back to the village. It asks
+; again until there's nothing more.
 (on interact
-  (one-of
-    (say "Ribbit. The pond never hurries, yet the lilies always bloom.")
-    (say "Ribbit. Even the longest road is crossed one hop at a time.")
-    (say "Ribbit. Rest is a weapon too.")
-    (say "Ribbit. A full belly fights twice as hard.")
-    (say "Ribbit. The bravest step is the first one.")
-    (say "Ribbit. Even the slimes were small once.")
-    (say "Ribbit. Gold shines, but friends shine longer.")
-    (say "Ribbit. Who runs today fights tomorrow.")
-    (say "Ribbit. The frog knows. The frog always knows."))
+  (if (cursed)
+    (say "Ribbit. Something dark clings to one of you. Ginseng would draw it out.")
+    (one-of
+      (say "Ribbit. The pond never hurries, yet the lilies always bloom.")
+      (say "Ribbit. Even the longest road is crossed one hop at a time.")
+      (say "Ribbit. Rest is a weapon too.")
+      (say "Ribbit. A full belly fights twice as hard.")
+      (say "Ribbit. The bravest step is the first one.")
+      (say "Ribbit. Even the slimes were small once.")
+      (say "Ribbit. Gold shines, but friends shine longer.")
+      (say "Ribbit. Who runs today fights tomorrow.")
+      (say "Ribbit. The frog knows. The frog always knows.")))
   (loop
     (ask "What brings you here?"
       ("Save" (save))
@@ -41,6 +45,13 @@
               (say "'Rice in hand, and Mom will cook.'")
               (say "'Look up: what you seek may hang on a wall.'")
               (say "'A locked door is only a riddle.'")))
+          (ginseng
+            (if (cursed)
+              (do (take ginseng)
+                  (sound revive)
+                  (lift-curse)
+                  (say "The frog gulps the ginseng. The dark blade slips free!"))
+              (say "Ribbit. Nothing here is cursed. Keep the ginseng.")))
           (gold-cup
             (say "The cup glows in the frog's eyes...")
             (sound revive)

@@ -22,12 +22,19 @@
 ;   outright ("Death" over it), not a boss; else it's a normal hit. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
+;   (burned scroll …) burns scrolls into its first slots: there while it's
+;   worn (a filled dot then, hollow in the bag), never coming out. A dark
+;   one curses it: worn, it won't come off until the frog lifts it, it
+;   keeps leaf scrolls out of the other slot, and it gets no AP.
 ;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
 ; - price: optional; what shops ask for it, and they buy it back for half.
 ; - (teaches skill): for a scroll, the skill from skills.lisp it teaches in a
-;   weapon's slot.
+;   weapon's slot. A dark scroll has a curse instead: (curse (blood n)),
+;   techniques cost n times their MP, in HP (never the last), and no MP;
+;   (curse (recoil n)), one in n of the HP the wearer's blows take comes
+;   back at them (never the last).
 ;   Shops don't sell or buy items without one, like key items.
 
 ; Food heals, and brings back the fallen: healing items are always food,
@@ -76,7 +83,7 @@
 (item spring-water "Spring Water" "Potion/WaterPot.png" (mp 10)
   "From a hidden spring. It clears the head.")
 
-(item revive-herb "Revive Herb" "Food/TeaLeaf.png" (revive 30)
+(item ginseng "Ginseng" "Food/TeaLeaf.png" (revive 30)
   "Bitter, but it wakes."
   (price 150))
 
@@ -244,6 +251,15 @@
   "It shows your face back."
   (teaches mirror))
 
+; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
+(item blood-scroll "Blood Scroll" "Scroll/ScrollDark.png" scroll
+  "Techs cost twice their MP, in HP."
+  (curse (blood 2)))
+
+(item bane-scroll "Bane Scroll" "Scroll/ScrollDark.png" scroll
+  "An eighth of every blow comes back."
+  (curse (recoil 8)))
+
 (item skip-scroll "Skip Scroll" "Scroll/ScrollEmpty.png" scroll
   "Ripples drawn in a row."
   (teaches stone-skip))
@@ -316,6 +332,15 @@
 (item bo-staff "Bo Staff" "Weapons/Stick/Staff.png" (weapon (attack 2) (slots 2))
   "A light staff with room for two scrolls."
   (price 60))
+
+; Cursed: once worn, they won't come off until the frog lifts the curse.
+(item night-fang "Night Fang" "Weapons/NightFang/Sprite.png"
+  (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll))
+  "A black blade. It thirsts.")
+
+(item thorn-blade "Thorn Blade" "Weapons/Rapier/Sprite.png"
+  (weapon (attack 7) (slots 2) (burned bane-scroll))
+  "Thorns on the grip, too.")
 
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
   "Iron-ring armor."

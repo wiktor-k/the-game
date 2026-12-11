@@ -20,7 +20,7 @@ use crate::{
     },
     case::Case,
     dialogue,
-    items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats},
+    items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, cursed},
     npc::Shop,
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
@@ -771,6 +771,8 @@ impl Menu {
         self.message = items::use_on(party, target, inventory, item);
         self.message_ticks = MESSAGE_TICKS;
         let sound = match ITEMS[item].effect {
+            Effect::Equip(..) if inventory[item] == left => Sfx::Denied,
+            Effect::Equip(..) if items::cursed(item) => Sfx::Curse,
             Effect::Equip(..) => Sfx::Equip,
             _ if inventory[item] < left => Sfx::Heal,
             _ => Sfx::Denied,
@@ -790,7 +792,9 @@ impl Menu {
                 .row(inventory, self.cursor)
                 .map_or(Action::None, Action::Open),
             Asking::Reset => {
-                self.scroll_pick = Some(usize::from(scrolls(inventory).next().is_some()));
+                self.scroll_pick = Some(usize::from(
+                    scrolls(inventory, &party[self.member]).next().is_some(),
+                ));
                 Action::Play(Sfx::Open)
             }
             // Putting one on from the bag, or choosing one on the status
@@ -904,6 +908,20 @@ impl Menu {
         let chosen = ui::step(row, pressed, rows.len());
         self.equip_row = Some(chosen);
         match rows[chosen] {
+            // Burned in: A says so, Y what it does.
+            EquipRow::Scroll(n) if stats.burned(n) && (pressed.a || pressed.y) => {
+                let scroll = stats.scrolls[n].map_or(0, |s| usize::from(s.scroll));
+                if pressed.a {
+                    self.say(format_args!("It won't come out."));
+                    return Action::Play(Sfx::Denied);
+                }
+                self.say(format_args!("{}", ITEMS[scroll].description));
+                Action::Play(Sfx::Open)
+            }
+            EquipRow::Gear(slot) if pressed.a && stats.worn(SLOTS[slot]).is_some_and(cursed) => {
+                self.say(format_args!("It won't come off!"));
+                Action::Play(Sfx::Denied)
+            }
             EquipRow::Scroll(n) if pressed.y && stats.scrolls[n].is_some() => {
                 (self.details, self.details_first, self.details_row) = (true, 0, n);
                 Action::Play(Sfx::Open)
@@ -912,7 +930,8 @@ impl Menu {
                 if stats.begun(n) {
                     self.confirm = Some((Asking::Reset, false));
                 } else {
-                    self.scroll_pick = Some(usize::from(scrolls(inventory).next().is_some()));
+                    let any = scrolls(inventory, stats).next().is_some();
+                    self.scroll_pick = Some(usize::from(any));
                 }
                 Action::Play(Sfx::Open)
             }
@@ -946,12 +965,16 @@ impl Menu {
             self.scroll_pick = None;
             return Action::Play(Sfx::Close);
         }
-        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory).count());
+        let Some(stats) = party.get(self.member) else {
+            self.scroll_pick = None;
+            return Action::None;
+        };
+        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory, stats).count());
         self.scroll_pick = Some(chosen);
         if pressed.a {
             let scroll = chosen
                 .checked_sub(1)
-                .and_then(|n| scrolls(inventory).nth(n));
+                .and_then(|n| scrolls(inventory, stats).nth(n));
             if let Some(stats) = party.get_mut(self.member) {
                 stats.socket(inventory, slot, scroll);
             }
@@ -1066,10 +1089,19 @@ impl Menu {
                 None => return Action::Play(Sfx::Denied),
                 Some(n) => {
                     let item = fitting(inventory, slot).nth(n);
-                    if let Some(item) = item {
-                        stats.use_item(inventory, item);
+                    match item {
+                        // A cursed one says so.
+                        Some(item) if items::cursed(item) => {
+                            self.message = stats.use_item(inventory, item);
+                            self.message_ticks = MESSAGE_TICKS;
+                            Sfx::Curse
+                        }
+                        Some(item) => {
+                            stats.use_item(inventory, item);
+                            Sfx::Equip
+                        }
+                        None => Sfx::Equip,
                     }
-                    Sfx::Equip
                 }
             };
             (self.slot, self.pick) = (None, None);
@@ -1291,6 +1323,19 @@ impl Menu {
                     }
                     let rows = (self.equip_row, &self.equip_first);
                     draw_equip(d, &body, stats, rows, &page)?;
+                    // What a piece or a scroll says, over the bottom.
+                    if self.message_ticks > 0 {
+                        let height = CHAR.height + 8;
+                        let at = Point::new(
+                            area.top_left.x,
+                            body.bottom_right().map_or(0, |p| p.y) - height as i32 + 3,
+                        );
+                        let note = Rectangle::new(at, Size::new(area.size.width, height));
+                        ui::window(d, &note)?;
+                        let ticks = u32::from(MESSAGE_TICKS - self.message_ticks);
+                        let width = note.size.width - 10;
+                        ui::marquee(d, &self.message, at + Point::new(5, 4), width, ticks, WHITE)?;
+                    }
                 }
             }
             Tab::Skills => {
@@ -2084,8 +2129,10 @@ fn skilled(party: &[Stats]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// The scrolls in the bag that teach a skill.
-fn scrolls(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    owned(inventory).filter(|&item| skills::taught(item).is_some())
+/// The scrolls in the bag that can go in `stats`' weapon, see
+/// [`Stats::takes`].
+fn scrolls<'a>(inventory: &'a [u8], stats: &'a Stats) -> impl Iterator<Item = usize> + 'a {
+    owned(inventory).filter(|&item| skills::taught(item).is_some() && stats.takes(item))
 }
 
 /// The spells the party knows, all learnt: whose and which, in order.
@@ -2340,11 +2387,14 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
         s.clear();
         match line {
             SkillLine::Spell(skill, progress) => {
-                let cost = stats.cost(skill, progress);
-                let _ = write!(s, "{cost}");
-                // Grey without the MP for it.
-                let short = cost > stats.mp;
-                let after = [(s.as_str(), if short { GREY } else { WHITE }), ("MP", GREY)];
+                let price = stats.price(skill, progress);
+                let _ = write!(s, "{}", price.amount());
+                // Grey without the MP (or HP) for it.
+                let short = !stats.affords(price);
+                let after = [
+                    (s.as_str(), if short { GREY } else { WHITE }),
+                    (price.unit(), GREY),
+                ];
                 let color = match () {
                     _ if short => GREY,
                     _ if usable_here(stats, skill, progress) => YELLOW,
@@ -2368,7 +2418,7 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
                     continue;
                 };
                 let _ = write!(s, "{own}+{theirs}");
-                let short = own > stats.mp || theirs > party[partner].mp;
+                let short = !stats.affords(own) || !party[partner].affords(theirs);
                 let color = if short { GREY } else { WHITE };
                 let after = [(s.as_str(), color), ("MP", GREY)];
                 skills::draw_row(d, (double, None, false), color, (left + 6, right, y), after)?;
@@ -2536,7 +2586,8 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let mut y = top + 5;
     let mut s = heapless::String::<8>::new();
     if !matches!(def.kind, Kind::Gain(..)) {
-        let _ = write!(s, "{} MP", stats.cost(skill, learning));
+        let price = stats.price(skill, learning);
+        let _ = write!(s, "{} {}", price.amount(), price.unit());
     }
     let row = (skill, None, stats.starred(skill));
     skills::draw_row(d, row, WHITE, (left, right, y), [("", GREY), (&s, GREY)])?;
@@ -2594,7 +2645,7 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     let line = CHAR.height as i32;
     let header = line + 6;
     let footer = ROW + 6;
-    let entries = 1 + scrolls(inventory).count();
+    let entries = 1 + scrolls(inventory, stats).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
     let area = Rectangle::new(
@@ -2614,7 +2665,7 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     divider(d, &area, top + line + 1)?;
 
     let first = (pick + 1).saturating_sub(visible);
-    let rows = core::iter::once(None).chain(scrolls(inventory).map(Some));
+    let rows = core::iter::once(None).chain(scrolls(inventory, stats).map(Some));
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {
@@ -2646,7 +2697,9 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
 
     // What the scroll teaches, as in the list; a spell they know, grey,
     // or to master.
-    let picked = pick.checked_sub(1).and_then(|n| scrolls(inventory).nth(n));
+    let picked = pick
+        .checked_sub(1)
+        .and_then(|n| scrolls(inventory, stats).nth(n));
     let Some(skill) = picked.and_then(skills::taught) else {
         return Ok(());
     };
@@ -2973,6 +3026,40 @@ mod tests {
         assert_eq!(menu.scroll_pick, Some(0), "no other scroll to pick");
         press(&mut menu, A, &mut inventory, &mut party);
         assert_eq!((party[0].scrolls[0], inventory[fury]), (None, 1));
+    }
+
+    /// A cursed weapon in the Equip tab: it won't come off, its burned
+    /// scroll won't come out (Y says what it does), and leaf scrolls aren't
+    /// offered for the other slot.
+    #[test]
+    fn cursed_in_the_equip_tab() {
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0)];
+        let mut menu = Menu::new(None);
+        let (fang, fire, care) = (item("night-fang"), item("fire-scroll"), item("heal-scroll"));
+        (inventory[fang], inventory[fire], inventory[care]) = (1, 1, 1);
+        party[0].use_item(&mut inventory, fang);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        assert_eq!(menu.tab, Tab::Equip);
+        press(&mut menu, A, &mut inventory, &mut party);
+        let denied = Action::Play(Sfx::Denied);
+        assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+        assert_eq!(
+            (menu.message.as_str(), menu.pick),
+            ("It won't come off!", None)
+        );
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+        assert_eq!(menu.message.as_str(), "It won't come out.");
+        press(&mut menu, Y, &mut inventory, &mut party);
+        assert_eq!(
+            menu.message.as_str(),
+            ITEMS[item("blood-scroll")].description
+        );
+        // The other slot: fire, not care.
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(scrolls(&inventory, &party[0]).collect::<Vec<_>>(), [fire]);
     }
 
     /// The Skills tab lists the doubles too, after a section for whom

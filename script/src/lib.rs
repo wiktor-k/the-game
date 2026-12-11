@@ -115,6 +115,14 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if anyone in the party wearing something cursed
+    /// equals `value`.
+    JumpIfCursed {
+        value: bool,
+        target: usize,
+    },
+    /// Takes off anything cursed the party wears, into the bag.
+    LiftCurse,
     /// Jump to `target` if a roll coming in under `percent` in a hundred
     /// equals `value`.
     JumpIfChance {
@@ -362,6 +370,10 @@ impl Op {
             Op::JumpIfFull { value, target } => {
                 format!("Op::JumpIfFull {{ value: {value}, target: {target} }}")
             }
+            Op::JumpIfCursed { value, target } => {
+                format!("Op::JumpIfCursed {{ value: {value}, target: {target} }}")
+            }
+            Op::LiftCurse => "Op::LiftCurse".into(),
             Op::JumpIfChance {
                 percent,
                 value,
@@ -1263,8 +1275,23 @@ pub struct Item {
     pub slots: u8,
     /// The skill a scroll teaches in a weapon's slot, from skills.lisp.
     pub teaches: Option<String>,
+    /// A dark scroll's curse, instead of teaching anything.
+    pub curse: Option<Curse>,
+    /// For a weapon: the scrolls burned into its first slots, by id, there
+    /// while it's worn and never coming out.
+    pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// What a dark scroll does to whoever wears it, burned into their weapon;
+/// the names match the game's `items::Curse`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Curse {
+    /// Techniques cost this many times their MP, in HP, and no MP.
+    Blood(u8),
+    /// One in this many of the HP their blows take comes back at them.
+    Recoil(u8),
 }
 
 /// Reads the item list; an item's number is its position in it.
@@ -1282,19 +1309,27 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\"), \
-                 optionally followed by (price n), (teaches skill) and, for what heals, \
+                 optionally followed by (price n), (teaches skill) or, for a dark scroll, \
+                 (curse (blood n)) or (curse (recoil n)) and, for what heals, \
                  (boost haste|guard|power|regen|focus)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
-        let (mut price, mut boost, mut teaches) = (None, None, None);
+        let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
         for option in rest {
             match form(option)? {
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
                 ("teaches", [skill], _) if teaches.is_none() => {
                     teaches = Some(symbol(skill)?.to_owned());
+                }
+                ("curse", [curse], _) if cursed.is_none() => {
+                    cursed = Some(match form(curse)? {
+                        ("blood", [n], _) => Curse::Blood(int(n, 1..=9)? as u8),
+                        ("recoil", [n], _) => Curse::Recoil(int(n, 1..=99)? as u8),
+                        _ => return Err(usage()),
+                    });
                 }
                 ("boost", [name], _) if boost.is_none() => {
                     boost = Some(Boost::named(symbol(name)?).ok_or_else(usage)?);
@@ -1313,12 +1348,14 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
-                 a weapon may add (critical n), (kill n) and (slots 1 or 2), any gear (counter n) \
+                 a weapon may add (critical n), (kill n), (slots 1 or 2) and (burned scroll …), \
+                 any gear (counter n) \
                  and another stat, up or down, like (speed -1)",
                 effect.line()
             )
         };
         let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
+        let mut burned = Vec::new();
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(scroll, _) if scroll == "scroll" => Effect::Scroll,
@@ -1382,6 +1419,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             }
                             (Slot::Weapon, ("kill", [n], _)) => kill = int(n, 0..=100)? as u8,
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
+                            (Slot::Weapon, ("burned", scrolls, _)) if !scrolls.is_empty() => {
+                                for scroll in scrolls {
+                                    burned.push(symbol(scroll)?.to_owned());
+                                }
+                            }
                             (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
                             (_, (name, [n], _))
                                 if let Some(other) = stat(name)
@@ -1405,9 +1447,19 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if boost.is_some() && !matches!(effect, Effect::Heal(_) | Effect::HealAll(_)) {
             return Err(format!("line {line}: only what heals can boost"));
         }
-        if effect == Effect::Scroll && (teaches.is_none() || price.is_some()) {
+        if effect == Effect::Scroll && (teaches.is_some() == cursed.is_some() || price.is_some()) {
             return Err(format!(
-                "line {line}: a scroll needs (teaches skill), and isn't sold"
+                "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
+                 and isn't sold"
+            ));
+        }
+        if effect != Effect::Scroll && cursed.is_some() {
+            return Err(format!("line {line}: only a scroll is dark"));
+        }
+        if burned.len() > usize::from(slots) {
+            return Err(format!(
+                "line {line}: {} scrolls burned into {slots} slots",
+                burned.len()
             ));
         }
         let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
@@ -1424,8 +1476,19 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             also,
             slots,
             teaches,
+            curse: cursed,
+            burned,
             boost,
         });
+    }
+    // What's burned into gear is a scroll.
+    for item in &items {
+        for id in &item.burned {
+            let scroll = items.iter().find(|i| i.id == *id);
+            if scroll.is_none_or(|i| i.effect != Effect::Scroll) {
+                return Err(format!("{}: {id}, burned in, isn't a scroll", item.id));
+            }
+        }
     }
     if items.len() > usize::from(u16::MAX) {
         return Err("too many items".into());
@@ -1951,6 +2014,8 @@ fn compile_with(
         }
         | Op::JumpIfLost { target, .. }
         | Op::JumpIfFull { target, .. }
+        | Op::JumpIfCursed { target, .. }
+        | Op::JumpIfSelf { target, .. }
         | Op::JumpIfChance { target, .. }
         | Op::JumpIfAlone { target, .. }
         | Op::JumpIfHpBelow { target, .. }
@@ -2694,6 +2759,10 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::Heal);
             }
+            "lift-curse" => {
+                arity(0..=0)?;
+                self.ops.push(Op::LiftCurse);
+            }
             "save" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Save);
@@ -3335,6 +3404,13 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
+            ("cursed", []) => {
+                self.ops.push(Op::JumpIfCursed {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("can-cast", [spell]) => {
                 let spell = self.spell(spell)?;
                 self.ops.push(Op::JumpIfCanCast {
@@ -3529,6 +3605,8 @@ mod tests {
         /// Which of `(one-of …)` happens.
         one_of: usize,
         gold: u32,
+        /// Whether anyone wears something cursed.
+        cursed: bool,
     }
 
     /// What `n` comes to in `state`.
@@ -3593,6 +3671,12 @@ mod tests {
                 Op::JumpIfLost { value, target } => (state.lost == *value).then_some(*target),
                 Op::JumpIfFull { value, target } => {
                     ((state.party.len() >= 3) == *value).then_some(*target)
+                }
+                Op::JumpIfCursed { value, target } => (state.cursed == *value).then_some(*target),
+                Op::LiftCurse => {
+                    said.push("curse lifted".into());
+                    state.cursed = false;
+                    None
                 }
                 Op::OneOf(n) => Some(pc + 1 + state.one_of.min(usize::from(*n) - 1)),
                 Op::TakePicked => {
@@ -3721,6 +3805,20 @@ mod tests {
         assert!(err("(on interact (when (> (+ 1) 1) (end)))").contains("expected a number"));
     }
 
+    /// `(cursed)` and `(lift-curse)`, for the frog.
+    #[test]
+    fn curses() {
+        let src = r#"(on interact (if (cursed) (do (lift-curse) (say "lifted")) (say "clean")))"#;
+        let mut state = State {
+            cursed: true,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["curse lifted", "lifted"]);
+        assert_eq!(talk(src, &mut state), ["clean"]);
+        let monster = r#"(monster g "G" "G" (hp 1) (speed 1) (on turn (lift-curse)))"#;
+        assert!(monsters_of(monster).is_err());
+    }
+
     /// Arithmetic: from the left, never below 0; dividing by 0 is a
     /// mistake.
     #[test]
@@ -3795,6 +3893,17 @@ mod tests {
                 ..
             }
         )));
+        // Its own flags' jumps land on ops, not labels.
+        let self_jump = ops.iter().find_map(|op| match op {
+            Op::JumpIfSelf { target, .. } => Some(*target),
+            _ => None,
+        });
+        let after = ops
+            .iter()
+            .position(|op| *op == Op::Spell(Spell::Rock, 60))
+            .unwrap()
+            + 1;
+        assert_eq!(self_jump, Some(after), "to after the when");
         assert!(m.script.hit.is_some());
         assert!(m.script.casts[Spell::Ice as usize].is_some());
         assert!(m.script.casts[Spell::Fire as usize].is_none());

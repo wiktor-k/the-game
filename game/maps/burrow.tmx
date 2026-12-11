@@ -122,7 +122,7 @@
     ; The wares, asked for either way.
     (when here:snake-wares
       (clear here:snake-wares)
-      (shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
+      (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
                    (heal-scroll 25) (cut-scroll 50)))))</property>
     <property name="sprite" value="Snake"/>
    </properties>

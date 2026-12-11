@@ -206,7 +206,7 @@
   </object>
   <object id="9" name="herb" gid="613" x="112" y="48" width="16" height="16">
    <properties>
-    <property name="contains" value="revive-herb"/>
+    <property name="contains" value="ginseng"/>
     <property name="tall" type="int" value="2"/>
    </properties>
   </object>

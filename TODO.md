@@ -7,12 +7,10 @@
 
 ## Next
 
-- The gear picker gets room for the item's description, a last warning
-  before equipping something cursed.
-- Bad and cursed gear (designed 2026-12-05):
-  - Scrolls burned into gear: filled dots in the description, shown only
-    while worn; A on one says it won't come out. Descriptions warn: plain
-    for good gear, a subtle hint for bad, menacing for cursed.
+- The gear picker gets room for the item's description. A 10-letter name
+  with two slots (the Night Fang) runs its second ring into the count.
+- Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
+  - Descriptions warn: plain for good gear, a subtle hint for bad.
   - Bad scrolls (Leak: ice, battle only, 1 in 3 at the wearer's turn loses
     1 MP, white "1 MP" popup) unlearn while worn: reverse bar (black fills
     from the left, numbers count down, "Unlearning"), full AP, no 75%
@@ -24,20 +22,11 @@
     (penalty applies), then it cracks into the clean scroll (`(cleans
     sap-scroll)`): Leak → Sap (party Sap: 0 MP). Bad scrolls don't fit
     weapon slots, good ones don't fit the charm.
-  - Cursed gear: a dark scroll (black orb, sticky): can't be unequipped,
-    jingle and message on equip. Lifted at the frog (see item 40 below).
-    No AP: the piece gets no AP, so it never wears off by itself. Optional
-    later: Saint's Ashes (steal-only, from the Skull) purify into an
-    awakened form (Night Fang → Dawn Fang: techs at half MP); Prayer
-    Beads suppress a curse without lifting it.
-  - Night Fang (Rin's sword, 2 slots): Blood Scroll (dark, techs cost
-    double their MP as HP), locked; no leaf scrolls in the other slot,
-    maybe no leaf spells for the wearer. A second dark scroll to check the
-    mechanics: Bane/Recoil Scroll, 1/8 of the damage dealt back to the
-    wielder. Dark scrolls configurable in `items.lisp`. Lifting: offer a
-    revive herb (rename it to a real plant, e.g. Ginseng) to the frog,
-    removing every cursed weapon from everyone; the frog greets with a
-    remark about the curse instead; with nothing cursed it says so.
+  - Cursed gear, later: Saint's Ashes (steal-only, from the Skull) purify
+    into an awakened form (Night Fang → Dawn Fang: techs at half MP);
+    Prayer Beads suppress a curse without lifting it; the conflict
+    between dark and leaf drawn out (maybe no leaf spells for whoever
+    wears a dark scroll).
   - Brawl Band (bad accessory): Fury (ATK +3) and Leak burned in.
   - Debug room behind a rock-breakable wall in the village (`here:`
     flag): two Brawl Bands, the Night Fang, a Lotus Charm, Triple AP and
@@ -65,8 +54,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
-- Items: the Glass Scroll (Mirror), not placed; `(kill n)` on a weapon;
-  accessories raising LUK.
+- Items: the Glass Scroll (Mirror), the Night Fang and the Thorn Blade,
+  not placed; `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.
 

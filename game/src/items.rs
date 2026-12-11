@@ -34,8 +34,32 @@ pub struct ItemDef {
     /// For a scroll: the skill it teaches in a weapon's slot, an index into
     /// [`SKILLS`](crate::assets::SKILLS).
     pub teaches: Option<u8>,
+    /// A dark scroll's curse, instead of teaching anything.
+    pub curse: Option<Curse>,
+    /// For a weapon: the scrolls burned into its first slots, there while
+    /// it's worn and never coming out.
+    pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// What a dark scroll does to whoever wears it, burned into their weapon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on items.lisp
+pub enum Curse {
+    /// Techniques cost this many times their MP, in HP, and no MP.
+    Blood(u8),
+    /// One in this many of the HP their blows take comes back at them.
+    Recoil(u8),
+}
+
+/// Whether `item` is cursed: a dark scroll burned into it. Worn, it won't
+/// come off.
+pub fn cursed(item: usize) -> bool {
+    ITEMS[item]
+        .burned
+        .iter()
+        .any(|&s| ITEMS[usize::from(s)].curse.is_some())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,7 +373,7 @@ impl Stats {
     /// A character as they join the party.
     pub fn new(character: u16) -> Self {
         let def = &CHARACTERS[usize::from(character)];
-        Self {
+        let mut stats = Self {
             character,
             name: def.name,
             hp: def.hp,
@@ -363,7 +387,9 @@ impl Stats {
             scrolls: [None; MAX_SLOTS],
             learnt: [0; SKILL_COUNT],
             affinity: def.affinity,
-        }
+        };
+        stats.burn_in();
+        stats
     }
 
     /// A stat with what the gear adds.
@@ -404,9 +430,30 @@ impl Stats {
         chances.fold(0, u8::saturating_add).min(100)
     }
 
-    /// Takes off what's in `slot`, back into `inventory`. Whether there was
-    /// anything.
+    /// Takes off what's in `slot`, back into `inventory`, unless it's
+    /// cursed. Whether it came off.
     pub fn unequip(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
+        if self.worn(slot).is_some_and(cursed) {
+            return false;
+        }
+        self.take_off(inventory, slot)
+    }
+
+    /// Takes off anything cursed they wear, back into `inventory`: the
+    /// curse lifted. Whether there was anything.
+    pub fn lift_curse(&mut self, inventory: &mut [u8]) -> bool {
+        let cursed = SLOTS
+            .iter()
+            .filter(|&&slot| self.worn(slot).is_some_and(cursed));
+        let slots: heapless::Vec<Slot, { SLOTS.len() }> = cursed.copied().collect();
+        for &slot in &slots {
+            self.take_off(inventory, slot);
+        }
+        !slots.is_empty()
+    }
+
+    /// Takes off what's in `slot`, back into `inventory`, cursed or not.
+    fn take_off(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
         // A weapon's scrolls come out with it, their progress lost.
         if slot == Slot::Weapon {
             self.unsocket_all(inventory);
@@ -553,11 +600,19 @@ impl Stats {
             inventory[item] -= 1;
             let _ = write!(message, "{} +{n} for good!", growth.label());
         } else if let Effect::Equip(slot, ..) = ITEMS[item].effect {
-            // What was on goes back in the bag.
-            self.unequip(inventory, slot);
+            // What was on goes back in the bag, unless it's cursed.
+            if !self.unequip(inventory, slot) && self.worn(slot).is_some() {
+                let _ = message.push_str("It won't come off!");
+                return message;
+            }
             self.gear[slot as usize] = Some(item as u16);
+            self.burn_in();
             inventory[item] -= 1;
-            let _ = message.push_str("Equipped.");
+            if cursed(item) {
+                let _ = write!(message, "It won't let go of {}!", self.name);
+            } else {
+                let _ = message.push_str("Equipped.");
+            }
         } else if let Effect::Mp(_) = ITEMS[item].effect {
             if after == now {
                 let full = if self.hp == 0 {

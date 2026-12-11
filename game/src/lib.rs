@@ -2694,17 +2694,17 @@ mod tests {
         game.inventory[item_index(item)]
     }
 
-    /// The herb at home, a tile object holding a revive herb: picked once,
+    /// The herb at home, a tile object holding ginseng: picked once,
     /// gone then for good.
     #[test]
     fn the_herb_at_home_is_picked_once() {
         let mut game = next_to(&assets::HOME, "herb", Dir::Down, Dir::Up);
         let herb = game.npcs.iter().position(|n| n.def.name == "herb").unwrap();
-        let before = has(&game, "revive-herb");
+        let before = has(&game, "ginseng");
         for _ in 0..20 {
             tap(&mut game, PRESS_A);
         }
-        assert_eq!(has(&game, "revive-herb"), before + 1);
+        assert_eq!(has(&game, "ginseng"), before + 1);
         assert!(!game.npcs[herb].present(), "still there");
         let flag = game.npcs[herb].def.unless.unwrap();
         assert!(game.flags[usize::from(flag)]);
@@ -3215,9 +3215,9 @@ mod tests {
         let text = game.dialogue.as_ref().map(|d| d.text);
         assert!(text.is_some_and(|t| t.contains("Pleasure")), "{text:?}");
         tap(&mut game, PRESS_A);
-        // Asked again: the wares. A Revive Herb for 8 is too much; with
+        // Asked again: the wares. Ginseng for 8 is too much; with
         // 8, bought.
-        let herb = item_index("revive-herb");
+        let herb = item_index("ginseng");
         until_choosing(&mut game, 10);
         tap(&mut game, down);
         tap(&mut game, PRESS_A);
@@ -5896,6 +5896,78 @@ mod battle_tests {
         // Once whole, it does what comes next: it attacks, as with nothing.
         let hp = game.party[0].hp;
         fight_until(&mut game, &DEFEND, |game| game.party[0].hp < hp);
+    }
+
+    /// A Bane Scroll worn: an eighth of a blow, rounded up, comes back,
+    /// never the last HP.
+    #[test]
+    fn recoil_bites_back() {
+        let mut game = fight(0);
+        let blade = item_index("thorn-blade");
+        game.inventory[blade] = 1;
+        game.party[0].use_item(&mut game.inventory, blade);
+        game.party[0].hp = 999;
+        // A bat: it doesn't split, nor answer.
+        let bat = &assets::MONSTERS[usize::from(monster_index("Bat"))];
+        game.battle.as_mut().unwrap().set_def(0, bat);
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 999);
+        fight_until(&mut game, &[A, A], |game| {
+            game.battle.as_ref().unwrap().enemy_hp(0) < 999
+        });
+        let dealt = 999 - game.battle.as_ref().unwrap().enemy_hp(0);
+        assert_eq!(game.party[0].hp, 999 - dealt.div_ceil(8));
+    }
+
+    /// A Blood Scroll worn: a technique takes twice its MP in HP, shown,
+    /// and no MP.
+    #[test]
+    fn blood_for_techniques() {
+        let mut game = fight(0);
+        let fang = item_index("night-fang");
+        game.inventory[fang] = 1;
+        let hero = &mut game.party[0];
+        hero.use_item(&mut game.inventory, fang);
+        let cut = skill_index("quick-draw");
+        hero.learnt[cut] = 1;
+        (hero.hp, hero.max_hp, hero.mp) = (500, 500, 20);
+        let Game { battle, party, .. } = &mut game;
+        battle
+            .as_mut()
+            .unwrap()
+            .try_cast(party, 0, cut, battle::Fighter::Enemy(0));
+        let mp = assets::SKILLS[cut].mp;
+        assert_eq!((game.party[0].hp, game.party[0].mp), (500 - 2 * mp, 20));
+    }
+
+    /// `(lift-curse)` takes off what's cursed, into the bag; `(cursed)`
+    /// says whether anything is.
+    #[test]
+    fn lifting_a_curse() {
+        use npc::Op;
+        let mut game = in_the_village();
+        (game.sleep, game.dialogue) = (None, None);
+        let fang = item_index("night-fang");
+        game.inventory[fang] = 1;
+        game.party[0].use_item(&mut game.inventory, fang);
+        static OPS: [Op; 3] = [
+            Op::JumpIfCursed {
+                value: false,
+                target: 2,
+            },
+            Op::LiftCurse,
+            Op::End,
+        ];
+        let def = npc::NpcDef {
+            ops: &OPS,
+            start: Some(0),
+            ..*game.npcs[0].def
+        };
+        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        game.update(Buttons::default());
+        assert_eq!(
+            (game.party[0].worn(Slot::Weapon), game.inventory[fang]),
+            (None, 1)
+        );
     }
 
     /// A monster that steals takes something from the bag, never a key
@@ -9049,11 +9121,11 @@ mod item_tests {
         assert_eq!(game.inventory[medipack], 1, "used at full HP");
     }
 
-    /// Food doesn't reach the fallen; a revive herb does, and only them.
+    /// Food doesn't reach the fallen; ginseng does, and only them.
     #[test]
     fn reviving_the_fallen() {
         let id = |id| assets::ITEM_IDS.iter().position(|&i| i == id).unwrap();
-        let (onigiri, herb) = (id("onigiri"), id("revive-herb"));
+        let (onigiri, herb) = (id("onigiri"), id("ginseng"));
         let Effect::Revive(hp) = ITEMS[herb].effect else {
             panic!("the herb doesn't revive");
         };

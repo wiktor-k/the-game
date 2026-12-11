@@ -20,7 +20,7 @@ use crate::{
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Op},
-    skills::{self, Kind, MAX_SLOTS, Progress, Reach, Spread, heals, heals_all},
+    skills::{self, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, heals, heals_all},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
 };
@@ -626,16 +626,16 @@ pub(crate) fn skill_list(
     list
 }
 
-/// Whether party member `m` has the MP for `skill`, `progress` along; for
-/// a double, whoever does it with them too.
+/// Whether party member `m` can pay for `skill`, `progress` along; for a
+/// double, whoever does it with them too.
 pub(crate) fn affordable(
     party: &Party,
     m: usize,
     (skill, progress): (usize, Option<Progress>),
 ) -> bool {
     match skills::shares(party, m, skill) {
-        Some((mine, p, theirs)) => mine <= party[m].mp && theirs <= party[p].mp,
-        None => party[m].cost(skill, progress) <= party[m].mp,
+        Some((mine, p, theirs)) => party[m].affords(mine) && party[p].affords(theirs),
+        None => party[m].affords(party[m].price(skill, progress)),
     }
 }
 
@@ -987,7 +987,7 @@ impl Battle {
             s.clear();
             let _ = match skills::shares(party, member, skill) {
                 Some((mine, _, theirs)) => write!(s, "{mine}+{theirs}"),
-                None => write!(s, "{}", stats.cost(skill, progress)),
+                None => write!(s, "{}", stats.price(skill, progress)),
             };
             // Grey without the MP for it.
             let affordable = affordable(party, member, (skill, progress));
@@ -1017,11 +1017,15 @@ impl Battle {
         let partner = skills::shares(party, member, skill);
         let color = match (affordable(party, member, (skill, progress)), progress) {
             (false, _) => {
+                let mine = match partner {
+                    Some((mine, ..)) => mine,
+                    None => stats.price(skill, progress),
+                };
                 let _ = match partner {
-                    Some((mine, p, _)) if mine <= stats.mp => {
-                        write!(second, "{} lacks MP", party[p].name)
+                    Some((_, p, theirs)) if stats.affords(mine) => {
+                        write!(second, "{} lacks {}", party[p].name, theirs.unit())
                     }
-                    _ => second.write_str("Not enough MP"),
+                    _ => write!(second, "Not enough {}", mine.unit()),
                 };
                 GREY
             }
@@ -1211,6 +1215,14 @@ impl Battle {
             self.wait[Self::slot(fighter)] = self.delay(fighter, party);
         }
         revived
+    }
+
+    /// Party member `m` pays `price`: HP lost shows.
+    fn pay(&mut self, party: &mut Party, m: usize, price: Price) {
+        party[m].pay(price);
+        if let Price::Hp(hp) = price {
+            self.popup(self.spots[m], hp, Number::Damage);
+        }
     }
 
     /// Whether there's room for another monster.
@@ -1515,8 +1527,8 @@ impl Battle {
         let spells = party[member].spells();
         let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
         let stats = &mut party[member];
-        let (cost, power) = (stats.cost(skill, progress), stats.power(skill, progress));
-        stats.mp = stats.mp.saturating_sub(cost);
+        let (price, power) = (stats.price(skill, progress), stats.power(skill, progress));
+        self.pay(party, member, price);
         if self.roll() % 100 >= skills::success(progress) {
             match SKILLS[skill].kind {
                 Kind::Tech(..) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
@@ -1656,8 +1668,12 @@ impl Battle {
             return None;
         };
         let (doer, giver) = skills::pair(party, member, skill)?;
-        party[doer].mp = party[doer].mp.saturating_sub(SKILLS[tech].mp);
-        party[giver].mp = party[giver].mp.saturating_sub(SKILLS[spell].mp);
+        let (theirs, own) = (
+            party[doer].price(tech, None),
+            party[giver].price(spell, None),
+        );
+        self.pay(party, doer, theirs);
+        self.pay(party, giver, own);
         party[giver].lean(element, skills::CAST_STEP);
         let other = Fighter::Party(if doer == member { giver } else { doer });
         let rank = u32::from(SKILLS[skill].rank);
@@ -2280,7 +2296,7 @@ impl Battle {
                             self.popup(self.over(target), 0, Number::Death);
                             sound = Some(Sfx::Slash);
                         } else if ticks == STEP_IN {
-                            sound = Some(self.land(target, damage, party));
+                            sound = Some(self.land(who, target, damage, party));
                             if critical {
                                 self.flash = FLASH_TICKS;
                             }
@@ -2333,7 +2349,7 @@ impl Battle {
                                 }
                                 // Bounced back to a monster, it has none.
                                 (true, Fighter::Enemy(_)) => {}
-                                _ => self.spell_lands(spell, target, damage, party),
+                                _ => self.spell_lands(spell, who, target, damage, party),
                             }
                             sound = Some(Sfx::Hit);
                         }
@@ -2358,8 +2374,8 @@ impl Battle {
                             for e in (0..self.enemies.len()).filter(|&e| hit & 1 << e != 0) {
                                 let foe = Fighter::Enemy(e);
                                 match spell {
-                                    Some(spell) => self.spell_lands(spell, foe, damage, party),
-                                    None => _ = self.land(foe, damage, party),
+                                    Some(spell) => self.spell_lands(spell, who, foe, damage, party),
+                                    None => _ = self.land(who, foe, damage, party),
                                 }
                             }
                             sound = Some(Sfx::Hit);
@@ -2381,8 +2397,14 @@ impl Battle {
                                 (self.tech_damage(who, e, power, party), Fighter::Enemy(e));
                             // A double's element counts, as a spell's.
                             match with {
-                                Some((element, _)) => self.spell_lands(element, foe, damage, party),
-                                None => _ = self.land(foe, damage, party),
+                                Some((element, _)) => self.spell_lands(
+                                    element,
+                                    Fighter::Party(who),
+                                    foe,
+                                    damage,
+                                    party,
+                                ),
+                                None => _ = self.land(Fighter::Party(who), foe, damage, party),
                             }
                             sound = Some(Sfx::Slash);
                         }
@@ -3048,11 +3070,18 @@ impl Battle {
 
     /// A spell lands. On a monster, its element counts, and if it hurt, it
     /// may leave a status ([`STATUS_CHANCE`]), but not on a boss.
-    fn spell_lands(&mut self, spell: Spell, target: Fighter, damage: u16, party: &mut Party) {
+    fn spell_lands(
+        &mut self,
+        spell: Spell,
+        who: Fighter,
+        target: Fighter,
+        damage: u16,
+        party: &mut Party,
+    ) {
         let damage = self.spread(damage);
         // A monster's own, bounced back, counts its element too.
         let Fighter::Enemy(e) = target else {
-            self.land(target, damage, party);
+            self.land(who, target, damage, party);
             return;
         };
         let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
@@ -3062,7 +3091,7 @@ impl Battle {
             self.popup(self.over(target), damage, Number::Hp);
             return;
         }
-        self.land(target, damage, party);
+        self.land(who, target, damage, party);
         let enemy = &self.enemies[e];
         if damage == 0 || enemy.hp == 0 || enemy.def.boss {
             return;
@@ -3191,7 +3220,17 @@ impl Battle {
     }
 
     /// A strike lands: the damage, its number, its sound.
-    fn land(&mut self, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
+    fn land(&mut self, who: Fighter, target: Fighter, damage: u16, party: &mut Party) -> Sfx {
+        // A Bane Scroll worn: some of a blow at a monster comes back.
+        if let (Fighter::Party(m), Fighter::Enemy(_)) = (who, target)
+            && let Some(n) = party[m].recoil()
+        {
+            let back = damage.div_ceil(n).min(party[m].hp.saturating_sub(1));
+            if back > 0 {
+                party[m].hp -= back;
+                self.popup(self.spots[m], back, Number::Damage);
+            }
+        }
         match target {
             Fighter::Enemy(e) => {
                 let enemy = &self.enemies[e];

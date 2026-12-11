@@ -496,7 +496,7 @@ fn main() {
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             boost: {} }},",
+             curse: {}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
             item.description,
@@ -507,6 +507,9 @@ fn main() {
             item.also
                 .map_or("None".into(), |(stat, n)| format!("Some((Stat::{stat:?}, {n}))")),
             item.slots,
+            item.curse
+                .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
+            item.burned.iter().map(|id| ctx.item_index(id)).collect::<Vec<_>>(),
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
         )

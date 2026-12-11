@@ -7,7 +7,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     assets::{ITEMS, SKILL_COUNT, SKILLS, Sheet},
-    items::{Growth, Slot, Spell, Stat, Stats},
+    items::{Curse, Growth, Slot, Spell, Stat, Stats},
     ui::{self, CHAR, GREY},
 };
 
@@ -157,6 +157,39 @@ pub struct Socketed {
     pub scroll: u16,
     pub ap: u16,
     pub gained: u8,
+}
+
+/// What using a skill costs: MP, or with a Blood Scroll worn, a
+/// technique's HP, which never takes the last of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Price {
+    Mp(u16),
+    Hp(u16),
+}
+
+impl Price {
+    pub fn amount(self) -> u16 {
+        match self {
+            Price::Mp(n) | Price::Hp(n) => n,
+        }
+    }
+
+    pub fn unit(self) -> &'static str {
+        match self {
+            Price::Mp(_) => "MP",
+            Price::Hp(_) => "HP",
+        }
+    }
+}
+
+impl core::fmt::Display for Price {
+    /// The number, with "HP" after it if it's HP: MP goes without saying.
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        match self {
+            Price::Mp(mp) => write!(f, "{mp}"),
+            Price::Hp(hp) => write!(f, "{hp}HP"),
+        }
+    }
 }
 
 /// How far along learning is: AP had, of AP needed; or mastering, points
@@ -456,13 +489,65 @@ impl Stats {
         *a = (*a + by).clamp(-MAX_AFFINITY, MAX_AFFINITY);
     }
 
+    /// Whether the scroll in slot `n` is burned into their weapon: it
+    /// never comes out.
+    pub fn burned(&self, n: usize) -> bool {
+        let burned = self.worn(Slot::Weapon).and_then(|w| ITEMS[w].burned.get(n));
+        burned.is_some_and(|&b| self.scrolls[n].is_some_and(|s| s.scroll == b))
+    }
+
+    /// Their weapon's burned scrolls in its first slots, as it's put on.
+    pub(crate) fn burn_in(&mut self) {
+        let Some(weapon) = self.worn(Slot::Weapon) else {
+            return;
+        };
+        for (slot, &scroll) in self.scrolls.iter_mut().zip(ITEMS[weapon].burned) {
+            *slot = Some(Socketed {
+                scroll,
+                ap: 0,
+                gained: 0,
+            });
+        }
+    }
+
+    /// The curses of the dark scrolls in their weapon.
+    fn curses(&self) -> impl Iterator<Item = Curse> + '_ {
+        let scrolls = self.scrolls.iter().flatten();
+        scrolls.filter_map(|s| ITEMS[usize::from(s.scroll)].curse)
+    }
+
+    /// With a Blood Scroll worn, how many times their MP a technique costs
+    /// in HP.
+    pub fn blood(&self) -> Option<u16> {
+        self.curses().find_map(|c| match c {
+            Curse::Blood(n) => Some(u16::from(n)),
+            _ => None,
+        })
+    }
+
+    /// With a Bane Scroll worn, one in how many of the HP their blows take
+    /// comes back at them.
+    pub fn recoil(&self) -> Option<u16> {
+        self.curses().find_map(|c| match c {
+            Curse::Recoil(n) => Some(u16::from(n)),
+            _ => None,
+        })
+    }
+
+    /// Whether `scroll` may go in their weapon's free slot: a dark one in it
+    /// keeps leaf scrolls out.
+    pub fn takes(&self, scroll: usize) -> bool {
+        let leaf = taught(scroll).is_some_and(|s| home(s) == Some(LEAF));
+        !leaf || self.curses().next().is_none()
+    }
+
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,
     /// its progress lost, back into `inventory`. The same kind again does
-    /// nothing.
+    /// nothing, as does anything in a burned one's slot.
     pub fn socket(&mut self, inventory: &mut [u8], n: usize, scroll: Option<usize>) {
         debug_assert!(scroll.is_none() || n < self.slots(), "no slot {n}");
         let had = self.scrolls[n].map(|s| usize::from(s.scroll));
-        if had == scroll {
+        if had == scroll || self.burned(n) {
             return;
         }
         if let Some(had) = had {
@@ -479,9 +564,13 @@ impl Stats {
         });
     }
 
-    /// Takes every scroll out of their weapon, back into `inventory`.
+    /// Takes every scroll out of their weapon, back into `inventory`; the
+    /// burned ones stay with it.
     pub fn unsocket_all(&mut self, inventory: &mut [u8]) {
         for n in 0..MAX_SLOTS {
+            if self.burned(n) {
+                self.scrolls[n] = None;
+            }
             self.socket(inventory, n, None);
         }
     }
@@ -505,6 +594,32 @@ impl Stats {
         }
         spells.sort_unstable_by_key(|&(s, _)| by_mp(s));
         spells
+    }
+
+    /// What using `skill` costs them, `progress` along: its MP, or with a
+    /// Blood Scroll worn, a technique's in HP.
+    pub fn price(&self, skill: usize, progress: Option<Progress>) -> Price {
+        let mp = self.cost(skill, progress);
+        match (SKILLS[skill].kind, self.blood()) {
+            (Kind::Tech(..), Some(times)) => Price::Hp(mp.saturating_mul(times)),
+            _ => Price::Mp(mp),
+        }
+    }
+
+    /// Whether they can pay `price`: HP never to the last of it.
+    pub fn affords(&self, price: Price) -> bool {
+        match price {
+            Price::Mp(mp) => self.mp >= mp,
+            Price::Hp(hp) => self.hp > hp,
+        }
+    }
+
+    /// Pays `price`.
+    pub fn pay(&mut self, price: Price) {
+        match price {
+            Price::Mp(mp) => self.mp = self.mp.saturating_sub(mp),
+            Price::Hp(hp) => self.hp = self.hp.saturating_sub(hp).max(1),
+        }
     }
 
     /// What casting `skill` costs them, `progress` along if being learnt:
@@ -652,13 +767,17 @@ pub fn pair(party: &[Stats], m: usize, skill: usize) -> Option<(usize, usize)> {
 }
 
 /// What double technique `skill` costs party member `m`, who does it with
-/// them and what it costs them: the MP of what each does.
-pub fn shares(party: &[Stats], m: usize, skill: usize) -> Option<(u16, usize, u16)> {
+/// them and what it costs them: the price of what each does, see
+/// [`Stats::price`].
+pub fn shares(party: &[Stats], m: usize, skill: usize) -> Option<(Price, usize, Price)> {
     let (doer, giver) = pair(party, m, skill)?;
     let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
         return None;
     };
-    let (tech, spell) = (SKILLS[tech].mp, SKILLS[spell].mp);
+    let (tech, spell) = (
+        party[doer].price(tech, None),
+        party[giver].price(spell, None),
+    );
     Some(match doer == m {
         true => (tech, giver, spell),
         false => (spell, doer, tech),
@@ -841,6 +960,71 @@ mod tests {
             stats.socket(&mut inventory, n, Some(item(id)));
         }
         (stats, inventory)
+    }
+
+    /// The Night Fang: its Blood Scroll burned in, there only while worn;
+    /// it won't come off, nor the scroll out; leaf scrolls stay out of the
+    /// other slot; it gets no AP; techniques cost twice their MP in HP,
+    /// never the last of it. Lifted, it goes in the bag, still cursed.
+    #[test]
+    fn the_night_fang() {
+        let mut stats = Stats::new(0);
+        let mut inventory = [0; ITEM_COUNT];
+        let (fang, blood) = (item("night-fang"), item("blood-scroll"));
+        inventory[fang] = 1;
+        assert_eq!(
+            stats.use_item(&mut inventory, fang).as_str(),
+            "It won't let go of Hero!"
+        );
+        assert_eq!(stats.worn(Slot::Weapon), Some(fang));
+        assert!(stats.burned(0) && !stats.burned(1));
+        assert_eq!(stats.scrolls[0].map(|s| usize::from(s.scroll)), Some(blood));
+        // Stuck.
+        assert!(!stats.unequip(&mut inventory, Slot::Weapon));
+        inventory[item("katana")] = 1;
+        let message = stats.use_item(&mut inventory, item("katana"));
+        assert_eq!(message.as_str(), "It won't come off!");
+        assert_eq!(
+            (stats.worn(Slot::Weapon), inventory[item("katana")]),
+            (Some(fang), 1)
+        );
+        let fire = item("fire-scroll");
+        inventory[fire] = 1;
+        stats.socket(&mut inventory, 0, Some(fire));
+        assert_eq!(stats.scrolls[0].map(|s| usize::from(s.scroll)), Some(blood));
+        // No leaf in the other slot; anything else.
+        assert!(!stats.takes(item("heal-scroll")) && stats.takes(fire));
+        stats.socket(&mut inventory, 1, Some(fire));
+        // No AP for it: it stays, and fire learns alone.
+        stats.teach(5000);
+        assert!(stats.burned(0) && stats.learnt[skill("fire")] == 1);
+        // Techniques in HP, spells in MP.
+        let (cut, care) = (skill("quick-draw"), skill("heal"));
+        let mp = SKILLS[cut].mp;
+        assert_eq!(stats.price(cut, None), Price::Hp(2 * mp));
+        assert_eq!(stats.price(care, None), Price::Mp(SKILLS[care].mp));
+        stats.hp = 2 * mp;
+        assert!(!stats.affords(Price::Hp(2 * mp)), "the last HP");
+        stats.pay(Price::Hp(2 * mp + 5));
+        assert_eq!(stats.hp, 1);
+        // Lifted: in the bag, the scroll gone with it, cursed again on.
+        assert!(stats.lift_curse(&mut inventory));
+        assert_eq!((stats.worn(Slot::Weapon), inventory[fang]), (None, 1));
+        assert_eq!((stats.scrolls, inventory[blood]), ([None; MAX_SLOTS], 0));
+        assert_eq!(stats.price(cut, None), Price::Mp(mp));
+        assert!(!stats.lift_curse(&mut inventory));
+        stats.use_item(&mut inventory, fang);
+        assert!(stats.burned(0) && stats.blood() == Some(2));
+    }
+
+    /// The Thorn Blade: its Bane Scroll sends some of every blow back.
+    #[test]
+    fn the_thorn_blade() {
+        let mut stats = Stats::new(0);
+        let mut inventory = [0; ITEM_COUNT];
+        inventory[item("thorn-blade")] = 1;
+        stats.use_item(&mut inventory, item("thorn-blade"));
+        assert_eq!((stats.recoil(), stats.blood()), (Some(8), None));
     }
 
     /// A gain counts in as it's learnt, by its progress, then for good;

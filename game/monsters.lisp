@@ -104,7 +104,7 @@
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
-  (on dead (drop question-seed 1) (drop life-scroll 2) (drop spring-water 3) (drop heal-scroll 4) (drop mushroom-card 5) (drop revive-herb 8) (drop apple 40)))
+  (on dead (drop question-seed 1) (drop life-scroll 2) (drop spring-water 3) (drop heal-scroll 4) (drop mushroom-card 5) (drop ginseng 8) (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop fury-scroll 2) (drop spider-card 5) (drop yakitori 15) (drop apple 40)))

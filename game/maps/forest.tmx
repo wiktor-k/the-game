@@ -375,7 +375,7 @@
   </object>
   <object id="8" name="chest" x="88" y="462">
    <properties>
-    <property name="chest" value="revive-herb"/>
+    <property name="chest" value="ginseng"/>
     <property name="count" type="int" value="2"/>
    </properties>
    <point/>

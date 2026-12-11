@@ -9,7 +9,7 @@ use crate::{
     assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
-    items::{self, Party, SLOTS, Spell, Stats},
+    items::{self, Party, SLOTS, Spell, Stats, cursed},
     map::{Map, TILE},
     skills,
 };
@@ -161,6 +161,14 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Jump to `target` if anyone in the party wearing something cursed
+    /// equals `value`.
+    JumpIfCursed {
+        value: bool,
+        target: u16,
+    },
+    /// Takes off anything cursed the party wears, into the bag.
+    LiftCurse,
     JumpIfChance {
         percent: u8,
         value: bool,
@@ -960,6 +968,20 @@ impl Npc {
                 Op::JumpIfFull { value, target } => {
                     if world.party.is_full() == value {
                         thread.pc = target;
+                    }
+                }
+                Op::JumpIfCursed { value, target } => {
+                    let cursed = world
+                        .party
+                        .iter()
+                        .any(|s| s.gear.iter().flatten().any(|&i| cursed(usize::from(i))));
+                    if cursed == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::LiftCurse => {
+                    for stats in world.party.iter_mut() {
+                        stats.lift_curse(world.inventory);
                     }
                 }
                 Op::JumpIfChance {

@@ -453,6 +453,23 @@ back; `vanish` hides it in a puff of smoke.
   (when wall-broken (hide)))
 ```
 
+## `lift-curse`
+
+```
+(lift-curse)
+```
+
+Map. Takes off anything cursed the party wears, into the bag, still
+cursed (see `game/README.md`). The frog, for ginseng:
+
+```lisp
+(ginseng
+  (if (cursed)
+    (do (take ginseng) (sound revive) (lift-curse)
+        (say "The frog gulps the ginseng. The dark blade slips free!"))
+    (say "Ribbit. Nothing here is cursed. Keep the ginseng.")))
+```
+
 ## `heal`
 
 ```
@@ -530,7 +547,7 @@ Map. The same, selling for Scales, the snake's money, at these prices; it
 buys nothing.
 
 ```lisp
-(shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12))
+(shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12))
 ```
 
 ## `give-cards`
@@ -946,6 +963,7 @@ Map:
 - `(has item n)`: at least `n` (1 if left out) in the bag.
 - `(in-party character)`.
 - `(party-full)`.
+- `(cursed)`: someone in the party wears something cursed.
 - `(picked item)`: what the last `pick-item` got.
 - `(can-cast spell)`: someone has learnt it, or a scroll teaching it is in
   the bag.
