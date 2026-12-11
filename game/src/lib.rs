@@ -8356,9 +8356,7 @@ mod item_tests {
     #[test]
     fn holding_down_scrolls_lists() {
         let mut game = in_the_village();
-        for item in 0..10 {
-            game.inventory[item] = 1;
-        }
+        game.inventory[..10].fill(1);
         let down = Buttons {
             down: true,
             ..Default::default()

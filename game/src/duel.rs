@@ -1103,11 +1103,11 @@ mod tests {
         let owned = owned();
         let mut duel = Duel::new(&[5], &[], 2, false, &owned, &[], 9);
         duel.board = Board::new(&[]);
-        for at in 0..2 * HAND {
+        for (at, square) in duel.board.0.iter_mut().enumerate().take(2 * HAND) {
             let owner = if at % 2 == 0 { Side::You } else { Side::Them };
             let mut card = Placed::of(at % 5, owner);
             card.side = if at < you { Side::You } else { Side::Them };
-            duel.board.0[at] = Square::Card(card);
+            *square = Square::Card(card);
         }
         duel.shown = duel.board.clone();
         duel.finish();

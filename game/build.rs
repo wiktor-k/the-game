@@ -2072,7 +2072,9 @@ fn solid_pixels(path: &Path) -> (u32, Vec<bool>) {
     let info = reader.next_frame(&mut buf).unwrap();
     let solid = match info.color_type {
         png::ColorType::Rgba => buf[..info.buffer_size()]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|px| px[3] > 0)
             .collect(),
         _ => vec![true; (info.width * info.height) as usize],
