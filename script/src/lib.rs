@@ -1337,17 +1337,65 @@ pub struct Item {
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
     pub also: Option<(Stat, i16)>,
-    /// For a weapon: how many scrolls it holds.
+    /// For a weapon: how many scrolls it holds; for an accessory, how many
+    /// are burned in.
     pub slots: u8,
     /// The skill a scroll teaches in a weapon's slot, from skills.lisp.
     pub teaches: Option<String>,
     /// A dark scroll's curse, instead of teaching anything.
     pub curse: Option<Curse>,
     /// For a weapon: the scrolls burned into its first slots, by id, there
-    /// while it's worn and never coming out.
+    /// while it's worn and never coming out. For an accessory: scrolls
+    /// whose gains are its stats, see [`burn_in`].
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// Most scrolls burned into an accessory, as a weapon holds at most.
+const MAX_BURNED: usize = 2;
+
+/// Folds the gains of the scrolls burned into accessories into their
+/// stats, as if their own: `(accessory (burned wall-scroll))` is DEF +6.
+/// Only scrolls of a gain to attack, defense or speed burn into one, two
+/// stats at most with its own; into a weapon, only dark ones, for now.
+pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
+    for i in 0..items.len() {
+        for id in items[i].burned.clone() {
+            let scroll = items.iter().find(|item| item.id == id);
+            let teaches = scroll.and_then(|scroll| scroll.teaches.as_deref());
+            let kind = teaches
+                .and_then(|t| skills.iter().find(|s| s.id == t))
+                .map(|s| s.kind);
+            let Item {
+                id: gear,
+                effect,
+                also,
+                ..
+            } = &mut items[i];
+            let Effect::Equip(slot, raised, n) = effect else {
+                return Err(format!("{gear}: only gear has scrolls burned in"));
+            };
+            let wrong = || {
+                format!(
+                    "{gear}: {id} can't be burned in: only dark scrolls go into a weapon, \
+                     and scrolls raising attack, defense or speed into an accessory"
+                )
+            };
+            match (*slot, kind) {
+                (Slot::Weapon, None) => {}
+                (Slot::Accessory, Some(SkillKind::Gain(Growth::Stat(stat), gain))) => match also {
+                    _ if *n == 0 => (*raised, *n) = (stat, gain),
+                    _ if *raised == stat => *n += gain,
+                    None => *also = Some((stat, gain as i16)),
+                    Some((other, m)) if *other == stat => *m += gain as i16,
+                    Some(_) => return Err(format!("{gear}: more than two stats")),
+                },
+                _ => return Err(wrong()),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What a dark scroll does to whoever wears it, burned into their weapon;
@@ -1415,6 +1463,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
                  a weapon may add (critical n), (kill n), (slots 1 or 2) and (burned scroll …), \
+                 an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
                  any gear (counter n) \
                  and another stat, up or down, like (speed -1)",
                 effect.line()
@@ -1459,7 +1508,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
                 }
-                (slot @ ("weapon" | "armor" | "accessory"), [raise, extra @ ..], _) => {
+                (slot @ ("weapon" | "armor" | "accessory"), [first, extra @ ..], _) => {
                     let slot = match slot {
                         "weapon" => Slot::Weapon,
                         "armor" => Slot::Armor,
@@ -1472,10 +1521,21 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         "luck" if slot == Slot::Accessory => Some(Stat::Luck),
                         _ => None,
                     };
-                    let (raised, [n], _) = form(raise)? else {
-                        return Err(wrong());
+                    // An accessory may have no stat of its own, its burned
+                    // scrolls' gains its stats: see `burn_in`.
+                    let (raised, own, extra) = match form(first)? {
+                        ("burned", _, _) if slot == Slot::Accessory => (
+                            Stat::Defense,
+                            0,
+                            core::slice::from_ref(first).iter().chain(extra),
+                        ),
+                        (raised, [n], _) => (
+                            stat(raised).ok_or_else(wrong)?,
+                            int(n, 1..=999)? as u16,
+                            [].iter().chain(extra),
+                        ),
+                        _ => return Err(wrong()),
                     };
-                    let raised = stat(raised).ok_or_else(wrong)?;
                     // A weapon may add to the chance of critical hits, any
                     // gear a chance to strike back, and another stat.
                     for extra in extra {
@@ -1485,15 +1545,28 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             }
                             (Slot::Weapon, ("kill", [n], _)) => kill = int(n, 0..=100)? as u8,
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
-                            (Slot::Weapon, ("burned", scrolls, _)) if !scrolls.is_empty() => {
+                            (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
+                                if !scrolls.is_empty() && burned.is_empty() =>
+                            {
                                 for scroll in scrolls {
                                     burned.push(symbol(scroll)?.to_owned());
+                                }
+                                if slot == Slot::Accessory {
+                                    if burned.len() > MAX_BURNED {
+                                        return Err(format!(
+                                            "line {line}: {} scrolls burned into an accessory, \
+                                             {MAX_BURNED} at most",
+                                            burned.len()
+                                        ));
+                                    }
+                                    slots = burned.len() as u8;
                                 }
                             }
                             (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
                             (_, (name, [n], _))
                                 if let Some(other) = stat(name)
                                     && other != raised
+                                    && own > 0
                                     && also.is_none() =>
                             {
                                 let n = int(n, -999..=999)?;
@@ -1505,7 +1578,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             _ => return Err(wrong()),
                         }
                     }
-                    Effect::Equip(slot, raised, int(n, 1..=999)? as u16)
+                    Effect::Equip(slot, raised, own)
                 }
                 _ => return Err(wrong()),
             },
@@ -3914,6 +3987,60 @@ mod tests {
             script.ops[script.talk.unwrap()].to_rust(),
             "Op::GiveGold(Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5)))"
         );
+    }
+
+    /// Scrolls burned into an accessory are its stats: alone, with its own,
+    /// or as its second; only gains to attack, defense or speed, two stats
+    /// at most, and only dark scrolls in weapons.
+    #[test]
+    fn burned_into_accessories() {
+        let skills = skills(
+            r#"(gain fury "Fury" (attack 3) (learn 1) "") (gain wall "Wall" (defense 6) (learn 1) "")
+               (gain life "Life" (max-hp 15) (learn 1) "") (spell rock "Rock" (rock 9) (mp 1) (learn 1) "")"#,
+        )
+        .unwrap();
+        let scrolls = r#"(item fury-scroll "F" "f.png" scroll "" (teaches fury))
+            (item wall-scroll "W" "w.png" scroll "" (teaches wall))
+            (item life-scroll "L" "l.png" scroll "" (teaches life))
+            (item rock-scroll "R" "r.png" scroll "" (teaches rock))
+            (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))"#;
+        let gear = |gear: &str| {
+            let mut items = items(&format!(r#"{scrolls} (item g "G" "g.png" {gear} "")"#))?;
+            burn_in(&mut items, &skills)?;
+            let g = items.pop().unwrap();
+            Ok::<_, String>((g.effect, g.also, g.slots))
+        };
+        let ring = |stat, n, also| Ok((Effect::Equip(Slot::Accessory, stat, n), also, 1));
+        assert_eq!(
+            gear("(accessory (burned wall-scroll))"),
+            ring(Stat::Defense, 6, None)
+        );
+        assert_eq!(
+            gear("(accessory (defense 2) (burned wall-scroll))"),
+            ring(Stat::Defense, 8, None)
+        );
+        let speedy = gear("(accessory (speed 1) (burned wall-scroll))");
+        assert_eq!(speedy, ring(Stat::Speed, 1, Some((Stat::Defense, 6))));
+        let two = gear("(accessory (burned fury-scroll wall-scroll))").unwrap();
+        let twice = (
+            Effect::Equip(Slot::Accessory, Stat::Attack, 3),
+            Some((Stat::Defense, 6)),
+            2,
+        );
+        assert_eq!(two, twice);
+        let err = |g| gear(g).unwrap_err();
+        assert!(
+            err("(accessory (speed 1) (defense 1) (burned fury-scroll))").contains("two stats")
+        );
+        assert!(err("(accessory (burned life-scroll))").contains("can't be burned in"));
+        assert!(err("(accessory (burned rock-scroll))").contains("can't be burned in"));
+        assert!(
+            err("(accessory (burned fury-scroll fury-scroll wall-scroll))").contains("2 at most")
+        );
+        assert!(err("(accessory (burned fury-scroll) (speed 1))").contains("expected"));
+        assert!(err("(armor (burned fury-scroll))").contains("expected"));
+        assert!(err("(weapon (attack 1) (slots 1) (burned fury-scroll))").contains("can't be"));
+        assert!(gear("(weapon (attack 1) (slots 1) (burned dark-scroll))").is_ok());
     }
 
     /// Card, mastered by points, and its redeeming star: of a Card skill

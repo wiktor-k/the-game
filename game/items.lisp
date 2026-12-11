@@ -26,6 +26,10 @@
 ;   from the start, there while it's worn, never coming out. A dark
 ;   one curses it: worn, it won't come off until the frog lifts it, it
 ;   keeps leaf scrolls out of the other slot, and it gets no AP.
+;   An accessory may have one or two scrolls raising attack, defense or
+;   speed (like Wall) burned in, with or without a stat of its own: their
+;   gains are its stats, lent while it's worn: (accessory (burned wall-scroll))
+;   is DEF +6; with (defense 2) first, DEF +8. Two stats at most.
 ;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
@@ -350,7 +354,7 @@
   "Iron-ring armor."
   (price 250))
 
-(item guard-ring "Guard Ring" "Gear/Ring.png" (accessory (defense 2))
+(item guard-ring "Guard Ring" "Gear/Ring.png" (accessory (burned wall-scroll))
   "Wards off blows."
   (price 150))
 

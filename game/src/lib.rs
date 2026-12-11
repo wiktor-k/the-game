@@ -9466,7 +9466,7 @@ mod item_tests {
         let mut others = stats.side_effects(Slot::Accessory, Some(ring));
         assert_eq!(others.pop(), Some((boots, "SPD", spd + 3, spd)));
         assert!(others.is_empty());
-        assert_eq!(stats.effect_of(ring), Some(("DEF", def - 1, def + 2)));
+        assert_eq!(stats.effect_of(ring), Some(("DEF", def - 1, def + 6)));
         // Taking them off: DEF back up too.
         let mut others = stats.side_effects(Slot::Accessory, None);
         assert_eq!(others.pop(), Some((boots, "DEF", def - 1, def)));

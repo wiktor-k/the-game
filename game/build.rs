@@ -128,6 +128,7 @@ fn main() {
     ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
     let skills = fs::read_to_string("skills.lisp").unwrap();
     ctx.skills = script::skills(&skills).unwrap_or_else(|e| panic!("skills.lisp: {e}"));
+    script::burn_in(&mut ctx.items, &ctx.skills).unwrap_or_else(|e| panic!("items.lisp: {e}"));
     for item in &ctx.items {
         assert!(
             item.name.len() <= MAX_ITEM_NAME,

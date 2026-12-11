@@ -89,6 +89,16 @@ without enough), the HP lost rising over them. The Thorn Blade has the
 Bane Scroll, `(curse (recoil 8))`: an eighth of every blow its wearer
 lands on a monster, rounded up, comes back at them, never the last HP.
 
+An accessory may have one or two scrolls burned in too, of a gain to
+attack, defense or speed (`script::burn_in`): their gains are its own
+stats while it's worn, lent and never learnt, so the item list, the
+gear picker and its previews show it all as one, "Accessory DEF +6".
+Its own stat is optional, `(accessory (burned wall-scroll))`, and two
+stats are the most it may change. Its rings show filled after its name,
+and the Equip tab lists the scrolls under it, greyed, as a weapon's
+burned ones. Only dark scrolls burn into weapons for now. The Guard Ring
+has Wall.
+
 ## Shops
 
 `(shop item …)` opens a shop selling these items; the script carries on once

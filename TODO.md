@@ -9,6 +9,9 @@
 
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.
+  - Good gear, the rest: Mind and Life (max MP and HP) burned into
+    accessories; good scrolls burned into weapons (lent like an
+    accessory's; spells and techniques castable while worn).
   - Bad scrolls (Leak: ice, battle only, 1 in 3 at the wearer's turn loses
     1 MP, white "1 MP" popup) unlearn while worn: reverse bar (black fills
     from the left, numbers count down, "Unlearning"), full AP, no 75%

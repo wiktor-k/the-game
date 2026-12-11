@@ -924,8 +924,9 @@ impl Menu {
         self.equip_row = Some(chosen);
         match rows[chosen] {
             // Burned in: A says so, Y what it does.
-            EquipRow::Scroll(n) if stats.burned(n) && (pressed.a || pressed.y) => {
-                let scroll = stats.scrolls[n].map_or(0, |s| usize::from(s.scroll));
+            row if let Some(scroll) = burned_on(stats, row)
+                && (pressed.a || pressed.y) =>
+            {
                 if pressed.a {
                     self.say(format_args!("It won't come out."));
                     return Action::Play(Sfx::Denied);
@@ -1844,18 +1845,19 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 }
                 left
             }
-            // On a line from the weapon's icon: ├ to the next one, └ for
-            // the last.
+            // Burned into an accessory: grey, as in a weapon.
+            EquipRow::Burned(slot, n) => {
+                let burned = stats.worn(SLOTS[slot]).map_or(&[][..], |i| ITEMS[i].burned);
+                let x = branch(d, line, y, n + 1 == burned.len())?;
+                if let Some(&scroll) = burned.get(n) {
+                    let scroll = &ITEMS[usize::from(scroll)];
+                    skills::crisp(d, scroll.icon, Point::new(x, y))?;
+                    ui::text(d, scroll.name, Point::new(x + 14, y + 1), GREY)?;
+                }
+                x
+            }
             EquipRow::Scroll(slot) => {
-                let middle = y + 6;
-                let last = slot + 1 == stats.slots();
-                let end = if last { middle } else { y + ROW + 1 };
-                let down = Rectangle::with_corners(Point::new(line, y - 1), Point::new(line, end));
-                d.fill_solid(&down, GREY)?;
-                let across =
-                    Rectangle::with_corners(Point::new(line, middle), Point::new(line + 5, middle));
-                d.fill_solid(&across, GREY)?;
-                let x = line + 8;
+                let x = branch(d, line, y, slot + 1 == stats.slots())?;
                 match stats.scrolls[slot] {
                     Some(socketed) => {
                         let scroll = usize::from(socketed.scroll);
@@ -1887,6 +1889,23 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
     let height = visible as u32 * (ROW as u32 + 1);
     ui::scrollbar(d, right + 3, list_top, height, (shown, visible, rows.len()))?;
     Ok(())
+}
+
+/// On a line from the icon of the piece above, at `line`, for a row at
+/// `y`: ├ to the next one, └ for the `last`. Where the row's icon goes.
+fn branch<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    line: i32,
+    y: i32,
+    last: bool,
+) -> Result<i32, D::Error> {
+    let middle = y + 6;
+    let end = if last { middle } else { y + ROW + 1 };
+    let down = Rectangle::with_corners(Point::new(line, y - 1), Point::new(line, end));
+    d.fill_solid(&down, GREY)?;
+    let across = Rectangle::with_corners(Point::new(line, middle), Point::new(line + 5, middle));
+    d.fill_solid(&across, GREY)?;
+    Ok(line + 8)
 }
 
 /// A character: sprite, name and stats; `page` like "1/3" for which one
@@ -2135,19 +2154,35 @@ pub(crate) fn divider<D: DrawTarget<Color = Rgb565>>(
 enum EquipRow {
     Gear(usize),
     Scroll(usize),
+    /// The nth scroll burned into the piece in slot `.0`, not a weapon.
+    Burned(usize, usize),
 }
 
 /// The rows of the Equip tab for one of the party: each piece of gear,
-/// the weapon's slots under it.
-fn equip_rows(stats: &Stats) -> heapless::Vec<EquipRow, { SLOTS.len() + skills::MAX_SLOTS }> {
+/// the weapon's slots under it, and an accessory's burned scrolls.
+fn equip_rows(stats: &Stats) -> heapless::Vec<EquipRow, { SLOTS.len() + 2 * skills::MAX_SLOTS }> {
     let mut rows = heapless::Vec::new();
     for (slot, &kind) in SLOTS.iter().enumerate() {
         let _ = rows.push(EquipRow::Gear(slot));
-        if kind == Slot::Weapon {
-            rows.extend((0..stats.slots()).map(EquipRow::Scroll));
+        let burned = stats.worn(kind).map_or(0, |item| ITEMS[item].burned.len());
+        match kind {
+            Slot::Weapon => rows.extend((0..stats.slots()).map(EquipRow::Scroll)),
+            _ => rows.extend((0..burned).map(|n| EquipRow::Burned(slot, n))),
         }
     }
     rows
+}
+
+/// The scroll burned in on `row` of the Equip tab, if it's one.
+fn burned_on(stats: &Stats, row: EquipRow) -> Option<usize> {
+    match row {
+        EquipRow::Scroll(n) if stats.burned(n) => stats.scrolls[n].map(|s| usize::from(s.scroll)),
+        EquipRow::Burned(slot, n) => {
+            let item = stats.worn(SLOTS[slot])?;
+            ITEMS[item].burned.get(n).map(|&scroll| usize::from(scroll))
+        }
+        _ => None,
+    }
 }
 
 /// Who of the party the Skills tab is for: those who know a spell, or are
@@ -3146,6 +3181,40 @@ mod tests {
             party[0].scrolls[1].map(|s| usize::from(s.scroll)),
             Some(fire)
         );
+    }
+
+    /// The Guard Ring has Wall burned in: DEF +6 while it's worn, all its
+    /// own; in the Equip tab Wall's under it, and won't come out.
+    #[test]
+    fn burned_into_an_accessory() {
+        let (ring, wall) = (item("guard-ring"), item("wall-scroll"));
+        let mut message = Message::new();
+        ITEMS[ring].write_effect(&mut message);
+        assert_eq!(message, "Accessory DEF +6");
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0)];
+        let defense = party[0].get(Stat::Defense);
+        inventory[ring] = 1;
+        party[0].use_item(&mut inventory, ring);
+        assert_eq!(party[0].get(Stat::Defense), defense + 6);
+        let rows = equip_rows(&party[0]);
+        let under = rows.iter().position(|&r| matches!(r, EquipRow::Burned(..)));
+        assert_eq!(burned_on(&party[0], rows[under.unwrap()]), Some(wall));
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        for _ in 0..under.unwrap() {
+            press(&mut menu, DOWN, &mut inventory, &mut party);
+        }
+        let denied = Action::Play(Sfx::Denied);
+        assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+        assert_eq!(menu.message.as_str(), "It won't come out.");
+        press(&mut menu, Y, &mut inventory, &mut party);
+        assert_eq!(menu.message.as_str(), ITEMS[wall].description);
+        // Off, it's gone.
+        press(&mut menu, UP, &mut inventory, &mut party);
+        party[0].unequip(&mut inventory, Slot::Accessory);
+        assert_eq!(party[0].get(Stat::Defense), defense);
     }
 
     /// The Skills tab lists the doubles too, after a section for whom
