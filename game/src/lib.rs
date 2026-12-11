@@ -73,6 +73,10 @@ const REPEAT_EVERY: u16 = 5;
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
+/// Steps a tick running, as the party does unless B is held to walk, as
+/// in the newer Chrono Trigger: each a step of the trail, so those
+/// following keep their distance.
+const RUN: usize = 2;
 /// How many pixels off a wall in the way can be to still slip past it.
 const SLIP: i32 = 4;
 /// Most NPCs on a map, `build.rs` checks it.
@@ -1064,11 +1068,16 @@ impl Game {
             self.player.walk = 0;
         } else {
             self.repeat = None;
-            self.move_player(input);
+            for _ in 0..if input.b { 1 } else { RUN } {
+                let from = self.player.pos;
+                self.move_player(input);
+                if self.player.pos != from {
+                    self.record_step();
+                }
+            }
         }
         let walking = self.player.pos != before;
         if walking {
-            self.record_step();
             self.dialogue_top = None;
         }
         // Walking into something with a `touch` section, like a locked
@@ -2924,6 +2933,7 @@ mod tests {
     /// doorway behind it leads to a sealed room with the Sword, and back.
     #[test]
     fn rock_opens_the_sealed_room() {
+        // Walking, B held: the paths are paced for it.
         let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
         let mut game = next_to(&assets::CAVE, "cracked wall", Dir::Down, Dir::Up);
         let rock = assets::SKILL_IDS.iter().position(|&s| s == "rock").unwrap();
@@ -2936,10 +2946,12 @@ mod tests {
         let (up, down) = (
             Buttons {
                 up: true,
+                b: true,
                 ..Buttons::default()
             },
             Buttons {
                 down: true,
+                b: true,
                 ..Buttons::default()
             },
         );
@@ -2949,6 +2961,7 @@ mod tests {
         let sword = item_index("sword");
         let right = Buttons {
             right: true,
+            b: true,
             ..Buttons::default()
         };
         press(&mut game, up, 40);
@@ -2960,6 +2973,7 @@ mod tests {
         press(&mut game, Buttons::default(), 4);
         let left = Buttons {
             left: true,
+            b: true,
             ..Buttons::default()
         };
         press(&mut game, left, 8);
@@ -4259,12 +4273,14 @@ mod tests {
     /// right; the bridge still crosses the river.
     #[test]
     fn the_elders_house_is_by_the_bridge() {
+        // Walking, B held: the paths are paced for it.
         let walk = |game: &mut Game, dir: Dir, ticks: u32| {
             let input = Buttons {
                 up: dir == Dir::Up,
                 down: dir == Dir::Down,
                 left: dir == Dir::Left,
                 right: dir == Dir::Right,
+                b: true,
                 ..Buttons::default()
             };
             press(game, input, ticks);
@@ -4922,6 +4938,7 @@ mod tests {
     /// The ledge chest in the cave: up the ladder, along the ledge.
     #[test]
     fn the_cave_ledge_is_reached_by_the_ladder() {
+        // Walking, B held: the paths are paced for it.
         let mut game = Game::with_map(
             Map::new(&assets::CAVE),
             Point::new(5 * 16 + 8, 16 * 16 + 14),
@@ -4929,10 +4946,12 @@ mod tests {
         let (up, right) = (
             Buttons {
                 up: true,
+                b: true,
                 ..Default::default()
             },
             Buttons {
                 right: true,
+                b: true,
                 ..Default::default()
             },
         );
@@ -4940,6 +4959,7 @@ mod tests {
         assert_eq!(game.player.level, 1, "didn't climb onto the ledge");
         let down = Buttons {
             down: true,
+            b: true,
             ..Default::default()
         };
         press(&mut game, down, 10);
@@ -5306,6 +5326,7 @@ mod tests {
         assert!(moved, "the dog waits for the player for good");
     }
 
+    /// Those following keep their distance, walking or running.
     #[test]
     fn the_party_follows_in_the_players_steps() {
         let mut game = in_the_village();
@@ -5319,24 +5340,28 @@ mod tests {
             game.followers[0].pos, game.player.pos,
             "should start on the player"
         );
-        // Down onto the lane, then along it.
+        // Down onto the lane, walking with B held, then running along it,
+        // twice as far a tick: she keeps her distance.
         press(
             &mut game,
             Buttons {
                 down: true,
+                b: true,
                 ..Default::default()
             },
             16,
         );
+        let x = game.player.px().x;
         press(
             &mut game,
             Buttons {
                 right: true,
                 ..Default::default()
             },
-            64,
+            32,
         );
         let (rin, hiro) = (game.followers[0].px(), game.player.px());
+        assert_eq!(hiro.x, x + 64, "ran a pixel a step, two steps a tick");
         assert_eq!((rin.x, rin.y), (hiro.x - FOLLOW_GAP as i32, hiro.y));
         assert!(game.followers[0].walk > 0);
         // Standing still: so does she.
@@ -5348,6 +5373,7 @@ mod tests {
             &mut game,
             Buttons {
                 left: true,
+                b: true,
                 ..Default::default()
             },
             64,
@@ -5356,6 +5382,7 @@ mod tests {
             &mut game,
             Buttons {
                 up: true,
+                b: true,
                 ..Default::default()
             },
             30,
