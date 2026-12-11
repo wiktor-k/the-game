@@ -178,6 +178,23 @@ impl Buttons {
             repeat: false,
         }
     }
+
+    /// Whether any button is down.
+    fn any(self) -> bool {
+        let Buttons {
+            up,
+            down,
+            left,
+            right,
+            center,
+            a,
+            b,
+            x,
+            y,
+            repeat: _,
+        } = self;
+        up || down || left || right || center || a || b || x || y
+    }
 }
 
 /// A note at the top for a moment, or till A: what was got, as (item or
@@ -840,6 +857,10 @@ impl Game {
         self.shift += Point::new(ease(d.x), ease(d.y));
 
         if let Some(battle) = &mut self.battle {
+            // Any button cuts the cheer short, so holding a way walks off.
+            if input.any() {
+                battle.hurry();
+            }
             let (outcome, sound) = battle.update(
                 pressed,
                 &mut self.party,
@@ -8107,6 +8128,22 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "still in the battle");
+        // Holding a way cuts it short, walking off right away.
+        let mut walked = fight(0);
+        walked.party[0].attack = 999;
+        walked.battle.as_mut().unwrap().set_steady(true);
+        fight_until(&mut walked, &[A, A], |game| {
+            game.battle.as_ref().is_none_or(|b| b.result().is_some())
+        });
+        let up = Buttons {
+            up: true,
+            ..PRESS_NONE
+        };
+        walked.update(up);
+        assert!(walked.battle.is_none(), "cheering on");
+        let at = walked.player.pos;
+        walked.update(up);
+        assert_ne!(walked.player.pos, at, "not walking off");
         let lines: Vec<(&str, bool)> = (game.notes.iter())
             .map(|n| match n {
                 Note::Line(text, long) => (text.as_str(), *long),

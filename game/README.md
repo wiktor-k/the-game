@@ -174,7 +174,8 @@ What a monster does in battle is its script: see
 [`script/README.md`](../script/README.md), Battle scripts. What it leaves
 (its `drop`s) goes in the bag as it vanishes, kept even if the party then
 loses or runs (a note each then). Won, the party cheers for a second
-(`WIN_POSE`) and the battle is over, walking on while what it brought
+(`WIN_POSE`, cut short by any button held, so holding a way walks
+straight off) and the battle is over, walking on while what it brought
 comes in notes at the top, one after another, each scrolling by if it
 doesn't fit, gone after two seconds or with A: one line names it all,
 each with its icon, with the AP and the gold, "Got Apple, 3 AP and

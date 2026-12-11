@@ -1164,6 +1164,13 @@ impl Battle {
         matches!(self.phase, Phase::Won(_)).then(|| lines.join(" "))
     }
 
+    /// Won: over now, the cheer cut short.
+    pub fn hurry(&mut self) {
+        if let Phase::Won(_) = self.phase {
+            self.phase = Phase::Won(WIN_POSE);
+        }
+    }
+
     /// What winning brought, as lines for notes, and whether each
     /// lingers.
     pub fn take_results(&mut self) -> heapless::Vec<(Line, bool), 8> {
