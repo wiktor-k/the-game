@@ -381,9 +381,11 @@ stay shut. A card there's only one of belongs in a chest (or a script that
 checks `(has card-case)`), not in the drop of a monster that can be beaten
 only once. A card marked `unique` (after its line about it) is one of a
 kind: once the player has one, opponents leave it out of their hand, unless
-they won it from the player. The Cards show those not found yet as
-silhouettes. A game started with
-`(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
+they won it from the player. Every other card must come again and again,
+which a test checks: dropped by a monster on a map, in the deck of a game
+that isn't `friendly`, among fishing `catches`, or in an item's `(random
+…)`. The Cards show those not found yet as silhouettes. A game started
+with `(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
 
 ## Saving
 

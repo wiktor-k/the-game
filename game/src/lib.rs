@@ -3577,6 +3577,55 @@ mod tests {
         assert!(game.menu.is_some(), "picked a greyed out one");
     }
 
+    /// Every card but those one of a kind can be had again and again:
+    /// dropped by a monster on a map, won in a game that isn't friendly,
+    /// fished, or opened from an item. Chests and gifts are once only.
+    #[test]
+    fn every_card_comes_again() {
+        use crate::{
+            items::{Effect, Gain},
+            npc::Op,
+        };
+        let cards = |gains: &'static [(Gain, u8)]| {
+            gains.iter().filter_map(|&(gain, _)| match gain {
+                Gain::Card(card) => Some(card),
+                _ => None,
+            })
+        };
+        let mut again = [false; assets::CARD_COUNT];
+        let opened = assets::ITEMS.iter().filter_map(|item| match item.effect {
+            Effect::Random(gains) => Some(gains),
+            _ => None,
+        });
+        let fished = assets::MAPS
+            .iter()
+            .flat_map(|map| map.fishing.iter().map(|w| w.catches));
+        for card in opened.chain(fished).flat_map(cards) {
+            again[card] = true;
+        }
+        for npc in assets::MAPS.iter().flat_map(|map| map.npcs) {
+            let monster = npc.monster.map(|m| assets::MONSTERS[usize::from(m)].ops);
+            for op in npc.ops.iter().chain(monster.unwrap_or_default()) {
+                match *op {
+                    Op::Cards {
+                        deck,
+                        friendly: false,
+                        ..
+                    } => deck
+                        .iter()
+                        .for_each(|&card| again[usize::from(card)] = true),
+                    Op::DropCard { card, .. } => again[usize::from(card)] = true,
+                    _ => {}
+                }
+            }
+        }
+        let once: Vec<&str> = (assets::CARDS.iter().zip(again))
+            .filter(|&(card, again)| !again && !card.unique)
+            .map(|(card, _)| card.name)
+            .collect();
+        assert!(once.is_empty(), "not unique, but only so many of: {once:?}");
+    }
+
     /// Overlapping someone, as after changing levels at a bridge's end,
     /// isn't stuck: they walk apart, the player and an NPC alike.
     #[test]

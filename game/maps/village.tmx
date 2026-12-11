@@ -868,7 +868,7 @@
   (when (has card-case)
     (ask &quot;Standing here is dull. A game of cards?&quot;
       (&quot;Yes&quot;
-        (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card) (skill 1))
+        (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card larva-card) (skill 1))
         (if (won)
           (say &quot;Well played. You've earned that card.&quot;)
           (if (lost)
