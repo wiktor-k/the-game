@@ -166,6 +166,7 @@ fn main() {
         monsters: &[],
         consts: &ctx.consts,
         dir: None,
+        props: &[],
     };
     ctx.monsters = script::monsters(&monsters, &mut ctx.flags, defs)
         .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
@@ -836,6 +837,17 @@ impl Context {
     /// Compiles a script against the items, characters and sounds.
     /// `(include "file")` finds files in `dir`.
     fn compile(&mut self, src: &str, dir: Option<&Path>) -> Result<script::Script, String> {
+        self.compile_with(src, dir, &[])
+    }
+
+    /// [`Context::compile`] for an object with these properties, for
+    /// `prop:name`.
+    fn compile_with(
+        &mut self,
+        src: &str,
+        dir: Option<&Path>,
+        props: &[(String, String)],
+    ) -> Result<script::Script, String> {
         let defs = script::Defs {
             items: &self.items,
             skills: &self.skills,
@@ -845,6 +857,7 @@ impl Context {
             monsters: &self.monsters,
             consts: &self.consts,
             dir,
+            props,
         };
         script::compile(src, &mut self.flags, defs)
     }
@@ -1341,6 +1354,7 @@ fn add_layer(
                     "script",
                     "script-file",
                     "flat",
+                    "frozen",
                 ]
                 .iter()
                 .any(|key| object.properties.contains_key(*key))
@@ -1455,11 +1469,17 @@ fn convert_npc(
 ) -> Result<String, String> {
     use tiled::PropertyValue::{BoolValue, FileValue, IntValue, StringValue};
     let props = &object.properties;
-    // A tile lying flat on the ground, walked over, like ice on a puddle.
+    // A tile lying flat on the ground, walked over, like ice on a puddle;
+    // and its water frozen, for ice beside grass.
     let flat = match props.get("flat") {
         Some(BoolValue(b)) if object.get_tile().is_some() => *b,
         None => false,
         _ => return Err("flat must be a bool, on a tile object".into()),
+    };
+    let frozen = match props.get("frozen") {
+        Some(BoolValue(b)) if object.get_tile().is_some() => *b,
+        None => false,
+        _ => return Err("frozen must be a bool, on a tile object".into()),
     };
     let (sprite, monster) = match (
         props.get("sprite"),
@@ -1482,7 +1502,10 @@ fn convert_npc(
         }
         (None, None, None) => match object.get_tile() {
             // A tile object: the tile is the sprite.
-            Some(tile) => (tile_sprite(object, &tile, tile.id(), flat, ctx)?, None),
+            Some(tile) => {
+                let sprite = tile_sprite(object, &tile, tile.id(), (flat, frozen), ctx)?;
+                (sprite, None)
+            }
             // An item lying about, like an egg: its icon.
             None if let Some(StringValue(id)) = props.get("icon") => {
                 if !ctx.items.iter().any(|item| item.id == *id) {
@@ -1522,11 +1545,24 @@ fn convert_npc(
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
+    // Its properties, as text, for prop:name in the script.
+    let props: Vec<(String, String)> = (props.iter())
+        .filter_map(|(name, value)| {
+            let text = match value {
+                StringValue(s) | FileValue(s) => s.clone(),
+                IntValue(n) => n.to_string(),
+                _ => return None,
+            };
+            Some((name.clone(), text))
+        })
+        .collect();
     // Errors in a file of its own name it, for editors to find.
-    let script = ctx.compile(&source, Some(dir)).map_err(|e| match &file {
-        Some(path) => format!("{}: {e}", path.display()),
-        None => e,
-    })?;
+    let script = ctx
+        .compile_with(&source, Some(dir), &props)
+        .map_err(|e| match &file {
+            Some(path) => format!("{}: {e}", path.display()),
+            None => e,
+        })?;
     // Tile objects' y is their bottom edge, feet are just above it.
     let feet = match object.get_tile() {
         Some(_) => (object.x as i32 + 8, object.y as i32 - 2),
@@ -1550,12 +1586,12 @@ fn convert_npc(
 
 /// A tile object's sprite, its tile `id` in its tileset: drawn flat, or
 /// with property `tall` n, with the n - 1 tiles above it in the tileset, as
-/// for a plant two tiles high.
+/// for a plant two tiles high; its water `frozen`, see [`Atlas::add`].
 fn tile_sprite(
     object: &tiled::Object,
     tile: &tiled::ObjectTile,
     id: u32,
-    flat: bool,
+    (flat, frozen): (bool, bool),
     ctx: &mut Context,
 ) -> Result<String, String> {
     let tileset = tile.get_tileset();
@@ -1568,7 +1604,10 @@ fn tile_sprite(
     let ids: Option<Vec<u32>> = ids.collect();
     let ids = ids.ok_or("tall: no tiles that high above it in the tileset")?;
     let tiles: Vec<u16> = (ids.into_iter())
-        .map(|id| ctx.atlas.add(tileset, id, &mut ctx.images))
+        .map(|id| match frozen {
+            true => ctx.atlas.add_frozen(tileset, id, &mut ctx.images),
+            false => ctx.atlas.add(tileset, id, &mut ctx.images),
+        })
         .collect();
     Ok(match (tiles.as_slice(), flat) {
         ([n], true) => format!("Sprite::Flat({n})"),
@@ -1725,10 +1764,16 @@ fn convert_chest(
     let Some(tile) = object.get_tile() else {
         return Err("contains is for tile objects".into());
     };
-    let sprite = tile_sprite(object, &tile, tile.id(), false, ctx)?;
+    let sprite = tile_sprite(object, &tile, tile.id(), (false, false), ctx)?;
     let looks = match props.get("open") {
         Some(IntValue(open)) if *open >= 0 => Looks {
-            opened: Some(tile_sprite(object, &tile, *open as u32, false, ctx)?),
+            opened: Some(tile_sprite(
+                object,
+                &tile,
+                *open as u32,
+                (false, false),
+                ctx,
+            )?),
             gone: None,
         },
         None => Looks {
@@ -2021,21 +2066,49 @@ fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
 /// 0 means no tile.
 #[derive(Default)]
 struct Atlas {
-    index: HashMap<(PathBuf, u32), u16>,
+    /// By tileset image, tile and whether its water is frozen.
+    index: HashMap<(PathBuf, u32, bool), u16>,
     pixels: Vec<u16>,
     /// Animated tile and its frames: tile and duration in ms.
     animations: Vec<(u16, Vec<(u16, u32)>)>,
 }
 
+/// Water's colour in the tilesets, and the light streaks ice has over it,
+/// as in the pack's snowy ice tiles: where a tile's x + y, mod 16, is one
+/// of [`ICE_STREAKS`].
+const WATER: u16 = rgb565(113, 221, 238);
+const ICE: u16 = rgb565(212, 245, 250);
+const ICE_STREAKS: [u32; 8] = [0, 1, 8, 9, 10, 11, 12, 13];
+
+const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
+    ((r as u16) >> 3) << 11 | ((g as u16) >> 2) << 5 | (b as u16) >> 3
+}
+
 impl Atlas {
     fn add(&mut self, tileset: &tiled::Tileset, id: u32, images: &mut Images) -> u16 {
+        self.add_tile(tileset, id, images, false)
+    }
+
+    /// Tile `id` with its water frozen: streaked like the pack's ice, and
+    /// still, so ice can lie beside grass, where the pack has none.
+    fn add_frozen(&mut self, tileset: &tiled::Tileset, id: u32, images: &mut Images) -> u16 {
+        self.add_tile(tileset, id, images, true)
+    }
+
+    fn add_tile(
+        &mut self,
+        tileset: &tiled::Tileset,
+        id: u32,
+        images: &mut Images,
+        frozen: bool,
+    ) -> u16 {
         let image = tileset.image.as_ref().unwrap_or_else(|| {
             panic!(
                 "tileset {}: image collections are not supported",
                 tileset.name
             )
         });
-        let key = (image.source.clone(), id);
+        let key = (image.source.clone(), id, frozen);
         if let Some(&n) = self.index.get(&key) {
             return n;
         }
@@ -2049,14 +2122,19 @@ impl Atlas {
         let y0 = tileset.margin + id / tileset.columns * step;
         for y in y0..y0 + TILE {
             for x in x0..x0 + TILE {
-                self.pixels
-                    .push(sheet.pixels[(y * sheet.width + x) as usize]);
+                let pixel = sheet.pixels[(y * sheet.width + x) as usize];
+                let streak = ICE_STREAKS.contains(&((x - x0 + y - y0) % TILE));
+                self.pixels.push(match frozen && pixel == WATER && streak {
+                    true => ICE,
+                    false => pixel,
+                });
             }
         }
         let n = u16::try_from(self.pixels.len() / (TILE * TILE) as usize).expect("too many tiles");
         self.index.insert(key, n);
 
-        if let Some(frames) = tileset.get_tile(id).and_then(|tile| tile.animation.clone()) {
+        let animation = tileset.get_tile(id).and_then(|tile| tile.animation.clone());
+        if let Some(frames) = animation.filter(|_| !frozen) {
             let frames = frames
                 .iter()
                 .map(|frame| (self.add(tileset, frame.tile_id, images), frame.duration))
@@ -2101,10 +2179,7 @@ fn decode(path: &Path) -> Image {
         .chunks_exact(channels)
         .map(|px| {
             let opaque = channels == 3 || px[3] >= 128;
-            let rgb565 = (u16::from(px[0]) >> 3) << 11
-                | (u16::from(px[1]) >> 2) << 5
-                | u16::from(px[2]) >> 3;
-            match (opaque, rgb565) {
+            match (opaque, rgb565(px[0], px[1], px[2])) {
                 (false, _) => TRANSPARENT,
                 (true, TRANSPARENT) => TRANSPARENT ^ 1,
                 (true, c) => c,

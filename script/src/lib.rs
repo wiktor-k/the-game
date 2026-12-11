@@ -194,8 +194,8 @@ pub enum Op {
     TakeGold(Num),
     /// Plays a sound effect.
     Sound(u16),
-    /// Opens a shop selling these items.
-    Shop(Vec<u16>),
+    /// Opens a shop selling these items for gold, at these prices.
+    Shop(Vec<(u16, u16)>),
     /// Opens a shop selling these items for Scales, at these prices.
     ScaleShop(Vec<(u16, u16)>),
     /// Opens the Cards to give them away, each for its strength in Scales.
@@ -1938,6 +1938,8 @@ pub struct Defs<'a> {
     pub consts: &'a [(String, String)],
     /// Where `(include "file")` finds files.
     pub dir: Option<&'a std::path::Path>,
+    /// The object's properties, by name, for `prop:name`.
+    pub props: &'a [(String, String)],
 }
 
 /// Names written into text as `{id}`, from `(const id "text")` forms.
@@ -2113,6 +2115,7 @@ fn compile_with(
         cards: defs.cards,
         characters: defs.characters,
         consts: defs.consts,
+        props: defs.props,
         sounds: defs.sounds,
         monsters: defs.monsters,
         monster,
@@ -2176,6 +2179,8 @@ struct Compiler<'a> {
     cards: &'a [Card],
     characters: &'a [Character],
     consts: &'a [(String, String)],
+    /// The object's properties, for `prop:name`.
+    props: &'a [(String, String)],
     sounds: &'a [String],
     monsters: &'a [Monster],
     /// Compiling a monster's script: battle commands only.
@@ -2457,9 +2462,26 @@ impl<'a> Compiler<'a> {
     }
 
     /// `expr` with `{id}` in its text written out: a name from
-    /// `consts.lisp`, or a character's, `{rin}` for "Rin".
+    /// `consts.lisp`, or a character's, `{rin}` for "Rin"; and each
+    /// `prop:name` the object's property `name`, which must be there: one
+    /// word, number or "text", not a fragment of script.
     fn named(&self, expr: &Expr) -> Result<Expr, String> {
         Ok(match expr {
+            Expr::Symbol(word, line) if let Some(prop) = word.strip_prefix("prop:") => {
+                let Some((_, value)) = self.props.iter().find(|(name, _)| name == prop) else {
+                    return Err(format!("line {line}: {word}: no property {prop} on it"));
+                };
+                match read(value)?.as_slice() {
+                    [Expr::Symbol(s, _)] => Expr::Symbol(s.clone(), *line),
+                    [Expr::Int(n, _)] => Expr::Int(*n, *line),
+                    [Expr::Str(s, _)] => self.named(&Expr::Str(s.clone(), *line))?,
+                    _ => {
+                        return Err(format!(
+                            "line {line}: {word} is {value:?}: one word, number or \"text\""
+                        ));
+                    }
+                }
+            }
             Expr::Str(text, line) if text.contains('{') => {
                 let mut out = String::new();
                 let mut rest = text.as_str();
@@ -3232,18 +3254,29 @@ impl<'a> Compiler<'a> {
             }
             "shop" => {
                 arity(1..=MAX_WARES)?;
+                // An item at its own price, or (item price) at this one,
+                // even one with none.
                 let mut wares = Vec::new();
                 for ware in args {
+                    if let Expr::List(parts, line) = ware {
+                        let [item, price] = parts.as_slice() else {
+                            return Err(format!("line {line}: expected item or (item price)"));
+                        };
+                        wares.push((self.item(item)?, int(price, 1..=9999)? as u16));
+                        continue;
+                    }
                     let item = self.item(ware)?;
                     let def = &self.items[usize::from(item)];
-                    if def.price.is_none() {
+                    let Some(price) = def.price else {
                         return Err(format!(
-                            "line {}: {} has no (price n) in items.lisp",
+                            "line {}: {} has no (price n) in items.lisp: give it one, \
+                             ({} price)",
                             ware.line(),
+                            def.id,
                             def.id
                         ));
-                    }
-                    wares.push(item);
+                    };
+                    wares.push((item, price));
                 }
                 self.ops.push(Op::Shop(wares));
             }
@@ -3715,6 +3748,7 @@ mod tests {
                     .into_boxed_slice(),
             ),
             dir: None,
+            props: &[],
         };
         let slime = r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#;
         let monsters = monsters(slime, &mut Flags::default(), defs).unwrap();
@@ -4498,6 +4532,35 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["again"]);
     }
 
+    /// prop:name is the object's property name, one word, number or
+    /// "text"; one that isn't there, or a fragment, fails.
+    #[test]
+    fn props_are_words() {
+        let props = [
+            ("own".to_string(), "here:a-dry".to_string()),
+            ("other".to_string(), "here:b-dry".to_string()),
+            ("n".to_string(), "3".to_string()),
+            ("line".to_string(), "\"Hi from {town}\"".to_string()),
+            ("both".to_string(), "(set a)".to_string()),
+        ];
+        let defs = Defs {
+            props: &props,
+            ..defs()
+        };
+        let src = "(on interact (set prop:own) (when prop:other (say prop:line)) (wait prop:n))";
+        let mut flags = Flags::default();
+        let script = compile(src, &mut flags, defs).unwrap();
+        assert_eq!(flags.names(), ["here:a-dry", "here:b-dry"]);
+        assert!(script.ops.contains(&Op::Say("Hi from Ashby".into())));
+        assert!(script.ops.contains(&Op::Wait(3)));
+        let err = |src| compile(src, &mut Flags::default(), defs).unwrap_err();
+        assert_eq!(
+            err("(on interact\n  (set prop:mine))"),
+            "line 2: prop:mine: no property mine on it"
+        );
+        assert!(err("(on interact (prop:both))").contains("one word, number or"));
+    }
+
     /// (tomorrow egg) sets a flag of its own, for a night's sleep to turn
     /// into egg.
     #[test]
@@ -5001,14 +5064,28 @@ mod tests {
         assert!(err("(on interact (pose dance))").contains("stand, attack or cheer"));
     }
 
+    /// A shop sells items at their prices, or (item price) at its own,
+    /// even one with none.
     #[test]
     fn shops_sell_priced_items() {
         let script = compile("(on interact (shop potion))", &mut Flags::default(), defs()).unwrap();
-        assert!(script.ops.contains(&Op::Shop(vec![0])));
-        assert_eq!(Op::Shop(vec![0, 3]).to_rust(), "Op::Shop(&[0, 3])");
+        assert!(script.ops.contains(&Op::Shop(vec![(0, 30)])));
+        let src = "(on interact (shop (potion 1) (medipack 5) potion))";
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        assert!(
+            script
+                .ops
+                .contains(&Op::Shop(vec![(0, 1), (1, 5), (0, 30)]))
+        );
+        assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
+        assert!(err("(on interact (shop (medipack 0)))").contains("1..=9999"));
+        assert_eq!(
+            Op::Shop(vec![(0, 30), (3, 1)]).to_rust(),
+            "Op::Shop(&[(0, 30), (3, 1)])"
+        );
         assert_eq!(
             err("(on interact (shop medipack))"),
-            "line 1: medipack has no (price n) in items.lisp"
+            "line 1: medipack has no (price n) in items.lisp: give it one, (medipack price)"
         );
         let items = items(ITEMS).unwrap();
         assert_eq!((items[0].price, items[1].price), (Some(30), None));

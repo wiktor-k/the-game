@@ -84,8 +84,9 @@ object, placed where its feet are. Properties:
 - `script`: the script, as a multi-line text property; or `script-file`, a
   file relative to the map. In a script, `(include "file")` brings in the
   sections of a file next to the map: the chickens walk each their own way
-  and share `(include "chicken.lisp")` for talking. See
-  [`script/README.md`](../../script/README.md).
+  and share `(include "chicken.lisp")` for talking. `prop:name` in it is
+  the object's property `name`, so objects can share a script and differ
+  in their properties. See [`script/README.md`](../../script/README.md).
 - `monster`: a monster from `game/monsters.lisp`, met in battle when
   touched; a `sprite` gives it other looks, a `script` makes it wander,
   like any NPC.
@@ -144,6 +145,11 @@ prop that Ice freezes: `(on cast ice (set here:puddle-frozen) …)` with
 bamboo by the mine is flat too (`when bamboo-grown`, which Care on its
 shoot sets): climbed like the cave's ladder, `level 1` and `level 0`
 zones at its ends, to a clearing on the cliff.
+
+`frozen` (a bool) on a tile object draws its water frozen, streaked like
+the pack's ice and still: the pack has ice only beside snow, so for ice
+beside grass put the same water tiles there as objects, `flat` and
+`frozen`, shown `when` the flag Ice sets.
 
 A point object with a `sign` property is something to read: A while facing
 it shows the text. Draw the sign with tiles and put collision under it;

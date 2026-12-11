@@ -102,8 +102,9 @@ burn into weapons for now. The Guard Ring has Wall.
 
 ## Shops
 
-`(shop item …)` opens a shop selling these items; the script carries on once
-the player leaves it:
+`(shop item …)` opens a shop selling these items, at their prices or,
+written `(item price)`, at the shop's own, even for items with none like
+scrolls; the script carries on once the player leaves it:
 
 ```lisp
 (on interact

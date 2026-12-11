@@ -43,6 +43,23 @@ commands run in order:
 `(const id "text")` from `game/consts.lisp`, or a character's (`{rin}` is
 "Rin").
 
+`prop:name` anywhere in a map object's script is that object's property
+`name` (a string, file or int property), written in when the script is
+built: one word, number or `"text"`, never more of a script. A property
+that isn't there fails the build. So two objects can share a
+`script-file` and differ only in their properties: each of the well's
+buckets with `own-dry` and `other-dry` set to its flag and the other's,
+and in the file
+
+```lisp
+(on cast fire
+  (set prop:own-dry)
+  (when prop:other-dry (set here:door-open)))
+```
+
+It's written in at build time, so unlike `here:` and `self:` it's no flag
+of its own.
+
 Flags are global, created on first use, and saved. One starting with
 `here:` lasts only while the player stays on the map; one starting with
 `tomorrow:` is set by `tomorrow` until the next night's sleep. A monster's
@@ -524,17 +541,21 @@ Map. Plays a sound effect: `boom`, `item`, `door`, … (`SFX` in
 ## `shop`
 
 ```
-(shop item …)
+(shop item-or-(item price) …)
 ```
 
-Map. Opens a shop selling these items (they need a price); the script
-waits until it's closed.
+Map. Opens a shop selling these items, each at its own price, or with
+`(item price)` at this one, even an item with none, like a scroll; the
+script waits until it's closed. The shop buys back only what has a price
+of its own, at half.
 
 ```lisp
 (on interact
   (say "Welcome! Have a look around.")
   (shop onigiri cookie ninjaku katana chain-mail)
   (say "Come again!"))
+
+(on interact (shop (fire-scroll 1) (cut-scroll 1)))
 ```
 
 ## `shop-scales`

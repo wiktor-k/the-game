@@ -5207,7 +5207,9 @@ mod tests {
             let Some(npc::Shop::Gold(wares)) = game.shop else {
                 panic!("no shop");
             };
-            wares.contains(&(item_index("chain-mail") as u16))
+            wares
+                .iter()
+                .any(|&(item, _)| item == item_index("chain-mail") as u16)
         };
         assert!(!wares(false), "chain mail before the Gold Cup");
         assert!(wares(true), "no chain mail after it");
@@ -9068,7 +9070,7 @@ mod item_tests {
             plot: None,
             ops: &[
                 Op::Say("Welcome!"),
-                Op::Shop(&[0]),
+                Op::Shop(&[(0, SHOP_PRICE)]),
                 Op::Say("Come again!"),
                 Op::End,
             ],
@@ -9150,9 +9152,16 @@ mod item_tests {
         assert_eq!(game.inventory[KEY], 0);
     }
 
+    /// What the shop on [`SHOP_MAP`] asks for the first item, not its own
+    /// price.
+    const SHOP_PRICE: u16 = 7;
+
+    /// A shop sells at its prices; it buys back at half the item's own.
     #[test]
     fn shops_buy_and_sell() {
-        let price = u32::from(ITEMS[0].price.expect("the first item has a price"));
+        let own = ITEMS[0].price.expect("the first item has a price");
+        assert_ne!(own, SHOP_PRICE);
+        let price = u32::from(SHOP_PRICE);
         let mut game = Game::with_map(Map::new(&SHOP_MAP), Point::new(40, 38));
         game.player.dir = Dir::Up;
         game.gold = 3 * price + 1;
@@ -9191,13 +9200,13 @@ mod item_tests {
         tap(&mut game, A);
         tap(&mut game, A);
         assert_eq!((game.gold, game.inventory[0]), (1, 3));
-        // Sell them back for half.
+        // Sell them back for half their own price.
         tap(&mut game, right);
         tap(&mut game, A);
         tap(&mut game, Buttons { up: true, ..NONE });
         tap(&mut game, A);
         assert_eq!(game.inventory[0], 0);
-        assert_eq!(game.gold, 1 + 3 * (price / 2).max(1));
+        assert_eq!(game.gold, 1 + 3 * u32::from((own / 2).max(1)));
         // Leaving lets the shopkeeper finish.
         tap(&mut game, Buttons { b: true, ..NONE });
         assert!(game.menu.is_none());

@@ -308,10 +308,11 @@ impl Menu {
     fn row(&self, inventory: &[u8], n: usize) -> Option<usize> {
         match self.tab {
             Tab::Items => owned(inventory).nth(n),
-            Tab::Buy => match self.wares? {
-                Shop::Gold(wares) => wares.get(n).map(|&item| usize::from(item)),
-                Shop::Scales(wares) => wares.get(n).map(|&(item, _)| usize::from(item)),
-            },
+            Tab::Buy => self
+                .wares?
+                .wares()
+                .get(n)
+                .map(|&(item, _)| usize::from(item)),
             Tab::Sell => sellable(inventory).nth(n),
             Tab::Status | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => None,
             Tab::Use => {
@@ -328,11 +329,7 @@ impl Menu {
     fn rows(&self, inventory: &[u8]) -> usize {
         match self.tab {
             Tab::Items => owned(inventory).count(),
-            Tab::Buy => match self.wares {
-                Some(Shop::Gold(wares)) => wares.len(),
-                Some(Shop::Scales(wares)) => wares.len(),
-                None => 0,
-            },
+            Tab::Buy => self.wares.map_or(0, |shop| shop.wares().len()),
             Tab::Sell => sellable(inventory).count(),
             Tab::Status | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => 0,
             Tab::Use => owned(inventory).count(),
@@ -630,15 +627,18 @@ impl Menu {
         }
     }
 
-    /// What one of `item` costs in the shop's tab: its price on Buy, half
-    /// on Sell.
+    /// What one of `item` costs in the shop's tab: the shop's price on
+    /// Buy, half its own on Sell.
     fn each(&self, item: usize) -> Option<u16> {
         match (self.tab, self.wares) {
-            (Tab::Buy, Some(Shop::Scales(wares))) => {
-                let ware = wares.iter().find(|&&(ware, _)| usize::from(ware) == item);
+            (Tab::Buy, Some(shop)) => {
+                let ware = shop
+                    .wares()
+                    .iter()
+                    .find(|&&(ware, _)| usize::from(ware) == item);
                 ware.map(|&(_, price)| price)
             }
-            (Tab::Buy, _) => ITEMS[item].price,
+            (Tab::Buy, None) => ITEMS[item].price,
             _ => ITEMS[item].sell_price(),
         }
     }
@@ -3016,7 +3016,7 @@ mod tests {
         // B closes them, not the menu.
         let action = menu.update(b, &mut inventory, &mut party, &mut 0, &saves);
         assert!(!menu.details && !matches!(action, Action::Close));
-        static WARES: [u16; 1] = [0];
+        static WARES: [(u16, u16); 1] = [(0, 30)];
         let mut shop = Menu::shop(Shop::Gold(&WARES));
         shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
         assert!(shop.details);

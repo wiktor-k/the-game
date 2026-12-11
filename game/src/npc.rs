@@ -274,8 +274,8 @@ pub enum Op {
         target: u16,
     },
     Sound(u16),
-    /// Opens a shop selling these items.
-    Shop(&'static [u16]),
+    /// Opens a shop selling these items for gold, at these prices.
+    Shop(&'static [(u16, u16)]),
     /// Opens a shop selling these items for Scales, at these prices.
     ScaleShop(&'static [(u16, u16)]),
     /// Opens the Cards to give them away for Scales.
@@ -372,12 +372,21 @@ pub enum Fight {
     Fought(Option<bool>),
 }
 
-/// A shop a script opened: what it sells, for gold at the items' prices,
-/// or for Scales at its own.
+/// A shop a script opened: what it sells and at what prices, for gold or
+/// for Scales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shop {
-    Gold(&'static [u16]),
+    Gold(&'static [(u16, u16)]),
     Scales(&'static [(u16, u16)]),
+}
+
+impl Shop {
+    /// Its wares and their prices.
+    pub fn wares(self) -> &'static [(u16, u16)] {
+        match self {
+            Shop::Gold(wares) | Shop::Scales(wares) => wares,
+        }
+    }
 }
 
 /// A script asking the player to pick an item from the bag, see

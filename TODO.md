@@ -65,8 +65,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
-- Items: the Glass Scroll (Mirror), the Card Scroll, the Night Fang and
-  the Thorn Blade, not placed; `(kill n)` on a weapon; accessories raising LUK.
+- Items: the Glass Scroll (Mirror), the Night Fang and the Thorn Blade,
+  not placed; `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.
 
@@ -129,7 +129,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.
 - Tiled terrain brushes for paths and water, so edges are picked while painting.
-- A font with Polish letters (embedded-graphics has ISO 8859-2 fonts).
 - Flipped and rotated tiles from Tiled.
 - Test sound on the hardware: volume, pops when starting, buffer size.
 - Volume setting in the menu.
