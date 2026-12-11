@@ -96,6 +96,7 @@
    <properties>
     <property name="script-file" type="file" value="thief.lisp"/>
     <property name="sprite" value="NinjaDark"/>
+    <property name="unless" value="got-steal"/>
    </properties>
    <point/>
   </object>
