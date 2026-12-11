@@ -206,7 +206,7 @@ impl Stat {
             Stat::Attack => "ATK",
             Stat::Defense => "DEF",
             Stat::Speed => "SPD",
-            Stat::Luck => "LCK",
+            Stat::Luck => "LUK",
         }
     }
 }

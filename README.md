@@ -334,7 +334,7 @@ a ring in its colour around them and named when eaten; outside, it only
 heals.
 
 Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
-or `speed`, and for an accessory `luck`, shown as LCK on the Status
+or `speed`, and for an accessory `luck`, shown as LUK on the Status
 screen):
 
 ```lisp
@@ -567,8 +567,12 @@ learning a spell), Status, and Save at a save point; in a shop Buy, Sell,
 Equip and Status. The Equip tab lists a character's gear, the weapon's
 slots on lines under it, scrolling with its own bar; left and right go
 through the party. A on a piece chooses what to wear, on a slot the scroll
-for it. The Skills tab lists their spells, grey without the MP for them;
-gains are in their stats. Battles won give
+for it. The Skills tab lists their spells, grey without the MP for them,
+then under "with Rin" and so on the doubles they'd do with each of the
+others, both MP shown ("4+6"); gains are in their stats. Status, Equip and
+Skills share a top: sprite, name, and which of the party ("1/2"), with a
+small arrow under it on Status (down goes to the next) and arrows either
+side in Equip's and Skills' lists (left and right do). Battles won give
 the monsters' `(ap n)` to each scroll in the weapons of those standing,
 75% each with both slots learning or mastering (mastering's HP shares the
 same way); at `learn` AP the skill is learnt and the scroll crumbles away.

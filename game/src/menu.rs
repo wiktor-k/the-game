@@ -817,7 +817,12 @@ impl Menu {
         }
         let members: heapless::Vec<usize, MAX_PARTY> = skilled(party).collect();
         let at = members.iter().position(|&m| m == self.member).unwrap_or(0);
-        let rows = |member: usize| party[member].spells().len();
+        let rows = |member: usize| {
+            skill_lines(party, member)
+                .iter()
+                .filter(|l| l.row())
+                .count()
+        };
         if (pressed.left || pressed.right) && members.len() > 1 {
             let n = members.len();
             self.member = members[(at + if pressed.right { 1 } else { n - 1 }) % n];
@@ -830,8 +835,8 @@ impl Menu {
         };
         let chosen = ui::step(row, pressed, rows(self.member));
         self.skill_row = Some(chosen);
-        // Y: all about it.
-        if pressed.y {
+        // Y: all about a spell.
+        if pressed.y && chosen < stats.spells().len() {
             (self.details, self.details_first) = (true, 0);
             self.details_row = stats.slots() + chosen;
             return Action::Play(Sfx::Open);
@@ -1296,8 +1301,8 @@ impl Menu {
                     let _ = write!(page, "{}/{}", at.unwrap_or(0) + 1, members.len());
                 }
                 let member = at.map_or(members.first().copied(), |_| Some(self.member));
-                if let Some(stats) = member.and_then(|m| party.get(m)) {
-                    draw_skills(d, &body, stats, self.skill_row, &page)?;
+                if let Some(m) = member {
+                    draw_skills(d, &body, party, m, self.skill_row, &page)?;
                 }
             }
             Tab::Cast => {
@@ -1745,14 +1750,9 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
     let (right, bottom) = body.bottom_right().map_or((left, top), |p| (p.x, p.y));
-    let char = CHAR.width as i32;
-    ui::text(d, stats.name, Point::new(left, top), WHITE)?;
-    let at = Point::new(left + (stats.name.len() as i32 + 1) * char, top);
-    ui::text(d, page, at, GREY)?;
-    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
-    sprite.draw_tile(d, (0, 0), Point::new(right - 16, top + 1))?;
+    draw_header(d, body, stats, page, Paging::Sideways(cursor.is_some()))?;
     let rows = equip_rows(stats);
-    let list_top = top + 12;
+    let list_top = top + HEADER;
     let visible = ((bottom + 1 - list_top) / (ROW + 1)).max(1) as usize;
     // As before, moved only as far as the cursor needs.
     let mut shown = first.get().min(rows.len().saturating_sub(visible));
@@ -1822,6 +1822,59 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
 
 /// A character: sprite, name and stats; `page` like "1/3" for which one
 /// of the party it is.
+/// How a tab goes through the party: down at its top, or left and right
+/// in its list (`true` while the cursor is in it).
+#[derive(Clone, Copy)]
+enum Paging {
+    Down,
+    Sideways(bool),
+}
+
+/// The top of the Status, Equip and Skills tabs: a character's sprite,
+/// name and the elements they're at home in, and on the right `page`
+/// (like "1/3"), always in the same place: an arrow under it, or either
+/// side of it, says how to go to the others. Under the name there's room
+/// for a line; the rest starts [`HEADER`] lower.
+fn draw_header<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    body: &Rectangle,
+    stats: &Stats,
+    page: &str,
+    paging: Paging,
+) -> Result<(), D::Error> {
+    let (left, top) = (body.top_left.x, body.top_left.y);
+    let right = body.bottom_right().map_or(left, |p| p.x);
+    let char = CHAR.width as i32;
+    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
+    sprite.draw_tile(d, (0, 0), Point::new(left, top + 1))?;
+    let side = Point::new(left + 20, top);
+    ui::text(d, stats.name, side, WHITE)?;
+    let mut x = side.x + (stats.name.len() as i32 + 1) * char;
+    for home in skills::leaning(stats) {
+        skills::crisp(d, skills::home_icon(home), Point::new(x, top - 1))?;
+        x += 13;
+    }
+    if page.is_empty() {
+        return Ok(());
+    }
+    // Room for an arrow on the right.
+    let end = right - 5;
+    ui::text_right(d, page, Point::new(end, top), GREY)?;
+    let start = end - page.len() as i32 * char;
+    match paging {
+        Paging::Down => ui::arrow(d, Point::new((start + end) / 2, top + 13), true),
+        Paging::Sideways(true) => {
+            ui::left_arrow(d, Point::new(start - 5, top + 4))?;
+            ui::arrow(d, Point::new(right, top + 4), false)
+        }
+        Paging::Sideways(false) => Ok(()),
+    }
+}
+
+/// How far down the Status, Equip and Skills tabs start under
+/// [`draw_header`].
+const HEADER: i32 = 21;
+
 fn draw_status<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
@@ -1836,19 +1889,8 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
         let _ = s.write_fmt(args);
         ui::text(d, &s, at, color)
     };
-    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
-    sprite.draw_tile(d, (0, 0), Point::new(left, top + 1))?;
-    // Name, and on the right which of the party.
-    let side = Point::new(left + 20, top);
     let right = body.bottom_right().map_or(left, |p| p.x);
-    text(d, side, WHITE, format_args!("{}", stats.name))?;
-    ui::text_right(d, page, Point::new(right, top), GREY)?;
-    // The elements they're at home in.
-    let mut x = side.x + (stats.name.len() as i32 + 1) * CHAR.width as i32;
-    for home in skills::leaning(stats) {
-        skills::crisp(d, skills::home_icon(home), Point::new(x, top - 1))?;
-        x += 13;
-    }
+    draw_header(d, body, stats, page, Paging::Down)?;
     // Two columns: HP, MP; attack, defence, speed with gear.
     let rows = [
         (
@@ -2199,84 +2241,147 @@ fn draw_name<D: DrawTarget<Color = Rgb565>>(
     skills::dots(d, after, usize::from(def.slots), filled)
 }
 
-/// The Skills tab for a character: name, MP and `page` with their sprite
-/// on the right; then the spells they know or are learning, the cursor on
-/// `row`.
+/// A line of the Skills tab: a spell they know or are learning, then for
+/// each of the others who'd do doubles with them a section, "with Rin",
+/// and those doubles.
+#[derive(Clone, Copy, Debug)]
+enum SkillLine {
+    Spell(usize, Option<Progress>),
+    With(usize),
+    Double(usize),
+}
+
+impl SkillLine {
+    /// Whether the cursor goes on it: not on a section.
+    fn row(self) -> bool {
+        !matches!(self, SkillLine::With(_))
+    }
+
+    fn height(self) -> i32 {
+        match self {
+            SkillLine::With(_) => CHAR.height as i32 + 2,
+            _ => ROW + 1,
+        }
+    }
+}
+
+/// The lines of party member `m`'s Skills tab, each list cheapest first.
+fn skill_lines(
+    party: &[Stats],
+    m: usize,
+) -> heapless::Vec<SkillLine, { crate::assets::SKILL_COUNT + skills::MAX_SLOTS + MAX_PARTY }> {
+    let mut lines = heapless::Vec::new();
+    let Some(stats) = party.get(m) else {
+        return lines;
+    };
+    let spells = stats.spells().into_iter();
+    lines.extend(spells.map(|(skill, progress)| SkillLine::Spell(skill, progress)));
+    for partner in (0..party.len()).filter(|&p| p != m) {
+        let with = |&d: &usize| skills::shares(party, m, d).is_some_and(|(_, p, _)| p == partner);
+        let mut doubles: heapless::Vec<usize, { crate::assets::SKILL_COUNT }> =
+            (0..crate::assets::SKILL_COUNT).filter(with).collect();
+        if doubles.is_empty() {
+            continue;
+        }
+        doubles.sort_unstable_by_key(|&d| skills::by_mp(d));
+        let _ = lines.push(SkillLine::With(partner));
+        lines.extend(doubles.into_iter().map(SkillLine::Double));
+    }
+    lines
+}
+
+/// The Skills tab for party member `m`: the [`draw_header`], their MP
+/// under the name; then their spells and the doubles they'd do with each of
+/// the others, the cursor on `row` (not counting sections).
 fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
-    stats: &Stats,
+    party: &[Stats],
+    m: usize,
     row: Option<usize>,
     page: &str,
 ) -> Result<(), D::Error> {
+    let Some(stats) = party.get(m) else {
+        return Ok(());
+    };
     let (left, top) = (body.top_left.x, body.top_left.y);
     let (right, bottom) = body.bottom_right().map_or((left, top), |p| (p.x, p.y));
     let char = CHAR.width as i32;
-    let mut s = heapless::String::<8>::new();
-    ui::text(d, stats.name, Point::new(left, top), WHITE)?;
-    let x = left + (stats.name.len() as i32 + 1) * char;
-    ui::text(d, "MP", Point::new(x, top), GREY)?;
-    let _ = write!(s, "{}", stats.mp);
-    ui::text(d, &s, Point::new(x + 3 * char, top), WHITE)?;
-    ui::text(
-        d,
-        page,
-        Point::new(x + (4 + s.len() as i32) * char, top),
-        GREY,
-    )?;
-    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
-    sprite.draw_tile(d, (0, 0), Point::new(right - 16, top + 1))?;
+    draw_header(d, body, stats, page, Paging::Sideways(row.is_some()))?;
+    let mut s = heapless::String::<12>::new();
+    let at = Point::new(left + 20, top + 10);
+    ui::text(d, "MP", at, GREY)?;
+    let _ = write!(s, "{}/{}", stats.mp, stats.max_mp);
+    ui::text(d, &s, at + Point::new(3 * char, 0), WHITE)?;
 
-    // Under the sprite.
-    let y = top + 19;
-    // The skills, what fits of the next one faded.
-    // Spells only: gains are there in the stats.
-    let known = stats.spells();
-    let list_top = y;
-    // Rows a pixel apart, the last needing no gap under it.
-    let visible = ((bottom + 1 - list_top - ROW) / (ROW + 1) + 1).max(1) as usize;
-    let at = row;
-    let first = at.map_or(0, |at| (at + 1).saturating_sub(visible));
-    let room = Rectangle::with_corners(
-        Point::new(left - 4, list_top),
-        Point::new(right + 4, bottom),
-    );
-    for (i, &(skill, progress)) in known.iter().enumerate().skip(first).take(visible + 1) {
-        let y = list_top + (i - first) as i32 * (ROW + 1);
-        let mut d = Dim {
-            inner: &mut d.clipped(&room),
-            light: if i < first + visible { 8 } else { 4 },
-        };
-        s.clear();
-        let cost = stats.cost(skill, progress);
-        let _ = write!(s, "{cost}");
-        // Grey without the MP for it.
-        let short = cost > stats.mp;
-        let after = [(s.as_str(), if short { GREY } else { WHITE }), ("MP", GREY)];
-        let color = match () {
-            _ if short => GREY,
-            _ if usable_here(stats, skill, progress) => YELLOW,
-            _ => WHITE,
-        };
-        skills::draw_row(
-            &mut d,
-            (skill, progress, stats.starred(skill)),
-            color,
-            (left + 6, right, y),
-            after,
-        )?;
-        if at == Some(i) {
-            ui::cursor(&mut d, Point::new(left + 4, y + 6), false)?;
+    let lines = skill_lines(party, m);
+    let list_top = top + HEADER;
+    let room = bottom + 1 - list_top;
+    // The line with the cursor, and as many before it as fit with it.
+    let at = row.and_then(|row| {
+        let mut rows = lines.iter().enumerate().filter(|(_, l)| l.row());
+        rows.nth(row).map(|(n, _)| n)
+    });
+    let mut first = 0;
+    if let Some(at) = at {
+        first = at;
+        let mut used = lines[at].height();
+        while first > 0 && used + lines[first - 1].height() <= room {
+            first -= 1;
+            used += lines[first].height();
         }
     }
+    let mut y = list_top;
+    let mut shown = 0;
+    for (n, &line) in lines.iter().enumerate().skip(first) {
+        if y + line.height() > bottom + 1 {
+            break;
+        }
+        s.clear();
+        match line {
+            SkillLine::Spell(skill, progress) => {
+                let cost = stats.cost(skill, progress);
+                let _ = write!(s, "{cost}");
+                // Grey without the MP for it.
+                let short = cost > stats.mp;
+                let after = [(s.as_str(), if short { GREY } else { WHITE }), ("MP", GREY)];
+                let color = match () {
+                    _ if short => GREY,
+                    _ if usable_here(stats, skill, progress) => YELLOW,
+                    _ => WHITE,
+                };
+                let row = (skill, progress, stats.starred(skill));
+                skills::draw_row(d, row, color, (left + 6, right, y), after)?;
+            }
+            // "with Rin", dotted out to the right.
+            SkillLine::With(partner) => {
+                let _ = write!(s, "with {}", party[partner].name);
+                ui::text(d, &s, Point::new(left, y + 1), GREY)?;
+                let from = left + (s.len() as i32 + 1) * char;
+                for x in (from..=right).step_by(2) {
+                    d.fill_solid(&Rectangle::new(Point::new(x, y + 6), Size::new(1, 1)), GREY)?;
+                }
+            }
+            // Both their MP, grey if either is short.
+            SkillLine::Double(double) => {
+                let Some((own, partner, theirs)) = skills::shares(party, m, double) else {
+                    continue;
+                };
+                let _ = write!(s, "{own}+{theirs}");
+                let short = own > stats.mp || theirs > party[partner].mp;
+                let color = if short { GREY } else { WHITE };
+                let after = [(s.as_str(), color), ("MP", GREY)];
+                skills::draw_row(d, (double, None, false), color, (left + 6, right, y), after)?;
+            }
+        }
+        if at == Some(n) {
+            ui::cursor(d, Point::new(left + 4, y + 6), false)?;
+        }
+        y += line.height();
+        shown += 1;
+    }
     let height = (bottom - list_top) as u32;
-    ui::scrollbar(
-        d,
-        right + 3,
-        list_top,
-        height,
-        (first, visible, known.len()),
-    )
+    ui::scrollbar(d, right + 3, list_top, height, (first, shown, lines.len()))
 }
 
 /// A line of [`draw_skill_details`]: text, a learning or mastering bar, a
@@ -2865,6 +2970,33 @@ mod tests {
         assert_eq!(menu.scroll_pick, Some(0), "no other scroll to pick");
         press(&mut menu, A, &mut inventory, &mut party);
         assert_eq!((party[0].scrolls[0], inventory[fury]), (None, 1));
+    }
+
+    /// The Skills tab lists the doubles too, after a section for whom
+    /// they're with; they're for battles, so A does nothing with them.
+    #[test]
+    fn doubles_in_the_skills_tab() {
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0), Stats::new(1)];
+        party[0].learnt[skill("fire")] = 1;
+        party[1].learnt[skill("passing-cut")] = 1;
+        let lines = skill_lines(&party, 0);
+        let double = |l: &SkillLine| matches!(l, SkillLine::Double(_));
+        let doubles = lines.iter().filter(|l| double(l)).count();
+        assert!(doubles > 0);
+        assert!(matches!(lines[1], SkillLine::With(1)), "{lines:?}");
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(menu.skill_row, Some(1), "past the section, on the double");
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Denied)
+        );
+        press(&mut menu, Y, &mut inventory, &mut party);
+        assert!(!menu.details);
     }
 
     /// In the Equip tab's list left and right go to the others in the
