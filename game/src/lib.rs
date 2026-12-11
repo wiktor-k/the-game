@@ -5589,6 +5589,35 @@ mod battle_tests {
         assert_eq!(game.inventory[apple], 1, "not given back");
     }
 
+    /// A weapon may kill outright: "Death" over the monster, not a number,
+    /// and no overkill; never a boss.
+    #[test]
+    fn weapons_may_kill_outright() {
+        let mut game = fight(0);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_kill_chance(100);
+        battle.set_enemy_hp(0, 999);
+        let attack = [A, A];
+        fight_until(&mut game, &attack, |game| {
+            game.battle.as_ref().is_none_or(|b| b.enemy_hp(0) < 999)
+        });
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.enemy_hp(0), 0);
+        assert_eq!(battle.popup_texts(), ["Death"]);
+        assert!(!battle.overkilled(0));
+        // A boss takes a normal hit.
+        let mut game = fight(0);
+        let cyclops = assets::MONSTERS.iter().find(|m| m.boss).unwrap();
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, cyclops);
+        battle.set_kill_chance(100);
+        battle.set_enemy_hp(0, 999);
+        fight_until(&mut game, &attack, |game| {
+            game.battle.as_ref().unwrap().enemy_hp(0) < 999
+        });
+        assert!(game.battle.as_ref().unwrap().enemy_hp(0) > 0);
+    }
+
     /// A big enough blow that fells a monster is an overkill, as in Final
     /// Fantasy X: its AP count more, and its drop has two goes, so as if
     /// the rarer of two were left.

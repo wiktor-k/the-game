@@ -327,6 +327,18 @@ struct Popup {
     ticks: u16,
 }
 
+impl Popup {
+    fn text(&self) -> heapless::String<6> {
+        let mut text = heapless::String::new();
+        let _ = match self.kind {
+            Number::Miss => write!(text, "Miss"),
+            Number::Death => write!(text, "Death"),
+            _ => write!(text, "{}", self.value),
+        };
+        text
+    }
+}
+
 /// What a number rising over a head is, by its colour, as in Chrono
 /// Trigger: damage white, HP back green, MP back blue; MP with a small
 /// "MP" after it, as in Final Fantasy X, white if taken; an overkill's
@@ -337,6 +349,8 @@ enum Number {
     Overkill,
     /// A strike that missed: "Miss", no number.
     Miss,
+    /// A strike that killed outright: "Death", as in Final Fantasy.
+    Death,
     Hp,
     Mp,
     MpLost,
@@ -346,6 +360,7 @@ impl Number {
     fn color(self) -> Rgb565 {
         match self {
             Number::Damage | Number::Overkill | Number::Miss | Number::MpLost => WHITE,
+            Number::Death => Rgb565::new(22, 16, 31),
             Number::Hp => ui::GREEN,
             Number::Mp => Rgb565::new(8, 44, 31),
         }
@@ -356,13 +371,15 @@ impl Number {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
     /// `who` strikes `target`; the damage lands `STEP_IN` ticks in, with a
-    /// flash of the screen if it's a critical hit. A monster's bite that
-    /// drains heals it by the damage.
+    /// flash of the screen if it's a critical hit. One that kills kills
+    /// outright, whatever the damage. A monster's bite that drains heals it
+    /// by the damage.
     Strike {
         who: Fighter,
         target: Fighter,
         damage: u16,
         critical: bool,
+        kill: bool,
         drain: bool,
     },
     /// `who` steps up to `target` and tries to steal from it, `STEP_IN`
@@ -592,6 +609,9 @@ pub struct Battle {
     /// Statuses always stick, for tests.
     #[cfg(test)]
     sure_statuses: bool,
+    /// Every weapon kills outright this often, for tests.
+    #[cfg(test)]
+    kill_chance: Option<u32>,
     /// No [`SPREAD`] and no misses, so tests know what to expect, unless
     /// they say.
     #[cfg(test)]
@@ -670,6 +690,8 @@ impl Battle {
             practising: None,
             #[cfg(test)]
             sure_statuses: false,
+            #[cfg(test)]
+            kill_chance: None,
             #[cfg(test)]
             steady: true,
             missed: false,
@@ -1331,6 +1353,7 @@ impl Battle {
                     target,
                     damage: self.tech_damage(member, e, power, party),
                     critical: false,
+                    kill: false,
                     drain: false,
                 };
                 self.phase = Phase::Act(strike, 0);
@@ -1870,6 +1893,12 @@ impl Battle {
                     let chance =
                         BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical)) + focus;
                     let critical = self.roll() % 100 < chance;
+                    // Or, a weapon that may, a kill outright: not a boss.
+                    let kill = weapon.map_or(0, |w| u32::from(ITEMS[w].kill));
+                    #[cfg(test)]
+                    let kill = self.kill_chance.unwrap_or(kill);
+                    let kill =
+                        kill > 0 && !self.enemies[target].def.boss && self.roll() % 100 < kill;
                     let strike = Act::Strike {
                         who: Fighter::Party(member),
                         target: Fighter::Enemy(target),
@@ -1878,7 +1907,8 @@ impl Battle {
                         } else {
                             damage
                         },
-                        critical,
+                        critical: critical && !kill,
+                        kill,
                         drain: false,
                     };
                     self.phase = Phase::Act(strike, 0);
@@ -2033,6 +2063,7 @@ impl Battle {
                         target,
                         damage,
                         critical,
+                        kill,
                         drain,
                     } => {
                         if ticks == STEP_IN {
@@ -2040,6 +2071,10 @@ impl Battle {
                         }
                         if ticks == STEP_IN && self.missed {
                             self.popup(self.over(target), 0, Number::Miss);
+                        } else if let (STEP_IN, true, Fighter::Enemy(e)) = (ticks, kill, target) {
+                            self.enemies[e].hp = 0;
+                            self.popup(self.over(target), 0, Number::Death);
+                            sound = Some(Sfx::Slash);
                         } else if ticks == STEP_IN {
                             sound = Some(self.land(target, damage, party));
                             if critical {
@@ -2514,6 +2549,7 @@ impl Battle {
                     target: Fighter::Party(target),
                     damage: if drain { damage.div_ceil(2) } else { damage },
                     critical: false,
+                    kill: false,
                     drain,
                 };
                 (Phase::Act(strike, 0), None)
@@ -2623,6 +2659,7 @@ impl Battle {
                     target: Fighter::Enemy(e),
                     damage,
                     critical: false,
+                    kill: false,
                     drain: false,
                 };
                 (Phase::Act(strike, 0), None)
@@ -2723,6 +2760,21 @@ impl Battle {
     #[cfg(test)]
     pub fn set_steady(&mut self, steady: bool) {
         self.steady = steady;
+    }
+
+    /// What the numbers rising over heads say.
+    #[cfg(test)]
+    pub fn popup_texts(&self) -> Vec<String> {
+        self.popups
+            .iter()
+            .map(|p| p.text().as_str().into())
+            .collect()
+    }
+
+    /// How often every weapon kills outright from now on.
+    #[cfg(test)]
+    pub fn set_kill_chance(&mut self, chance: u32) {
+        self.kill_chance = Some(chance);
     }
 
     /// Whether statuses always stick from now on.
@@ -3395,13 +3447,8 @@ impl Battle {
     /// and always on screen: `d` as for [`Battle::draw_world`].
     pub fn draw_numbers<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
         let screen = d.bounding_box();
-        let mut text = heapless::String::<6>::new();
         for popup in &self.popups {
-            text.clear();
-            let _ = match popup.kind {
-                Number::Miss => write!(text, "Miss"),
-                _ => write!(text, "{}", popup.value),
-            };
+            let text = popup.text();
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
             let digits = (text.len() as u32 * CHAR.width) as i32;
             let mp = matches!(popup.kind, Number::Mp | Number::MpLost);

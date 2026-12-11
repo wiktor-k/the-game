@@ -9,8 +9,6 @@
 
 - The gear picker gets room for the item's description, a last warning
   before equipping something cursed.
-- Weapons that may kill outright, `n`% (not bosses); failing, a normal
-  hit.
 - Script numbers: arithmetic, e.g. `(take-money (- (money) 5))`.
 - Bad and cursed gear (designed 2026-12-05):
   - Scrolls burned into gear: filled dots in the description, shown only

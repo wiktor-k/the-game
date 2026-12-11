@@ -355,7 +355,9 @@ screen):
 A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
 `Items/Weapons` do) shows in the hand when striking. A weapon's hidden
 `(critical n)` adds n in a hundred to the 5 of a critical hit (twice the
-damage); gear's hidden `(counter n)` strikes back at a monster that hits
+damage); its hidden `(kill n)` makes n in a hundred of its Attacks that
+land, on anything but a boss, kill outright, with "Death" over the foe in
+violet instead of a number, as in Final Fantasy (no overkill); gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
 picker list every stat a swap changes. The picker has the best first, what

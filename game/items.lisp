@@ -17,7 +17,9 @@
 ;   Gear may change one more stat, up or down: (armor (defense 4) (speed -1)).
 ;   A weapon with a SpriteInHand.png next to its icon shows when striking.
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
-;   of a critical hit, double damage, on top of everyone's 5. Any gear may
+;   of a critical hit, double damage, on top of everyone's 5; and a hidden
+;   (kill n): n chances in a hundred that an Attack that lands kills
+;   outright ("Death" over it), not a boss; else it's a normal hit. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
 ;   scroll: only goes in a weapon's slot, to learn its skill.

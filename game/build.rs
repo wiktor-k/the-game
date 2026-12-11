@@ -493,12 +493,14 @@ fn main() {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, critical: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, boost: {} }},",
+             price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
+             boost: {} }},",
             item.name,
             effect,
             item.description,
             item.price,
             item.critical,
+            item.kill,
             item.counter,
             item.also
                 .map_or("None".into(), |(stat, n)| format!("Some((Stat::{stat:?}, {n}))")),

@@ -1182,6 +1182,8 @@ pub struct Item {
     pub price: Option<u16>,
     /// Hidden, for weapons: added chance in a hundred of a critical hit.
     pub critical: u8,
+    /// Hidden, for weapons: chance in a hundred that a hit kills outright.
+    pub kill: u8,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
@@ -1240,12 +1242,12 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
-                 a weapon may add (critical n) and (slots 1 or 2), any gear (counter n) \
+                 a weapon may add (critical n), (kill n) and (slots 1 or 2), any gear (counter n) \
                  and another stat, up or down, like (speed -1)",
                 effect.line()
             )
         };
-        let (mut critical, mut counter, mut also, mut slots) = (0, 0, None, 0);
+        let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
             Expr::Symbol(scroll, _) if scroll == "scroll" => Effect::Scroll,
@@ -1307,6 +1309,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             (Slot::Weapon, ("critical", [n], _)) => {
                                 critical = int(n, 0..=100)? as u8;
                             }
+                            (Slot::Weapon, ("kill", [n], _)) => kill = int(n, 0..=100)? as u8,
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
                             (_, ("counter", [n], _)) => counter = int(n, 0..=100)? as u8,
                             (_, (name, [n], _))
@@ -1345,6 +1348,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             description: text(description)?.to_owned(),
             price,
             critical,
+            kill,
             counter,
             also,
             slots,
@@ -4294,6 +4298,8 @@ mod tests {
         assert_eq!(also.unwrap()[0].also, Some((Stat::Luck, 3)));
         let sharp = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (critical 15)) "")"#);
         assert_eq!(sharp.unwrap()[0].critical, 15);
+        let deadly = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (kill 5)) "")"#);
+        assert_eq!(deadly.unwrap()[0].kill, 5);
         let charm = super::items(r#"(item c "C" "c.png" (accessory (defense 2) (counter 25)) "")"#);
         assert_eq!(charm.unwrap()[0].counter, 25);
         let heavy = super::items(r#"(item m "M" "m.png" (armor (defense 4) (speed -1)) "")"#);

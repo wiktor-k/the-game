@@ -22,6 +22,9 @@ pub struct ItemDef {
     pub price: Option<u16>,
     /// Hidden, for weapons: added chance in a hundred of a critical hit.
     pub critical: u8,
+    /// Hidden, for weapons: chance in a hundred that a hit kills outright,
+    /// not a boss.
+    pub kill: u8,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
