@@ -147,6 +147,9 @@ pub enum Op {
     Hide,
     /// The same, in a puff of smoke.
     Vanish,
+    /// Something that shouldn't happen: told on the console where there's
+    /// one, for finding script mistakes.
+    Trap(String),
     /// Brings it back.
     Show,
     /// Restores everyone's HP and MP.
@@ -369,6 +372,7 @@ impl Op {
             Op::Leave(member) => format!("Op::Leave({member})"),
             Op::Hide => "Op::Hide".into(),
             Op::Vanish => "Op::Vanish".into(),
+            Op::Trap(text) => format!("Op::Trap({text:?})"),
             Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
@@ -2304,6 +2308,11 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::Vanish);
             }
+            "trap" => {
+                arity(1..=1)?;
+                let text = ascii(string(&args[0])?, line)?;
+                self.ops.push(Op::Trap(text.to_owned()));
+            }
             "hide" | "show" => {
                 arity(0..=0)?;
                 self.ops
@@ -3133,6 +3142,10 @@ mod tests {
                 }
                 Op::Join(member) => {
                     state.party.push(*member);
+                    None
+                }
+                Op::Trap(text) => {
+                    said.push(format!("trap: {text}"));
                     None
                 }
                 Op::Leave(member) => {

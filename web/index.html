@@ -253,6 +253,9 @@
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, ptr, w * h * 4);
       ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
       storeSaves();
+      // Script mistakes, for whoever's looking.
+      const trapped = wasm.take_traps();
+      if (trapped) console.error(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.traps_ptr(), trapped)));
       // Big blasts shake phones that can.
       const buzz = wasm.take_buzz();
       if (buzz > 0 && navigator.vibrate) navigator.vibrate(buzz);

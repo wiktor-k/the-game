@@ -77,6 +77,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             // No sound yet: the events are dropped.
             let _ = game.take_audio();
+            for trap in game.take_traps() {
+                eprintln!("trap: {trap}");
+            }
             next_tick += tick;
         }
         game.draw(&mut frame)?;

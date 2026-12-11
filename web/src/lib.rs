@@ -56,6 +56,10 @@ struct State {
     saved: Vec<u8>,
     /// The longest shake asked for since `take_buzz`, in milliseconds.
     buzz: u32,
+    /// What scripts trapped since `take_traps`, a line each.
+    traps: String,
+    /// What `take_traps` handed out.
+    trapped: String,
 }
 
 thread_local! {
@@ -97,6 +101,8 @@ pub extern "C" fn init(width: u32, height: u32) {
         saves: VecDeque::new(),
         saved: Vec::new(),
         buzz: 0,
+        traps: String::new(),
+        trapped: String::new(),
     }));
 }
 
@@ -125,6 +131,7 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
             mixer,
             saves,
             buzz,
+            traps,
             ..
         } = state.as_mut().expect("init must be called first");
         for _ in 0..ticks {
@@ -135,6 +142,10 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
             }
             if let Some((slot, bytes)) = game.take_save() {
                 saves.push_back((slot, bytes.to_vec()));
+            }
+            for trap in game.take_traps() {
+                traps.push_str(trap);
+                traps.push('\n');
             }
         }
         let Ok(()) = game.draw(screen);
@@ -182,6 +193,28 @@ pub extern "C" fn saved_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn saved_len() -> u32 {
     STATE.with_borrow(|state| state.as_ref().map_or(0, |s| s.saved.len() as u32))
+}
+
+/// What scripts trapped since the last call, a line each at `traps_ptr`,
+/// for the console; its length in bytes, 0 for nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_traps() -> u32 {
+    STATE.with_borrow_mut(|state| {
+        let Some(state) = state.as_mut() else {
+            return 0;
+        };
+        state.trapped = core::mem::take(&mut state.traps);
+        state.trapped.len() as u32
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn traps_ptr() -> *const u8 {
+    STATE.with_borrow(|state| {
+        state
+            .as_ref()
+            .map_or(std::ptr::null(), |s| s.trapped.as_ptr())
+    })
 }
 
 /// How long to vibrate for what happened since the last call, in

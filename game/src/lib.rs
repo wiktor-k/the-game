@@ -222,6 +222,8 @@ pub struct Game {
     rng: u32,
     /// What should be heard since the frontend last asked.
     audio: heapless::Vec<AudioEvent, 8>,
+    /// What scripts trapped, see [`Game::take_traps`].
+    traps: heapless::Vec<&'static str, 4>,
     /// Music track playing.
     music: Option<u8>,
     /// Index into [`SCALES`].
@@ -525,6 +527,7 @@ impl Game {
             gold: 0,
             rng: 0x2545_f491,
             audio: heapless::Vec::new(),
+            traps: heapless::Vec::new(),
             music: None,
             scale: DEFAULT_SCALE,
             zoom_hold: 0,
@@ -659,6 +662,12 @@ impl Game {
                 f.walk = if walking { f.walk + 1 } else { 0 };
             }
         }
+    }
+
+    /// What scripts trapped since the last call, `(trap "text")` or a
+    /// mistake like joining a full party: for a console, where there's one.
+    pub fn take_traps(&mut self) -> heapless::Vec<&'static str, 4> {
+        core::mem::take(&mut self.traps)
     }
 
     /// Music and sound effects since the last call, for an [`audio::Mixer`].
@@ -1863,6 +1872,7 @@ impl Game {
                 party: &mut self.party,
                 bench: &mut self.bench,
                 sounds: &mut sounds,
+                traps: &mut self.traps,
                 shop: &mut self.shop,
                 giving: &mut self.giving,
                 pose: &mut self.pose,
@@ -4880,6 +4890,26 @@ mod tests {
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(game.map.size_px(), village, "didn't leave the house");
         assert!(!collides(&game));
+    }
+
+    /// `(trap "text")` tells the console, as does joining a full party.
+    #[test]
+    fn traps_tell_the_console() {
+        let mut game = in_the_village();
+        (game.sleep, game.dialogue) = (None, None);
+        static OPS: [npc::Op; 3] = [npc::Op::Trap("here"), npc::Op::Join(1), npc::Op::End];
+        let def = npc::NpcDef {
+            ops: &OPS,
+            start: Some(0),
+            ..*game.npcs[0].def
+        };
+        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        while !game.party.is_full() {
+            let _ = game.party.push(Stats::new(0));
+        }
+        game.update(Buttons::default());
+        assert_eq!(game.take_traps()[..], ["here", "join: the party is full"]);
+        assert!(game.take_traps().is_empty());
     }
 
     /// Arriving on an exit, like stairs that lead both ways, doesn't take

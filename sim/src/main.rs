@@ -65,6 +65,9 @@ fn main() {
             for event in game.take_audio() {
                 mixer.handle(event);
             }
+            for trap in game.take_traps() {
+                eprintln!("trap: {trap}");
+            }
             next_tick += tick;
         }
         game.draw(&mut display).unwrap();

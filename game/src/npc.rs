@@ -132,6 +132,8 @@ pub enum Op {
     Hide,
     /// Hides in a puff of smoke.
     Vanish,
+    /// Something that shouldn't happen: told on the console, if any.
+    Trap(&'static str),
     Show,
     Heal,
     /// Opens the save screen; waits until it's closed.
@@ -397,6 +399,8 @@ pub struct World<'a> {
     pub bench: &'a mut Party,
     /// Sounds the scripts play this tick.
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
+    /// What `(trap …)` and mistakes like joining a full party told.
+    pub traps: &'a mut heapless::Vec<&'static str, 4>,
     /// A shop a script opened, while it's open.
     pub shop: &'a mut Option<Shop>,
     /// The Cards a script opened to give them away, while they're open.
@@ -883,7 +887,13 @@ impl Npc {
                 }
                 // Only reached through `Ask`.
                 Op::Choice(..) => {}
+                Op::Trap(text) => {
+                    let _ = world.traps.push(text);
+                }
                 Op::Join(member) => {
+                    if world.party.is_full() {
+                        let _ = world.traps.push("join: the party is full");
+                    }
                     if !world.party.iter().any(|s| s.character == member) {
                         let back = world.bench.iter().position(|s| s.character == member);
                         let stats = match back {
@@ -963,6 +973,10 @@ impl Npc {
                     if world.dialogue.is_some() || *world.fight != Fight::None {
                         thread.pc -= 1;
                         break;
+                    }
+                    let cards: usize = world.cards.iter().map(|&n| usize::from(n)).sum();
+                    if world.inventory[CARD_CASE] == 0 || cards < crate::cards::HAND {
+                        let _ = world.traps.push("cards: not enough cards to play");
                     }
                     *world.fight = Fight::Cards {
                         who,
