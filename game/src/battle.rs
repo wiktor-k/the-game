@@ -735,6 +735,9 @@ pub struct Battle {
     /// Whether the party has the Cards to keep cards in; no cards drop
     /// otherwise.
     pub cards: bool,
+    /// The leader sneaked up on the first monster: they strike it once,
+    /// before the first turn, out of turn.
+    pub first_strike: bool,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
     redeeming: Option<case::Redeeming>,
@@ -802,6 +805,7 @@ impl Battle {
             missed: false,
             sparring: false,
             cards: false,
+            first_strike: false,
             items: None,
             redeeming: None,
             summons: heapless::Vec::new(),
@@ -1531,6 +1535,37 @@ impl Battle {
         };
     }
 
+    /// Party member `member`'s Attack at monster `target`: now and then a
+    /// critical hit, more often with a sharp weapon or Focus, twice the
+    /// damage; or with a weapon that may, a kill outright, not a boss.
+    fn plain_attack(&mut self, member: usize, target: usize, party: &Party) -> Act {
+        let attack = self.attack(member, party);
+        let damage = self.damage(attack, self.defense(target));
+        let weapon = party[member].worn(Slot::Weapon);
+        let focus = match self.boost(member) {
+            Some(Boost::Focus) => FOCUS_CRITICAL,
+            _ => 0,
+        };
+        let chance = BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical)) + focus;
+        let critical = self.roll() % 100 < chance;
+        let kill = weapon.map_or(0, |w| u32::from(ITEMS[w].kill));
+        #[cfg(test)]
+        let kill = self.kill_chance.unwrap_or(kill);
+        let kill = kill > 0 && !self.enemies[target].def.boss && self.roll() % 100 < kill;
+        Act::Strike {
+            who: Fighter::Party(member),
+            target: Fighter::Enemy(target),
+            damage: if critical {
+                damage.saturating_mul(2)
+            } else {
+                damage
+            },
+            critical: critical && !kill,
+            kill,
+            drain: false,
+        }
+    }
+
     fn roll(&mut self) -> u32 {
         // xorshift32
         self.rng ^= self.rng << 13;
@@ -2198,36 +2233,7 @@ impl Battle {
                     self.phase = Phase::Act(cast, 0);
                     sound = Some(spell_look(spell).sound);
                 } else if pressed.a {
-                    let attack = self.attack(member, party);
-                    let damage = self.damage(attack, self.defense(target));
-                    // Now and then a critical hit, more often with a sharp
-                    // weapon or Focus: twice the damage.
-                    let weapon = party[member].worn(Slot::Weapon);
-                    let focus = match self.boost(member) {
-                        Some(Boost::Focus) => FOCUS_CRITICAL,
-                        _ => 0,
-                    };
-                    let chance =
-                        BASE_CRITICAL + weapon.map_or(0, |w| u32::from(ITEMS[w].critical)) + focus;
-                    let critical = self.roll() % 100 < chance;
-                    // Or, a weapon that may, a kill outright: not a boss.
-                    let kill = weapon.map_or(0, |w| u32::from(ITEMS[w].kill));
-                    #[cfg(test)]
-                    let kill = self.kill_chance.unwrap_or(kill);
-                    let kill =
-                        kill > 0 && !self.enemies[target].def.boss && self.roll() % 100 < kill;
-                    let strike = Act::Strike {
-                        who: Fighter::Party(member),
-                        target: Fighter::Enemy(target),
-                        damage: if critical {
-                            damage.saturating_mul(2)
-                        } else {
-                            damage
-                        },
-                        critical: critical && !kill,
-                        kill,
-                        drain: false,
-                    };
+                    let strike = self.plain_attack(member, target, party);
                     self.phase = Phase::Act(strike, 0);
                 }
             }
@@ -2375,6 +2381,12 @@ impl Battle {
                 }
             }
             Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
+            // Struck first: then the turns as they'd have been.
+            Phase::Gather(_) if core::mem::take(&mut self.first_strike) && party[0].hp > 0 => {
+                self.say(format_args!("First strike!"));
+                let strike = self.plain_attack(0, 0, party);
+                self.phase = Phase::Act(strike, 0);
+            }
             Phase::Gather(_) => self.next_turn(party),
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {

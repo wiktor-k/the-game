@@ -73,10 +73,8 @@ What the game can do that no map or list uses yet, to use where it fits:
 ## Later
 
 - Battle:
-  - First strike: touching a monster from behind (or A next to it) hits
-    it before the battle screen, stronger, crits and overkill apply;
-    Y next to it opens the skills menu (time stops) with it as a target.
-    Not on bosses. A kill shows only the spoils line.
+  - First strike, the rest: Y next to a monster opens the skills menu
+    (time stops) with it as a target; stronger with timed hits.
   - Scan: a monster's HP, element and drops; on people, their thoughts
     (`(on read …)`, a thought-bubble window); Scan★ scans every foe.
     Reveal (Scan★ on the map): a grayscale circle around the player for a

@@ -223,8 +223,14 @@ chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
 A new status replaces the one before. Monsters' spells at the party do
 plain damage.
 
-Monsters within three tiles of the one touched join the battle. Beaten
-monsters are gone until the map is entered again, unless `defeated`.
+A battle starts when the party touches a monster, or steps into its sight
+(its `reach`, ahead of it, see `maps/README.md`). Monsters within three
+tiles of that one join it. Sneaking up on one from beside or behind
+(walking, with B held, helps) and pressing A from up to a tile away
+(`FIRST_STRIKE`) is a first strike: "First strike!", and the leader's
+plain Attack lands before the first turn, out of turn, so the turns come
+as they would have. Not on a boss, nor one in ambush. Beaten monsters are
+gone until the map is entered again, unless `defeated`.
 
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,
 and the column on the right shows who's next. What a party member does

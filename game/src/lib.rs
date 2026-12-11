@@ -73,6 +73,9 @@ const REPEAT_EVERY: u16 = 5;
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
 const SPEED: i32 = SUBPX;
+/// How far ahead of the leader A reaches a monster, to strike first:
+/// further than touching it, so there's room to stop short.
+const FIRST_STRIKE: u32 = 16;
 /// Steps every two ticks running, one and a half a tick, as the party
 /// does unless B is held to walk, as in the newer Chrono Trigger: each a
 /// step of the trail, so those following keep their distance.
@@ -1054,7 +1057,13 @@ impl Game {
                 }
                 None if locked => {}
                 None => {
-                    if let Some(npc) = self.npc_in_front() {
+                    if let Some((npc, monster)) = self.monster_ahead() {
+                        // Sneaked up on: the leader strikes first.
+                        self.start_battle(npc, monster);
+                        if let Some(battle) = &mut self.battle {
+                            battle.first_strike = true;
+                        }
+                    } else if let Some(npc) = self.npc_in_front() {
                         self.npcs[npc].talk();
                     } else if self.inventory[assets::FISHING_ROD] > 0 {
                         self.cast();
@@ -1238,7 +1247,9 @@ impl Game {
         }
         if self.encounter_cooldown > 0 {
             self.encounter_cooldown -= 1;
-        } else if let Some((npc, monster)) = self.monster_near() {
+        } else if self.battle.is_none()
+            && let Some((npc, monster)) = self.monster_near()
+        {
             self.start_battle(npc, monster);
         }
 
@@ -1523,6 +1534,31 @@ impl Game {
                 && npc.actor.level == self.player.level
                 && (touching || around || seen);
             npc.monster.filter(|_| near).map(|m| (i, m))
+        })
+    }
+
+    /// A monster the leader faces, close enough for A to strike it first:
+    /// not a boss, nor one lying in ambush.
+    fn monster_ahead(&self) -> Option<(usize, u16)> {
+        let p = &self.player;
+        let hitbox = p.hitbox();
+        let ahead = Rectangle::new(
+            hitbox.top_left + p.dir.delta().component_min(Point::zero()) * FIRST_STRIKE as i32,
+            hitbox.size
+                + Size::new(
+                    p.dir.delta().x.unsigned_abs() * FIRST_STRIKE,
+                    p.dir.delta().y.unsigned_abs() * FIRST_STRIKE,
+                ),
+        );
+        self.npcs.iter().enumerate().find_map(|(i, npc)| {
+            let m = npc.monster?;
+            let can = !npc.hidden
+                && !npc.busy()
+                && !npc.def.ambush
+                && !assets::MONSTERS[usize::from(m)].boss
+                && npc.actor.level == p.level
+                && overlaps(&npc.actor.hitbox(), &ahead);
+            can.then_some((i, m))
         })
     }
 
@@ -7018,6 +7054,42 @@ mod battle_tests {
         };
         assert_eq!(flams(false), 2, "the Cyclops's two");
         assert_eq!(flams(true), 3, "the roaming ones");
+    }
+
+    /// Sneaking up and pressing A, the leader strikes first, before any
+    /// turn ("First strike!"); from too far, or at a boss, A does nothing.
+    #[test]
+    fn a_first_strike() {
+        // It's at (56, 46), facing left: behind it, facing it, `gap`
+        // pixels between them.
+        let behind = |monster: u16, gap: i32| {
+            let feet = Point::new(56 + 10 + gap, 46);
+            let mut game = Game::with_map(Map::new(arena(monster)), feet);
+            game.player.dir = Dir::Left;
+            game.update(Buttons::default());
+            assert!(game.battle.is_none(), "touched it");
+            game.update(A);
+            game.update(Buttons::default());
+            game
+        };
+        let mut game = behind(0, 12);
+        let battle = game.battle.as_mut().expect("no battle");
+        battle.set_steady(true);
+        let full = battle.enemy_hp(0);
+        let mut said = false;
+        for _ in 0..300 {
+            let battle = game.battle.as_ref().unwrap();
+            said |= battle.message() == "First strike!";
+            if battle.commanding() || battle.enemy_hp(0) < full {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        let battle = game.battle.as_ref().unwrap();
+        assert!(said && battle.enemy_hp(0) < full, "no first strike");
+        assert!(behind(0, 20).battle.is_none(), "too far");
+        let boss = assets::MONSTERS.iter().position(|m| m.boss).unwrap() as u16;
+        assert!(behind(boss, 12).battle.is_none(), "a boss");
     }
 
     /// A monster sees ahead of it: within its reach, in the quarter of a
