@@ -57,8 +57,9 @@ the houses, `cave.tmx`, `forest.tmx`), edit, save, `cargo run`.
   property `facing` (`up`, `down`, `left`, `right`) turns the player.
 - Warps (doors, cave entrances, exits) are rectangle objects with string
   properties `map` (file name without `.tmx`) and `to` (a point in that map).
-  Stepping in fades to the other map. Don't put the arrival point on a warp;
-  `cargo test` checks that every arrival is free, and that every map, warp
+  Stepping in fades to the other map. An arrival point may be on a warp, as
+  on stairs leading both ways: it waits until the player steps off.
+  `cargo test` checks that no arrival is in a wall, and that every map, warp
   and chest can be walked to from the start, up ladders and over bridges.
 - Rectangle objects named `fishing` mark water to fish in: with the
   `fishing-rod` item, A casts while facing one. A `catches` property
@@ -132,7 +133,8 @@ object, placed where its feet are. Properties:
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
 - `when`: a flag; the NPC (or chest) is only there while it's set.
-- `unless`: a flag; the NPC is gone while it's set.
+- `unless`: a flag; the NPC is gone while it's set. A tile object with
+  only `when`, `unless` or `away` (a herb that gets picked) is an NPC too.
 - `away`: a flag; the NPC is gone while it's set, and a night's sleep
   clears it. A monster's is set when it's beaten: the bear is back every
   day.

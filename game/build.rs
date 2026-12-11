@@ -1326,6 +1326,15 @@ fn add_layer(
                     let warp = convert_warp(&object)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
                     parts.warps.push(warp);
+                } else if ["when", "unless", "away"]
+                    .iter()
+                    .any(|key| object.properties.contains_key(*key))
+                {
+                    // A tile there only now and then, like a plant that's
+                    // picked: an NPC without a script.
+                    let npc = convert_npc(&object, level, &parts.dir, ctx)
+                        .map_err(|e| format!("object \"{}\": {e}", object.name))?;
+                    parts.npcs.push(npc);
                 } else if object.name == "fishing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());

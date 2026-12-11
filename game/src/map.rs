@@ -373,28 +373,34 @@ mod tests {
         }
     }
 
-    /// Arriving through a warp must not land on another warp, or in a wall.
+    /// A tile object with only an `unless` flag, like the herb at home, is
+    /// there until the flag is set.
+    #[test]
+    fn a_tile_with_only_a_flag_is_there() {
+        let picked = assets::FLAG_NAMES.iter().position(|&f| f == "got-herb");
+        let picked = picked.map(|f| f as u16);
+        assert!(
+            assets::HOME
+                .npcs
+                .iter()
+                .any(|n| n.unless == picked && n.ops.is_empty())
+        );
+    }
+
+    /// Arriving through a warp must not land in a wall. It may land on
+    /// another warp, like stairs leading both ways: that waits until the
+    /// player steps off.
     #[test]
     fn warps_arrive_in_free_space() {
         for data in assets::MAPS {
             for warp in data.warps {
                 let target = Map::new(assets::MAPS[usize::from(warp.map)]);
-                assert!(
-                    target.warp_at(warp.to).is_none(),
-                    "arrival {:?} is on a warp",
-                    warp.to
-                );
                 let player = Actor::new(
                     Sprite::Chest { open: false },
                     &target,
                     warp.to,
                     0,
                     Dir::Down,
-                );
-                assert!(
-                    target.warp_at(player.feet()).is_none(),
-                    "arrival {:?} is on a warp",
-                    warp.to
                 );
                 assert!(
                     !target.is_blocked(&player.hitbox(), player.level),

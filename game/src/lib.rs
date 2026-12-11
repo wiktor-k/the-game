@@ -260,6 +260,9 @@ pub struct Game {
     /// The NPC the player is walking into, to run its `touch` section once
     /// per bump.
     bumped: Option<usize>,
+    /// The exit the player arrived standing on, like stairs that lead both
+    /// ways: it waits until they step off it.
+    arrived: Option<&'static Warp>,
     /// What the save slots hold, and a save for the frontend to store, see
     /// [`Game::take_save`].
     saves: [Option<Save>; SLOTS],
@@ -541,6 +544,7 @@ impl Game {
             pose: None,
             pick: Pick::None,
             bumped: None,
+            arrived: None,
             saves: Default::default(),
             to_store: None,
             slots: None,
@@ -1032,7 +1036,15 @@ impl Game {
         }
         self.bumped = bumped;
         self.update_followers(walking);
-        if let Some(warp) = self.map.warp_at(self.player.feet()) {
+        let warp = self.map.warp_at(self.player.feet());
+        let same = |a: Option<&Warp>, b: Option<&Warp>| match (a, b) {
+            (Some(a), Some(b)) => core::ptr::eq(a, b),
+            _ => false,
+        };
+        if !same(warp, self.arrived) {
+            self.arrived = None;
+        }
+        if let Some(warp) = warp.filter(|_| self.arrived.is_none()) {
             self.player.walk = 0;
             self.transition = Some((warp, 0));
             self.play(Sfx::Door);
@@ -1749,6 +1761,7 @@ impl Game {
         self.weather = self.weather_here();
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
+        self.arrived = self.map.warp_at(self.player.feet());
         self.scatter_monsters();
         self.puffs.clear();
         self.pose = None;
@@ -4867,6 +4880,33 @@ mod tests {
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(game.map.size_px(), village, "didn't leave the house");
         assert!(!collides(&game));
+    }
+
+    /// Arriving on an exit, like stairs that lead both ways, doesn't take
+    /// the player straight back: only stepping off and on again does.
+    #[test]
+    fn arriving_on_an_exit_waits_until_stepped_off() {
+        let village = assets::MAPS.iter().position(|m| m.id == "village").unwrap();
+        let exit = &assets::VILLAGE.warps[0];
+        let on = exit.area.center();
+        let mut game = in_the_village();
+        let arrive = Warp {
+            area: Rectangle::zero(),
+            map: village as u8,
+            to: on,
+            facing: None,
+        };
+        game.enter(&arrive);
+        (game.sleep, game.dialogue) = (None, None);
+        press(&mut game, Buttons::default(), 20);
+        assert!(game.transition.is_none(), "taken straight back");
+        let place = |game: &mut Game, feet| {
+            game.player = Actor::new(Sprite::Character(NINJA), &game.map, feet, 0, Dir::Down);
+            press(game, Buttons::default(), 2);
+        };
+        place(&mut game, on + Point::new(0, 64));
+        place(&mut game, on);
+        assert!(game.transition.is_some(), "stepping on again does nothing");
     }
 
     #[test]
