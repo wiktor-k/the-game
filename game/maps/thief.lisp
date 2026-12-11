@@ -1,0 +1,19 @@
+(on interact (face player)
+  (say "What do you want?")
+  (ask "Do you want to learn our arts?"
+    ("Yes" (if shop-basket
+             (do
+               (say "Great, I see you have some potential!")
+               (say "But stealing an apple... even a kid could do it.")
+               (if (enough-cards)
+                 (ask "We need to settle it like real men..."
+                   ("Let's go!"
+                     (cards thief (deck racoon-card spider-card skull-card flam-card eye-card) (skill 2))
+                     (if (won)
+                       (do (say "Nice. Okay, I can let you on a little secret...")
+                         (give thief-scroll))
+                       (say "You need more skill to defeat me!")))
+                   ("..." (say "Chicken?")))
+                 (say "Go and see the world first. Return when you've grown a bit.")))
+             (say "I need to test you. Go and steal some apples from the store.")))
+    ("No" (say "Then beat it!"))))
