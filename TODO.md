@@ -15,7 +15,6 @@
   back at the caster for a couple of rounds.
 - Weapons that may kill outright, `n`% (not bosses); failing, a normal
   hit.
-- A little randomness: monsters' HP at the start of a battle, damage.
 - Script numbers: arithmetic, e.g. `(take-money (- (money) 5))`.
 - Bad and cursed gear (designed 2026-12-05):
   - Scrolls burned into gear: filled dots in the description, shown only
@@ -101,12 +100,11 @@
   - Timed hits (Mario RPG): one window per skill, A as it lands; stacks
     with crits and overkill; a small word and a sound.
   - Mimic chests; weak roaming monsters fleeing from a strong party.
-  - Luck: missable physical attacks (to discuss with the Status rework).
+  - Luck on the Status screen, once the Equip tab frees room; luck from
+    gear.
 - Map:
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
-  - Multi-tile objects are tedious to edit; chest-like containers with
-    other open/closed graphics, no flag names or scripts needed.
 
 
 - Skills, more of them:
