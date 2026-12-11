@@ -561,17 +561,21 @@ or target under the cursor.
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 ```
 
-A scroll goes in a weapon's slot from the Skills tab (shown once someone
-knows a spell, or has a weapon with slots and a scroll), which lists their
-spells, grey without the MP for them; gains are in their stats. Battles won give
+The menu's tabs are Items, Equip, Skills (once someone knows or is
+learning a spell), Status, and Save at a save point; in a shop Buy, Sell,
+Equip and Status. The Equip tab lists a character's gear, the weapon's
+slots on lines under it, scrolling with its own bar; left and right go
+through the party. A on a piece chooses what to wear, on a slot the scroll
+for it. The Skills tab lists their spells, grey without the MP for them;
+gains are in their stats. Battles won give
 the monsters' `(ap n)` to each scroll in the weapons of those standing,
 75% each with both slots learning or mastering (mastering's HP shares the
 same way); at `learn` AP the skill is learnt and the scroll crumbles away.
 Two of the same spell or technique learn or master it together, so half
 as fast again, and both crumble; two of the same gain each learn one of
 their own. Taking a scroll out, or changing the weapon, loses its
-progress, so both ask first once it has any. Y on a skill or a scroll
-there shows all about it: its MP, what it does for that member (their
+progress, so both ask first once it has any. Y on a skill, or a scroll in
+the Equip tab, shows all about it: its MP, what it does for that member (their
 affinity counting) and its rank, how far it's learnt or mastered, and the
 doubles it makes with the party (MP aside), scrolling with up and down
 when taller than the menu; what mastering brings stays a surprise.

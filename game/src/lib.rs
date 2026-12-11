@@ -2557,6 +2557,7 @@ mod tests {
         let (feet, party) = (game.player.feet(), game.party.len());
         tap(&mut game, x);
         tap(&mut game, right);
+        tap(&mut game, right);
         tap(&mut game, right); // Save
         tap(&mut game, PRESS_A); // the first slot
         let (slot, bytes) = game.take_save().expect("nothing to store");
