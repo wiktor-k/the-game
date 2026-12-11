@@ -16,6 +16,8 @@ pub struct CardDef {
     pub about: &'static str,
     /// One of a kind: opponents don't play it once the player has one.
     pub unique: bool,
+    /// The two items it's redeemed for (Card★), indices into `ITEMS`.
+    pub becomes: [u16; 2],
 }
 
 pub const INK: Rgb565 = Rgb565::new(2, 4, 3);

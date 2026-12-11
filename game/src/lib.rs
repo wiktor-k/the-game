@@ -255,6 +255,8 @@ pub struct Game {
     /// close.
     giving: bool,
     give: Option<case::Giving>,
+    /// Card★ from the menu: who casts it, the skill, the cards.
+    redeem: Option<(usize, usize, case::Redeeming)>,
     /// How the party stands on the map, a script's `(pose …)`.
     pose: Option<Pose>,
     /// An item a script asks the player to pick, like a key for a door.
@@ -544,6 +546,7 @@ impl Game {
             shop: None,
             giving: false,
             give: None,
+            redeem: None,
             pose: None,
             pick: Pick::None,
             bumped: None,
@@ -905,6 +908,23 @@ impl Game {
             }
             return;
         }
+        // Redeeming cards, over the menu: back to it after.
+        if let Some((member, skill, redeem)) = &mut self.redeem {
+            let caster = &mut self.party[*member];
+            let price = caster.price(*skill, None);
+            let affords = caster.affords(price);
+            let (step, sound) =
+                redeem.update(pressed, &mut self.cards, &mut self.inventory, affords);
+            match step {
+                case::Step::Open => {}
+                case::Step::Closed => self.redeem = None,
+                case::Step::Redeemed(_) => caster.pay(price),
+            }
+            if let Some(sfx) = sound {
+                self.play(sfx);
+            }
+            return;
+        }
         // A spell cast on the map plays out; nothing else meanwhile.
         if self.spell_fx.is_some() {
             self.update_spell_fx();
@@ -949,6 +969,10 @@ impl Game {
                     caster.mp -= caster.cost(skill, None);
                     caster.lean_with(skill, skills::CAST_STEP);
                     self.cast_spell(skill);
+                }
+                Action::Redeem(member, skill) => {
+                    self.redeem = Some((member, skill, case::Redeeming::default()));
+                    self.play(Sfx::Open);
                 }
                 Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
@@ -2166,7 +2190,7 @@ impl Game {
             dialogue.draw(&mut screen, self.dialogue_top(), self.tick)?;
         }
         if let Some(battle) = &self.battle {
-            battle.draw_ui(&mut screen, &self.party, &self.inventory)?;
+            battle.draw_ui(&mut screen, &self.party, &self.inventory, &self.cards)?;
             battle.draw_numbers(&mut screen.translated(-view.top_left))?;
             if battle.flashing() {
                 screen.clear(Rgb565::WHITE)?;
@@ -2198,6 +2222,11 @@ impl Game {
                 &self.cards,
                 self.inventory[assets::SCALE],
             )?;
+        }
+        if let Some((member, _, redeem)) = &self.redeem {
+            let size = screen.size();
+            let area = Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+            redeem.draw(&mut screen, &area, &self.cards, self.party[*member].mp)?;
         }
 
         if let Some(&(gain, count)) = self.notes.front() {
@@ -5970,6 +5999,161 @@ mod battle_tests {
         );
     }
 
+    /// Presses `inputs` in turn, a tick apart.
+    fn press_all(game: &mut Game, inputs: &[Buttons]) {
+        for &input in inputs {
+            game.update(input);
+            game.update(Buttons::default());
+        }
+    }
+
+    const DOWN: Buttons = Buttons {
+        down: true,
+        ..PRESS_NONE
+    };
+    const B: Buttons = Buttons {
+        b: true,
+        ..PRESS_NONE
+    };
+
+    /// A battle with the slime where the hero knows Card, `learnt` so far,
+    /// and has the Cards, waiting for the hero's command.
+    fn card_fight(learnt: u8) -> Game {
+        let mut game = fight(0);
+        let hero = &mut game.party[0];
+        (hero.learnt[skill_index("card")], hero.mp) = (learnt, 20);
+        let battle = game.battle.as_mut().unwrap();
+        battle.cards = true;
+        fight_until(&mut game, &[], |game| {
+            game.battle.as_ref().unwrap().commanding()
+        });
+        game
+    }
+
+    /// The next thing the battle says.
+    fn battle_says(game: &mut Game) -> String {
+        for _ in 0..200 {
+            let message = game.battle.as_ref().unwrap().message();
+            if !message.is_empty() {
+                return message.to_string();
+            }
+            game.update(Buttons::default());
+        }
+        panic!("nothing said");
+    }
+
+    fn slime_card() -> usize {
+        assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "slime-card")
+            .unwrap()
+    }
+
+    /// Card turns a monster into its card: "Got Slime card!" there and
+    /// then, beaten and off the map but leaving no gold.
+    #[test]
+    fn card_takes_a_monster() {
+        let mut game = card_fight(1);
+        let gold = game.gold;
+        game.cards[slime_card()] = 0;
+        game.battle.as_mut().unwrap().set_capture_chance(100);
+        press_all(&mut game, &[DOWN, A, A, A]);
+        assert_eq!(game.party[0].mp, 20 - 4);
+        assert_eq!(battle_says(&mut game), "Got Slime card!");
+        for _ in 0..3000 {
+            if game.battle.is_none() {
+                break;
+            }
+            press_all(&mut game, &[A]);
+        }
+        assert!(game.battle.is_none());
+        assert_eq!(game.cards[slime_card()], 1);
+        assert_eq!(game.gold, gold);
+        assert!(game.npcs.iter().any(|npc| npc.beaten));
+    }
+
+    /// A miss: "It slips free!", and the turn's gone. Without the Cards,
+    /// Card can't be chosen; at a boss, "No card for it.", still aiming.
+    #[test]
+    fn card_misses_or_cant() {
+        let mut game = card_fight(1);
+        game.battle.as_mut().unwrap().set_capture_chance(0);
+        press_all(&mut game, &[DOWN, A, A, A]);
+        assert_eq!(battle_says(&mut game), "It slips free!");
+        let battle = game.battle.as_ref().unwrap();
+        assert!(!battle.commanding() && battle.enemy_hp(0) > 0);
+
+        let mut game = card_fight(1);
+        game.battle.as_mut().unwrap().cards = false;
+        press_all(&mut game, &[DOWN, A, A]);
+        assert!(game.battle.as_ref().unwrap().choosing_skill());
+        assert_eq!(game.party[0].mp, 20);
+
+        let mut game = card_fight(1);
+        let cyclops = assets::MONSTERS.iter().find(|m| m.boss).unwrap();
+        game.battle.as_mut().unwrap().set_def(0, cyclops);
+        press_all(&mut game, &[DOWN, A, A, A]);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.message(), "No card for it.");
+        assert_eq!(battle.aimed_now(&game.party), 1);
+        assert_eq!(game.party[0].mp, 20);
+    }
+
+    /// Card★ in battle: a card for its two items, for 1 MP, and the turn's
+    /// gone; B goes back to the skills.
+    #[test]
+    fn card_star_in_battle() {
+        let mut game = card_fight(2);
+        let star = skill_index("card-star");
+        let row = battle::skill_list(&game.party, 0)
+            .iter()
+            .position(|&(s, _)| s == star)
+            .unwrap();
+        let slime = slime_card();
+        let (onigiri, apple) = (item_index("onigiri"), item_index("apple"));
+        game.cards[slime] = 1;
+        game.inventory[onigiri] = 0;
+        let apples = game.inventory[apple];
+        let to_star: Vec<Buttons> = [DOWN, A].into_iter().chain([DOWN].repeat(row)).collect();
+        press_all(&mut game, &to_star);
+        press_all(&mut game, &[A, B]);
+        assert!(game.battle.as_ref().unwrap().choosing_skill());
+        // On the slime's card, next to the mouse's: asked, Yes.
+        let right = Buttons {
+            right: true,
+            ..PRESS_NONE
+        };
+        press_all(&mut game, &[A, right, A, A]);
+        assert_eq!(game.cards[slime], 0);
+        assert_eq!(
+            (game.inventory[onigiri], game.inventory[apple]),
+            (1, apples + 1)
+        );
+        assert_eq!(game.party[0].mp, 19);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.message(), "Got Onigiri and Apple.");
+        assert!(!battle.commanding() && !battle.choosing_skill());
+    }
+
+    /// Card★ from the menu: the cards over it, a card for its items and
+    /// 1 MP each time; B back to the menu.
+    #[test]
+    fn card_star_from_the_menu() {
+        let mut game = Game::new();
+        game.party[0].learnt[skill_index("card")] = 2;
+        game.party[0].mp = 5;
+        let star = skill_index("card-star");
+        let slime = slime_card();
+        game.cards[slime] = 2;
+        game.menu = Some(Menu::new(None));
+        game.redeem = Some((0, star, case::Redeeming::default()));
+        game.redeem.as_mut().unwrap().2.grid.cursor = slime;
+        press_all(&mut game, &[A, A, A, A]);
+        assert_eq!((game.cards[slime], game.party[0].mp), (0, 3));
+        press_all(&mut game, &[B]);
+        assert!(game.redeem.is_none() && game.menu.is_some());
+    }
+
     /// A monster that steals takes something from the bag, never a key
     /// item; beaten, it gives it back.
     #[test]
@@ -7440,7 +7624,7 @@ mod battle_tests {
         up: true,
         ..PRESS_NONE
     };
-    const PRESS_NONE: Buttons = Buttons {
+    pub(crate) const PRESS_NONE: Buttons = Buttons {
         up: false,
         down: false,
         left: false,

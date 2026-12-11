@@ -115,6 +115,8 @@ pub enum Action {
     /// Open this item, one that turns into something, see
     /// [`Effect::Random`].
     Open(usize),
+    /// Party member `.0` redeems cards with Card★, skill `.1`.
+    Redeem(usize, usize),
     /// Save in a slot, or empty it.
     Save(usize),
     Delete(usize),
@@ -857,6 +859,9 @@ impl Menu {
         }
         if pressed.a {
             return match self.skill_at(stats) {
+                Some((skill, _)) if is_redeem(skill) && usable_here(stats, skill, None) => {
+                    Action::Redeem(self.member, skill)
+                }
                 Some((skill, progress)) if usable_here(stats, skill, progress) => {
                     self.target = Some(self.member);
                     Action::Play(Sfx::Open)
@@ -1501,7 +1506,7 @@ impl Menu {
             ui::text(d, name, Point::new(left, top), WHITE)?;
             // Mastered beside its plain one, starred.
             if let Using::Heal { skill, .. } = using
-                && matches!(SKILLS[skill].kind, Kind::Star { .. })
+                && matches!(SKILLS[skill].kind, Kind::Star { .. } | Kind::Redeem { .. })
             {
                 let after = Point::new(
                     left + (name.len() * CHAR.width as usize) as i32 + 1,
@@ -2163,10 +2168,14 @@ pub fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKI
     let mut casts = heapless::Vec::new();
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {
-            // Techniques and mastered skills beside their plain ones are
-            // for battles.
+            // Techniques, Card and mastered skills beside their plain ones
+            // are for battles (Card★ from the Skills tab).
+            let kind = SKILLS[skill].kind;
             if progress.is_none()
-                && !matches!(SKILLS[skill].kind, Kind::Tech(..) | Kind::Star { .. })
+                && !matches!(
+                    kind,
+                    Kind::Tech(..) | Kind::Star { .. } | Kind::Card | Kind::Redeem { .. }
+                )
             {
                 let _ = casts.push((m, skill));
             }
@@ -2293,7 +2302,12 @@ fn draw_caster<D: DrawTarget<Color = Rgb565>>(
 /// Whether `skill` does something in the menu, healing, and `stats` know
 /// it and have the MP.
 fn usable_here(stats: &Stats, skill: usize, progress: Option<Progress>) -> bool {
-    skills::heals(skill) && progress.is_none() && stats.mp >= stats.cost(skill, None)
+    let here = skills::heals(skill) || is_redeem(skill);
+    here && progress.is_none() && stats.mp >= stats.cost(skill, None)
+}
+
+fn is_redeem(skill: usize) -> bool {
+    matches!(SKILLS[skill].kind, Kind::Redeem { .. })
 }
 
 /// Item `item`'s name at `at`, `color`, and if it's a weapon with slots,
@@ -2524,6 +2538,8 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Kind::Mirror(_) => write!(does, "Reflects spells {power} turns"),
         Kind::Steal if stats.mastered(skill) => write!(does, "Two goes at the rarest"),
         Kind::Steal => write!(does, "Takes an item a foe has"),
+        Kind::Card => write!(does, "A foe's card, likelier weak"),
+        Kind::Redeem { .. } => write!(does, "A card for its two items"),
         Kind::Tech(_, reach) => {
             let reach = match () {
                 _ if reach.line() => ", a line",
@@ -2969,6 +2985,27 @@ mod tests {
         right: true,
         ..NONE
     };
+
+    /// Card★ in the Skills tab, when there's the MP: A opens the cards to
+    /// redeem.
+    #[test]
+    fn redeeming_from_the_skills() {
+        let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0)]);
+        let star = skill("card-star");
+        (party[0].learnt[skill("card")], party[0].mp) = (2, 1);
+        let row = party[0].spells().iter().position(|&(s, _)| s == star);
+        let mut menu = Menu::new(None);
+        menu.tab = Tab::Skills;
+        press(&mut menu, A, &mut inventory, &mut party);
+        for _ in 0..row.unwrap() {
+            press(&mut menu, DOWN, &mut inventory, &mut party);
+        }
+        let a = press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(a, Action::Redeem(0, star));
+        party[0].mp = 0;
+        let a = press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(a, Action::Play(Sfx::Denied));
+    }
 
     /// Casting at something that asks for Rock: on the spells when one can
     /// be cast, beside the Items; only "Use what?" when nobody knows one.

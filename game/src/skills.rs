@@ -84,6 +84,11 @@ pub enum Kind {
     Mirror(u8),
     /// Taking an item a foe has: Steal.
     Steal,
+    /// Turning a foe into its card, the weaker the likelier: Card.
+    Card,
+    /// Card skill `of` mastered, beside it: a card redeemed for its two
+    /// items (Card★). Never learnt: there once `of` is mastered.
+    Redeem { of: usize },
     /// A double technique, as in Chrono Trigger: one does technique `tech`
     /// and another gives it spell `spell`'s element, `hit` in a hundred of
     /// a plain attack's damage. Never learnt: there whenever both know
@@ -133,7 +138,7 @@ impl SkillDef {
     pub fn cast(&self) -> bool {
         !matches!(
             self.kind,
-            Kind::Gain(..) | Kind::Double { .. } | Kind::Star { .. }
+            Kind::Gain(..) | Kind::Double { .. } | Kind::Star { .. } | Kind::Redeem { .. }
         )
     }
 
@@ -297,10 +302,13 @@ impl Stats {
     }
 
     /// Whether `skill` has a star after its name for them: mastered, in its
-    /// place or beside it.
+    /// place or beside it. Card's is Card★, beside it.
     pub fn starred(&self, skill: usize) -> bool {
-        matches!(SKILLS[skill].kind, Kind::Star { .. })
-            || self.mastered(skill) && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
+        let kind = SKILLS[skill].kind;
+        matches!(kind, Kind::Star { .. } | Kind::Redeem { .. })
+            || self.mastered(skill)
+                && kind != Kind::Card
+                && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
     }
 
     /// A use of `skill` in battle took `hp` off a foe or healed it: towards
@@ -454,7 +462,12 @@ impl Stats {
                 Kind::Spell(..) | Kind::Heal(_) | Kind::Mirror(_) => {
                     self.lean_with(skill, AFFINITY_STEP)
                 }
-                Kind::Tech(..) | Kind::Steal | Kind::Double { .. } | Kind::Star { .. } => {}
+                Kind::Tech(..)
+                | Kind::Steal
+                | Kind::Card
+                | Kind::Redeem { .. }
+                | Kind::Double { .. }
+                | Kind::Star { .. } => {}
             }
             let _ = learnt.push(skill);
         }
@@ -579,7 +592,7 @@ impl Stats {
     /// along), cheapest first; see [`by_mp`].
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
-            Kind::Star { of, .. } => self.mastered(of),
+            Kind::Star { of, .. } | Kind::Redeem { of } => self.mastered(of),
             _ => SKILLS[s].cast() && self.learnt[s] > 0,
         });
         let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
@@ -660,7 +673,7 @@ impl Stats {
             }
             Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
-            Kind::Steal => 100,
+            Kind::Steal | Kind::Card | Kind::Redeem { .. } => 100,
             Kind::Mirror(turns) => turns.into(),
         };
         let base = u32::from(base);
@@ -713,7 +726,7 @@ pub fn scroll_of(skill: usize) -> usize {
     // A double's: its element's; a mastered one's, its plain one's.
     match SKILLS[skill].kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
-        Kind::Star { of, .. } => return scroll_of(of),
+        Kind::Star { of, .. } | Kind::Redeem { of } => return scroll_of(of),
         _ => {}
     }
     (0..ITEMS.len())

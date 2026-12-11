@@ -52,8 +52,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
-- Items: the Glass Scroll (Mirror), the Night Fang and the Thorn Blade,
-  not placed; `(kill n)` on a weapon; accessories raising LUK.
+- Items: the Glass Scroll (Mirror), the Card Scroll, the Night Fang and
+  the Thorn Blade, not placed; `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.
 
@@ -64,10 +64,6 @@ What the game can do that no map or list uses yet, to use where it fits:
     it before the battle screen, stronger, crits and overkill apply;
     Y next to it opens the skills menu (time stops) with it as a target.
     Not on bosses. A kill shows only the spoils line.
-  - Card (Card Scroll): turns a monster into its card if available,
-    chance inverse to its HP left (and learning progress); no AP or
-    spoils; not bosses; popup with the card. Card★ (rank 2, 1 MP) turns
-    cards into items, in battle too; unique cards warn first.
   - Scan: a monster's HP, element and drops; on people, their thoughts
     (`(on read …)`, a thought-bubble window); Scan★ scans every foe.
     Reveal (Scan★ on the map): a grayscale circle around the player for a

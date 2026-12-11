@@ -13,6 +13,8 @@
 ;   (strength 0) and (arrows) with none: a blocker, like a rock where it's
 ;   put: no one's, never flipped; only a perfect game takes it.
 ; - About it: a line shown in the Cards.
+; - (becomes item item): the two items Card★ redeems it for, the same twice
+;   or two; every card has them.
 ; - unique: optional, one of a kind. Once the player has one, opponents
 ;   don't play it, so there's never two; unless they won it from the
 ;   player, to be won back.
@@ -20,84 +22,107 @@
 ; Weak: what Ben's wife starts you with, and what slimes and bats leave.
 
 (card mouse-card "Mouse" "Mouse" (strength 1) (arrows e s)
-  "Small, and quick to run.")
+  "Small, and quick to run."
+  (becomes apple apple))
 
 (card slime-card "Slime" "Slime" (strength 1) (arrows n e)
-  "Sticky, but harmless.")
+  "Sticky, but harmless."
+  (becomes onigiri apple))
 
 (card larva-card "Larva" "Larva" (strength 1) (arrows s w)
-  "It wriggles.")
+  "It wriggles."
+  (becomes worms worms))
 
 (card mushroom-card "Mushroom" "Mushroom" (strength 2) (arrows n s)
-  "Don't eat it.")
+  "Don't eat it."
+  (becomes ginseng onigiri))
 
 (card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
-  "Flaps about in the dark, high over falling rocks.")
+  "Flaps about in the dark, high over falling rocks."
+  (becomes smoke-bomb apple))
 
 (card spider-card "Spider" "SpiderRed" (strength 2) (arrows se sw nw)
-  "Eight legs, all of them quick.")
+  "Eight legs, all of them quick."
+  (becomes yakitori smoke-bomb))
 
 ; Middling.
 
 (card snake-card "Snake" "Snake" (strength 3) (arrows n e sw)
-  "Hisses at everyone.")
+  "Hisses at everyone."
+  (becomes egg egg))
 
 (card owl-card "Owl" "Owl" (strength 3) (arrows ne se sw nw)
-  "Wise, they say.")
+  "Wise, they say."
+  (becomes cookie mind-scroll))
 
 (card eye-card "Eye" "Eye" (strength 3) (arrows n ne e se)
-  "It sees you.")
+  "It sees you."
+  (becomes spring-water ice-scroll))
 
 (card skull-card "Skull" "Skull" (strength 4) (arrows e s w)
-  "It may bite once more. Frost doesn't bother bones.")
+  "It may bite once more. Frost doesn't bother bones."
+  (becomes smoke-bomb life-scroll))
 
 (card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
-  "Burns bright, burns out. Feeds on fire.")
+  "Burns bright, burns out. Feeds on fire."
+  (becomes fire-scroll roast-meat))
 
 (card racoon-card "Racoon" "Racoon" (strength 3) (arrows n e w nw)
-  "Whatever you dropped, it has it now.")
+  "Whatever you dropped, it has it now."
+  (becomes honey cookie))
 
 ; Strong: from the people who play, and the mine's depths.
 
 (card mom-card "Mom" "Woman" (strength 5) (arrows n e s w nw)
   "Always right."
-  unique)
+  unique
+  (becomes meat-stew okonomiyaki))
 
 (card elder-card "Elder" "OldMan3" (strength 5) (arrows n ne se sw nw)
   "Slow, but sees far."
-  unique)
+  unique
+  (becomes mind-scroll ginseng))
 
 (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w)
   "Rin's own card."
-  unique)
+  unique
+  (becomes night-fang katana))
 
 (card master-card "Master" "Monk" (strength 7) (arrows n ne e s w)
   "The dojo's pride."
-  unique)
+  unique
+  (becomes dojo-blade fury-scroll))
 
 (card guard-card "Guard" "Knight" (strength 7) (arrows n ne e se s)
   "None shall pass. Only the guard has one."
-  unique)
+  unique
+  (becomes chain-mail guard-ring))
 
 (card hunter-card "Hunter" "Hunter" (strength 6) (arrows n ne e sw w)
   "Camps in Hinoki Forest. Never misses."
-  unique)
+  unique
+  (becomes swift-boots roast-meat))
 
 (card bear-card "Bear" "Bear" (strength 7) (arrows n ne e se s w)
   "Hinoki Forest's own. Doesn't share."
-  unique)
+  unique
+  (becomes honey gold-mochi))
 
 (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
   "The mine's one eye. No fire can hurt it."
-  unique)
+  unique
+  (becomes cyclops-eye gold-sushi))
 
 (card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
-  "The one that didn't get away.")
+  "The one that didn't get away."
+  (becomes fish calamari))
 
 (card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
-  "Grown from a ? Seed. Lucky.")
+  "Grown from a ? Seed. Lucky."
+  (becomes gold-turnip turnip-seeds))
 
 ; A blocker: like a rock where it's put, no one's.
 (card zero-card "Zero Rock" "Resource/Rock.png" (strength 0) (arrows)
   "Blocks a square, like a rock."
-  unique)
+  unique
+  (becomes ore ore))

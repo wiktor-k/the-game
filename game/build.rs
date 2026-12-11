@@ -279,11 +279,16 @@ fn main() {
                 .collect(),
         };
         steals.sort_by_key(|&(_, n)| n);
+        // Its card, for Card: the one it may drop.
+        let card = script.ops.iter().find_map(|op| match *op {
+            script::Op::DropCard { card, .. } => Some(card),
+            _ => None,
+        });
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -406,8 +411,15 @@ fn main() {
         };
         writeln!(
             code,
-            "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, unique: {} }},",
-            card.name, card.strength, card.arrows, card.about, card.unique
+            "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, \
+             unique: {}, becomes: [{}, {}] }},",
+            card.name,
+            card.strength,
+            card.arrows,
+            card.about,
+            card.unique,
+            ctx.item_index(&card.becomes[0]),
+            ctx.item_index(&card.becomes[1]),
         )
         .unwrap();
     }
@@ -525,7 +537,9 @@ fn main() {
         assert!(
             matches!(
                 skill.kind,
-                script::SkillKind::Double { .. } | script::SkillKind::Star { .. }
+                script::SkillKind::Double { .. }
+                    | script::SkillKind::Star { .. }
+                    | script::SkillKind::Redeem { .. }
             ) || ctx
                 .items
                 .iter()

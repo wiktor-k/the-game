@@ -11,11 +11,12 @@ use crate::{
     Buttons,
     actor::{Dir, Sprite},
     assets::{
-        CARD_COUNT, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW,
-        EMOTE_STUN, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE, FX_PETAL, FX_RING,
-        FX_ROCK, FX_SHARD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR, FX_THUNDER, GOLD,
-        ITEM_COUNT, ITEMS, MONSTERS, SKILL_COUNT, SKILLS, Sfx, Sheet,
+        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
+        EMOTE_SLOW, EMOTE_STUN, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE, FX_PETAL,
+        FX_RING, FX_ROCK, FX_SHARD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR, FX_THUNDER,
+        GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
+    cards, case,
     dialogue::lines,
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
@@ -54,6 +55,8 @@ pub struct MonsterDef {
     /// What can be stolen from it at the start of a battle: items and
     /// chances in a hundred, rarest first.
     pub steals: &'static [(u16, u8)],
+    /// Its card, for Card: the one it may drop, an index into `CARDS`.
+    pub card: Option<u16>,
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -283,6 +286,11 @@ const FLASH_TICKS: u16 = 4;
 pub(crate) const GATHER_TICKS: u16 = 20;
 /// An ambush appears this far into its puff of smoke.
 const AMBUSH_SHOWS: u16 = 2 * FX_FRAME;
+/// Card's chance in a hundred of taking a monster at full HP, and near
+/// none; and what each capture counts towards mastering it.
+const CAPTURE_LEAST: u32 = 5;
+const CAPTURE_MOST: u32 = 90;
+const CAPTURE_PRACTICE: u16 = 100;
 /// A puff of smoke, for a monster changed or come.
 const PUFF_TICKS: u16 = SMOKE_FRAMES * FX_FRAME;
 
@@ -340,6 +348,8 @@ struct Enemy {
     /// The last of the party to attack it, and to give it an item.
     last: Option<u8>,
     giver: Option<u8>,
+    /// Turned into its card: no AP, gold or drops.
+    captured: bool,
     /// Its turns so far, `(turn)` in its script.
     turns: u16,
 }
@@ -369,6 +379,7 @@ impl Enemy {
             turns: 0,
             last: None,
             giver: None,
+            captured: false,
         }
     }
 }
@@ -410,6 +421,7 @@ impl Popup {
         let _ = match self.kind {
             Number::Miss => write!(text, "Miss"),
             Number::Death => write!(text, "Death"),
+            Number::Card => Ok(()),
             _ => write!(text, "{}", self.value),
         };
         text
@@ -428,6 +440,8 @@ enum Number {
     Miss,
     /// A strike that killed outright: "Death", as in Final Fantasy.
     Death,
+    /// A card taken, rising: the card, `value` an index into `CARDS`.
+    Card,
     Hp,
     Mp,
     MpLost,
@@ -438,6 +452,7 @@ impl Number {
         match self {
             Number::Damage | Number::Overkill | Number::Miss | Number::MpLost => WHITE,
             Number::Death => Rgb565::new(22, 16, 31),
+            Number::Card => WHITE,
             Number::Hp => ui::GREEN,
             Number::Mp => Rgb565::new(8, 44, 31),
         }
@@ -460,8 +475,12 @@ enum Act {
         drain: bool,
     },
     /// `who` steps up to `target` and tries to steal from it, `STEP_IN`
-    /// ticks in.
-    Steal { who: Fighter, target: Fighter },
+    /// ticks in; or with `card`, to turn it into its card.
+    Steal {
+        who: Fighter,
+        target: Fighter,
+        card: bool,
+    },
     /// A monster heals party member `member` by `hp`: then sparkles, as
     /// `Heal`.
     Mend { member: usize, hp: u16 },
@@ -552,9 +571,10 @@ enum Phase {
         skill: usize,
         member: usize,
     },
-    /// Choosing an item, then who gets it.
     /// Choosing an item, with `Battle::items`.
     Item,
+    /// Redeeming a card with Card★, this skill, with `Battle::redeeming`.
+    Redeem(usize),
     /// Who gets the item: one of the party, or a monster that does
     /// something with it.
     ItemTarget {
@@ -695,6 +715,9 @@ pub struct Battle {
     /// Every weapon kills outright this often, for tests.
     #[cfg(test)]
     kill_chance: Option<u32>,
+    /// Card takes a monster this often, for tests.
+    #[cfg(test)]
+    capture_chance: Option<u32>,
     /// No [`SPREAD`] and no misses, so tests know what to expect, unless
     /// they say.
     #[cfg(test)]
@@ -708,6 +731,7 @@ pub struct Battle {
     pub cards: bool,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
+    redeeming: Option<case::Redeeming>,
     /// Monsters to come into the battle, see [`Battle::join`].
     summons: heapless::Vec<Summon, MAX_ENEMIES>,
     /// The first NPC made for one, all of them gone when it's over.
@@ -766,11 +790,14 @@ impl Battle {
             #[cfg(test)]
             kill_chance: None,
             #[cfg(test)]
+            capture_chance: None,
+            #[cfg(test)]
             steady: true,
             missed: false,
             sparring: false,
             cards: false,
             items: None,
+            redeeming: None,
             summons: heapless::Vec::new(),
             summoned_from: None,
             using: None,
@@ -806,6 +833,11 @@ impl Battle {
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
+    }
+
+    #[cfg(test)]
+    pub fn choosing_skill(&self) -> bool {
+        matches!(self.phase, Phase::Skill(_))
     }
 
     /// Whether someone is choosing who gets an item, or confirming one
@@ -990,8 +1022,8 @@ impl Battle {
                 None => write!(s, "{}", stats.price(skill, progress)),
             };
             // Grey without the MP for it.
-            let affordable = affordable(party, member, (skill, progress));
-            let color = if affordable { WHITE } else { GREY };
+            let usable = affordable(party, member, (skill, progress)) && self.allows(skill);
+            let color = if usable { WHITE } else { GREY };
             // No "MP" after it, as it's on top: room for the name.
             let after = [(s.as_str(), color), ("", GREY)];
             let entry = (skill, progress, stats.starred(skill));
@@ -1016,6 +1048,10 @@ impl Battle {
         let mut second = heapless::String::<32>::new();
         let partner = skills::shares(party, member, skill);
         let color = match (affordable(party, member, (skill, progress)), progress) {
+            _ if !self.allows(skill) => {
+                let _ = second.push_str("Needs the Cards");
+                GREY
+            }
             (false, _) => {
                 let mine = match partner {
                     Some((mine, ..)) => mine,
@@ -1047,6 +1083,9 @@ impl Battle {
                         let element = SKILLS[spell].element().map_or("", Spell::name);
                         write!(second, "{power}% {element}, with {}", party[p].name)
                     }
+                    (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
+                    (Kind::Card, _) => second.write_str("Its card, likelier weak"),
+                    (Kind::Redeem { .. }, _) => second.write_str("A card for two items"),
                     _ => write!(second, "Heals {power} HP"),
                 };
                 WHITE
@@ -1223,6 +1262,46 @@ impl Battle {
         if let Price::Hp(hp) = price {
             self.popup(self.spots[m], hp, Number::Damage);
         }
+    }
+
+    /// Party member `m` tries to turn monster `e` into its card: the
+    /// likelier the more of its HP it's lost. Taken, it's beaten, but
+    /// leaves only the card.
+    fn capture(&mut self, e: usize, party: &mut Party) -> Sfx {
+        let Some(card) = self.card_of(e) else {
+            return Sfx::Denied;
+        };
+        let enemy = &self.enemies[e];
+        let lost = u32::from(enemy.max_hp - enemy.hp.min(enemy.max_hp));
+        let chance =
+            CAPTURE_LEAST + (CAPTURE_MOST - CAPTURE_LEAST) * lost / u32::from(enemy.max_hp.max(1));
+        #[cfg(test)]
+        let chance = self.capture_chance.unwrap_or(chance);
+        if self.roll() % 100 >= chance {
+            self.say(format_args!("It slips free!"));
+            return Sfx::Denied;
+        }
+        let enemy = &mut self.enemies[e];
+        (enemy.hp, enemy.captured) = (0, true);
+        self.dropped_cards[usize::from(card)] += 1;
+        self.say(format_args!("Got {} card!", CARDS[usize::from(card)].name));
+        self.popup(self.over(Fighter::Enemy(e)), card, Number::Card);
+        // Mastered by captures.
+        self.practise(party, CAPTURE_PRACTICE);
+        Sfx::Item
+    }
+
+    /// Monster `e`'s card, for Card: none for a boss.
+    fn card_of(&self, e: usize) -> Option<u16> {
+        let def = self.enemies[e].def;
+        def.card.filter(|_| !def.boss)
+    }
+
+    /// Whether `skill` can be used here, the MP aside: Card only with the
+    /// Cards, to keep a card in.
+    fn allows(&self, skill: usize) -> bool {
+        let card = matches!(SKILLS[skill].kind, Kind::Card | Kind::Redeem { .. });
+        !card || self.cards
     }
 
     /// Whether there's room for another monster.
@@ -1553,10 +1632,11 @@ impl Battle {
                 self.phase = Phase::Act(cast, 0);
                 Some(spell_look(spell).sound)
             }
-            (Kind::Steal, Fighter::Enemy(_)) => {
+            (kind @ (Kind::Steal | Kind::Card), Fighter::Enemy(_)) => {
                 let steal = Act::Steal {
                     who: Fighter::Party(member),
                     target,
+                    card: kind == Kind::Card,
                 };
                 self.phase = Phase::Act(steal, 0);
                 None
@@ -1925,9 +2005,10 @@ impl Battle {
             Phase::SkillTarget { skill: s, .. } | Phase::Target { skill: Some(s), .. } => {
                 Some(skill(s))
             }
-            Phase::Item | Phase::ItemTarget { .. } | Phase::Target { item: Some(_), .. } => {
-                Some(QUICK_RANK)
-            }
+            Phase::Item
+            | Phase::ItemTarget { .. }
+            | Phase::Target { item: Some(_), .. }
+            | Phase::Redeem(_) => Some(QUICK_RANK),
             Phase::Target { .. } => Some(NORMAL_RANK),
             _ => None,
         }
@@ -2001,8 +2082,11 @@ impl Battle {
                     && let Some(&(skill, progress)) = spells.get(cursor)
                 {
                     sound = Some(Sfx::Cursor);
-                    if !affordable(party, member, (skill, progress)) {
+                    if !affordable(party, member, (skill, progress)) || !self.allows(skill) {
                         sound = Some(Sfx::Denied);
+                    } else if let Kind::Redeem { .. } = SKILLS[skill].kind {
+                        self.redeeming = Some(case::Redeeming::default());
+                        self.phase = Phase::Redeem(skill);
                     } else if skills::on_party(skill) {
                         self.phase = Phase::SkillTarget { skill, member };
                     } else {
@@ -2062,6 +2146,13 @@ impl Battle {
                         (_, Some(skill)) => Phase::Skill(self.skill_cursor(party, member, skill)),
                         _ => Phase::Command(0),
                     };
+                } else if let (true, Some(skill)) = (pressed.a, skill)
+                    && SKILLS[skill].kind == Kind::Card
+                    && self.card_of(target).is_none()
+                {
+                    // Card at a boss, or one without a card: no.
+                    self.say(format_args!("No card for it."));
+                    sound = Some(Sfx::Denied);
                 } else if let (true, Some(skill)) = (pressed.a, skill) {
                     sound = self.cast(party, member, skill, Fighter::Enemy(target));
                 } else if let (true, Some(item)) = (pressed.a, item)
@@ -2132,6 +2223,29 @@ impl Battle {
                         drain: false,
                     };
                     self.phase = Phase::Act(strike, 0);
+                }
+            }
+            // A card for its two items, in the bag at once; the turn's
+            // used. B goes back to the skills.
+            Phase::Redeem(skill) => {
+                let caster = &mut party[member];
+                let price = caster.price(skill, None);
+                let redeeming = self.redeeming.get_or_insert_with(Default::default);
+                let affords = caster.affords(price);
+                let (step, sfx) = redeeming.update(pressed, cards, inventory, affords);
+                sound = sfx;
+                match step {
+                    case::Step::Open => {}
+                    case::Step::Closed => {
+                        self.redeeming = None;
+                        self.phase = Phase::Skill(self.skill_cursor(party, member, skill));
+                    }
+                    case::Step::Redeemed(card) => {
+                        self.redeeming = None;
+                        caster.pay(price);
+                        self.say(format_args!("Got {}.", case::yields(card)));
+                        self.phase = Phase::Show(SHOW_TICKS);
+                    }
                 }
             }
             Phase::Item => {
@@ -2317,7 +2431,27 @@ impl Battle {
                             sound = after;
                         }
                     }
-                    Act::Steal { who, target } => {
+                    Act::Steal {
+                        who: Fighter::Party(m),
+                        target: Fighter::Enemy(e),
+                        card: true,
+                    } => {
+                        if ticks == STEP_IN {
+                            sound = Some(self.capture(e, party));
+                        }
+                        // Taken, it's gone as if beaten: nothing else.
+                        if ticks >= STRIKE_TICKS && self.enemies[e].captured {
+                            self.phase = self.fell(e);
+                        } else if ticks >= STRIKE_TICKS {
+                            let who = Fighter::Party(m);
+                            let target = Fighter::Enemy(e);
+                            let (phase, after) =
+                                self.after_hit(who, target, Blow::Other, party, npcs);
+                            self.phase = phase;
+                            sound = after;
+                        }
+                    }
+                    Act::Steal { who, target, .. } => {
                         if ticks == STEP_IN {
                             sound = Some(self.steal(who, target, party, inventory));
                         }
@@ -2866,6 +3000,7 @@ impl Battle {
                 let steal = Act::Steal {
                     who: Fighter::Enemy(e),
                     target: Fighter::Party(target),
+                    card: false,
                 };
                 (Phase::Act(steal, 0), None)
             }
@@ -3141,6 +3276,12 @@ impl Battle {
             .collect()
     }
 
+    /// How often Card takes a monster from now on.
+    #[cfg(test)]
+    pub fn set_capture_chance(&mut self, chance: u32) {
+        self.capture_chance = Some(chance);
+    }
+
     /// How often every weapon kills outright from now on.
     #[cfg(test)]
     pub fn set_kill_chance(&mut self, chance: u32) {
@@ -3365,6 +3506,7 @@ impl Battle {
                 | Act::Steal {
                     who: attacker,
                     target,
+                    ..
                 } => {
                     if attacker == who {
                         let progress = if t < STEP_IN {
@@ -3456,8 +3598,8 @@ impl Battle {
     }
 
     fn win(&mut self, party: &mut Party, gold: &mut u32) -> Sfx {
-        // Nothing for one that ran away.
-        let beaten = || self.enemies.iter().filter(|e| !e.fled);
+        // Nothing for one that ran away, or was turned into its card.
+        let beaten = || self.enemies.iter().filter(|e| !e.fled && !e.captured);
         let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
         let ap = |e: &Enemy| match e.overkilled {
             true => overkill_bonus(e.def.ap.into()),
@@ -3856,6 +3998,11 @@ impl Battle {
                     (max.y - CHAR.height as i32 - 1).max(min.y + 1),
                 ),
             );
+            if popup.kind == Number::Card {
+                let card = cards::Placed::of(usize::from(popup.value), cards::Side::You);
+                cards::draw_face(d, card, popup.at + Point::new(2, -14 - rise), 12)?;
+                continue;
+            }
             ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
             ui::text(d, &text, at, popup.kind.color())?;
             if mp {
@@ -3882,6 +4029,7 @@ impl Battle {
         d: &mut D,
         party: &Party,
         inventory: &[u8],
+        cards: &[u8],
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let line = CHAR.height as i32;
@@ -4033,6 +4181,14 @@ impl Battle {
                 if let Some(items) = &self.items {
                     let no_saves = core::array::from_fn(|_| None);
                     items.draw(d, inventory, &[], party, 0, &no_saves)?;
+                }
+            }
+            // Over everything, as from the menu.
+            Phase::Redeem(_) => {
+                if let (Some(redeeming), Fighter::Party(m)) = (&self.redeeming, self.turn) {
+                    let area =
+                        Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+                    redeeming.draw(d, &area, cards, party[m].mp)?;
                 }
             }
             // As wide as the screen: the turns are gone.

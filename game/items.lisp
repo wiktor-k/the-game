@@ -247,6 +247,10 @@
   "Light fingers, in ink."
   (teaches steal))
 
+(item card-scroll "Card Scroll" "Scroll/ScrollEmpty.png" scroll
+  "A blank card, pressed flat."
+  (teaches card))
+
 (item mirror-scroll "Glass Scroll" "Scroll/ScrollIce.png" scroll
   "It shows your face back."
   (teaches mirror))

@@ -672,6 +672,11 @@ pub enum SkillKind {
     Tech(u16, Reach),
     /// Taking an item a foe has to steal: Steal.
     Steal,
+    /// Turning a foe into its card, the weaker the likelier: Card.
+    Card,
+    /// Card skill `of` mastered, beside it: a card redeemed for its two
+    /// items. Never learnt: there once `of` is mastered.
+    Redeem { of: usize },
     /// A double technique, as in Chrono Trigger: one does technique `tech`
     /// (a skill's number) and another gives it spell `spell`'s element,
     /// `hit` in a hundred of a plain attack's damage.
@@ -716,6 +721,8 @@ impl SkillKind {
             SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
             SkillKind::Tech(n, reach) => format!("Kind::Tech({n}, Reach::{reach:?})"),
             SkillKind::Steal => "Kind::Steal".into(),
+            SkillKind::Card => "Kind::Card".into(),
+            SkillKind::Redeem { of } => format!("Kind::Redeem {{ of: {of} }}"),
             SkillKind::Double { hit, tech, spell } => {
                 format!("Kind::Double {{ hit: {hit}, tech: {tech}, spell: {spell} }}")
             }
@@ -843,8 +850,8 @@ fn master(args: &[Expr], kind: SkillKind, line: usize) -> Result<Master, String>
         (_, None, Some(_), Some(_), _) => Err(format!(
             "line {line}: only a spell masters to a zone or a line, or healing to all"
         )),
-        // Mastered stealing has two goes at the rarest.
-        (None, None, None, None, SkillKind::Steal) => Ok(Master::Better {
+        // Mastered stealing has two goes at the rarest; Card brings Card★.
+        (None, None, None, None, SkillKind::Steal | SkillKind::Card) => Ok(Master::Better {
             points,
             power: 100,
             rank: None,
@@ -901,13 +908,17 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 _ => args.push(arg.clone()),
             }
         }
-        if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal") {
+        if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card") {
             return Err(format!(
-                "line {line}: only a spell, a technique or stealing is mastered"
+                "line {line}: only a spell, a technique, stealing or Card is mastered"
             ));
         }
         if head == "double" {
             skills.push(double(&skills, &args, line, rank)?);
+            continue;
+        }
+        if head == "redeem" {
+            skills.push(redeem(&skills, &args, line, rank)?);
             continue;
         }
         if head == "gain" && rank.is_some() {
@@ -925,6 +936,8 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  fire, ice, thunder, rock, heal or mirror (n turns); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
+                 (card id \"Name\" (mp n) (learn n) \"About.\"); \
+                 (redeem id \"Name\" (of card) (mp n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
                  attack, defense, speed, max-hp or max-mp"
             )
@@ -951,12 +964,16 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = SkillKind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            ("steal", [id, name, mp, learn, about]) => {
+            (head @ ("steal" | "card"), [id, name, mp, learn, about]) => {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
                 (
-                    SkillKind::Steal,
+                    if head == "steal" {
+                        SkillKind::Steal
+                    } else {
+                        SkillKind::Card
+                    },
                     int(mp, 0..=99)? as u16,
                     learn,
                     id,
@@ -1086,6 +1103,42 @@ fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Res
     })
 }
 
+/// Card★: redeeming cards for items, beside Card skill `of` once it's
+/// mastered.
+fn redeem(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Result<Skill, String> {
+    let usage =
+        || format!("line {line}: expected (redeem id \"Name\" (of card) (mp n) \"About.\")");
+    let [id, name, of, mp, about] = args else {
+        return Err(usage());
+    };
+    let (("of", [of], _), ("mp", [mp], _)) = (form(of)?, form(mp)?) else {
+        return Err(usage());
+    };
+    let of_id = symbol(of)?;
+    let Some(of) = skills
+        .iter()
+        .position(|s| s.id == of_id && s.kind == SkillKind::Card && s.master.is_some())
+    else {
+        return Err(format!(
+            "line {line}: {of_id} isn't a Card skill before it, with (master n)"
+        ));
+    };
+    let id = symbol(id)?;
+    if skills.iter().any(|s| s.id == id) {
+        return Err(format!("line {line}: skill {id} defined twice"));
+    }
+    Ok(Skill {
+        id: id.to_owned(),
+        name: ascii(string(name)?, name.line())?.to_owned(),
+        kind: SkillKind::Redeem { of },
+        mp: int(mp, 0..=99)? as u16,
+        learn: 0,
+        about: ascii(string(about)?, about.line())?.to_owned(),
+        rank: rank.unwrap_or(NORMAL_RANK),
+        master: None,
+    })
+}
+
 /// What a cooked dish does in battle besides healing, for a few turns;
 /// the names match the game's `items::Boost`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1182,6 +1235,8 @@ pub struct Card {
     pub about: String,
     /// One of a kind: opponents don't play it once the player has one.
     pub unique: bool,
+    /// The two items it's redeemed for (Card★), by id.
+    pub becomes: [String; 2],
 }
 
 /// Arrow names, clockwise from up, the bit of each its place.
@@ -1196,17 +1251,27 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-9) \
-                 (arrows n ne e se s sw w nw) \"About it.\"), optionally followed by unique; \
-                 or (strength 0) (arrows) for a blocker"
+                 (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
+                 after it; or (strength 0) (arrows) for a blocker"
             )
         };
         let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
-        let unique = match rest {
-            [] => false,
-            [Expr::Symbol(word, _)] if word == "unique" => true,
-            _ => return Err(usage()),
+        let (mut unique, mut becomes) = (false, None);
+        for expr in rest {
+            match expr {
+                Expr::Symbol(word, _) if word == "unique" && !unique => unique = true,
+                _ => match form(expr) {
+                    Ok(("becomes", [a, b], _)) if becomes.is_none() => {
+                        becomes = Some([symbol(a)?.to_owned(), symbol(b)?.to_owned()]);
+                    }
+                    _ => return Err(usage()),
+                },
+            }
+        }
+        let Some(becomes) = becomes else {
+            return Err(usage());
         };
         let id = symbol(id)?;
         if cards.iter().any(|card| card.id == id) {
@@ -1245,6 +1310,7 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
             arrows: bits,
             about: ascii(string(about)?, about.line())?.to_owned(),
             unique,
+            becomes,
         });
     }
     Ok(cards)
@@ -3557,8 +3623,9 @@ mod tests {
         (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6) (speed 13))"#;
 
     const CARDS: &str = r#"
-        (card slime-card "Slime" "Slime" (strength 1) (arrows e s) "Sticky.")
-        (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card.")"#;
+        (card slime-card "Slime" "Slime" (strength 1) (arrows e s) "Sticky." (becomes potion potion))
+        (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card."
+          unique (becomes potion potion))"#;
 
     /// The test lists, leaked: tests only.
     fn defs() -> Defs<'static> {
@@ -3847,6 +3914,27 @@ mod tests {
             script.ops[script.talk.unwrap()].to_rust(),
             "Op::GiveGold(Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5)))"
         );
+    }
+
+    /// Card, mastered by points, and its redeeming star: of a Card skill
+    /// before it that can be mastered.
+    #[test]
+    fn card_and_redeeming() {
+        let card = r#"(card c "C" (mp 4) (learn 9) (master 1200) "C.")"#;
+        let list = skills(&format!(
+            r#"{card} (redeem r "C" (of c) (mp 1) (rank 2) "R.")"#
+        ));
+        let list = list.unwrap();
+        assert_eq!(
+            (list[0].kind, list[1].kind),
+            (SkillKind::Card, SkillKind::Redeem { of: 0 })
+        );
+        assert_eq!((list[1].mp, list[1].rank, list[1].learn), (1, 2, 0));
+        let err = |src: &str| skills(src).unwrap_err();
+        assert!(err(r#"(redeem r "C" (of c) (mp 1) "R.")"#).contains("isn't a Card skill"));
+        let unmastered = r#"(card c "C" (mp 4) (learn 9) "C.") (redeem r "C" (of c) (mp 1) "R.")"#;
+        assert!(err(unmastered).contains("(master n)"));
+        assert!(err(&format!(r#"{card} (redeem r "C" (mp 1) "R.")"#)).contains("(of card)"));
     }
 
     /// Stealing: a skill mastered by points alone; a monster's own steal
@@ -4513,17 +4601,25 @@ mod tests {
         let all = cards(CARDS).unwrap();
         assert_eq!(all[0].arrows, 0b0001_0100, "e and s");
         assert_eq!((all[1].strength, all[1].arrows.count_ones()), (6, 6));
-        let err = |src| cards(src).unwrap_err();
-        assert!(err(r#"(card a "A" "S" (strength 10) (arrows n) "x")"#).contains("0..=9"));
-        assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x")"#).contains("strength 0"));
-        assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x")"#).contains("isn't an arrow"));
-        assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x")"#).contains("needs an arrow"));
-        let blocker = cards(r#"(card a "A" "S" (strength 0) (arrows) "x")"#).unwrap();
+        assert_eq!(all[0].becomes, ["potion", "potion"]);
+        let err = |src: &str| cards(&format!("{src} (becomes a b))")).unwrap_err();
+        assert!(err(r#"(card a "A" "S" (strength 10) (arrows n) "x""#).contains("0..=9"));
+        assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x""#).contains("strength 0"));
+        assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x""#).contains("isn't an arrow"));
+        assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x""#).contains("needs an arrow"));
+        let blocker = r#"(card a "A" "S" (strength 0) (arrows) "x" (becomes a b))"#;
+        let blocker = cards(blocker).unwrap();
         assert_eq!((blocker[0].strength, blocker[0].arrows), (0, 0));
-        assert!(!all[0].unique);
-        let one = r#"(card a "A" "S" (strength 3) (arrows n) "x" unique)"#;
+        assert!(!all[0].unique && all[1].unique);
+        let one = r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a b) unique)"#;
         assert!(cards(one).unwrap()[0].unique);
-        assert!(err(r#"(card a "A" "S" (strength 3) (arrows n) "x" rare)"#).contains("unique"));
+        assert!(err(r#"(card a "A" "S" (strength 3) (arrows n) "x" rare"#).contains("unique"));
+        // Two items, always.
+        let no_items = cards(r#"(card a "A" "S" (strength 3) (arrows n) "x")"#);
+        assert!(no_items.unwrap_err().contains("becomes"));
+        assert!(
+            err(r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a)"#).contains("becomes")
+        );
         let script = compile(
             "(on interact (give rin-card) (give slime-card 2) (give potion))",
             &mut Flags::default(),

@@ -316,6 +316,164 @@ impl Giving {
     }
 }
 
+/// What [`Redeeming::update`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Open,
+    Closed,
+    /// This card was redeemed: its price is to be paid.
+    Redeemed(usize),
+}
+
+/// Card★: cards redeemed for their two items, one at a time, asked first:
+/// Yes the answer at first, No for a card that's one of a kind.
+#[derive(Default)]
+pub struct Redeeming {
+    pub(crate) grid: Grid,
+    /// Asking whether to redeem the card with the cursor, the arrow on
+    /// Yes if so.
+    asking: Option<bool>,
+    /// What was got last, or why not, under the grid until the cursor
+    /// moves.
+    said: heapless::String<40>,
+}
+
+impl Redeeming {
+    /// A tick with the buttons newly `pressed`, redeeming from `cards`
+    /// into `inventory` if the caster `affords` it.
+    pub fn update(
+        &mut self,
+        pressed: Buttons,
+        cards: &mut [u8],
+        inventory: &mut [u8],
+        affords: bool,
+    ) -> (Step, Option<Sfx>) {
+        let card = self.grid.cursor;
+        if let Some(yes) = &mut self.asking {
+            return match ui::answer(pressed, yes) {
+                ui::Answer::Moved => (Step::Open, Some(Sfx::Cursor)),
+                ui::Answer::No => {
+                    self.asking = None;
+                    (Step::Open, Some(Sfx::Close))
+                }
+                ui::Answer::Yes => {
+                    self.asking = None;
+                    cards[card] -= 1;
+                    for item in CARDS[card].becomes {
+                        items::add(&mut inventory[usize::from(item)], 1);
+                    }
+                    self.said.clear();
+                    let _ = write!(self.said, "Got {}.", yields(card));
+                    self.grid.shown_ticks = 0;
+                    (Step::Redeemed(card), Some(Sfx::Item))
+                }
+                ui::Answer::Waiting => (Step::Open, None),
+            };
+        }
+        if pressed.b {
+            return (Step::Closed, Some(Sfx::Close));
+        }
+        if pressed.a {
+            let becomes = CARDS[card].becomes;
+            let fits = |&item: &u16| {
+                let n = becomes.iter().filter(|&&i| i == item).count() as u8;
+                inventory[usize::from(item)] + n <= items::MAX_COUNT
+            };
+            let why = match () {
+                _ if cards[card] == 0 => "",
+                _ if !affords => "Not enough MP.",
+                _ if !becomes.iter().all(fits) => "No room for more.",
+                _ => {
+                    self.asking = Some(!CARDS[card].unique);
+                    return (Step::Open, Some(Sfx::Open));
+                }
+            };
+            self.said.clear();
+            let _ = self.said.push_str(why);
+            self.grid.shown_ticks = 0;
+            return (Step::Open, Some(Sfx::Denied));
+        }
+        if self.grid.update(pressed) {
+            self.said.clear();
+            return (Step::Open, Some(Sfx::Cursor));
+        }
+        (Step::Open, None)
+    }
+
+    /// Fills `area`, a window: the caster's `mp` on top, the grid, the card
+    /// with the cursor and what it's redeemed for, and the question.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        area: &Rectangle,
+        cards: &[u8],
+        mp: u16,
+    ) -> Result<(), D::Error> {
+        ui::window(d, area)?;
+        let left = area.top_left.x + 6;
+        let right = area.top_left.x + area.size.width as i32 - 6;
+        let top = area.top_left.y + 5;
+        ui::text(d, "Redeem", Point::new(left, top), WHITE)?;
+        let mut s = heapless::String::<12>::new();
+        let _ = write!(s, "{mp} MP");
+        ui::text_right(d, &s, Point::new(right, top), WHITE)?;
+        divider(d, area, top + 12)?;
+        divider(d, area, top + 16 + HEIGHT + 1)?;
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
+        let card = self.grid.cursor;
+        let found = cards[card] > 0;
+        draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
+        let at = Point::new(left, bottom + 3 + CHAR.height as i32);
+        let (width, ticks) = ((right - left) as u32, self.grid.shown_ticks);
+        if !self.said.is_empty() {
+            ui::marquee(d, &self.said, at, width, ticks, WHITE)?;
+        } else if found {
+            ui::marquee(d, &yields(card), at, width, ticks, GREY)?;
+        }
+        if let Some(yes) = self.asking {
+            // "Redeem Slime / for Onigiri / and Apple?", narrow enough for
+            // the screen: "Redeem it" for a long name.
+            let [a, b] = CARDS[card]
+                .becomes
+                .map(|item| ITEMS[usize::from(item)].name);
+            let name = CARDS[card].name;
+            let mut lines: [heapless::String<24>; 3] = Default::default();
+            let _ = match name.len() <= 10 {
+                true => write!(lines[0], "Redeem {name}"),
+                false => write!(lines[0], "Redeem it"),
+            };
+            let _ = match a == b {
+                true => write!(lines[1], "for {a} x2?"),
+                false => write!(lines[1], "for {a}").and(write!(lines[2], "and {b}?")),
+            };
+            let mut asked: heapless::Vec<&str, 7> = lines
+                .iter()
+                .map(|line| line.as_str())
+                .filter(|line| !line.is_empty())
+                .collect();
+            if CARDS[card].unique {
+                let _ =
+                    asked.extend_from_slice(&["", "One of a kind:", "it may be gone", "for good."]);
+            }
+            ui::ask(d, &asked, 0, ["Yes", "No"], area.center(), yes)?;
+        }
+        Ok(())
+    }
+}
+
+/// What card `card` is redeemed for: "Apple x2", or "Onigiri and Apple".
+pub fn yields(card: usize) -> heapless::String<40> {
+    let [a, b] = CARDS[card]
+        .becomes
+        .map(|item| ITEMS[usize::from(item)].name);
+    let mut s = heapless::String::new();
+    let _ = match a == b {
+        true => write!(s, "{a} x2"),
+        false => write!(s, "{a} and {b}"),
+    };
+    s
+}
+
 /// Card `card` in the grid at `at`, `light` eighths bright: `left` of the
 /// `owned`, dimmed with none left.
 fn draw_cell<D: DrawTarget<Color = Rgb565>>(
@@ -362,5 +520,77 @@ fn draw_pile<D: DrawTarget<Color = Rgb565>>(
             )?;
             cards::draw_face(d, face, at, CARD - 1)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::{CARD_IDS, ITEM_COUNT, ITEM_IDS};
+
+    fn card(id: &str) -> usize {
+        let id = format!("{id}-card");
+        CARD_IDS.iter().position(|&c| c == id).unwrap()
+    }
+
+    fn item(id: &str) -> usize {
+        ITEM_IDS.iter().position(|&i| i == id).unwrap()
+    }
+
+    const A: Buttons = Buttons { a: true, ..NONE };
+    const DOWN: Buttons = Buttons { down: true, ..NONE };
+    const NONE: Buttons = crate::battle_tests::PRESS_NONE;
+
+    /// Two of the same folded: "Apple x2".
+    #[test]
+    fn what_cards_yield() {
+        assert_eq!(yields(card("mouse")), "Apple x2");
+        assert_eq!(yields(card("slime")), "Onigiri and Apple");
+    }
+
+    /// A asks, Yes to begin with; Yes takes the card for its two items.
+    /// One of a kind: No to begin with. Not without the MP, nor with no
+    /// room in the bag.
+    #[test]
+    fn redeeming() {
+        let (mut cards, mut inventory) = ([0; CARD_COUNT], [0; ITEM_COUNT]);
+        let (slime, rin) = (card("slime"), card("rin"));
+        (cards[slime], cards[rin]) = (1, 1);
+        let mut redeeming = Redeeming::default();
+        let mut press = |r: &mut Redeeming, pressed, cards: &mut [u8], affords| {
+            r.update(pressed, cards, &mut inventory, affords).0
+        };
+        redeeming.grid.cursor = slime;
+        press(&mut redeeming, A, &mut cards, false);
+        assert_eq!(redeeming.said, "Not enough MP.");
+        press(&mut redeeming, A, &mut cards, true);
+        assert_eq!(redeeming.asking, Some(true));
+        assert_eq!(
+            press(&mut redeeming, A, &mut cards, true),
+            Step::Redeemed(slime)
+        );
+        assert_eq!(cards[slime], 0);
+        assert_eq!(redeeming.said, "Got Onigiri and Apple.");
+        // Rin: A twice only says No.
+        redeeming.grid.cursor = rin;
+        press(&mut redeeming, A, &mut cards, true);
+        assert_eq!(redeeming.asking, Some(false));
+        assert_eq!(press(&mut redeeming, A, &mut cards, true), Step::Open);
+        assert_eq!(cards[rin], 1);
+        press(&mut redeeming, A, &mut cards, true);
+        press(&mut redeeming, DOWN, &mut cards, true);
+        assert_eq!(
+            press(&mut redeeming, A, &mut cards, true),
+            Step::Redeemed(rin)
+        );
+        drop(press);
+        let (onigiri, fang) = (item("onigiri"), item("night-fang"));
+        assert_eq!((inventory[onigiri], inventory[fang]), (1, 1));
+        // A full bag.
+        cards[slime] = 1;
+        inventory[onigiri] = items::MAX_COUNT;
+        redeeming.grid.cursor = slime;
+        redeeming.update(A, &mut cards, &mut inventory, true);
+        assert_eq!(redeeming.said, "No room for more.");
     }
 }

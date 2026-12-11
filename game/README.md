@@ -264,6 +264,25 @@ fails as often as other skills do. What it takes counts towards mastering
 it, 100 less the item's chance (the rarer, the more); mastered, it has two
 goes at each.
 
+Card, `(card id "Name" (mp n) (learn n) (master n) "About.")` (the Card
+Scroll teaches it), needs the Cards (grey in the list without them, "Needs
+the Cards"). Aimed at a monster, it turns it into its card, the first
+`(drop card …)` in its script: 5 in a hundred at full HP up to 90 near
+death, less while learning, as other skills fail. Caught, the monster goes
+up in smoke as if beaten, its card rising where it stood, "Got Slime
+card!" and in the Cards right away; it leaves no gold, AP or drops, and
+its `(on dead …)` doesn't run. A miss says "It slips free!" and uses the
+turn; a boss, or a monster with no card, "No card for it." before
+anything. Each catch counts 100 towards mastering it. Mastered, it brings
+`(redeem id "Name" (of card) (mp n) "About.")`, Card★: a card for the two
+items in its `(becomes …)`, from the Skills tab (yellow, like Care) or in
+battle, where it uses the turn. It opens the Cards, "Redeem", the
+caster's MP on top, under the card with the cursor what it yields ("Apple
+x2", "Onigiri and Apple"); A asks "Redeem Slime for Onigiri and Apple?"
+(on three lines, "Redeem it" for a name too long for the screen), Yes the
+answer at first, No for a `unique` card, which warns it may be gone for
+good. Not without the MP, or without room in the bag for both.
+
 Mirror, `(spell id "Name" (mirror n) (mp n) (learn n) "About.")` (the
 Glass Scroll teaches it), is ice magic cast at one of the party: for `n`
 of their turns, as Reflect in Final Fantasy, a white ring blinks round
@@ -343,7 +362,7 @@ catch is held up in the character's item pose.
 
 ```lisp
 (card slime-card "Slime" "Slime" (strength 1) (arrows n e)
-  "Sticky, but harmless.")
+  "Sticky, but harmless." (becomes onigiri apple))
 ```
 
 The third part is a folder in `Actor/Monster` or `Actor/Character`: the card
@@ -352,7 +371,8 @@ sw w nw`, are drawn on the card's edges and corners; the strength, 1 to 9,
 at the bottom right. A card with `(strength 0)` and no arrows is a
 blocker, half blue half red: put down, it's like the board's rocks, no
 one's, never flipped or counted, so never won or lost, but a perfect game
-takes it with the rest.
+takes it with the rest. `(becomes item item)`, after the line about it,
+is what Card★ redeems it for (see Skills); every card has one.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then

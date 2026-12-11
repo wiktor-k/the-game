@@ -50,6 +50,17 @@
 ;   (master n) without more: the rarer what's stolen, the more towards
 ;   mastering it (100 less its chance); mastered, two goes at each.
 ;
+; (card id "Name" (mp n) (learn n) "About.")
+; - turns a foe into its card (the one it drops), not a boss, and only
+;   with the Cards: 5 in a hundred at full HP, up to 90 near none. Taken,
+;   it's beaten, but leaves no AP, gold or drops, nor does its (on dead …).
+;   (master n) without more: 100 for each capture.
+;
+; (redeem id "Name" (of card) (mp n) "About.")
+; - Card mastered, beside it (Card★): redeems a card from the Cards for
+;   the two items it becomes (cards.lisp). Never learnt: there once the
+;   Card skill is mastered. From the Skills tab, or in battle (a turn).
+;
 ; (gain id "Name" what (learn n) "About.")
 ; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
 ;   more of it for good; while it's being learnt, as much of it as is
@@ -108,6 +119,12 @@
 
 (steal steal "Steal" (mp 2) (learn 120) (master 1000)
   "Takes something a foe has.")
+
+(card card "Card" (mp 4) (learn 150) (master 1200)
+  "Turns a weak foe into its card.")
+
+(redeem card-star "Card" (of card) (mp 1) (rank 2)
+  "Redeems a card for two items.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")
