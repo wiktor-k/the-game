@@ -58,10 +58,9 @@
   - Targets for commands: last attacker, whoever gave it an item, a
     random party member (a racoon fed food heals its giver).
 - Script language:
-  - `(when …)` guards on `ask` and item-picking arms (compile-time: one
-    question per guard combination, bodies shared; cap 3).
-  - Formatter; later a VS Code language server (unknown names squiggled,
-    item/skill/flag completion).
+  - A language server (`lsp-server`) and a small VS Code extension to
+    start it: errors as you type (unknown names squiggled), formatting,
+    item/skill/flag completion.
   - Docs to `script/README.md`, RFC style: variants (map, battle), a
     dry `## \`command\`` section each, with real examples.
   - `(button interact)` in text: the key's glyph (A in an inverse circle

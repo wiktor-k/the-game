@@ -1480,12 +1480,14 @@ fn convert_npc(
             );
         }
     };
-    let source = match (props.get("script"), props.get("script-file")) {
-        (Some(StringValue(code)), None) => code.clone(),
+    let (source, file) = match (props.get("script"), props.get("script-file")) {
+        (Some(StringValue(code)), None) => (code.clone(), None),
         (None, Some(StringValue(file) | FileValue(file))) => {
-            fs::read_to_string(dir.join(file)).map_err(|e| format!("{file}: {e}"))?
+            let path = dir.join(file);
+            let code = fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
+            (code, Some(path))
         }
-        (None, None) => String::new(),
+        (None, None) => (String::new(), None),
         _ => return Err("use either script or script-file".into()),
     };
     let level = match props.get("level") {
@@ -1498,7 +1500,11 @@ fn convert_npc(
         None => "Down",
         _ => return Err("facing must be a string".into()),
     };
-    let script = ctx.compile(&source, Some(dir))?;
+    // Errors in a file of its own name it, for editors to find.
+    let script = ctx.compile(&source, Some(dir)).map_err(|e| match &file {
+        Some(path) => format!("{}: {e}", path.display()),
+        None => e,
+    })?;
     // Tile objects' y is their bottom edge, feet are just above it.
     let feet = match object.get_tile() {
         Some(_) => (object.x as i32 + 8, object.y as i32 - 2),

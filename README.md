@@ -130,6 +130,15 @@ object, placed where its feet are. Properties:
   file relative to the map. In a script, `(include "file")` brings in the
   sections of a file next to the map: the chickens walk each their own way
   and share `(include "chicken.lisp")` for talking.
+  `cargo run -p script` formats the scripts in `game/`, `.lisp` files and
+  those in maps (`--check` only lists what needs it; a path, just those;
+  `-`, standard input to standard output): a line aligned with the first
+  argument stays so, any other goes two spaces past the paren still open,
+  and a line of only `)` joins the one before; line breaks and comments
+  stay. In VS Code (`.vscode/`), with the recommended Custom Local
+  Formatters extension, `.lisp` files are formatted on save and
+  highlighted as Clojure; the build task (Ctrl+Shift+B) shows script
+  errors in their file.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
 - `when`: a flag; the NPC (or chest) is only there while it's set.

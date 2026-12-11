@@ -17,8 +17,10 @@
 //! and characters must be defined in their lists (see [`items`] and
 //! [`characters`]). See the README for the list of commands.
 
+mod fmt;
 mod read;
 
+pub use fmt::{format, format_tmx};
 pub use read::{Expr, read};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

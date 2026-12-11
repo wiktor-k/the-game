@@ -94,8 +94,8 @@
   (say &quot;A bucket of water.&quot;))
 (on cast fire
   (do (set here:water-evaporated-1)
-  (if here:water-evaporated-2 (do (set here:door-open) (sound door))
-  (do (wait 120) (unless here:door-open (clear here:water-evaporated-1))))))</property>
+    (if here:water-evaporated-2 (do (set here:door-open) (sound door))
+      (do (wait 120) (unless here:door-open (clear here:water-evaporated-1))))))</property>
     <property name="unless" value="here:water-evaporated-1"/>
    </properties>
   </object>
@@ -105,8 +105,8 @@
   (say &quot;A bucket of water.&quot;))
 (on cast fire
   (do (set here:water-evaporated-2)
-  (if here:water-evaporated-1 (do (set here:door-open) (sound door))
-  (do (wait 120) (unless here:door-open (clear here:water-evaporated-2))))))</property>
+    (if here:water-evaporated-1 (do (set here:door-open) (sound door))
+      (do (wait 120) (unless here:door-open (clear here:water-evaporated-2))))))</property>
     <property name="unless" value="here:water-evaporated-2"/>
    </properties>
   </object>

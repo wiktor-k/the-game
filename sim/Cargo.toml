@@ -4,6 +4,7 @@ description = "Desktop simulator"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
+default-run = "sim"
 publish.workspace = true
 
 [dependencies]
