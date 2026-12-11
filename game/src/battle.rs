@@ -230,6 +230,11 @@ pub const OVERKILL: u32 = 110;
 /// in a hundred.
 pub const OVERKILL_BONUS: u32 = 200;
 
+/// How far monsters' HP at the start of a battle, and spells' damage, are
+/// off their usual, either way, in a hundred. Hits already vary with
+/// attack.
+pub const SPREAD: u32 = 10;
+
 /// Chance in a hundred that a spell hurting a monster leaves its status;
 /// more if the caster has mastered it.
 pub const STATUS_CHANCE: u32 = 20;
@@ -265,6 +270,8 @@ struct Enemy {
     npc: usize,
     def: &'static MonsterDef,
     hp: u16,
+    /// Its own max HP: its kind's, give or take [`SPREAD`].
+    max_hp: u16,
     /// Top-left corner of its sprite on the map.
     at: Point,
     /// Where it walked from when the battle started.
@@ -555,6 +562,9 @@ pub struct Battle {
     /// Statuses always stick, for tests.
     #[cfg(test)]
     sure_statuses: bool,
+    /// No [`SPREAD`], so tests know what to expect, unless they say.
+    #[cfg(test)]
+    steady: bool,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
     /// Whether the party has the Cards to keep cards in; no cards drop
@@ -588,6 +598,7 @@ impl Battle {
                 npc,
                 def,
                 hp: def.hp,
+                max_hp: def.hp,
                 at,
                 from,
                 ambush: npcs[npc].lurking,
@@ -623,6 +634,8 @@ impl Battle {
             practising: None,
             #[cfg(test)]
             sure_statuses: false,
+            #[cfg(test)]
+            steady: true,
             sparring: false,
             cards: false,
             items: None,
@@ -637,6 +650,11 @@ impl Battle {
             dying: None,
             rng: seed | 1,
         };
+        // No two quite alike.
+        for e in 0..battle.enemies.len() {
+            let hp = battle.spread(battle.enemies[e].def.hp);
+            (battle.enemies[e].hp, battle.enemies[e].max_hp) = (hp, hp);
+        }
         for i in 0..MAX_PARTY + MAX_ENEMIES {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
@@ -1101,6 +1119,16 @@ impl Battle {
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
         self.rng
+    }
+
+    /// `n`, give or take [`SPREAD`] in a hundred, at least 1.
+    pub(crate) fn spread(&mut self, n: u16) -> u16 {
+        #[cfg(test)]
+        if self.steady {
+            return n;
+        }
+        let percent = 100 - SPREAD + self.roll() % (2 * SPREAD + 1);
+        (u32::from(n) * percent / 100).clamp(1, u16::MAX.into()) as u16
     }
 
     fn damage(&mut self, attack: u16, defense: u16) -> u16 {
@@ -1876,7 +1904,7 @@ impl Battle {
                             }
                             if let (true, Fighter::Enemy(e)) = (drain, who) {
                                 let enemy = &mut self.enemies[e];
-                                enemy.hp = (enemy.hp + damage).min(enemy.def.hp);
+                                enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
                                 self.popup(self.over(who), damage, Number::Hp);
                             }
                         }
@@ -2045,7 +2073,7 @@ impl Battle {
                 return None;
             }
             Some(Status::Burn) => {
-                let burn = (enemy.def.hp / 10).max(1);
+                let burn = (enemy.max_hp / 10).max(1);
                 enemy.hp = enemy.hp.saturating_sub(burn);
                 let (who, gone) = (Fighter::Enemy(i), enemy.hp == 0);
                 self.popup(self.over(who), burn, Number::Damage);
@@ -2190,7 +2218,7 @@ impl Battle {
                     let hp = u32::from(self.enemies[e].hp) * 100;
                     jump(
                         &mut pc,
-                        hp < u32::from(def.hp) * u32::from(percent),
+                        hp < u32::from(self.enemies[e].max_hp) * u32::from(percent),
                         value,
                         target,
                     );
@@ -2227,7 +2255,7 @@ impl Battle {
             self.enemies[e].alone = 0;
             for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
                 let enemy = &mut self.enemies[o];
-                (enemy.hp, enemy.down, enemy.overkilled) = (enemy.def.hp, false, false);
+                (enemy.hp, enemy.down, enemy.overkilled) = (enemy.max_hp, false, false);
                 npcs[enemy.npc].hidden = false;
                 let fighter = Fighter::Enemy(o);
                 self.wait[Self::slot(fighter)] = self.delay(fighter, party);
@@ -2246,7 +2274,7 @@ impl Battle {
             let mut healed = 0;
             for o in hurt {
                 let enemy = &mut self.enemies[o];
-                enemy.hp = enemy.hp.saturating_add(hp).min(enemy.def.hp);
+                enemy.hp = enemy.hp.saturating_add(hp).min(enemy.max_hp);
                 self.popup(self.over(Fighter::Enemy(o)), hp, Number::Hp);
                 healed |= 1 << o;
             }
@@ -2384,7 +2412,7 @@ impl Battle {
     /// Living monsters short of their HP.
     fn hurt(&self) -> impl Iterator<Item = usize> + '_ {
         self.targets()
-            .filter(|&o| self.enemies[o].hp < self.enemies[o].def.hp)
+            .filter(|&o| self.enemies[o].hp < self.enemies[o].max_hp)
     }
 
     /// What comes after `who` hits `target`, and its sound: a monster
@@ -2484,6 +2512,7 @@ impl Battle {
         damage: u16,
         party: &mut Party,
     ) {
+        let damage = self.spread(damage);
         let (Fighter::Party(_), Fighter::Enemy(e)) = (who, target) else {
             self.land(target, damage, party);
             return;
@@ -2491,7 +2520,7 @@ impl Battle {
         let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
         if heals {
             let enemy = &mut self.enemies[e];
-            enemy.hp = enemy.hp.saturating_add(damage).min(enemy.def.hp);
+            enemy.hp = enemy.hp.saturating_add(damage).min(enemy.max_hp);
             self.popup(self.over(target), damage, Number::Hp);
             return;
         }
@@ -2530,6 +2559,12 @@ impl Battle {
         self.roll() % 100 < chance
     }
 
+    /// Whether HP and damage vary by [`SPREAD`] from now on.
+    #[cfg(test)]
+    pub fn set_steady(&mut self, steady: bool) {
+        self.steady = steady;
+    }
+
     /// Whether statuses always stick from now on.
     #[cfg(test)]
     pub fn set_sure_statuses(&mut self, sure: bool) {
@@ -2550,7 +2585,7 @@ impl Battle {
             Fighter::Enemy(e) => {
                 let enemy = &self.enemies[e];
                 let taken = damage.min(enemy.hp);
-                let big = u32::from(damage) * 100 >= u32::from(enemy.def.hp) * OVERKILL;
+                let big = u32::from(damage) * 100 >= u32::from(enemy.max_hp) * OVERKILL;
                 let overkill = enemy.hp > 0 && taken == enemy.hp && big;
                 let counted = if overkill {
                     overkill_bonus(taken.into())

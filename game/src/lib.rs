@@ -7083,6 +7083,20 @@ mod battle_tests {
         assert_eq!(done, [true; 2], "both didn't get a turn");
     }
 
+    /// Monsters' HP at the start and spells' damage vary by SPREAD in a
+    /// hundred, either way.
+    #[test]
+    fn hp_and_damage_vary_a_little() {
+        let (mut game, _) = scroll_fight("Snake", "rock-scroll");
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_steady(false);
+        let spread: Vec<u16> = (0..1000).map(|_| battle.spread(100)).collect();
+        let (low, high) = (100 - battle::SPREAD as u16, 100 + battle::SPREAD as u16);
+        assert!(spread.iter().all(|n| (low..=high).contains(n)));
+        assert!(spread.contains(&low) && spread.contains(&high));
+        assert_eq!(battle.spread(1), 1, "at least 1");
+    }
+
     /// A spell's status sticks only now and then, more often when its
     /// caster has mastered it.
     #[test]
