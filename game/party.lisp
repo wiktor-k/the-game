@@ -6,6 +6,8 @@
 ; - Sprite: a folder in assets/ninja-adventure/Actor/Character; its
 ;   SpriteSheet.png walks on the map and shows in the menu.
 ; - speed: how often their turn comes in battle.
+; - (luck n): optional, 10 if not; their strikes land their luck in a hundred
+;   of the foe's, from 25 to 95 times in a hundred.
 ; - attack, defense, speed are without gear; (gear ...) lists the items from
 ;   items.lisp they start with on, at most one per slot.
 ; - (favorite id): optional, a food from items.lisp that heals them half as

@@ -32,6 +32,8 @@ pub struct MonsterDef {
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
+    /// Against a foe's, how likely its strikes land.
+    pub luck: u16,
     /// What beating it teaches the scrolls in the party's weapons.
     pub ap: u16,
     pub gold: u16,
@@ -235,6 +237,11 @@ pub const OVERKILL_BONUS: u32 = 200;
 /// attack.
 pub const SPREAD: u32 = 10;
 
+/// A strike lands this many times in a hundred: the striker's luck in a
+/// hundred of the target's, kept within these.
+pub const MIN_HIT: u32 = 25;
+pub const MAX_HIT: u32 = 95;
+
 /// Chance in a hundred that a spell hurting a monster leaves its status;
 /// more if the caster has mastered it.
 pub const STATUS_CHANCE: u32 = 20;
@@ -312,6 +319,8 @@ struct Popup {
 enum Number {
     Damage,
     Overkill,
+    /// A strike that missed: "Miss", no number.
+    Miss,
     Hp,
     Mp,
     MpLost,
@@ -320,7 +329,7 @@ enum Number {
 impl Number {
     fn color(self) -> Rgb565 {
         match self {
-            Number::Damage | Number::Overkill | Number::MpLost => WHITE,
+            Number::Damage | Number::Overkill | Number::Miss | Number::MpLost => WHITE,
             Number::Hp => ui::GREEN,
             Number::Mp => Rgb565::new(8, 44, 31),
         }
@@ -562,9 +571,12 @@ pub struct Battle {
     /// Statuses always stick, for tests.
     #[cfg(test)]
     sure_statuses: bool,
-    /// No [`SPREAD`], so tests know what to expect, unless they say.
+    /// No [`SPREAD`] and no misses, so tests know what to expect, unless
+    /// they say.
     #[cfg(test)]
     steady: bool,
+    /// The strike playing out missed.
+    missed: bool,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
     /// Whether the party has the Cards to keep cards in; no cards drop
@@ -636,6 +648,7 @@ impl Battle {
             sure_statuses: false,
             #[cfg(test)]
             steady: true,
+            missed: false,
             sparring: false,
             cards: false,
             items: None,
@@ -1129,6 +1142,26 @@ impl Battle {
         }
         let percent = 100 - SPREAD + self.roll() % (2 * SPREAD + 1);
         (u32::from(n) * percent / 100).clamp(1, u16::MAX.into()) as u16
+    }
+
+    /// A fighter's luck.
+    fn luck(&self, who: Fighter, party: &Party) -> u16 {
+        match who {
+            Fighter::Party(m) => CHARACTERS[usize::from(party[m].character)].luck,
+            Fighter::Enemy(e) => self.enemies[e].def.luck,
+        }
+    }
+
+    /// Whether `who`'s strike lands on `target`: their luck in a hundred
+    /// of its, within [`MIN_HIT`] and [`MAX_HIT`].
+    pub(crate) fn lands(&mut self, who: Fighter, target: Fighter, party: &Party) -> bool {
+        #[cfg(test)]
+        if self.steady {
+            return true;
+        }
+        let (luck, against) = (self.luck(who, party), self.luck(target, party).max(1));
+        let chance = (u32::from(luck) * 100 / u32::from(against)).clamp(MIN_HIT, MAX_HIT);
+        self.roll() % 100 < chance
     }
 
     fn damage(&mut self, attack: u16, defense: u16) -> u16 {
@@ -1898,6 +1931,11 @@ impl Battle {
                         drain,
                     } => {
                         if ticks == STEP_IN {
+                            self.missed = !self.lands(who, target, party);
+                        }
+                        if ticks == STEP_IN && self.missed {
+                            self.popup(self.over(target), 0, Number::Miss);
+                        } else if ticks == STEP_IN {
                             sound = Some(self.land(target, damage, party));
                             if critical {
                                 self.flash = FLASH_TICKS;
@@ -1909,7 +1947,8 @@ impl Battle {
                             }
                         }
                         if ticks >= STRIKE_TICKS {
-                            let (phase, after) = self.after_hit(who, target, true, party, npcs);
+                            let hit = !self.missed;
+                            let (phase, after) = self.after_hit(who, target, hit, party, npcs);
                             self.phase = phase;
                             sound = after;
                         }
@@ -3176,7 +3215,10 @@ impl Battle {
         let mut text = heapless::String::<6>::new();
         for popup in &self.popups {
             text.clear();
-            let _ = write!(text, "{}", popup.value);
+            let _ = match popup.kind {
+                Number::Miss => write!(text, "Miss"),
+                _ => write!(text, "{}", popup.value),
+            };
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
             let digits = (text.len() as u32 * CHAR.width) as i32;
             let mp = matches!(popup.kind, Number::Mp | Number::MpLost);

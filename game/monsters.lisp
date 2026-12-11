@@ -10,6 +10,8 @@
 ;   monster id instead, looking it from the start, at most one each time the
 ;   map is entered: a gold slime for a slime.
 ; - speed: how often its turn comes, compared with the party's.
+; - (luck n): optional, 10 if not; its strikes land its luck in a hundred of
+;   the target's, from 25 to 95 times in a hundred.
 ; - ap, gold: what beating it gives: AP teaches the scrolls in the party's
 ;   weapons, gold goes in the purse.
 ;

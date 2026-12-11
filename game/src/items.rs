@@ -291,6 +291,8 @@ pub struct CharacterDef {
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
+    /// Against a foe's, how likely their strikes land.
+    pub luck: u16,
     /// What they start with on: an item per slot.
     pub gear: [Option<u16>; SLOTS.len()],
     /// A food that heals them half as much again.

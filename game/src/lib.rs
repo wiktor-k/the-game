@@ -7083,6 +7083,32 @@ mod battle_tests {
         assert_eq!(done, [true; 2], "both didn't get a turn");
     }
 
+    /// A strike lands as often as the striker's luck in a hundred of the
+    /// target's, within MIN_HIT and MAX_HIT.
+    #[test]
+    fn luck_decides_what_lands() {
+        let (mut game, _) = scroll_fight("Snake", "rock-scroll");
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_steady(false);
+        let (you, it) = (battle::Fighter::Party(0), battle::Fighter::Enemy(0));
+        let mut lands = |battle: &mut battle::Battle, who, target| {
+            (0..1000)
+                .filter(|_| battle.lands(who, target, &game.party))
+                .count()
+        };
+        let near = |n: usize, chance: u32| n.abs_diff(chance as usize * 10) < 50;
+        // As lucky: as likely as can be.
+        assert!(near(lands(battle, you, it), battle::MAX_HIT));
+        let lucky = Box::leak(Box::new(crate::battle::MonsterDef {
+            luck: 40,
+            ..assets::MONSTERS[0]
+        }));
+        battle.set_def(0, lucky);
+        // Four times luckier: hard to hit, and it hardly misses.
+        assert!(near(lands(battle, you, it), battle::MIN_HIT));
+        assert!(near(lands(battle, it, you), battle::MAX_HIT));
+    }
+
     /// Monsters' HP at the start and spells' damage vary by SPREAD in a
     /// hundred, either way.
     #[test]

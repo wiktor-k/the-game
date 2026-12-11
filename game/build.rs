@@ -236,9 +236,9 @@ fn main() {
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
-             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, gear: {gear:?}, favorite: {favorite:?}, \
+             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, luck: {}, gear: {gear:?}, favorite: {favorite:?}, \
              affinity: {:?} }},",
-            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.affinity
+            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.affinity
         )
         .unwrap();
     }
@@ -266,13 +266,14 @@ fn main() {
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
-             defense: {}, speed: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
+             defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
              element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
             m.defense,
             m.speed,
+            m.luck,
             m.ap,
             m.gold,
             m.boss,

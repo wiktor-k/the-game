@@ -1348,6 +1348,9 @@ pub struct Character {
     pub defense: u16,
     /// Turns come around faster for higher speed.
     pub speed: u16,
+    /// Against a foe's, how likely their strikes land: [`LUCK`] if not
+    /// given.
+    pub luck: u16,
     /// Ids of the items they start with on.
     pub gear: Vec<String>,
     /// The id of a food that heals them half as much again.
@@ -1387,6 +1390,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             attack: 0,
             defense: 0,
             speed: 0,
+            luck: LUCK,
             gear: Vec::new(),
             favorite: None,
             affinity: [0; 5],
@@ -1399,6 +1403,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                 ("attack", [n], _) => c.attack = stat(n)?,
                 ("defense", [n], _) => c.defense = stat(n)?,
                 ("speed", [n], _) => c.speed = stat(n)?,
+                ("luck", [n], _) => c.luck = stat(n)?,
                 ("gear", items, _) => {
                     for item in items {
                         c.gear.push(symbol(item)?.to_owned());
@@ -1450,6 +1455,8 @@ pub struct Monster {
     pub attack: u16,
     pub defense: u16,
     pub speed: u16,
+    /// Against a foe's, how likely its strikes land: [`LUCK`] if not given.
+    pub luck: u16,
     /// What beating one gives the party.
     /// What beating it teaches the scrolls in the party's weapons.
     pub ap: u16,
@@ -1502,6 +1509,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             attack: 0,
             defense: 0,
             speed: 0,
+            luck: LUCK,
             ap: 0,
             gold: 0,
             music: None,
@@ -1547,15 +1555,16 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 ("attack", [n], _) => (&mut m.attack, n),
                 ("defense", [n], _) => (&mut m.defense, n),
                 ("speed", [n], _) => (&mut m.speed, n),
+                ("luck", [n], _) => (&mut m.luck, n),
                 ("ap", [n], _) => (&mut m.ap, n),
                 ("gold", [n], _) => (&mut m.gold, n),
                 (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
             };
             *stat = int(value, 0..=9999)? as u16;
         }
-        if m.hp == 0 || m.speed == 0 {
+        if m.hp == 0 || m.speed == 0 || m.luck == 0 {
             return Err(format!(
-                "line {line}: {id} needs (hp n) and (speed n) above 0"
+                "line {line}: {id} needs (hp n), (speed n) and (luck n) above 0"
             ));
         }
         m.script = compile_monster(&sections, flags, defs).map_err(|e| format!("{id}: {e}"))?;
@@ -1570,6 +1579,9 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
     }
     Ok(monsters)
 }
+
+/// Luck, of characters and monsters, unless given.
+pub const LUCK: u16 = 10;
 
 /// What scripts can name, to check names and number them.
 #[derive(Debug, Default, Clone, Copy)]
@@ -3409,10 +3421,13 @@ mod tests {
         let slime =
             &monsters_of(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (ap 6))"#).unwrap()[0];
         assert_eq!((slime.hp, slime.speed, slime.ap, slime.gold), (30, 6, 6, 0));
+        assert_eq!(slime.luck, LUCK);
+        let lucky = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#).unwrap();
+        assert_eq!(lucky[0].luck, 3);
         assert!(
-            monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#)
+            monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (lucky 3))"#)
                 .unwrap_err()
-                .contains("luck")
+                .contains("lucky")
         );
         let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
                  (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))

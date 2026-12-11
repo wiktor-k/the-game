@@ -508,7 +508,10 @@ away. A monster's `reach` and `defeated` (see NPCs) work for bosses too;
 A monster may have one element: `(immune fire)` takes nothing from fire,
 `(absorb fire)` heals by it (fire, ice, thunder or rock). Fire and ice
 oppose each other, thunder and rock: the opposite element does twice the
-damage to one immune, three times to one that absorbs. Monsters' HP at the start of a battle and spells' damage vary by
+damage to one immune, three times to one that absorbs. Strikes, the party's and monsters', land the striker's `(luck n)` in a
+hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
+`MAX_HIT` (95) times in a hundred; a miss shows "Miss". Spells and
+techniques always land. Monsters' HP at the start of a battle and spells' damage vary by
 `SPREAD` (10%) either way; hits already vary with attack. A spell that
 hurts a monster may leave a status for some of its turns, shown by a
 blinking ring around it and a bubble on its turns; never on a boss. The
