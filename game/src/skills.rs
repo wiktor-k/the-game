@@ -79,6 +79,8 @@ pub enum Kind {
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
     Tech(u16, Reach),
+    /// Taking an item a foe has: Steal.
+    Steal,
     /// A double technique, as in Chrono Trigger: one does technique `tech`
     /// and another gives it spell `spell`'s element, `hit` in a hundred of
     /// a plain attack's damage. Never learnt: there whenever both know
@@ -413,7 +415,7 @@ impl Stats {
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
                 Kind::Spell(..) | Kind::Heal(_) => self.lean_with(skill, AFFINITY_STEP),
-                Kind::Tech(..) | Kind::Double { .. } | Kind::Star { .. } => {}
+                Kind::Tech(..) | Kind::Steal | Kind::Double { .. } | Kind::Star { .. } => {}
             }
             let _ = learnt.push(skill);
         }
@@ -536,6 +538,7 @@ impl Stats {
             }
             Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
+            Kind::Steal => 100,
         };
         let base = u32::from(base);
         let learnt = match progress {

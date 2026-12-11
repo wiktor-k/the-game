@@ -38,6 +38,13 @@
 ;   the other the spell. Each pays the MP of theirs, and both wait (rank
 ;   too) as if each had done it.
 ;
+; (steal id "Name" (mp n) (learn n) "About.")
+; - takes an item from a foe: what's on its list (its steal list in
+;   monsters.lisp, or what it may drop), rarest first, each its chance in a
+;   hundred; taken off the list, so stealing again tries the rest.
+;   (master n) without more: the rarer what's stolen, the more towards
+;   mastering it (100 less its chance); mastered, two goes at each.
+;
 ; (gain id "Name" what (learn n) "About.")
 ; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
 ;   more of it for good; while it's being learnt, as much of it as is
@@ -91,6 +98,9 @@
   "Passing Cut through a trail of fire.")
 (double frost-skip "Frost Skip" (of stone-skip ice) (hit 130)
   "Stone Skip with a stone of ice.")
+
+(steal steal "Steal" (mp 2) (learn 120) (master 1000)
+  "Takes something a foe has.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")

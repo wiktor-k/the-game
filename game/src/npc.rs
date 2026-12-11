@@ -131,6 +131,7 @@ pub enum Op {
     },
     Attack,
     Drain,
+    Steal,
     /// So much MP from whoever in the party has most.
     Sap(u16),
     Spell(Spell, u16),
@@ -880,6 +881,7 @@ impl Npc {
                 | Op::JumpIfHpBelow { .. }
                 | Op::Attack
                 | Op::Drain
+                | Op::Steal
                 | Op::Sap(_)
                 | Op::Spell(..)
                 | Op::Cast(_)

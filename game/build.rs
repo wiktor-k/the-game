@@ -263,11 +263,27 @@ fn main() {
         let items: Vec<(usize, usize)> = (script.items.iter())
             .map(|(item, at)| (ctx.item_index(item), *at))
             .collect();
+        // What can be stolen: as it says, or what it may drop (not what
+        // it always does, like a key), rarest first.
+        let mut steals: Vec<(usize, u8)> = match m.steals.is_empty() {
+            false => (m.steals.iter())
+                .map(|(item, n)| (ctx.item_index(item), *n))
+                .collect(),
+            true => (script.ops.iter())
+                .filter_map(|op| match *op {
+                    script::Op::Drop { item, chance } if chance < 100 => {
+                        Some((usize::from(item), chance))
+                    }
+                    _ => None,
+                })
+                .collect(),
+        };
+        steals.sort_by_key(|&(_, n)| n);
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,

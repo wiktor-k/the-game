@@ -9,6 +9,8 @@
 ; - (rare id n): optional, n in a hundred that one of these on a map is
 ;   monster id instead, looking it from the start, at most one each time the
 ;   map is entered: a gold slime for a slime.
+; - (steal item n): optional, any number: what Steal can take from it, n in a
+;   hundred each; without any, what it may drop (not what it always does).
 ; - speed: how often its turn comes, compared with the party's.
 ; - (luck n): optional, 10 if not; its strikes land its luck in a hundred of
 ;   the target's, from 25 to 95 times in a hundred.
@@ -40,7 +42,9 @@
 ;   HP a turn), ice slows (turns half as often), thunder shocks (defense
 ;   halved).
 ;
-; Actions: (attack); (drain), a weaker bite that heals it as much; (sap n),
+; Actions: (attack); (drain), a weaker bite that heals it as much; (steal),
+; an item from the bag (never a key item, its luck against the target's),
+; given back when it's beaten, lost if it flees; (sap n),
 ; an ice spell taking n MP from whoever in the party has most; spells,
 ; (fire n), (ice n), (thunder n) and (rock n), n damage whatever the
 ; defense, or (cast fire-scroll), a scroll's spell, the scroll shown; (heal n),

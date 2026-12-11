@@ -79,11 +79,6 @@
     it before the battle screen, stronger, crits and overkill apply;
     Y next to it opens the skills menu (time stops) with it as a target.
     Not on bosses. A kill shows only the spoils line.
-  - Steal (Thief Scroll): a steal list per monster (`monsters.lisp`,
-    default its drops), each success removes the item; chance grows with
-    learning; mastered by the rarity of what's stolen; Steal★ draws twice
-    and keeps the rarer; cheap in MP. A monster that steals adds the item
-    to its drops; lost if it flees.
   - Card (Card Scroll): turns a monster into its card if available,
     chance inverse to its HP left (and learning progress); no AP or
     spoils; not bosses; popup with the card. Card★ (rank 2, 1 MP) turns
@@ -105,7 +100,7 @@
 
 - Skills, more of them:
   - Non-elemental tech scrolls with the plain scroll icon, usable once as
-    items too: Steal ("Grab Scroll"), Quick Hit, Scan, Cover. They don't
+    items too: Quick Hit, Scan, Cover (the Thief Scroll too). They don't
     move affinity.
   - Double techs, as in Chrono Trigger: a tech combined with an element
     (doing the same, elementally) or with the other hero's tech.

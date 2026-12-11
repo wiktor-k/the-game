@@ -248,6 +248,9 @@ pub enum Op {
     /// on.
     Attack,
     Drain,
+    /// A monster takes an item from the party's bag, given back if it's
+    /// beaten.
+    Steal,
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -349,6 +352,7 @@ impl Op {
             ),
             Op::Attack => "Op::Attack".into(),
             Op::Drain => "Op::Drain".into(),
+            Op::Steal => "Op::Steal".into(),
             Op::Sap(mp) => format!("Op::Sap({mp})"),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::Cast(item) => format!("Op::Cast({item})"),
@@ -578,6 +582,8 @@ pub enum SkillKind {
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
     Tech(u16, Reach),
+    /// Taking an item a foe has to steal: Steal.
+    Steal,
     /// A double technique, as in Chrono Trigger: one does technique `tech`
     /// (a skill's number) and another gives it spell `spell`'s element,
     /// `hit` in a hundred of a plain attack's damage.
@@ -620,6 +626,7 @@ impl SkillKind {
             }
             SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
             SkillKind::Tech(n, reach) => format!("Kind::Tech({n}, Reach::{reach:?})"),
+            SkillKind::Steal => "Kind::Steal".into(),
             SkillKind::Double { hit, tech, spell } => {
                 format!("Kind::Double {{ hit: {hit}, tech: {tech}, spell: {spell} }}")
             }
@@ -747,6 +754,12 @@ fn master(args: &[Expr], kind: SkillKind, line: usize) -> Result<Master, String>
         (_, None, Some(_), Some(_), _) => Err(format!(
             "line {line}: only a spell masters to a zone or a line, or healing to all"
         )),
+        // Mastered stealing has two goes at the rarest.
+        (None, None, None, None, SkillKind::Steal) => Ok(Master::Better {
+            points,
+            power: 100,
+            rank: None,
+        }),
         (power, rank, None, None, _) if power.is_some() || rank.is_some() => Ok(Master::Better {
             points,
             power: power.unwrap_or(100),
@@ -799,9 +812,9 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 _ => args.push(arg.clone()),
             }
         }
-        if mastery.is_some() && !matches!(head, "spell" | "tech") {
+        if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal") {
             return Err(format!(
-                "line {line}: only a spell or a technique is mastered"
+                "line {line}: only a spell, a technique or stealing is mastered"
             ));
         }
         if head == "double" {
@@ -822,6 +835,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
                  fire, ice, thunder, rock or heal; (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
+                 (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
                  attack, defense, speed, max-hp or max-mp"
             )
@@ -846,6 +860,19 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 };
                 let kind = SkillKind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
+            }
+            ("steal", [id, name, mp, learn, about]) => {
+                let ("mp", [mp], _) = form(mp)? else {
+                    return Err(usage());
+                };
+                (
+                    SkillKind::Steal,
+                    int(mp, 0..=99)? as u16,
+                    learn,
+                    id,
+                    name,
+                    about,
+                )
             }
             ("gain", [id, name, what, learn, about]) => {
                 let (stat, [n], _) = form(what)? else {
@@ -1465,6 +1492,9 @@ pub struct Monster {
     /// What beating it teaches the scrolls in the party's weapons.
     pub ap: u16,
     pub gold: u16,
+    /// What can be stolen from it, `(steal item n)`, n in a hundred; its
+    /// chance drops if none.
+    pub steals: Vec<(String, u8)>,
     /// A track for its battles instead of the usual one.
     pub music: Option<String>,
     /// A boss: there's no running from it.
@@ -1521,6 +1551,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             element: None,
             script: Script::default(),
             rare: None,
+            steals: Vec::new(),
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -1535,6 +1566,11 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("boss", [], _) => {
                     m.boss = true;
+                    continue;
+                }
+                ("steal", [item, n], _) => {
+                    m.steals
+                        .push((symbol(item)?.to_owned(), int(n, 1..=99)? as u8));
                     continue;
                 }
                 ("rare", [kind, n], _) => {
@@ -1813,6 +1849,7 @@ const MONSTER_COMMANDS: &[&str] = &[
     "one-of",
     "attack",
     "drain",
+    "steal",
     "sap",
     "fire",
     "ice",
@@ -2245,19 +2282,20 @@ impl<'a> Compiler<'a> {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
         let battle = [
-            "attack", "drain", "sap", "fire", "ice", "thunder", "rock", "heal-all", "revive",
-            "drop", "flee",
+            "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
+            "revive", "drop", "flee",
         ]
         .contains(&head);
         if !self.monster && battle {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
         match head {
-            "attack" | "drain" | "revive" | "flee" => {
+            "attack" | "drain" | "steal" | "revive" | "flee" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
                     "attack" => Op::Attack,
                     "drain" => Op::Drain,
+                    "steal" => Op::Steal,
                     "flee" => Op::Flee,
                     _ => Op::Revive,
                 });
@@ -3354,6 +3392,28 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["too poor"]);
         let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
         assert!(err("(on interact (when (> (gold) 1) (end)))").contains("expected a number"));
+    }
+
+    /// Stealing: a skill mastered by points alone; a monster's own steal
+    /// list; a monster stealing, which an NPC can't.
+    #[test]
+    fn stealing() {
+        let list = skills(r#"(steal s "S" (mp 2) (learn 9) (master 99) "S.")"#).unwrap();
+        assert_eq!(list[0].kind, SkillKind::Steal);
+        let better = Master::Better {
+            points: 99,
+            power: 100,
+            rank: None,
+        };
+        assert_eq!(list[0].master, Some(better));
+        let src = r#"(monster t "T" "T" (hp 1) (speed 1) (steal potion 20) (steal medipack 5)
+                 (on turn (steal)))"#;
+        let thief = &monsters_of(src).unwrap()[0];
+        let steals = [("potion".to_owned(), 20), ("medipack".to_owned(), 5)];
+        assert_eq!(thief.steals, steals);
+        assert!(thief.script.ops.contains(&Op::Steal));
+        let err = compile("(on interact (steal))", &mut Flags::default(), defs()).unwrap_err();
+        assert!(err.contains("monsters"), "{err}");
     }
 
     /// `{id}` in text: a name from `consts.lisp`, or a character's.

@@ -5436,6 +5436,90 @@ mod battle_tests {
         }
     }
 
+    /// Steal takes what a monster has, rarest first, each its chance (by
+    /// default what it may drop, never what it always does), off its list:
+    /// once that's empty there's nothing to steal.
+    #[test]
+    fn stealing_from_a_monster() {
+        for def in assets::MONSTERS {
+            assert!(def.steals.iter().all(|&(_, n)| n < 100), "{}", def.name);
+            assert!(def.steals.is_sorted_by_key(|&(_, n)| n), "{}", def.name);
+        }
+        let mut game = fight(0);
+        let battle = game.battle.as_mut().unwrap();
+        let list = battle.steal_list(0).to_vec();
+        assert!(!list.is_empty(), "the slime has drops");
+        let (you, it) = (battle::Fighter::Party(0), battle::Fighter::Enemy(0));
+        let before: u32 = game.inventory.iter().map(|&n| u32::from(n)).sum();
+        for _ in 0..2000 {
+            if battle.steal_list(0).is_empty() {
+                break;
+            }
+            battle.try_steal(you, it, &mut game.party, &mut game.inventory);
+        }
+        let after: u32 = game.inventory.iter().map(|&n| u32::from(n)).sum();
+        assert_eq!(after - before, list.len() as u32, "one of each");
+        let sound = battle.try_steal(you, it, &mut game.party, &mut game.inventory);
+        assert_eq!(
+            (sound, battle.message()),
+            (audio::Sfx::Denied, "Nothing to steal.")
+        );
+    }
+
+    /// Steal from the Skill command: what's stolen counts towards
+    /// mastering it, more the rarer it is.
+    #[test]
+    fn steal_is_mastered_by_what_it_takes() {
+        let mut game = fight(0);
+        let (steal, scroll) = (skill_index("steal"), item_index("thief-scroll"));
+        let hero = &mut game.party[0];
+        hero.learnt[steal] = 1;
+        (hero.mp, hero.max_mp) = (99, 99);
+        hero.gear[crate::items::Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
+        game.inventory[scroll] = 1;
+        hero.socket(&mut game.inventory, 0, Some(scroll));
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_enemy_hp(0, 999);
+        let list = battle.steal_list(0).to_vec();
+        // Skill, Steal, at the slime.
+        let steal_it = [DEFEND[0], A, A, A];
+        fight_until(&mut game, &steal_it, |game| {
+            game.battle.as_ref().unwrap().steal_list(0).len() < list.len()
+        });
+        let left = game.battle.as_ref().unwrap().steal_list(0).to_vec();
+        let (_, chance) = *list.iter().find(|item| !left.contains(item)).unwrap();
+        let progress = game.party[0].mastering(0).map(|(_, p)| p.ap);
+        assert_eq!(progress, Some(100 - u32::from(chance)));
+    }
+
+    /// A monster that steals takes something from the bag, never a key
+    /// item; beaten, it gives it back.
+    #[test]
+    fn a_monster_steals_and_gives_back() {
+        let mut game = fight(0);
+        game.inventory = [0; assets::ITEM_COUNT];
+        let (apple, key) = (item_index("apple"), item_index("small-key"));
+        (game.inventory[apple], game.inventory[key]) = (1, 1);
+        let thief = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &[crate::npc::Op::Steal, crate::npc::Op::End],
+            turn: Some(0),
+            dead: None,
+            ..assets::MONSTERS[0]
+        }));
+        game.battle.as_mut().unwrap().set_def(0, thief);
+        fight_until(&mut game, &DEFEND, |game| game.inventory[apple] == 0);
+        assert_eq!(game.inventory[key], 1);
+        game.party[0].attack = 999;
+        for _ in 0..3000 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.inventory[apple], 1, "not given back");
+    }
+
     /// A big enough blow that fells a monster is an overkill, as in Final
     /// Fantasy X: its AP count more, and its drop has two goes, so as if
     /// the rarer of two were left.

@@ -51,6 +51,9 @@ pub struct MonsterDef {
     /// What it does with items given it, `(on item id …)`: the item and
     /// where its section starts in `ops`.
     pub items: &'static [(u16, u16)],
+    /// What can be stolen from it at the start of a battle: items and
+    /// chances in a hundred, rarest first.
+    pub steals: &'static [(u16, u8)],
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -117,6 +120,8 @@ fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
 enum Deed {
     Attack,
     Drain,
+    /// An item from the party's bag.
+    Steal,
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -131,6 +136,9 @@ enum Deed {
     /// Ending the battle, nobody winning.
     End,
 }
+
+/// Most items a monster has to steal, or has stolen.
+const MAX_STEALS: usize = 8;
 
 /// Most ops a monster's script runs to decide, against loops that never
 /// do.
@@ -295,6 +303,10 @@ struct Enemy {
     bubble: u16,
     /// Ran away: nothing for beating it.
     fled: bool,
+    /// What can still be stolen from it, rarest first.
+    steals: heapless::Vec<(u16, u8), MAX_STEALS>,
+    /// What it stole from the party: back if it's beaten, lost if it flees.
+    stolen: heapless::Vec<u16, MAX_STEALS>,
     /// Felled by an overkill: its AP count more, and its drop has two
     /// goes.
     overkilled: bool,
@@ -349,6 +361,9 @@ enum Act {
         critical: bool,
         drain: bool,
     },
+    /// `who` steps up to `target` and tries to steal from it, `STEP_IN`
+    /// ticks in.
+    Steal { who: Fighter, target: Fighter },
     /// Those healed, a bit each in the party and among the monsters:
     /// sparkles.
     Heal { party: u8, enemies: u8 },
@@ -619,6 +634,8 @@ impl Battle {
                 status: None,
                 bubble: 0,
                 fled: false,
+                steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
+                stolen: heapless::Vec::new(),
                 overkilled: false,
                 down: false,
             });
@@ -713,6 +730,24 @@ impl Battle {
     #[cfg(test)]
     pub fn set_enemy_hp(&mut self, i: usize, hp: u16) {
         self.enemies[i].hp = hp;
+    }
+
+    /// What monster `e` still has to steal.
+    #[cfg(test)]
+    pub fn steal_list(&self, e: usize) -> &[(u16, u8)] {
+        &self.enemies[e].steals
+    }
+
+    /// `who` tries to steal from `target` there and then.
+    #[cfg(test)]
+    pub fn try_steal(
+        &mut self,
+        who: Fighter,
+        target: Fighter,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Sfx {
+        self.steal(who, target, party, inventory)
     }
 
     /// Marks monster `i` as felled by an overkill.
@@ -1232,6 +1267,14 @@ impl Battle {
                 };
                 self.phase = Phase::Act(cast, 0);
                 Some(spell_look(spell).sound)
+            }
+            (Kind::Steal, Fighter::Enemy(_)) => {
+                let steal = Act::Steal {
+                    who: Fighter::Party(member),
+                    target,
+                };
+                self.phase = Phase::Act(steal, 0);
+                None
             }
             // A technique: a strike, `power` in a hundred of a plain one.
             (Kind::Tech(_, Reach::One), Fighter::Enemy(e)) => {
@@ -1953,6 +1996,16 @@ impl Battle {
                             sound = after;
                         }
                     }
+                    Act::Steal { who, target } => {
+                        if ticks == STEP_IN {
+                            sound = Some(self.steal(who, target, party, inventory));
+                        }
+                        if ticks >= STRIKE_TICKS {
+                            let (phase, after) = self.after_hit(who, target, false, party, npcs);
+                            self.phase = phase;
+                            sound = after;
+                        }
+                    }
                     Act::Spell {
                         spell,
                         who,
@@ -2206,6 +2259,7 @@ impl Battle {
                 }
                 Op::Flee => return Some(Deed::Flee),
                 Op::Drain => return Some(Deed::Drain),
+                Op::Steal => return Some(Deed::Steal),
                 Op::Sap(mp) => return Some(Deed::Sap(mp)),
                 Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
                 Op::Cast(item) => return Some(Deed::Cast(usize::from(item))),
@@ -2363,6 +2417,13 @@ impl Battle {
             _ => None,
         };
         match deed {
+            Deed::Steal => {
+                let steal = Act::Steal {
+                    who: Fighter::Enemy(e),
+                    target: Fighter::Party(target),
+                };
+                (Phase::Act(steal, 0), None)
+            }
             Deed::Spell(..) | Deed::Cast(_) => {
                 let (scroll, spell, damage) = match (deed, scroll) {
                     (Deed::Spell(spell, damage), _) => (None, spell, damage),
@@ -2472,6 +2533,10 @@ impl Battle {
                     Fighter::Party(m) => Some(m),
                     Fighter::Enemy(_) => None,
                 };
+                // What it stole, back.
+                for item in core::mem::take(&mut self.enemies[e].stolen) {
+                    self.dropped[usize::from(item)] += 1;
+                }
                 match self.decide(e, self.enemies[e].def.dead) {
                     Some(deed) => {
                         self.dying = Some(e);
@@ -2612,6 +2677,64 @@ impl Battle {
 
     /// What a skill being used took off a foe or healed, `hp`, towards its
     /// user mastering it.
+    /// `who` tries to steal from `target`: the party from a monster, what's
+    /// on its list, rarest first, each its chance (two goes each with Steal
+    /// mastered), the rarer the more towards mastering it; or a monster
+    /// from the party's bag, anything but key items, if its luck lets it.
+    /// What happened is said; its sound.
+    fn steal(
+        &mut self,
+        who: Fighter,
+        target: Fighter,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Sfx {
+        match (who, target) {
+            (Fighter::Party(m), Fighter::Enemy(e)) => {
+                if self.enemies[e].steals.is_empty() {
+                    self.say(format_args!("Nothing to steal."));
+                    return Sfx::Denied;
+                }
+                let twice = self.practising.is_some_and(|(_, s)| party[m].mastered(s));
+                let list = self.enemies[e].steals.clone();
+                for (n, &(item, chance)) in list.iter().enumerate() {
+                    let mut roll = || self.roll() % 100 < u32::from(chance);
+                    if !(roll() || twice && roll()) {
+                        continue;
+                    }
+                    self.enemies[e].steals.remove(n);
+                    let item = usize::from(item);
+                    inventory[item] = inventory[item].saturating_add(1).min(items::MAX_COUNT);
+                    self.say(format_args!("Stole {}!", ITEMS[item].name));
+                    self.practise(party, 100 - u16::from(chance));
+                    return Sfx::Item;
+                }
+                self.say(format_args!("Couldn't steal."));
+                Sfx::Denied
+            }
+            (Fighter::Enemy(e), Fighter::Party(_)) => {
+                let name = self.enemies[e].def.name;
+                let stealable =
+                    |i: &usize| inventory[*i] > 0 && !matches!(ITEMS[*i].effect, Effect::Key);
+                let count = (0..ITEM_COUNT).filter(stealable).count();
+                if count == 0 || self.enemies[e].stolen.is_full() || !self.lands(who, target, party)
+                {
+                    self.say(format_args!("{name} couldn't steal."));
+                    return Sfx::Denied;
+                }
+                let pick = self.roll() as usize % count;
+                let Some(item) = (0..ITEM_COUNT).filter(stealable).nth(pick) else {
+                    return Sfx::Denied;
+                };
+                inventory[item] -= 1;
+                let _ = self.enemies[e].stolen.push(item as u16);
+                self.say(format_args!("{name} stole {}!", ITEMS[item].name));
+                Sfx::Item
+            }
+            _ => Sfx::Denied,
+        }
+    }
+
     fn practise(&self, party: &mut Party, hp: u16) {
         if let Some((m, skill)) = self.practising {
             party[m].practise(skill, hp);
@@ -2745,6 +2868,10 @@ impl Battle {
                     who: attacker,
                     target,
                     ..
+                }
+                | Act::Steal {
+                    who: attacker,
+                    target,
                 } => {
                     if attacker == who {
                         let progress = if t < STEP_IN {

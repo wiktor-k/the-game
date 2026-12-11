@@ -460,10 +460,12 @@ which is what the monster does:
 | ------- | - |
 | `(on turn …)` | its turn; without an action (or a script), it attacks |
 | `(on attacked …)` | after someone in the party strikes it: an action is its answer, at whoever struck, and doesn't use up its turn |
+| `(steal item n)` | what Steal can take from it, n in a hundred each, any number of them; without any, what it may drop (not what it always does). Each is taken off its list once stolen |
 | `(on dead …)` | as it falls: `(drop item chance)` leaves an item (or card) behind, chance in a hundred. Only one, the first that comes up, so drops are listed rarest first (the build checks); sure ones (100), like a boss's key, all come on top of it. What it leaves goes in the bag as it vanishes, kept even if the party then loses or runs (a note each then); won, one line names it all, each with its icon, with the AP and the gold: "Got Apple, 3 AP and $100", scrolling by if it doesn't fit. An action is one last thing before it's gone |
 
 Actions: `(attack)`; `(drain)`, half the damage and the monster heals as
-much; `(sap n)`, an ice spell taking n MP (no more than they have) from
+much; `(steal)`, an item from the bag, never a key item (its luck against
+the target's), given back when it's beaten, lost if it flees; `(sap n)`, an ice spell taking n MP (no more than they have) from
 whoever in the party has most, the number white with a small "MP" (MP
 back is blue); spells, the same as items':
 `(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)`; `(cast fire-scroll)`, a
@@ -584,6 +586,14 @@ the Equip tab, shows all about it: its MP, what it does for that member (their
 affinity counting) and its rank, how far it's learnt or mastered, and the
 doubles it makes with the party (MP aside), scrolling with up and down
 when taller than the menu; what mastering brings stays a surprise.
+
+Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
+Thief Scroll teaches it), takes an item from a foe: the first of its steal
+list, rarest first, that comes up at its chance, off the list then; "Couldn't
+steal." if none does, "Nothing to steal." once it's empty. Learning, it
+fails as often as other skills do. What it takes counts towards mastering
+it, 100 less the item's chance (the rarer, the more); mastered, it has two
+goes at each.
 
 A spell (`fire`, `ice`, `thunder` or `rock` damage to one foe, or `heal`
 for one of the party) is learnt once and cast with the Skill command in

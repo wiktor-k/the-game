@@ -234,6 +234,10 @@
   "One long stroke across the paper."
   (teaches passing-cut))
 
+(item thief-scroll "Thief Scroll" "Scroll/ScrollEmpty.png" scroll
+  "Light fingers, in ink."
+  (teaches steal))
+
 (item skip-scroll "Skip Scroll" "Scroll/ScrollEmpty.png" scroll
   "Ripples drawn in a row."
   (teaches stone-skip))
