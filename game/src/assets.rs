@@ -14,7 +14,7 @@ use crate::{
     birds::BirdDef,
     cards::CardDef,
     items::{Boost, CharacterDef, Effect, Gain, Growth, ItemDef, Poses, Slot, Spell, Stat},
-    npc::{NpcDef, Op, Plot},
+    npc::{Cmp, NpcDef, Num, Op, Plot},
     skills::{Kind, Master, Reach, SkillDef, Spread},
 };
 

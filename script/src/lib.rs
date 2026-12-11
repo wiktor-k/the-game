@@ -58,6 +58,14 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if `left cmp right` equals `value`.
+    JumpIfCompare {
+        left: Num,
+        cmp: Cmp,
+        right: Num,
+        value: bool,
+        target: usize,
+    },
     /// Jump to `target` if the character being in the party equals `value`.
     JumpIfMember {
         member: u16,
@@ -163,6 +171,8 @@ pub enum Op {
     Wake,
     /// Gold for the party.
     GiveGold(u16),
+    /// Takes this much money, or all there is.
+    TakeGold(u16),
     /// Plays a sound effect.
     Sound(u16),
     /// Opens a shop selling these items.
@@ -379,6 +389,16 @@ impl Op {
             Op::Sleep => "Op::Sleep".into(),
             Op::Wake => "Op::Wake".into(),
             Op::GiveGold(gold) => format!("Op::GiveGold({gold})"),
+            Op::TakeGold(gold) => format!("Op::TakeGold({gold})"),
+            Op::JumpIfCompare {
+                left,
+                cmp,
+                right,
+                value,
+                target,
+            } => format!(
+                "Op::JumpIfCompare {{ left: Num::{left:?}, cmp: Cmp::{cmp:?}, right: Num::{right:?}, value: {value}, target: {target} }}"
+            ),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::ScaleShop(wares) => format!("Op::ScaleShop(&{wares:?})"),
@@ -1585,6 +1605,38 @@ pub fn consts(src: &str) -> Result<Vec<(String, String)>, String> {
     Ok(list)
 }
 
+/// A number a condition compares: a constant, the money there is, or how
+/// many of an item are in the bag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Num {
+    Int(u32),
+    Money,
+    Count(u16),
+}
+
+/// How a condition compares two numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cmp {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+}
+
+impl Cmp {
+    /// Whether `a` compares so to `b`.
+    pub fn holds(self, a: u32, b: u32) -> bool {
+        match self {
+            Cmp::Lt => a < b,
+            Cmp::Le => a <= b,
+            Cmp::Gt => a > b,
+            Cmp::Ge => a >= b,
+            Cmp::Eq => a == b,
+        }
+    }
+}
+
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
 /// What `(tomorrow flag)` sets instead, `flag` with this before it; a
@@ -1682,6 +1734,7 @@ fn compile_with(
         if let Op::Jump(target)
         | Op::JumpIf { target, .. }
         | Op::JumpIfHas { target, .. }
+        | Op::JumpIfCompare { target, .. }
         | Op::JumpIfMember { target, .. }
         | Op::JumpIfPicked { target, .. }
         | Op::Use {
@@ -2275,8 +2328,14 @@ impl<'a> Compiler<'a> {
             "take" if args.len() == 1 && symbol(&args[0]) == Ok("picked") => {
                 self.ops.push(Op::TakePicked);
             }
-            "give" if args.len() == 2 && symbol(&args[0]) == Ok("gold") => {
-                self.ops.push(Op::GiveGold(int(&args[1], 1..=9999)? as u16));
+            "give-money" | "take-money" => {
+                arity(1..=1)?;
+                let gold = int(&args[0], 1..=9999)? as u16;
+                self.ops.push(if head == "give-money" {
+                    Op::GiveGold(gold)
+                } else {
+                    Op::TakeGold(gold)
+                });
             }
             "give" if let Some(card) = args.first().and_then(|id| self.card(id)) => {
                 arity(1..=2)?;
@@ -2801,6 +2860,20 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// A number in a comparison: `5`, `(money)` or `(count item)`.
+    fn num(&self, expr: &Expr) -> Result<Num, String> {
+        if let Expr::Int(..) = expr {
+            return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32));
+        }
+        match form(expr)? {
+            ("money", [], _) => Ok(Num::Money),
+            ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
+            (_, _, line) => Err(format!(
+                "line {line}: expected a number, (money) or (count item)"
+            )),
+        }
+    }
+
     /// Emits jumps to `target`, taken when `cond` evaluates to `when`.
     fn cond(&mut self, cond: &Expr, when: bool, target: usize) -> Result<(), String> {
         if let Expr::Symbol(name, _) = cond {
@@ -2815,6 +2888,24 @@ impl<'a> Compiler<'a> {
         let (head, args, line) = form(cond)?;
         match (head, args) {
             ("flag", [flag]) => self.cond(flag, when, target),
+            ("<" | "<=" | ">" | ">=" | "=", [left, right]) => {
+                let cmp = match head {
+                    "<" => Cmp::Lt,
+                    "<=" => Cmp::Le,
+                    ">" => Cmp::Gt,
+                    ">=" => Cmp::Ge,
+                    _ => Cmp::Eq,
+                };
+                let (left, right) = (self.num(left)?, self.num(right)?);
+                self.ops.push(Op::JumpIfCompare {
+                    left,
+                    cmp,
+                    right,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("has", [_] | [_, _]) => {
                 let (item, count) = self.item_count(args)?;
                 self.ops.push(Op::JumpIfHas {
@@ -3062,6 +3153,7 @@ mod tests {
         lost: bool,
         /// Which of `(one-of …)` happens.
         one_of: usize,
+        gold: u32,
     }
 
     /// Runs a section, ignoring movement, and returns what was said.
@@ -3131,7 +3223,26 @@ mod tests {
                 }
                 Op::GiveGold(gold) => {
                     said.push(format!("{gold} gold"));
+                    state.gold += u32::from(*gold);
                     None
+                }
+                Op::TakeGold(gold) => {
+                    state.gold = state.gold.saturating_sub(u32::from(*gold));
+                    None
+                }
+                Op::JumpIfCompare {
+                    left,
+                    cmp,
+                    right,
+                    value,
+                    target,
+                } => {
+                    let num = |n: &Num| match *n {
+                        Num::Int(n) => n,
+                        Num::Money => state.gold,
+                        Num::Count(item) => u32::from(state.items[usize::from(item)]),
+                    };
+                    (cmp.holds(num(left), num(right)) == *value).then_some(*target)
                 }
                 Op::Ask(text) => {
                     said.push(text.clone());
@@ -3209,6 +3320,24 @@ mod tests {
         state.party = vec![0, 2, 3];
         assert_eq!(talk(full, &mut state), ["No room."]);
         assert_eq!(state.party, [0, 2, 3]);
+    }
+
+    /// Money given and taken, and compared, as are items' counts.
+    #[test]
+    fn money_and_comparisons() {
+        let src = r#"(on interact
+            (if (>= (money) 5) (do (take-money 5) (say "paid")) (say "too poor"))
+            (when (< (count potion) 1) (say "no potion")))"#;
+        let mut state = State {
+            gold: 6,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["paid", "no potion"]);
+        assert_eq!(state.gold, 1);
+        state.items = [2, 0];
+        assert_eq!(talk(src, &mut state), ["too poor"]);
+        let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+        assert!(err("(on interact (when (> (gold) 1) (end)))").contains("expected a number"));
     }
 
     /// `{id}` in text: a name from `consts.lisp`, or a character's.
@@ -3837,7 +3966,7 @@ mod tests {
 
     #[test]
     fn allowance_once_and_waking_up() {
-        let src = r#"(on interact (unless paid (set paid) (give gold 200)) (say "Be good."))"#;
+        let src = r#"(on interact (unless paid (set paid) (give-money 200)) (say "Be good."))"#;
         let mut state = State::default();
         assert_eq!(talk(src, &mut state), ["200 gold", "Be good."]);
         assert_eq!(talk(src, &mut state), ["Be good."]);

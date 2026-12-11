@@ -19,6 +19,39 @@ const SPEED: i32 = 8;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 const MAX_OPS_PER_TICK: usize = 64;
 
+/// A number a condition compares, see [`Op::JumpIfCompare`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on the scripts
+pub enum Num {
+    Int(u32),
+    Money,
+    Count(u16),
+}
+
+/// How a condition compares two numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on the scripts
+pub enum Cmp {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+}
+
+impl Cmp {
+    /// Whether `a` compares so to `b`.
+    fn holds(self, a: u32, b: u32) -> bool {
+        match self {
+            Cmp::Lt => a < b,
+            Cmp::Le => a <= b,
+            Cmp::Gt => a > b,
+            Cmp::Ge => a >= b,
+            Cmp::Eq => a == b,
+        }
+    }
+}
+
 /// See `script::Op`.
 #[derive(Clone, Copy, Debug)]
 #[allow(dead_code)] // which ops are created depends on the scripts
@@ -144,6 +177,16 @@ pub enum Op {
     /// are read; goes on right away.
     Wake,
     GiveGold(u16),
+    /// Takes this much money, or all there is (a trap then).
+    TakeGold(u16),
+    /// Jump to `target` if `left cmp right` equals `value`.
+    JumpIfCompare {
+        left: Num,
+        cmp: Cmp,
+        right: Num,
+        value: bool,
+        target: u16,
+    },
     Sound(u16),
     /// Opens a shop selling these items.
     Shop(&'static [u16]),
@@ -941,6 +984,29 @@ impl Npc {
                 Op::GiveGold(gold) => {
                     *world.gold = world.gold.saturating_add(u32::from(gold));
                     let _ = world.sounds.push(Sfx::Coin);
+                }
+                Op::TakeGold(gold) => {
+                    if *world.gold < u32::from(gold) {
+                        let _ = world.traps.push("take-money: not that much money");
+                    }
+                    *world.gold = world.gold.saturating_sub(u32::from(gold));
+                    let _ = world.sounds.push(Sfx::Coin);
+                }
+                Op::JumpIfCompare {
+                    left,
+                    cmp,
+                    right,
+                    value,
+                    target,
+                } => {
+                    let num = |n: Num| match n {
+                        Num::Int(n) => n,
+                        Num::Money => *world.gold,
+                        Num::Count(item) => u32::from(world.inventory[usize::from(item)]),
+                    };
+                    if cmp.holds(num(left), num(right)) == value {
+                        thread.pc = target;
+                    }
                 }
                 Op::Wake => {
                     *world.sleep = Some(Sleep {

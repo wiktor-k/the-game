@@ -4892,6 +4892,37 @@ mod tests {
         assert!(!collides(&game));
     }
 
+    /// Money compared and taken: all there is if there isn't enough, a
+    /// trap then.
+    #[test]
+    fn money_is_compared_and_taken() {
+        let mut game = in_the_village();
+        (game.sleep, game.dialogue) = (None, None);
+        static OPS: [npc::Op; 4] = [
+            npc::Op::JumpIfCompare {
+                left: npc::Num::Money,
+                cmp: npc::Cmp::Lt,
+                right: npc::Num::Int(5),
+                value: true,
+                target: 2,
+            },
+            npc::Op::Set(0),
+            npc::Op::TakeGold(5),
+            npc::Op::End,
+        ];
+        let def = npc::NpcDef {
+            ops: &OPS,
+            start: Some(0),
+            ..*game.npcs[0].def
+        };
+        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        (game.gold, game.flags[0]) = (3, false);
+        game.update(Buttons::default());
+        assert!(!game.flags[0], "3 < 5 should jump past the set");
+        assert_eq!(game.gold, 0);
+        assert_eq!(game.take_traps()[..], ["take-money: not that much money"]);
+    }
+
     /// `(trap "text")` tells the console, as does joining a full party.
     #[test]
     fn traps_tell_the_console() {

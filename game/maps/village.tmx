@@ -646,7 +646,7 @@
               (take veggie-stew)
               (set errand-stew)
               (say &quot;Warm at last! Here, for your trouble.&quot;)
-              (give gold 150))
+              (give-money 150))
             (&quot;Not today.&quot;))
           (unless asked-stew
             (set asked-stew)

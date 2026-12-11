@@ -153,7 +153,7 @@
   (face player)
   (unless got-allowance
     (say &quot;Here's your allowance. Don't spend it all at once!&quot;)
-    (give gold 200)
+    (give-money 200)
     (set got-allowance))
   ; Cooking, once the Gold Cup is found: two things to put together.
   (if (has gold-cup)
