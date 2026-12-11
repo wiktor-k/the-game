@@ -116,6 +116,7 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=items.lisp");
     println!("cargo:rerun-if-changed=party.lisp");
+    println!("cargo:rerun-if-changed=consts.lisp");
     println!("cargo:rerun-if-changed=monsters.lisp");
     println!("cargo:rerun-if-changed=cards.lisp");
     println!("cargo:rerun-if-changed=skills.lisp");
@@ -152,6 +153,8 @@ fn main() {
     let case = case.unwrap_or_else(|| panic!("items.lisp needs the {CARD_CASE}"));
     let party = fs::read_to_string("party.lisp").unwrap();
     ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
+    let consts = fs::read_to_string("consts.lisp").unwrap();
+    ctx.consts = script::consts(&consts).unwrap_or_else(|e| panic!("consts.lisp: {e}"));
     let monsters = fs::read_to_string("monsters.lisp").unwrap();
     let defs = script::Defs {
         items: &ctx.items,
@@ -160,6 +163,7 @@ fn main() {
         characters: &ctx.characters,
         sounds: &ctx.sounds,
         monsters: &[],
+        consts: &ctx.consts,
         dir: None,
     };
     ctx.monsters = script::monsters(&monsters, &mut ctx.flags, defs)
@@ -709,6 +713,8 @@ struct Context {
     skills: Vec<script::Skill>,
     cards: Vec<script::Card>,
     characters: Vec<script::Character>,
+    /// Names for `{id}` in text.
+    consts: Vec<(String, String)>,
     monsters: Vec<script::Monster>,
     /// Sound effect names for scripts.
     sounds: Vec<String>,
@@ -798,6 +804,7 @@ impl Context {
             characters: &self.characters,
             sounds: &self.sounds,
             monsters: &self.monsters,
+            consts: &self.consts,
             dir,
         };
         script::compile(src, &mut self.flags, defs)

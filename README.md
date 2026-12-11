@@ -180,7 +180,7 @@ section.
 
 | Command | |
 | ------- | - |
-| `(say "text" …)` | a text box per string, `\n` breaks the line |
+| `(say "text" …)` | a text box per string, `\n` breaks the line. `{id}` in any text is a name, written in when the script is built: `(const id "text")` from `game/consts.lisp`, or a character's (`{rin}` is "Rin") |
 | `(walk dir tiles)` | `dir` is `up`, `down`, `left` or `right`; waits while blocked |
 | `(wander tiles)` | a tile's step in a free direction, at random, never more than `tiles` from where the NPC started |
 | `(face dir)`, `(face player)` | |

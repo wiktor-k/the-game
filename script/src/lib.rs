@@ -1558,8 +1558,27 @@ pub struct Defs<'a> {
     /// Sound effects, as `(sound name)` names them.
     pub sounds: &'a [String],
     pub monsters: &'a [Monster],
+    /// Names for `{id}` in text, from `consts.lisp`.
+    pub consts: &'a [(String, String)],
     /// Where `(include "file")` finds files.
     pub dir: Option<&'a std::path::Path>,
+}
+
+/// Names written into text as `{id}`, from `(const id "text")` forms.
+pub fn consts(src: &str) -> Result<Vec<(String, String)>, String> {
+    let mut list: Vec<(String, String)> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let ("const", [id, text]) = (head, args) else {
+            return Err(format!("line {line}: expected (const id \"text\")"));
+        };
+        let id = symbol(id)?;
+        if list.iter().any(|(n, _)| n == id) {
+            return Err(format!("line {line}: {id} twice"));
+        }
+        list.push((id.to_owned(), ascii(string(text)?, line)?.to_owned()));
+    }
+    Ok(list)
 }
 
 /// Most items one shop sells.
@@ -1617,7 +1636,9 @@ pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, Strin
 /// `(on dead …)`.
 fn compile_monster(sections: &[Expr], flags: &mut Flags, defs: Defs) -> Result<Script, String> {
     compile_with(flags, defs, true, |c, script| {
-        sections.iter().try_for_each(|expr| c.section(script, expr))
+        sections
+            .iter()
+            .try_for_each(|expr| c.section(script, &c.named(expr)?))
     })
 }
 
@@ -1634,6 +1655,7 @@ fn compile_with(
         items: defs.items,
         cards: defs.cards,
         characters: defs.characters,
+        consts: defs.consts,
         sounds: defs.sounds,
         monsters: defs.monsters,
         monster,
@@ -1692,6 +1714,7 @@ struct Compiler<'a> {
     items: &'a [Item],
     cards: &'a [Card],
     characters: &'a [Character],
+    consts: &'a [(String, String)],
     sounds: &'a [String],
     monsters: &'a [Monster],
     /// Compiling a monster's script: battle commands only.
@@ -1818,6 +1841,7 @@ impl<'a> Compiler<'a> {
         depth: usize,
     ) -> Result<(), String> {
         for expr in read(src)? {
+            let expr = self.named(&expr)?;
             let (head, args, line) = form(&expr)?;
             if head == "include" {
                 let ([file], Some(dir)) = (args, dir) else {
@@ -1930,6 +1954,46 @@ impl<'a> Compiler<'a> {
             return Err(format!("line {line}: list drops rarest first"));
         }
         Ok(())
+    }
+
+    /// `expr` with `{id}` in its text written out: a name from
+    /// `consts.lisp`, or a character's, `{rin}` for "Rin".
+    fn named(&self, expr: &Expr) -> Result<Expr, String> {
+        Ok(match expr {
+            Expr::Str(text, line) if text.contains('{') => {
+                let mut out = String::new();
+                let mut rest = text.as_str();
+                while let Some(open) = rest.find('{') {
+                    let Some(close) = rest[open..].find('}') else {
+                        return Err(format!("line {line}: a {{ without a }}"));
+                    };
+                    let id = &rest[open + 1..open + close];
+                    let consts = self
+                        .consts
+                        .iter()
+                        .map(|(id, name)| (id.as_str(), name.as_str()));
+                    let characters = self
+                        .characters
+                        .iter()
+                        .map(|c| (c.id.as_str(), c.name.as_str()));
+                    let Some((_, name)) = consts.chain(characters).find(|&(n, _)| n == id) else {
+                        return Err(format!("line {line}: unknown name {{{id}}}"));
+                    };
+                    out += &rest[..open];
+                    out += name;
+                    rest = &rest[open + close + 1..];
+                }
+                out += rest;
+                Expr::Str(out, *line)
+            }
+            Expr::List(list, line) => Expr::List(
+                list.iter()
+                    .map(|e| self.named(e))
+                    .collect::<Result<_, _>>()?,
+                *line,
+            ),
+            other => other.clone(),
+        })
     }
 
     /// After the `(on cast spell …)` sections: asking which spell (or
@@ -2954,6 +3018,11 @@ mod tests {
             characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
             sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
             monsters: &[],
+            consts: Box::leak(
+                consts(r#"(const town "Ashby")"#)
+                    .unwrap()
+                    .into_boxed_slice(),
+            ),
             dir: None,
         };
         let slime = r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#;
@@ -3127,6 +3196,17 @@ mod tests {
         state.party = vec![0, 2, 3];
         assert_eq!(talk(full, &mut state), ["No room."]);
         assert_eq!(state.party, [0, 2, 3]);
+    }
+
+    /// `{id}` in text: a name from `consts.lisp`, or a character's.
+    #[test]
+    fn names_in_text() {
+        let src = r#"(on interact (say "Hi from {town}, {rin}!"))"#;
+        assert_eq!(talk(src, &mut State::default()), ["Hi from Ashby, Rin!"]);
+        let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+        assert!(err(r#"(on interact (say "{nobody}"))"#).contains("unknown name {nobody}"));
+        assert!(err(r#"(on interact (say "{town"))"#).contains("without"));
+        assert!(consts(r#"(const a "A") (const a "B")"#).is_err());
     }
 
     /// A choice offered only (when …) or (unless …): the question once for
