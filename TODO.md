@@ -73,8 +73,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 ## Later
 
 - Battle:
-  - First strike, the rest: Y next to a monster opens the skills menu
-    (time stops) with it as a target; stronger with timed hits.
   - Scan: a monster's HP, element and drops; on people, their thoughts
     (`(on read …)`, a thought-bubble window); Scan★ scans every foe.
     Reveal (Scan★ on the map): a grayscale circle around the player for a
@@ -82,7 +80,8 @@ What the game can do that no map or list uses yet, to use where it fits:
     openable only then; secret entrances active only then (and only when
     stepped onto). Hint them with landmarks (a ring of stones).
     Non-damaging skills master by uses.
-  - Timed hits (Mario RPG): one window per skill, A as it lands; stacks
+  - Timed hits (Mario RPG): one window per skill, A as it lands (a
+    first strike's too); stacks
     with crits and overkill; a small word and a sound.
   - Mimic chests; weak roaming monsters fleeing from a strong party.
 - Map:

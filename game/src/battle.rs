@@ -740,9 +740,9 @@ pub struct Battle {
     /// Whether the party has the Cards to keep cards in; no cards drop
     /// otherwise.
     pub cards: bool,
-    /// The leader sneaked up on the first monster: they strike it once,
-    /// before the first turn, out of turn; until then, no turns shown.
-    pub first_strike: bool,
+    /// The party sneaked up on the first monster: a strike at it, before
+    /// the first turn, out of turn; until it's over, no turns shown.
+    pub first_strike: Option<Strike>,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
     redeeming: Option<case::Redeeming>,
@@ -810,7 +810,7 @@ impl Battle {
             missed: false,
             sparring: false,
             cards: false,
-            first_strike: false,
+            first_strike: None,
             items: None,
             redeeming: None,
             summons: heapless::Vec::new(),
@@ -1502,7 +1502,7 @@ impl Battle {
     }
 
     fn next_turn(&mut self, party: &mut Party) {
-        (self.practising, self.first_strike) = (None, false);
+        (self.practising, self.first_strike) = (None, None);
         let Some(next) = self.first(&self.wait, party) else {
             return;
         };
@@ -1579,7 +1579,7 @@ impl Battle {
     /// Whether the column of turns shows: not while a first strike plays
     /// out, so a monster felled by it never sees it, nor once it's won.
     pub(crate) fn shows_turns(&self) -> bool {
-        !self.first_strike && !matches!(self.phase, Phase::Won(_))
+        self.first_strike.is_none() && !matches!(self.phase, Phase::Won(_))
     }
 
     fn roll(&mut self) -> u32 {
@@ -2398,10 +2398,16 @@ impl Battle {
             }
             Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
             // Struck first: then the turns as they'd have been.
-            Phase::Gather(_) if self.first_strike && party[0].hp > 0 => {
-                let strike = self.plain_attack(0, 0, party);
-                self.phase = Phase::Act(strike, 0);
-            }
+            Phase::Gather(_) if let Some(strike) = self.first_strike => match strike {
+                Strike::Attack if party[0].hp > 0 => {
+                    let attack = self.plain_attack(0, 0, party);
+                    self.phase = Phase::Act(attack, 0);
+                }
+                Strike::Skill { member, skill } if party[member].hp > 0 => {
+                    sound = self.cast(party, member, skill, Fighter::Enemy(0));
+                }
+                _ => self.next_turn(party),
+            },
             Phase::Gather(_) => self.next_turn(party),
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
@@ -3427,7 +3433,7 @@ impl Battle {
                 // An overkill says so over a first strike.
                 let kind = match () {
                     _ if overkill => Number::Overkill,
-                    _ if self.first_strike => Number::Sneak,
+                    _ if self.first_strike.is_some() => Number::Sneak,
                     _ => Number::Damage,
                 };
                 self.popup(self.over(target), damage, kind);
@@ -4571,6 +4577,14 @@ fn mask(hits: &[u16; MAX_ENEMIES]) -> u8 {
 /// Whether `item` is one that hits every monster at once.
 fn blasts(item: Option<usize>) -> bool {
     item.is_some_and(|item| matches!(ITEMS[item].effect, Effect::Blast(_)))
+}
+
+/// How the party strikes first, having sneaked up on a monster: the
+/// leader's Attack, or a skill of anyone's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strike {
+    Attack,
+    Skill { member: usize, skill: usize },
 }
 
 /// A line of what winning brought, icons in it as characters, see

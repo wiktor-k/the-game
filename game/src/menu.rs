@@ -132,6 +132,9 @@ pub struct Menu {
     pairs: &'static [(u16, u16)],
     /// The spells a script asks for, see [`Menu::cast`].
     spells: Option<&'static [u16]>,
+    /// Skills to strike first with at a monster sneaked up on, see
+    /// [`Menu::sneak`]: why Card won't do on it, if it won't.
+    sneak: Option<Option<&'static str>>,
     title: Option<&'static str>,
     tab: Tab,
     /// Position in the tab's list, see [`Menu::row`].
@@ -189,6 +192,7 @@ impl Menu {
             wanted: None,
             pairs: &[],
             spells: None,
+            sneak: None,
             title: None,
             tab: Tab::Items,
             cursor: 0,
@@ -245,7 +249,7 @@ impl Menu {
     /// Casting one of `spells`, or using one of `scrolls` for one: on the
     /// spells if one can be cast, else on the scrolls.
     pub fn cast(spells: &'static [u16], scrolls: &'static [u16], party: &[Stats]) -> Self {
-        let castable = casts(party)
+        let castable = casts(party, false)
             .iter()
             .any(|&(m, skill)| can_cast(spells, &party[m], skill));
         Self {
@@ -255,9 +259,44 @@ impl Menu {
         }
     }
 
+    /// The skills to strike first with at a monster sneaked up on, as
+    /// casting is chosen: everyone's learnt ones that go at a monster,
+    /// grey without the MP; Card grey too, saying `no_card` if it won't
+    /// do on it.
+    pub fn sneak(no_card: Option<&'static str>) -> Self {
+        Self {
+            spells: Some(&[]),
+            sneak: Some(no_card),
+            tab: Tab::Cast,
+            ..Self::pick(&[], None, &[])
+        }
+    }
+
+    /// What it says at the bottom now.
+    #[cfg(test)]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// Whether party member `stats` can cast `skill` here, learnt.
+    fn castable(&self, stats: &Stats, skill: usize) -> bool {
+        match self.sneak {
+            Some(no_card) => {
+                let card = SKILLS[skill].kind == Kind::Card;
+                stats.hp > 0
+                    && stats.affords(stats.price(skill, None))
+                    && !(card && no_card.is_some())
+            }
+            None => can_cast(self.spells.unwrap_or_default(), stats, skill),
+        }
+    }
+
     fn tabs(&self, party: &[Stats]) -> heapless::Vec<Tab, 5> {
+        if self.sneak.is_some() {
+            return [Tab::Cast].into_iter().collect();
+        }
         if self.spells.is_some() {
-            let known = !casts(party).is_empty();
+            let known = !casts(party, false).is_empty();
             return CAST_TABS
                 .into_iter()
                 .filter(|&t| t != Tab::Cast || known)
@@ -608,13 +647,16 @@ impl Menu {
         if pressed.b || pressed.x {
             return Action::Picked(None);
         }
-        let casts = casts(party);
+        let casts = casts(party, self.sneak.is_some());
         if pressed.a {
             return match casts.get(self.cursor) {
-                Some(&(m, skill))
-                    if can_cast(self.spells.unwrap_or_default(), &party[m], skill) =>
-                {
-                    Action::Cast(m, skill)
+                Some(&(m, skill)) if self.castable(&party[m], skill) => Action::Cast(m, skill),
+                // Card at a monster it won't do on: why.
+                Some(&(_, skill)) if SKILLS[skill].kind == Kind::Card => {
+                    if let Some(Some(why)) = self.sneak {
+                        self.say(format_args!("{why}"));
+                    }
+                    Action::Play(Sfx::Denied)
                 }
                 _ => Action::Play(Sfx::Denied),
             };
@@ -1383,16 +1425,7 @@ impl Menu {
                     draw_equip(d, &body, stats, rows, &page)?;
                     // What a piece or a scroll says, over the bottom.
                     if self.message_ticks > 0 {
-                        let height = CHAR.height + 8;
-                        let at = Point::new(
-                            area.top_left.x,
-                            body.bottom_right().map_or(0, |p| p.y) - height as i32 + 3,
-                        );
-                        let note = Rectangle::new(at, Size::new(area.size.width, height));
-                        ui::window(d, &note)?;
-                        let ticks = u32::from(MESSAGE_TICKS - self.message_ticks);
-                        let width = note.size.width - 10;
-                        ui::marquee(d, &self.message, at + Point::new(5, 4), width, ticks, WHITE)?;
+                        self.draw_note(d, &area, &body)?;
                     }
                 }
             }
@@ -1409,12 +1442,36 @@ impl Menu {
                 }
             }
             Tab::Cast => {
-                let spells = self.spells.unwrap_or_default();
-                draw_casts(d, &body, party, spells, self.cursor)?;
+                let castable = |stats: &Stats, skill| self.castable(stats, skill);
+                let sneak = self.sneak.is_some();
+                draw_casts(d, &body, party, (castable, sneak), self.cursor)?;
+                if self.message_ticks > 0 {
+                    self.draw_note(d, &area, &body)?;
+                }
             }
             _ => self.draw_list(d, &area, &body, inventory, gold)?,
         }
         Ok((area, body))
+    }
+
+    /// The message, in a window over the bottom of `body` in the menu's
+    /// `area`, scrolling if it doesn't fit.
+    fn draw_note<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        area: &Rectangle,
+        body: &Rectangle,
+    ) -> Result<(), D::Error> {
+        let height = CHAR.height + 8;
+        let at = Point::new(
+            area.top_left.x,
+            body.bottom_right().map_or(0, |p| p.y) - height as i32 + 3,
+        );
+        let note = Rectangle::new(at, Size::new(area.size.width, height));
+        ui::window(d, &note)?;
+        let ticks = u32::from(MESSAGE_TICKS - self.message_ticks);
+        let width = note.size.width - 10;
+        ui::marquee(d, &self.message, at + Point::new(5, 4), width, ticks, WHITE)
     }
 
     /// The tabs from `left` to `right` at `top`, scrolled so the open one
@@ -2236,19 +2293,31 @@ fn scrolls(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// The spells the party knows, all learnt: whose and which, in order.
-pub fn casts(party: &[Stats]) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKILL_COUNT }> {
+pub fn casts(
+    party: &[Stats],
+    sneak: bool,
+) -> heapless::Vec<(usize, usize), { MAX_PARTY * SKILL_COUNT }> {
     let mut casts = heapless::Vec::new();
     for (m, stats) in party.iter().enumerate() {
         for (skill, progress) in stats.spells() {
-            // Techniques, Card and mastered skills beside their plain ones
-            // are for battles (Card★ from the Skills tab).
             let kind = SKILLS[skill].kind;
-            if progress.is_none()
-                && !matches!(
+            let listed = match sneak {
+                // At a monster: what hurts it, takes from it or catches it,
+                // one person's (no doubles).
+                true => {
+                    matches!(
+                        kind,
+                        Kind::Spell(..) | Kind::Tech(..) | Kind::Steal | Kind::Card
+                    ) || matches!(kind, Kind::Star { .. }) && !skills::heals(skill)
+                }
+                // Techniques, Card and mastered skills beside their plain
+                // ones are for battles (Card★ from the Skills tab).
+                false => !matches!(
                     kind,
                     Kind::Tech(..) | Kind::Star { .. } | Kind::Card | Kind::Redeem { .. }
-                )
-            {
+                ),
+            };
+            if progress.is_none() && listed {
                 let _ = casts.push((m, skill));
             }
         }
@@ -2270,13 +2339,13 @@ fn draw_casts<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     party: &[Stats],
-    spells: &[u16],
+    (castable, sneak): (impl Fn(&Stats, usize) -> bool, bool),
     cursor: usize,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
     let (right, bottom) = body.bottom_right().map_or((left, top), |p| (p.x, p.y));
     let line = CHAR.height as i32 + 2;
-    let casts = casts(party);
+    let casts = casts(party, sneak);
     // Each row's top from the list's, a character's line before their
     // first spell, a gap before the next character's.
     let mut ys: heapless::Vec<(i32, Option<usize>), { MAX_PARTY * (SKILL_COUNT + 1) }> =
@@ -2322,15 +2391,11 @@ fn draw_casts<D: DrawTarget<Color = Rgb565>>(
                 if let Some(y) = header.take() {
                     draw_caster(&mut d, stats, (left, right, y))?;
                 }
-                let cost = stats.cost(skill, None);
+                let price = stats.price(skill, None);
                 s.clear();
-                let _ = write!(s, "{cost}");
-                let color = if can_cast(spells, stats, skill) {
-                    WHITE
-                } else {
-                    GREY
-                };
-                let after = [(s.as_str(), color), ("MP", GREY)];
+                let _ = write!(s, "{}", price.amount());
+                let color = if castable(stats, skill) { WHITE } else { GREY };
+                let after = [(s.as_str(), color), (price.unit(), GREY)];
                 let row = (skill, None, stats.starred(skill));
                 skills::draw_row(&mut d, row, color, (left + 6, right, y), after)?;
                 if n == cursor {

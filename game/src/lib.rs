@@ -41,7 +41,7 @@ use embedded_graphics::{
 use actor::{Actor, Dir, SUBPX, Sprite, overlaps};
 use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
-use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose};
+use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose, Strike};
 use dialogue::Dialogue;
 use duel::{Duel, Taken};
 use fishing::Fishing;
@@ -297,6 +297,9 @@ pub struct Game {
     give: Option<case::Giving>,
     /// Card★ from the menu: who casts it, the skill, the cards.
     redeem: Option<(usize, usize, case::Redeeming)>,
+    /// The monster sneaked up on, as (NPC, monster), while a skill to
+    /// strike first with is chosen.
+    sneaking: Option<(usize, u16)>,
     /// How the party stands on the map, a script's `(pose …)`.
     pose: Option<Pose>,
     /// An item a script asks the player to pick, like a key for a door.
@@ -587,6 +590,7 @@ impl Game {
             giving: false,
             give: None,
             redeem: None,
+            sneaking: None,
             pose: None,
             pick: Pick::None,
             bumped: None,
@@ -1001,6 +1005,16 @@ impl Game {
                         self.cast_spell(skill);
                     }
                 }
+                // Sneaking up on a monster: no skill after all, or one to
+                // strike first with.
+                Action::Picked(None) if self.sneaking.is_some() => {
+                    (self.menu, self.sneaking) = (None, None);
+                    self.play(Sfx::Close);
+                }
+                Action::Cast(member, skill) if let Some((npc, monster)) = self.sneaking => {
+                    (self.menu, self.sneaking) = (None, None);
+                    self.strike_first(npc, monster, Strike::Skill { member, skill });
+                }
                 Action::Picked(picked) => {
                     self.menu = None;
                     self.pick = Pick::Picked(picked.map(|item| item as u16));
@@ -1046,7 +1060,23 @@ impl Game {
             return;
         }
         if pressed.y && self.dialogue.is_none() && !locked {
-            self.cast_ahead();
+            // Sneaked up on a monster: a skill to strike first with, time
+            // stopped while it's chosen; or a spell at what's ahead.
+            match self.monster_ahead() {
+                Some(monster) if !menu::casts(&self.party, true).is_empty() => {
+                    let card = assets::MONSTERS[usize::from(monster.1)].card;
+                    let no_card = match () {
+                        _ if self.inventory[assets::CARD_CASE] == 0 => Some("Needs the Cards"),
+                        _ if card.is_none() => Some("No card for it."),
+                        _ => None,
+                    };
+                    self.menu = Some(Menu::sneak(no_card));
+                    self.sneaking = Some(monster);
+                    self.play(Sfx::Open);
+                    return;
+                }
+                _ => self.cast_ahead(),
+            }
         }
         // A first puts away a note like "Got Big Sword", so pressing it
         // again and again to get rid of the note doesn't open the chest
@@ -1098,10 +1128,7 @@ impl Game {
                 None => {
                     if let Some((npc, monster)) = self.monster_ahead() {
                         // Sneaked up on: the leader strikes first.
-                        self.start_battle(npc, monster);
-                        if let Some(battle) = &mut self.battle {
-                            battle.first_strike = true;
-                        }
+                        self.strike_first(npc, monster, Strike::Attack);
                     } else if let Some(npc) = self.npc_in_front() {
                         self.npcs[npc].talk();
                     } else if self.inventory[assets::FISHING_ROD] > 0 {
@@ -1574,6 +1601,15 @@ impl Game {
                 && (touching || around || seen);
             npc.monster.filter(|_| near).map(|m| (i, m))
         })
+    }
+
+    /// A battle with NPC `npc` as `monster`, sneaked up on: `strike` at it
+    /// first.
+    fn strike_first(&mut self, npc: usize, monster: u16, strike: Strike) {
+        self.start_battle(npc, monster);
+        if let Some(battle) = &mut self.battle {
+            battle.first_strike = Some(strike);
+        }
     }
 
     /// A monster the leader faces, close enough for A to strike it first:
@@ -2073,7 +2109,9 @@ impl Game {
         let scroll = |(item, &n): (usize, &u8)| {
             n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
         };
-        if menu::casts(&self.party).is_empty() && !self.inventory.iter().enumerate().any(scroll) {
+        if menu::casts(&self.party, false).is_empty()
+            && !self.inventory.iter().enumerate().any(scroll)
+        {
             return;
         }
         let p = &self.player;
@@ -7197,6 +7235,84 @@ mod battle_tests {
         assert!(behind(boss, 12).battle.is_none(), "a boss");
     }
 
+    /// Sneaking up and pressing Y, a skill of anyone's strikes first,
+    /// chosen as casting is, time stopped meanwhile: Fire, paid for, before
+    /// any turn. Card is grey without the Cards, saying so; B gives up.
+    #[test]
+    fn a_skill_strikes_first() {
+        let y = Buttons {
+            y: true,
+            ..PRESS_NONE
+        };
+        // It's at (56, 46), facing left: behind it, facing it.
+        let sneak_up = |game: &mut Game| {
+            game.player.dir = Dir::Left;
+            game.update(Buttons::default());
+            game.update(y);
+            game.update(Buttons::default());
+        };
+        let new = || {
+            let mut game = Game::with_map(Map::new(arena(0)), Point::new(78, 46));
+            let hero = &mut game.party[0];
+            (
+                hero.learnt[skill_index("fire")],
+                hero.learnt[skill_index("heal")],
+            ) = (1, 1);
+            hero.learnt[skill_index("card")] = 1;
+            (hero.mp, hero.max_mp) = (30, 30);
+            game
+        };
+        // Only what goes at a monster: Fire and Card, not Care.
+        let mut game = new();
+        let casts = crate::menu::casts(&game.party, true);
+        let names: Vec<&str> = casts.iter().map(|&(_, s)| assets::SKILLS[s].name).collect();
+        assert_eq!(names, ["Fire", "Card"]);
+        // Card, without the Cards: grey, and why.
+        game.inventory[assets::CARD_CASE] = 0;
+        sneak_up(&mut game);
+        assert!(game.menu.is_some() && game.sneaking.is_some(), "no skills");
+        let down = Buttons {
+            down: true,
+            ..PRESS_NONE
+        };
+        for input in [down, A] {
+            game.update(input);
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none());
+        assert_eq!(game.menu.as_ref().unwrap().message(), "Needs the Cards");
+        // B: nothing after all, and time went on.
+        game.update(Buttons {
+            b: true,
+            ..PRESS_NONE
+        });
+        game.update(Buttons::default());
+        assert!(game.menu.is_none() && game.sneaking.is_none() && game.battle.is_none());
+        // Fire: its MP, and it lands before any turn.
+        let mut game = new();
+        sneak_up(&mut game);
+        game.update(A);
+        game.update(Buttons::default());
+        let battle = game.battle.as_mut().expect("no battle");
+        battle.set_steady(true);
+        battle.set_enemy_hp(0, 999);
+        let full = battle.enemy_hp(0);
+        assert_eq!(game.party[0].mp, 30, "paid before it's cast");
+        for _ in 0..300 {
+            let battle = game.battle.as_ref().unwrap();
+            if battle.commanding() || battle.enemy_hp(0) < full {
+                break;
+            }
+            assert!(!battle.shows_turns());
+            game.update(Buttons::default());
+        }
+        let battle = game.battle.as_ref().unwrap();
+        assert!(battle.enemy_hp(0) < full, "no first strike");
+        assert_eq!(battle.popup_words(), ["SNEAK"]);
+        let fire = skill_index("fire");
+        assert_eq!(game.party[0].mp, 30 - game.party[0].cost(fire, None));
+    }
+
     /// A monster sees ahead of it: within its reach, in the quarter of a
     /// circle it faces, the battle starts; beside or behind it, only
     /// touching it does.
@@ -7415,7 +7531,7 @@ mod battle_tests {
         game.party[0].learnt[draw] = 1;
         game.party[0].mp = 10;
         assert!(
-            crate::menu::casts(&game.party).is_empty(),
+            crate::menu::casts(&game.party, false).is_empty(),
             "cast on the field"
         );
         game.battle.as_mut().unwrap().set_enemy_hp(0, 999);

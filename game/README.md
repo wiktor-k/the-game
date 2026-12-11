@@ -234,10 +234,15 @@ tiles of that one join it. Sneaking up on one from beside or behind
 (walking, with B held, helps) and pressing A from up to a tile away
 (`FIRST_STRIKE`) is a first strike: the leader's plain Attack lands
 before the first turn, out of turn, so the turns come as they would
-have, a small blue "SNEAK" over its damage (an overkill's "OVERKILL"
-instead). Nothing else shows until it's over, so a monster felled by it
-leaves just a cheer and its spoils. Not on a boss, nor one in ambush. Beaten monsters are
-gone until the map is entered again, unless `defeated`.
+have. Y there instead chooses a skill to strike first with, as casting
+on the map is chosen, time stopped meanwhile: anyone's learnt spells,
+techniques, Steal, Card (grey without the Cards, or at a monster with
+no card, saying why) and spells mastered beside their plain ones, not
+healing nor doubles, paid for as in battle. Either way a small blue
+"SNEAK" is over its damage (an overkill's "OVERKILL" instead), and
+nothing else shows until it's over, so a monster felled by it leaves
+just a cheer and its spoils. Not on a boss, nor one in ambush. Beaten
+monsters are gone until the map is entered again, unless `defeated`.
 
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,
 and the column on the right shows who's next. What a party member does
