@@ -264,6 +264,8 @@ pub enum Op {
     Steal,
     /// A monster does nothing this turn.
     Pass,
+    /// Whom a monster's next op, an action, is at.
+    Aim(Aim),
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -374,6 +376,7 @@ impl Op {
             Op::Drain => "Op::Drain".into(),
             Op::Steal => "Op::Steal".into(),
             Op::Pass => "Op::Pass".into(),
+            Op::Aim(aim) => format!("Op::Aim(Aim::{aim:?})"),
             Op::Sap(mp) => format!("Op::Sap({mp})"),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::Cast(item) => format!("Op::Cast({item})"),
@@ -582,6 +585,26 @@ pub enum Spell {
     Ice,
     Thunder,
     Rock,
+}
+
+/// Whom a monster's action is at, instead of as usual: the last of the
+/// party to attack it, the last to give it an item, or anyone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aim {
+    Last,
+    Giver,
+    Random,
+}
+
+impl Aim {
+    fn named(name: &str) -> Option<Aim> {
+        match name {
+            "last" => Some(Aim::Last),
+            "giver" => Some(Aim::Giver),
+            "random" => Some(Aim::Random),
+            _ => None,
+        }
+    }
 }
 
 impl Spell {
@@ -2391,6 +2414,22 @@ impl<'a> Compiler<'a> {
 
     fn stmt(&mut self, expr: &Expr) -> Result<(), String> {
         let (head, args, line) = form(expr)?;
+        // A monster's action at someone in particular: its last word.
+        let aimed = [
+            "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "cast", "heal",
+        ];
+        let args = match args.split_last() {
+            Some((last, rest)) if self.monster && aimed.contains(&head) => {
+                match symbol(last).ok().and_then(Aim::named) {
+                    Some(aim) => {
+                        self.ops.push(Op::Aim(aim));
+                        rest
+                    }
+                    None => args,
+                }
+            }
+            _ => args,
+        };
         let arity = |range: std::ops::RangeInclusive<usize>| {
             if range.contains(&args.len()) {
                 Ok(())
@@ -3668,6 +3707,18 @@ mod tests {
         assert!(err(&monster("(on turn (set charging))")).contains("self:charging"));
         assert!(err(&monster("(on turn (when (> (money) 1) (pass)))")).contains("(money"));
         assert!(err(&monster("(on cast heal (pass))")).contains("fire, ice"));
+        // Aimed: the last word.
+        let aimed =
+            monster("(on item potion (heal 20 giver)) (on turn (fire 30 random) (attack last))");
+        let ops = &monsters_of(&aimed).unwrap()[0].script.ops;
+        for pair in [
+            [Op::Aim(Aim::Giver), Op::HealAlly(20)],
+            [Op::Aim(Aim::Random), Op::Spell(Spell::Fire, 30)],
+            [Op::Aim(Aim::Last), Op::Attack],
+        ] {
+            assert!(ops.windows(2).any(|w| w == pair), "{pair:?}");
+        }
+        assert!(monsters_of(&monster("(on turn (heal-all 5 giver))")).is_err());
         let compile = |src: &str| compile(src, &mut Flags::default(), defs());
         assert!(
             compile("(on interact (set self:x))")

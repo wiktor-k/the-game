@@ -119,6 +119,19 @@ Sections:
   (on dead (drop onigiri 25) (drop apple 50)))
 ```
 
+An action is at someone in the party as usual: a turn's at anyone
+standing, at random; an answer at whoever struck, cast or gave. A last
+word aims it otherwise, for `attack`, `drain`, `steal`, `sap`, spells,
+`cast` and `heal`: `last`, the last of the party to strike it, cast at it
+or steal from it (anyone if nobody has yet); `giver`, the last to give it
+an item; `random`, anyone. `heal` aimed heals that one of the party
+instead of its side. A racoon fed food heals whoever fed it:
+
+```lisp
+(on item cookie (say "The racoon chitters happily.") (heal 20 giver))
+(on turn (attack last))
+```
+
 A charge, broken by ice:
 
 ```lisp
@@ -783,11 +796,13 @@ Battle action. A scroll's spell, the scroll shown with its icon and name.
 
 ```
 (heal n)
+(heal n aim)
 (heal-all n)
 ```
 
 Battle action. `n` HP back to a hurt one of its side, at random, itself
 too, or to each hurt one. Only if anyone is hurt; else the script goes on.
+Aimed (see Battle scripts), `n` HP to that one of the party.
 
 ```lisp
 (when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))

@@ -5695,6 +5695,81 @@ mod battle_tests {
         said(&mut game, &fire_it, "Attacked");
     }
 
+    /// A monster's actions aimed: at the last to attack it, and healing
+    /// whoever gave it something.
+    #[test]
+    fn a_monster_aims() {
+        use crate::npc::{Aim, Op};
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let _ = game.party.push(Stats::new(1));
+        for stats in &mut game.party {
+            (stats.hp, stats.max_hp, stats.defense) = (100, 999, 0);
+        }
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        static OPS: [Op; 6] = [
+            Op::Aim(Aim::Last),
+            Op::Attack,
+            Op::End,
+            Op::Aim(Aim::Giver),
+            Op::HealAlly(20),
+            Op::End,
+        ];
+        let cookie = item_index("cookie");
+        let racoon = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &OPS,
+            turn: Some(0),
+            items: Box::leak(Box::new([(cookie as u16, 3)])),
+            dead: None,
+            ..assets::MONSTERS[0]
+        }));
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, racoon);
+        fighting.set_enemy_hp(0, 999);
+        // The second of the party attacks, the first defends.
+        for _ in 0..3000 {
+            let battle = game.battle.as_ref().unwrap();
+            if battle.enemy_turns(0) >= 4 {
+                break;
+            }
+            if battle.commanding() {
+                let first = battle.turn_and_wait(0).0 == battle::Fighter::Party(0);
+                for &input in if first { &DEFEND[..] } else { &[A, A][..] } {
+                    game.update(input);
+                    game.update(Buttons::default());
+                }
+            }
+            game.update(Buttons::default());
+        }
+        assert_eq!(
+            game.party[0].hp, 100,
+            "the first, who never attacked, was hit"
+        );
+        assert!(game.party[1].hp < 100);
+        // Given a cookie by the first, it heals them.
+        let Game {
+            battle,
+            party,
+            inventory,
+            npcs,
+            ..
+        } = &mut game;
+        inventory[cookie] = 1;
+        battle
+            .as_mut()
+            .unwrap()
+            .try_give((0, cookie, 0), party, inventory, npcs);
+        for _ in 0..10 {
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.party[0].hp, 120);
+    }
+
     /// A monster that steals takes something from the bag, never a key
     /// item; beaten, it gives it back.
     #[test]

@@ -55,7 +55,9 @@
 ; to each hurt one; (flee), running away, leaving nothing; (revive),
 ; bringing the fallen others back; (pass), nothing this turn. Heal and
 ; revive only happen if there's anyone to heal or bring back; else the
-; script goes on.
+; script goes on. A last word aims attack, drain, steal, sap, spells, cast
+; and heal: last (the last to attack it), giver (the last to give it an
+; item) or random; (heal 20 giver) heals that one of the party.
 ; (say "text") puts up a battle message. (set self:name) and (clear
 ; self:name): its own flags, up to 8, clear as the battle starts.
 ; Conditions, with if, when, unless, and, or and not: (chance n), n in a

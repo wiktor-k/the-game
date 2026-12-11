@@ -52,9 +52,6 @@
   - `(use apple)` like the player, with a "who uses what" popup; scrolls
     hit the party. Unlimited, as in JRPGs; later maybe a stock,
     `(carries apple 2)`, that Steal takes from.
-  - Targets: an optional last word on actions, `(attack last)` (last
-    attacker), `(heal giver)` (whoever gave it an item: a racoon fed food
-    heals its giver), `(fire 30 random)`; the default as now.
 - Script language:
   - A language server (`lsp-server`) and a small VS Code extension to
     start it: errors as you type (unknown names squiggled), formatting,

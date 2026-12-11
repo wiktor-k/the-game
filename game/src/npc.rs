@@ -66,6 +66,16 @@ impl Calc {
     }
 }
 
+/// Whom a monster's action is at, instead of as usual: the last of the
+/// party to attack it, the last to give it an item, or anyone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on the scripts
+pub enum Aim {
+    Last,
+    Giver,
+    Random,
+}
+
 /// How a condition compares two numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)] // which are made depends on the scripts
@@ -178,6 +188,8 @@ pub enum Op {
     },
     /// A monster does nothing this turn.
     Pass,
+    /// Whom a monster's next op, an action, is at.
+    Aim(Aim),
     Attack,
     Drain,
     Steal,
@@ -949,6 +961,7 @@ impl Npc {
                 | Op::ClearSelf(_)
                 | Op::JumpIfSelf { .. }
                 | Op::Pass
+                | Op::Aim(_)
                 | Op::Attack
                 | Op::Drain
                 | Op::Steal

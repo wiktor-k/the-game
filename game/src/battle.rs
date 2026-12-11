@@ -19,7 +19,7 @@ use crate::{
     dialogue::lines,
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
-    npc::{Npc, Num, Op},
+    npc::{Aim as Aimed, Npc, Num, Op},
     skills::{self, Kind, MAX_SLOTS, Progress, Reach, Spread, heals, heals_all},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
@@ -124,6 +124,8 @@ fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
 enum Deed {
     /// Nothing this turn: what it said shows.
     Pass,
+    /// Healing one of the party by so much.
+    Mend(u16),
     Attack,
     Drain,
     /// An item from the party's bag.
@@ -325,6 +327,9 @@ struct Enemy {
     down: bool,
     /// Its own flags, `self:name` in its script, a bit each.
     flags: u8,
+    /// The last of the party to attack it, and to give it an item.
+    last: Option<u8>,
+    giver: Option<u8>,
     /// Its turns so far, `(turn)` in its script.
     turns: u16,
 }
@@ -404,6 +409,9 @@ enum Act {
     /// `who` steps up to `target` and tries to steal from it, `STEP_IN`
     /// ticks in.
     Steal { who: Fighter, target: Fighter },
+    /// A monster heals party member `member` by `hp`: then sparkles, as
+    /// `Heal`.
+    Mend { member: usize, hp: u16 },
     /// Those healed, a bit each in the party and among the monsters:
     /// sparkles.
     Heal { party: u8, enemies: u8 },
@@ -685,6 +693,8 @@ impl Battle {
                 down: false,
                 flags: 0,
                 turns: 0,
+                last: None,
+                giver: None,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -798,6 +808,18 @@ impl Battle {
         inventory: &mut [u8],
     ) -> Sfx {
         self.steal(who, target, party, inventory)
+    }
+
+    /// Party member `member` gives monster `e` `item` there and then.
+    #[cfg(test)]
+    pub fn try_give(
+        &mut self,
+        (e, item, member): (usize, usize, usize),
+        party: &Party,
+        inventory: &mut [u8],
+        npcs: &mut [Npc],
+    ) {
+        self.phase = self.give(e, item, member, (party, inventory, npcs)).0;
     }
 
     /// Monster `e`'s turns so far.
@@ -1646,6 +1668,7 @@ impl Battle {
         self.items = None;
         inventory[item] -= 1;
         self.message.clear();
+        self.enemies[e].giver = Some(member as u8);
         let deed = self.decide(e, self.handler(e, item));
         if self.message.is_empty() {
             let name = self.enemies[e].def.name;
@@ -2215,6 +2238,16 @@ impl Battle {
                     }
                     Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = self.after_act(),
                     Act::Revive { .. } => {}
+                    Act::Mend { member, hp } => {
+                        let stats = &mut party[member];
+                        stats.hp = stats.hp.saturating_add(hp).min(stats.max_hp);
+                        self.popup(self.spots[member], hp, Number::Hp);
+                        let heal = Act::Heal {
+                            party: 1 << member,
+                            enemies: 0,
+                        };
+                        self.phase = Phase::Act(heal, ticks);
+                    }
                     Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = self.after_act(),
                     Act::Heal { .. } => {}
                     Act::Vanish(e) => {
@@ -2306,7 +2339,7 @@ impl Battle {
         }
         let deed = self
             .decide(i, self.enemies[i].def.turn)
-            .unwrap_or(Deed::Attack);
+            .unwrap_or((Deed::Attack, None));
         let (phase, sound) = self.deed(i, deed, None, party, npcs);
         self.phase = phase;
         sound
@@ -2349,13 +2382,16 @@ impl Battle {
 
     /// Runs monster `e`'s script from `start`: saying things, leaving
     /// things behind, until it decides what to do, if anything.
-    fn decide(&mut self, e: usize, start: Option<u16>) -> Option<Deed> {
+    fn decide(&mut self, e: usize, start: Option<u16>) -> Option<(Deed, Option<Aimed>)> {
         let (def, twice) = (self.enemies[e].def, self.enemies[e].overkilled);
         let mut pc = usize::from(start?);
         let (mut dropped, mut ending) = (false, false);
+        let mut aim = None;
         for _ in 0..MAX_STEPS {
             let op = *def.ops.get(pc)?;
             pc += 1;
+            // An aim is for the action right after it.
+            let aimed = aim.take();
             let jump = |pc: &mut usize, yes: bool, value: bool, target: u16| {
                 if yes == value {
                     *pc = usize::from(target);
@@ -2380,9 +2416,28 @@ impl Battle {
             if ending && action {
                 continue;
             }
+            let deed = match op {
+                Op::Attack => Some(Deed::Attack),
+                Op::Pass => Some(Deed::Pass),
+                Op::Flee => Some(Deed::Flee),
+                Op::Drain => Some(Deed::Drain),
+                Op::Steal => Some(Deed::Steal),
+                Op::Sap(mp) => Some(Deed::Sap(mp)),
+                Op::Spell(spell, damage) => Some(Deed::Spell(spell, damage)),
+                Op::Cast(item) => Some(Deed::Cast(usize::from(item))),
+                // Aimed at one of the party, healing them; else only with
+                // someone to heal or bring back.
+                Op::HealAlly(hp) if aimed.is_some() => Some(Deed::Mend(hp)),
+                Op::HealAlly(hp) if self.hurt().next().is_some() => Some(Deed::Heal(hp)),
+                Op::HealAllies(hp) if self.hurt().next().is_some() => Some(Deed::HealAll(hp)),
+                Op::Revive if self.fallen_others(e) != 0 => Some(Deed::Revive),
+                _ => None,
+            };
+            if deed.is_some() {
+                return deed.map(|deed| (deed, aimed));
+            }
             match op {
-                Op::Attack => return Some(Deed::Attack),
-                Op::Pass => return Some(Deed::Pass),
+                Op::Aim(to) => aim = Some(to),
                 Op::SetSelf(flag) => self.enemies[e].flags |= 1 << flag,
                 Op::ClearSelf(flag) => self.enemies[e].flags &= !(1 << flag),
                 Op::JumpIfSelf {
@@ -2417,18 +2472,6 @@ impl Battle {
                 Op::Trigger(event) => {
                     let _ = self.events.push(event);
                 }
-                Op::Flee => return Some(Deed::Flee),
-                Op::Drain => return Some(Deed::Drain),
-                Op::Steal => return Some(Deed::Steal),
-                Op::Sap(mp) => return Some(Deed::Sap(mp)),
-                Op::Spell(spell, damage) => return Some(Deed::Spell(spell, damage)),
-                Op::Cast(item) => return Some(Deed::Cast(usize::from(item))),
-                // Only with someone to heal or bring back.
-                Op::HealAlly(hp) if self.hurt().next().is_some() => return Some(Deed::Heal(hp)),
-                Op::HealAllies(hp) if self.hurt().next().is_some() => {
-                    return Some(Deed::HealAll(hp));
-                }
-                Op::Revive if self.fallen_others(e) != 0 => return Some(Deed::Revive),
                 Op::Say(text) => self.say(format_args!("{text}")),
                 // One thing left behind, the first that comes up (the
                 // rarest), and anything sure on top; cards only with the
@@ -2476,7 +2519,7 @@ impl Battle {
                         target,
                     );
                 }
-                Op::End => return ending.then_some(Deed::End),
+                Op::End => return ending.then_some((Deed::End, None)),
                 _ => {}
             }
         }
@@ -2488,11 +2531,18 @@ impl Battle {
     fn deed(
         &mut self,
         e: usize,
-        deed: Deed,
+        (deed, aim): (Deed, Option<Aimed>),
         target: Option<usize>,
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
+        // Whom its script aimed it at, if it did: `Some(None)` for anyone.
+        let aimed = aim.map(|aim| match aim {
+            Aimed::Last => self.enemies[e].last.map(usize::from),
+            Aimed::Giver => self.enemies[e].giver.map(usize::from),
+            Aimed::Random => None,
+        });
+        let target = aimed.unwrap_or(target);
         if deed == Deed::End {
             return (Phase::Ending(ENDING_TICKS), None);
         }
@@ -2542,13 +2592,21 @@ impl Battle {
         }
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
-        // Sapping: whoever has the most MP, an ice spell taking it.
+        let target = match target.filter(|&m| party[m].hp > 0) {
+            Some(m) => m,
+            None if alive.is_empty() => return (self.after_act(), None),
+            None => alive[(self.roll() as usize) % alive.len()],
+        };
+        // Sapping: whoever has the most MP, unless aimed, an ice spell
+        // taking it.
         if let Deed::Sap(mp) = deed {
-            let Some(&target) = alive
+            let most = alive
                 .iter()
-                .max_by_key(|&&m| (party[m].mp, core::cmp::Reverse(m)))
-            else {
-                return (self.after_act(), None);
+                .copied()
+                .max_by_key(|&m| (party[m].mp, core::cmp::Reverse(m)));
+            let target = match aimed {
+                Some(_) => target,
+                None => most.unwrap_or(target),
             };
             let sap = Act::Spell {
                 spell: Spell::Ice,
@@ -2560,11 +2618,10 @@ impl Battle {
             };
             return (Phase::Act(sap, 0), Some(spell_look(Spell::Ice).sound));
         }
-        let target = match target.filter(|&m| party[m].hp > 0) {
-            Some(m) => m,
-            None if alive.is_empty() => return (self.after_act(), None),
-            None => alive[(self.roll() as usize) % alive.len()],
-        };
+        if let Deed::Mend(hp) = deed {
+            let mend = Act::Mend { member: target, hp };
+            return (Phase::Act(mend, 0), Some(Sfx::Heal));
+        }
         let attack = self.enemies[e].def.attack;
         let guard = if self.guarding & 1 << target != 0 {
             2
@@ -2738,6 +2795,7 @@ impl Battle {
             // What it answers with: for a strike landing or a spell of an
             // element, its own section if it has one.
             (Fighter::Party(m), Fighter::Enemy(e)) => {
+                self.enemies[e].last = Some(m as u8);
                 let def = self.enemies[e].def;
                 let section = match blow {
                     Blow::Landed => def.hit,
