@@ -61,6 +61,8 @@ pub enum Sprite {
     Hidden(Size),
     /// A map tile (index into the atlas), for props like rubble.
     Tile(u16),
+    /// Tiles stacked upwards from the bottom one, like a tall plant.
+    Tall(&'static [u16]),
     /// A map tile lying flat on the ground, walked over, like ice on a
     /// puddle: drawn with the ground, under everyone and their shadows.
     Flat(u16),
@@ -124,7 +126,11 @@ impl Actor {
     /// The hitbox for the sprite's top-left corner at `pos` in sub-pixels.
     pub fn hitbox_at(&self, pos: Point) -> Rectangle {
         let shape = match self.sprite {
-            Sprite::Tile(_) | Sprite::Flat(_) | Sprite::Soil(_) | Sprite::Icon(_) => PROP_HITBOX,
+            Sprite::Tile(_)
+            | Sprite::Tall(_)
+            | Sprite::Flat(_)
+            | Sprite::Soil(_)
+            | Sprite::Icon(_) => PROP_HITBOX,
             Sprite::Hidden(size) => Rectangle::new(
                 Point::new(8 - size.width as i32 / 2, 16 - size.height as i32),
                 size,
@@ -227,6 +233,13 @@ impl Actor {
             }
             Sprite::Hidden(_) => Ok(()),
             Sprite::Tile(n) | Sprite::Flat(n) => crate::assets::draw_tile(d, n, self.px(), 0),
+            Sprite::Tall(tiles) => {
+                for (up, &n) in tiles.iter().enumerate() {
+                    let at = self.px() - Point::new(0, 16 * up as i32);
+                    crate::assets::draw_tile(d, n, at, 0)?;
+                }
+                Ok(())
+            }
             // Smaller than in the bag, as things lying about are.
             Sprite::Icon(sheet) => {
                 let size = sheet.fit_size(Size::new(10, 10));

@@ -391,6 +391,8 @@ pub struct NpcDef {
     pub sprite: Sprite,
     /// For chests: the flag that says it's open.
     pub chest: Option<u16>,
+    /// What a chest-like tile object looks like open; `None` for a chest.
+    pub opened: Option<Sprite>,
     pub plot: Option<&'static Plot>,
     /// For monsters: index into `MONSTERS`.
     pub monster: Option<u16>,
@@ -679,8 +681,11 @@ impl Npc {
             }
         }
         if let Some(flag) = self.def.chest {
-            self.actor.sprite = Sprite::Chest {
-                open: world.flags[usize::from(flag)] || self.talk.is_some_and(|t| t.open),
+            let open = world.flags[usize::from(flag)] || self.talk.is_some_and(|t| t.open);
+            self.actor.sprite = match (self.def.opened, open) {
+                (None, open) => Sprite::Chest { open },
+                (Some(opened), true) => opened,
+                (Some(_), false) => self.def.sprite,
             };
         }
         if let Some(plot) = self.def.plot {

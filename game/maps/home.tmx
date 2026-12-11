@@ -204,16 +204,10 @@
    </properties>
    <point/>
   </object>
-  <object id="9" name="herb-2" gid="613" x="112" y="48" width="16" height="16">
+  <object id="9" name="herb" gid="613" x="112" y="48" width="16" height="16">
    <properties>
-    <property name="script" value="(on interact (give revive-herb) (set got-herb))"/>
-    <property name="unless" value="got-herb"/>
-   </properties>
-  </object>
-  <object id="11" name="herb-2" gid="597" x="112.33" y="32.033" width="16" height="16">
-   <properties>
-    <property name="script" value=""/>
-    <property name="unless" value="got-herb"/>
+    <property name="contains" value="revive-herb"/>
+    <property name="tall" type="int" value="2"/>
    </properties>
   </object>
   <object id="14" gid="1189" x="112" y="112" width="16" height="16">

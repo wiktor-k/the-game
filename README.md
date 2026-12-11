@@ -362,6 +362,14 @@ object. It gives its item once and stays open
 (a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
 lid closing again, until the player has the Cards.
 
+A tile object with `contains` instead of `chest` is the same, looking like
+its tile: a herb, a barrel. Once taken it's gone, or with `open` (a tile's
+id in the same tileset) it shows that tile. No flag or script needed.
+
+`tall` n on a tile object (an NPC's too) draws the n - 1 tiles above its
+tile in the tileset over it, up to 4: one object for a plant two tiles
+high.
+
 ### Garden plots
 
 A `plot` object is a garden square. Its `plot` property says what's on it

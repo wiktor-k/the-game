@@ -2035,7 +2035,11 @@ impl Game {
             // A battle clears the stage of everyone else; props stay.
             let scenery = matches!(
                 npc.actor.sprite,
-                Sprite::Tile(_) | Sprite::Soil(_) | Sprite::Icon(_) | Sprite::Chest { .. }
+                Sprite::Tile(_)
+                    | Sprite::Tall(_)
+                    | Sprite::Soil(_)
+                    | Sprite::Icon(_)
+                    | Sprite::Chest { .. }
             );
             if self.battle.is_some() && enemy.is_none() && !scenery {
                 continue;
@@ -2671,6 +2675,22 @@ mod tests {
 
     fn has(game: &Game, item: &str) -> u8 {
         game.inventory[item_index(item)]
+    }
+
+    /// The herb at home, a tile object holding a revive herb: picked once,
+    /// gone then for good.
+    #[test]
+    fn the_herb_at_home_is_picked_once() {
+        let mut game = next_to(&assets::HOME, "herb", Dir::Down, Dir::Up);
+        let herb = game.npcs.iter().position(|n| n.def.name == "herb").unwrap();
+        let before = has(&game, "revive-herb");
+        for _ in 0..20 {
+            tap(&mut game, PRESS_A);
+        }
+        assert_eq!(has(&game, "revive-herb"), before + 1);
+        assert!(!game.npcs[herb].present(), "still there");
+        let flag = game.npcs[herb].def.unless.unwrap();
+        assert!(game.flags[usize::from(flag)]);
     }
 
     /// A new game: in the dark, Mom's good morning, then the Hero gets out
@@ -5273,6 +5293,7 @@ mod battle_tests {
             name: "foe",
             sprite: Sprite::Character(NINJA),
             chest: None,
+            opened: None,
             plot: None,
             monster: Some(monster),
             feet: Point::new(56, 46),
@@ -5455,6 +5476,7 @@ mod battle_tests {
             name: "crier",
             sprite: Sprite::Hidden(Size::new(8, 8)),
             chest: None,
+            opened: None,
             plot: None,
             monster: None,
             feet: Point::new(24, 24),
@@ -5497,6 +5519,7 @@ mod battle_tests {
             name: ":init",
             sprite: Sprite::Hidden(Size::zero()),
             chest: None,
+            opened: None,
             plot: None,
             monster: None,
             feet: Point::new(-64, -64),
@@ -7748,6 +7771,7 @@ mod npc_tests {
                 name: "talker",
                 sprite: Sprite::Character(NINJA),
                 chest: None,
+                opened: None,
                 plot: None,
                 monster: None,
                 feet: Point::new(40, 30),
@@ -7770,6 +7794,7 @@ mod npc_tests {
                 name: "walker",
                 sprite: Sprite::Character(NINJA),
                 chest: None,
+                opened: None,
                 plot: None,
                 monster: None,
                 feet: Point::new(8, 14),
@@ -7957,6 +7982,7 @@ mod item_tests {
             name: "chest",
             sprite: Sprite::Chest { open: false },
             chest: Some(0),
+            opened: None,
             plot: None,
             monster: None,
             feet: Point::new(40, 30),
@@ -7995,6 +8021,7 @@ mod item_tests {
             name: "giver",
             sprite: Sprite::Hidden(Size::new(16, 16)),
             chest: None,
+            opened: None,
             plot: None,
             ops: &[Op::GiveCard(0, 2), Op::End],
             ..CHEST_MAP.npcs[0]
@@ -8022,6 +8049,7 @@ mod item_tests {
             name: "mira",
             sprite: Sprite::Hidden(Size::new(16, 16)),
             chest: None,
+            opened: None,
             plot: None,
             ops: &[
                 Op::Cards {
@@ -8205,6 +8233,7 @@ mod item_tests {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
             chest: None,
+            opened: None,
             plot: None,
             ops: &[
                 Op::Say("Welcome!"),
@@ -8227,6 +8256,7 @@ mod item_tests {
             name: "door",
             sprite: Sprite::Tile(1),
             chest: None,
+            opened: None,
             plot: None,
             ops: &[
                 Op::Use {

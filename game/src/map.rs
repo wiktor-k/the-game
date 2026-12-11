@@ -373,18 +373,13 @@ mod tests {
         }
     }
 
-    /// A tile object with only an `unless` flag, like the herb at home, is
-    /// there until the flag is set.
+    /// A tile object holding something, like the herb at home, two tiles
+    /// tall: there until taken, no flag or script needed.
     #[test]
-    fn a_tile_with_only_a_flag_is_there() {
-        let picked = assets::FLAG_NAMES.iter().position(|&f| f == "got-herb");
-        let picked = picked.map(|f| f as u16);
-        assert!(
-            assets::HOME
-                .npcs
-                .iter()
-                .any(|n| n.unless == picked && n.ops.is_empty())
-        );
+    fn a_tile_holding_something_is_there_till_taken() {
+        let herb = assets::HOME.npcs.iter().find(|n| n.name == "herb").unwrap();
+        assert!(matches!(herb.sprite, Sprite::Tall([_, _])));
+        assert!(herb.unless.is_some() && herb.chest.is_none());
     }
 
     /// Arriving through a warp must not land in a wall. It may land on

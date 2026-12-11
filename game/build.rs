@@ -1310,7 +1310,10 @@ fn add_layer(
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
-                } else if object.properties.contains_key("chest") {
+                } else if ["chest", "contains"]
+                    .iter()
+                    .any(|key| object.properties.contains_key(*key))
+                {
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
@@ -1441,13 +1444,7 @@ fn convert_npc(
         }
         (None, None, None) => match object.get_tile() {
             // A tile object: the tile is the sprite.
-            Some(tile) => {
-                let n = ctx
-                    .atlas
-                    .add(tile.get_tileset(), tile.id(), &mut ctx.images);
-                let kind = if flat { "Flat" } else { "Tile" };
-                (format!("Sprite::{kind}({n})"), None)
-            }
+            Some(tile) => (tile_sprite(object, &tile, tile.id(), flat, ctx)?, None),
             // An item lying about, like an egg: its icon.
             None if let Some(StringValue(id)) = props.get("icon") => {
                 if !ctx.items.iter().any(|item| item.id == *id) {
@@ -1493,8 +1490,55 @@ fn convert_npc(
         None => (object.x as i32, object.y as i32),
     };
     npc_def(
-        object, ctx, &sprite, None, None, monster, feet, level, facing, &script,
+        object,
+        ctx,
+        &sprite,
+        Looks::default(),
+        None,
+        None,
+        monster,
+        feet,
+        level,
+        facing,
+        &script,
     )
+}
+
+/// A tile object's sprite, its tile `id` in its tileset: drawn flat, or
+/// with property `tall` n, with the n - 1 tiles above it in the tileset, as
+/// for a plant two tiles high.
+fn tile_sprite(
+    object: &tiled::Object,
+    tile: &tiled::ObjectTile,
+    id: u32,
+    flat: bool,
+    ctx: &mut Context,
+) -> Result<String, String> {
+    let tileset = tile.get_tileset();
+    let tall = match object.properties.get("tall") {
+        Some(tiled::PropertyValue::IntValue(n)) if (1..=4).contains(n) && !flat => *n as u32,
+        None => 1,
+        _ => return Err("tall must be an int from 1 to 4, and not flat".into()),
+    };
+    let ids = (0..tall).map(|k| id.checked_sub(k * tileset.columns));
+    let ids: Option<Vec<u32>> = ids.collect();
+    let ids = ids.ok_or("tall: no tiles that high above it in the tileset")?;
+    let tiles: Vec<u16> = (ids.into_iter())
+        .map(|id| ctx.atlas.add(tileset, id, &mut ctx.images))
+        .collect();
+    Ok(match (tiles.as_slice(), flat) {
+        ([n], true) => format!("Sprite::Flat({n})"),
+        ([n], false) => format!("Sprite::Tile({n})"),
+        (tiles, _) => format!("Sprite::Tall(&{tiles:?})"),
+    })
+}
+
+/// How a chest-like NPC looks: [`Looks::opened`] once its flag is set
+/// (`None` for a chest's), and the flag that takes it away once taken.
+#[derive(Default)]
+struct Looks {
+    opened: Option<String>,
+    gone: Option<u16>,
 }
 
 /// A warp: a rectangle with properties `map` (file name without extension)
@@ -1556,7 +1600,10 @@ fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, Stri
 
 /// A chest: an object with a `chest` property naming the item in it, an
 /// optional `count`, and an optional `say`, a line said on opening it. It's
-/// an NPC that gives the item once; a flag remembers that it's open.
+/// an NPC that gives the item once; a flag remembers that it's open. Or a
+/// tile object with `contains` instead, looking like its tile: taking what
+/// it holds takes it away (a herb), or with `open`, the id of another tile
+/// in its tileset, shows that.
 fn convert_chest(
     object: &tiled::Object,
     level: u8,
@@ -1565,8 +1612,10 @@ fn convert_chest(
 ) -> Result<String, String> {
     use tiled::PropertyValue::{IntValue, StringValue};
     let props = &object.properties;
-    let Some(StringValue(id)) = props.get("chest") else {
-        return Err("chest must name an item or a card".into());
+    let (id, container) = match (props.get("chest"), props.get("contains")) {
+        (Some(StringValue(id)), None) => (id, false),
+        (None, Some(StringValue(id))) => (id, true),
+        _ => return Err("chest or contains must name an item or a card".into()),
     };
     let count = match props.get("count") {
         Some(IntValue(n)) if (1..=99).contains(n) => *n,
@@ -1611,18 +1660,43 @@ fn convert_chest(
     let source = format!("(on interact (if {flag} (say \"It's empty.\") {take}))");
     let script = ctx.compile(&source, None)?;
     let opened = ctx.flags.id(&flag);
-    let feet = (object.x as i32, object.y as i32);
+    if !container {
+        let feet = (object.x as i32, object.y as i32);
+        let sprite = "Sprite::Chest { open: false }";
+        let looks = Looks::default();
+        return npc_def(
+            object,
+            ctx,
+            sprite,
+            looks,
+            Some(opened),
+            None,
+            None,
+            feet,
+            level,
+            "Down",
+            &script,
+        );
+    }
+    let Some(tile) = object.get_tile() else {
+        return Err("contains is for tile objects".into());
+    };
+    let sprite = tile_sprite(object, &tile, tile.id(), false, ctx)?;
+    let looks = match props.get("open") {
+        Some(IntValue(open)) if *open >= 0 => Looks {
+            opened: Some(tile_sprite(object, &tile, *open as u32, false, ctx)?),
+            gone: None,
+        },
+        None => Looks {
+            opened: None,
+            gone: Some(opened),
+        },
+        _ => return Err("open must be an int, a tile's id in its tileset".into()),
+    };
+    let chest = looks.opened.is_some().then_some(opened);
+    let feet = (object.x as i32 + 8, object.y as i32 - 2);
     npc_def(
-        object,
-        ctx,
-        "Sprite::Chest { open: false }",
-        Some(opened),
-        None,
-        None,
-        feet,
-        level,
-        "Down",
-        &script,
+        object, ctx, &sprite, looks, chest, None, None, feet, level, "Down", &script,
     )
 }
 
@@ -1754,6 +1828,7 @@ fn convert_plot(
         object,
         ctx,
         &sprite,
+        Looks::default(),
         None,
         Some(plot),
         None,
@@ -1790,7 +1865,17 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
     let script = ctx.compile(&format!("(on interact (say {text:?}))"), None)?;
     let (sprite, feet) = hidden(object);
     npc_def(
-        object, ctx, &sprite, None, None, None, feet, level, "Down", &script,
+        object,
+        ctx,
+        &sprite,
+        Looks::default(),
+        None,
+        None,
+        None,
+        feet,
+        level,
+        "Down",
+        &script,
     )
 }
 
@@ -1803,6 +1888,7 @@ fn npc_def(
     object: &tiled::Object,
     ctx: &mut Context,
     sprite: &str,
+    looks: Looks,
     chest: Option<u16>,
     plot: Option<usize>,
     monster: Option<u16>,
@@ -1818,7 +1904,11 @@ fn npc_def(
         _ => Err(format!("{key} must be a string, a flag's name")),
     };
     let when = flag("when")?;
-    let unless = flag("unless")?;
+    let unless = match (flag("unless")?, looks.gone) {
+        (Some(_), Some(_)) => return Err("contains without open has its own unless".into()),
+        (unless, gone) => unless.or(gone),
+    };
+    let opened = looks.opened.map_or("None".into(), |s| format!("Some({s})"));
     let defeated = flag("defeated")?;
     let away = flag("away")?;
     if let Some(away) = away
@@ -1849,7 +1939,7 @@ fn npc_def(
     }
     let ops = ops_code(script, ctx);
     Ok(format!(
-        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, plot: {plot}, monster: {monster:?}, \
+        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random} }}",
