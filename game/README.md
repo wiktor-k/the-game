@@ -241,8 +241,9 @@ techniques, Steal, Card (grey without the Cards, or at a monster with
 no card, saying why) and spells mastered beside their plain ones, not
 healing nor doubles, paid for as in battle. Either way a small blue
 "SNEAK" is over its damage (an overkill's "OVERKILL" instead), and
-nothing else shows until it's over, so a monster felled by it leaves
-just a cheer and its spoils. Not on a boss, nor one in ambush. Beaten
+nothing else shows until it's over, the battle's music neither, so a
+monster felled by it leaves just a cheer and its spoils, the map's music
+playing on. Not on a boss, nor one in ambush. Beaten
 monsters are gone until the map is entered again, unless `defeated`.
 
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,

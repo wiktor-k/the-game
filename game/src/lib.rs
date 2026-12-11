@@ -900,6 +900,9 @@ impl Game {
                 }
             }
             let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
+            if let Some(track) = battle.take_music() {
+                let _ = self.audio.push(AudioEvent::Music(track));
+            }
             if let Some(sfx) = sound {
                 self.play(sfx);
             }
@@ -1777,17 +1780,17 @@ impl Game {
         battle.panel_top = panel_top;
         battle.sparring = matches!(self.fight, Fight::Asking { .. });
         battle.cards = self.inventory[assets::CARD_CASE] > 0;
+        // A boss brings its own music; it starts with the turns shown.
+        let music = foes
+            .iter()
+            .find_map(|&(_, m)| assets::MONSTERS[usize::from(m)].music)
+            .unwrap_or(assets::BATTLE_MUSIC);
+        battle.music = Some(music);
         self.battle = Some(battle);
         for &(i, _) in &foes {
             self.npcs[i].lurking = false;
         }
         self.play(Sfx::Encounter);
-        // A boss brings its own music.
-        let music = foes
-            .iter()
-            .find_map(|&(_, m)| assets::MONSTERS[usize::from(m)].music)
-            .unwrap_or(assets::BATTLE_MUSIC);
-        let _ = self.audio.push(AudioEvent::Music(music));
     }
 
     /// Opens one of `item`, which turns into one of what it holds, by how
@@ -6846,6 +6849,7 @@ mod battle_tests {
         assert!(game.battle.is_some(), "no battle");
         let music = assets::MONSTERS[usize::from(game.npcs[cyclops].def.monster.unwrap())].music;
         let music = AudioEvent::Music(music.expect("boss music"));
+        game.update(Buttons::default());
         assert!(game.take_audio().contains(&music));
 
         // Use, the smoke bomb, confirmed: never works, and isn't used up.
@@ -7223,14 +7227,16 @@ mod battle_tests {
         let battle = game.battle.as_ref().unwrap();
         assert!(battle.enemy_hp(0) < full, "no first strike");
         assert_eq!(battle.popup_words(), ["SNEAK"]);
-        // The turns show once it's over.
+        // The turns show once it's over, and the battle's music starts.
+        let mut music = false;
         for _ in 0..300 {
             if game.battle.as_ref().unwrap().commanding() {
                 break;
             }
             game.update(Buttons::default());
+            music |= (game.take_audio()).contains(&AudioEvent::Music(assets::BATTLE_MUSIC));
         }
-        assert!(game.battle.as_ref().unwrap().shows_turns());
+        assert!(game.battle.as_ref().unwrap().shows_turns() && music);
         // Felled by it, or by an overkill (which says so instead): the
         // turns never show, only what it left.
         for overkill in [false, true] {
@@ -7242,11 +7248,16 @@ mod battle_tests {
             battle.set_steady(true);
             battle.set_enemy_hp(0, 1);
             let mut words = Vec::new();
+            let battle_music = AudioEvent::Music(assets::BATTLE_MUSIC);
             while let Some(battle) = &game.battle {
                 assert!(!battle.shows_turns() && !battle.commanding());
                 words.extend(battle.popup_words());
                 game.update(A);
                 game.update(Buttons::default());
+                assert!(
+                    !game.take_audio().contains(&battle_music),
+                    "the music changed"
+                );
             }
             words.dedup();
             assert_eq!(words, [if overkill { "OVERKILL" } else { "SNEAK" }]);

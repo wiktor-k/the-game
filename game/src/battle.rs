@@ -743,6 +743,8 @@ pub struct Battle {
     /// The party sneaked up on the first monster: a strike at it, before
     /// the first turn, out of turn; until it's over, no turns shown.
     pub first_strike: Option<Strike>,
+    /// Its music, to start with the turns shown, see [`Battle::take_music`].
+    pub music: Option<u8>,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
     redeeming: Option<case::Redeeming>,
@@ -811,6 +813,7 @@ impl Battle {
             sparring: false,
             cards: false,
             first_strike: None,
+            music: None,
             items: None,
             redeeming: None,
             summons: heapless::Vec::new(),
@@ -1162,6 +1165,13 @@ impl Battle {
         let lines = self.results.iter().map(|(line, _)| line.as_str());
         let lines: Vec<&str> = lines.collect();
         matches!(self.phase, Phase::Won(_)).then(|| lines.join(" "))
+    }
+
+    /// Its music, once, as soon as its turns show: so a monster felled by
+    /// a first strike never stops the map's.
+    pub fn take_music(&mut self) -> Option<u8> {
+        self.music
+            .take_if(|_| self.first_strike.is_none() && !matches!(self.phase, Phase::Won(_)))
     }
 
     /// Won: over now, the cheer cut short.
