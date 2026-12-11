@@ -5492,6 +5492,75 @@ mod battle_tests {
         assert_eq!(progress, Some(100 - u32::from(chance)));
     }
 
+    /// A Mirror, from the Skill command, sends a monster's spells back at
+    /// it, for a few of its turns.
+    #[test]
+    fn a_mirror_sends_spells_back() {
+        let mut game = fight(0);
+        let hero = &mut game.party[0];
+        hero.learnt[skill_index("mirror")] = 1;
+        (hero.mp, hero.max_mp, hero.hp, hero.max_hp) = (99, 99, 999, 999);
+        let caster = Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &[
+                crate::npc::Op::Spell(crate::items::Spell::Rock, 30),
+                crate::npc::Op::End,
+            ],
+            turn: Some(0),
+            dead: None,
+            ..assets::MONSTERS[0]
+        }));
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, caster);
+        fighting.set_enemy_hp(0, 999);
+        let down = Buttons {
+            down: true,
+            ..PRESS_NONE
+        };
+        fn battle(game: &Game) -> &battle::Battle {
+            game.battle.as_ref().unwrap()
+        }
+        fight_until(&mut game, &[down, A, A, A], |game| {
+            battle(game).mirror(0) > 0
+        });
+        assert_eq!(battle(&game).mirror(0), 3);
+        // Defending from now on.
+        let defend = [down, down, A];
+        fight_until(&mut game, &defend, |game| battle(game).enemy_hp(0) < 999);
+        assert_eq!(game.party[0].hp, 999, "not reflected");
+        assert_eq!(battle(&game).message(), "Reflected!");
+        fight_until(&mut game, &defend, |game| battle(game).mirror(0) == 0);
+        fight_until(&mut game, &defend, |game| game.party[0].hp < 999);
+    }
+
+    /// Healing cast at one of the party behind a Mirror heals the caster;
+    /// their own goes through.
+    #[test]
+    fn a_mirror_sends_healing_back() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let _ = game.party.push(Stats::new(1));
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        let (mirror, care) = (skill_index("mirror"), skill_index("heal"));
+        for stats in &mut game.party {
+            (stats.learnt[mirror], stats.learnt[care]) = (1, 1);
+            (stats.hp, stats.mp) = (1, 99);
+        }
+        let battle = game.battle.as_mut().unwrap();
+        let party = &mut game.party;
+        let them = battle::Fighter::Party(1);
+        battle.try_cast(party, 0, mirror, them);
+        battle.try_cast(party, 0, care, them);
+        assert_eq!((party[0].hp > 1, party[1].hp), (true, 1));
+        assert_eq!(battle.message(), "Reflected!");
+        battle.try_cast(party, 1, care, them);
+        assert!(party[1].hp > 1);
+    }
+
     /// A monster that steals takes something from the bag, never a key
     /// item; beaten, it gives it back.
     #[test]

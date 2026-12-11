@@ -238,6 +238,10 @@
   "Light fingers, in ink."
   (teaches steal))
 
+(item mirror-scroll "Glass Scroll" "Scroll/ScrollIce.png" scroll
+  "It shows your face back."
+  (teaches mirror))
+
 (item skip-scroll "Skip Scroll" "Scroll/ScrollEmpty.png" scroll
   "Ripples drawn in a row."
   (teaches stone-skip))

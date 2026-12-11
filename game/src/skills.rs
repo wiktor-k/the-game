@@ -79,6 +79,9 @@ pub enum Kind {
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
     Tech(u16, Reach),
+    /// A barrier on one of the party for so many of their turns: spells cast
+    /// at them bounce back to the caster. Ice magic.
+    Mirror(u8),
     /// Taking an item a foe has: Steal.
     Steal,
     /// A double technique, as in Chrono Trigger: one does technique `tech`
@@ -138,6 +141,7 @@ impl SkillDef {
     pub fn element(&self) -> Option<Spell> {
         match self.kind {
             Kind::Spell(spell, _) => Some(spell),
+            Kind::Mirror(_) => Some(Spell::Ice),
             _ => None,
         }
     }
@@ -414,7 +418,9 @@ impl Stats {
             self.learnt[skill] = self.learnt[skill].saturating_add(1);
             match SKILLS[skill].kind {
                 Kind::Gain(growth, gain) => self.bump(growth, i32::from(gain) - had),
-                Kind::Spell(..) | Kind::Heal(_) => self.lean_with(skill, AFFINITY_STEP),
+                Kind::Spell(..) | Kind::Heal(_) | Kind::Mirror(_) => {
+                    self.lean_with(skill, AFFINITY_STEP)
+                }
                 Kind::Tech(..) | Kind::Steal | Kind::Double { .. } | Kind::Star { .. } => {}
             }
             let _ = learnt.push(skill);
@@ -439,6 +445,7 @@ impl Stats {
         };
         match SKILLS[skill].kind {
             Kind::Spell(spell, _) => self.lean(spell, by),
+            Kind::Mirror(_) => self.lean(Spell::Ice, by),
             Kind::Heal(_) => self.lean_home(LEAF, by),
             _ => {}
         }
@@ -539,6 +546,7 @@ impl Stats {
             Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
             Kind::Steal => 100,
+            Kind::Mirror(turns) => turns.into(),
         };
         let base = u32::from(base);
         let learnt = match progress {
@@ -596,6 +604,11 @@ pub fn scroll_of(skill: usize) -> usize {
     (0..ITEMS.len())
         .find(|&i| taught(i) == Some(skill))
         .unwrap_or(0)
+}
+
+/// Whether `skill` is cast at one of the party: healing, or a Mirror.
+pub fn on_party(skill: usize) -> bool {
+    heals(skill) || matches!(SKILLS[skill].kind, Kind::Mirror(_))
 }
 
 /// Whether `skill` heals: one of the party, or mastered, everyone.

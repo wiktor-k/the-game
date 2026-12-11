@@ -595,6 +595,16 @@ fails as often as other skills do. What it takes counts towards mastering
 it, 100 less the item's chance (the rarer, the more); mastered, it has two
 goes at each.
 
+Mirror, `(spell id "Name" (mirror n) (mp n) (learn n) "About.")` (the
+Glass Scroll teaches it), is ice magic cast at one of the party: for `n`
+of their turns, as Reflect in Final Fantasy, a white ring blinks round
+them and a spell cast at them, a monster's or healing from the rest of the
+party, bounces back to whoever cast it ("Reflected!"); one bounced back to
+a monster counts its element. Spells on everyone, items and scrolls go
+through, as does their own healing. Each cast counts 20 towards learning
+or mastering it; `(master n (power p))` makes it last `p` in a hundred as
+long.
+
 A spell (`fire`, `ice`, `thunder` or `rock` damage to one foe, or `heal`
 for one of the party) is learnt once and cast with the Skill command in
 battle (healing ones, like Care, from the Skills tab too); a scroll of one already known does

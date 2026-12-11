@@ -576,6 +576,9 @@ pub enum SkillKind {
     Spell(Spell, u16),
     /// So much HP to one of the party.
     Heal(u16),
+    /// A barrier on one of the party for so many of their turns: spells cast
+    /// at them bounce back to the caster. An ice spell.
+    Mirror(u8),
     /// So much more of a stat, for good, each time it's learnt.
     Gain(Growth, u16),
     /// A technique: a strike, so many in a hundred of a plain attack's
@@ -621,6 +624,7 @@ impl SkillKind {
         match self {
             SkillKind::Spell(spell, n) => format!("Kind::Spell(Spell::{spell:?}, {n})"),
             SkillKind::Heal(n) => format!("Kind::Heal({n})"),
+            SkillKind::Mirror(n) => format!("Kind::Mirror({n})"),
             SkillKind::Gain(Growth::Stat(stat), n) => {
                 format!("Kind::Gain(Growth::Stat(Stat::{stat:?}), {n})")
             }
@@ -833,7 +837,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
-                 fire, ice, thunder, rock or heal; (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
+                 fire, ice, thunder, rock, heal or mirror (n turns); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
@@ -844,6 +848,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             ("spell", [id, name, what, mp, learn, about]) => {
                 let kind = match form(what)? {
                     ("heal", [n], _) => SkillKind::Heal(int(n, 1..=999)? as u16),
+                    ("mirror", [n], _) => SkillKind::Mirror(int(n, 1..=9)? as u8),
                     (spell, [n], _) if let Some(spell) = Spell::named(spell) => {
                         SkillKind::Spell(spell, int(n, 1..=999)? as u16)
                     }

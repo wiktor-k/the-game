@@ -2444,6 +2444,7 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let _ = match def.kind {
         Kind::Spell(spell, _) => write!(does, "{power} {} damage, rank {rank}", spell.name()),
         Kind::Heal(_) => write!(does, "Heals {power} HP, rank {rank}"),
+        Kind::Mirror(_) => write!(does, "Reflects spells {power} turns"),
         Kind::Steal if stats.mastered(skill) => write!(does, "Two goes at the rarest"),
         Kind::Steal => write!(does, "Takes an item a foe has"),
         Kind::Tech(_, reach) => {

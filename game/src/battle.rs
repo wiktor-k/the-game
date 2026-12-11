@@ -189,6 +189,10 @@ fn boost_color(boost: Boost) -> Rgb565 {
 const BUBBLE_TICKS: u16 = 60;
 /// How long the ring of a status is on, then off.
 const RING_BLINK: u16 = 10;
+/// The ring around one of the party behind a Mirror.
+const MIRROR_RING: Rgb565 = Rgb565::new(31, 63, 31);
+/// What casting a Mirror teaches of it.
+const MIRROR_PRACTICE: u16 = 20;
 /// How many more of the eater's turns a dish's boost lasts.
 const BOOST_TURNS: u8 = 3;
 /// Added chance in a hundred of a critical hit with Focus.
@@ -575,6 +579,8 @@ pub struct Battle {
     /// A dish's boost on each party member, and for how many more of their
     /// turns.
     boosts: [Option<(Boost, u8)>; MAX_PARTY],
+    /// Turns each of the party has left behind a Mirror.
+    mirrors: [u8; MAX_PARTY],
     /// Ticks left of the heart over a party member who ate their favorite.
     hearts: [u16; MAX_PARTY],
     /// Whether the menu and messages are at the top, not the bottom; Y
@@ -658,6 +664,7 @@ impl Battle {
             tick: 0,
             guarding: 0,
             boosts: [None; MAX_PARTY],
+            mirrors: [0; MAX_PARTY],
             hearts: [0; MAX_PARTY],
             panel_top: false,
             practising: None,
@@ -748,6 +755,24 @@ impl Battle {
         inventory: &mut [u8],
     ) -> Sfx {
         self.steal(who, target, party, inventory)
+    }
+
+    /// Turns party member `m` has left behind a Mirror.
+    #[cfg(test)]
+    pub fn mirror(&self, m: usize) -> u8 {
+        self.mirrors[m]
+    }
+
+    /// Party member `member` casts `skill` at `target` there and then.
+    #[cfg(test)]
+    pub fn try_cast(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        skill: usize,
+        target: Fighter,
+    ) -> Option<Sfx> {
+        self.cast(party, member, skill, target)
     }
 
     /// Marks monster `i` as felled by an overkill.
@@ -891,6 +916,7 @@ impl Battle {
                         write!(second, "Heals {power} HP each")
                     }
                     (Kind::Star { .. }, _) => write!(second, "{power} damage each"),
+                    (Kind::Mirror(_), _) => write!(second, "Reflects for {power} turns"),
                     (Kind::Double { spell, .. }, Some((_, p, _))) => {
                         let element = SKILLS[spell].element().map_or("", Spell::name);
                         write!(second, "{power}% {element}, with {}", party[p].name)
@@ -1038,9 +1064,27 @@ impl Battle {
 
     /// The colour of the ring around party member `m` with a boost, while
     /// it blinks on.
+    /// With a Mirror too, the two take turns.
     pub fn boost_ring(&self, m: usize) -> Option<Rgb565> {
-        let on = (self.tick / RING_BLINK).is_multiple_of(2);
-        self.boost(m).filter(|_| on).map(boost_color)
+        let blink = self.tick / RING_BLINK;
+        let boost = self.boost(m).map(boost_color);
+        let mirror = (self.mirrors[m] > 0).then_some(MIRROR_RING);
+        let ring = if blink.is_multiple_of(4) {
+            boost.or(mirror)
+        } else {
+            mirror.or(boost)
+        };
+        ring.filter(|_| blink.is_multiple_of(2))
+    }
+
+    /// Who a spell cast by `caster` at party member `m` lands on: behind a
+    /// Mirror, it bounces back to whoever cast it.
+    fn bounce(&mut self, m: usize, caster: Fighter) -> Fighter {
+        if self.mirrors[m] == 0 || caster == Fighter::Party(m) {
+            return Fighter::Party(m);
+        }
+        self.say(format_args!("Reflected!"));
+        caster
     }
 
     /// What a scroll left on monster `e`.
@@ -1130,7 +1174,11 @@ impl Battle {
         for w in &mut self.wait {
             *w = w.saturating_sub(elapsed);
         }
-        // A boost counts down with its turns; Regen heals at each.
+        // A boost counts down with its turns, as a Mirror does; Regen heals
+        // at each.
+        if let Fighter::Party(m) = next {
+            self.mirrors[m] = self.mirrors[m].saturating_sub(1);
+        }
         if let Fighter::Party(m) = next
             && let Some((boost, turns)) = self.boosts[m]
         {
@@ -1329,7 +1377,21 @@ impl Battle {
                 self.phase = Phase::Act(heal, 0);
                 Some(Sfx::Heal)
             }
+            (Kind::Mirror(_), Fighter::Party(m)) => {
+                party[member].lean_with(skill, skills::CAST_STEP);
+                party[member].practise(skill, MIRROR_PRACTICE);
+                self.mirrors[m] = power.min(u8::MAX.into()) as u8;
+                let heal = Act::Heal {
+                    party: 1 << m,
+                    enemies: 0,
+                };
+                self.phase = Phase::Act(heal, 0);
+                Some(spell_look(Spell::Ice).sound)
+            }
             (Kind::Heal(_), Fighter::Party(m)) => {
+                let Fighter::Party(m) = self.bounce(m, Fighter::Party(member)) else {
+                    return None;
+                };
                 party[member].lean_with(skill, skills::CAST_STEP);
                 let healed = &mut party[m];
                 let hp = healed.hp;
@@ -1698,7 +1760,7 @@ impl Battle {
                     sound = Some(Sfx::Cursor);
                     if !affordable(party, member, (skill, progress)) {
                         sound = Some(Sfx::Denied);
-                    } else if heals(skill) {
+                    } else if skills::on_party(skill) {
                         self.phase = Phase::SkillTarget { skill, member };
                     } else {
                         let enemy = self.targets().next().unwrap_or(0);
@@ -2025,7 +2087,9 @@ impl Battle {
                                     party[m].mp -= taken;
                                     self.popup(self.spots[m], taken, Number::MpLost);
                                 }
-                                _ => self.spell_lands(spell, who, target, damage, party),
+                                // Bounced back to a monster, it has none.
+                                (true, Fighter::Enemy(_)) => {}
+                                _ => self.spell_lands(spell, target, damage, party),
                             }
                             sound = Some(Sfx::Hit);
                         }
@@ -2049,7 +2113,7 @@ impl Battle {
                             for e in (0..self.enemies.len()).filter(|&e| hit & 1 << e != 0) {
                                 let foe = Fighter::Enemy(e);
                                 match spell {
-                                    Some(spell) => self.spell_lands(spell, who, foe, damage, party),
+                                    Some(spell) => self.spell_lands(spell, foe, damage, party),
                                     None => _ = self.land(foe, damage, party),
                                 }
                             }
@@ -2072,13 +2136,7 @@ impl Battle {
                                 (self.tech_damage(who, e, power, party), Fighter::Enemy(e));
                             // A double's element counts, as a spell's.
                             match with {
-                                Some((element, _)) => self.spell_lands(
-                                    element,
-                                    Fighter::Party(who),
-                                    foe,
-                                    damage,
-                                    party,
-                                ),
+                                Some((element, _)) => self.spell_lands(element, foe, damage, party),
                                 None => _ = self.land(foe, damage, party),
                             }
                             sound = Some(Sfx::Slash);
@@ -2390,7 +2448,7 @@ impl Battle {
             let sap = Act::Spell {
                 spell: Spell::Ice,
                 who: Fighter::Enemy(e),
-                target: Fighter::Party(target),
+                target: self.bounce(target, Fighter::Enemy(e)),
                 damage: mp,
                 scroll: None,
                 sap: true,
@@ -2430,10 +2488,15 @@ impl Battle {
                     (_, Some((item, spell, damage))) => (Some(item), spell, damage),
                     _ => return (self.after_act(), None),
                 };
+                // A scroll, an item, goes through a Mirror.
+                let target = match scroll {
+                    Some(_) => Fighter::Party(target),
+                    None => self.bounce(target, Fighter::Enemy(e)),
+                };
                 let cast = Act::Spell {
                     spell,
                     who: Fighter::Enemy(e),
-                    target: Fighter::Party(target),
+                    target,
                     damage,
                     scroll,
                     sap: false,
@@ -2605,19 +2668,12 @@ impl Battle {
         }
     }
 
-    /// A spell lands. On a monster from the party, its element counts, and
-    /// if it hurt, it may leave a status ([`STATUS_CHANCE`]), but not on a
-    /// boss.
-    fn spell_lands(
-        &mut self,
-        spell: Spell,
-        who: Fighter,
-        target: Fighter,
-        damage: u16,
-        party: &mut Party,
-    ) {
+    /// A spell lands. On a monster, its element counts, and if it hurt, it
+    /// may leave a status ([`STATUS_CHANCE`]), but not on a boss.
+    fn spell_lands(&mut self, spell: Spell, target: Fighter, damage: u16, party: &mut Party) {
         let damage = self.spread(damage);
-        let (Fighter::Party(_), Fighter::Enemy(e)) = (who, target) else {
+        // A monster's own, bounced back, counts its element too.
+        let Fighter::Enemy(e) = target else {
             self.land(target, damage, party);
             return;
         };

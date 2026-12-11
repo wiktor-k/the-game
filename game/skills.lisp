@@ -5,7 +5,12 @@
 ;
 ; (spell id "Name" what (mp n) (learn n) "About.")
 ; - what: (fire n), (ice n), (thunder n) or (rock n), damage to one foe;
-;   or (heal n), HP to one of the party.
+;   (heal n), HP to one of the party; or (mirror n), ice magic, a barrier
+;   on one of the party for n of their turns, as Reflect in Final Fantasy:
+;   a spell cast at them (a monster's, or healing from the rest of the
+;   party) bounces back to whoever cast it. Spells on everyone, and items,
+;   go through. Each cast of a Mirror counts 20 towards learning or
+;   mastering it.
 ; - mp: what casting it costs once learnt; while it's being learnt, more
 ;   (twice at first), and it's weaker (half at first) and may fizzle.
 ; - learn: the AP to learn it; faster in an element the character is at
@@ -79,6 +84,8 @@
 ; Care: leaf magic. Its id stays heal, for saves.
 (spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10))
   "Leaf magic that heals.")
+(spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
+  "A barrier of ice that sends spells back.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) (master 4000 (rank 1))

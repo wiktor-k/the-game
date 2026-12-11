@@ -9,8 +9,6 @@
 
 - The gear picker gets room for the item's description, a last warning
   before equipping something cursed.
-- Mirror (ice spell): spells cast at whoever has it, healing too, go
-  back at the caster for a couple of rounds.
 - Weapons that may kill outright, `n`% (not bosses); failing, a normal
   hit.
 - Script numbers: arithmetic, e.g. `(take-money (- (money) 5))`.
