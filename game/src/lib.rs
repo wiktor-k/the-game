@@ -5879,6 +5879,25 @@ mod battle_tests {
         assert_eq!(battle.enemy_name(start), battle.enemy_name(0));
     }
 
+    /// A monster eats, as the party would: shown while it heals.
+    #[test]
+    fn a_monster_uses_food() {
+        use crate::npc::Op;
+        let mut game = fight(0);
+        let cookie = item_index("cookie");
+        let eater = doing(vec![Op::UseOwn(cookie as u16), Op::End]);
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, eater);
+        fighting.set_enemy_hp(0, 5);
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().using() == Some(cookie)
+        });
+        assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), 25);
+        // Once whole, it does what comes next: it attacks, as with nothing.
+        let hp = game.party[0].hp;
+        fight_until(&mut game, &DEFEND, |game| game.party[0].hp < hp);
+    }
+
     /// A monster that steals takes something from the bag, never a key
     /// item; beaten, it gives it back.
     #[test]

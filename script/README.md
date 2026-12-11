@@ -122,7 +122,7 @@ Sections:
 An action is at someone in the party as usual: a turn's at anyone
 standing, at random; an answer at whoever struck, cast or gave. A last
 word aims it otherwise, for `attack`, `drain`, `steal`, `sap`, spells,
-`cast` and `heal`: `last`, the last of the party to strike it, cast at it
+`cast`, `use` and `heal`: `last`, the last of the party to strike it, cast at it
 or steal from it (anyone if nobody has yet); `giver`, the last to give it
 an item; `random`, anyone. `heal` aimed heals that one of the party
 instead of its side. A racoon fed food heals whoever fed it:
@@ -790,6 +790,23 @@ Battle action. A scroll's spell, the scroll shown with its icon and name.
 
 ```lisp
 (cast fire-scroll)
+```
+
+## `use`
+
+```
+(use item)
+```
+
+Battle action. Uses an item as the party would, any number of times, its
+icon and name shown while it plays out: food heals a hurt one of its side,
+itself too, as `heal` does (food for everyone, each hurt one); a revive
+brings back one of its side that fell, with that much HP; a scroll casts
+its spell at one of the party, as `cast` does. Food and revives only with
+someone for them; else the script goes on.
+
+```lisp
+(on turn (when (hp-below 50) (use onigiri)) (attack))
 ```
 
 ## `heal`, `heal-all`

@@ -132,6 +132,8 @@ enum Deed {
     Summon(u16),
     /// Another of its kind beside it, each with half its HP unless `full`.
     Split(bool),
+    /// Using an item on its side: food, or a revive.
+    Eat(usize),
     Attack,
     Drain,
     /// An item from the party's bag.
@@ -710,6 +712,8 @@ pub struct Battle {
     summons: heapless::Vec<Summon, MAX_ENEMIES>,
     /// The first NPC made for one, all of them gone when it's over.
     pub summoned_from: Option<usize>,
+    /// The item a monster is using, shown while it plays out.
+    using: Option<usize>,
 }
 
 impl Battle {
@@ -769,6 +773,7 @@ impl Battle {
             items: None,
             summons: heapless::Vec::new(),
             summoned_from: None,
+            using: None,
             message: Message::new(),
             spots: at,
             party_from: from,
@@ -917,6 +922,12 @@ impl Battle {
             Phase::Act(Act::Spell { scroll, .. }, _) => scroll,
             _ => None,
         }
+    }
+
+    /// The item a monster is using on its side, while it plays.
+    #[cfg(test)]
+    pub fn using(&self) -> Option<usize> {
+        self.using
     }
 
     /// What monster `e` leaves behind as it falls, alone: items, cards.
@@ -1186,6 +1197,20 @@ impl Battle {
             mirror.or(boost)
         };
         ring.filter(|_| blink.is_multiple_of(2))
+    }
+
+    /// The fallen monsters in `revived` (a mask) back on their feet, with
+    /// `hp` or all of theirs; the mask.
+    fn revive(&mut self, revived: u8, hp: Option<u16>, party: &Party, npcs: &mut [Npc]) -> u8 {
+        for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
+            let enemy = &mut self.enemies[o];
+            enemy.hp = hp.map_or(enemy.max_hp, |hp| hp.min(enemy.max_hp));
+            (enemy.down, enemy.overkilled) = (false, false);
+            npcs[enemy.npc].hidden = false;
+            let fighter = Fighter::Enemy(o);
+            self.wait[Self::slot(fighter)] = self.delay(fighter, party);
+        }
+        revived
     }
 
     /// Whether there's room for another monster.
@@ -2562,6 +2587,20 @@ impl Battle {
                 Op::HealAlly(hp) if self.hurt().next().is_some() => Some(Deed::Heal(hp)),
                 Op::HealAllies(hp) if self.hurt().next().is_some() => Some(Deed::HealAll(hp)),
                 Op::Revive if self.fallen_others(e) != 0 => Some(Deed::Revive),
+                // An item, as the party would; food and revives only with
+                // someone for them.
+                Op::UseOwn(item) => match ITEMS[usize::from(item)].effect {
+                    Effect::Spell(..) => Some(Deed::Cast(usize::from(item))),
+                    Effect::Revive(_) if self.fallen_others(e) != 0 => {
+                        Some(Deed::Eat(usize::from(item)))
+                    }
+                    Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_)
+                        if self.hurt().next().is_some() =>
+                    {
+                        Some(Deed::Eat(usize::from(item)))
+                    }
+                    _ => None,
+                },
                 Op::Become { monster, full } => Some(Deed::Become(monster, full)),
                 // Only with room for another, and HP to share.
                 Op::Summon(monster) if self.room() => Some(Deed::Summon(monster)),
@@ -2707,16 +2746,28 @@ impl Battle {
             self.say(format_args!("The {name} ran away!"));
             return (self.fell(e), Some(Sfx::Door));
         }
+        // Food, shown while it heals as (heal …) does; a revive brings back
+        // one with so much HP.
+        if let Deed::Eat(item) = deed {
+            self.using = Some(item);
+            let deed = match ITEMS[item].effect {
+                Effect::Heal(hp) => Deed::Heal(hp),
+                Effect::HealFull => Deed::Heal(u16::MAX),
+                Effect::HealAll(hp) => Deed::HealAll(hp),
+                Effect::Revive(hp) => {
+                    let fallen = self.fallen_others(e);
+                    let one = fallen.isolate_lowest_one();
+                    let revived = self.revive(one, Some(hp), party, npcs);
+                    return (Phase::Act(Act::Revive { revived }, 0), Some(Sfx::Revive));
+                }
+                _ => return (self.after_act(), None),
+            };
+            return self.deed(e, (deed, None), Some(0), party, npcs);
+        }
         if deed == Deed::Revive {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
-            for o in (0..self.enemies.len()).filter(|&o| revived & 1 << o != 0) {
-                let enemy = &mut self.enemies[o];
-                (enemy.hp, enemy.down, enemy.overkilled) = (enemy.max_hp, false, false);
-                npcs[enemy.npc].hidden = false;
-                let fighter = Fighter::Enemy(o);
-                self.wait[Self::slot(fighter)] = self.delay(fighter, party);
-            }
+            self.revive(revived, None, party, npcs);
             return (Phase::Act(Act::Revive { revived }, 0), Some(Sfx::Revive));
         }
         if let Deed::Heal(hp) | Deed::HealAll(hp) = deed {
@@ -2732,7 +2783,8 @@ impl Battle {
             for o in hurt {
                 let enemy = &mut self.enemies[o];
                 enemy.hp = enemy.hp.saturating_add(hp).min(enemy.max_hp);
-                self.popup(self.over(Fighter::Enemy(o)), hp, Number::Hp);
+                let shown = hp.min(enemy.max_hp);
+                self.popup(self.over(Fighter::Enemy(o)), shown, Number::Hp);
                 healed |= 1 << o;
             }
             let heal = Act::Heal {
@@ -2977,6 +3029,7 @@ impl Battle {
 
     /// What comes after an act: a monster that did one last thing falls.
     fn after_act(&mut self) -> Phase {
+        self.using = None;
         match self.dying.take() {
             Some(e) => self.fell(e),
             None => Phase::Show(AFTER),
@@ -4037,17 +4090,21 @@ impl Battle {
         if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
             self.message_box(d, &self.message, false)?;
         }
-        // A monster using a scroll: its icon and name, centred where
+        // A monster using an item: its icon and name, centred where
         // messages go; whose turn it is shows in the column.
-        if let Phase::Act(
-            Act::Spell {
-                who: Fighter::Enemy(_),
-                scroll: Some(item),
-                ..
-            },
-            _,
-        ) = self.phase
-        {
+        let using = match self.phase {
+            Phase::Act(
+                Act::Spell {
+                    who: Fighter::Enemy(_),
+                    scroll: Some(item),
+                    ..
+                },
+                _,
+            ) => Some(item),
+            Phase::Act(..) => self.using,
+            _ => None,
+        };
+        if let Some(item) = using {
             let area = message_window(size, 1, self.panel_top);
             ui::window(d, &area)?;
             let (icon, max) = (ITEMS[item].icon, Size::new(12, 12));

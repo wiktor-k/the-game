@@ -203,6 +203,9 @@ pub enum Op {
     Split {
         full: bool,
     },
+    /// A monster uses an item: food heals its side, a scroll hits the
+    /// party.
+    UseOwn(u16),
     Attack,
     Drain,
     Steal,
@@ -979,6 +982,7 @@ impl Npc {
                 | Op::Become { .. }
                 | Op::Summon(_)
                 | Op::Split { .. }
+                | Op::UseOwn(_)
                 | Op::Attack
                 | Op::Drain
                 | Op::Steal

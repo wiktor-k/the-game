@@ -279,6 +279,9 @@ pub enum Op {
     Split {
         full: bool,
     },
+    /// A monster uses an item: food heals its side, a scroll hits the
+    /// party.
+    UseOwn(u16),
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -395,6 +398,7 @@ impl Op {
             }
             Op::Summon(monster) => format!("Op::Summon({monster})"),
             Op::Split { full } => format!("Op::Split {{ full: {full} }}"),
+            Op::UseOwn(item) => format!("Op::UseOwn({item})"),
             Op::Sap(mp) => format!("Op::Sap({mp})"),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::Cast(item) => format!("Op::Cast({item})"),
@@ -2024,6 +2028,7 @@ const MONSTER_COMMANDS: &[&str] = &[
     "become",
     "summon",
     "split",
+    "use",
 ];
 
 impl<'a> Compiler<'a> {
@@ -2454,6 +2459,7 @@ impl<'a> Compiler<'a> {
         // A monster's action at someone in particular: its last word.
         let aimed = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "cast", "heal",
+            "use",
         ];
         let args = match args.split_last() {
             Some((last, rest)) if self.monster && aimed.contains(&head) => {
@@ -2480,7 +2486,7 @@ impl<'a> Compiler<'a> {
         }
         let battle = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
-            "revive", "drop", "flee", "pass", "become", "summon", "split",
+            "revive", "drop", "flee", "pass", "become", "summon", "split", "use",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -2541,6 +2547,24 @@ impl<'a> Compiler<'a> {
                     _ => return Err(format!("line {line}: expected (split) or (split full)")),
                 };
                 self.ops.push(Op::Split { full });
+            }
+            // (use apple): an item, as the party would; food heals its side.
+            "use" => {
+                arity(1..=1)?;
+                let item = self.item(&args[0])?;
+                if !matches!(
+                    self.items[usize::from(item)].effect,
+                    Effect::Heal(_)
+                        | Effect::HealFull
+                        | Effect::HealAll(_)
+                        | Effect::Revive(_)
+                        | Effect::Spell(..)
+                ) {
+                    return Err(format!(
+                        "line {line}: a monster can (use …) food, a revive or a scroll"
+                    ));
+                }
+                self.ops.push(Op::UseOwn(item));
             }
             // (cast fire-scroll): a scroll's spell, the scroll shown.
             "cast" if self.monster => {
@@ -3812,6 +3836,17 @@ mod tests {
             assert!(ops.contains(&op), "{op:?}");
         }
         assert!(monsters_of(&monster("(on turn (become nobody))")).is_err());
+        let used = monster("(on turn (use potion) (use potion last))");
+        let ops = &monsters_of(&used).unwrap()[0].script.ops;
+        assert!(
+            ops.windows(2)
+                .any(|w| w == [Op::Aim(Aim::Last), Op::UseOwn(0)])
+        );
+        assert!(
+            monsters_of(&monster("(on turn (use key))"))
+                .unwrap_err()
+                .contains("(use")
+        );
         assert!(monsters_of(&monster("(on turn (summon g full))")).is_err());
         let compile = |src: &str| compile(src, &mut Flags::default(), defs());
         assert!(

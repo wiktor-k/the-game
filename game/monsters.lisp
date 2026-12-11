@@ -61,7 +61,8 @@
 ; (become id), turning into that monster, keeping its share of HP, or
 ; (become id full) all; (summon id), another beside it; (split), another
 ; of its kind, each with half its HP, or (split full), the new one with
-; all; up to 4 monsters in all.
+; all; up to 4 monsters in all. (use item): food heals its side, a revive
+; brings one back, a scroll hits the party; shown, and never running out.
 ; (say "text") puts up a battle message. (set self:name) and (clear
 ; self:name): its own flags, up to 8, clear as the battle starts.
 ; Conditions, with if, when, unless, and, or and not: (chance n), n in a

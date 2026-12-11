@@ -43,12 +43,9 @@
     flag): two Brawl Bands, the Night Fang, a Lotus Charm, Triple AP and
     triple-mastering accessories (plain properties, not refinable), the
     refiner.
-- Monster scripting (items 2–6, 18, 31), decided 2026-12-11:
-  - Later: counters; a charging look (glow).
-  - Later: a changed appearance for a phase without another kind.
-  - `(use apple)` like the player, with a "who uses what" popup; scrolls
-    hit the party. Unlimited, as in JRPGs; later maybe a stock,
-    `(carries apple 2)`, that Steal takes from.
+- Monster scripting, later: counters; a charging look (glow); a changed
+  appearance for a phase without another kind; maybe a stock of what a
+  monster uses, `(carries apple 2)`, that Steal takes from.
 - Script language:
   - A language server (`lsp-server`) and a small VS Code extension to
     start it: errors as you type (unknown names squiggled), formatting,
