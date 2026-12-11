@@ -71,8 +71,10 @@
 ; HP; self:name; comparisons of numbers and (turn), its turn from 1, e.g.
 ; (= (turn) 3). See script/README.md.
 
+; Struck, a slime may split in two, each with half its HP.
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (rare gold-slime 5)
+  (on hit (when (chance 25) (say "The slime splits!") (split)))
   (on dead (drop question-seed 1) (drop mind-scroll 2) (drop ice-scroll 4) (drop slime-card 5) (drop onigiri 30) (drop apple 50)))
 ; Now and then a slime is golden: tough, quick to run, worth a scroll.
 (monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (ap 200) (gold 50)
@@ -107,8 +109,11 @@
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop fury-scroll 2) (drop spider-card 5) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
+; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
   (rare gold-racoon 5)
+  (on item apple (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
+  (on item cookie (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
   (on turn (when (chance 8) (flee)))
   (on dead (drop question-seed 1) (drop dash-scroll 2) (drop racoon-card 5) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
@@ -116,10 +121,11 @@
   (on dead (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
+; Hurt, it may eat a fish.
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (on item honey (end-battle) (trigger card-game))
   (on turn
-    (when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))
+    (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
     (attack))
   (on dead (drop raw-meat 100) (drop wall-scroll 10)))
 ; Sparring in the dojo; looks like the master.

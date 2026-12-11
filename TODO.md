@@ -55,6 +55,21 @@
 - Skills as scripts: animation, sounds and when each number pops (4 hits
   of 70%), shared by monsters and the party so techs move both ways.
 
+## Available, not used yet
+
+What the game can do that no map or list uses yet, to use where it fits:
+
+- Monsters (see `script/README.md`): `(become id)` and `(become id full)`
+  (the two-phase monster, for the next map); `(summon id)`; `(split
+  full)`; `self:` flags, `(turn)`, `(pass)` and `(on cast element …)`, as
+  in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
+  a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
+  `(steal item n)` lists; `(luck n)`.
+- Items: the Glass Scroll (Mirror), not placed; `(kill n)` on a weapon;
+  accessories raising LUK.
+- Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
+  names from `consts.lisp`, `take-items`.
+
 ## Later
 
 - Battle:

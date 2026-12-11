@@ -6190,9 +6190,15 @@ mod battle_tests {
             game.battle.as_ref().expect("in battle")
         }
         let (mut critical, mut normal) = (0, 0);
+        // A slime that doesn't split when struck.
+        let plain = Box::leak(Box::new(crate::battle::MonsterDef {
+            hit: None,
+            ..assets::MONSTERS[0]
+        }));
         for seed in 1..100 {
             let mut game = fight(0);
             game.battle.as_mut().unwrap().reseed(seed);
+            game.battle.as_mut().unwrap().set_def(0, plain);
             for _ in 0..200 {
                 if battle(&game).commanding() {
                     break;
