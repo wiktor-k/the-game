@@ -191,7 +191,7 @@ impl Progress {
 /// How lists of skills are sorted: by MP, cheapest first, then in their
 /// order in `skills.lisp`.
 pub fn by_mp(skill: usize) -> (u16, usize) {
-    (SKILLS[skill].mp.into(), skill)
+    (SKILLS[skill].mp, skill)
 }
 
 impl Stats {
