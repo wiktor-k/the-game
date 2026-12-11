@@ -9,7 +9,14 @@
 
 - Equip tab (Items, Equip, Skills, Status, Save; hidden while empty):
   every piece of gear with slots and its scrolls, freeing the Skills
-  tab. Mockup first.
+  tab. Mockup first. The gear picker gets room for the item's
+  description, a last warning before equipping something cursed.
+- Mirror (ice spell): spells cast at whoever has it, healing too, go
+  back at the caster for a couple of rounds.
+- Weapons that may kill outright, `n`% (not bosses); failing, a normal
+  hit.
+- A little randomness: monsters' HP at the start of a battle, damage.
+- Script numbers: arithmetic, e.g. `(take-money (- (money) 5))`.
 - Bad and cursed gear (designed 2026-12-05):
   - Scrolls burned into gear: filled dots in the description, shown only
     while worn; A on one says it won't come out. Descriptions warn: plain
