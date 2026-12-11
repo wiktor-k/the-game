@@ -121,8 +121,10 @@ const HEAL_TICKS: u16 = 48;
 /// Room a battle's camera leaves above the monster touched if it can: a
 /// damage number's height, and a bit.
 const HEADROOM: i32 = 14;
-/// How long a note like "Got Big Sword" stays up.
+/// How long a note like "Got Big Sword" stays up, and one of learning
+/// something, which is easy to miss while walking off.
 const NOTE_TICKS: u32 = 2 * TICKS_PER_SECOND;
+const LONG_NOTE_TICKS: u32 = 4 * TICKS_PER_SECOND;
 /// Room left between fighters, in pixels.
 const GAP: i32 = 3;
 /// Size of a character's sprite.
@@ -176,6 +178,37 @@ impl Buttons {
             repeat: false,
         }
     }
+}
+
+/// A note at the top for a moment, or till A: what was got, as (item or
+/// card, how many); or a line, like what a battle won brought, icons in
+/// it, scrolling if it doesn't fit, lingering if it's about learning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Note {
+    Got(Gain, u8),
+    Line(battle::Line, bool),
+}
+
+impl Note {
+    /// How long it stays up on a view `width` wide: a line, long enough
+    /// to scroll through once.
+    fn ticks(&self, width: u32) -> u32 {
+        match self {
+            Note::Got(..) => NOTE_TICKS,
+            Note::Line(text, long) => {
+                let base = if *long { LONG_NOTE_TICKS } else { NOTE_TICKS };
+                base.max(ui::marquee_ticks(
+                    battle::rich_width(text),
+                    line_room(width),
+                ))
+            }
+        }
+    }
+}
+
+/// Room for a line's text in a note on a view `width` wide.
+fn line_room(width: u32) -> u32 {
+    width.saturating_sub(8 + 10)
 }
 
 /// Where the player was at one point, for the party following it.
@@ -252,9 +285,9 @@ pub struct Game {
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
     shift_to: Point,
-    /// Notes like "Got Big Sword" as (item, how many), shown one after
-    /// another, and how long the first one has been up.
-    notes: heapless::Deque<(Gain, u8), 8>,
+    /// Notes like "Got Big Sword", shown one after another, and how long
+    /// the first one has been up.
+    notes: heapless::Deque<Note, 8>,
     note_ticks: u32,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<npc::Shop>,
@@ -790,9 +823,9 @@ impl Game {
         }
 
         // A quarter of the way each tick, at least a pixel.
-        if !self.notes.is_empty() {
+        if let Some(note) = self.notes.front() {
             self.note_ticks += 1;
-            if self.note_ticks >= NOTE_TICKS {
+            if self.note_ticks >= note.ticks(self.view.get().width) {
                 self.notes.pop_front();
                 self.note_ticks = 0;
             }
@@ -831,8 +864,14 @@ impl Game {
             // What fallen monsters left, in the bag already: a note each,
             // unless it was won, when the "Got" line named it all.
             if outcome != Outcome::Fighting {
-                for drop in core::mem::take(&mut battle.drops) {
-                    let _ = self.notes.push_back(drop);
+                for (gain, n) in core::mem::take(&mut battle.drops) {
+                    let _ = self.notes.push_back(Note::Got(gain, n));
+                }
+            }
+            // And what winning brought, said in notes while they walk off.
+            if outcome == Outcome::Won {
+                for (line, long) in battle.take_results() {
+                    let _ = self.notes.push_back(Note::Line(line, long));
                 }
             }
             let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
@@ -1238,8 +1277,8 @@ impl Game {
             gains.retain(|g| !is_card(g));
             let _ = gains.push((Gain::Cards, count));
         }
-        for gain in gains {
-            let _ = self.notes.push_back(gain);
+        for (gain, n) in gains {
+            let _ = self.notes.push_back(Note::Got(gain, n));
             gained = true;
         }
         if gained || self.party.len() > members {
@@ -1711,7 +1750,7 @@ impl Game {
             Gain::Card(card) => items::add(&mut self.cards[card], 1),
             Gain::Cards => return,
         }
-        let _ = self.notes.push_back((gain, 1));
+        let _ = self.notes.push_back(Note::Got(gain, 1));
         if let Some(menu) = &mut self.menu {
             menu.fit_cursor(&self.inventory);
         }
@@ -1835,7 +1874,7 @@ impl Game {
             if let Some(i) = theirs {
                 self.taken.remove(i);
             }
-            let _ = self.notes.push_back((Gain::Card(card), 1));
+            let _ = self.notes.push_back(Note::Got(Gain::Card(card), 1));
         }
         for card in lost {
             self.cards[card] = self.cards[card].saturating_sub(1);
@@ -2291,11 +2330,41 @@ impl Game {
             redeem.draw(&mut screen, &area, &self.cards, self.party[*member].mp)?;
         }
 
-        if let Some(&(gain, count)) = self.notes.front() {
-            // At the top, or the bottom when a dialogue is at the top or a
-            // menu is open, over it: "Got", the item's icon and its name,
-            // how many after it if more than one, as in the item list; or a
-            // card and the card's name.
+        // At the top, or the bottom when a dialogue is at the top or a menu
+        // is open, over it; out of the way of a battle's windows too.
+        let below = self.dialogue.is_some() && self.dialogue_top()
+            || self.menu.is_some()
+            || self.battle.as_ref().is_some_and(|b| b.panel_top);
+        let y = |height: u32| match below {
+            true => size.height as i32 - height as i32 - 4,
+            false => 4,
+        };
+        // A line: as wide as it is, or the screen, scrolling then.
+        if let Some(Note::Line(text, _)) = self.notes.front() {
+            let len = battle::rich_width(text);
+            let room = len.min(line_room(size.width));
+            let row = if battle::has_icons(text) {
+                16
+            } else {
+                ui::CHAR.height
+            };
+            let height = (ui::CHAR.height + 8).max(row + 6);
+            let width = room + 10;
+            let x = (size.width.saturating_sub(width) / 2) as i32;
+            let area = Rectangle::new(Point::new(x, y(height)), Size::new(width, height));
+            ui::window(&mut screen, &area)?;
+            let inner = Rectangle::new(
+                area.top_left + Point::new(5, (height - row) as i32 / 2),
+                Size::new(room, row),
+            );
+            let offset = ui::marquee_offset(len, room, self.note_ticks);
+            let at = inner.top_left - Point::new(offset, 0);
+            battle::draw_rich(&mut screen.clipped(&inner), text, at, row)?;
+        }
+        if let Some(&Note::Got(gain, count)) = self.notes.front() {
+            // "Got", the item's icon and its name, how many after it if
+            // more than one, as in the item list; or a card and the card's
+            // name.
             let got = "Got";
             let mut name = heapless::String::<20>::new();
             let icon = match gain {
@@ -2323,15 +2392,7 @@ impl Game {
             let width = name_x as u32 + name.len() as u32 * ui::CHAR.width + 5;
             let height = (ui::CHAR.height + 8).max(icon_size.height + 6);
             let x = (size.width.saturating_sub(width) / 2) as i32;
-            // Out of the way of a battle's windows too.
-            let below = self.dialogue.is_some() && self.dialogue_top()
-                || self.menu.is_some()
-                || self.battle.as_ref().is_some_and(|b| b.panel_top);
-            let y = match below {
-                true => size.height as i32 - height as i32 - 4,
-                false => 4,
-            };
-            let area = Rectangle::new(Point::new(x, y), Size::new(width, height));
+            let area = Rectangle::new(Point::new(x, y(height)), Size::new(width, height));
             ui::window(&mut screen, &area)?;
             let middle = |h: u32| (height as i32 - h as i32) / 2;
             let text_at = |x| area.top_left + Point::new(x, middle(ui::CHAR.height));
@@ -2870,7 +2931,12 @@ mod tests {
             }
         }
         assert_eq!(game.cards.iter().sum::<u8>(), 5);
-        let notes: Vec<_> = game.notes.iter().map(|n| n.0).collect();
+        let notes: Vec<_> = (game.notes.iter())
+            .filter_map(|n| match n {
+                Note::Got(gain, _) => Some(*gain),
+                Note::Line(..) => None,
+            })
+            .collect();
         assert_eq!(
             notes,
             [Gain::Item(assets::CARD_CASE)],
@@ -4106,7 +4172,7 @@ mod tests {
         assert_eq!(game.inventory[assets::FIRST_CATCH], 1);
         assert_eq!(
             game.notes.front(),
-            Some(&(Gain::Item(assets::FIRST_CATCH), 1))
+            Some(&Note::Got(Gain::Item(assets::FIRST_CATCH), 1))
         );
         assert_eq!(game.player.feet(), feet, "walked off fishing");
         // Held up while saying so.
@@ -4180,7 +4246,7 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 5).contains("Rin's own card"));
         assert_eq!(game.cards[rin], 1);
-        assert_eq!(game.notes.front(), Some(&(Gain::Card(rin), 1)));
+        assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Card(rin), 1)));
         tap(&mut game, PRESS_A);
         assert!(game.notes.is_empty(), "A puts the note away first");
         tap(&mut game, PRESS_A);
@@ -6363,7 +6429,7 @@ mod battle_tests {
             let Some(battle) = &game.battle else {
                 break;
             };
-            said += battle.result().unwrap_or("");
+            said += &battle.result().unwrap_or_default();
             game.update(A);
             game.update(Buttons::default());
         }
@@ -6481,7 +6547,7 @@ mod battle_tests {
                 break;
             };
             if line.is_none() {
-                line = battle.result().map(std::string::String::from);
+                line = battle.result();
                 if line.is_some() {
                     assert_eq!(game.inventory[eye], 1, "not in the bag yet");
                 }
@@ -6497,7 +6563,14 @@ mod battle_tests {
         let text: std::string::String = line.chars().filter(|c| !icon(c)).collect();
         assert_eq!(text, format!("Got Fury Scroll, Cyclops Eye and ${gold}"));
         assert_eq!(line.chars().filter(icon).count(), 2, "{line:?}");
-        assert!(game.notes.is_empty(), "a note too");
+        // Said in a note as they walk off, not a note for each.
+        let noted: Vec<&str> = (game.notes.iter())
+            .map(|n| match n {
+                Note::Line(text, _) => text.as_str(),
+                Note::Got(..) => "a note of its own",
+            })
+            .collect();
+        assert_eq!(noted, [line.as_str()]);
     }
 
     /// A monster under a tree top walks out into plain view when the battle
@@ -6748,7 +6821,7 @@ mod battle_tests {
             let Some(battle) = &game.battle else {
                 break;
             };
-            said += battle.result().unwrap_or("");
+            said += &battle.result().unwrap_or_default();
             game.update(A);
             game.update(Buttons::default());
         }
@@ -6918,7 +6991,7 @@ mod battle_tests {
             let Some(battle) = &game.battle else {
                 break;
             };
-            said += battle.result().unwrap_or("");
+            said += &battle.result().unwrap_or_default();
             if battle.commanding() && !used {
                 // Use, the Qube, at them all.
                 for button in [down, down, A, A, A] {
@@ -6933,6 +7006,8 @@ mod battle_tests {
         }
         assert!(game.battle.is_none(), "the battle went on");
         assert_eq!(game.inventory[qube], 0, "not used up");
+        // The flams go with the Cyclops a moment later, by its flag.
+        game.update(Buttons::default());
         assert!(foes.iter().all(|&i| game.npcs[i].hidden), "one still there");
         assert!(said.contains("Cyclops Eye"), "{said}");
     }
@@ -7315,14 +7390,14 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(game.npcs[0].hidden, "still there");
-        // The fallen get up after the win, the rest cheer.
+        // The fallen get up after the win, the rest cheer a moment.
         for _ in 0..200 {
+            if game.battle.as_ref().is_some_and(|b| b.result().is_some()) {
+                break;
+            }
             game.update(Buttons::default());
         }
-        let battle = game
-            .battle
-            .as_ref()
-            .expect("ended without showing the results");
+        let battle = game.battle.as_ref().expect("ended without a cheer");
         assert_eq!(
             battle.look(Fighter::Party(0), &game.party).pose,
             Pose::Cheer
@@ -7893,6 +7968,48 @@ mod battle_tests {
         assert_eq!(game.party[0].affinity[..2], [11, -11]);
     }
 
+    /// Won, the party cheers a moment and walks off; what it brought comes
+    /// in notes at the top, learning in one that lingers, the scroll
+    /// crumbling said with it.
+    #[test]
+    fn winning_ends_in_notes() {
+        let mut game = fight(0);
+        let (fury, scroll) = (skill_index("fury"), item_index("fury-scroll"));
+        let hero = &mut game.party[0];
+        hero.gear[Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
+        let mut bag = [0; assets::ITEM_COUNT];
+        bag[scroll] = 1;
+        hero.socket(&mut bag, 0, Some(scroll));
+        hero.scrolls[0].as_mut().unwrap().ap = (hero.needed(fury) - 1) as u16;
+        hero.attack = 999;
+        game.battle.as_mut().unwrap().set_steady(true);
+        fight_until(&mut game, &[A, A], |game| {
+            game.battle.as_ref().is_none_or(|b| b.result().is_some())
+        });
+        // Nothing pressed: the cheer's over in a moment.
+        for _ in 0..TICKS_PER_SECOND + 2 {
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "still in the battle");
+        let lines: Vec<(&str, bool)> = (game.notes.iter())
+            .map(|n| match n {
+                Note::Line(text, long) => (text.as_str(), *long),
+                Note::Got(..) => ("a note of its own", false),
+            })
+            .collect();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].0.starts_with("Got ") && !lines[0].1);
+        let learnt = "Hero learnt Fury! ATK +3 The scroll crumbles away.";
+        assert_eq!(lines[1], (learnt, true));
+        // The spoils go first, the learning lingers.
+        let width = game.view.get().width;
+        for _ in 0..game.notes.front().unwrap().ticks(width) {
+            game.update(Buttons::default());
+        }
+        assert!(matches!(game.notes.front(), Some(Note::Line(_, true))));
+        assert!(game.notes.front().unwrap().ticks(width) >= LONG_NOTE_TICKS);
+    }
+
     /// Winning teaches the scrolls in the party's weapons the monsters'
     /// AP; one that's had enough is learnt, and crumbles.
     #[test]
@@ -7913,7 +8030,7 @@ mod battle_tests {
                 break;
             };
             said += battle.message();
-            said += battle.result().unwrap_or("");
+            said += &battle.result().unwrap_or_default();
             game.update(A);
             game.update(Buttons::default());
         }
@@ -7962,7 +8079,7 @@ mod battle_tests {
                 let Some(battle) = &game.battle else {
                     break;
                 };
-                said += battle.result().unwrap_or("");
+                said += &battle.result().unwrap_or_default();
                 overkill |= battle.overkilled(0);
                 if battle.commanding() {
                     for &input in &fire_at_it {
@@ -9044,7 +9161,7 @@ mod item_tests {
         game.inventory[assets::CARD_CASE] = 1;
         tap(&mut game, A);
         assert_eq!(game.cards[0], 2);
-        assert_eq!(game.notes.front(), Some(&(Gain::Card(0), 2)));
+        assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Card(0), 2)));
     }
 
     static CARD_PLAYER: MapData = MapData {
@@ -9125,7 +9242,7 @@ mod item_tests {
         end(&mut game, duel::Outcome::Won(Some(0)));
         assert_eq!(game.cards[0], 3);
         assert!(game.taken.is_empty(), "won back");
-        assert_eq!(game.notes.back(), Some(&(Gain::Card(0), 1)));
+        assert_eq!(game.notes.back(), Some(&Note::Got(Gain::Card(0), 1)));
         // Full: the oldest one the player still has goes, not the oldest.
         game.taken = core::iter::repeat_n((7, 1), duel::TAKEN).collect();
         game.taken[0] = (7, 2);
@@ -9199,7 +9316,7 @@ mod item_tests {
             audio.contains(&AudioEvent::Sfx(Sfx::Item))
                 && audio.contains(&AudioEvent::Sfx(Sfx::Talk))
         );
-        assert_eq!(game.notes.front(), Some(&(Gain::Item(0), 2)));
+        assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Item(0), 2)));
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
         assert!(matches!(
@@ -9218,7 +9335,7 @@ mod item_tests {
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);
         // Left alone, a note goes away by itself.
-        let _ = game.notes.push_back((Gain::Item(0), 1));
+        let _ = game.notes.push_back(Note::Got(Gain::Item(0), 1));
         for _ in 0..NOTE_TICKS {
             game.update(Buttons::default());
         }

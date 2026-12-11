@@ -596,7 +596,7 @@ enum Phase {
     Act(Act, u16),
     /// A monster's turn: a moment before it strikes.
     Windup(u16),
-    /// Results, one line at a time.
+    /// Won: the party cheering, ticks so far.
     Won(usize),
     Fled(u16),
     /// A monster ended the battle: ticks left.
@@ -685,7 +685,9 @@ pub struct Battle {
     /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
-    results: heapless::Vec<heapless::String<80>, 16>,
+    /// What winning brought, for notes after it: lines, and whether each
+    /// lingers, as learning does.
+    results: heapless::Vec<(Line, bool), 8>,
     /// What a monster falling left behind, until it's gone and it goes in
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
@@ -1154,13 +1156,18 @@ impl Battle {
         &self.message
     }
 
-    /// The result being shown once it's won.
+    /// What winning brought, once it's won, a line after another.
     #[cfg(test)]
-    pub fn result(&self) -> Option<&str> {
-        match self.phase {
-            Phase::Won(line) => self.results.get(line).map(|l| l.as_str()),
-            _ => None,
-        }
+    pub fn result(&self) -> Option<std::string::String> {
+        let lines = self.results.iter().map(|(line, _)| line.as_str());
+        let lines: Vec<&str> = lines.collect();
+        matches!(self.phase, Phase::Won(_)).then(|| lines.join(" "))
+    }
+
+    /// What winning brought, as lines for notes, and whether each
+    /// lingers.
+    pub fn take_results(&mut self) -> heapless::Vec<(Line, bool), 8> {
+        core::mem::take(&mut self.results)
     }
 
     /// Where party member `i` stands.
@@ -2603,17 +2610,10 @@ impl Battle {
                     }
                 }
             }
-            Phase::Won(line) => {
-                if self.results.is_empty() {
-                    return (Outcome::Won, None);
-                }
-                if pressed.a || pressed.b {
-                    if line + 1 >= self.results.len() {
-                        return (Outcome::Won, None);
-                    }
-                    self.phase = Phase::Won(line + 1);
-                }
-            }
+            // A moment's cheer, then off they go: what it brought comes in
+            // notes.
+            Phase::Won(ticks) if ticks < WIN_POSE => self.phase = Phase::Won(ticks + 1),
+            Phase::Won(_) => return (Outcome::Won, None),
             Phase::Fled(ticks) if ticks > 0 => self.phase = Phase::Fled(ticks - 1),
             Phase::Fled(_) => return (Outcome::Fled, None),
             Phase::Ending(ticks) if ticks > 0 => self.phase = Phase::Ending(ticks - 1),
@@ -3687,7 +3687,7 @@ impl Battle {
                 true => write!(line, "{last}"),
                 false => write!(line, " and {last}"),
             };
-            let _ = self.results.push(line);
+            let _ = self.results.push((line, false));
         }
         // The standing learn from their scrolls.
         let mut sound = Sfx::Win;
@@ -3713,10 +3713,8 @@ impl Battle {
                 if let Kind::Gain(growth, n) = def.kind {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
-                let _ = self.results.push(line);
-                let _ = self
-                    .results
-                    .push(heapless::String::try_from(crumble(skill, &had)).unwrap_or_default());
+                let _ = write!(line, " {}", crumble(skill, &had));
+                let _ = self.results.push((line, true));
                 sound = Sfx::LevelUp;
             }
         }
@@ -3726,10 +3724,8 @@ impl Battle {
             for skill in stats.master() {
                 let mut line = heapless::String::new();
                 let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
-                let _ = self.results.push(line);
-                let _ = self
-                    .results
-                    .push(heapless::String::try_from(crumble(skill, &had)).unwrap_or_default());
+                let _ = write!(line, " {}", crumble(skill, &had));
+                let _ = self.results.push((line, true));
                 sound = Sfx::LevelUp;
             }
         }
@@ -4229,12 +4225,6 @@ impl Battle {
                     redeeming.draw(d, &area, cards, party[m].mp)?;
                 }
             }
-            // As wide as the screen: the turns are gone.
-            Phase::Won(line) => {
-                if let Some(text) = self.results.get(line) {
-                    self.message_box(d, text, true)?;
-                }
-            }
             _ => {}
         }
         // A monster that does something with the item: its name.
@@ -4583,6 +4573,13 @@ fn blasts(item: Option<usize>) -> bool {
     item.is_some_and(|item| matches!(ITEMS[item].effect, Effect::Blast(_)))
 }
 
+/// A line of what winning brought, icons in it as characters, see
+/// [`icon_char`].
+pub type Line = heapless::String<80>;
+
+/// Ticks the party cheers once it's won, before it's over.
+const WIN_POSE: usize = crate::TICKS_PER_SECOND as usize;
+
 /// The most an icon takes in a message: in the item list's size.
 const ICON: Size = Size::new(16, 16);
 /// Where icons' characters start in a message, see [`icon_char`]: an
@@ -4618,13 +4615,18 @@ fn glyph_width(c: char) -> u32 {
     }
 }
 
-fn rich_width(text: &str) -> u32 {
+/// Whether a message has icons in it, so rows as tall as them.
+pub(crate) fn has_icons(text: &str) -> bool {
+    text.chars().any(|c| icon_of(c).is_some())
+}
+
+pub(crate) fn rich_width(text: &str) -> u32 {
     text.chars().map(glyph_width).sum()
 }
 
 /// Draws a message's `text` from `at`, in a row `height` high, everything
 /// in its middle: a $ as a coin, an icon's character as the icon.
-fn draw_rich<D: DrawTarget<Color = Rgb565>>(
+pub(crate) fn draw_rich<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     text: &str,
     at: Point,

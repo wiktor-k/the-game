@@ -106,6 +106,12 @@ pub fn marquee<D: DrawTarget<Color = Rgb565>>(
     text(&mut d.clipped(&line), s, at - Point::new(offset, 0), color)
 }
 
+/// How long [`marquee`] takes to show all of a line `len` pixels long in
+/// `width`, there and back, still at each end.
+pub fn marquee_ticks(len: u32, width: u32) -> u32 {
+    2 * MARQUEE_HOLD + len.saturating_sub(width) * MARQUEE_TICKS
+}
+
 /// How far [`marquee`] has scrolled a line `len` pixels long in `width`.
 pub fn marquee_offset(len: u32, width: u32, ticks: u32) -> i32 {
     let over = len.saturating_sub(width);

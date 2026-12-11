@@ -173,9 +173,14 @@ gives it other looks, a `script` makes it wander, like any NPC.
 What a monster does in battle is its script: see
 [`script/README.md`](../script/README.md), Battle scripts. What it leaves
 (its `drop`s) goes in the bag as it vanishes, kept even if the party then
-loses or runs (a note each then); won, one line names it all, each with its
-icon, with the AP and the gold: "Got Apple, 3 AP and $100", scrolling by if
-it doesn't fit.
+loses or runs (a note each then). Won, the party cheers for a second
+(`WIN_POSE`) and the battle is over, walking on while what it brought
+comes in notes at the top, one after another, each scrolling by if it
+doesn't fit, gone after two seconds or with A: one line names it all,
+each with its icon, with the AP and the gold, "Got Apple, 3 AP and
+$100"; then a note for each skill learnt or mastered, the scroll
+crumbling said with it ("Hero learnt Fury! ATK +3 The scroll crumbles
+away."), up for four seconds, as it's easy to miss while walking off.
 
 `(steal item n)` is what Steal can take from it, n in a hundred each, any
 number of them; without any, what it may drop (not what it always does).
@@ -231,7 +236,7 @@ tiles of that one join it. Sneaking up on one from beside or behind
 before the first turn, out of turn, so the turns come as they would
 have, a small blue "SNEAK" over its damage (an overkill's "OVERKILL"
 instead). Nothing else shows until it's over, so a monster felled by it
-leaves just its spoils. Not on a boss, nor one in ambush. Beaten monsters are
+leaves just a cheer and its spoils. Not on a boss, nor one in ambush. Beaten monsters are
 gone until the map is entered again, unless `defeated`.
 
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,
