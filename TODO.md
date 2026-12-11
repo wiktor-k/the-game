@@ -9,7 +9,6 @@
 
 - The gear picker gets room for the item's description, a last warning
   before equipping something cursed.
-- Script numbers: arithmetic, e.g. `(take-money (- (money) 5))`.
 - Bad and cursed gear (designed 2026-12-05):
   - Scrolls burned into gear: filled dots in the description, shown only
     while worn; A on one says it won't come out. Descriptions warn: plain
@@ -44,17 +43,23 @@
     flag): two Brawl Bands, the Night Fang, a Lotus Charm, Triple AP and
     triple-mastering accessories (plain properties, not refinable), the
     refiner.
-- Monster scripting (items 2–6, 18, 31):
-  - Per-enemy state: flags and counters, plus its own turn counter, for
-    sequences (first this, then that) and phases.
-  - Reacting to what hit it: `(on hit fire …)` / `(on cast fire …)`,
-    several blocks; a charge interrupted by one element.
-  - `(become id)`: replace itself (CT goblin losing its hammer, a counter
-    phase that looks different); `(summon id)` / a slime splitting in two.
+- Monster scripting (items 2–6, 18, 31), decided 2026-12-11:
+  - Per-monster flags, `self:charging` (as `here:` on maps), and `(turn)`,
+    its turn number: `(when (= (turn) 3) …)`. Counters later.
+  - Reacting to what hit it: `(on hit …)` plain hits, `(on cast fire …)`
+    the party's spells, several blocks. A charge is a flag and a message,
+    broken by e.g. `(on cast ice (clear self:charging) (say "…"))`; a
+    charging look (glow) later.
+  - `(become id)`: replace itself, keeping its share of HP (a flag for
+    full HP); `(summon id)` and splitting, next to it, up to 4 monsters; a
+    split shares its HP (each half), configurable likewise. A changed
+    appearance (a counter phase that looks different) later.
   - `(use apple)` like the player, with a "who uses what" popup; scrolls
-    hit the party.
-  - Targets for commands: last attacker, whoever gave it an item, a
-    random party member (a racoon fed food heals its giver).
+    hit the party. Unlimited, as in JRPGs; later maybe a stock,
+    `(carries apple 2)`, that Steal takes from.
+  - Targets: an optional last word on actions, `(attack last)` (last
+    attacker), `(heal giver)` (whoever gave it an item: a racoon fed food
+    heals its giver), `(fire 30 random)`; the default as now.
 - Script language:
   - A language server (`lsp-server`) and a small VS Code extension to
     start it: errors as you type (unknown names squiggled), formatting,

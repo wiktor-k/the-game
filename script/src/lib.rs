@@ -172,9 +172,9 @@ pub enum Op {
     /// next is read, fades in and they get up.
     Wake,
     /// Gold for the party.
-    GiveGold(u16),
+    GiveGold(Num),
     /// Takes this much money, or all there is.
-    TakeGold(u16),
+    TakeGold(Num),
     /// Plays a sound effect.
     Sound(u16),
     /// Opens a shop selling these items.
@@ -394,8 +394,8 @@ impl Op {
             Op::Save => "Op::Save".into(),
             Op::Sleep => "Op::Sleep".into(),
             Op::Wake => "Op::Wake".into(),
-            Op::GiveGold(gold) => format!("Op::GiveGold({gold})"),
-            Op::TakeGold(gold) => format!("Op::TakeGold({gold})"),
+            Op::GiveGold(gold) => format!("Op::GiveGold({})", gold.to_rust()),
+            Op::TakeGold(gold) => format!("Op::TakeGold({})", gold.to_rust()),
             Op::JumpIfCompare {
                 left,
                 cmp,
@@ -403,7 +403,9 @@ impl Op {
                 value,
                 target,
             } => format!(
-                "Op::JumpIfCompare {{ left: Num::{left:?}, cmp: Cmp::{cmp:?}, right: Num::{right:?}, value: {value}, target: {target} }}"
+                "Op::JumpIfCompare {{ left: {}, cmp: Cmp::{cmp:?}, right: {}, value: {value}, target: {target} }}",
+                left.to_rust(),
+                right.to_rust()
             ),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
@@ -1668,13 +1670,64 @@ pub fn consts(src: &str) -> Result<Vec<(String, String)>, String> {
     Ok(list)
 }
 
-/// A number a condition compares: a constant, the money there is, or how
-/// many of an item are in the bag.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A number: a constant, the money there is, how many of an item are in
+/// the bag, or two worked out.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Num {
     Int(u32),
     Money,
     Count(u16),
+    Calc(Calc, Box<Num>, Box<Num>),
+}
+
+impl Num {
+    fn to_rust(&self) -> String {
+        match self {
+            Num::Calc(calc, a, b) => {
+                format!(
+                    "Num::Calc(Calc::{calc:?}, &{}, &{})",
+                    a.to_rust(),
+                    b.to_rust()
+                )
+            }
+            num => format!("Num::{num:?}"),
+        }
+    }
+
+    /// What it comes to with `money` and the bag's `count` of each item;
+    /// `None` for a division by 0.
+    pub fn value(&self, money: u32, count: &impl Fn(u16) -> u32) -> Option<u32> {
+        match *self {
+            Num::Int(n) => Some(n),
+            Num::Money => Some(money),
+            Num::Count(item) => Some(count(item)),
+            Num::Calc(calc, ref a, ref b) => {
+                calc.apply(a.value(money, count)?, b.value(money, count)?)
+            }
+        }
+    }
+}
+
+/// Working two numbers out: never below 0 nor past the most there can be;
+/// a division rounds down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Calc {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl Calc {
+    /// `a` and `b` worked out; `None` for a division by 0.
+    pub fn apply(self, a: u32, b: u32) -> Option<u32> {
+        match self {
+            Calc::Add => Some(a.saturating_add(b)),
+            Calc::Sub => Some(a.saturating_sub(b)),
+            Calc::Mul => Some(a.saturating_mul(b)),
+            Calc::Div => a.checked_div(b),
+        }
+    }
 }
 
 /// How a condition compares two numbers.
@@ -2395,7 +2448,7 @@ impl<'a> Compiler<'a> {
             }
             "give-money" | "take-money" => {
                 arity(1..=1)?;
-                let gold = int(&args[0], 1..=9999)? as u16;
+                let gold = self.num(&args[0])?;
                 self.ops.push(if head == "give-money" {
                     Op::GiveGold(gold)
                 } else {
@@ -2925,16 +2978,33 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// A number in a comparison: `5`, `(money)` or `(count item)`.
+    /// A number: `5`, `(money)`, `(count item)`, or `+`, `-`, `*` or `/`
+    /// of two or more of them, from the left: `(- (money) 5)`.
     fn num(&self, expr: &Expr) -> Result<Num, String> {
         if let Expr::Int(..) = expr {
             return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32));
         }
+        let calc = |op: &str| match op {
+            "+" => Some(Calc::Add),
+            "-" => Some(Calc::Sub),
+            "*" => Some(Calc::Mul),
+            "/" => Some(Calc::Div),
+            _ => None,
+        };
         match form(expr)? {
             ("money", [], _) => Ok(Num::Money),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
+            (op, [first, rest @ ..], _)
+                if !rest.is_empty()
+                    && let Some(calc) = calc(op) =>
+            {
+                rest.iter().try_fold(self.num(first)?, |a, b| {
+                    Ok(Num::Calc(calc, Box::new(a), Box::new(self.num(b)?)))
+                })
+            }
             (_, _, line) => Err(format!(
-                "line {line}: expected a number, (money) or (count item)"
+                "line {line}: expected a number, (money), (count item), or (+ a b), \
+                 (- a b), (* a b) or (/ a b)"
             )),
         }
     }
@@ -3221,6 +3291,12 @@ mod tests {
         gold: u32,
     }
 
+    /// What `n` comes to in `state`.
+    fn num(n: &Num, state: &State) -> u32 {
+        let count = |item: u16| u32::from(state.items[usize::from(item)]);
+        n.value(state.gold, &count).unwrap_or(0)
+    }
+
     /// Runs a section, ignoring movement, and returns what was said.
     fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
         let mut said = Vec::new();
@@ -3287,12 +3363,13 @@ mod tests {
                     None
                 }
                 Op::GiveGold(gold) => {
+                    let gold = num(gold, state);
                     said.push(format!("{gold} gold"));
-                    state.gold += u32::from(*gold);
+                    state.gold += gold;
                     None
                 }
                 Op::TakeGold(gold) => {
-                    state.gold = state.gold.saturating_sub(u32::from(*gold));
+                    state.gold = state.gold.saturating_sub(num(gold, state));
                     None
                 }
                 Op::JumpIfCompare {
@@ -3301,14 +3378,7 @@ mod tests {
                     right,
                     value,
                     target,
-                } => {
-                    let num = |n: &Num| match *n {
-                        Num::Int(n) => n,
-                        Num::Money => state.gold,
-                        Num::Count(item) => u32::from(state.items[usize::from(item)]),
-                    };
-                    (cmp.holds(num(left), num(right)) == *value).then_some(*target)
-                }
+                } => (cmp.holds(num(left, state), num(right, state)) == *value).then_some(*target),
                 Op::Ask(text) => {
                     said.push(text.clone());
                     match &script.ops[pc + 1 + state.answer] {
@@ -3403,6 +3473,39 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["too poor"]);
         let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
         assert!(err("(on interact (when (> (gold) 1) (end)))").contains("expected a number"));
+        assert!(err("(on interact (when (> (+ 1) 1) (end)))").contains("expected a number"));
+    }
+
+    /// Arithmetic: from the left, never below 0; dividing by 0 is a
+    /// mistake.
+    #[test]
+    fn arithmetic() {
+        let src = r#"(on interact
+            (take-money (- (money) 5))
+            (give-money (* (count potion) 10 2))
+            (when (= (money) (+ 5 40)) (say "right"))
+            (when (> (- 1 2 3) 0) (say "below 0"))
+            (when (= (/ 7 2) 3) (say "rounds down")))"#;
+        let mut state = State {
+            gold: 12,
+            items: [2, 0],
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["40 gold", "right", "rounds down"]);
+        assert_eq!(
+            Num::Calc(Calc::Div, Box::new(Num::Int(1)), Box::new(Num::Int(0))).value(0, &|_| 0),
+            None
+        );
+        let script = compile(
+            "(on interact (give-money (- (money) 5)))",
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap();
+        assert_eq!(
+            script.ops[script.talk.unwrap()].to_rust(),
+            "Op::GiveGold(Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5)))"
+        );
     }
 
     /// Stealing: a skill mastered by points alone; a monster's own steal

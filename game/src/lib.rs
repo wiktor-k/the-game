@@ -4928,7 +4928,7 @@ mod tests {
                 target: 2,
             },
             npc::Op::Set(0),
-            npc::Op::TakeGold(5),
+            npc::Op::TakeGold(npc::Num::Int(5)),
             npc::Op::End,
         ];
         let def = npc::NpcDef {
@@ -4942,6 +4942,30 @@ mod tests {
         assert!(!game.flags[0], "3 < 5 should jump past the set");
         assert_eq!(game.gold, 0);
         assert_eq!(game.take_traps()[..], ["take-money: not that much money"]);
+    }
+
+    /// Money worked out: half of it given; a division by 0 is a trap and
+    /// 0.
+    #[test]
+    fn money_worked_out() {
+        use npc::{Calc, Num};
+        let mut game = in_the_village();
+        (game.sleep, game.dialogue) = (None, None);
+        static OPS: [npc::Op; 3] = [
+            npc::Op::GiveGold(Num::Calc(Calc::Div, &Num::Money, &Num::Int(2))),
+            npc::Op::TakeGold(Num::Calc(Calc::Div, &Num::Money, &Num::Int(0))),
+            npc::Op::End,
+        ];
+        let def = npc::NpcDef {
+            ops: &OPS,
+            start: Some(0),
+            ..*game.npcs[0].def
+        };
+        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        game.gold = 10;
+        game.update(Buttons::default());
+        assert_eq!(game.gold, 15);
+        assert_eq!(game.take_traps()[..], ["division by 0"]);
     }
 
     /// `(trap "text")` tells the console, as does joining a full party.

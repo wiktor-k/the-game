@@ -19,13 +19,53 @@ const SPEED: i32 = 8;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 const MAX_OPS_PER_TICK: usize = 64;
 
-/// A number a condition compares, see [`Op::JumpIfCompare`].
+/// A number: a constant, the money there is, how many of an item are in
+/// the bag, or two worked out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)] // which are made depends on the scripts
 pub enum Num {
     Int(u32),
     Money,
     Count(u16),
+    Calc(Calc, &'static Num, &'static Num),
+}
+
+impl Num {
+    /// What it comes to with `money` and the bag, `inventory`; `None` for a
+    /// division by 0.
+    fn value(self, money: u32, inventory: &[u8]) -> Option<u32> {
+        match self {
+            Num::Int(n) => Some(n),
+            Num::Money => Some(money),
+            Num::Count(item) => Some(u32::from(inventory[usize::from(item)])),
+            Num::Calc(calc, a, b) => {
+                calc.apply(a.value(money, inventory)?, b.value(money, inventory)?)
+            }
+        }
+    }
+}
+
+/// Working two numbers out: never below 0 nor past the most there can be;
+/// a division rounds down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on the scripts
+pub enum Calc {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl Calc {
+    /// `a` and `b` worked out; `None` for a division by 0.
+    fn apply(self, a: u32, b: u32) -> Option<u32> {
+        match self {
+            Calc::Add => Some(a.saturating_add(b)),
+            Calc::Sub => Some(a.saturating_sub(b)),
+            Calc::Mul => Some(a.saturating_mul(b)),
+            Calc::Div => a.checked_div(b),
+        }
+    }
 }
 
 /// How a condition compares two numbers.
@@ -177,9 +217,9 @@ pub enum Op {
     /// The leader wakes up in this bed, in the dark until the next words
     /// are read; goes on right away.
     Wake,
-    GiveGold(u16),
+    GiveGold(Num),
     /// Takes this much money, or all there is (a trap then).
-    TakeGold(u16),
+    TakeGold(Num),
     /// Jump to `target` if `left cmp right` equals `value`.
     JumpIfCompare {
         left: Num,
@@ -476,6 +516,16 @@ pub struct World<'a> {
     pub player: &'a Actor,
     /// Hitbox and level of the player (first) and every NPC.
     pub actors: &'a [(Rectangle, u8)],
+}
+
+impl World<'_> {
+    /// What `n` comes to; a trap and 0 for a division by 0.
+    fn num(&mut self, n: Num) -> u32 {
+        n.value(*self.gold, self.inventory).unwrap_or_else(|| {
+            let _ = self.traps.push("division by 0");
+            0
+        })
+    }
 }
 
 /// A script's `(sleep)`: the leader lies down in the bed, the screen fades
@@ -989,14 +1039,16 @@ impl Npc {
                     thread.wait = Wait::Done;
                 }
                 Op::GiveGold(gold) => {
-                    *world.gold = world.gold.saturating_add(u32::from(gold));
+                    let gold = world.num(gold);
+                    *world.gold = world.gold.saturating_add(gold);
                     let _ = world.sounds.push(Sfx::Coin);
                 }
                 Op::TakeGold(gold) => {
-                    if *world.gold < u32::from(gold) {
+                    let gold = world.num(gold);
+                    if *world.gold < gold {
                         let _ = world.traps.push("take-money: not that much money");
                     }
-                    *world.gold = world.gold.saturating_sub(u32::from(gold));
+                    *world.gold = world.gold.saturating_sub(gold);
                     let _ = world.sounds.push(Sfx::Coin);
                 }
                 Op::JumpIfCompare {
@@ -1006,12 +1058,7 @@ impl Npc {
                     value,
                     target,
                 } => {
-                    let num = |n: Num| match n {
-                        Num::Int(n) => n,
-                        Num::Money => *world.gold,
-                        Num::Count(item) => u32::from(world.inventory[usize::from(item)]),
-                    };
-                    if cmp.holds(num(left), num(right)) == value {
+                    if cmp.holds(world.num(left), world.num(right)) == value {
                         thread.pc = target;
                     }
                 }
