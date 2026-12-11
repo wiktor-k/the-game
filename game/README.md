@@ -229,7 +229,8 @@ tiles of that one join it. Sneaking up on one from beside or behind
 (walking, with B held, helps) and pressing A from up to a tile away
 (`FIRST_STRIKE`) is a first strike: "First strike!", and the leader's
 plain Attack lands before the first turn, out of turn, so the turns come
-as they would have. Not on a boss, nor one in ambush. Beaten monsters are
+as they would have; the column of turns shows only once it's over, so a
+monster felled by it leaves just its spoils. Not on a boss, nor one in ambush. Beaten monsters are
 gone until the map is entered again, unless `defeated`.
 
 Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,

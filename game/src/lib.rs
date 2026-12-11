@@ -7083,10 +7083,29 @@ mod battle_tests {
             if battle.commanding() || battle.enemy_hp(0) < full {
                 break;
             }
+            assert!(!battle.shows_turns(), "the turns before it struck");
             game.update(Buttons::default());
         }
         let battle = game.battle.as_ref().unwrap();
         assert!(said && battle.enemy_hp(0) < full, "no first strike");
+        // The turns show once it's over.
+        for _ in 0..300 {
+            if game.battle.as_ref().unwrap().commanding() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.as_ref().unwrap().shows_turns());
+        // Felled by it: the turns never show, only what it left.
+        let mut game = behind(0, 12);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_steady(true);
+        battle.set_enemy_hp(0, 1);
+        while let Some(battle) = &game.battle {
+            assert!(!battle.shows_turns() && !battle.commanding());
+            game.update(A);
+            game.update(Buttons::default());
+        }
         assert!(behind(0, 20).battle.is_none(), "too far");
         let boss = assets::MONSTERS.iter().position(|m| m.boss).unwrap() as u16;
         assert!(behind(boss, 12).battle.is_none(), "a boss");

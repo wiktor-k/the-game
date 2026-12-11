@@ -736,7 +736,7 @@ pub struct Battle {
     /// otherwise.
     pub cards: bool,
     /// The leader sneaked up on the first monster: they strike it once,
-    /// before the first turn, out of turn.
+    /// before the first turn, out of turn; until then, no turns shown.
     pub first_strike: bool,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
@@ -1492,7 +1492,7 @@ impl Battle {
     }
 
     fn next_turn(&mut self, party: &mut Party) {
-        self.practising = None;
+        (self.practising, self.first_strike) = (None, false);
         let Some(next) = self.first(&self.wait, party) else {
             return;
         };
@@ -1564,6 +1564,12 @@ impl Battle {
             kill,
             drain: false,
         }
+    }
+
+    /// Whether the column of turns shows: not while a first strike plays
+    /// out, so a monster felled by it never sees it, nor once it's won.
+    pub(crate) fn shows_turns(&self) -> bool {
+        !self.first_strike && !matches!(self.phase, Phase::Won(_))
     }
 
     fn roll(&mut self) -> u32 {
@@ -2382,7 +2388,7 @@ impl Battle {
             }
             Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
             // Struck first: then the turns as they'd have been.
-            Phase::Gather(_) if core::mem::take(&mut self.first_strike) && party[0].hp > 0 => {
+            Phase::Gather(_) if self.first_strike && party[0].hp > 0 => {
                 self.say(format_args!("First strike!"));
                 let strike = self.plain_attack(0, 0, party);
                 self.phase = Phase::Act(strike, 0);
@@ -4057,8 +4063,8 @@ impl Battle {
         // current turn has the cursor; the rest are set in more the longer
         // they come after the one before. Whoever is being chosen as a target
         // lights up, to see when they act.
-        // Not once it's won.
-        if !matches!(self.phase, Phase::Won(_)) {
+        // Not once it's won, nor before a first strike is over.
+        if self.shows_turns() {
             let order = self.turn_order(party);
             let shown = order.len();
             // Each turn a pixel or more right of the one before: the longer it
