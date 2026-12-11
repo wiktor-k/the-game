@@ -59,7 +59,7 @@
 
 ; Strong: from the people who play, and the mine's depths.
 
-(card mom-card "Mom" "OldWoman" (strength 5) (arrows n e s w nw)
+(card mom-card "Mom" "Woman" (strength 5) (arrows n e s w nw)
   "Always right."
   unique)
 

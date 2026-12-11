@@ -200,7 +200,7 @@
             (say &quot;Be careful out there, dear.&quot;)
             (say &quot;Did you eat your breakfast?&quot;)))
         (say &quot;Come home once the elder's errand is done. We'll cook something nice.&quot;)))))</property>
-    <property name="sprite" value="OldWoman"/>
+    <property name="sprite" value="Woman"/>
    </properties>
    <point/>
   </object>

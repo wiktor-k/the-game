@@ -136,7 +136,7 @@
       (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)
       (if (won) (say &quot;My, you're a natural!&quot;) (say &quot;Ha! I've still got it.&quot;)))
     (&quot;Not now&quot;)))</property>
-    <property name="sprite" value="Woman"/>
+    <property name="sprite" value="OldWoman"/>
    </properties>
    <point/>
   </object>
