@@ -258,7 +258,7 @@ small arrow under it on Status (down goes to the next) and arrows either
 side in Equip's and Skills' lists (left and right do). Battles won give
 the monsters' `(ap n)` to each scroll in the weapons of those standing,
 75% each with both slots learning or mastering (mastering's HP shares the
-same way); at `learn` AP the skill is learnt and the scroll crumbles away.
+same way, rounded up, so a Card catch counts 1 either way); at `learn` AP the skill is learnt and the scroll crumbles away.
 Two of the same spell or technique learn or master it together, so half
 as fast again, and both crumble; two of the same gain each learn one of
 their own. Taking a scroll out, or changing the weapon, loses its
@@ -275,8 +275,8 @@ Thief Scroll teaches it), takes an item from a foe: the first of its steal
 list, rarest first, that comes up at its chance, off the list then; "Couldn't
 steal." if none does, "Nothing to steal." once it's empty. Learning, it
 fails as often as other skills do. What it takes counts towards mastering
-it, 100 less the item's chance (the rarer, the more); mastered, it has two
-goes at each.
+it, the rarer the more: a tenth of 100 less the item's chance, rounded up,
+1 to 10; mastered, it has two goes at each.
 
 Card, `(card id "Name" (mp n) (learn n) (master n) "About.")` (the Card
 Scroll teaches it), needs the Cards (grey in the list without them, "Needs
@@ -287,7 +287,7 @@ up in smoke as if beaten, its card rising where it stood, "Got Slime
 card!" and in the Cards right away; it leaves no gold, AP or drops, and
 its `(on dead …)` doesn't run. A miss says "It slips free!" and uses the
 turn; a boss, or a monster with no card, "No card for it." before
-anything. Each catch counts 100 towards mastering it. Mastered, it brings
+anything. Each catch counts 1 towards mastering it, `(master 12)`. Mastered, it brings
 `(redeem id "Name" (of card) (mp n) "About.")`, Card★: a card for the two
 items in its `(becomes …)`, from the Skills tab (yellow, like Care) or in
 battle, where it uses the turn. It opens the Cards, "Redeem", the

@@ -4081,7 +4081,7 @@ mod tests {
     /// before it that can be mastered.
     #[test]
     fn card_and_redeeming() {
-        let card = r#"(card c "C" (mp 4) (learn 9) (master 1200) "C.")"#;
+        let card = r#"(card c "C" (mp 4) (learn 9) (master 12) "C.")"#;
         let list = skills(&format!(
             r#"{card} (redeem r "C" (of c) (mp 1) (rank 2) "R.")"#
         ));

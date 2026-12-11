@@ -290,7 +290,13 @@ const AMBUSH_SHOWS: u16 = 2 * FX_FRAME;
 /// none; and what each capture counts towards mastering it.
 const CAPTURE_LEAST: u32 = 5;
 const CAPTURE_MOST: u32 = 90;
-const CAPTURE_PRACTICE: u16 = 100;
+const CAPTURE_PRACTICE: u16 = 1;
+
+/// What stealing an item there was `chance` in a hundred of counts towards
+/// mastering Steal: the rarer, the more, from 1 to 10.
+pub(crate) fn steal_practice(chance: u8) -> u16 {
+    u16::from(100 - chance.min(100)).div_ceil(10).max(1)
+}
 /// A puff of smoke, for a monster changed or come.
 const PUFF_TICKS: u16 = SMOKE_FRAMES * FX_FRAME;
 
@@ -3325,7 +3331,7 @@ impl Battle {
                     let item = usize::from(item);
                     inventory[item] = inventory[item].saturating_add(1).min(items::MAX_COUNT);
                     self.say(format_args!("Stole {}!", ITEMS[item].name));
-                    self.practise(party, 100 - u16::from(chance));
+                    self.practise(party, steal_practice(chance));
                     return Sfx::Item;
                 }
                 self.say(format_args!("Couldn't steal."));

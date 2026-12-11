@@ -319,7 +319,8 @@ impl Stats {
             if let (Some((s, progress)), Some(socketed)) = (self.mastering(n), &mut self.scrolls[n])
                 && s == skill
             {
-                let own = u32::from(socketed.ap) + u32::from(hp) * share / 100;
+                // Rounded up: a catch counts 1, shared or not.
+                let own = u32::from(socketed.ap) + (u32::from(hp) * share).div_ceil(100);
                 socketed.ap = own.min(progress.needed) as u16;
             }
         }
@@ -1170,6 +1171,22 @@ mod tests {
         stats.learnt[fire] = 1;
         stats.practise(fire, 100);
         assert_eq!(stats.mastering(0).unwrap().1.ap, 75);
+    }
+
+    /// A use's share rounds up: a Card catch counts 1 with the other slot
+    /// learning too, so twelve master it either way.
+    #[test]
+    fn a_shared_catch_counts_one() {
+        let card = skill("card");
+        let (mut stats, _) = hero(&["card-scroll", "ice-scroll"]);
+        stats.learnt[card] = 1;
+        for _ in 0..11 {
+            stats.practise(card, 1);
+        }
+        assert_eq!(stats.mastering(0).unwrap().1.ap, 11);
+        assert!(stats.master().is_empty());
+        stats.practise(card, 1);
+        assert_eq!(stats.master().as_slice(), [card]);
     }
 
     /// Mastering: a scroll of a spell known already counts what its uses

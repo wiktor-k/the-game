@@ -5609,7 +5609,8 @@ mod battle_tests {
         let left = game.battle.as_ref().unwrap().steal_list(0).to_vec();
         let (_, chance) = *list.iter().find(|item| !left.contains(item)).unwrap();
         let progress = game.party[0].mastering(0).map(|(_, p)| p.ap);
-        assert_eq!(progress, Some(100 - u32::from(chance)));
+        assert_eq!(progress, Some(u32::from(battle::steal_practice(chance))));
+        assert_eq!([5, 20, 95, 100].map(battle::steal_practice), [10, 8, 1, 1]);
     }
 
     /// A Mirror, from the Skill command, sends a monster's spells back at

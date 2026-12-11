@@ -117,10 +117,10 @@
 (double frost-skip "Frost Skip" (of stone-skip ice) (hit 130)
   "Stone Skip with a stone of ice.")
 
-(steal steal "Steal" (mp 2) (learn 120) (master 1000)
+(steal steal "Steal" (mp 2) (learn 120) (master 100)
   "Takes something a foe has.")
 
-(card card "Card" (mp 4) (learn 150) (master 1200)
+(card card "Card" (mp 4) (learn 150) (master 12)
   "Turns a weak foe into its card.")
 
 (redeem card-star "Card" (of card) (mp 1) (rank 2)
