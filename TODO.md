@@ -64,11 +64,8 @@
   - A language server (`lsp-server`) and a small VS Code extension to
     start it: errors as you type (unknown names squiggled), formatting,
     item/skill/flag completion.
-  - Docs to `script/README.md`, RFC style: variants (map, battle), a
-    dry `## \`command\`` section each, with real examples.
   - `(button interact)` in text: the key's glyph (A in an inverse circle
     on the console, the key on web/sim; the assets have key graphics).
-- README split into short technical sub-READMEs (firmware setup, maps…).
 - Skills as scripts: animation, sounds and when each number pops (4 hits
   of 70%), shared by monsters and the party so techs move both ways.
 

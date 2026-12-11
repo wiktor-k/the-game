@@ -15,7 +15,7 @@
 //! They compile to a flat list of [`Op`]s with jumps, which the game runs
 //! without allocating. Flag, item and character names become numbers; items
 //! and characters must be defined in their lists (see [`items`] and
-//! [`characters`]). See the README for the list of commands.
+//! [`characters`]). See `README.md` here for the language.
 
 mod fmt;
 mod read;

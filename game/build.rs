@@ -4,7 +4,7 @@
 //!   file (`village.tmx` → `VILLAGE`), listed in `MAPS`. All tiles used by
 //!   the maps are packed into one atlas, `TILES`, so unused parts of the
 //!   tilesets cost no flash.
-//!   See the README for how layers and objects are interpreted.
+//!   See `maps/README.md` for how layers and objects are interpreted.
 //!
 //! Images are stored as RGB565 (little endian) with a colour key for
 //! transparency.

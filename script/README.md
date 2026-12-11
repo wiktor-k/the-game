@@ -1,0 +1,871 @@
+# Scripts
+
+What NPCs and monsters do is written in a small Lisp, compiled by
+`game/build.rs` (with this crate) into a flat list of ops that the game
+runs without allocating. Flag, item and character names become numbers.
+Mistakes are reported at build time with the file or NPC and the line,
+including names that aren't in `items.lisp` and the other lists.
+
+There are two variants:
+
+- **Map scripts**, of NPCs and props on a map (see `game/maps/README.md`):
+  they run alongside the game, wait, walk and talk.
+- **Battle scripts**, of monsters in `game/monsters.lisp`: they decide what
+  the monster does, without waiting.
+
+Each command below says which it's for. Both share `if`, `when`,
+`unless`, `do`, `one-of`, `end`, `say` and the conditions `chance`, `not`,
+`and` and `or`.
+
+## Syntax
+
+A script is S-expressions: lists in parentheses, symbols (`met-old-man`,
+`here:puddle-frozen`), whole numbers and strings in double quotes (`\"` for
+a quote, `\n` to break a line). `;` starts a comment, to the end of the
+line. Text is ASCII only for now.
+
+At the top level, a script is sections, `(on name …)`, each a list of
+commands run in order:
+
+```lisp
+(on start
+  (loop (walk right 4) (wait 90) (walk left 4) (wait 90)))
+
+(on interact
+  (face player)
+  (if met-old-man
+    (say "Still here?")
+    (do (say "Hello!" "This is a second box.")
+        (set met-old-man))))
+```
+
+`{id}` in any text is a name, written in when the script is built: a
+`(const id "text")` from `game/consts.lisp`, or a character's (`{rin}` is
+"Rin").
+
+Flags are global, created on first use, and saved. One starting with
+`here:` lasts only while the player stays on the map; one starting with
+`tomorrow:` is set by `tomorrow` until the next night's sleep.
+
+## Formatting
+
+`cargo run -p script` formats the scripts in `game/`: `.lisp` files and
+those in maps. With `--check` it only lists what needs it; given paths, it
+formats just those; given `-`, standard input to standard output. A line
+aligned with the first argument stays so, any other goes two spaces past
+the paren still open, and a line of only `)` joins the one before; line
+breaks and comments stay.
+
+In VS Code (`.vscode/`), with the recommended Custom Local Formatters
+extension, `.lisp` files are formatted on save and highlighted as Clojure;
+the build task (Ctrl+Shift+B) shows script errors in their file.
+
+## Map scripts
+
+An NPC's script is its `script` property in Tiled, or a file named by
+`script-file`, relative to the map. A chest's or plot's `then` and a map's
+`init` are commands without sections.
+
+Sections:
+
+- `(on start …)`: runs from the beginning, its first steps before the map
+  is even shown (so an NPC that hides itself is never seen).
+- `(on interact …)`: runs instead while the player talks to the NPC (A while
+  facing it), then `start` carries on where it was.
+- `(on touch …)`: when the player walks into it.
+- `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
+- `(on event name …)`: when a monster's script triggers `name`, see
+  `trigger`.
+
+Scripts run alongside the game: a text box doesn't stop anything, and
+walking away closes it (further than `TALK_RANGE`, or a little further than
+where it started for someone further off, like a monster that reached for
+the party), ending that section; walking away from a question ends the
+script. A monster doesn't attack while its NPC talks or handles an event.
+
+## Battle scripts
+
+A monster's script is in its `(monster …)` in `game/monsters.lisp`. It
+decides, it doesn't wait: each section runs from the top until an
+action, which is what the monster does.
+
+Sections:
+
+- `(on turn …)`: its turn; without an action (or a script), it attacks.
+- `(on attacked …)`: after someone in the party strikes it: an action is
+  its answer, at whoever struck, and doesn't use up its turn.
+- `(on dead …)`: as it falls, with its `drop`s. An action is one last
+  thing before it's gone.
+- `(on item id …)`, once per item: when the party gives it that item in
+  battle. After the party, choosing who gets it, comes any monster with a
+  section for it; for a scroll, choosing it as the target does this
+  instead of the spell. It takes it, and the section runs like `(on
+  attacked …)`. Items some monster takes are in the battle's item list
+  even if they're of no use to the party (`CONSUMABLES`).
+
+```lisp
+(monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
+  (on turn
+    (if (chance 40) (do (say "Drain!") (drain)) (attack)))
+  (on dead (drop onigiri 25) (drop apple 50)))
+```
+
+## `include`
+
+```
+(include "file")
+```
+
+Map, at the top level. Brings in the sections of a file next to the map,
+up to 4 deep. The chickens walk each their own way and share their talk:
+
+```lisp
+(on start
+  (loop
+    (wander 2)
+    (one-of (wait 20) (wait 50) (wait 90))))
+
+(include "chicken.lisp")
+```
+
+## `say`
+
+```
+(say "text" …)
+```
+
+Both. On the map, a text box per string. In battle, a battle message.
+
+```lisp
+(say "Good morning, Hero!"
+     "The elder is waiting for you. Don't keep him waiting!")
+```
+
+## `walk`
+
+```
+(walk dir tiles)
+```
+
+Map. Walks `tiles` tiles `up`, `down`, `left` or `right`, waiting while
+something is in the way, so keep its route clear of walls and of other
+NPCs' routes.
+
+```lisp
+(walk up 1)
+```
+
+## `wander`
+
+```
+(wander tiles)
+```
+
+Map. A tile's step in a free direction, at random, never more than `tiles`
+from where the NPC started. It only sets off where nobody is, and gives up
+the step when someone gets in the way, so nobody waits on it for good.
+
+```lisp
+(loop (wander 3) (one-of (wait 40) (wait 90)))
+```
+
+## `face`
+
+```
+(face dir)
+(face player)
+```
+
+Map. Turns `up`, `down`, `left`, `right`, or towards the player.
+
+## `wait`
+
+```
+(wait ticks)
+```
+
+Map. Waits; 60 ticks a second.
+
+## `lock`
+
+```
+(lock)
+```
+
+Map. The player can't walk away, or open the menu, until the talk (or
+event) ends, and texts stay open however far off whoever says them is: for
+scenes.
+
+```lisp
+(on event card-game
+  (lock)
+  (if (enough-cards) …))
+```
+
+## `open`
+
+```
+(open)
+```
+
+Map. A chest's lid opens until the talk ends.
+
+## `set`, `clear`
+
+```
+(set flag)
+(clear flag)
+```
+
+Map. Sets or clears a flag.
+
+```lisp
+(unless got-allowance
+  (say "Here's your allowance. Don't spend it all at once!")
+  (give-money 200)
+  (set got-allowance))
+```
+
+## `tomorrow`
+
+```
+(tomorrow flag)
+```
+
+Map. Sets `flag` after the next night's sleep; `tomorrow:flag` is set until
+then. The hen lays an egg by the next morning:
+
+```lisp
+(if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid))
+```
+
+## `give`, `take`
+
+```
+(give item n)
+(take item n)
+(take picked)
+```
+
+Map. `n` is optional, 1 by default. `(take picked)` takes one of what the
+last `pick-item` got. A card is given only if the player has the Cards
+(`card-case`).
+
+```lisp
+(give turnip-seeds 3)
+```
+
+## `give-money`, `take-money`
+
+```
+(give-money n)
+(take-money n)
+```
+
+Map. `n` is any number (see Numbers). Taking more than there is takes all
+there is, and traps.
+
+```lisp
+(give-money 200)
+(take-money (/ (money) 2))
+```
+
+## `ask`
+
+```
+(ask "text" ("choice" …) …)
+```
+
+Map. A question with 2 to 4 choices; runs the commands after the one
+picked. The last choice backs out: B picks it. Walking away answers
+nothing and ends the script.
+
+A choice may be guarded, `(when cond ("choice" …))` or `(unless …)`:
+offered only then. Up to 3 in a question; it's compiled once for each way
+they go, so each way needs 1 to 4 choices.
+
+```lisp
+(ask "Going into that old mine? Want me to come along?"
+  ("Yes, join me!"
+    (if (party-full)
+      (say "Your party's full. Make some room and come back.")
+      (do (say "Just like old times! Lead the way.")
+          (join rin)
+          (hide))))
+  ("Not now."
+    (say "Suit yourself. I'll be here, punching wood.")))
+```
+
+```lisp
+(ask "A game?" (when (enough-cards) ("Play" …)) ("Leave" (break)))
+```
+
+## `pick-item`, `take-items`
+
+```
+(pick-item item …)
+(pick-item (item …) … (else …))
+(pick-item ((a b) …) …)
+(pick-item "text" …)
+(take-items …)
+```
+
+Map. Asks the player to pick one of these items, listed on top; the rest
+are greyed out and can't be picked.
+
+- With plain items, it goes on if one is picked, and ends the script
+  otherwise.
+- With a branch per item, `(item …)`, it runs the one picked; an
+  `(else …)` among them runs if nothing is picked, and the script goes on
+  after.
+- A branch for a pair, `((a b) …)`: picking either asks "And with what?"
+  for the other, then runs it. One of a pair is greyed out without
+  something in the bag to go with it; an item can't be both alone and in a
+  pair.
+- A string first asks with it instead of "Use what?".
+- `food` stands for anything edible (what heals or revives).
+- A branch may be guarded with `when` or `unless`, as in `ask` (not a
+  pair).
+
+`take-items` is the same, taking what's picked from the bag first (both of
+a pair).
+
+```lisp
+(on touch
+  (pick-item small-key)
+  (take small-key)
+  (sound door)
+  (set stairs-unlocked)
+  (hide))
+```
+
+```lisp
+(pick-item "Cook with what?"
+  ((onigiri fish) (take onigiri) (take fish) (give sushi)
+    (say "Sushi, rolled just right!")))
+```
+
+## `take-spell`
+
+```
+(take-spell)
+(take-spell (spell …) … (else …))
+```
+
+Map. Spells cast at an NPC run its `(on cast spell …)` sections, one per
+spell, and `(on cast else …)` for nothing cast. Y casts at the first NPC
+with one up to three tiles ahead (`CAST_REACH`), while anyone knows a spell
+or the bag holds a scroll of one; `(take-spell)` asks the same, so talking
+can offer it too, and the script ends there.
+
+One question offers them all: each spell the party has learnt, under its
+caster and their MP, greyed out if it costs more MP than they have; right
+goes to the items, with the scrolls teaching these on top. With none
+learnt it's only the items, "Use what?". If nobody knows any and there's no
+scroll of one, it asks nothing. A spell is paid with the caster's MP, a
+scroll used up; its effect plays on the NPC, then its section runs.
+
+```lisp
+(on interact
+  (unless (can-cast rock)
+    (say "Old stones fill a doorway here, loose and cracked."))
+  (take-spell))
+(on cast rock
+  (sound boom)
+  (set wall-broken)
+  (hide)
+  (say "The stones crumble away! A passage lies behind them."))
+(on cast else)
+```
+
+With spells listed, it asks for one of these there and then, for asking
+only now and then: a plain `(on cast …)` section, without a spell, instead
+of one per spell. `(else …)` runs if nothing is picked and the script goes
+on after; without it, the script ends.
+
+```lisp
+(on cast (when ready (take-spell (care …))))
+```
+
+## `join`, `leave`
+
+```
+(join character)
+(leave character)
+```
+
+Map. Adds a character from `party.lisp` to the party, or takes one out:
+anyone but the last one; the next one leads if the leader goes; their gear
+goes in the bag, and joining again brings them back as they were. Joining
+a full party does nothing and traps: check `(party-full)` first.
+
+```lisp
+(join rin)
+```
+
+## `hide`, `show`, `vanish`
+
+```
+(hide)
+(show)
+(vanish)
+```
+
+Map. Removes the NPC from the map until it's entered again, or brings it
+back; `vanish` hides it in a puff of smoke.
+
+```lisp
+(on start
+  (when wall-broken (hide)))
+```
+
+## `heal`
+
+```
+(heal)
+```
+
+Map. Restores everyone's HP and MP.
+
+## `sleep`
+
+```
+(sleep)
+```
+
+Map. The leader lies down in this bed (the object is at its foot) while
+the others wait out of sight; the screen fades out to a chime and back in,
+then they get up where they were. The script waits until then.
+
+```lisp
+("Yes, please."
+  (sleep)
+  (heal)
+  (say "You wake up rested. Everyone is in top shape."))
+```
+
+## `wake`
+
+```
+(wake)
+```
+
+Map. The leader wakes up in this bed: the screen stays dark while what's
+said next is read, then fades in and they get up to where they stand. The
+script goes on right away, so what's said next is said in the dark.
+
+```lisp
+(unless woke-up
+  (set woke-up)
+  (wake)
+  (say "Good morning, Hero!"))
+```
+
+## `sound`
+
+```
+(sound name)
+```
+
+Map. Plays a sound effect: `boom`, `item`, `door`, … (`SFX` in
+`game/build/audio.rs`, lower case).
+
+## `shop`
+
+```
+(shop item …)
+```
+
+Map. Opens a shop selling these items (they need a price); the script
+waits until it's closed.
+
+```lisp
+(on interact
+  (say "Welcome! Have a look around.")
+  (shop onigiri cookie ninjaku katana chain-mail)
+  (say "Come again!"))
+```
+
+## `shop-scales`
+
+```
+(shop-scales (item price) …)
+```
+
+Map. The same, selling for Scales, the snake's money, at these prices; it
+buys nothing.
+
+```lisp
+(shop-scales (revive-herb 8) (fire-scroll 12) (ice-scroll 12))
+```
+
+## `give-cards`
+
+```
+(give-cards)
+```
+
+Map. Opens the Cards to give cards away, each for its strength in Scales,
+asked first; the script waits until they're closed.
+
+## `pose`
+
+```
+(pose attack)
+(pose cheer)
+(pose stand)
+```
+
+Map. The party strikes a battle pose on the map, or stands as usual again;
+a new map ends it.
+
+```lisp
+(pose attack)
+(say "A snake! It rears up, hissing.")
+(pose stand)
+```
+
+## `clouds`, `rain`, `leaves`
+
+```
+(clouds n)
+(rain)
+(rain off)
+(leaves n)
+```
+
+Map. The map's weather until it's left: `n` clouds' shadows (up to 4), rain
+or none, `n` falling leaves (up to 8). In a map's `init`, for a scene:
+
+```lisp
+(when storm (clouds 4) (rain))
+```
+
+## `save`
+
+```
+(save)
+```
+
+Map. Opens the save screen; the script waits until it's closed.
+
+```lisp
+("Save" (save))
+```
+
+## `warp`
+
+```
+(warp map point)
+```
+
+Map. Takes the player to the point named `point` in `map` (its file name),
+like a warp object; the script ends there.
+
+```lisp
+(on touch
+  (unless snake-secret
+    (set snake-secret)
+    (say "The snake calls after you: \"Not a word about me up there, yes?\""))
+  (warp forest burrow))
+```
+
+## `fight`
+
+```
+(fight npc monster)
+```
+
+Map. A battle against the NPC named `npc` on the map, as `monster` from
+`monsters.lisp`; waits until it's over, then `(won)` and `(lost)` say how
+it went. Losing it isn't game over.
+
+```lisp
+(fight monk master)
+(if (won)
+  (do (say "Master: Well fought! It's yours. Use it well.")
+      (give dojo-blade))
+  (say "Master: Ha! Come back when you can hold a chopstick."))
+```
+
+## `cards`
+
+```
+(cards who (deck card …) (skill n) friendly)
+```
+
+Map. A game of cards against `who`, a name that remembers the cards they
+win (the last 32, `TAKEN`); their hand is those cards (the newest five at
+most), so they can be won back, filled up from the deck. Waits until it's
+over, then `(won)` says whether the player won and `(lost)` whether they
+lost: neither if they backed out or drew. Without enough cards it does
+nothing and traps: check `(enough-cards)` first.
+
+- `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3
+  also keeping its cards covered (0 if left out). Against a hand stronger
+  than theirs (in all) they're wary: from 1 up a card of a kind in their
+  hand is guarded, played when the player has one card left to answer
+  with, put where it's hard to take, and taken back first, and at 3 they
+  weigh the player's best answer too.
+- `friendly`: no card changes hands; otherwise the winner takes one card it
+  flipped, or all of them after a perfect game (every card on the board
+  its own).
+
+```lisp
+(cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
+```
+
+## `trap`
+
+```
+(trap "text")
+```
+
+Map. Something that shouldn't happen: printed on the console (stderr in
+the simulator, the browser's console), nothing on the console hardware.
+Joining a full party, `cards` without enough cards, taking more money than
+there is and dividing by 0 trap too.
+
+## `if`, `when`, `unless`
+
+```
+(if cond then else)
+(when cond …)
+(unless cond …)
+```
+
+Both. `else` is optional. See Conditions.
+
+```lisp
+(when (and bear-beaten (not hunter-heard))
+  (set hunter-heard)
+  (say "You beat the bear?! The woods are mine to hunt again."))
+```
+
+## `do`
+
+```
+(do …)
+```
+
+Both. Several commands where one goes, as in `if`.
+
+## `one-of`
+
+```
+(one-of …)
+```
+
+Both. Does one of the commands in it, at random.
+
+```lisp
+(one-of (wait 20) (wait 50) (wait 90))
+```
+
+## `loop`, `break`, `end`
+
+```
+(loop …)
+(break)
+(end)
+```
+
+Map; `end` both. `loop` runs its commands again and again; `break` leaves
+the loop it's in, going on after it; `end` ends the section (in battle
+without an action: it attacks). A question asked again until its last
+choice, like the snake's and the frog's:
+
+```lisp
+(loop
+  (ask "What brings you here?"
+    ("Save" (save))
+    ("Leave" (break))))
+```
+
+## `attack`
+
+```
+(attack)
+```
+
+Battle action. A strike at one of the party, its luck against theirs.
+
+## `drain`
+
+```
+(drain)
+```
+
+Battle action. A weaker bite, half the damage, that heals the monster as
+much.
+
+```lisp
+(on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
+```
+
+## `steal`
+
+```
+(steal)
+```
+
+Battle action. An item from the bag, never a key item, its luck against
+the target's; given back when it's beaten, lost if it flees.
+
+## `sap`
+
+```
+(sap n)
+```
+
+Battle action. An ice spell taking `n` MP (no more than they have) from
+whoever in the party has most, the number white with a small "MP" (MP back
+is blue).
+
+```lisp
+(on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
+```
+
+## `fire`, `ice`, `thunder`, `rock`
+
+```
+(fire n)
+```
+
+Battle action. A spell at one of the party: `n` damage whatever the
+defense, varying by `SPREAD`.
+
+```lisp
+(on turn (when (chance 15) (fire 30)) (attack))
+```
+
+## `cast`
+
+```
+(cast item)
+```
+
+Battle action. A scroll's spell, the scroll shown with its icon and name.
+
+```lisp
+(cast fire-scroll)
+```
+
+## `heal`, `heal-all`
+
+```
+(heal n)
+(heal-all n)
+```
+
+Battle action. `n` HP back to a hurt one of its side, at random, itself
+too, or to each hurt one. Only if anyone is hurt; else the script goes on.
+
+```lisp
+(when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))
+```
+
+## `revive`
+
+```
+(revive)
+```
+
+Battle action. Brings back the others that fell. Only if any did; else the
+script goes on.
+
+```lisp
+(when (alone 5) (say "Rise, my Flams!") (revive))
+```
+
+## `flee`
+
+```
+(flee)
+```
+
+Battle action. Runs away, gone without leaving AP, gold or drops.
+
+```lisp
+(on turn (when (chance 8) (flee)))
+```
+
+## `drop`
+
+```
+(drop item chance)
+```
+
+Battle, in `(on dead …)`. Leaves an item (or card) behind, `chance` in a
+hundred. Only one, the first that comes up, so drops are listed rarest
+first (the build checks); sure ones (100), like a boss's key, all come on
+top of it. An overkill gives each two goes. Cards drop only with the Cards.
+
+```lisp
+(on dead (drop raw-meat 100) (drop wall-scroll 10))
+```
+
+## `end-battle`, `trigger`
+
+```
+(end-battle)
+(trigger name)
+```
+
+Battle. `end-battle`: the battle's over, nobody winning (what follows still
+says and triggers things, nothing else). `trigger`: once the battle's
+over, every NPC on the map with `(on event name …)` runs it. The bear,
+given honey:
+
+```lisp
+(on item honey (end-battle) (trigger card-game))
+```
+
+## Conditions
+
+For `if`, `when`, `unless`, and guards in `ask` and `pick-item`.
+
+Both:
+
+- `(not cond)`, `(and cond …)`, `(or cond …)`.
+- `(chance n)`: `n` in a hundred.
+
+Map:
+
+- `flag`, or `(flag name)`: the flag is set.
+- `(< a b)`, `(<= a b)`, `(> a b)`, `(>= a b)`, `(= a b)`: compare
+  numbers.
+- `(has item n)`: at least `n` (1 if left out) in the bag.
+- `(in-party character)`.
+- `(party-full)`.
+- `(picked item)`: what the last `pick-item` got.
+- `(can-cast spell)`: someone has learnt it, or a scroll teaching it is in
+  the bag.
+- `(won)`, `(lost)`: the last `fight` or `cards`; running away is neither.
+- `(enough-cards)`: the Cards and a hand's worth to play.
+- `(all-cards)`: every card there is.
+
+Battle:
+
+- `(alone)`: the others it fought beside have all fallen; `(alone n)`, and
+  it's its nth turn like that.
+- `(hp-below n)`: under `n` in a hundred of its HP.
+
+```lisp
+(when (alone 3) (say "Two..."))
+```
+
+## Numbers
+
+Where a number is compared or given:
+
+- `5`: a whole number.
+- `(money)`: the money there is.
+- `(count item)`: how many are in the bag.
+- `(+ a b)`, `(- a b)`, `(* a b)`, `(/ a b)`: two of them worked out; more
+  than two, from the left. Never below 0; a division rounds down, and by 0
+  it traps and is 0.
+
+```lisp
+(when (>= (money) (* 2 (count apple))) …)
+```

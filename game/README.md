@@ -1,0 +1,373 @@
+# Game
+
+The game's rules, and the lists they read: `items.lisp`, `party.lisp`,
+`monsters.lisp`, `skills.lisp`, `cards.lisp` and `consts.lisp` here, read
+by `build.rs` with the `script` crate. Maps are in
+[`maps/README.md`](maps/README.md), scripts in
+[`script/README.md`](../script/README.md).
+
+## Items
+
+`game/items.lisp` lists the items: the name used in scripts, the name shown,
+an icon from `game/assets/ninja-adventure/Items` and what it does:
+
+```lisp
+(item yakitori "Yakitori" "Food/Yakitori.png" (heal 30) "Restores 30 HP." (price 30))
+(item small-key "Small Key" "Treasure/SilverKey.png" key "Opens one door.")
+```
+
+Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
+`(revive n)` (a fallen one back up with n HP; healing doesn't reach the
+fallen), `(mp n)` (n MP to one standing), `flee` (away from a battle; from
+the menu, out of a dungeon),
+`(fire n)`, `(ice n)`, `(thunder n)`, `(rock n)` (n damage to one monster,
+whatever its defense, in battle only; see elements below), `(blast n)` (n
+damage to every monster at once, whatever its defense and element, in
+battle only, like the Star Qube) and `key` (never used up; scripts check for it
+with `(has …)`, ask for it with `(pick-item …)` and take it with `(take …)`).
+Healing items are food, with icons from `Items/Food`: `food` in `(pick-item …)`
+means anything that heals or revives. `(seed crop n)` is planted in a
+garden plot and grows n of `crop` overnight (see Garden plots in
+[`maps/README.md`](maps/README.md)); `(random (id n) …)`
+is opened from the menu into one of these items or cards, by weight out of
+their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`,
+`attack`, `defense` or `speed` by n for good, eaten from the menu (who eats
+it chosen with the stat before and after, like gear) or in battle, for a
+turn. Scrolls in a weapon's slots teach skills (see Skills below):
+`(teaches skill)` names the one from `skills.lisp`, and a `scroll` effect
+is for a scroll that does nothing else.
+
+The `(price n)` at the end is optional: it's what shops ask, and they buy
+the item back for half. Items without one can't be bought or sold. Food
+can have a `(boost …)` too, for battles only: `haste` (turns twice as
+often), `guard` and `power` (half as much defense or attack again), `regen`
+(a tenth of the HP back at each turn) or `focus` (30 more in a hundred for
+critical hits), for `BOOST_TURNS` more of the eater's turns, and everyone's
+if it heals all. Its icon (`Ui/Boost`) follows the effect in the menu and
+the item preview in battle. In battle it's eaten even at full HP, shown by
+a ring in its colour around them and named when eaten; outside, it only
+heals.
+
+Gear is worn, one piece per slot, and raises one stat (`attack`, `defense`
+or `speed`, and for an accessory `luck`, shown as LUK on the Status
+screen):
+
+```lisp
+(item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A samurai's sword.")
+(item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1)) "Iron rings.")
+(item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3)) "Light boots.")
+```
+
+A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
+`Items/Weapons` do) shows in the hand when striking. A weapon's hidden
+`(critical n)` adds n in a hundred to the 5 of a critical hit (twice the
+damage); its hidden `(kill n)` makes n in a hundred of its Attacks that
+land, on anything but a boss, kill outright, with "Death" over the foe in
+violet instead of a number, as in Final Fantasy (no overkill); gear's hidden `(counter n)` strikes back at a monster that hits
+its wearer, n times in a hundred. Gear may change one more stat, up or
+down, like the chain mail's `(speed -1)`; the item's details and the gear
+picker list every stat a swap changes. The picker has the best first, what
+raises its stat most. `Items/Gear` holds armor and accessory
+icons cut out of the pack's `Ui/Skill Icon`. A weapon's `(slots n)`, 1
+or 2 (`MAX_SLOTS`), holds scrolls; they show as rings after its name,
+filled where a scroll is.
+
+## Shops
+
+`(shop item …)` opens a shop selling these items; the script carries on once
+the player leaves it:
+
+```lisp
+(on interact
+  (say "Welcome! Have a look around.")
+  (shop onigiri cookie ninjaku katana chain-mail)
+  (say "Come again!"))
+```
+
+Buying or selling asks how many: left and right change it by one, up and
+down by ten, up to what the gold pays for and the bag holds (99 of a
+kind), or what there is to sell.
+
+The snake in its burrow under a bush in the forest's nook (casting Fire
+burns it away) collects cards: `(give-cards)` takes them for Scales, its
+own money, a card's strength each, and `(shop-scales …)` sells for them.
+Scales are an item (`scale`), never sold. Only spare cards can be given:
+the last of a kind is dimmed and kept. Unique cards given away come back
+into their owners' hands, to be won again.
+With 20 Scales to show (kept), it plays cards too, at skill 2, with the
+Zero Rock, unique, in its hand. Closing its Cards with every card there
+is wins its prize once, the Star Qube (`star-qube-given`).
+
+## Party
+
+`game/party.lisp` lists the characters who can be in the party; the first
+one starts in it, scripts add others with `(join id)` and take them out
+with `(leave id)`:
+
+```lisp
+(character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki) (affinity (thunder 10) (rock -10)))
+```
+
+The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
+its sprite walks on the map and shows in the menu. It can be a monster's
+from `Actor/Monster` too, like `Skull`; those have no poses of their own,
+so they strike, fall and cheer as they stand. Stats are without gear;
+`(gear …)` lists what they start with on; `(favorite …)`, a food that
+heals them half as much again ("Loves it!", a heart in battle);
+`(affinity …)`, how at home they are in each element and in leaf magic
+(`(leaf n)`), −50 to 50 (0 if left out; see Skills). The party
+holds three
+(`MAX_PARTY`); `(join …)` with no room does nothing, so check
+`(party-full)` first. Whoever leaves keeps their stats and skills (the save
+keeps them too) for when they join again; the first in the party is the one
+walking on the map, the others `FOLLOW_GAP` steps behind each other.
+
+## Battles
+
+`game/monsters.lisp` lists the monsters:
+
+```lisp
+(monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
+  (on turn
+    (if (chance 40) (do (say "Drain!") (drain)) (attack)))
+  (on dead (drop onigiri 25) (drop apple 50)))
+```
+
+The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
+(or a character's, for a monster that looks like a person). In a map, a
+point object with a `monster` property naming one places it; a `sprite`
+gives it other looks, a `script` makes it wander, like any NPC.
+
+What a monster does in battle is its script: see
+[`script/README.md`](../script/README.md), Battle scripts. What it leaves
+(its `drop`s) goes in the bag as it vanishes, kept even if the party then
+loses or runs (a note each then); won, one line names it all, each with its
+icon, with the AP and the gold: "Got Apple, 3 AP and $100", scrolling by if
+it doesn't fit.
+
+`(steal item n)` is what Steal can take from it, n in a hundred each, any
+number of them; without any, what it may drop (not what it always does).
+Each is taken off its list once stolen.
+
+Overkill, as in Final Fantasy X: a blow that fells a monster and does at
+least its max HP shows a small orange "OVERKILL" over the number. Its AP
+count half again, as does the HP it took towards mastering the skill that
+did it, and each of its drops gets two goes, as if the rarer of two were
+left. Both numbers are constants in `game/src/battle.rs`: `OVERKILL`, the
+blow in a hundred of the max HP, and `OVERKILL_BONUS`, what AP and HP
+count, in a hundred.
+
+`(rare id n)` makes one of them on a map, n times in a hundred, monster `id`
+instead, looking like it from the start, at most one each time the map is
+entered: a slime is sometimes a gold slime, which runs off unless beaten
+quickly.
+
+A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
+plus `(music "track")` for its own battle music and `(boss)`: no running
+away. Effects come from
+`game/assets/ninja-adventure/FX`, party poses from each character's
+`SeparateAnim` folder (`Attack.png`, `Dead.png`, `Item.png`).
+
+A monster may have one element: `(immune fire)` takes nothing from fire,
+`(absorb fire)` heals by it (fire, ice, thunder or rock). Fire and ice
+oppose each other, thunder and rock: the opposite element does twice the
+damage to one immune, three times to one that absorbs. Strikes, the party's and monsters', land the striker's `(luck n)` in a
+hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
+`MAX_HIT` (95) times in a hundred; a miss shows "Miss". Spells and
+techniques always land. Monsters' HP at the start of a battle and spells' damage vary by
+`SPREAD` (10%) either way; hits already vary with attack. A spell that
+hurts a monster may leave a status for some of its turns, shown by a
+blinking ring around it and a bubble on its turns; never on a boss. The
+chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
+`STATUS_CHANCE_MASTERED` (40%) when the caster has mastered the spell:
+
+| Spell | Status | |
+| ----- | ------ | - |
+| rock | stun | its next turn is lost |
+| fire | burn | 3 turns, a tenth of its HP at the start of each |
+| ice | slow | 3 turns, which come half as often |
+| thunder | shock | 3 turns, its defense halved |
+
+A new status replaces the one before. Monsters' spells at the party do
+plain damage.
+
+Monsters within three tiles of the one touched join the battle. Beaten
+monsters are gone until the map is entered again, unless `defeated`.
+
+Turns come by speed, as in Final Fantasy X: a turn waits `TURN / speed`,
+and the column on the right shows who's next. What a party member does
+has a rank, the wait after it in thirds of their usual one: an attack and
+spells 3 (`NORMAL_RANK`), defending and items 2 (`QUICK_RANK`), a spell
+anything from 1 to 8 with `(rank n)` in `skills.lisp`. While they choose,
+the column shows where their next turn would land, for the command, skill
+or target under the cursor.
+
+## Skills
+
+`game/skills.lisp` lists the skills, each taught by a scroll
+(`(teaches …)` in `items.lisp`):
+
+```lisp
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) "A burst of flame.")
+(spell heal "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
+(spell quake "Quake" (rock 120) (mp 20) (learn 400) (rank 6) "Shakes the earth.")
+(tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) "A cut faster than the eye.")
+(tech pinwheel "Pinwheel" (hit 110) (zone shuriken) (mp 6) (learn 180) (rank 4) "…")
+(gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
+```
+
+The menu's tabs are Items, Equip, Skills (once someone knows or is
+learning a spell), Status, and Save at a save point; in a shop Buy, Sell,
+Equip and Status. The Equip tab lists a character's gear, the weapon's
+slots on lines under it, scrolling with its own bar; left and right go
+through the party. A on a piece chooses what to wear, on a slot the scroll
+for it. The Skills tab lists their spells, grey without the MP for them,
+then under "with Rin" and so on the doubles they'd do with each of the
+others, both MP shown ("4+6"); gains are in their stats. Status, Equip and
+Skills share a top: sprite, name, and which of the party ("1/2"), with a
+small arrow under it on Status (down goes to the next) and arrows either
+side in Equip's and Skills' lists (left and right do). Battles won give
+the monsters' `(ap n)` to each scroll in the weapons of those standing,
+75% each with both slots learning or mastering (mastering's HP shares the
+same way); at `learn` AP the skill is learnt and the scroll crumbles away.
+Two of the same spell or technique learn or master it together, so half
+as fast again, and both crumble; two of the same gain each learn one of
+their own. Taking a scroll out, or changing the weapon, loses its
+progress, so both ask first once it has any. Y on a skill, or a scroll in
+the Equip tab, shows all about it: its MP, what it does for that member (their
+affinity counting) and its rank, how far it's learnt or mastered, and the
+doubles it makes with the party (MP aside), scrolling with up and down
+when taller than the menu; what mastering brings stays a surprise.
+
+Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
+Thief Scroll teaches it), takes an item from a foe: the first of its steal
+list, rarest first, that comes up at its chance, off the list then; "Couldn't
+steal." if none does, "Nothing to steal." once it's empty. Learning, it
+fails as often as other skills do. What it takes counts towards mastering
+it, 100 less the item's chance (the rarer, the more); mastered, it has two
+goes at each.
+
+Mirror, `(spell id "Name" (mirror n) (mp n) (learn n) "About.")` (the
+Glass Scroll teaches it), is ice magic cast at one of the party: for `n`
+of their turns, as Reflect in Final Fantasy, a white ring blinks round
+them and a spell cast at them, a monster's or healing from the rest of the
+party, bounces back to whoever cast it ("Reflected!"); one bounced back to
+a monster counts its element. Spells on everyone, items and scrolls go
+through, as does their own healing. Each cast counts 20 towards learning
+or mastering it; `(master n (power p))` makes it last `p` in a hundred as
+long.
+
+A spell (`fire`, `ice`, `thunder` or `rock` damage to one foe, or `heal`
+for one of the party) is learnt once and cast with the Skill command in
+battle (healing ones, like Care, from the Skills tab too); a scroll of one already known does
+nothing in a slot. A technique (`tech`) is learnt and used the same way,
+in battle only: a strike at one foe, `(hit n)` in a hundred of a plain
+attack's damage, its defense counting, with no element; its scroll is
+plain (`ScrollEmpty.png`), and the master gives Rin his Quick Draw's. With
+`(line dash)` or `(line stone)` it reaches every foe on the line from the
+user through the one aimed at and on (10 px either side), with `(zone
+shuriken)` or `(zone spin)` every foe within 32 px of it (24 for a spin);
+while aiming, a dotted line or circle shows them, a white cursor over the
+one aimed at and faint ones over the rest, as in Chrono Trigger (lit less
+in the turn column too), and each is hit in turn as the dash, stone,
+shuriken or spin passes (`game/src/sweep.rs`). A double
+(`(double id "Name" (of tech spell) (hit n) …)`) is in the Skill list of
+either of two party members while one knows the technique (a line or zone
+one) and the other the spell: each pays the MP of theirs ("6+4", grey if
+either is short), both their next turns wait by its rank (both lit in the
+turn column while choosing), and the element and its status count on each
+foe hit, as for the spell. While
+being learnt, at progress p from 0 to 1, it can
+already be cast: MP × (2 − p), power × (½ + ½p), and it works (40 +
+60p)% of the time, else "The spell fizzles!", the MP gone. A gain
+(`attack`, `defense`, `speed`, `max-hp`, `max-mp`) counts in as it's
+learnt (by progress, rounded down: all of it only once learnt), and can be learnt again and again, each time slower: `learn` × (1
++ times / 2). Constants are in `game/src/skills.rs`.
+
+Mastering, as in Tales of Phantasia (`(master n …)` on a spell or a
+technique): a scroll of a skill known already, in a weapon's slot, counts
+the HP its uses take off foes or heal in battle, no more than they had or
+lacked, up to n; a yellow bar in the Skills tab, nothing in battle. After
+the battle that gets there, the skill is mastered (`learnt` 2, so saves
+need nothing more) and the scroll crumbles; taking it out or changing the
+weapon loses the count, as for learning. Mastered in its place (`(power
+n)`, `(rank n)`) the skill gets a star; beside it (`(zone)`, `(line)` or
+`(all)` with `(mp n)` and maybe `(power n)`, in a hundred of the plain
+one's; spells only) the build adds a starred skill of its
+own (`fire*`) after the plain one, listed once that's mastered: the spell's
+effect on every foe it reaches at once, its element and status counting,
+or healing the whole party (from the Skills tab too). How far a zone
+reaches is `zone()` in `game/src/sweep.rs`: the shuriken's, and the spin's,
+also a mastered spell's. Skill lists are
+cheapest first (then in `skills.lisp` order), doubles after the rest.
+
+Affinity: learning a spell adds 10 to its element and takes 10 from the
+opposite one (fire and ice, thunder and rock), each cast that works 1
+(`CAST_STEP`), within ±50. Healing (Care) is leaf magic, the same with no
+opposite (`affinity[LEAF]`, after the four elements; saved at the end, so
+older saves load). Spells learn (100 + a)% as fast and are (100 + 2a)% as
+strong above 0, (100 + a)% below: twice as strong at 50, half at −50. A
+scroll used in battle is a quarter stronger than its spell's base, so
+more than one cast with no affinity, less than one at home in the
+element. The status screen shows what they're most at home in.
+
+## Fishing
+
+With the `fishing-rod` item, facing a `fishing` rectangle, A casts, using
+up one `BAIT` (in `game/build.rs`); without any, `NO_BAIT_SAY` is said.
+What's caught: the Silver Cup (`FIRST_CATCH`, with a line,
+`FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of the
+rectangle's `catches`, by weight (cards only with the `card-case`). The
+catch is held up in the character's item pose.
+
+## Cards
+
+`game/cards.lisp` lists the cards for `(cards …)` games:
+
+```lisp
+(card slime-card "Slime" "Slime" (strength 1) (arrows n e)
+  "Sticky, but harmless.")
+```
+
+The third part is a folder in `Actor/Monster` or `Actor/Character`: the card
+shows its first frame; or an icon file in `Items`. Arrows, of `n ne e se s
+sw w nw`, are drawn on the card's edges and corners; the strength, 1 to 9,
+at the bottom right. A card with `(strength 0)` and no arrows is a
+blocker, half blue half red: put down, it's like the board's rocks, no
+one's, never flipped or counted, so never won or lost, but a perfect game
+takes it with the rest.
+
+Cards come from chests (`chest` naming a card), `(give …)` and monsters'
+`(drop …)`, but only once the player has the `card-case` item; until then
+none come in (monsters don't drop them at all), and chests with a card
+stay shut. A card there's only one of belongs in a chest (or a script that
+checks `(has card-case)`), not in the drop of a monster that can be beaten
+only once. A card marked `unique` (after its line about it) is one of a
+kind: once the player has one, opponents leave it out of their hand, unless
+they won it from the player. The Cards show those not found yet as
+silhouettes. A game started with
+`(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
+
+## Saving
+
+`(save)` opens the save slots; where there are no monsters on the map the
+menu has a Save tab too.
+
+A save holds the flags, items, cards (and the last hand played, and the
+cards opponents won), gold, party (and who left it) and where the player
+stands, naming things by hashes of their names, so it still loads after
+`items.lisp`, the scripts or the maps change (whatever is gone is left
+out). Each frontend stores it its own way: the device in the last three 4K
+sectors of the flash (`memory.x` keeps the program out of them), the web
+version in the browser's local storage, the simulator in
+`~/.the-game/save1.bin` … `save3.bin`.
+
+## Sound
+
+The game reports what should be heard (`Game::take_audio`: start a track,
+play an effect) and `game::audio::Mixer` turns that into samples, so the
+simulator, the browser and the console sound the same. `game/build.rs`
+converts music (OGG) and effects (WAV) to mono 16 kHz IMA ADPCM, about 8 KB
+per second; the effects are listed in `SFX` in `game/build/audio.rs`. On the
+console the mixer runs on the second core and streams to the amplifier over
+I2S (PIO and DMA).

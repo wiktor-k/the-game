@@ -1,0 +1,216 @@
+# Maps
+
+Maps are made in [Tiled](https://www.mapeditor.org) and converted by
+`game/build.rs` at build time: open a map here (`village.tmx`, the houses,
+`cave.tmx`, `forest.tmx`), edit, save, `cargo run`. Scripts are described
+in [`script/README.md`](../../script/README.md).
+
+## Layers, places and map properties
+
+- Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in
+  `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
+  Map → Add External Tileset. Only tiles used in maps end up in the firmware.
+- Tile layers are drawn in order below the player, except layers whose name
+  starts with `above` (tree tops, roofs), which are drawn over whoever
+  stands under them (feet on one of their tiles); anyone else, standing in
+  front, is drawn over them.
+  For a dense forest, put each row of trees a tile lower and a tile to the
+  side of the one above: tree tops on `above`, trunks on `objects`, so each
+  row's tops cover the trunks behind them. A hidden way through trees: move
+  its trunks from `objects` to an `above` layer before `above` (the forest's
+  `above-hidden`) and clear their collision, so one can walk behind them.
+- Tiles on the `collision` layer block movement. Any tile works; the red one
+  from `collision.tsx` is meant for it. The layer isn't drawn in the game.
+  For edges that are only partly solid, like Chrono Trigger's, use the
+  shapes in `collision-shapes.tsx` (add it to the map as an external
+  tileset): halves, quarters, all but a quarter, diagonal halves and corner
+  triangles. Whatever is drawn on a collision tile is solid, to the pixel,
+  flipped and rotated as placed, so more shapes are just more pixels in
+  `collision-shapes.png`. Walking straight into a wall's edge by up to 4
+  pixels slips past it (sliding along diagonals), but not around NPCs or
+  chests.
+- Named point objects mark places: `spawn` (in exactly one map) is where
+  the game starts, others are where warps arrive. An optional string
+  property `facing` (`up`, `down`, `left`, `right`) turns the player.
+- Warps (doors, cave entrances, exits) are rectangle objects with string
+  properties `map` (file name without `.tmx`) and `to` (a point in that map).
+  Stepping in fades to the other map. An arrival point may be on a warp, as
+  on stairs leading both ways: it waits until the player steps off.
+  `cargo test` checks that no arrival is in a wall, and that every map, warp
+  and chest can be walked to from the start, up ladders and over bridges.
+- Rectangle objects named `fishing` mark water to fish in: with the
+  `fishing-rod` item, A casts while facing one. A `catches` property
+  says what bites there and how often, out of the sum: items or cards,
+  e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). See
+  Fishing in [`game/README.md`](../README.md).
+- Height levels, like in Chrono Trigger: a group layer named `level 1` (or
+  `level 2`, …) holds tile layers and a `collision` layer of a higher level.
+  The player is on one level at a time: levels up to its own are drawn below
+  it, higher ones over any part of it they overlap (`above` layers only
+  once its feet are under them), and only its own level's collision
+  applies. A bridge's tiles, ends included, all belong on its level.
+  Rectangle objects named `level 0`, `level 1`, … switch the player to that
+  level while its feet are inside. The bridge in `village.tmx` shows the idea:
+  its span is on level 1, `level 1` zones sit on its ends and `level 0` zones
+  just beyond them, and level 1 collision keeps the player on the deck.
+  `cave2.tmx` has ledges on level 1, reached by ladders, with bridges over
+  the corridors.
+- Tile animations from Tiled's animation editor work, see `water-ripples.tsx`.
+- A map property `exit`, a map and a point like `village cave-door`, makes
+  it a dungeon: a smoke bomb from the menu takes the party there.
+- Music: a map property `music` names a track in
+  `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
+  `4 - Village`. Every map needs one, so a save loaded there plays the right
+  track. A map with the track that's playing already keeps it going rather
+  than starting over.
+- A map property `name` is what save slots call the place, e.g. `Hinoki
+  Village` (default: the file name).
+- Not supported: infinite maps, flipped or rotated tiles, image collection
+  tilesets.
+
+## NPCs
+
+An object with a `sprite` or `animal` property is an NPC; use a point
+object, placed where its feet are. Properties:
+
+- `sprite`: a character folder in `game/assets/ninja-adventure/Actor/Character`
+  (`AllPreview.png` there shows them all), e.g. `OldMan` (or `oldman`:
+  folder names match in any case). Or a monster's, for a friendly one, e.g.
+  `Slime`.
+- `animal`: instead of `sprite`, a 32×16 sheet in
+  `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
+  `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
+  the side, facing right, and mirrored when they walk left.
+- `script`: the script, as a multi-line text property; or `script-file`, a
+  file relative to the map. In a script, `(include "file")` brings in the
+  sections of a file next to the map: the chickens walk each their own way
+  and share `(include "chicken.lisp")` for talking. See
+  [`script/README.md`](../../script/README.md).
+- `monster`: a monster from `game/monsters.lisp`, met in battle when
+  touched; a `sprite` gives it other looks, a `script` makes it wander,
+  like any NPC.
+- `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
+  level (default: the level of the layer group it's in).
+- `when`: a flag; the NPC (or chest) is only there while it's set.
+- `unless`: a flag; the NPC is gone while it's set. A tile object with
+  only `when`, `unless` or `away` (a herb that gets picked) is an NPC too.
+- `away`: a flag; the NPC is gone while it's set, and a night's sleep
+  clears it. A monster's is set when it's beaten: the bear is back every
+  day.
+- `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
+  after the map is entered again, unless it has `away`.
+- `reach`: for monsters, how close in tiles the player can come before it
+  attacks (default 1; 0 is touching it).
+- `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps
+  out in a puff of smoke. Give it a `reach` so it springs as the player
+  passes.
+- `random`: for monsters, `true` puts it on a free spot of the map each
+  time it's entered, at least `SCATTER_AWAY` from the player, like the
+  Flams roaming the Cyclops's room.
+
+Any monster beaten stays gone until the map is entered again, even with
+a `when` flag that's set. A boss's `reach` and `defeated` work the same;
+`defeated` can bring out a chest (`when`).
+
+An NPC walking with `(walk …)` waits while something is in its way, so
+keep its route clear of walls and of other NPCs' routes. One that
+`(wander …)`s only sets off where nobody is, and gives up a step when
+someone gets in the way, so nobody waits on it for good.
+
+## Props
+
+A point with a `script` and an `icon` property, an item's id, is that item
+lying about, drawn small, like the egg in the hen's pen (`when egg-laid`).
+
+A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
+is an NPC drawn as that tile, a prop like a locked door:
+
+```lisp
+(on start
+  (when stairs-unlocked (hide)))
+(on touch
+  (pick-item small-key)
+  (take small-key)
+  (sound door)
+  (set stairs-unlocked)
+  (hide))
+```
+
+A tile object with `flat` (a bool) lies flat on the ground instead: drawn
+with it, under everyone and their shadows, and walked over, like the ice
+on the forest's puddle (`when here:puddle-frozen`). The puddle itself is a
+prop that Ice freezes: `(on cast ice (set here:puddle-frozen) …)` with
+`unless here:puddle-frozen`; it thaws when the map is entered again. The
+bamboo by the mine is flat too (`when bamboo-grown`, which Care on its
+shoot sets): climbed like the cave's ladder, `level 1` and `level 0`
+zones at its ends, to a clearing on the cliff.
+
+A point object with a `sign` property is something to read: A while facing
+it shows the text. Draw the sign with tiles and put collision under it;
+the object itself is invisible. A point object with just a `script` is the
+same, with a script instead of a text. A rectangle with just a `script` is
+in the way and there to talk to all over it, so it needs no collision.
+
+Facing something solid a tile wide, A talks to whoever stands right behind
+it: a shopkeeper behind a counter needs nothing more than collision under
+the counter.
+
+## Weather, birds and shadows
+
+A point object with a `bird` property, an animal sheet like `Parrot/Red`, is
+a spot where a bird pecks the ground; scared off, it flies to another of
+the map's bird spots. A map property `leaves`, an int up to 8, has that
+many leaves drift down through the view.
+
+`clouds`, an int up to 4, has that many clouds' shadows drift slowly
+across the map, darkening everything under them (`FX/Particle/Clouds.png`,
+its edge lighter than its middle); `rain`, a bool, has it rain there on
+rainy days: one day in four (`RAINY_DAYS`), a night's sleep deciding, sets
+the flag `raining`, which scripts can check too. Rain falls and splashes
+(`FX/Particle/Rain.png`, `RainOnFloor.png`) and darkens the map a little.
+The world is drawn through `weather::Shaded`, which does the darkening.
+
+`init`, a string of script commands, is the map's own script, run as it's
+entered before it's shown and again after a night's sleep, like an
+invisible NPC's `start` coming first: e.g. `(when storm (clouds 4)
+(rain))` to set the weather for a scene. What a script sets lasts until
+the map is left; the next time, the properties and `init` decide again.
+
+Everyone who walks (characters and animals) has a shadow: the ground under
+their feet drawn again, darker, through an oval mask (`scaled::Shade`), so
+it works on any colour. Only the ground layers darken (named `ground`,
+`details`, `rugs` or `bridge`, `GROUND_LAYERS` in the build); the others,
+like trees and furniture, are drawn over the shadow. An animal's feet are
+the lowest row of its first frame, found by the build.
+
+## Chests
+
+A chest is an object with a `chest` property naming the item (or card) in
+it, plus an optional `count`, `level` and `say` (a line said on opening
+it) and `then` (script commands run once it's taken, e.g.
+`(when (in-party rin) (say "Rin: Let's go!"))`); like NPCs, use a point
+object. It gives its item once and stays open
+(a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
+lid closing again, until the player has the Cards.
+
+A tile object with `contains` instead of `chest` is the same, looking like
+its tile: a herb, a barrel. Once taken it's gone, or with `open` (a tile's
+id in the same tileset) it shows that tile. No flag or script needed.
+
+`tall` n on a tile object (an NPC's too) draws the n - 1 tiles above its
+tile in the tileset over it, up to 4: one object for a plant two tiles
+high.
+
+## Garden plots
+
+A `plot` object is a garden square. Its `plot` property says what's on it
+at first, shown by the object's tile: an item to pick (e.g. `cabbage`),
+`bush` (burnt or smashed away by casting Fire or Rock), or
+nothing (`""`, a 16×16 rectangle instead of a tile object). An optional
+`then` runs once that's gone. On the bare soil, any `(seed …)` item can
+be planted; after a night's sleep it's ripe, showing the crop's icon, and
+gives the crop. Casting Care (`CARE` in the build) at a growing plot
+ripens it at once. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
+weeds, pulled out with A. Flags `plot:<map>:<object id>…` remember it all. Bare
+plots are drawn as a hole, what grows in them sunk a third into it
+(`Backgrounds/Garden`).
