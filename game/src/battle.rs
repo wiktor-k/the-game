@@ -230,6 +230,11 @@ pub const OVERKILL: u32 = 110;
 /// in a hundred.
 pub const OVERKILL_BONUS: u32 = 200;
 
+/// Chance in a hundred that a spell hurting a monster leaves its status;
+/// more if the caster has mastered it.
+pub const STATUS_CHANCE: u32 = 20;
+pub const STATUS_CHANCE_MASTERED: u32 = 40;
+
 /// Chance in a hundred of a critical hit, before the weapon's.
 const BASE_CRITICAL: u32 = 5;
 /// How long a critical hit flashes the screen white.
@@ -472,15 +477,17 @@ fn commands(party: &Party, m: usize) -> &'static [Command] {
 }
 
 /// What party member `m` can do with Skill: their spells, then the double
-/// techniques they can do with someone.
+/// techniques they can do with someone, each cheapest first.
 pub(crate) fn skill_list(
     party: &Party,
     m: usize,
 ) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
     let mut list = party[m].spells();
-    for double in (0..SKILL_COUNT).filter(|&s| skills::pair(party, m, s).is_some()) {
-        let _ = list.push((double, None));
-    }
+    let mut doubles: heapless::Vec<usize, SKILL_COUNT> = (0..SKILL_COUNT)
+        .filter(|&s| skills::pair(party, m, s).is_some())
+        .collect();
+    doubles.sort_unstable_by_key(|&s| skills::by_mp(s));
+    list.extend(doubles.into_iter().map(|double| (double, None)));
     list
 }
 
@@ -545,6 +552,9 @@ pub struct Battle {
     /// The party member using a skill this turn, and which: what it takes
     /// off foes or heals goes towards mastering it.
     practising: Option<(usize, usize)>,
+    /// Statuses always stick, for tests.
+    #[cfg(test)]
+    sure_statuses: bool,
     /// A script's fight: losing it isn't game over.
     pub sparring: bool,
     /// Whether the party has the Cards to keep cards in; no cards drop
@@ -611,6 +621,8 @@ impl Battle {
             hearts: [0; MAX_PARTY],
             panel_top: false,
             practising: None,
+            #[cfg(test)]
+            sure_statuses: false,
             sparring: false,
             cards: false,
             items: None,
@@ -1179,7 +1191,7 @@ impl Battle {
             }
             // Mastered beside its plain one: a spell at a zone, a line or
             // every monster, its element counting; healing for everyone.
-            (Kind::Star { of, spread }, Fighter::Enemy(e)) => {
+            (Kind::Star { of, spread, .. }, Fighter::Enemy(e)) => {
                 let Kind::Spell(spell, _) = SKILLS[of].kind else {
                     return None;
                 };
@@ -2462,7 +2474,8 @@ impl Battle {
     }
 
     /// A spell lands. On a monster from the party, its element counts, and
-    /// if it hurt, it leaves a status, but not on a boss.
+    /// if it hurt, it may leave a status ([`STATUS_CHANCE`]), but not on a
+    /// boss.
     fn spell_lands(
         &mut self,
         spell: Spell,
@@ -2487,6 +2500,12 @@ impl Battle {
         if damage == 0 || enemy.hp == 0 || enemy.def.boss {
             return;
         }
+        let mastered = self
+            .practising
+            .is_some_and(|(m, skill)| party[m].mastered(skill) || party[m].starred(skill));
+        if !self.status_sticks(mastered) {
+            return;
+        }
         let (status, turns) = Status::of(spell);
         // Slowed now: what's left of its wait doubles too.
         if status == Status::Slow && self.status(e) != Some(Status::Slow) {
@@ -2494,6 +2513,27 @@ impl Battle {
         }
         let enemy = &mut self.enemies[e];
         (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
+    }
+
+    /// Whether a spell's status sticks this time, its caster having
+    /// `mastered` it or not.
+    pub(crate) fn status_sticks(&mut self, mastered: bool) -> bool {
+        #[cfg(test)]
+        if self.sure_statuses {
+            return true;
+        }
+        let chance = if mastered {
+            STATUS_CHANCE_MASTERED
+        } else {
+            STATUS_CHANCE
+        };
+        self.roll() % 100 < chance
+    }
+
+    /// Whether statuses always stick from now on.
+    #[cfg(test)]
+    pub fn set_sure_statuses(&mut self, sure: bool) {
+        self.sure_statuses = sure;
     }
 
     /// What a skill being used took off a foe or healed, `hp`, towards its
@@ -2906,9 +2946,12 @@ impl Battle {
                 }
             }
             Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
+            // Whose turn it is: corners round them and their HP bar.
             Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
                 if let Fighter::Party(i) = self.turn {
-                    ui::cursor(d, above(self.spots[i]), true)?;
+                    let at = self.spots[i] + self.look(Fighter::Party(i), party).offset;
+                    let around = Rectangle::new(at - Point::new(2, 2), Size::new(20, 25));
+                    ui::corners(d, &around, 4)?;
                 }
             }
             _ => {}

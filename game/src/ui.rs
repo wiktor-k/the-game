@@ -216,6 +216,36 @@ pub static CLOCK: AtomicU32 = AtomicU32::new(0);
 /// Ticks a [`cursor`] stays back, then forward.
 const BOB: u32 = 16;
 
+/// The corners of `area`, as in Chrono Trigger round whoever's turn it is:
+/// each an L with arms `arm` long, white with a black shadow.
+pub fn corners<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    arm: u32,
+) -> Result<(), D::Error> {
+    let Some(far) = area.bottom_right() else {
+        return Ok(());
+    };
+    let near = area.top_left;
+    for (shadow, color) in [(Point::new(1, 1), Rgb565::BLACK), (Point::zero(), WHITE)] {
+        for (x, y, dx, dy) in [
+            (near.x, near.y, 1, 1),
+            (far.x, near.y, -1, 1),
+            (near.x, far.y, 1, -1),
+            (far.x, far.y, -1, -1),
+        ] {
+            let corner = Point::new(x, y) + shadow;
+            let left = if dx > 0 { 0 } else { 1 - arm as i32 };
+            let top = if dy > 0 { 0 } else { 1 - arm as i32 };
+            let across = Rectangle::new(corner + Point::new(left, 0), Size::new(arm, 1));
+            let down = Rectangle::new(corner + Point::new(0, top), Size::new(1, arm));
+            d.fill_solid(&across, color)?;
+            d.fill_solid(&down, color)?;
+        }
+    }
+    Ok(())
+}
+
 /// An [`arrow`] for what's chosen, bobbing back and forth: a pixel back,
 /// away from its tip, every other `BOB` ticks.
 pub fn cursor<D: DrawTarget<Color = Rgb565>>(
@@ -313,8 +343,8 @@ pub fn more<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point, up: bool) -> Re
     Ok(())
 }
 
-/// "HP: 85", and with `after` " → 95", the new value green if it goes up
-/// and red if down.
+/// "HP: 85", and with `after` "→95", the new value green if it goes up and
+/// red if down. No spaces around the arrow, so three digits each fit.
 pub fn change<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
@@ -336,7 +366,7 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
     let Some(after) = after else {
         return Ok(());
     };
-    let at = at + column(s.len() + 1);
+    let at = at + column(s.len());
     right_arrow(d, at, WHITE)?;
     let color = match after.cmp(&now) {
         Ordering::Greater => GREEN,
@@ -345,7 +375,7 @@ pub fn change<D: DrawTarget<Color = Rgb565>>(
     };
     s.clear();
     let _ = write!(s, "{after}");
-    text(d, &s, at + column(2), color)
+    text(d, &s, at + column(1), color)
 }
 
 #[cfg(test)]

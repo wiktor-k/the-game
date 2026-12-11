@@ -55,12 +55,13 @@
 ;     quicker rank; either or both.
 ;   - Beside it, the plain one still there: (zone) round the foe aimed at,
 ;     (line) from the caster through it, or (all) every foe (for healing,
-;     the whole party), with (mp n), its own MP. A spell only.
+;     the whole party), with (mp n), its own MP, and maybe (power n), n in
+;     a hundred of the plain one's. A spell only.
 ;
 ; Names: longer than 11 letters or so scroll in lists.
 
 ; Mastering: a long grind, a few thousand HP of uses.
-(spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8))
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120))
   "A burst of flame.")
 (spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9))
   "A blast of frost.")

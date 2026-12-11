@@ -6402,6 +6402,7 @@ mod battle_tests {
                 ..Buttons::default()
             });
         }
+        game.battle.as_mut().unwrap().set_sure_statuses(true);
         let foes = game.battle.as_ref().unwrap().enemy_count();
         for e in 0..foes {
             game.battle.as_mut().unwrap().set_enemy_hp(e, 999);
@@ -6747,7 +6748,9 @@ mod battle_tests {
         while game.battle.is_none() {
             game.update(right);
         }
-        game.battle.as_mut().unwrap().set_enemy_hp(0, 200);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_enemy_hp(0, 200);
+        battle.set_sure_statuses(true);
         (game, scroll)
     }
 
@@ -7017,6 +7020,24 @@ mod battle_tests {
             }
         }
         assert_eq!(done, [true; 2], "both didn't get a turn");
+    }
+
+    /// A spell's status sticks only now and then, more often when its
+    /// caster has mastered it.
+    #[test]
+    fn statuses_stick_now_and_then() {
+        let (mut game, _) = scroll_fight("Snake", "rock-scroll");
+        let battle = game.battle.as_mut().unwrap();
+        // The sure statuses of a scroll fight aside.
+        battle.set_sure_statuses(false);
+        let mut sticks = |mastered| (0..1000).filter(|_| battle.status_sticks(mastered)).count();
+        let (plain, mastered) = (sticks(false), sticks(true));
+        let near = |n: usize, chance: u32| n.abs_diff(chance as usize * 10) < 60;
+        assert!(near(plain, battle::STATUS_CHANCE), "{plain} in 1000");
+        assert!(
+            near(mastered, battle::STATUS_CHANCE_MASTERED),
+            "{mastered} in 1000"
+        );
     }
 
     /// A rock scroll stuns: the monster loses its next turn, then it's

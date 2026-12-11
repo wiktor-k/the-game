@@ -504,9 +504,11 @@ away. A monster's `reach` and `defeated` (see NPCs) work for bosses too;
 A monster may have one element: `(immune fire)` takes nothing from fire,
 `(absorb fire)` heals by it (fire, ice, thunder or rock). Fire and ice
 oppose each other, thunder and rock: the opposite element does twice the
-damage to one immune, three times to one that absorbs. A scroll's spell
-that hurts a monster leaves a status for some of its turns, shown by a
-blinking ring around it and a bubble on its turns; never on a boss:
+damage to one immune, three times to one that absorbs. A spell that
+hurts a monster may leave a status for some of its turns, shown by a
+blinking ring around it and a bubble on its turns; never on a boss. The
+chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
+`STATUS_CHANCE_MASTERED` (40%) when the caster has mastered the spell:
 
 | Spell | Status | |
 | ----- | ------ | - |
@@ -593,10 +595,14 @@ the battle that gets there, the skill is mastered (`learnt` 2, so saves
 need nothing more) and the scroll crumbles; taking it out or changing the
 weapon loses the count, as for learning. Mastered in its place (`(power
 n)`, `(rank n)`) the skill gets a star; beside it (`(zone)`, `(line)` or
-`(all)` with `(mp n)`, spells only) the build adds a starred skill of its
+`(all)` with `(mp n)` and maybe `(power n)`, in a hundred of the plain
+one's; spells only) the build adds a starred skill of its
 own (`fire*`) after the plain one, listed once that's mastered: the spell's
 effect on every foe it reaches at once, its element and status counting,
-or healing the whole party (from the Skills tab too).
+or healing the whole party (from the Skills tab too). How far a zone
+reaches is `zone()` in `game/src/sweep.rs`: the shuriken's, and the spin's,
+also a mastered spell's. Skill lists are
+cheapest first (then in `skills.lisp` order), doubles after the rest.
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1

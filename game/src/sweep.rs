@@ -63,11 +63,12 @@ const ROUND: [(i32, i32); 32] = [
 const SPIN: [Dir; 4] = [Dir::Down, Dir::Left, Dir::Up, Dir::Right];
 
 /// How far round its monster a zone reaches, and how far out the shuriken
-/// or the petals go round it, in pixels: the shuriken flies wider.
+/// or the petals go round it, in pixels: the shuriken flies wider. The
+/// spin's is also a mastered spell's zone (Fire★).
 fn zone(reach: Reach) -> (i32, i32) {
     match reach {
-        Reach::Shuriken => (32, 28),
-        _ => (24, 20),
+        Reach::Shuriken => (36, 32),
+        _ => (32, 28),
     }
 }
 
@@ -324,9 +325,11 @@ mod tests {
         let reach = |reach, x, y| reaches(reach, FROM, to, Point::new(x, y));
         assert!(reach(Reach::Dash, 80, 8) && reach(Reach::Stone, 20, -10));
         assert!(!reach(Reach::Dash, 80, 14) && !reach(Reach::Dash, -20, 0));
-        assert!(reach(Reach::Spin, 40, 24) && !reach(Reach::Spin, 40, 25));
+        let (spin, shuriken) = (zone(Reach::Spin).0, zone(Reach::Shuriken).0);
+        assert!(reach(Reach::Spin, 40, spin) && !reach(Reach::Spin, 40, spin + 1));
         // The shuriken's wider.
-        assert!(reach(Reach::Shuriken, 40, 32) && !reach(Reach::Shuriken, 40, 33));
+        assert!(shuriken > spin);
+        assert!(reach(Reach::Shuriken, 40, shuriken) && !reach(Reach::Shuriken, 40, shuriken + 1));
     }
 
     #[test]

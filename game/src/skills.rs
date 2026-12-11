@@ -86,7 +86,13 @@ pub enum Kind {
     Double { hit: u16, tech: usize, spell: usize },
     /// Spell `of` mastered, beside it: the same, reaching more, for its
     /// own MP. Never learnt: there once `of` is mastered.
-    Star { of: usize, spread: Spread },
+    /// Mastered beside skill `of`, reaching more, `power` in a hundred as
+    /// strong.
+    Star {
+        of: usize,
+        spread: Spread,
+        power: u16,
+    },
 }
 
 /// How a technique is done, and so whom it reaches.
@@ -180,6 +186,12 @@ impl Progress {
     fn of(self, n: u32) -> u32 {
         n * self.ap / self.needed.max(1)
     }
+}
+
+/// How lists of skills are sorted: by MP, cheapest first, then in their
+/// order in `skills.lisp`.
+pub fn by_mp(skill: usize) -> (u16, usize) {
+    (SKILLS[skill].mp.into(), skill)
 }
 
 impl Stats {
@@ -463,8 +475,8 @@ impl Stats {
         }
     }
 
-    /// The spells they can cast: those learnt (each mastered beside its
-    /// plain one after it), then those being learnt, with how far along.
+    /// The spells they can cast, learnt or being learnt (with how far
+    /// along), cheapest first; see [`by_mp`].
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
             Kind::Star { of, .. } => self.mastered(of),
@@ -480,6 +492,7 @@ impl Stats {
                 let _ = spells.push((skill, Some(progress)));
             }
         }
+        spells.sort_unstable_by_key(|&(s, _)| by_mp(s));
         spells
     }
 
@@ -514,8 +527,11 @@ impl Stats {
     /// they aren't.
     pub fn power(&self, skill: usize, progress: Option<Progress>) -> u16 {
         let base = match SKILLS[skill].kind {
-            // As strong as its plain one.
-            Kind::Star { of, .. } => return self.power(of, None),
+            // As strong as its plain one, or stronger.
+            Kind::Star { of, power, .. } => {
+                let plain = u32::from(self.power(of, None));
+                return (plain * u32::from(power) / 100).max(1) as u16;
+            }
             Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
         };
@@ -993,10 +1009,14 @@ mod tests {
         let star = skill("fire*");
         let known = known(&stats);
         assert_eq!(known.len(), plain.len() + 1);
-        let at = known.iter().position(|&s| s == fire).unwrap();
-        assert_eq!(known[at + 1], star);
+        assert!(known.contains(&star));
+        assert!(known.is_sorted_by_key(|&s| by_mp(s)), "not cheapest first");
         assert!(stats.starred(star));
-        assert_eq!(stats.power(star, None), stats.power(fire, None));
+        let Kind::Star { power, .. } = SKILLS[star].kind else {
+            panic!("not a star");
+        };
+        let stronger = u32::from(stats.power(fire, None)) * u32::from(power) / 100;
+        assert_eq!(u32::from(stats.power(star, None)), stronger);
     }
 
     /// Affinity: a spell twice as strong at home in its element, half as
