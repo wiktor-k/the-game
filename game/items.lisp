@@ -22,8 +22,8 @@
 ;   outright ("Death" over it), not a boss; else it's a normal hit. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
-;   (burned scroll …) burns scrolls into its first slots: there while it's
-;   worn (a filled dot then, hollow in the bag), never coming out. A dark
+;   (burned scroll …) burns scrolls into its first slots: their dots filled
+;   from the start, there while it's worn, never coming out. A dark
 ;   one curses it: worn, it won't come off until the frog lifts it, it
 ;   keeps leaf scrolls out of the other slot, and it gets no AP.
 ;   scroll: only goes in a weapon's slot, to learn its skill.

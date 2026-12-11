@@ -363,9 +363,21 @@ impl Menu {
         gold: &mut u32,
         saves: &[Option<Save>; save::SLOTS],
     ) -> Action {
-        let shown = (self.tab, self.row(inventory, self.cursor));
+        // Marquees start over on another line, in pickers too.
+        let shown = (
+            self.tab,
+            self.row(inventory, self.cursor),
+            self.pick,
+            self.scroll_pick,
+        );
         let action = self.step(pressed, inventory, party, gold, saves);
-        self.shown_ticks = if (self.tab, self.row(inventory, self.cursor)) == shown {
+        let now = (
+            self.tab,
+            self.row(inventory, self.cursor),
+            self.pick,
+            self.scroll_pick,
+        );
+        self.shown_ticks = if now == shown {
             self.shown_ticks.wrapping_add(1)
         } else {
             0
@@ -792,9 +804,7 @@ impl Menu {
                 .row(inventory, self.cursor)
                 .map_or(Action::None, Action::Open),
             Asking::Reset => {
-                self.scroll_pick = Some(usize::from(
-                    scrolls(inventory, &party[self.member]).next().is_some(),
-                ));
+                self.scroll_pick = Some(usize::from(scrolls(inventory).next().is_some()));
                 Action::Play(Sfx::Open)
             }
             // Putting one on from the bag, or choosing one on the status
@@ -930,7 +940,7 @@ impl Menu {
                 if stats.begun(n) {
                     self.confirm = Some((Asking::Reset, false));
                 } else {
-                    let any = scrolls(inventory, stats).next().is_some();
+                    let any = scrolls(inventory).next().is_some();
                     self.scroll_pick = Some(usize::from(any));
                 }
                 Action::Play(Sfx::Open)
@@ -969,12 +979,15 @@ impl Menu {
             self.scroll_pick = None;
             return Action::None;
         };
-        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory, stats).count());
+        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory).count());
         self.scroll_pick = Some(chosen);
         if pressed.a {
             let scroll = chosen
                 .checked_sub(1)
-                .and_then(|n| scrolls(inventory, stats).nth(n));
+                .and_then(|n| scrolls(inventory).nth(n));
+            if scroll.is_some_and(|scroll| !stats.takes(scroll)) {
+                return Action::Play(Sfx::Denied);
+            }
             if let Some(stats) = party.get_mut(self.member) {
                 stats.socket(inventory, slot, scroll);
             }
@@ -1185,12 +1198,18 @@ impl Menu {
             self.scroll_pick,
             party.get(self.member),
         ) {
-            draw_scrolls(d, &area, inventory, stats, slot, pick)?;
+            draw_scrolls(d, &area, (inventory, stats), (slot, pick), self.shown_ticks)?;
         }
         if let (Some(slot), Some(pick), Some(stats)) =
             (self.slot, self.pick, party.get(self.member))
         {
-            draw_gear(d, &area, inventory, stats, SLOTS[slot], pick)?;
+            draw_gear(
+                d,
+                &area,
+                (inventory, stats),
+                (SLOTS[slot], pick),
+                self.shown_ticks,
+            )?;
         }
         if let Some(n) = self.amount
             && let Some(item) = self.row(inventory, self.cursor)
@@ -1968,10 +1987,9 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
 fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     menu: &Rectangle,
-    inventory: &[u8],
-    stats: &Stats,
-    slot: Slot,
-    pick: usize,
+    (inventory, stats): (&[u8], &Stats),
+    (slot, pick): (Slot, usize),
+    ticks: u32,
 ) -> Result<(), D::Error> {
     let line = CHAR.height as i32;
     let header = line + 6;
@@ -1993,7 +2011,9 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     };
     // Then each other stat it changes, with the piece's icon it comes from.
     let others = stats.side_effects(slot, picked);
+    // Under them, the piece's description.
     let footer = line + 6 + others.len() as i32 * EXTRA + if others.is_empty() { 0 } else { 2 };
+    let footer = footer + line + 3;
     let entries = 1 + fitting(inventory, slot).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
@@ -2020,9 +2040,6 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
             Some(item) => {
                 draw_icon(d, item, Point::new(left - 7, y), ROW, ICON)?;
                 draw_name(d, item, Point::new(left + 13, y), WHITE, |_| false)?;
-                let mut count = heapless::String::<4>::new();
-                let _ = write!(count, "x{}", inventory[item]);
-                ui::text_right(d, &count, Point::new(right, y), WHITE)?;
             }
         }
         if i == pick {
@@ -2050,6 +2067,12 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
         let at = at + Point::new(0, line + 1 + n as i32 * EXTRA);
         draw_icon(d, piece, Point::new(left - 7, at.y), line, ICON)?;
         ui::change(d, at, label, now, Some(after))?;
+    }
+    if let Some(item) = picked {
+        let y = area.top_left.y + area.size.height as i32 - line - 6;
+        let width = (right - left + 1) as u32;
+        let text = ITEMS[item].description;
+        ui::marquee(d, text, Point::new(left - 1, y), width, ticks, GREY)?;
     }
     Ok(())
 }
@@ -2129,10 +2152,10 @@ fn skilled(party: &[Stats]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// The scrolls in the bag that teach a skill.
-/// The scrolls in the bag that can go in `stats`' weapon, see
+/// The scrolls in the bag: some may not go in a weapon, see
 /// [`Stats::takes`].
-fn scrolls<'a>(inventory: &'a [u8], stats: &'a Stats) -> impl Iterator<Item = usize> + 'a {
-    owned(inventory).filter(|&item| skills::taught(item).is_some() && stats.takes(item))
+fn scrolls(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
+    owned(inventory).filter(|&item| skills::taught(item).is_some())
 }
 
 /// The spells the party knows, all learnt: whose and which, in order.
@@ -2285,7 +2308,11 @@ fn draw_name<D: DrawTarget<Color = Rgb565>>(
     let def = &ITEMS[item];
     ui::text(d, def.name, at, color)?;
     let after = at + Point::new(def.name.len() as i32 * CHAR.width as i32 + 3, 0);
-    skills::dots(d, after, usize::from(def.slots), filled)
+    // A burned-in scroll's always filled.
+    let burned = def.burned.len();
+    skills::dots(d, after, usize::from(def.slots), |n| {
+        n < burned || filled(n)
+    })
 }
 
 /// A line of the Skills tab: a spell they know or are learning, then for
@@ -2637,15 +2664,14 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
 fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     menu: &Rectangle,
-    inventory: &[u8],
-    stats: &Stats,
-    slot: usize,
-    pick: usize,
+    (inventory, stats): (&[u8], &Stats),
+    (slot, pick): (usize, usize),
+    ticks: u32,
 ) -> Result<(), D::Error> {
     let line = CHAR.height as i32;
     let header = line + 6;
     let footer = ROW + 6;
-    let entries = 1 + scrolls(inventory, stats).count();
+    let entries = 1 + scrolls(inventory).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
     let area = Rectangle::new(
@@ -2665,17 +2691,19 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     divider(d, &area, top + line + 1)?;
 
     let first = (pick + 1).saturating_sub(visible);
-    let rows = core::iter::once(None).chain(scrolls(inventory, stats).map(Some));
+    let rows = core::iter::once(None).chain(scrolls(inventory).map(Some));
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {
             None => ui::text(d, "Remove", Point::new(left + 13, y), GREY)?,
+            // Grey where it can't go.
             Some(item) => {
+                let color = if stats.takes(item) { WHITE } else { GREY };
                 skills::crisp(d, ITEMS[item].icon, Point::new(left - 1, y - 1))?;
-                ui::text(d, ITEMS[item].name, Point::new(left + 13, y), WHITE)?;
+                ui::text(d, ITEMS[item].name, Point::new(left + 13, y), color)?;
                 s.clear();
                 let _ = write!(s, "x{}", inventory[item]);
-                ui::text_right(d, &s, Point::new(right, y), WHITE)?;
+                ui::text_right(d, &s, Point::new(right, y), color)?;
             }
         }
         if i == pick {
@@ -2697,9 +2725,20 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
 
     // What the scroll teaches, as in the list; a spell they know, grey,
     // or to master.
-    let picked = pick
-        .checked_sub(1)
-        .and_then(|n| scrolls(inventory, stats).nth(n));
+    let picked = pick.checked_sub(1).and_then(|n| scrolls(inventory).nth(n));
+    // One that can't go there: why.
+    if picked.is_some_and(|item| !stats.takes(item)) {
+        let at = Point::new(left - 1, bottom + 4);
+        let width = (right - left + 1) as u32;
+        return ui::marquee(
+            d,
+            "Its dark scroll keeps leaf ones out.",
+            at,
+            width,
+            ticks,
+            GREY,
+        );
+    }
     let Some(skill) = picked.and_then(skills::taught) else {
         return Ok(());
     };
@@ -3056,10 +3095,20 @@ mod tests {
             menu.message.as_str(),
             ITEMS[item("blood-scroll")].description
         );
-        // The other slot: fire, not care.
+        // The other slot: care is there, but grey, and can't go in.
         press(&mut menu, DOWN, &mut inventory, &mut party);
         press(&mut menu, A, &mut inventory, &mut party);
-        assert_eq!(scrolls(&inventory, &party[0]).collect::<Vec<_>>(), [fire]);
+        assert_eq!(scrolls(&inventory).collect::<Vec<_>>(), [fire, care]);
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(menu.scroll_pick, Some(2));
+        assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+        assert_eq!((party[0].scrolls[1], menu.scroll_pick), (None, Some(2)));
+        press(&mut menu, UP, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(
+            party[0].scrolls[1].map(|s| usize::from(s.scroll)),
+            Some(fire)
+        );
     }
 
     /// The Skills tab lists the doubles too, after a section for whom

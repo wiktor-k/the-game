@@ -66,21 +66,23 @@ land, on anything but a boss, kill outright, with "Death" over the foe in
 violet instead of a number, as in Final Fantasy (no overkill); gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
-picker list every stat a swap changes. The picker has the best first, what
+picker list every stat a swap changes, the picker the piece's description
+under them. The picker has the best first, what
 raises its stat most. `Items/Gear` holds armor and accessory
 icons cut out of the pack's `Ui/Skill Icon`. A weapon's `(slots n)`, 1
 or 2 (`MAX_SLOTS`), holds scrolls; they show as rings after its name,
 filled where a scroll is.
 
-`(burned scroll …)` burns scrolls into a weapon's first slots: they're
-there while it's worn (in the bag its rings show empty), greyed in the
-Equip tab, and never come out (A says so, Y says what it does). A dark
+`(burned scroll …)` burns scrolls into a weapon's first slots: their rings
+are filled from the start, and they're there while it's worn, greyed in
+the Equip tab, never coming out (A says so, Y says what it does). A dark
 scroll, `(curse …)` instead of `(teaches …)`, makes the weapon cursed:
 once put on, with a jingle and "It won't let go of Rin!", it won't come
 off (nor be swapped) until the stone frog, offered ginseng, lifts every
 curse in the party, the pieces going into the bag, still cursed; a
 character leaving keeps it. A dark scroll gets no AP, so it never wears
-off, and keeps leaf scrolls out of the other slot. The Night Fang has the
+off, and keeps leaf scrolls out of the other slot: grey in the scroll
+picker, which says why at the bottom. The Night Fang has the
 Blood Scroll, `(curse (blood 2))`: techniques, doubles' too, cost twice
 their MP in HP and no MP, shown as "6HP", never taking the last HP (grey
 without enough), the HP lost rising over them. The Thorn Blade has the

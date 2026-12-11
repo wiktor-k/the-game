@@ -7,8 +7,6 @@
 
 ## Next
 
-- The gear picker gets room for the item's description. A 10-letter name
-  with two slots (the Night Fang) runs its second ring into the count.
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.
   - Bad scrolls (Leak: ice, battle only, 1 in 3 at the wearer's turn loses
