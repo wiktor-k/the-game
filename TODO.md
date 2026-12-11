@@ -44,12 +44,7 @@
     triple-mastering accessories (plain properties, not refinable), the
     refiner.
 - Monster scripting (items 2–6, 18, 31), decided 2026-12-11:
-  - Per-monster flags, `self:charging` (as `here:` on maps), and `(turn)`,
-    its turn number: `(when (= (turn) 3) …)`. Counters later.
-  - Reacting to what hit it: `(on hit …)` plain hits, `(on cast fire …)`
-    the party's spells, several blocks. A charge is a flag and a message,
-    broken by e.g. `(on cast ice (clear self:charging) (say "…"))`; a
-    charging look (glow) later.
+  - Later: counters; a charging look (glow).
   - `(become id)`: replace itself, keeping its share of HP (a flag for
     full HP); `(summon id)` and splitting, next to it, up to 4 monsters; a
     split shares its HP (each half), configurable likewise. A changed

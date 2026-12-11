@@ -27,20 +27,18 @@ pub enum Num {
     Int(u32),
     Money,
     Count(u16),
+    /// A monster's: its turn, from 1.
+    Turn,
     Calc(Calc, &'static Num, &'static Num),
 }
 
 impl Num {
-    /// What it comes to with `money` and the bag, `inventory`; `None` for a
-    /// division by 0.
-    fn value(self, money: u32, inventory: &[u8]) -> Option<u32> {
+    /// What it comes to, `leaf` saying what each number not worked out
+    /// is; `None` for a division by 0.
+    pub(crate) fn value(self, leaf: &impl Fn(Num) -> u32) -> Option<u32> {
         match self {
-            Num::Int(n) => Some(n),
-            Num::Money => Some(money),
-            Num::Count(item) => Some(u32::from(inventory[usize::from(item)])),
-            Num::Calc(calc, a, b) => {
-                calc.apply(a.value(money, inventory)?, b.value(money, inventory)?)
-            }
+            Num::Calc(calc, a, b) => calc.apply(a.value(leaf)?, b.value(leaf)?),
+            n => Some(leaf(n)),
         }
     }
 }
@@ -81,7 +79,7 @@ pub enum Cmp {
 
 impl Cmp {
     /// Whether `a` compares so to `b`.
-    fn holds(self, a: u32, b: u32) -> bool {
+    pub(crate) fn holds(self, a: u32, b: u32) -> bool {
         match self {
             Cmp::Lt => a < b,
             Cmp::Le => a <= b,
@@ -169,6 +167,17 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// A monster's own flags: set, cleared, or jump to `target` if it
+    /// being set equals `value`.
+    SetSelf(u8),
+    ClearSelf(u8),
+    JumpIfSelf {
+        flag: u8,
+        value: bool,
+        target: u16,
+    },
+    /// A monster does nothing this turn.
+    Pass,
     Attack,
     Drain,
     Steal,
@@ -521,7 +530,14 @@ pub struct World<'a> {
 impl World<'_> {
     /// What `n` comes to; a trap and 0 for a division by 0.
     fn num(&mut self, n: Num) -> u32 {
-        n.value(*self.gold, self.inventory).unwrap_or_else(|| {
+        let leaf = |n: Num| match n {
+            Num::Int(n) => n,
+            Num::Money => *self.gold,
+            Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
+            // A monster's, never in an NPC's script.
+            Num::Turn | Num::Calc(..) => 0,
+        };
+        n.value(&leaf).unwrap_or_else(|| {
             let _ = self.traps.push("division by 0");
             0
         })
@@ -929,6 +945,10 @@ impl Npc {
                 // Monsters', never in an NPC's script.
                 Op::JumpIfAlone { .. }
                 | Op::JumpIfHpBelow { .. }
+                | Op::SetSelf(_)
+                | Op::ClearSelf(_)
+                | Op::JumpIfSelf { .. }
+                | Op::Pass
                 | Op::Attack
                 | Op::Drain
                 | Op::Steal

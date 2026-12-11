@@ -137,6 +137,15 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// A monster's own flags, `self:name`, numbered in its script: set,
+    /// cleared, or jump to `target` if it being set equals `value`.
+    SetSelf(u8),
+    ClearSelf(u8),
+    JumpIfSelf {
+        flag: u8,
+        value: bool,
+        target: usize,
+    },
     /// Goes on with one of the next this many ops, `Jump`s, at random.
     OneOf(u16),
     /// A tile's step in a free direction, at random, staying this many tiles
@@ -253,6 +262,8 @@ pub enum Op {
     /// A monster takes an item from the party's bag, given back if it's
     /// beaten.
     Steal,
+    /// A monster does nothing this turn.
+    Pass,
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -352,9 +363,17 @@ impl Op {
             } => format!(
                 "Op::JumpIfHpBelow {{ percent: {percent}, value: {value}, target: {target} }}"
             ),
+            Op::SetSelf(flag) => format!("Op::SetSelf({flag})"),
+            Op::ClearSelf(flag) => format!("Op::ClearSelf({flag})"),
+            Op::JumpIfSelf {
+                flag,
+                value,
+                target,
+            } => format!("Op::JumpIfSelf {{ flag: {flag}, value: {value}, target: {target} }}"),
             Op::Attack => "Op::Attack".into(),
             Op::Drain => "Op::Drain".into(),
             Op::Steal => "Op::Steal".into(),
+            Op::Pass => "Op::Pass".into(),
             Op::Sap(mp) => format!("Op::Sap({mp})"),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::Cast(item) => format!("Op::Cast({item})"),
@@ -465,6 +484,11 @@ pub struct Script {
     /// A monster's: what it does with an item the party gives it in
     /// battle, `(on item id …)`.
     pub items: Vec<(String, usize)>,
+    /// A monster's: what it does when a plain strike lands on it, `(on hit
+    /// …)`, and when each element's spell does, `(on cast fire …)`, by
+    /// [`Spell`]: instead of `(on attacked …)`.
+    pub hit: Option<usize>,
+    pub casts: [Option<usize>; 4],
     /// A monster's: deciding its turn, what it does when attacked, and as
     /// it falls.
     pub turn: Option<usize>,
@@ -1677,6 +1701,8 @@ pub enum Num {
     Int(u32),
     Money,
     Count(u16),
+    /// A monster's: its turn, from 1.
+    Turn,
     Calc(Calc, Box<Num>, Box<Num>),
 }
 
@@ -1694,16 +1720,12 @@ impl Num {
         }
     }
 
-    /// What it comes to with `money` and the bag's `count` of each item;
-    /// `None` for a division by 0.
-    pub fn value(&self, money: u32, count: &impl Fn(u16) -> u32) -> Option<u32> {
-        match *self {
-            Num::Int(n) => Some(n),
-            Num::Money => Some(money),
-            Num::Count(item) => Some(count(item)),
-            Num::Calc(calc, ref a, ref b) => {
-                calc.apply(a.value(money, count)?, b.value(money, count)?)
-            }
+    /// What it comes to, `leaf` saying what each number not worked out
+    /// is; `None` for a division by 0.
+    pub fn value(&self, leaf: &impl Fn(&Num) -> u32) -> Option<u32> {
+        match self {
+            Num::Calc(calc, a, b) => calc.apply(a.value(leaf)?, b.value(leaf)?),
+            n => Some(leaf(n)),
         }
     }
 }
@@ -1835,6 +1857,7 @@ fn compile_with(
         skills: defs.skills,
         cast: None,
         cast_blocks: Vec::new(),
+        self_flags: Vec::new(),
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -1901,6 +1924,17 @@ struct Compiler<'a> {
     /// Each `(on cast spell …)` section, `None` for `(on cast else …)`, and
     /// its label.
     cast_blocks: Vec<(Option<u16>, usize)>,
+    /// A monster's own flags, `self:name`, by number.
+    self_flags: Vec<String>,
+}
+
+/// Most flags of its own a monster has.
+const MAX_SELF_FLAGS: usize = 8;
+
+/// A flag: global, by number in [`Flags`], or a monster's own.
+enum Flag {
+    Global(u16),
+    Own(u8),
 }
 
 /// What a monster's script can do.
@@ -1927,6 +1961,9 @@ const MONSTER_COMMANDS: &[&str] = &[
     "flee",
     "end-battle",
     "trigger",
+    "set",
+    "clear",
+    "pass",
 ];
 
 impl<'a> Compiler<'a> {
@@ -2062,6 +2099,24 @@ impl<'a> Compiler<'a> {
                 named(&mut script.items, "item")?
             }
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
+            // A monster's, when the party's spell of an element hits it.
+            ("on", Some("cast"), true) => {
+                let element = args
+                    .get(1)
+                    .and_then(|a| symbol(a).ok())
+                    .and_then(Spell::named);
+                let Some(element) = element else {
+                    return Err(format!(
+                        "line {line}: expected (on cast element …): fire, ice, thunder or rock"
+                    ));
+                };
+                let entry = &mut script.casts[element as usize];
+                if entry.is_some() {
+                    return Err(format!("line {line}: the same (on cast …) twice"));
+                }
+                *entry = Some(start);
+                2
+            }
             // Y on the field casting a spell at it, one section each, and
             // (on cast else …) for nothing cast.
             ("on", Some("cast"), false) if args.get(1).is_some_and(|a| symbol(a).is_ok()) => {
@@ -2095,10 +2150,12 @@ impl<'a> Compiler<'a> {
                     ("on", Some("touch"), false) => &mut script.touch,
                     ("on", Some("turn"), true) => &mut script.turn,
                     ("on", Some("attacked"), true) => &mut script.attacked,
+                    ("on", Some("hit"), true) => &mut script.hit,
                     ("on", Some("dead"), true) => &mut script.dead,
                     (.., true) => {
                         return Err(format!(
-                            "line {line}: expected (on turn …), (on attacked …), (on dead …) or (on item id …)"
+                            "line {line}: expected (on turn …), (on attacked …), (on hit …), \
+                             (on cast element …), (on dead …) or (on item id …)"
                         ));
                     }
                     _ => {
@@ -2347,20 +2404,21 @@ impl<'a> Compiler<'a> {
         }
         let battle = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
-            "revive", "drop", "flee",
+            "revive", "drop", "flee", "pass",
         ]
         .contains(&head);
         if !self.monster && battle {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
         match head {
-            "attack" | "drain" | "steal" | "revive" | "flee" => {
+            "attack" | "drain" | "steal" | "revive" | "flee" | "pass" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
                     "attack" => Op::Attack,
                     "drain" => Op::Drain,
                     "steal" => Op::Steal,
                     "flee" => Op::Flee,
+                    "pass" => Op::Pass,
                     _ => Op::Revive,
                 });
             }
@@ -2436,11 +2494,13 @@ impl<'a> Compiler<'a> {
             }
             "set" | "clear" => {
                 arity(1..=1)?;
-                let flag = self.flags.id(symbol(&args[0])?);
-                self.ops.push(if head == "set" {
-                    Op::Set(flag)
-                } else {
-                    Op::Clear(flag)
+                let set = head == "set";
+                let flag = self.flag(&args[0])?;
+                self.ops.push(match flag {
+                    Flag::Global(flag) if set => Op::Set(flag),
+                    Flag::Global(flag) => Op::Clear(flag),
+                    Flag::Own(flag) if set => Op::SetSelf(flag),
+                    Flag::Own(flag) => Op::ClearSelf(flag),
                 });
             }
             "take" if args.len() == 1 && symbol(&args[0]) == Ok("picked") => {
@@ -2978,8 +3038,41 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// The flag `expr` names: a global one, or in a monster's script, one
+    /// of its own, `self:name`, and only that, as battles don't see the
+    /// others.
+    fn flag(&mut self, expr: &Expr) -> Result<Flag, String> {
+        let name = symbol(expr)?;
+        let line = expr.line();
+        match (name.strip_prefix("self:"), self.monster) {
+            (None, false) => Ok(Flag::Global(self.flags.id(name))),
+            (Some(_), false) => Err(format!(
+                "line {line}: {name}: self: flags are a monster's own"
+            )),
+            (None, true) => Err(format!(
+                "line {line}: {name}: a monster's flags are its own, self:{name}"
+            )),
+            (Some(_), true) => {
+                let n = match self.self_flags.iter().position(|f| f == name) {
+                    Some(n) => n,
+                    None => {
+                        self.self_flags.push(name.to_owned());
+                        self.self_flags.len() - 1
+                    }
+                };
+                if n >= MAX_SELF_FLAGS {
+                    return Err(format!(
+                        "line {line}: more than {MAX_SELF_FLAGS} self: flags"
+                    ));
+                }
+                Ok(Flag::Own(n as u8))
+            }
+        }
+    }
+
     /// A number: `5`, `(money)`, `(count item)`, or `+`, `-`, `*` or `/`
-    /// of two or more of them, from the left: `(- (money) 5)`.
+    /// of two or more of them, from the left: `(- (money) 5)`. In a
+    /// monster's script, `(turn)` and no money or items.
     fn num(&self, expr: &Expr) -> Result<Num, String> {
         if let Expr::Int(..) = expr {
             return Ok(Num::Int(int(expr, 0..=i64::from(u32::MAX))? as u32));
@@ -2992,6 +3085,11 @@ impl<'a> Compiler<'a> {
             _ => None,
         };
         match form(expr)? {
+            ("turn", [], _) if self.monster => Ok(Num::Turn),
+            (head @ ("money" | "count"), _, line) if self.monster => {
+                Err(format!("line {line}: battles don't see ({head} …)"))
+            }
+            ("turn", [], line) => Err(format!("line {line}: (turn) is a monster's")),
             ("money", [], _) => Ok(Num::Money),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
             (op, [first, rest @ ..], _)
@@ -3011,12 +3109,19 @@ impl<'a> Compiler<'a> {
 
     /// Emits jumps to `target`, taken when `cond` evaluates to `when`.
     fn cond(&mut self, cond: &Expr, when: bool, target: usize) -> Result<(), String> {
-        if let Expr::Symbol(name, _) = cond {
-            let flag = self.flags.id(name);
-            self.ops.push(Op::JumpIf {
-                flag,
-                value: when,
-                target,
+        if let Expr::Symbol(..) = cond {
+            let flag = self.flag(cond)?;
+            self.ops.push(match flag {
+                Flag::Global(flag) => Op::JumpIf {
+                    flag,
+                    value: when,
+                    target,
+                },
+                Flag::Own(flag) => Op::JumpIfSelf {
+                    flag,
+                    value: when,
+                    target,
+                },
             });
             return Ok(());
         }
@@ -3293,8 +3398,13 @@ mod tests {
 
     /// What `n` comes to in `state`.
     fn num(n: &Num, state: &State) -> u32 {
-        let count = |item: u16| u32::from(state.items[usize::from(item)]);
-        n.value(state.gold, &count).unwrap_or(0)
+        let leaf = |n: &Num| match *n {
+            Num::Int(n) => n,
+            Num::Money => state.gold,
+            Num::Count(item) => u32::from(state.items[usize::from(item)]),
+            _ => 0,
+        };
+        n.value(&leaf).unwrap_or(0)
     }
 
     /// Runs a section, ignoring movement, and returns what was said.
@@ -3492,10 +3602,8 @@ mod tests {
             ..State::default()
         };
         assert_eq!(talk(src, &mut state), ["40 gold", "right", "rounds down"]);
-        assert_eq!(
-            Num::Calc(Calc::Div, Box::new(Num::Int(1)), Box::new(Num::Int(0))).value(0, &|_| 0),
-            None
-        );
+        let by_0 = Num::Calc(Calc::Div, Box::new(Num::Int(1)), Box::new(Num::Int(0)));
+        assert_eq!(by_0.value(&|n| num(n, &state)), None);
         let script = compile(
             "(on interact (give-money (- (money) 5)))",
             &mut Flags::default(),
@@ -3528,6 +3636,46 @@ mod tests {
         assert!(thief.script.ops.contains(&Op::Steal));
         let err = compile("(on interact (steal))", &mut Flags::default(), defs()).unwrap_err();
         assert!(err.contains("monsters"), "{err}");
+    }
+
+    /// A monster's own flags, its turn, passing, and sections for being
+    /// hit and for each element cast at it.
+    #[test]
+    fn monster_flags_turns_and_reactions() {
+        let src = r#"(monster g "G" "G" (hp 1) (speed 1)
+            (on turn
+              (when self:charging (clear self:charging) (rock 60))
+              (when (= (turn) 3) (set self:charging) (say "Gathering...") (pass))
+              (attack))
+            (on hit (when (chance 50) (set self:angry)))
+            (on cast ice (when self:charging (clear self:charging) (say "Broken!"))))"#;
+        let m = &monsters_of(src).unwrap()[0];
+        let ops = &m.script.ops;
+        assert!(ops.contains(&Op::SetSelf(0)) && ops.contains(&Op::ClearSelf(0)));
+        assert!(ops.contains(&Op::SetSelf(1)) && ops.contains(&Op::Pass));
+        assert!(ops.iter().any(|op| matches!(
+            op,
+            Op::JumpIfCompare {
+                left: Num::Turn,
+                ..
+            }
+        )));
+        assert!(m.script.hit.is_some());
+        assert!(m.script.casts[Spell::Ice as usize].is_some());
+        assert!(m.script.casts[Spell::Fire as usize].is_none());
+        let err = |src: &str| monsters_of(src).unwrap_err();
+        let monster = |body: &str| format!(r#"(monster g "G" "G" (hp 1) (speed 1) {body})"#);
+        assert!(err(&monster("(on turn (set charging))")).contains("self:charging"));
+        assert!(err(&monster("(on turn (when (> (money) 1) (pass)))")).contains("(money"));
+        assert!(err(&monster("(on cast heal (pass))")).contains("fire, ice"));
+        let compile = |src: &str| compile(src, &mut Flags::default(), defs());
+        assert!(
+            compile("(on interact (set self:x))")
+                .unwrap_err()
+                .contains("monster's own")
+        );
+        assert!(compile("(on interact (when (= (turn) 1) (end)))").is_err());
+        assert!(compile("(on interact (pass))").is_err());
     }
 
     /// `{id}` in text: a name from `consts.lisp`, or a character's.

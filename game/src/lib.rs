@@ -5585,6 +5585,116 @@ mod battle_tests {
         assert!(party[1].hp > 1);
     }
 
+    /// A golem: on its first turn it gathers its strength, its own flag
+    /// set, doing nothing; next, a rock spell; ice in between breaks it.
+    /// Struck, it says so; anything else falls to `(on attacked …)`.
+    fn golem() -> &'static crate::battle::MonsterDef {
+        use crate::{
+            items::Spell,
+            npc::{Cmp, Num, Op},
+        };
+        static OPS: [Op; 17] = [
+            // (on turn
+            Op::JumpIfSelf {
+                flag: 0,
+                value: false,
+                target: 3,
+            },
+            Op::ClearSelf(0),
+            Op::Spell(Spell::Rock, 50),
+            Op::JumpIfCompare {
+                left: Num::Turn,
+                cmp: Cmp::Eq,
+                right: Num::Int(1),
+                value: false,
+                target: 7,
+            },
+            Op::SetSelf(0),
+            Op::Say("Gathering..."),
+            Op::Pass,
+            Op::Attack,
+            Op::End,
+            // (on cast ice
+            Op::JumpIfSelf {
+                flag: 0,
+                value: false,
+                target: 12,
+            },
+            Op::ClearSelf(0),
+            Op::Say("Broken!"),
+            Op::End,
+            // (on hit
+            Op::Say("Ouch!"),
+            Op::End,
+            // (on attacked
+            Op::Say("Attacked"),
+            Op::End,
+        ];
+        Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &OPS,
+            turn: Some(0),
+            casts: [None, Some(9), None, None],
+            hit: Some(13),
+            attacked: Some(15),
+            dead: None,
+            attack: 1,
+            ..assets::MONSTERS[0]
+        }))
+    }
+
+    /// A monster's own flag and turns: it charges, then the blow lands.
+    #[test]
+    fn a_monster_charges() {
+        let mut game = fight(0);
+        let hero = &mut game.party[0];
+        (hero.hp, hero.max_hp, hero.defense) = (999, 999, 999);
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, golem());
+        fighting.set_enemy_hp(0, 999);
+        fn battle(game: &Game) -> &battle::Battle {
+            game.battle.as_ref().unwrap()
+        }
+        fight_until(&mut game, &DEFEND, |game| {
+            battle(game).message() == "Gathering..."
+        });
+        assert_eq!(game.party[0].hp, 999, "it did something");
+        fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
+        assert_eq!(game.party[0].hp, 949);
+    }
+
+    /// Ice breaks the charge; a strike landing has its own answer, a spell
+    /// of an element without one the usual.
+    #[test]
+    fn a_monster_answers_what_hit_it() {
+        let mut game = fight(0);
+        let hero = &mut game.party[0];
+        (hero.hp, hero.max_hp, hero.defense, hero.mp) = (999, 999, 999, 99);
+        let (ice, fire) = (skill_index("ice"), skill_index("fire"));
+        (hero.learnt[ice], hero.learnt[fire]) = (1, 1);
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, golem());
+        fighting.set_enemy_hp(0, 999);
+        fn battle(game: &Game) -> &battle::Battle {
+            game.battle.as_ref().unwrap()
+        }
+        let said = |game: &mut Game, inputs: &[Buttons], what: &str| {
+            fight_until(game, inputs, |game| battle(game).message() == what);
+        };
+        let down = Buttons {
+            down: true,
+            ..PRESS_NONE
+        };
+        // Fire costs less, so it's first: Skill, Fire; Skill, down, Ice.
+        let (fire_it, ice_it) = ([down, A, A, A], [down, A, down, A, A]);
+        let defend = [down, down, A];
+        said(&mut game, &defend, "Gathering...");
+        said(&mut game, &ice_it, "Broken!");
+        fight_until(&mut game, &defend, |game| battle(game).enemy_turns(0) >= 3);
+        assert!(game.party[0].hp > 949, "the blow landed");
+        said(&mut game, &[A, A], "Ouch!");
+        said(&mut game, &fire_it, "Attacked");
+    }
+
     /// A monster that steals takes something from the bag, never a key
     /// item; beaten, it gives it back.
     #[test]

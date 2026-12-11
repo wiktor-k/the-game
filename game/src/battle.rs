@@ -19,7 +19,7 @@ use crate::{
     dialogue::lines,
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
-    npc::{Npc, Op},
+    npc::{Npc, Num, Op},
     skills::{self, Kind, MAX_SLOTS, Progress, Reach, Spread, heals, heals_all},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
@@ -59,6 +59,10 @@ pub struct MonsterDef {
     pub ops: &'static [Op],
     pub turn: Option<u16>,
     pub attacked: Option<u16>,
+    /// Instead of `attacked`: when a plain strike lands, `(on hit …)`, and
+    /// when each element's spell does, `(on cast fire …)`, by [`Spell`].
+    pub hit: Option<u16>,
+    pub casts: [Option<u16>; 4],
     pub dead: Option<u16>,
 }
 
@@ -118,6 +122,8 @@ fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
 /// What a monster's script decided to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Deed {
+    /// Nothing this turn: what it said shows.
+    Pass,
     Attack,
     Drain,
     /// An item from the party's bag.
@@ -317,6 +323,19 @@ struct Enemy {
     /// Its fall was seen to: its last act, and gone. One of several a
     /// blast felled waits its turn for that.
     down: bool,
+    /// Its own flags, `self:name` in its script, a bit each.
+    flags: u8,
+    /// Its turns so far, `(turn)` in its script.
+    turns: u16,
+}
+
+/// How someone was hit, for what comes after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Blow {
+    /// A strike that landed.
+    Landed,
+    Spell(Spell),
+    Other,
 }
 
 struct Popup {
@@ -664,6 +683,8 @@ impl Battle {
                 stolen: heapless::Vec::new(),
                 overkilled: false,
                 down: false,
+                flags: 0,
+                turns: 0,
             });
         }
         let mut at = [Point::zero(); MAX_PARTY];
@@ -777,6 +798,12 @@ impl Battle {
         inventory: &mut [u8],
     ) -> Sfx {
         self.steal(who, target, party, inventory)
+    }
+
+    /// Monster `e`'s turns so far.
+    #[cfg(test)]
+    pub fn enemy_turns(&self, e: usize) -> u16 {
+        self.enemies[e].turns
     }
 
     /// Turns party member `m` has left behind a Mirror.
@@ -2087,8 +2114,12 @@ impl Battle {
                             }
                         }
                         if ticks >= STRIKE_TICKS {
-                            let hit = !self.missed;
-                            let (phase, after) = self.after_hit(who, target, hit, party, npcs);
+                            let blow = if self.missed {
+                                Blow::Other
+                            } else {
+                                Blow::Landed
+                            };
+                            let (phase, after) = self.after_hit(who, target, blow, party, npcs);
                             self.phase = phase;
                             sound = after;
                         }
@@ -2098,7 +2129,8 @@ impl Battle {
                             sound = Some(self.steal(who, target, party, inventory));
                         }
                         if ticks >= STRIKE_TICKS {
-                            let (phase, after) = self.after_hit(who, target, false, party, npcs);
+                            let (phase, after) =
+                                self.after_hit(who, target, Blow::Other, party, npcs);
                             self.phase = phase;
                             sound = after;
                         }
@@ -2129,7 +2161,8 @@ impl Battle {
                             sound = Some(Sfx::Hit);
                         }
                         if ticks >= lead + spell_look(spell).frames * frame {
-                            let (phase, after) = self.after_hit(who, target, false, party, npcs);
+                            let (phase, after) =
+                                self.after_hit(who, target, Blow::Spell(spell), party, npcs);
                             self.phase = phase;
                             sound = after;
                         }
@@ -2242,6 +2275,7 @@ impl Battle {
     fn enemy_turn(&mut self, i: usize, party: &Party, npcs: &mut [Npc]) -> Option<Sfx> {
         let alone = self.alone(i);
         let enemy = &mut self.enemies[i];
+        enemy.turns = enemy.turns.saturating_add(1);
         enemy.alone = if alone {
             enemy.alone.saturating_add(1)
         } else {
@@ -2263,7 +2297,7 @@ impl Battle {
                 let (who, gone) = (Fighter::Enemy(i), enemy.hp == 0);
                 self.popup(self.over(who), burn, Number::Damage);
                 if gone {
-                    let (phase, sound) = self.after_hit(who, who, false, party, npcs);
+                    let (phase, sound) = self.after_hit(who, who, Blow::Other, party, npcs);
                     self.phase = phase;
                     return sound.or(Some(Sfx::Fire));
                 }
@@ -2332,8 +2366,10 @@ impl Battle {
             let action = matches!(
                 op,
                 Op::Attack
+                    | Op::Pass
                     | Op::Flee
                     | Op::Drain
+                    | Op::Steal
                     | Op::Sap(_)
                     | Op::Spell(..)
                     | Op::Cast(_)
@@ -2346,6 +2382,37 @@ impl Battle {
             }
             match op {
                 Op::Attack => return Some(Deed::Attack),
+                Op::Pass => return Some(Deed::Pass),
+                Op::SetSelf(flag) => self.enemies[e].flags |= 1 << flag,
+                Op::ClearSelf(flag) => self.enemies[e].flags &= !(1 << flag),
+                Op::JumpIfSelf {
+                    flag,
+                    value,
+                    target,
+                } => jump(
+                    &mut pc,
+                    self.enemies[e].flags & 1 << flag != 0,
+                    value,
+                    target,
+                ),
+                Op::JumpIfCompare {
+                    left,
+                    cmp,
+                    right,
+                    value,
+                    target,
+                } => {
+                    // Battles see no money or items, nor divide by 0.
+                    let turns = self.enemies[e].turns;
+                    let leaf = |n: Num| match n {
+                        Num::Int(n) => n,
+                        Num::Turn => u32::from(turns),
+                        _ => 0,
+                    };
+                    let (a, b) = (left.value(&leaf), right.value(&leaf));
+                    let yes = cmp.holds(a.unwrap_or(0), b.unwrap_or(0));
+                    jump(&mut pc, yes, value, target);
+                }
                 Op::EndBattle => ending = true,
                 Op::Trigger(event) => {
                     let _ = self.events.push(event);
@@ -2428,6 +2495,9 @@ impl Battle {
     ) -> (Phase, Option<Sfx>) {
         if deed == Deed::End {
             return (Phase::Ending(ENDING_TICKS), None);
+        }
+        if deed == Deed::Pass {
+            return (Phase::Show(SHOW_TICKS), None);
         }
         if deed == Deed::Flee {
             let enemy = &mut self.enemies[e];
@@ -2614,14 +2684,15 @@ impl Battle {
             .filter(|&o| self.enemies[o].hp < self.enemies[o].max_hp)
     }
 
-    /// What comes after `who` hits `target`, and its sound: a monster
-    /// beaten may do one last thing, then falls; gear may strike back at a
-    /// monster's `strike`; a monster hit by the party may answer.
+    /// What comes after `who` hits `target` with `blow`, and its sound: a
+    /// monster beaten may do one last thing, then falls; gear may strike
+    /// back at a monster's strike that landed; a monster hit by the party
+    /// may answer.
     fn after_hit(
         &mut self,
         who: Fighter,
         target: Fighter,
-        strike: bool,
+        blow: Blow,
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
@@ -2646,7 +2717,7 @@ impl Battle {
                 }
             }
             (Fighter::Enemy(e), Fighter::Party(m))
-                if strike
+                if blow == Blow::Landed
                     && party[m].hp > 0
                     && self.enemies[e].hp > 0
                     && self.roll() % 100 < u32::from(party[m].counter()) =>
@@ -2664,8 +2735,16 @@ impl Battle {
                 };
                 (Phase::Act(strike, 0), None)
             }
+            // What it answers with: for a strike landing or a spell of an
+            // element, its own section if it has one.
             (Fighter::Party(m), Fighter::Enemy(e)) => {
-                match self.decide(e, self.enemies[e].def.attacked) {
+                let def = self.enemies[e].def;
+                let section = match blow {
+                    Blow::Landed => def.hit,
+                    Blow::Spell(spell) => def.casts[spell as usize],
+                    Blow::Other => None,
+                };
+                match self.decide(e, section.or(def.attacked)) {
                     Some(deed) => self.deed(e, deed, Some(m), party, npcs),
                     None => (self.after_act(), None),
                 }
@@ -2682,7 +2761,7 @@ impl Battle {
             enemy.hp == 0 && !enemy.down && !enemy.fled
         });
         match fallen {
-            Some(e) => self.after_hit(who, Fighter::Enemy(e), false, party, npcs),
+            Some(e) => self.after_hit(who, Fighter::Enemy(e), Blow::Other, party, npcs),
             None => (self.after_act(), None),
         }
     }

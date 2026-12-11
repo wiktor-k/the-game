@@ -14,8 +14,8 @@ There are two variants:
   the monster does, without waiting.
 
 Each command below says which it's for. Both share `if`, `when`,
-`unless`, `do`, `one-of`, `end`, `say` and the conditions `chance`, `not`,
-`and` and `or`.
+`unless`, `do`, `one-of`, `say`, `set`, `clear`, and the conditions
+`chance`, `not`, `and`, `or`, flags and comparisons.
 
 ## Syntax
 
@@ -45,7 +45,9 @@ commands run in order:
 
 Flags are global, created on first use, and saved. One starting with
 `here:` lasts only while the player stays on the map; one starting with
-`tomorrow:` is set by `tomorrow` until the next night's sleep.
+`tomorrow:` is set by `tomorrow` until the next night's sleep. A monster's
+script has only flags of its own, starting with `self:` (up to 8): each
+monster in a battle has its own, all clear when it starts.
 
 ## Formatting
 
@@ -92,8 +94,15 @@ action, which is what the monster does.
 Sections:
 
 - `(on turn …)`: its turn; without an action (or a script), it attacks.
-- `(on attacked …)`: after someone in the party strikes it: an action is
-  its answer, at whoever struck, and doesn't use up its turn.
+- `(on attacked …)`: after someone in the party strikes it, casts at it,
+  or steals from it: an action is its answer, at whoever did, and doesn't
+  use up its turn.
+- `(on hit …)`: instead of `attacked`, after a strike (an Attack or a
+  technique) lands on it.
+- `(on cast element …)`, `fire`, `ice`, `thunder` or `rock`, once each:
+  instead of `attacked`, after a spell of that element hits it, a scroll's
+  too. Spells and techniques that reach several foes at once don't count
+  for any of these.
 - `(on dead …)`: as it falls, with its `drop`s. An action is one last
   thing before it's gone.
 - `(on item id …)`, once per item: when the party gives it that item in
@@ -108,6 +117,17 @@ Sections:
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
   (on dead (drop onigiri 25) (drop apple 50)))
+```
+
+A charge, broken by ice:
+
+```lisp
+(on turn
+  (when self:charging (clear self:charging) (say "Smash!") (rock 60))
+  (when (chance 30) (set self:charging) (say "The golem gathers its strength!") (pass))
+  (attack))
+(on cast ice
+  (when self:charging (clear self:charging) (say "The cold breaks its focus!")))
 ```
 
 ## `include`
@@ -217,7 +237,8 @@ Map. A chest's lid opens until the talk ends.
 (clear flag)
 ```
 
-Map. Sets or clears a flag.
+Both. Sets or clears a flag; in battle, one of the monster's own,
+`self:name`.
 
 ```lisp
 (unless got-allowance
@@ -670,10 +691,9 @@ Both. Does one of the commands in it, at random.
 (end)
 ```
 
-Map; `end` both. `loop` runs its commands again and again; `break` leaves
-the loop it's in, going on after it; `end` ends the section (in battle
-without an action: it attacks). A question asked again until its last
-choice, like the snake's and the frog's:
+Map. `loop` runs its commands again and again; `break` leaves the loop
+it's in, going on after it; `end` ends the script. A question asked again
+until its last choice, like the snake's and the frog's:
 
 ```lisp
 (loop
@@ -681,6 +701,14 @@ choice, like the snake's and the frog's:
     ("Save" (save))
     ("Leave" (break))))
 ```
+
+## `pass`
+
+```
+(pass)
+```
+
+Battle action. Nothing this turn; what it said shows.
 
 ## `attack`
 
@@ -827,14 +855,15 @@ For `if`, `when`, `unless`, and guards in `ask` and `pick-item`.
 
 Both:
 
+- `flag`, or `(flag name)`: the flag is set; in battle, one of the
+  monster's own, `self:name`.
 - `(not cond)`, `(and cond …)`, `(or cond …)`.
 - `(chance n)`: `n` in a hundred.
+- `(< a b)`, `(<= a b)`, `(> a b)`, `(>= a b)`, `(= a b)`: compare
+  numbers.
 
 Map:
 
-- `flag`, or `(flag name)`: the flag is set.
-- `(< a b)`, `(<= a b)`, `(> a b)`, `(>= a b)`, `(= a b)`: compare
-  numbers.
 - `(has item n)`: at least `n` (1 if left out) in the bag.
 - `(in-party character)`.
 - `(party-full)`.
@@ -860,8 +889,9 @@ Battle:
 Where a number is compared or given:
 
 - `5`: a whole number.
-- `(money)`: the money there is.
-- `(count item)`: how many are in the bag.
+- `(money)`: the money there is. Map.
+- `(count item)`: how many are in the bag. Map.
+- `(turn)`: the monster's turn, from 1 (a lost turn counts). Battle.
 - `(+ a b)`, `(- a b)`, `(* a b)`, `(/ a b)`: two of them worked out; more
   than two, from the left. Never below 0; a division rounds down, and by 0
   it traps and is 0.

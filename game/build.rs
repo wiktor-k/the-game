@@ -283,7 +283,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, ops: &[{}], turn: {:?}, attacked: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -301,6 +301,8 @@ fn main() {
             ops.join(", "),
             script.turn,
             script.attacked,
+            script.hit,
+            script.casts,
             script.dead,
         )
         .unwrap();

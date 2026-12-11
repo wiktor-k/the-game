@@ -28,6 +28,9 @@
 ;   An overkill gives each two goes.
 ;   Cards drop only with the Cards. An action is one last thing before it's
 ;   gone.
+; - (on hit …): instead of (on attacked …), after a strike lands on it;
+;   (on cast fire …), and ice, thunder and rock, after the party's spell of
+;   that element hits it.
 ; - (on item id …): when the party gives it that item in battle (a choice
 ;   whenever the item is used, after the party; for a scroll, instead of
 ;   its spell), once per item. It takes it; an action is its answer. Two
@@ -50,12 +53,16 @@
 ; defense, or (cast fire-scroll), a scroll's spell, the scroll shown; (heal n),
 ; n HP back to a hurt one of its side, itself too, at random, or (heal-all n)
 ; to each hurt one; (flee), running away, leaving nothing; (revive),
-; bringing the fallen others back. Heal and revive only happen if there's
-; anyone to heal or bring back; else the script goes on.
-; (say "text") puts up a battle message. Conditions, with if, when, unless,
-; and, or and not: (chance n), n in a hundred; (alone), the others there
-; were have all fallen; (alone n), and it's its nth turn like that;
-; (hp-below n), under n in a hundred of its HP.
+; bringing the fallen others back; (pass), nothing this turn. Heal and
+; revive only happen if there's anyone to heal or bring back; else the
+; script goes on.
+; (say "text") puts up a battle message. (set self:name) and (clear
+; self:name): its own flags, up to 8, clear as the battle starts.
+; Conditions, with if, when, unless, and, or and not: (chance n), n in a
+; hundred; (alone), the others there were have all fallen; (alone n), and
+; it's its nth turn like that; (hp-below n), under n in a hundred of its
+; HP; self:name; comparisons of numbers and (turn), its turn from 1, e.g.
+; (= (turn) 3). See script/README.md.
 
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (rare gold-slime 5)
