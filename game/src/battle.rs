@@ -437,11 +437,12 @@ impl Popup {
 /// What a number rising over a head is, by its colour, as in Chrono
 /// Trigger: damage white, HP back green, MP back blue; MP with a small
 /// "MP" after it, as in Final Fantasy X, white if taken; an overkill's
-/// damage with a small "OVERKILL" over it.
+/// damage with a small "OVERKILL" over it, a first strike's with "SNEAK".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Number {
     Damage,
     Overkill,
+    Sneak,
     /// A strike that missed: "Miss", no number.
     Miss,
     /// A strike that killed outright: "Death", as in Final Fantasy.
@@ -456,7 +457,9 @@ enum Number {
 impl Number {
     fn color(self) -> Rgb565 {
         match self {
-            Number::Damage | Number::Overkill | Number::Miss | Number::MpLost => WHITE,
+            Number::Damage | Number::Overkill | Number::Sneak | Number::Miss | Number::MpLost => {
+                WHITE
+            }
             Number::Death => Rgb565::new(22, 16, 31),
             Number::Card => WHITE,
             Number::Hp => ui::GREEN,
@@ -1110,7 +1113,7 @@ impl Battle {
         // An overkill's is damage too.
         let of = |kind: Number| {
             let as_damage = |n| {
-                if n == Number::Overkill {
+                if matches!(n, Number::Overkill | Number::Sneak) {
                     Number::Damage
                 } else {
                     n
@@ -2389,7 +2392,6 @@ impl Battle {
             Phase::Gather(ticks) if ticks < GATHER_TICKS => self.phase = Phase::Gather(ticks + 1),
             // Struck first: then the turns as they'd have been.
             Phase::Gather(_) if self.first_strike && party[0].hp > 0 => {
-                self.say(format_args!("First strike!"));
                 let strike = self.plain_attack(0, 0, party);
                 self.phase = Phase::Act(strike, 0);
             }
@@ -3291,6 +3293,17 @@ impl Battle {
         self.steady = steady;
     }
 
+    /// The small words over numbers rising over heads.
+    #[cfg(test)]
+    pub fn popup_words(&self) -> Vec<&'static str> {
+        let word = |p: &Popup| match p.kind {
+            Number::Overkill => Some("OVERKILL"),
+            Number::Sneak => Some("SNEAK"),
+            _ => None,
+        };
+        self.popups.iter().filter_map(word).collect()
+    }
+
     /// What the numbers rising over heads say.
     #[cfg(test)]
     pub fn popup_texts(&self) -> Vec<String> {
@@ -3411,10 +3424,11 @@ impl Battle {
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
                 enemy.overkilled |= overkill;
-                let kind = if overkill {
-                    Number::Overkill
-                } else {
-                    Number::Damage
+                // An overkill says so over a first strike.
+                let kind = match () {
+                    _ if overkill => Number::Overkill,
+                    _ if self.first_strike => Number::Sneak,
+                    _ => Number::Damage,
                 };
                 self.popup(self.over(target), damage, kind);
                 Sfx::Slash
@@ -4009,8 +4023,13 @@ impl Battle {
             let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
             let digits = (text.len() as u32 * CHAR.width) as i32;
             let mp = matches!(popup.kind, Number::Mp | Number::MpLost);
-            // Room for "OVERKILL" over it.
-            let over = if popup.kind == Number::Overkill { 7 } else { 0 };
+            // Room for "OVERKILL" or "SNEAK" over it.
+            let word = match popup.kind {
+                Number::Overkill => Some((&SMALL_OVERKILL, OVERKILL_WIDTH, OVERKILL_COLOR)),
+                Number::Sneak => Some((&SMALL_SNEAK, SNEAK_WIDTH, SNEAK_COLOR)),
+                _ => None,
+            };
+            let over = if word.is_some() { 7 } else { 0 };
             let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
             let at = popup.at + Point::new(8 - width / 2, -8 - rise);
             // A pixel in from the edges, the shadow a pixel more.
@@ -4033,15 +4052,10 @@ impl Battle {
                 small(d, at + Point::new(digits + 1, 4), &SMALL_MP, WHITE)?;
             }
             // Over the number, as far in from the edges.
-            if popup.kind == Number::Overkill {
-                let x = at.x + digits / 2 - OVERKILL_WIDTH / 2;
-                let x = x.clamp(min.x + 1, (max.x - OVERKILL_WIDTH - 1).max(min.x + 1));
-                small(
-                    d,
-                    Point::new(x, at.y - over),
-                    &SMALL_OVERKILL,
-                    OVERKILL_COLOR,
-                )?;
+            if let Some((letters, width, color)) = word {
+                let x = at.x + digits / 2 - width / 2;
+                let x = x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1));
+                small(d, Point::new(x, at.y - over), letters, color)?;
             }
         }
         Ok(())
@@ -4531,6 +4545,17 @@ const SMALL_OVERKILL: [&str; 5] = [
 ];
 const OVERKILL_WIDTH: i32 = 31;
 const OVERKILL_COLOR: Rgb565 = Rgb565::new(31, 40, 4);
+
+/// A small "SNEAK", over a first strike's damage, [`SNEAK_WIDTH`] wide.
+const SMALL_SNEAK: [&str; 5] = [
+    "###.#..#.###..#..#.#",
+    "#...##.#.#...#.#.#.#",
+    "###.#.##.##..###.##.",
+    "..#.#..#.#...#.#.#.#",
+    "###.#..#.###.#.#.#.#",
+];
+const SNEAK_WIDTH: i32 = 20;
+const SNEAK_COLOR: Rgb565 = Rgb565::new(12, 52, 31);
 
 /// What an overkill counts for, AP or HP towards mastering.
 fn overkill_bonus(n: u32) -> u32 {

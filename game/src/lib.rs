@@ -7057,7 +7057,8 @@ mod battle_tests {
     }
 
     /// Sneaking up and pressing A, the leader strikes first, before any
-    /// turn ("First strike!"); from too far, or at a boss, A does nothing.
+    /// turn, "SNEAK" over the damage, nothing else shown; from too far, or
+    /// at a boss, A does nothing.
     #[test]
     fn a_first_strike() {
         // It's at (56, 46), facing left: behind it, facing it, `gap`
@@ -7076,18 +7077,18 @@ mod battle_tests {
         let battle = game.battle.as_mut().expect("no battle");
         battle.set_steady(true);
         let full = battle.enemy_hp(0);
-        let mut said = false;
         for _ in 0..300 {
             let battle = game.battle.as_ref().unwrap();
-            said |= battle.message() == "First strike!";
             if battle.commanding() || battle.enemy_hp(0) < full {
                 break;
             }
             assert!(!battle.shows_turns(), "the turns before it struck");
+            assert_eq!(battle.message(), "", "a message box");
             game.update(Buttons::default());
         }
         let battle = game.battle.as_ref().unwrap();
-        assert!(said && battle.enemy_hp(0) < full, "no first strike");
+        assert!(battle.enemy_hp(0) < full, "no first strike");
+        assert_eq!(battle.popup_words(), ["SNEAK"]);
         // The turns show once it's over.
         for _ in 0..300 {
             if game.battle.as_ref().unwrap().commanding() {
@@ -7096,15 +7097,25 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(game.battle.as_ref().unwrap().shows_turns());
-        // Felled by it: the turns never show, only what it left.
-        let mut game = behind(0, 12);
-        let battle = game.battle.as_mut().unwrap();
-        battle.set_steady(true);
-        battle.set_enemy_hp(0, 1);
-        while let Some(battle) = &game.battle {
-            assert!(!battle.shows_turns() && !battle.commanding());
-            game.update(A);
-            game.update(Buttons::default());
+        // Felled by it, or by an overkill (which says so instead): the
+        // turns never show, only what it left.
+        for overkill in [false, true] {
+            let mut game = behind(0, 12);
+            if overkill {
+                game.party[0].attack = 999;
+            }
+            let battle = game.battle.as_mut().unwrap();
+            battle.set_steady(true);
+            battle.set_enemy_hp(0, 1);
+            let mut words = Vec::new();
+            while let Some(battle) = &game.battle {
+                assert!(!battle.shows_turns() && !battle.commanding());
+                words.extend(battle.popup_words());
+                game.update(A);
+                game.update(Buttons::default());
+            }
+            words.dedup();
+            assert_eq!(words, [if overkill { "OVERKILL" } else { "SNEAK" }]);
         }
         assert!(behind(0, 20).battle.is_none(), "too far");
         let boss = assets::MONSTERS.iter().position(|m| m.boss).unwrap() as u16;
