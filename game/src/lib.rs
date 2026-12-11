@@ -801,6 +801,22 @@ impl Game {
                 &mut self.gold,
                 &mut self.npcs,
             );
+            // Monsters summoned: NPCs like whoever summoned them, beside
+            // them, gone again when it's over.
+            for summon in battle.take_summons() {
+                let mut npc = self.npcs[summon.npc].clone();
+                npc.actor.pos += summon.offset * SUBPX;
+                npc.actor.sprite = summon.sprite;
+                (npc.hidden, npc.beaten, npc.lurking) = (false, false, false);
+                if self.npcs.push(npc).is_ok() {
+                    battle.join(self.npcs.len() - 1, &summon, &self.npcs, &self.party);
+                }
+            }
+            if outcome != Outcome::Fighting
+                && let Some(first) = battle.summoned_from
+            {
+                self.npcs.truncate(first);
+            }
             let fleeing = battle.fleeing();
             // What fallen monsters left, in the bag already: a note each,
             // unless it was won, when the "Got" line named it all.
@@ -5768,6 +5784,99 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert_eq!(game.party[0].hp, 120);
+    }
+
+    /// A monster whose turn is only `ops`.
+    fn doing(ops: Vec<crate::npc::Op>) -> &'static crate::battle::MonsterDef {
+        Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: ops.leak(),
+            turn: Some(0),
+            dead: None,
+            ..assets::MONSTERS[0]
+        }))
+    }
+
+    fn monster_index(name: &str) -> u16 {
+        assets::MONSTERS
+            .iter()
+            .position(|m| m.name == name)
+            .unwrap() as u16
+    }
+
+    /// A monster that changes into another kind keeps its share of HP.
+    #[test]
+    fn a_monster_becomes_another() {
+        use crate::npc::Op;
+        let mut game = fight(0);
+        let bat = monster_index("Bat");
+        let changer = doing(vec![
+            Op::Become {
+                monster: bat,
+                full: false,
+            },
+            Op::End,
+        ]);
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, changer);
+        fighting.set_enemy_hp(0, 15);
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().enemy_name(0) == "Bat"
+        });
+        // Half a slime's 30, half a bat's 22.
+        assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), 11);
+    }
+
+    /// A monster summons others beside it, NPCs while the battle lasts, as
+    /// many as there's room for.
+    #[test]
+    fn a_monster_summons() {
+        use crate::npc::Op;
+        let mut game = fight(0);
+        let before = game.npcs.len();
+        let summoner = doing(vec![Op::Summon(monster_index("Bat")), Op::End]);
+        game.battle.as_mut().unwrap().set_def(0, summoner);
+        let count = |game: &Game| game.battle.as_ref().unwrap().enemy_count();
+        let start = count(&game);
+        fight_until(&mut game, &DEFEND, |game| count(game) == start + 1);
+        assert_eq!(game.npcs.len(), before + 1);
+        assert_eq!(game.battle.as_ref().unwrap().enemy_name(start), "Bat");
+        fight_until(&mut game, &DEFEND, |game| count(game) == MAX_ENEMIES);
+        for _ in 0..600 {
+            game.update(Buttons::default());
+        }
+        assert_eq!(count(&game), MAX_ENEMIES);
+        // Won, they're gone from the map.
+        for e in 0..MAX_ENEMIES {
+            game.battle.as_mut().unwrap().set_enemy_hp(e, 1);
+        }
+        for _ in 0..5000 {
+            if game.battle.is_none() {
+                break;
+            }
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none());
+        assert_eq!(game.npcs.len(), before);
+    }
+
+    /// A monster splits: another of its kind beside it, each with half its
+    /// HP.
+    #[test]
+    fn a_monster_splits() {
+        use crate::npc::Op;
+        let mut game = fight(0);
+        let splitter = doing(vec![Op::Split { full: false }, Op::End]);
+        let fighting = game.battle.as_mut().unwrap();
+        fighting.set_def(0, splitter);
+        fighting.set_enemy_hp(0, 15);
+        let start = fighting.enemy_count();
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().enemy_count() == start + 1
+        });
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!((battle.enemy_hp(0), battle.enemy_hp(start)), (8, 7));
+        assert_eq!(battle.enemy_name(start), battle.enemy_name(0));
     }
 
     /// A monster that steals takes something from the bag, never a key

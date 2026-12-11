@@ -58,6 +58,10 @@
 ; script goes on. A last word aims attack, drain, steal, sap, spells, cast
 ; and heal: last (the last to attack it), giver (the last to give it an
 ; item) or random; (heal 20 giver) heals that one of the party.
+; (become id), turning into that monster, keeping its share of HP, or
+; (become id full) all; (summon id), another beside it; (split), another
+; of its kind, each with half its HP, or (split full), the new one with
+; all; up to 4 monsters in all.
 ; (say "text") puts up a battle message. (set self:name) and (clear
 ; self:name): its own flags, up to 8, clear as the battle starts.
 ; Conditions, with if, when, unless, and, or and not: (chance n), n in a

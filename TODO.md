@@ -45,10 +45,7 @@
     refiner.
 - Monster scripting (items 2–6, 18, 31), decided 2026-12-11:
   - Later: counters; a charging look (glow).
-  - `(become id)`: replace itself, keeping its share of HP (a flag for
-    full HP); `(summon id)` and splitting, next to it, up to 4 monsters; a
-    split shares its HP (each half), configurable likewise. A changed
-    appearance (a counter phase that looks different) later.
+  - Later: a changed appearance for a phase without another kind.
   - `(use apple)` like the player, with a "who uses what" popup; scrolls
     hit the party. Unlimited, as in JRPGs; later maybe a stock,
     `(carries apple 2)`, that Steal takes from.

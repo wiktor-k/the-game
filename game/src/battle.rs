@@ -126,6 +126,12 @@ enum Deed {
     Pass,
     /// Healing one of the party by so much.
     Mend(u16),
+    /// Turning into a monster, keeping its share of HP unless `full`.
+    Become(u16, bool),
+    /// Another monster beside it.
+    Summon(u16),
+    /// Another of its kind beside it, each with half its HP unless `full`.
+    Split(bool),
     Attack,
     Drain,
     /// An item from the party's bag.
@@ -275,6 +281,8 @@ const FLASH_TICKS: u16 = 4;
 pub(crate) const GATHER_TICKS: u16 = 20;
 /// An ambush appears this far into its puff of smoke.
 const AMBUSH_SHOWS: u16 = 2 * FX_FRAME;
+/// A puff of smoke, for a monster changed or come.
+const PUFF_TICKS: u16 = SMOKE_FRAMES * FX_FRAME;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fighter {
@@ -332,6 +340,49 @@ struct Enemy {
     giver: Option<u8>,
     /// Its turns so far, `(turn)` in its script.
     turns: u16,
+}
+
+impl Enemy {
+    /// A `def` that is NPC `npc`, standing where it is, with `max_hp`.
+    fn new(npc: usize, def: &'static MonsterDef, body: &Npc, max_hp: u16) -> Self {
+        let at = body.actor.px();
+        Self {
+            npc,
+            def,
+            hp: max_hp,
+            max_hp,
+            at,
+            from: at,
+            ambush: false,
+            alone: 0,
+            sprite: body.actor.sprite,
+            status: None,
+            bubble: 0,
+            fled: false,
+            steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
+            stolen: heapless::Vec::new(),
+            overkilled: false,
+            down: false,
+            flags: 0,
+            turns: 0,
+            last: None,
+            giver: None,
+        }
+    }
+}
+
+/// A monster summoned, or split off, to come into the battle: an NPC to
+/// make, see [`Battle::join`].
+#[derive(Clone, Copy)]
+pub struct Summon {
+    /// The NPC of whoever summoned it, to copy.
+    pub npc: usize,
+    def: &'static MonsterDef,
+    /// Where it stands, from whoever summoned it, in pixels.
+    pub offset: Point,
+    pub sprite: Sprite,
+    hp: u16,
+    max_hp: u16,
 }
 
 /// How someone was hit, for what comes after.
@@ -412,6 +463,9 @@ enum Act {
     /// A monster heals party member `member` by `hp`: then sparkles, as
     /// `Heal`.
     Mend { member: usize, hp: u16 },
+    /// A puff of smoke over the monsters in the mask: they show from
+    /// [`AMBUSH_SHOWS`] on, new or changed.
+    Puff(u8),
     /// Those healed, a bit each in the party and among the monsters:
     /// sparkles.
     Heal { party: u8, enemies: u8 },
@@ -652,6 +706,10 @@ pub struct Battle {
     pub cards: bool,
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
+    /// Monsters to come into the battle, see [`Battle::join`].
+    summons: heapless::Vec<Summon, MAX_ENEMIES>,
+    /// The first NPC made for one, all of them gone when it's over.
+    pub summoned_from: Option<usize>,
 }
 
 impl Battle {
@@ -673,29 +731,9 @@ impl Battle {
         let mut enemies = heapless::Vec::new();
         for (&(npc, monster), &from) in foes.iter().zip(from).take(MAX_ENEMIES) {
             let def = &MONSTERS[usize::from(monster)];
-            let at = npcs[npc].actor.px();
-            let _ = enemies.push(Enemy {
-                npc,
-                def,
-                hp: def.hp,
-                max_hp: def.hp,
-                at,
-                from,
-                ambush: npcs[npc].lurking,
-                alone: 0,
-                sprite: npcs[npc].actor.sprite,
-                status: None,
-                bubble: 0,
-                fled: false,
-                steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
-                stolen: heapless::Vec::new(),
-                overkilled: false,
-                down: false,
-                flags: 0,
-                turns: 0,
-                last: None,
-                giver: None,
-            });
+            let mut enemy = Enemy::new(npc, def, &npcs[npc], def.hp);
+            (enemy.from, enemy.ambush) = (from, npcs[npc].lurking);
+            let _ = enemies.push(enemy);
         }
         let mut at = [Point::zero(); MAX_PARTY];
         for (spot, &given) in at.iter_mut().zip(spots) {
@@ -729,6 +767,8 @@ impl Battle {
             sparring: false,
             cards: false,
             items: None,
+            summons: heapless::Vec::new(),
+            summoned_from: None,
             message: Message::new(),
             spots: at,
             party_from: from,
@@ -1146,6 +1186,95 @@ impl Battle {
             mirror.or(boost)
         };
         ring.filter(|_| blink.is_multiple_of(2))
+    }
+
+    /// Whether there's room for another monster.
+    fn room(&self) -> bool {
+        self.enemies.len() + self.summons.len() < MAX_ENEMIES
+    }
+
+    /// Monster `e` turns into `def`, keeping its share of HP unless `full`;
+    /// as new to its script, with its looks.
+    fn change(&mut self, e: usize, def: &'static MonsterDef, full: bool, npcs: &mut [Npc]) {
+        let enemy = &mut self.enemies[e];
+        let share = u32::from(enemy.hp) * u32::from(def.hp) / u32::from(enemy.max_hp.max(1));
+        enemy.hp = if full { def.hp } else { (share as u16).max(1) };
+        (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
+        (enemy.flags, enemy.turns, enemy.status) = (0, 0, None);
+        enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
+        npcs[enemy.npc].actor.sprite = def.sprite;
+    }
+
+    /// Monster `e` summons another, or splits, beside it where there's
+    /// room; it comes once the game has made its NPC.
+    fn summon(&mut self, e: usize, deed: Deed) {
+        let enemy = &self.enemies[e];
+        let (def, sprite, hp, max_hp) = match deed {
+            Deed::Summon(kind) => {
+                let def = &MONSTERS[usize::from(kind)];
+                (def, def.sprite, def.hp, def.hp)
+            }
+            Deed::Split(true) => (enemy.def, enemy.sprite, enemy.max_hp, enemy.max_hp),
+            _ => (enemy.def, enemy.sprite, enemy.hp / 2, enemy.max_hp),
+        };
+        if deed == Deed::Split(false) {
+            self.enemies[e].hp -= hp;
+        }
+        // The first spot beside it clear of everyone.
+        let taken: heapless::Vec<Point, { MAX_PARTY + 2 * MAX_ENEMIES }> = (self.enemies.iter())
+            .map(|other| other.at)
+            .chain(self.summons.iter().map(|s| self.enemies[e].at + s.offset))
+            .chain(self.spots.iter().copied())
+            .collect();
+        let at = self.enemies[e].at;
+        let offset = [
+            (-24, 0),
+            (24, 0),
+            (0, -24),
+            (0, 24),
+            (-24, -24),
+            (24, -24),
+            (-24, 24),
+            (24, 24),
+        ]
+        .map(|(x, y)| Point::new(x, y))
+        .into_iter()
+        .find(|&d| {
+            taken
+                .iter()
+                .all(|&p| (at + d - p).x.abs() >= 16 || (at + d - p).y.abs() >= 16)
+        })
+        .unwrap_or(Point::new(-24, 0));
+        let npc = self.enemies[e].npc;
+        let _ = self.summons.push(Summon {
+            npc,
+            def,
+            offset,
+            sprite,
+            hp,
+            max_hp,
+        });
+    }
+
+    /// The monsters summoned, for the game to make their NPCs.
+    pub fn take_summons(&mut self) -> heapless::Vec<Summon, MAX_ENEMIES> {
+        core::mem::take(&mut self.summons)
+    }
+
+    /// `summon` comes into the battle as NPC `npc`, in the puff of smoke
+    /// that's playing.
+    pub fn join(&mut self, npc: usize, summon: &Summon, npcs: &[Npc], party: &Party) {
+        let mut enemy = Enemy::new(npc, summon.def, &npcs[npc], summon.max_hp);
+        enemy.hp = summon.hp;
+        let e = self.enemies.len();
+        if self.enemies.push(enemy).is_err() {
+            return;
+        }
+        self.summoned_from.get_or_insert(npc);
+        self.wait[Self::slot(Fighter::Enemy(e))] = self.delay(Fighter::Enemy(e), party);
+        if let Phase::Act(Act::Puff(mask), t) = self.phase {
+            self.phase = Phase::Act(Act::Puff(mask | 1 << e), t);
+        }
     }
 
     /// Who a spell cast by `caster` at party member `m` lands on: behind a
@@ -2248,6 +2377,8 @@ impl Battle {
                         };
                         self.phase = Phase::Act(heal, ticks);
                     }
+                    Act::Puff(_) if ticks >= PUFF_TICKS => self.phase = self.after_act(),
+                    Act::Puff(_) => {}
                     Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = self.after_act(),
                     Act::Heal { .. } => {}
                     Act::Vanish(e) => {
@@ -2431,6 +2562,12 @@ impl Battle {
                 Op::HealAlly(hp) if self.hurt().next().is_some() => Some(Deed::Heal(hp)),
                 Op::HealAllies(hp) if self.hurt().next().is_some() => Some(Deed::HealAll(hp)),
                 Op::Revive if self.fallen_others(e) != 0 => Some(Deed::Revive),
+                Op::Become { monster, full } => Some(Deed::Become(monster, full)),
+                // Only with room for another, and HP to share.
+                Op::Summon(monster) if self.room() => Some(Deed::Summon(monster)),
+                Op::Split { full } if self.room() && (full || self.enemies[e].hp > 1) => {
+                    Some(Deed::Split(full))
+                }
                 _ => None,
             };
             if deed.is_some() {
@@ -2548,6 +2685,20 @@ impl Battle {
         }
         if deed == Deed::Pass {
             return (Phase::Show(SHOW_TICKS), None);
+        }
+        // Another kind, or another monster, in a puff of smoke.
+        if let Deed::Become(..) | Deed::Summon(_) | Deed::Split(_) = deed {
+            let puff = match deed {
+                Deed::Become(kind, full) => {
+                    self.change(e, &MONSTERS[usize::from(kind)], full, npcs);
+                    1 << e
+                }
+                _ => {
+                    self.summon(e, deed);
+                    0
+                }
+            };
+            return (Phase::Act(Act::Puff(puff), 0), Some(Sfx::Door));
         }
         if deed == Deed::Flee {
             let enemy = &mut self.enemies[e];
@@ -3090,6 +3241,11 @@ impl Battle {
                 look.pose = Pose::Cheer;
             }
         }
+        if let (Phase::Act(Act::Puff(mask), t), Fighter::Enemy(e)) = (self.phase, who)
+            && mask & 1 << e != 0
+        {
+            look.visible = t >= AMBUSH_SHOWS;
+        }
         // Everyone walks to where they fight; an ambush appears there.
         if let Phase::Gather(t) = self.phase {
             let (from, at) = match who {
@@ -3504,6 +3660,12 @@ impl Battle {
                 let t = (FLEE_TICKS - left) * SMOKE_FRAMES * FX_FRAME / FLEE_TICKS;
                 for m in 0..party.len() {
                     let at = self.body(Fighter::Party(m)).center();
+                    let _ = effects.push((&FX_SMOKE, 32, at, t));
+                }
+            }
+            Phase::Act(Act::Puff(mask), t) => {
+                for e in enemies.filter(|&e| mask & 1 << e != 0) {
+                    let at = self.body(Fighter::Enemy(e)).center();
                     let _ = effects.push((&FX_SMOKE, 32, at, t));
                 }
             }

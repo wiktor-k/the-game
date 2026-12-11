@@ -190,6 +190,19 @@ pub enum Op {
     Pass,
     /// Whom a monster's next op, an action, is at.
     Aim(Aim),
+    /// A monster turns into another kind, keeping its share of HP unless
+    /// `full`.
+    Become {
+        monster: u16,
+        full: bool,
+    },
+    /// Another monster comes, beside it.
+    Summon(u16),
+    /// Another of its kind comes beside it, each with half its HP, or
+    /// `full`, the new one with all.
+    Split {
+        full: bool,
+    },
     Attack,
     Drain,
     Steal,
@@ -625,6 +638,7 @@ impl Thread {
     }
 }
 
+#[derive(Clone)]
 pub struct Npc {
     /// The monster it is, if any: its kind's, or now and then a rare one,
     /// rolled when the map is entered.
@@ -962,6 +976,9 @@ impl Npc {
                 | Op::JumpIfSelf { .. }
                 | Op::Pass
                 | Op::Aim(_)
+                | Op::Become { .. }
+                | Op::Summon(_)
+                | Op::Split { .. }
                 | Op::Attack
                 | Op::Drain
                 | Op::Steal

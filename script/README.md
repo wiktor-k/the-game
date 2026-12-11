@@ -833,6 +833,53 @@ Battle action. Runs away, gone without leaving AP, gold or drops.
 (on turn (when (chance 8) (flee)))
 ```
 
+## `become`
+
+```
+(become id)
+(become id full)
+```
+
+Battle action. Turns into the monster `id` in a puff of smoke, with its
+looks, stats, drops and script, starting afresh: its own flags clear, its
+first turn to come, no status. It keeps its share of HP (half of its HP
+left is half of the new one's), or with `full`, all of it.
+
+```lisp
+(on hit (when (hp-below 50) (say "The goblin drops its hammer!") (become goblin-bare)))
+```
+
+## `summon`
+
+```
+(summon id)
+```
+
+Battle action. The monster `id` comes, with all its HP, in a puff of smoke
+beside it: as many as there's room for, 4 monsters in all (fallen ones
+count). Only with room; else the script goes on. Summoned ones are gone
+from the map once the battle's over.
+
+```lisp
+(on turn (when (chance 30) (say "Come, my children!") (summon bat)) (attack))
+```
+
+## `split`
+
+```
+(split)
+(split full)
+```
+
+Battle action. Another of its kind, with its looks, comes beside it as
+`summon` does, each with half its HP; with `full`, the new one has all
+its most HP and it keeps its own. Only with room and, without `full`, 2 HP
+to share.
+
+```lisp
+(on hit (when (chance 50) (split)))
+```
+
 ## `drop`
 
 ```

@@ -266,6 +266,19 @@ pub enum Op {
     Pass,
     /// Whom a monster's next op, an action, is at.
     Aim(Aim),
+    /// A monster turns into another kind, keeping its share of HP unless
+    /// `full`.
+    Become {
+        monster: u16,
+        full: bool,
+    },
+    /// Another monster comes, beside it, with its full HP.
+    Summon(u16),
+    /// Another of its kind comes beside it, each with half its HP, or
+    /// `full`, the new one with all.
+    Split {
+        full: bool,
+    },
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -377,6 +390,11 @@ impl Op {
             Op::Steal => "Op::Steal".into(),
             Op::Pass => "Op::Pass".into(),
             Op::Aim(aim) => format!("Op::Aim(Aim::{aim:?})"),
+            Op::Become { monster, full } => {
+                format!("Op::Become {{ monster: {monster}, full: {full} }}")
+            }
+            Op::Summon(monster) => format!("Op::Summon({monster})"),
+            Op::Split { full } => format!("Op::Split {{ full: {full} }}"),
             Op::Sap(mp) => format!("Op::Sap({mp})"),
             Op::Spell(spell, damage) => format!("Op::Spell(Spell::{spell:?}, {damage})"),
             Op::Cast(item) => format!("Op::Cast({item})"),
@@ -1584,6 +1602,7 @@ pub enum Affinity {
 /// ```
 pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>, String> {
     let mut monsters: Vec<Monster> = Vec::new();
+    let mut scripts: Vec<Vec<Expr>> = Vec::new();
     for expr in read(src)? {
         let (head, args, line) = form(&expr)?;
         let ("monster", [id, name, sprite, stats @ ..]) = (head, args) else {
@@ -1667,8 +1686,23 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 "line {line}: {id} needs (hp n), (speed n) and (luck n) above 0"
             ));
         }
-        m.script = compile_monster(&sections, flags, defs).map_err(|e| format!("{id}: {e}"))?;
         monsters.push(m);
+        scripts.push(sections);
+    }
+    // Scripts last, to name any monster.
+    let defs = Defs {
+        monsters: &monsters,
+        ..defs
+    };
+    let scripts: Vec<Script> = monsters
+        .iter()
+        .zip(&scripts)
+        .map(|(m, sections)| {
+            compile_monster(sections, flags, defs).map_err(|e| format!("{}: {e}", m.id))
+        })
+        .collect::<Result<_, _>>()?;
+    for (m, script) in monsters.iter_mut().zip(scripts) {
+        m.script = script;
     }
     for m in &monsters {
         if let Some((kind, _)) = &m.rare
@@ -1987,6 +2021,9 @@ const MONSTER_COMMANDS: &[&str] = &[
     "set",
     "clear",
     "pass",
+    "become",
+    "summon",
+    "split",
 ];
 
 impl<'a> Compiler<'a> {
@@ -2443,7 +2480,7 @@ impl<'a> Compiler<'a> {
         }
         let battle = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
-            "revive", "drop", "flee", "pass",
+            "revive", "drop", "flee", "pass", "become", "summon", "split",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -2469,6 +2506,41 @@ impl<'a> Compiler<'a> {
                 arity(1..=1)?;
                 self.ops
                     .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
+            }
+            // (become id), (summon id), (split): another kind in its place,
+            // or another beside it.
+            "become" | "summon" => {
+                arity(1..=2)?;
+                let id = symbol(&args[0])?;
+                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
+                    return Err(format!("line {line}: unknown monster {id}"));
+                };
+                let monster = monster as u16;
+                self.ops.push(match (head, &args[1..]) {
+                    ("become", []) => Op::Become {
+                        monster,
+                        full: false,
+                    },
+                    ("become", [full]) if symbol(full) == Ok("full") => Op::Become {
+                        monster,
+                        full: true,
+                    },
+                    ("summon", []) => Op::Summon(monster),
+                    _ => {
+                        return Err(format!(
+                            "line {line}: expected (become id), (become id full) or (summon id)"
+                        ));
+                    }
+                });
+            }
+            "split" => {
+                arity(0..=1)?;
+                let full = match args {
+                    [] => false,
+                    [full] if symbol(full) == Ok("full") => true,
+                    _ => return Err(format!("line {line}: expected (split) or (split full)")),
+                };
+                self.ops.push(Op::Split { full });
             }
             // (cast fire-scroll): a scroll's spell, the scroll shown.
             "cast" if self.monster => {
@@ -3719,6 +3791,28 @@ mod tests {
             assert!(ops.windows(2).any(|w| w == pair), "{pair:?}");
         }
         assert!(monsters_of(&monster("(on turn (heal-all 5 giver))")).is_err());
+        // Becoming, summoning and splitting, any monster, defined later too.
+        let src = r#"(monster a "A" "A" (hp 1) (speed 1)
+              (on turn (become b) (become b full) (summon b) (split) (split full)))
+            (monster b "B" "B" (hp 1) (speed 1))"#;
+        let ops = &monsters_of(src).unwrap()[0].script.ops;
+        for op in [
+            Op::Become {
+                monster: 1,
+                full: false,
+            },
+            Op::Become {
+                monster: 1,
+                full: true,
+            },
+            Op::Summon(1),
+            Op::Split { full: false },
+            Op::Split { full: true },
+        ] {
+            assert!(ops.contains(&op), "{op:?}");
+        }
+        assert!(monsters_of(&monster("(on turn (become nobody))")).is_err());
+        assert!(monsters_of(&monster("(on turn (summon g full))")).is_err());
         let compile = |src: &str| compile(src, &mut Flags::default(), defs());
         assert!(
             compile("(on interact (set self:x))")
