@@ -192,6 +192,7 @@ section.
 | `(set here:flag)` | a flag starting with `here:` lasts only while the player stays on the map: entering any map clears it, like ice that thaws |
 | `(give item n)`, `(take item n)` | `n` is optional, 1 by default; `(take picked)` takes one of what the last `(pick-item …)` got; `(give gold n)` gives gold; `(give slime-card n)` gives cards, if the player has the Cards (`card-case`) |
 | `(ask "text" ("choice" …) ("choice" …))` | a question with 2 to 4 choices, runs the commands after the one picked; walking away answers nothing. The last choice backs out: B picks it |
+| `(when cond ("choice" …))`, `(unless cond …)` | among `ask`'s choices (or `pick-item`'s items, not pairs): offered only then. Up to 3 in a question; it's compiled once for each way they go, so each way needs 1 to 4 choices: `(ask "A game?" (when (enough-cards) ("Play" …)) ("Leave" (break)))` |
 | `(join character)`, `(leave character)` | adds a character from `party.lisp` to the party, or takes one out (anyone but the last one; the next one leads if the leader goes; their gear goes in the bag, and joining again brings them back as they were) |
 | `(hide)`, `(show)`, `(vanish)` | removes the NPC from the map until it's entered again, or brings it back; `(vanish)` hides it in a puff of smoke |
 | `(heal)` | restores everyone's HP and MP |
