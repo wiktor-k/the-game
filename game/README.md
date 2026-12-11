@@ -66,8 +66,8 @@ land, on anything but a boss, kill outright, with "Death" over the foe in
 violet instead of a number, as in Final Fantasy (no overkill); gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
-picker list every stat a swap changes, the picker the piece's description
-under them. The picker has the best first, what
+picker list every stat a swap changes, the picker under the piece's
+description, as in the item list. The picker has the best first, what
 raises its stat most. `Items/Gear` holds armor and accessory
 icons cut out of the pack's `Ui/Skill Icon`. A weapon's `(slots n)`, 1
 or 2 (`MAX_SLOTS`), holds scrolls; they show as rings after its name,
@@ -96,8 +96,9 @@ gear picker and its previews show it all as one, "Accessory DEF +6".
 Its own stat is optional, `(accessory (burned wall-scroll))`, and two
 stats are the most it may change. Its rings show filled after its name,
 and the Equip tab lists the scrolls under it, greyed, as a weapon's
-burned ones. Only dark scrolls burn into weapons for now. The Guard Ring
-has Wall.
+burned ones; Y on one shows the same as in a weapon's slot, but what it
+does says "DEF +6" where a slot's says "Learn DEF +6". Only dark scrolls
+burn into weapons for now. The Guard Ring has Wall.
 
 ## Shops
 
@@ -260,11 +261,13 @@ same way); at `learn` AP the skill is learnt and the scroll crumbles away.
 Two of the same spell or technique learn or master it together, so half
 as fast again, and both crumble; two of the same gain each learn one of
 their own. Taking a scroll out, or changing the weapon, loses its
-progress, so both ask first once it has any. Y on a skill, or a scroll in
-the Equip tab, shows all about it: its MP, what it does for that member (their
-affinity counting) and its rank, how far it's learnt or mastered, and the
-doubles it makes with the party (MP aside), scrolling with up and down
-when taller than the menu; what mastering brings stays a surprise.
+progress, so both ask first once it has any. Y on a skill or a double, or
+a scroll in the Equip tab, shows all about it: its MP, what it does for
+that member (their affinity counting) and its rank, how far it's learnt
+or mastered, and the doubles it makes with the party (MP aside),
+scrolling with up and down when taller than the menu; what mastering
+brings stays a surprise. Y on a piece of gear in the Equip tab shows all
+about it, as in the item list.
 
 Steal, `(steal id "Name" (mp n) (learn n) (master n) "About.")` (the
 Thief Scroll teaches it), takes an item from a foe: the first of its steal

@@ -12,6 +12,16 @@
   - Good gear, the rest: Mind and Life (max MP and HP) burned into
     accessories; good scrolls burned into weapons (lent like an
     accessory's; spells and techniques castable while worn).
+  - Ideas, later: weapons teach, armor guards, accessories change you.
+    Burned spells in accessories give a passive (Care: Regen, Mirror:
+    auto-Reflect, Scan: foes' HP bars), not stacking. Weapons may lend
+    a burned spell or technique (signature moves); one burned and one
+    socketed of the same: cast in full now, learnt at its own pace.
+    Customizing via recipes at an NPC (Plain Ring, no slots, + Care
+    Scroll: Regen Ring); open accessory slots late in the game. Slotted
+    armor: an element scroll halves that element's damage, two of it
+    make it none and then absorb it, more the higher the wearer's
+    affinity; techniques counter, Steal snatches when hit.
   - Bad scrolls (Leak: ice, battle only, 1 in 3 at the wearer's turn loses
     1 MP, white "1 MP" popup) unlearn while worn: reverse bar (black fills
     from the left, numbers count down, "Unlearning"), full AP, no 75%

@@ -173,8 +173,8 @@ pub struct Menu {
     /// the first shown, as last drawn.
     equip_row: Option<usize>,
     equip_first: Cell<usize>,
-    /// What the skill details show: a slot, or after the slots a skill.
-    details_row: usize,
+    /// What the details in the Skills and Equip tabs show.
+    about: About,
     /// While choosing a scroll for that slot: 0 for Remove, then the
     /// scrolls in the bag, see [`scrolls`].
     scroll_pick: Option<usize>,
@@ -209,7 +209,7 @@ impl Menu {
             skill_row: None,
             equip_row: None,
             equip_first: Cell::new(0),
-            details_row: 0,
+            about: About::Spell(0),
             scroll_pick: None,
         }
     }
@@ -851,10 +851,14 @@ impl Menu {
         };
         let chosen = ui::step(row, pressed, rows(self.member));
         self.skill_row = Some(chosen);
-        // Y: all about a spell.
-        if pressed.y && chosen < stats.spells().len() {
-            (self.details, self.details_first) = (true, 0);
-            self.details_row = stats.slots() + chosen;
+        // Y: all about a spell, or a double.
+        let lines = skill_lines(party, self.member);
+        let about = match lines.iter().filter(|l| l.row()).nth(chosen) {
+            Some(SkillLine::Double(double)) => About::Double(*double),
+            _ => About::Spell(chosen),
+        };
+        if pressed.y {
+            (self.details, self.details_first, self.about) = (true, 0, about);
             return Action::Play(Sfx::Open);
         }
         if pressed.a {
@@ -931,15 +935,34 @@ impl Menu {
                     self.say(format_args!("It won't come out."));
                     return Action::Play(Sfx::Denied);
                 }
-                self.say(format_args!("{}", ITEMS[scroll].description));
+                // A dark one teaches nothing: what it's like will do.
+                let about = match row {
+                    _ if skills::taught(scroll).is_none() => None,
+                    EquipRow::Burned(..) => Some(About::Lent(scroll)),
+                    EquipRow::Scroll(n) => Some(About::Slot(n)),
+                    EquipRow::Gear(_) => None,
+                };
+                match about {
+                    Some(about) => {
+                        (self.details, self.details_first, self.about) = (true, 0, about);
+                    }
+                    None => self.say(format_args!("{}", ITEMS[scroll].description)),
+                }
                 Action::Play(Sfx::Open)
             }
+            EquipRow::Gear(slot) if pressed.y => match stats.worn(SLOTS[slot]) {
+                Some(item) => {
+                    (self.details, self.about) = (true, About::Gear(item));
+                    Action::Play(Sfx::Open)
+                }
+                None => Action::None,
+            },
             EquipRow::Gear(slot) if pressed.a && stats.worn(SLOTS[slot]).is_some_and(cursed) => {
                 self.say(format_args!("It won't come off!"));
                 Action::Play(Sfx::Denied)
             }
             EquipRow::Scroll(n) if pressed.y && stats.scrolls[n].is_some() => {
-                (self.details, self.details_first, self.details_row) = (true, 0, n);
+                (self.details, self.details_first, self.about) = (true, 0, About::Slot(n));
                 Action::Play(Sfx::Open)
             }
             EquipRow::Scroll(n) if pressed.a => {
@@ -1225,12 +1248,22 @@ impl Menu {
         if self.details
             && let Some(item) = self.row(inventory, self.cursor)
         {
-            draw_details(d, &area, item, inventory[item], party)?;
+            draw_details(d, &area, item, inventory[item], party, |_| false)?;
         }
         if self.details && matches!(self.tab, Tab::Skills | Tab::Equip) {
             let scroll = (self.details_first, &self.details_most);
-            let shown = (self.member, self.details_row);
-            draw_skill_details(d, &area, party, shown, scroll)?;
+            match self.about {
+                // Worn: its rings filled where scrolls are.
+                About::Gear(item) => {
+                    let filled = |n: usize| {
+                        party.get(self.member).is_some_and(|s| {
+                            s.worn(Slot::Weapon) == Some(item) && s.scrolls[n].is_some()
+                        })
+                    };
+                    draw_details(d, &area, item, 0, &[], filled)?
+                }
+                about => draw_skill_details(d, &area, party, (self.member, about), scroll)?,
+            }
         }
         match self.confirm {
             Some((Asking::Open, yes)) => ui::question(d, "Open it?", area.center(), yes)?,
@@ -1729,14 +1762,16 @@ fn window<D: DrawTarget<Color = Rgb565>>(d: &D) -> Rectangle {
 }
 
 /// All about an item, `have` of it, in a window over `area`: its icon,
-/// name and how many; the whole description; what it does; then what it
-/// would do for each of the party, gear or food, a line for each stat.
+/// name and how many, its rings `filled` where a weapon's are; the whole
+/// description; what it does; then what it would do for each of the
+/// party, gear or food, a line for each stat.
 fn draw_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     item: usize,
     have: u8,
     party: &[Stats],
+    filled: impl Fn(usize) -> bool,
 ) -> Result<(), D::Error> {
     let def = &ITEMS[item];
     let line = CHAR.height as i32 + 1;
@@ -1765,7 +1800,7 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
     let mut y = top + 5;
     draw_icon(d, item, Point::new(left - 6, y), ROW, ICON)?;
-    draw_name(d, item, Point::new(left + 14, y), WHITE, |_| false)?;
+    draw_name(d, item, Point::new(left + 14, y), WHITE, filled)?;
     if have > 0 {
         let mut s = heapless::String::<4>::new();
         let _ = write!(s, "x{have}");
@@ -2007,7 +2042,8 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
 
 /// The window over the status screen listing what can go in `slot`:
 /// Remove, then the pieces in the bag that fit, the cursor on `pick`, and
-/// at the bottom what it would do, e.g. "ATK: 12 → 17".
+/// at the bottom, as in the item list, the piece's description and under
+/// it what it would do, e.g. "ATK: 12 → 17".
 fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     menu: &Rectangle,
@@ -2083,20 +2119,21 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     let list_top = top + header;
     let height = (bottom - 2 - list_top) as u32;
     ui::scrollbar(d, right + 2, list_top, height, (first, visible, entries))?;
-    let at = Point::new(left + 13, bottom + 3);
+    let at = Point::new(left - 1, bottom + 3);
+    if let Some(item) = picked {
+        let width = (right - left + 2) as u32;
+        let text = ITEMS[item].description;
+        ui::marquee(d, text, at, width, ticks, WHITE)?;
+    }
+    let at = at + Point::new(0, line + 1);
     if let Some((label, now, after)) = change {
         ui::change(d, at, label, now, Some(after))?;
     }
+    // Each with the icon of the piece it comes from.
     for (n, &(piece, label, now, after)) in others.iter().enumerate() {
-        let at = at + Point::new(0, line + 1 + n as i32 * EXTRA);
-        draw_icon(d, piece, Point::new(left - 7, at.y), line, ICON)?;
-        ui::change(d, at, label, now, Some(after))?;
-    }
-    if let Some(item) = picked {
-        let y = area.top_left.y + area.size.height as i32 - line - 6;
-        let width = (right - left + 1) as u32;
-        let text = ITEMS[item].description;
-        ui::marquee(d, text, Point::new(left - 1, y), width, ticks, GREY)?;
+        let y = at.y + line + 1 + n as i32 * EXTRA;
+        draw_icon(d, piece, Point::new(left - 7, y), line, ICON)?;
+        ui::change(d, Point::new(left + 13, y), label, now, Some(after))?;
     }
     Ok(())
 }
@@ -2510,6 +2547,22 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     ui::scrollbar(d, right + 3, list_top, height, (first, shown, lines.len()))
 }
 
+/// What the details in the Skills and Equip tabs are about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum About {
+    /// The scroll in weapon slot n.
+    Slot(usize),
+    /// The nth of their spells.
+    Spell(usize),
+    /// A double they'd do.
+    Double(usize),
+    /// What this scroll, burned into a piece that isn't a weapon, gives
+    /// while it's worn: lent, never learnt.
+    Lent(usize),
+    /// A piece they wear.
+    Gear(usize),
+}
+
 /// A line of [`draw_skill_details`]: text, a learning or mastering bar, a
 /// divider, or a double and whom it's done with.
 enum Detail<'a> {
@@ -2519,8 +2572,10 @@ enum Detail<'a> {
     Double(usize, usize),
 }
 
-/// All about what's on `row` of party member `member`'s Skills tab, in a
-/// window over `area`: a scroll in a slot, or a skill they can cast. Its
+/// All about what party member `member`'s Skills or Equip tab `shown`, in
+/// a window over `area`: a scroll in a slot, a skill they can cast, a
+/// double, or a scroll lent by what they wear ("DEF +6", where a slot's
+/// says "Learn DEF +6"). Its
 /// icon, name and MP; the description; what it does for them, by their
 /// affinity, and its rank; how far it's learnt or mastered, in numbers;
 /// and the doubles they can do with it in this party, whatever the MP.
@@ -2531,15 +2586,14 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     party: &[Stats],
-    (member, row): (usize, usize),
+    (member, shown): (usize, About),
     scroll: (usize, &Cell<usize>),
 ) -> Result<(), D::Error> {
     let Some(stats) = party.get(member) else {
         return Ok(());
     };
-    let slot = (row < stats.slots()).then_some(row);
-    let (skill, progress) = match slot {
-        Some(n) => {
+    let (skill, progress) = match shown {
+        About::Slot(n) => {
             let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
             else {
                 return Ok(());
@@ -2547,7 +2601,7 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             (skill, stats.learning(n).or(stats.mastering(n)))
         }
         // A skill: being learnt, or mastered by a scroll in a slot.
-        None => match stats.spells().get(row - stats.slots()) {
+        About::Spell(n) => match stats.spells().get(n) {
             Some(&(skill, progress)) => {
                 let mastering = (0..stats.slots())
                     .find_map(|n| stats.mastering(n).filter(|&(s, _)| s == skill));
@@ -2555,7 +2609,15 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             }
             None => return Ok(()),
         },
+        About::Double(double) => (double, None),
+        About::Lent(scroll) => match skills::taught(scroll) {
+            Some(skill) => (skill, None),
+            None => return Ok(()),
+        },
+        About::Gear(_) => return Ok(()),
     };
+    // A double: with whom, and both their MP.
+    let shares = skills::shares(party, member, skill);
     let progress = progress.map(|(_, p)| p);
     let def = &SKILLS[skill];
     let line = CHAR.height as i32 + 1;
@@ -2590,8 +2652,22 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             let element = SKILLS[of].element().map_or("", items::Spell::name);
             write!(does, "{power} {element} damage each, rank {rank}")
         }
-        Kind::Gain(growth, n) => write!(does, "{} +{n}", growth.short()),
-        Kind::Double { .. } => Ok(()),
+        // Learnt, it's for good; lent, while it's worn.
+        Kind::Gain(growth, n) if matches!(shown, About::Lent(_)) => {
+            write!(does, "{} +{n}", growth.short())
+        }
+        Kind::Gain(growth, n) => write!(does, "Learn {} +{n}", growth.short()),
+        Kind::Double { spell, .. } => {
+            let element = SKILLS[spell].element().map_or("", items::Spell::name);
+            match shares {
+                Some((_, partner, _)) => write!(
+                    does,
+                    "{power}% {element}, rank {rank}, with {}",
+                    party[partner].name
+                ),
+                None => write!(does, "{power}% {element}, rank {rank}"),
+            }
+        }
     };
     let does = || dialogue::lines(&does, columns);
     // How far along: learning or mastering, the numbers beside the bar;
@@ -2663,9 +2739,15 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
     let mut y = top + 5;
     let mut s = heapless::String::<8>::new();
-    if !matches!(def.kind, Kind::Gain(..)) {
-        let price = stats.price(skill, learning);
-        let _ = write!(s, "{} {}", price.amount(), price.unit());
+    match (def.kind, shares) {
+        (Kind::Gain(..), _) => {}
+        (Kind::Double { .. }, Some((own, _, theirs))) => {
+            let _ = write!(s, "{own}+{theirs} MP");
+        }
+        _ => {
+            let price = stats.price(skill, learning);
+            let _ = write!(s, "{} {}", price.amount(), price.unit());
+        }
     }
     let row = (skill, None, stats.starred(skill));
     skills::draw_row(d, row, WHITE, (left, right, y), [("", GREY), (&s, GREY)])?;
@@ -3209,16 +3291,23 @@ mod tests {
         let denied = Action::Play(Sfx::Denied);
         assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
         assert_eq!(menu.message.as_str(), "It won't come out.");
+        // Y: all about Wall, as in a weapon's slot, but lent.
         press(&mut menu, Y, &mut inventory, &mut party);
-        assert_eq!(menu.message.as_str(), ITEMS[wall].description);
-        // Off, it's gone.
+        assert!(menu.details && menu.about == About::Lent(wall));
+        press(&mut menu, Y, &mut inventory, &mut party);
+        // On the ring itself: all about it.
         press(&mut menu, UP, &mut inventory, &mut party);
+        press(&mut menu, Y, &mut inventory, &mut party);
+        assert!(menu.details && menu.about == About::Gear(ring));
+        press(&mut menu, B, &mut inventory, &mut party);
+        // Off, it's gone.
         party[0].unequip(&mut inventory, Slot::Accessory);
         assert_eq!(party[0].get(Stat::Defense), defense);
     }
 
     /// The Skills tab lists the doubles too, after a section for whom
-    /// they're with; they're for battles, so A does nothing with them.
+    /// they're with; they're for battles, so A does nothing with them, but
+    /// Y shows all about them.
     #[test]
     fn doubles_in_the_skills_tab() {
         let mut inventory = [0; ITEM_COUNT];
@@ -3241,7 +3330,10 @@ mod tests {
             Action::Play(Sfx::Denied)
         );
         press(&mut menu, Y, &mut inventory, &mut party);
-        assert!(!menu.details);
+        assert!(menu.details);
+        assert!(
+            matches!(menu.about, About::Double(d) if matches!(SKILLS[d].kind, Kind::Double { .. }))
+        );
     }
 
     /// In the Equip tab's list left and right go to the others in the
@@ -3266,7 +3358,7 @@ mod tests {
             press(&mut menu, Y, &mut inventory, &mut party),
             Action::Play(Sfx::Open)
         );
-        assert!(menu.details && menu.details_row == 1);
+        assert!(menu.details && menu.about == About::Slot(1));
         press(&mut menu, B, &mut inventory, &mut party);
         assert!(!menu.details);
         // Rin has no weapon with slots: gear only, the cursor on the last.

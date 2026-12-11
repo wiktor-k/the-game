@@ -126,8 +126,8 @@
 (redeem card-star "Card" (of card) (mp 1) (rank 2)
   "Redeems a card for two items.")
 
-(gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
-(gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits, for good.")
-(gain dash "Dash" (speed 2) (learn 150) "Moves sooner, for good.")
-(gain mind "Mind" (max-mp 5) (learn 100) "More MP, for good.")
-(gain life "Life" (max-hp 15) (learn 100) "More HP, for good.")
+(gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
+(gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")
+(gain dash "Dash" (speed 2) (learn 150) "Moves sooner.")
+(gain mind "Mind" (max-mp 5) (learn 100) "More MP.")
+(gain life "Life" (max-hp 15) (learn 100) "More HP.")
