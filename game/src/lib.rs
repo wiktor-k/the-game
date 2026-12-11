@@ -7091,7 +7091,7 @@ mod battle_tests {
         let battle = game.battle.as_mut().unwrap();
         battle.set_steady(false);
         let (you, it) = (battle::Fighter::Party(0), battle::Fighter::Enemy(0));
-        let mut lands = |battle: &mut battle::Battle, who, target| {
+        let lands = |battle: &mut battle::Battle, who, target| {
             (0..1000)
                 .filter(|_| battle.lands(who, target, &game.party))
                 .count()
