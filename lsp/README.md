@@ -32,6 +32,8 @@ A language server for the game's scripts, the `.lisp` files under `game/`
 - Names in text, `{rin}`: go to their definition (`consts.lisp`, else a
   character in `party.lisp`, as the compiler looks), what they say on
   hover, their uses as references, and completion after a `{`.
+- Outline: a file's forms, `on start`, `on event chase`, or the id each
+  defines (`apple`, `kagemaru`), a monster's `on` sections inside it.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.

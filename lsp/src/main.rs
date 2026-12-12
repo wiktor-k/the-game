@@ -21,19 +21,20 @@ use lsp_types::notification::{
     PublishDiagnostics,
 };
 use lsp_types::request::{
-    CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, References,
-    Request as _, SignatureHelpRequest,
+    CodeActionRequest, Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest,
+    References, Request as _, SignatureHelpRequest,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
     CodeActionProviderCapability, CompletionOptions, CompletionParams, CompletionResponse,
     Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentFormattingParams, GotoDefinitionParams,
-    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability, Location,
-    MarkupContent, MarkupKind, OneOf, ParameterInformation, ParameterLabel, Position,
-    PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities, SignatureHelp,
-    SignatureHelpOptions, SignatureHelpParams, SignatureInformation, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
+    DidOpenTextDocumentParams, DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams,
+    DocumentSymbolResponse, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
+    HoverParams, HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf,
+    ParameterInformation, ParameterLabel, Position, PublishDiagnosticsParams, Range,
+    ReferenceParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams,
+    SignatureInformation, SymbolKind, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit,
+    Url, WorkspaceEdit,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -45,6 +46,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
+        document_symbol_provider: Some(OneOf::Left(true)),
         signature_help_provider: Some(SignatureHelpOptions {
             trigger_characters: Some(vec![" ".into(), "(".into()]),
             ..SignatureHelpOptions::default()
@@ -123,6 +125,11 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                         let found = (open.get(&at.text_document.uri))
                             .and_then(|src| signature(src, at.position));
                         Response::new_ok(request.id, found)
+                    }
+                    DocumentSymbolRequest::METHOD => {
+                        let params: DocumentSymbolParams = serde_json::from_value(request.params)?;
+                        let found = open.get(&params.text_document.uri).map(|src| outline(src));
+                        Response::new_ok(request.id, found.map(DocumentSymbolResponse::Nested))
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
                 };
@@ -429,6 +436,101 @@ fn signature(src: &str, position: Position) -> Option<SignatureHelp> {
         active_signature: Some(active as u32),
         active_parameter: Some(n as u32),
     })
+}
+
+/// `src`'s outline: its forms, `on start` or the id each defines, and a
+/// form's `on` sections inside it (a monster's); none while it doesn't
+/// read.
+fn outline(src: &str) -> Vec<DocumentSymbol> {
+    let Ok(forms) = script::read(src) else {
+        return Vec::new();
+    };
+    let lines: Vec<&str> = src.lines().collect();
+    symbols(&forms, Position::new(lines.len() as u32, 0), &lines, false)
+}
+
+/// `e`'s name, if it's a symbol.
+fn symbol(e: Option<&script::Expr>) -> Option<&str> {
+    match e {
+        Some(script::Expr::Symbol(s, _)) => Some(s),
+        _ => None,
+    }
+}
+
+/// The symbols among `forms` in `lines`, each to the next form, the last
+/// to `until`; only `on` sections if `inner`.
+fn symbols(
+    forms: &[script::Expr],
+    until: Position,
+    lines: &[&str],
+    inner: bool,
+) -> Vec<DocumentSymbol> {
+    // From the reader's line and column (characters, from 1).
+    let at = |pos: script::Pos| {
+        let line = lines.get(pos.line - 1).copied().unwrap_or("");
+        let units: usize = line.chars().take(pos.column - 1).map(char::len_utf16).sum();
+        Position::new(pos.line as u32 - 1, units as u32)
+    };
+    let lists: Vec<(&[script::Expr], script::Pos)> = (forms.iter())
+        .filter_map(|f| match f {
+            script::Expr::List(parts, pos) => Some((parts.as_slice(), *pos)),
+            _ => None,
+        })
+        .collect();
+    let mut found = Vec::new();
+    for (k, &(parts, pos)) in lists.iter().enumerate() {
+        let Some(head) = symbol(parts.first()) else {
+            continue;
+        };
+        if inner && head != "on" {
+            continue;
+        }
+        let (name, kind) = match head {
+            "on" => {
+                let words: Vec<&str> = parts[1..].iter().map_while(|p| symbol(Some(p))).collect();
+                (format!("on {}", words.join(" ")), SymbolKind::EVENT)
+            }
+            "monster" => (
+                symbol(parts.get(1)).unwrap_or(head).to_owned(),
+                SymbolKind::STRUCT,
+            ),
+            "character" => (
+                symbol(parts.get(1)).unwrap_or(head).to_owned(),
+                SymbolKind::CLASS,
+            ),
+            "item" | "card" | "const" => (
+                symbol(parts.get(1)).unwrap_or(head).to_owned(),
+                SymbolKind::CONSTANT,
+            ),
+            _ => (
+                symbol(parts.get(1)).unwrap_or(head).to_owned(),
+                SymbolKind::FUNCTION,
+            ),
+        };
+        let detail = match (head, parts.get(2)) {
+            ("on", _) => None,
+            (_, Some(script::Expr::Str(text, _))) => Some(format!("{head} \"{text}\"")),
+            _ => Some(head.to_owned()),
+        };
+        let start = at(pos);
+        let range = Range::new(start, lists.get(k + 1).map_or(until, |&(_, p)| at(p)));
+        let children = match head == "on" || inner {
+            true => Vec::new(),
+            false => symbols(&parts[1..], range.end, lines, true),
+        };
+        #[allow(deprecated)]
+        found.push(DocumentSymbol {
+            name,
+            detail,
+            kind,
+            tags: None,
+            deprecated: None,
+            range,
+            selection_range: Range::new(start, start),
+            children: (!children.is_empty()).then_some(children),
+        });
+    }
+    found
 }
 
 /// The open files, by path.
@@ -888,6 +990,29 @@ mod tests {
         assert_eq!(help.signatures[0].label, "(fight npc monster)");
         assert_eq!(help.active_parameter, Some(1));
         assert!(signature("(on touch (dance ", Position::new(0, 17)).is_none());
+    }
+
+    #[test]
+    fn outlines() {
+        let names =
+            |symbols: &[DocumentSymbol]| symbols.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        let found = outline(
+            "(on start (hide))\n(on cast fire (say \"a\"))\n(on event chase (run right 3))\n",
+        );
+        assert_eq!(
+            names(&found),
+            ["on start", "on cast fire", "on event chase"]
+        );
+        assert_eq!(found[1].range.start.line, 1);
+        let monsters = std::fs::read_to_string(game("monsters.lisp")).unwrap();
+        let found = outline(&monsters);
+        let kagemaru = found.iter().find(|s| s.name == "kagemaru").unwrap();
+        assert_eq!(kagemaru.detail.as_deref(), Some("monster \"Kagemaru\""));
+        let inside = names(kagemaru.children.as_deref().unwrap_or_default());
+        assert!(
+            inside.contains(&"on turn".to_owned()) && inside.contains(&"on dead".to_owned()),
+            "{inside:?}"
+        );
     }
 
     #[test]
