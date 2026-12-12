@@ -8,9 +8,9 @@
 ## Next
 
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
-  `world.lisp` next to the allows, when one's needed; then the simulated
-  player walking the graph, fighting with the boss bench's bot
-  (`game/src/bench.rs`; see the 2026-12-12 discussion).
+  `world.lisp` next to the allows, when one's needed. Journeys
+  (`game/src/bench.rs`): shops, the monsters as on the map (groups,
+  respawns), player presets (avoiding fights, grinding).
 - Playtest (2026-12-12): stat scrolls were rare, so the party's blows
   barely grew from boss to boss: they drop about three times as often now,
   Kagemaru has 1000 HP and DEF 4. MP ran out: Spring Water sold at the shop

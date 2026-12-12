@@ -631,8 +631,8 @@ struct Have {
     members: BTreeMap<u16, usize>,
     fought: BTreeMap<u16, usize>,
     events: BTreeMap<(usize, &'static str), usize>,
-    /// Rules that ran.
-    ran: BTreeSet<usize>,
+    /// Rules that ran, and in which round first.
+    ran: BTreeMap<usize, usize>,
     /// Where each flag, item and member first came from.
     from: BTreeMap<Need, Src>,
 }
@@ -752,7 +752,7 @@ fn walk(world: &World) -> Have {
                 Trigger::Event(e) => have.events.contains_key(&(rule.map, e)),
             };
             if triggered && rule.path.needs.iter().all(|&n| have.has(n)) {
-                have.ran.insert(r);
+                have.ran.entry(r).or_insert(round);
                 gains.extend(rule.path.gains.iter().map(|g| (r, g.clone())));
             }
         }
@@ -863,6 +863,56 @@ fn place(map: usize, npc: usize) -> String {
         "{} \"{}\" ({}, {})",
         data.id, def.name, def.feet.x, def.feet.y
     )
+}
+
+/// What's on the way to monster `boss`, for the boss bench's journey.
+pub(crate) struct Way {
+    /// The round it's first fought in.
+    pub round: usize,
+    /// What's got before from chests and people: not drops, trades or
+    /// fishing, which the journey wins for itself.
+    pub items: Vec<u16>,
+    /// Who's in the party by then.
+    pub members: Vec<u16>,
+    /// The monsters met before, one each where one stands, in the order
+    /// they're reached; no bosses.
+    pub foes: Vec<u16>,
+}
+
+/// The way to `boss`, if it's ever fought.
+pub(crate) fn way_to(boss: u16) -> Option<Way> {
+    let world = build();
+    let have = walk(&world);
+    let round = *(world.rules.iter().enumerate())
+        .filter(|(_, rule)| rule.path.gains.contains(&Gain::Fight(boss)))
+        .filter_map(|(r, _)| have.ran.get(&r))
+        .min()?;
+    let given = |i: &u16| matches!(have.from.get(&Need::Item(*i)), Some(Src::Rule(r)) if !world.rules[*r].path.takes);
+    let items = (have.items.iter())
+        .filter(|&(i, &got)| got < round && given(i))
+        .map(|(&i, _)| i)
+        .collect();
+    let members = (have.members.iter())
+        .filter(|&(_, &got)| got <= round)
+        .map(|(&c, _)| c)
+        .collect();
+    let mut foes: Vec<(usize, u16)> = (world.rules.iter().enumerate())
+        .filter_map(|(r, rule)| {
+            let m = assets::MAPS[rule.map].npcs[rule.npc]
+                .monster
+                .filter(|_| rule.trigger == Trigger::Touch)?;
+            let got = *have.ran.get(&r)?;
+            (got <= round && m != boss && !assets::MONSTERS[usize::from(m)].boss)
+                .then_some((got, m))
+        })
+        .collect();
+    foes.sort_by_key(|&(got, _)| got);
+    Some(Way {
+        round,
+        items,
+        members,
+        foes: foes.into_iter().map(|(_, m)| m).collect(),
+    })
 }
 
 /// Where `src` is, in words.
@@ -1003,7 +1053,7 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
     for (m, data) in assets::MAPS.iter().enumerate() {
         for (n, def) in data.npcs.iter().enumerate() {
             let ran = (world.rules.iter().enumerate())
-                .any(|(r, rule)| rule.map == m && rule.npc == n && have.ran.contains(&r));
+                .any(|(r, rule)| rule.map == m && rule.npc == n && have.ran.contains_key(&r));
             let has_rules = world
                 .rules
                 .iter()

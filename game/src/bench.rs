@@ -114,6 +114,12 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize) -> Choice 
 
 /// One fight against `monster`, from `seed`.
 fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32) -> Run {
+    fight(monster, &mut party.clone(), &mut bag.clone(), seed)
+}
+
+/// The same, the party and bag as the fight leaves them: AP learnt,
+/// drops taken, items used.
+fn fight(monster: u16, party: &mut Party, bag: &mut [u8; ITEM_COUNT], seed: u32) -> Run {
     let arena = crate::battle_tests::arena(monster);
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
     (game.party, game.inventory, game.rng) = (party.clone(), *bag, seed | 1);
@@ -165,6 +171,7 @@ fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32) -> Run {
     for (i, used) in used.iter_mut().enumerate() {
         *used = bag[i].saturating_sub(game.inventory[i]);
     }
+    (*party, *bag) = (game.party.clone(), game.inventory);
     Run {
         seed,
         won,
@@ -309,5 +316,193 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
             );
         }
         std::fs::write(&path, csv).unwrap();
+    }
+}
+
+/// A night's sleep: everyone's HP and MP back.
+fn sleep(party: &mut Party) {
+    for stats in party.iter_mut() {
+        (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);
+    }
+}
+
+/// How a scroll ranks for an empty slot: strikes, then Care, then stats.
+fn rank(scroll: usize) -> u8 {
+    match crate::skills::taught(scroll).map(|s| SKILLS[s].kind) {
+        Some(Kind::Spell(..) | Kind::Tech(..)) => 3,
+        Some(Kind::Heal(_)) => 2,
+        Some(Kind::Gain(..)) => 1,
+        _ => 0,
+    }
+}
+
+/// Puts on the best gear in the bag, never anything cursed, the Hero
+/// first; fills empty weapon slots with scrolls, best first.
+fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT]) {
+    let bonus = |item: Option<usize>| match item.map(|i| ITEMS[i].effect) {
+        Some(Effect::Equip(_, _, n)) => n,
+        _ => 0,
+    };
+    for stats in party.iter_mut() {
+        for i in 0..ITEM_COUNT {
+            if let Effect::Equip(slot, ..) = ITEMS[i].effect
+                && bag[i] > 0
+                && !crate::items::cursed(i)
+                && bonus(Some(i)) > bonus(stats.worn(slot))
+            {
+                stats.use_item(bag, i);
+            }
+        }
+        for n in 0..stats.slots() {
+            if stats.scrolls[n].is_some() {
+                continue;
+            }
+            let best = (0..ITEM_COUNT)
+                .filter(|&i| bag[i] > 0 && crate::skills::taught(i).is_some() && stats.takes(i))
+                .max_by_key(|&i| rank(i));
+            if let Some(scroll) = best {
+                stats.socket(bag, n, Some(scroll));
+            }
+        }
+    }
+}
+
+/// One journey to `boss`: the party as it'd be, fighting each monster on
+/// the way once (asleep whenever under half their HP, or beaten), dressed
+/// and slotted after each fight; then, rested, the boss. The party as it
+/// came, and how often they were beaten on the way.
+fn journey(way: &crate::world::Way, boss: u16, seed: u32) -> (Run, Party, u32) {
+    let mut party = Party::new();
+    for &c in &way.members {
+        let _ = party.push(Stats::new(c));
+    }
+    let mut bag = [0; ITEM_COUNT];
+    for &i in &way.items {
+        crate::items::add(&mut bag[usize::from(i)], 1);
+    }
+    sleep(&mut party);
+    outfit(&mut party, &mut bag);
+    let mut beaten = 0;
+    for (k, &foe) in way.foes.iter().enumerate() {
+        let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
+        let most: u32 = party.iter().map(|s| u32::from(s.max_hp)).sum();
+        if hp * 2 < most {
+            sleep(&mut party);
+        }
+        let ran = fight(
+            foe,
+            &mut party,
+            &mut bag,
+            seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32),
+        );
+        if ran.won != Some(true) {
+            beaten += 1;
+            sleep(&mut party);
+        }
+        outfit(&mut party, &mut bag);
+    }
+    sleep(&mut party);
+    let came = party.clone();
+    (fight(boss, &mut party, &mut bag, seed), came, beaten)
+}
+
+/// A journey to each boss in `BENCH_MONSTER` from the start, fighting all
+/// on the way once, `BENCH_RUNS` times: how often they win, and how they
+/// came.
+#[test]
+#[ignore = "a benchmark: BENCH_MONSTER=name, see the module"]
+fn journeys() {
+    let runs = std::env::var("BENCH_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1000u32);
+    let names = std::env::var("BENCH_MONSTER").unwrap_or_else(|_| "Cyclops".into());
+    for name in names.split(',') {
+        let boss = MONSTERS
+            .iter()
+            .position(|m| m.name.eq_ignore_ascii_case(name));
+        let boss = boss.unwrap_or_else(|| panic!("no monster {name}")) as u16;
+        let way = crate::world::way_to(boss).unwrap_or_else(|| panic!("{name} is never fought"));
+        let mut met: Vec<(&str, usize)> = Vec::new();
+        for &m in &way.foes {
+            let name = MONSTERS[usize::from(m)].name;
+            match met.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, n)) => *n += 1,
+                None => met.push((name, 1)),
+            }
+        }
+        let met: Vec<String> = met.iter().map(|(n, k)| format!("{n} ×{k}")).collect();
+        let items: Vec<&str> = way
+            .items
+            .iter()
+            .map(|&i| assets::ITEM_IDS[usize::from(i)])
+            .collect();
+        let mut out = format!(
+            "{name}, reached in round {}: fighting {} on the way ({}); given {}\n",
+            way.round,
+            way.foes.len(),
+            met.join(", "),
+            items.join(", ")
+        );
+        let results: Vec<(Run, Party, u32)> =
+            (1..=runs).map(|seed| journey(&way, boss, seed)).collect();
+        let won = results.iter().filter(|(r, ..)| r.won == Some(true)).count();
+        let _ = writeln!(
+            out,
+            "won {won} of {runs} ({}%)",
+            won * 100 / results.len().max(1)
+        );
+        let median = |mut v: Vec<u32>| {
+            v.sort_unstable();
+            format!(
+                "{} ({}–{})",
+                percentile(&v, 50),
+                percentile(&v, 10),
+                percentile(&v, 90)
+            )
+        };
+        let _ = writeln!(
+            out,
+            "beaten on the way: {}",
+            median(results.iter().map(|(_, _, b)| *b).collect())
+        );
+        // How each came, and what they'd learnt.
+        for (m, stats) in results[0].1.iter().enumerate() {
+            let of = |f: fn(&Stats) -> u16| {
+                median(
+                    results
+                        .iter()
+                        .map(|(_, p, _)| u32::from(f(&p[m])))
+                        .collect(),
+                )
+            };
+            let _ = writeln!(
+                out,
+                "{}: HP {}, MP {}, ATK {}, DEF {}",
+                stats.name,
+                of(|s| s.max_hp),
+                of(|s| s.max_mp),
+                of(|s| s.get(Stat::Attack)),
+                of(|s| s.get(Stat::Defense))
+            );
+            let mut learnt: Vec<String> = Vec::new();
+            for skill in 0..SKILLS.len() {
+                let k = results
+                    .iter()
+                    .filter(|(_, p, _)| p[m].learnt[skill] > 0)
+                    .count();
+                if k > 0 {
+                    learnt.push(format!(
+                        "{} {}%",
+                        SKILLS[skill].name,
+                        k * 100 / results.len()
+                    ));
+                }
+            }
+            if !learnt.is_empty() {
+                let _ = writeln!(out, "  learnt: {}", learnt.join(", "));
+            }
+        }
+        println!("{out}");
     }
 }
