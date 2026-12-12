@@ -14,6 +14,8 @@
 //! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
 //! - `BENCH_GEAR=power`: journeys put on the weapon with the most attack,
 //!   not one with the most slots.
+//! - `BENCH_SAVE_OUT=~/.the-game/save3.bin`: the first journey's party at
+//!   the boss, as a save to load and play the fight.
 //!
 //! The same seed with the same party and game data plays out the same.
 
@@ -116,13 +118,13 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize) -> Choice 
 
 /// One fight against `monster`, from `seed`.
 fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32) -> Run {
-    fight(monster, &mut party.clone(), &mut bag.clone(), seed)
+    fight(&[monster], &mut party.clone(), &mut bag.clone(), seed)
 }
 
-/// The same, the party and bag as the fight leaves them: AP learnt,
-/// drops taken, items used.
-fn fight(monster: u16, party: &mut Party, bag: &mut [u8; ITEM_COUNT], seed: u32) -> Run {
-    let arena = crate::battle_tests::arena(monster);
+/// A fight against `monsters` together, the party and bag as it leaves
+/// them: AP learnt, drops taken, items used.
+fn fight(monsters: &[u16], party: &mut Party, bag: &mut [u8; ITEM_COUNT], seed: u32) -> Run {
+    let arena = crate::battle_tests::arena_of(monsters);
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
     (game.party, game.inventory, game.rng) = (party.clone(), *bag, seed | 1);
     let a = Buttons {
@@ -321,6 +323,20 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
     }
 }
 
+/// A save of `party` with `bag` before the boss of `way`: where it's met,
+/// the flags set by then, to load and play the fight.
+fn save_at(way: &crate::world::Way, party: &Party, bag: &[u8; ITEM_COUNT]) -> Vec<u8> {
+    let mut game = Game::with_map(Map::new(assets::MAPS[way.map]), way.at);
+    (game.party, game.inventory) = (party.clone(), *bag);
+    for &f in &way.flags {
+        game.flags[usize::from(f)] = true;
+    }
+    game.save_to(0);
+    let (_, bytes) = game.to_store.take().expect("saved");
+    assert!(Save::decode(&bytes).is_some_and(|s| s.party.len() == party.len()));
+    bytes.to_vec()
+}
+
 /// A night's sleep: everyone's HP and MP back.
 fn sleep(party: &mut Party) {
     for stats in party.iter_mut() {
@@ -377,7 +393,7 @@ fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT]) {
 /// the way once (asleep whenever under half their HP, or beaten), dressed
 /// and slotted after each fight; then, rested, the boss. The party as it
 /// came, and how often they were beaten on the way.
-fn journey(way: &crate::world::Way, boss: u16, seed: u32) -> (Run, Party, u32) {
+fn journey(way: &crate::world::Way, seed: u32) -> (Run, Party, [u8; ITEM_COUNT], u32) {
     let mut party = Party::new();
     for &c in &way.members {
         let _ = party.push(Stats::new(c));
@@ -389,14 +405,14 @@ fn journey(way: &crate::world::Way, boss: u16, seed: u32) -> (Run, Party, u32) {
     sleep(&mut party);
     outfit(&mut party, &mut bag);
     let mut beaten = 0;
-    for (k, &foe) in way.foes.iter().enumerate() {
+    for (k, foes) in way.foes.iter().enumerate() {
         let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
         let most: u32 = party.iter().map(|s| u32::from(s.max_hp)).sum();
         if hp * 2 < most {
             sleep(&mut party);
         }
         let ran = fight(
-            foe,
+            foes,
             &mut party,
             &mut bag,
             seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32),
@@ -409,7 +425,13 @@ fn journey(way: &crate::world::Way, boss: u16, seed: u32) -> (Run, Party, u32) {
     }
     sleep(&mut party);
     let came = party.clone();
-    (fight(boss, &mut party, &mut bag, seed), came, beaten)
+    let had = bag;
+    (
+        fight(&way.boss, &mut party, &mut bag, seed),
+        came,
+        had,
+        beaten,
+    )
 }
 
 /// A journey to each boss in `BENCH_MONSTER` from the start, fighting all
@@ -430,7 +452,7 @@ fn journeys() {
         let boss = boss.unwrap_or_else(|| panic!("no monster {name}")) as u16;
         let way = crate::world::way_to(boss).unwrap_or_else(|| panic!("{name} is never fought"));
         let mut met: Vec<(&str, usize)> = Vec::new();
-        for &m in &way.foes {
+        for &m in way.foes.iter().flatten() {
             let name = MONSTERS[usize::from(m)].name;
             match met.iter_mut().find(|(n, _)| *n == name) {
                 Some((_, n)) => *n += 1,
@@ -443,15 +465,38 @@ fn journeys() {
             .iter()
             .map(|&i| assets::ITEM_IDS[usize::from(i)])
             .collect();
+        let with: Vec<&str> = way.boss[1..]
+            .iter()
+            .map(|&m| MONSTERS[usize::from(m)].name)
+            .collect();
         let mut out = format!(
-            "{name}, reached in round {}: fighting {} on the way ({}); given {}\n",
+            "{name} (with {}), reached in round {}: {} fights on the way, {} monsters ({}); given {}\n",
+            if with.is_empty() {
+                "none".into()
+            } else {
+                with.join(", ")
+            },
             way.round,
             way.foes.len(),
+            way.foes.iter().flatten().count(),
             met.join(", "),
             items.join(", ")
         );
-        let results: Vec<(Run, Party, u32)> =
-            (1..=runs).map(|seed| journey(&way, boss, seed)).collect();
+        let first = std::env::var("BENCH_SEED")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1u32);
+        let results: Vec<(Run, Party, [u8; ITEM_COUNT], u32)> = (first..first + runs)
+            .map(|seed| journey(&way, seed))
+            .collect();
+        // The first journey's party at the boss, as a save to play it.
+        if let Ok(path) = std::env::var("BENCH_SAVE_OUT") {
+            let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
+            let (_, party, bag, _) = &results[0];
+            std::fs::write(&path, save_at(&way, party, bag))
+                .unwrap_or_else(|e| panic!("{path}: {e}"));
+            let _ = writeln!(out, "saved the party at {name} (seed {first}) to {path}");
+        }
         let won = results.iter().filter(|(r, ..)| r.won == Some(true)).count();
         let _ = writeln!(
             out,
@@ -470,7 +515,7 @@ fn journeys() {
         let _ = writeln!(
             out,
             "beaten on the way: {}",
-            median(results.iter().map(|(_, _, b)| *b).collect())
+            median(results.iter().map(|(.., b)| *b).collect())
         );
         // How each came, and what they'd learnt.
         for (m, stats) in results[0].1.iter().enumerate() {
@@ -478,7 +523,7 @@ fn journeys() {
                 median(
                     results
                         .iter()
-                        .map(|(_, p, _)| u32::from(f(&p[m])))
+                        .map(|(_, p, ..)| u32::from(f(&p[m])))
                         .collect(),
                 )
             };
@@ -495,7 +540,7 @@ fn journeys() {
             for skill in 0..SKILLS.len() {
                 let k = results
                     .iter()
-                    .filter(|(_, p, _)| p[m].learnt[skill] > 0)
+                    .filter(|(_, p, ..)| p[m].learnt[skill] > 0)
                     .count();
                 if k > 0 {
                     learnt.push(format!(

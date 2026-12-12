@@ -887,19 +887,25 @@ pub(crate) struct Way {
     pub items: Vec<u16>,
     /// Who's in the party by then.
     pub members: Vec<u16>,
-    /// The monsters met before, one each where one stands, in the order
-    /// they're reached; no bosses.
-    pub foes: Vec<u16>,
+    /// The monsters met before, in the order they're reached, grouped as
+    /// the game does: touching one, those near it join; no bosses.
+    pub foes: Vec<Vec<u16>>,
+    /// The boss, and who joins it.
+    pub boss: Vec<u16>,
+    /// The flags set by then, and where the boss is met: a map and feet.
+    pub flags: Vec<u16>,
+    pub map: usize,
+    pub at: Point,
 }
 
 /// The way to `boss`, if it's ever fought.
 pub(crate) fn way_to(boss: u16) -> Option<Way> {
     let world = build();
     let have = walk(&world);
-    let round = *(world.rules.iter().enumerate())
+    let (round, met) = (world.rules.iter().enumerate())
         .filter(|(_, rule)| rule.path.gains.contains(&Gain::Fight(boss)))
-        .filter_map(|(r, _)| have.ran.get(&r))
-        .min()?;
+        .filter_map(|(r, rule)| Some((*have.ran.get(&r)?, rule)))
+        .min_by_key(|&(round, _)| round)?;
     let given = |i: &u16| matches!(have.from.get(&Need::Item(*i)), Some(Src::Rule(r)) if !world.rules[*r].path.takes);
     let items = (have.items.iter())
         .filter(|&(i, &got)| got < round && given(i))
@@ -909,22 +915,78 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         .filter(|&(_, &got)| got <= round)
         .map(|(&c, _)| c)
         .collect();
-    let mut foes: Vec<(usize, u16)> = (world.rules.iter().enumerate())
+    // Every monster standing where they go by then, as it's reached.
+    let mut standing: Vec<(usize, usize, usize)> = (world.rules.iter().enumerate())
         .filter_map(|(r, rule)| {
-            let m = assets::MAPS[rule.map].npcs[rule.npc]
-                .monster
-                .filter(|_| rule.trigger == Trigger::Touch)?;
+            let def = &assets::MAPS[rule.map].npcs[rule.npc];
+            def.monster.filter(|_| rule.trigger == Trigger::Touch)?;
             let got = *have.ran.get(&r)?;
-            (got <= round && m != boss && !assets::MONSTERS[usize::from(m)].boss)
-                .then_some((got, m))
+            (got <= round).then_some((got, rule.map, rule.npc))
         })
         .collect();
-    foes.sort_by_key(|&(got, _)| got);
+    standing.sort_unstable();
+    standing.dedup();
+    // Touching the one at `(m, n)`: it, and those near enough to join.
+    let group = |m: usize, n: usize, taken: &mut BTreeSet<(usize, usize)>| {
+        let first = &assets::MAPS[m].npcs[n];
+        let mut group = vec![first.monster.unwrap_or_default()];
+        taken.insert((m, n));
+        for &(_, om, on) in &standing {
+            let other = &assets::MAPS[om].npcs[on];
+            let d = other.feet - first.feet;
+            let near = om == m
+                && other.level == first.level
+                && d.x * d.x + d.y * d.y <= crate::battle::JOIN_DISTANCE.pow(2);
+            if near && group.len() < crate::battle::MAX_ENEMIES && taken.insert((om, on)) {
+                group.push(other.monster.unwrap_or_default());
+            }
+        }
+        group
+    };
+    let mut taken = BTreeSet::new();
+    // The boss's first, so its company isn't met before.
+    let boss_group = match assets::MAPS[met.map].npcs[met.npc].monster {
+        Some(m) if m == boss => group(met.map, met.npc, &mut taken),
+        _ => vec![boss],
+    };
+    let mut foes = Vec::new();
+    for &(_, m, n) in &standing {
+        let monster = assets::MAPS[m].npcs[n].monster.unwrap_or_default();
+        if !taken.contains(&(m, n)) && !assets::MONSTERS[usize::from(monster)].boss {
+            foes.push(group(m, n, &mut taken));
+        }
+    }
+    let flags = (have.flags.iter())
+        .filter(|&(&f, &got)| got < round && !flag(f).starts_with("here:"))
+        .map(|(&f, _)| f)
+        .collect();
+    // Where to stand: as near the boss as can be walked to, out of its
+    // reach (in tiles) by two.
+    let def = &assets::MAPS[met.map].npcs[met.npc];
+    let target = npc_hitbox(&Map::new(assets::MAPS[met.map]), def);
+    let away = (i32::from(def.reach) + 2) * 16;
+    let grid = &world.grids[met.map];
+    let spot = (0..grid.h)
+        .flat_map(|y| (0..grid.w).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let c = grid.comp[grid.index(x, y, 0)];
+            c != u32::MAX
+                && world.comps[c as usize].class == Class::Free
+                && have.comps.contains_key(&(c as usize))
+        })
+        .map(|(x, y)| (gap(&hitbox(x, y), &target), hitbox(x, y).center()))
+        .filter(|&(gap, _)| gap >= away)
+        .min_by_key(|&(gap, _)| gap)
+        .map(|(_, feet)| feet);
     Some(Way {
         round,
         items,
         members,
-        foes: foes.into_iter().map(|(_, m)| m).collect(),
+        foes,
+        boss: boss_group,
+        flags,
+        map: met.map,
+        at: spot.unwrap_or(assets::START),
     })
 }
 

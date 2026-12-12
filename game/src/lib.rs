@@ -6047,6 +6047,24 @@ mod battle_tests {
         arena_under(monster, &[])
     }
 
+    /// The same with up to four monsters, the first where that one is, the
+    /// others beside it: near enough to join the fight.
+    pub(crate) fn arena_of(monsters: &[u16]) -> &'static MapData {
+        let first = arena(monsters[0]);
+        let spots = [(56, 46), (72, 46), (56, 62), (72, 62)];
+        let npcs: std::vec::Vec<NpcDef> = (monsters.iter().zip(spots))
+            .map(|(&m, (x, y))| NpcDef {
+                monster: Some(m),
+                feet: Point::new(x, y),
+                ..first.npcs[0]
+            })
+            .collect();
+        Box::leak(Box::new(MapData {
+            npcs: npcs.leak(),
+            ..*first
+        }))
+    }
+
     /// The same, with `above` layers.
     fn arena_under(monster: u16, above: &'static [&'static [u16]]) -> &'static MapData {
         arena_with(monster, above, (0, false))

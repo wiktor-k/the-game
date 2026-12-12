@@ -560,7 +560,11 @@ scrolls chests and people give before it, fights each monster on the way
 once (sleeping under half its HP, or beaten), puts on the best gear
 (weapons with slots first; `BENCH_GEAR=power` for the most attack) and
 fills empty weapon slots with scrolls after each fight, then fights the
-boss rested. No shops yet; monsters one at a time.
+boss rested. Monsters come in groups as the game makes them: touching one,
+those within `JOIN_DISTANCE` join (the boss's too). No shops yet.
+`BENCH_SAVE_OUT=~/.the-game/save3.bin` writes the first journey's party
+and bag at the boss as a save, near it with the flags set by then, to
+play the fight.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture
