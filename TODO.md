@@ -7,9 +7,8 @@
 
 ## Next
 
-- The ambush on the bridge (2026-12-12): done but the Lotus Charm
-  recoloured white and pink (the Amulet keeps the gold pendant). A
-  `(music …)` command, so the bridge's Tension stops once it's over.
+- The ambush on the bridge (2026-12-12): done but a `(music …)` command,
+  so the bridge's Tension stops once it's over.
 - Playtest (2026-12-12): stat scrolls are rare, so the party's blows barely
   grow from boss to boss; Kagemaru's DEF lowered for now. MP runs out:
   Spring Water sold at the shop (60) and dropped more often.

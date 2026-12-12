@@ -20,4 +20,5 @@ recoloured, a star on top).
 fire pit, `FX/Particle/Fire.png` and `FX/Smoke/Smoke`.
 `Items/Projectile/Bomb.png` is changed. `Items/Scroll/ScrollDark.png`
 (`ScrollEmpty.png` darkened, a black orb on it) and `Items/Weapons/NightFang`
-(`Katana` recoloured) are for the cursed gear.
+(`Katana` recoloured) are for the cursed gear. `Items/Gear/Lotus.png` is
+`Charm.png` recoloured white and pink, for the Lotus Charm.

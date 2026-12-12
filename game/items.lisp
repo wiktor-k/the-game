@@ -400,7 +400,7 @@
 
 ; The frog's, for the first curse it lifts: a bad scroll in its slot is
 ; purified by battles' AP, all of it, into a scroll that teaches.
-(item lotus-charm "Lotus Charm" "Gear/Charm.png" (accessory (slots 1))
+(item lotus-charm "Lotus Charm" "Gear/Lotus.png" (accessory (slots 1))
   "A lotus, white as snow.")
 
 ; Bad gear: something good, something bad, both for good.
