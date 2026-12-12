@@ -75,7 +75,9 @@ filled where a scroll is.
 
 `(burned scroll …)` burns scrolls into a weapon's first slots: their rings
 are filled from the start, and they're there while it's worn, greyed in
-the Equip tab, never coming out (A says so, Y says what it does). A dark
+the Equip tab, never coming out (A says so; Y shows all about it, as
+for any scroll, a dark one "Cursed" in violet where a skill says how far
+it's learnt). A dark
 scroll, `(curse …)` instead of `(teaches …)`, makes the weapon cursed:
 once put on, with a jingle and "It won't let go of Rin!", it won't come
 off (nor be swapped) until the stone frog, offered ginseng, lifts every

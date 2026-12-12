@@ -22,25 +22,36 @@
     armor: an element scroll halves that element's damage, two of it
     make it none and then absorb it, more the higher the wearer's
     affinity; techniques counter, Steal snatches when hit.
-  - Bad scrolls (Leak: ice, battle only, 1 in 3 at the wearer's turn loses
-    1 MP, white "1 MP" popup) unlearn while worn: reverse bar (black fills
-    from the left, numbers count down, "Unlearning"), full AP, no 75%
-    share. Taking it off midway warns like a begun slot. A clean piece is
-    its own item kind: `(awakens id)`.
-  - Refiner NPC: a selector of gear with burned scrolls; splits bad gear
-    into its scrolls ("still looks nasty…"); won't touch dark scrolls.
-  - Lotus Charm (accessory, one slot): takes a bad scroll, unlearns it
-    (penalty applies), then it cracks into the clean scroll (`(cleans
-    sap-scroll)`): Leak → Sap (party Sap: 0 MP). Bad scrolls don't fit
-    weapon slots, good ones don't fit the charm.
-  - Cursed gear, later: Saint's Ashes (steal-only, from the Skull) purify
-    into an awakened form (Night Fang → Dawn Fang: techs at half MP);
-    Prayer Beads suppress a curse without lifting it; the conflict
+  - Agreed 2026-12-12, to build:
+    - Bad scrolls: items with a penalty while worn and the clean scroll
+      they purify into; never in weapon slots. Two pairs: Leak (1 in 3
+      of the wearer's turns loses 1 MP, white "1 MP" popup) → Sap (takes
+      MP from a foe, 0 MP, as monsters' sap); Sloth (SPD -3) → Haste
+      (gives an ally the dishes' Haste boost). Later maybe Brittle (DEF)
+      → Guard, Weak (ATK) → Power, Bleed (HP) → Regen.
+    - Bad gear: accessories with a good and a bad scroll burned in, the
+      penalty whenever worn, never changing: Brawl Band (Fury + Leak),
+      a second (Wall + Sloth). Only in chests and rare drops; the build
+      checks no shop sells gear with scrolls burned in.
+    - Lotus Charm (accessory, one open slot, bad scrolls only), from the
+      frog the first time it lifts a curse, saying in its way it may
+      come in handy against bad things: the scroll in it is purified by
+      full battle AP, its penalty applying meanwhile; a draining bar,
+      "Purifying", numbers counting down, in the Equip tab under it.
+      Done, the clean scroll goes to the bag with a note; taken out
+      midway, it starts over, warned as a begun slot.
+    - Refiner NPC: splits bad gear into its two scrolls, the piece gone;
+      not dark scrolls, nor good gear (unlimited supply, cheap power).
+    - Later, special pieces only: a burned bad scroll purified while
+      worn awakens the piece into another item, maybe its bad slot
+      open, `(awakens id)`.
+  - Cursed gear, later: Saint's Ashes (steal-only, from the Skull) lift a
+    curse into an awakened form (Night Fang → Dawn Fang: techs at half
+    MP); Prayer Beads suppress a curse without lifting it; the conflict
     between dark and leaf drawn out (maybe no leaf spells for whoever
     wears a dark scroll).
-  - Brawl Band (bad accessory): Fury (ATK +3) and Leak burned in.
   - Debug room behind a rock-breakable wall in the village (`here:`
-    flag): two Brawl Bands, the Night Fang, a Lotus Charm, Triple AP and
+    flag): bad gear, the Night Fang, a Lotus Charm, Triple AP and
     triple-mastering accessories (plain properties, not refinable), the
     refiner.
 - Monster scripting, later: counters; a charging look (glow); a changed

@@ -25,6 +25,8 @@ pub const GREY: Rgb565 = Rgb565::new(18, 37, 22);
 /// Numbers going up, like healing, and down.
 pub const GREEN: Rgb565 = Rgb565::new(10, 63, 10);
 pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
+/// Of death and curses.
+pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
 /// How light what's under a popup window is, in eighths.
 pub const POPUP_LIGHT: u8 = 5;

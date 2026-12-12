@@ -977,19 +977,14 @@ impl Menu {
                     self.say(format_args!("It won't come out."));
                     return Action::Play(Sfx::Denied);
                 }
-                // A dark one teaches nothing: what it's like will do.
+                // A dark one teaches nothing: what it does, as for one that
+                // does.
                 let about = match row {
-                    _ if skills::taught(scroll).is_none() => None,
-                    EquipRow::Burned(..) => Some(About::Lent(scroll)),
-                    EquipRow::Scroll(n) => Some(About::Slot(n)),
-                    EquipRow::Gear(_) => None,
+                    _ if skills::taught(scroll).is_none() => About::Dark(scroll),
+                    EquipRow::Scroll(n) => About::Slot(n),
+                    _ => About::Lent(scroll),
                 };
-                match about {
-                    Some(about) => {
-                        (self.details, self.details_first, self.about) = (true, 0, about);
-                    }
-                    None => self.say(format_args!("{}", ITEMS[scroll].description)),
-                }
+                (self.details, self.details_first, self.about) = (true, 0, about);
                 Action::Play(Sfx::Open)
             }
             EquipRow::Gear(slot) if pressed.y => match stats.worn(SLOTS[slot]) {
@@ -2626,6 +2621,45 @@ enum About {
     Lent(usize),
     /// A piece they wear.
     Gear(usize),
+    /// A dark scroll burned into their weapon: what it does to them.
+    Dark(usize),
+}
+
+/// All about a dark scroll, teaching nothing, in a window over `area` as
+/// [`draw_skill_details`] has it: its icon and name, then what it does to
+/// whoever wears it, and "Cursed" where a skill's says how far it's learnt.
+fn draw_dark_details<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    scroll: usize,
+) -> Result<(), D::Error> {
+    let def = &ITEMS[scroll];
+    let line = CHAR.height as i32 + 1;
+    let width = area.size.width - 6;
+    let columns = ((width - 12) / CHAR.width) as usize;
+    let lines = || {
+        let about = dialogue::lines(def.description, columns).map(|t| (t, WHITE));
+        about.chain(core::iter::once(("Cursed", ui::VIOLET)))
+    };
+    let height = 5 + ROW + 4 + lines().count() as i32 * line + 3;
+    let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
+    let window = Rectangle::new(
+        Point::new(area.top_left.x + 3, top),
+        Size::new(width, height as u32),
+    );
+    ui::window(d, &window)?;
+    let left = window.top_left.x + 6;
+    let mut y = top + 5;
+    skills::crisp(d, def.icon, Point::new(left, y))?;
+    ui::text(d, def.name, Point::new(left + 14, y + 1), WHITE)?;
+    y += ROW;
+    divider(d, &window, y + 1)?;
+    y += 4;
+    for (text, color) in lines() {
+        ui::text(d, text, Point::new(left, y), color)?;
+        y += line;
+    }
+    Ok(())
 }
 
 /// A line of [`draw_skill_details`]: text, a learning or mastering bar, a
@@ -2680,6 +2714,7 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
+        About::Dark(scroll) => return draw_dark_details(d, area, scroll),
     };
     // A double: with whom, and both their MP.
     let shares = skills::shares(party, member, skill);
@@ -3309,11 +3344,14 @@ mod tests {
         press(&mut menu, DOWN, &mut inventory, &mut party);
         assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
         assert_eq!(menu.message.as_str(), "It won't come out.");
+        // Y: all about it, as for a scroll that teaches.
         press(&mut menu, Y, &mut inventory, &mut party);
-        assert_eq!(
-            menu.message.as_str(),
-            ITEMS[item("blood-scroll")].description
-        );
+        let blood = item("blood-scroll");
+        assert!(menu.details && menu.about == About::Dark(blood));
+        let mut does = Message::new();
+        ITEMS[blood].write_effect(&mut does);
+        assert_eq!(does, "Techs cost 2x MP, in HP");
+        press(&mut menu, Y, &mut inventory, &mut party);
         // The other slot: care is there, but grey, and can't go in.
         press(&mut menu, DOWN, &mut inventory, &mut party);
         press(&mut menu, A, &mut inventory, &mut party);

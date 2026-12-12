@@ -274,6 +274,11 @@ impl ItemDef {
             Effect::Revive(hp) => write!(w, "Revives, {hp} HP"),
             Effect::Mp(mp) => write!(w, "Restores {mp} MP"),
             Effect::Key => w.write_str("Key item"),
+            // A dark one, what it does to whoever wears it.
+            Effect::Scroll if let Some(curse) = self.curse => match curse {
+                Curse::Blood(n) => write!(w, "Techs cost {n}x MP, in HP"),
+                Curse::Recoil(n) => write!(w, "1/{n} of blows comes back"),
+            },
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),

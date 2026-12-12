@@ -460,7 +460,7 @@ impl Number {
             Number::Damage | Number::Overkill | Number::Sneak | Number::Miss | Number::MpLost => {
                 WHITE
             }
-            Number::Death => Rgb565::new(22, 16, 31),
+            Number::Death => ui::VIOLET,
             Number::Card => WHITE,
             Number::Hp => ui::GREEN,
             Number::Mp => Rgb565::new(8, 44, 31),
