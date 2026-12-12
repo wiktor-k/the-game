@@ -198,7 +198,14 @@ Hana (`Princess`) joins on the bridge past the forest's frozen puddle
 camera follows Hana running from Kagemaru, a rogue ninja (`NinjaDark`,
 `kagemaru` in `monsters.lisp`); she falls, he raises his blade, she joins
 and they fight him, a deadly fight; beaten, he vanishes, swearing revenge.
-Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand.
+Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand,
+on her way to the village elder. Walking into his house with her
+(`elder-hana.lisp`), once (`met-hana`): she asks for his best people to
+guard her shrine, he says they're beside her, and has her wake the Gold
+Cup (`gold-cup-awake`), which the stone frog only takes once woken; and
+names his old friend Tetsu in Grod. Leaving home the first time, Mom
+calls the Hero back and gives the Amulet, a family heirloom (`got-amulet`,
+in `home.tmx`).
 
 ## Battles
 

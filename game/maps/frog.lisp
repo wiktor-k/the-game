@@ -58,10 +58,12 @@
                         (give lotus-charm)
                         (set got-lotus-charm))))
               (say "Ribbit. Nothing here is cursed. Keep the ginseng.")))
-          (gold-cup
-            (say "The cup glows in the frog's eyes...")
-            (sound revive)
-            (warp grod entrance))
+          ; Only once Hana has woken it, at the elder's.
+          (when gold-cup-awake
+            (gold-cup
+              (say "The cup glows in the frog's eyes...")
+              (sound revive)
+              (warp grod entrance)))
           (silver-cup
             (say "The cup shimmers like the village pond...")
             (sound revive)

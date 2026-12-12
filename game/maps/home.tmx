@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="15">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="16">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Hero's Home"/>
@@ -136,6 +136,20 @@
    </properties>
    <point/>
   </object>
+  <object id="15" name="mom-calls" x="16" y="80" width="112" height="16">
+   <properties>
+    <property name="script">; Leaving home the first time: Mom calls the Hero back and gives the
+; Amulet (her (on event mom-calls …)); the way's shut until she has.
+(on start (when got-amulet (hide)))
+(on touch
+  (lock)
+  (hide)
+  (trigger mom-calls)
+  (loop
+    (when got-amulet (break))
+    (wait 1)))</property>
+   </properties>
+  </object>
   <object id="5" name="Mom" x="104" y="46">
    <properties>
     <property name="facing" value="down"/>
@@ -148,6 +162,19 @@
       (give mom-card)
       (face down))
     (wait 1)))
+
+(on event mom-calls
+  (face player)
+  (walk down 1)
+  (face player)
+  (say &quot;Wait, dear! Before you go...&quot;
+       &quot;Take this. It's been in our family for generations.&quot;
+       &quot;It keeps whoever wears it safe.&quot;)
+  (give amulet)
+  (say &quot;Now off you go. The elder is waiting!&quot;)
+  (set got-amulet)
+  (walk up 1)
+  (face down))
 
 (on interact
   (face player)

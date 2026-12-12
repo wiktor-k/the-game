@@ -4595,7 +4595,8 @@ mod tests {
     }
 
     /// Offered an apple, the frog heals the party, sparkling, and eats it;
-    /// offered a cup, it sends them to Grod or the village and they keep it.
+    /// offered a cup, it sends them to Grod or the village and they keep it:
+    /// the Gold Cup only once Hana has woken it, and not on offer before.
     #[test]
     fn offerings_to_the_frog() {
         let down = Buttons {
@@ -4623,6 +4624,20 @@ mod tests {
 
         let mut game = at_the_frog(&assets::VILLAGE);
         game.inventory[cup] = 1;
+        until_choosing(&mut game, 20);
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A); // Offer
+        let menu = game.menu.as_ref().expect("no picker");
+        assert_eq!(menu.usable(&game.inventory), 0, "asleep, yet on offer");
+        let b = Buttons {
+            b: true,
+            ..Default::default()
+        };
+        tap(&mut game, b);
+        let awake = assets::FLAG_NAMES
+            .iter()
+            .position(|&f| f == "gold-cup-awake");
+        game.flags[awake.unwrap()] = true;
         until_choosing(&mut game, 20);
         tap(&mut game, down);
         tap(&mut game, PRESS_A); // Offer
@@ -4762,6 +4777,101 @@ mod tests {
                 game.update(Buttons::default());
             }
         }
+    }
+
+    /// Walks `dir` until someone talks, then taps through what's said till
+    /// nothing is: all of it.
+    fn sit_through(game: &mut Game, dir: Dir) -> std::string::String {
+        let input = Buttons {
+            up: dir == Dir::Up,
+            down: dir == Dir::Down,
+            ..Buttons::default()
+        };
+        for _ in 0..200 {
+            if game.dialogue.is_some() {
+                break;
+            }
+            game.update(input);
+        }
+        // Until nothing's said for a second.
+        let (mut said, mut quiet) = (std::string::String::new(), 0);
+        while quiet < 60 {
+            match game.dialogue.as_ref().map(|d| d.text) {
+                Some(text) => {
+                    if !said.ends_with(text) {
+                        said += text;
+                    }
+                    tap(game, PRESS_A);
+                    quiet = 0;
+                }
+                None => {
+                    game.update(Buttons::default());
+                    quiet += 1;
+                }
+            }
+        }
+        said
+    }
+
+    /// A warp into `map`, to `to`.
+    fn into(map: &assets::MapData, to: Point) -> assets::Warp {
+        let index = assets::MAPS.iter().position(|m| m.id == map.id).unwrap();
+        assets::Warp {
+            area: Rectangle::zero(),
+            map: index as u8,
+            to,
+            facing: None,
+        }
+    }
+
+    fn flag(game: &Game, name: &str) -> bool {
+        game.flags[assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap()]
+    }
+
+    /// Leaving home the first time, Mom calls the Hero back and gives the
+    /// Amulet, to the bag; only the once.
+    #[test]
+    fn mom_gives_the_amulet() {
+        let home = &assets::HOME;
+        let mut game = Game::with_map(Map::new(home), Point::new(24, 62));
+        let said = sit_through(&mut game, Dir::Down);
+        assert!(said.contains("Good morning"), "{said}");
+        let said = sit_through(&mut game, Dir::Down);
+        assert!(said.contains("generations"), "{said}");
+        let amulet = item_index("amulet");
+        assert_eq!(game.inventory[amulet], 1);
+        assert_eq!(game.party[0].worn(Slot::Accessory), None, "put on");
+        assert!(flag(&game, "got-amulet"));
+        assert!(assets::ITEMS[amulet].price.is_none(), "for sale");
+        // Home again: nothing more.
+        game.enter(&into(home, Point::new(24, 62)));
+        assert_eq!(sit_through(&mut game, Dir::Down), "");
+    }
+
+    /// Walking in with Hana, the elder hears her out, once: the party are
+    /// the help she came for, and she wakes the Gold Cup for the frog.
+    #[test]
+    fn hana_meets_the_elder() {
+        let elder = into(&assets::HOUSE_ELDER, Point::new(72, 110));
+        let who = |id: &str| assets::CHARACTER_IDS.iter().position(|&c| c == id).unwrap() as u16;
+        let mut game = in_the_village();
+        let _ = game.party.push(Stats::new(who("rin")));
+        game.inventory[item_index("gold-cup")] = 1;
+        let stolen = assets::FLAG_NAMES
+            .iter()
+            .position(|&f| f == "amulet-stolen");
+        game.flags[stolen.unwrap()] = true;
+        game.enter(&elder);
+        assert_eq!(sit_through(&mut game, Dir::Up), "", "without Hana");
+        let _ = game.party.push(Stats::new(who("hana")));
+        game.enter(&elder);
+        let said = sit_through(&mut game, Dir::Up);
+        for line in ["best people", "so young", "amulet", "glows", "Tetsu"] {
+            assert!(said.contains(line), "{line}: {said}");
+        }
+        assert!(flag(&game, "gold-cup-awake") && flag(&game, "met-hana"));
+        game.enter(&elder);
+        assert_eq!(sit_through(&mut game, Dir::Up), "", "again");
     }
 
     /// On the bridge, the ambush plays once: Rin hears someone, the camera

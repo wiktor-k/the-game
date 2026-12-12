@@ -1,0 +1,32 @@
+; Hana meets the elder, once: walking in with her, the party hears out her
+; plea; the elder says they're the help she came for, and has her wake the
+; Gold Cup for the frog (frog.lisp), the way to Grod.
+(on start (unless (and (in-party hana) (not met-hana)) (hide)))
+(on touch
+  (lock)
+  (hide)
+  (say "Elder: Back so soon? And who is this young lady?")
+  (say "Hana: I'm Hana, from the lotus shrine across the river. Elder, I've come to ask for your help."
+    "Dark forces swarm the shrine, and a ninja called Kagemaru hunts what it guards."
+    "Please, lend me your best people to protect it.")
+  (say "Elder: My best people? Ho ho!"
+    "My most ambitious ones are standing right beside you.")
+  (say "Hana: Them? They saved my life, yes... but they're so young!")
+  (say "Rin: Wait, us? Elder, we're no shrine guards!")
+  (say "Elder: There's more to you two than meets the eye. Far more than you know."
+    "Rin, haven't you always wanted to train beyond the dojo? You'll find no better chance.")
+  (say "Rin: ...Well. When you put it like that.")
+  (when amulet-stolen
+    (say "Elder: And you, my boy. Your family's amulet, in that ninja's hands?"
+      "Then you have your own reason to go."))
+  (when (has gold-cup)
+    (say "Elder: Hana, would you hold the Gold Cup for a moment?"
+      "It was blessed at the lotus shrine long ago. Only a shrine maiden can wake it.")
+    (sound revive)
+    (say "The cup glows warm in Hana's hands.")
+    (set gold-cup-awake)
+    (say "Elder: Offer it to the stone frog, and it will carry you over the mountains to Grod."))
+  (say "Elder: In Grod, find my old friend Tetsu. A smith, once."
+    "He knows more of dark forces than anyone.")
+  (say "Rin: Grod, then. Let's go!")
+  (set met-hana))

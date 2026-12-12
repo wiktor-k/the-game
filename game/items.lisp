@@ -369,6 +369,10 @@
   "A light staff with room for two scrolls."
   (price 60))
 
+; Mom's, the first time the Hero leaves home: no shop takes it.
+(item amulet "Amulet" "Gear/Charm.png" (accessory (defense 1))
+  "A family heirloom. It wards off status effects.")
+
 ; Hana's, from the lotus shrine.
 (item prayer-wand "Prayer Wand" "Weapons/MagicWand/Sprite.png" (weapon (attack 3) (slots 2))
   "A shrine maiden's wand.")

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="7">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="8">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Elder's House"/>
@@ -107,6 +107,11 @@
       (give apple))))</property>
    </properties>
    <point/>
+  </object>
+  <object id="7" name="hana-scene" x="32" y="80" width="80" height="16">
+   <properties>
+    <property name="script-file" type="file" value="elder-hana.lisp"/>
+   </properties>
   </object>
   <object id="4" name="Elder" x="72" y="62">
    <properties>
