@@ -2645,7 +2645,8 @@ impl<'a> Compiler<'a> {
             ("on", Some("item"), true) => {
                 let item = args.get(1).map(symbol).transpose()?.unwrap_or_default();
                 if !self.items.iter().any(|i| i.id == item) {
-                    return Err(format!("line {line}: no item {item}"));
+                    let at = args.get(1).map_or(line, Expr::pos);
+                    return Err(format!("line {at}: no item {item}"));
                 }
                 named(&mut script.items, "item")?
             }
@@ -3019,7 +3020,7 @@ impl<'a> Compiler<'a> {
                 let tech = self.skills.iter().position(|s| s.id == id);
                 match tech.filter(|&n| matches!(self.skills[n].kind, SkillKind::Tech(..))) {
                     Some(n) => self.ops.push(Op::Tech(n as u16)),
-                    None => return Err(format!("line {line}: no technique {id}")),
+                    None => return Err(format!("line {}: no technique {id}", args[0].pos())),
                 }
             }
             "mirror" => {
@@ -3041,7 +3042,7 @@ impl<'a> Compiler<'a> {
                 arity(1..=2)?;
                 let id = symbol(&args[0])?;
                 let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
-                    return Err(format!("line {line}: unknown monster {id}"));
+                    return Err(format!("line {}: unknown monster {id}", args[0].pos()));
                 };
                 let monster = monster as u16;
                 self.ops.push(match (head, &args[1..]) {
@@ -3534,7 +3535,7 @@ impl<'a> Compiler<'a> {
                 arity(2..=3)?;
                 let id = symbol(&args[1])?;
                 let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
-                    return Err(format!("line {line}: unknown monster {id}"));
+                    return Err(format!("line {}: unknown monster {id}", args[1].pos()));
                 };
                 let deadly = match args.get(2).map(symbol).transpose()? {
                     None => false,
@@ -3560,9 +3561,14 @@ impl<'a> Compiler<'a> {
                         Expr::List(parts, line) => match parts.split_first() {
                             Some((head, cards)) if symbol(head) == Ok("deck") => {
                                 for card in cards {
-                                    let Some(card) = self.card(card) else {
-                                        return Err(format!("line {line}: unknown card"));
+                                    let Some(n) = self.card(card) else {
+                                        let name = symbol(card).unwrap_or_default();
+                                        return Err(format!(
+                                            "line {}: unknown card {name}",
+                                            card.pos()
+                                        ));
                                     };
+                                    let card = n;
                                     deck.push(card);
                                 }
                             }
@@ -3669,7 +3675,8 @@ impl<'a> Compiler<'a> {
                 let name = symbol(&args[0])?;
                 let Some(n) = self.sounds.iter().position(|s| s == name) else {
                     return Err(format!(
-                        "line {line}: unknown sound {name} (sounds: {})",
+                        "line {}: unknown sound {name} (sounds: {})",
+                        args[0].pos(),
                         self.sounds.join(", ")
                     ));
                 };
@@ -4351,10 +4358,13 @@ mod tests {
         for ((head, n, parent), kind, form, good) in cases {
             assert_eq!(arg(head, n, parent), Some(kind), "{form}");
             let src = |id: &str| format!("(on interact {})", form.replace("{}", id));
-            let bad = compile(&src("nope-xyz"), &mut Flags::default(), defs());
+            // An unknown one: an error naming it, where it is.
+            let wrong = src("nope-xyz");
+            let at = format!("line 1:{}: ", wrong.find("nope-xyz").unwrap() + 1);
+            let bad = compile(&wrong, &mut Flags::default(), defs()).unwrap_err();
             assert!(
-                bad.is_err_and(|e| e.contains("nope-xyz")),
-                "{form}: an unknown one"
+                bad.contains("nope-xyz") && bad.starts_with(&at),
+                "{form}: {bad}"
             );
             let fine = compile(&src(good), &mut Flags::default(), defs());
             assert!(fine.is_ok(), "{form}: {fine:?}");
@@ -5527,7 +5537,7 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["fight sensei", "Weak!"]);
         assert_eq!(
             err("(on interact (fight sensei dragon))"),
-            "line 1:14: unknown monster dragon"
+            "line 1:28: unknown monster dragon"
         );
         assert!(err("(include \"x.lisp\")").contains("expected (include"));
     }
