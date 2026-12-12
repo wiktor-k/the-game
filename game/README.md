@@ -560,8 +560,10 @@ scrolls chests and people give before it, fights each monster on the way
 once (sleeping under half its HP, or beaten), puts on the best gear and
 fills empty weapon slots with scrolls after each fight, then fights the
 boss rested. Gold is kept: what scripts give before the boss (once each)
-and what fights bring; shops sell what the world check finds on the way,
-bought each time the party sleeps. Three players (`BENCH_PLAYER`, all by
+and what fights bring; shops sell what the world check finds on the way.
+Low on HP, the party rests where the game lets it: somewhere to (`heal`,
+a bed) on the map or a warp away, like the frog statue; else home, for a
+night's sleep and the shops. Each lap starts from home. Three players (`BENCH_PLAYER`, all by
 default), each a set of strategies (`Player` in `bench.rs`): simple (the
 weapon with the most attack, the strongest strike, buys gear), casual
 (weapons with slots first, never grinding, buys gear and keeps 3 things
@@ -572,6 +574,8 @@ those within `JOIN_DISTANCE` join (the boss's too).
 `BENCH_SAVE_OUT=~/.the-game/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
+`BENCH_TWEAK=laps=2,mp=2,without=spring-water` changes a strategy for
+each player (`Player::tweaked`), to see what one's worth.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture

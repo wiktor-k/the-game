@@ -79,6 +79,8 @@ struct Path {
     shops: Vec<&'static [(u16, u16)]>,
     /// The gold it gives, so much a time.
     gold: u32,
+    /// Whether it heals the party, or puts them to bed.
+    rests: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -455,6 +457,7 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.gains.push(Gain::Item(assets::SCALE as u16));
                     path.takes = true;
                 }
+                Op::Heal | Op::Sleep => path.rests = true,
                 Op::Hide | Op::Vanish => {
                     path.hides = true;
                     path.hid_after.get_or_insert_with(|| path.sets.clone());
@@ -900,8 +903,12 @@ pub(crate) struct Way {
     /// Who's in the party by then.
     pub members: Vec<u16>,
     /// The monsters met before, in the order they're reached, grouped as
-    /// the game does: touching one, those near it join; no bosses.
-    pub foes: Vec<Vec<u16>>,
+    /// the game does: touching one, those near it join; no bosses. On which
+    /// map each group is.
+    pub foes: Vec<(usize, Vec<u16>)>,
+    /// The maps with somewhere to rest by then, on them or a warp away:
+    /// the party heals there, not going home.
+    pub rest_near: BTreeSet<usize>,
     /// The boss, and who joins it.
     pub boss: Vec<u16>,
     /// The flags set by then, and where the boss is met: a map and feet.
@@ -969,7 +976,7 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
     for &(_, m, n) in &standing {
         let monster = assets::MAPS[m].npcs[n].monster.unwrap_or_default();
         if !taken.contains(&(m, n)) && !assets::MONSTERS[usize::from(monster)].boss {
-            foes.push(group(m, n, &mut taken));
+            foes.push((m, group(m, n, &mut taken)));
         }
     }
     let before = |r: &usize| have.ran.get(r).is_some_and(|&got| got < round);
@@ -983,6 +990,21 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         .filter(|(r, _)| before(r))
         .map(|(_, rule)| rule.path.gold)
         .sum();
+    let rests: BTreeSet<usize> = (world.rules.iter().enumerate())
+        .filter(|(r, rule)| rule.path.rests && have.ran.get(r).is_some_and(|&got| got <= round))
+        .map(|(_, rule)| rule.map)
+        .collect();
+    let rest_near = (0..assets::MAPS.len())
+        .filter(|&m| {
+            let next = |a: usize, b: usize| {
+                assets::MAPS[a]
+                    .warps
+                    .iter()
+                    .any(|w| usize::from(w.map) == b)
+            };
+            rests.iter().any(|&r| r == m || next(m, r) || next(r, m))
+        })
+        .collect();
     let flags = (have.flags.iter())
         .filter(|&(&f, &got)| got < round && !flag(f).starts_with("here:"))
         .map(|(&f, _)| f)
@@ -1016,6 +1038,7 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         at: spot.unwrap_or(assets::START),
         wares,
         gold,
+        rest_near,
     })
 }
 

@@ -14,6 +14,8 @@
 //! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
 //! - `BENCH_PLAYER=simple,casual,expert` (all, for journeys; casual for
 //!   single fights): see [`Player`].
+//! - `BENCH_TWEAK=laps=2,mp=2,without=spring-water`: a strategy changed
+//!   for each player, see [`Player::tweaked`].
 //! - `BENCH_SAVE_OUT=~/.the-game/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
@@ -102,8 +104,57 @@ impl Player {
     ];
     const CASUAL: Player = Player::ALL[1];
 
-    /// Those in `BENCH_PLAYER` (`simple,casual,expert`), or `default`.
+    /// `BENCH_TWEAK`'s changes to a strategy: `laps=2`, `heal=3`, `mp=2`,
+    /// `weak=1` (weaknesses), `gear=power|slots|swap`, `without=item` (no
+    /// shop sells it).
+    fn tweaked(mut self) -> Player {
+        for tweak in std::env::var("BENCH_TWEAK")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|t| !t.is_empty())
+        {
+            let (what, value) = tweak
+                .split_once('=')
+                .unwrap_or_else(|| panic!("BENCH_TWEAK: {tweak}?"));
+            let n = || {
+                value
+                    .parse()
+                    .unwrap_or_else(|_| panic!("BENCH_TWEAK: {tweak}?"))
+            };
+            let (heal, mp) = match self.buying {
+                Buying::Supplies { heal, mp } => (heal, mp),
+                _ => (0, 0),
+            };
+            match what {
+                "laps" => self.laps = usize::from(n()),
+                "heal" => self.buying = Buying::Supplies { heal: n(), mp },
+                "mp" => self.buying = Buying::Supplies { heal, mp: n() },
+                "weak" => self.weaknesses = n() > 0,
+                "gear" => {
+                    self.gear = match value {
+                        "power" => Gear::Power,
+                        "slots" => Gear::Slots,
+                        "swap" => Gear::SlotsThenPower,
+                        _ => panic!("BENCH_TWEAK: gear=power, slots or swap"),
+                    }
+                }
+                "without" => {}
+                _ => panic!("BENCH_TWEAK: {tweak}?"),
+            }
+        }
+        self
+    }
+
+    /// Those in `BENCH_PLAYER` (`simple,casual,expert`), or `default`;
+    /// tweaked.
     fn chosen(default: &[Player]) -> Vec<Player> {
+        Self::named(default)
+            .into_iter()
+            .map(Player::tweaked)
+            .collect()
+    }
+
+    fn named(default: &[Player]) -> Vec<Player> {
         match std::env::var("BENCH_PLAYER") {
             Ok(names) => (names.split(','))
                 .map(|n| {
@@ -454,6 +505,14 @@ fn save_at(way: &crate::world::Way, party: &Party, bag: &[u8; ITEM_COUNT]) -> Ve
     bytes.to_vec()
 }
 
+/// Whether `item` is for sale, `BENCH_TWEAK=without=item` aside.
+fn sold(item: u16) -> bool {
+    let tweaks = std::env::var("BENCH_TWEAK").unwrap_or_default();
+    !tweaks
+        .split(',')
+        .any(|t| t.strip_prefix("without=") == Some(assets::ITEM_IDS[usize::from(item)]))
+}
+
 /// What `player` buys with `gold` from `wares`, asleep by the shops:
 /// gear better than what's worn, as they pick it, put on at once; then
 /// enough to keep so many things healing HP, and MP, the most for the
@@ -469,6 +528,7 @@ fn shop(
         return;
     }
     let slots_first = player.gear != Gear::Power;
+    let wares: Vec<(u16, u16)> = wares.iter().copied().filter(|&(i, _)| sold(i)).collect();
     // Gear: the best upgrade anyone gets, until none's left to afford.
     loop {
         let upgrade = (wares.iter().copied())
@@ -593,20 +653,27 @@ fn journey(
     }
     let mut gold = way.gold;
     let slots_first = player.gear != Gear::Power;
-    // A night's sleep, and the shops on the way.
-    let rest = |party: &mut Party, bag: &mut [u8; ITEM_COUNT], gold: &mut u32| {
-        sleep(party);
-        shop(party, bag, gold, &way.wares, player);
-    };
+    // Resting on `map`: where there's somewhere to, on it or a warp away,
+    // there; else home for a night's sleep, by the shops.
+    let rest =
+        |map: Option<usize>, party: &mut Party, bag: &mut [u8; ITEM_COUNT], gold: &mut u32| {
+            sleep(party);
+            if !map.is_some_and(|m| way.rest_near.contains(&m)) {
+                shop(party, bag, gold, &way.wares, player);
+            }
+        };
     outfit(&mut party, &mut bag, slots_first);
-    rest(&mut party, &mut bag, &mut gold);
+    rest(None, &mut party, &mut bag, &mut gold);
     let mut beaten = 0;
-    // Each lap after a night's sleep.
-    for (k, foes) in (0..player.laps).flat_map(|_| way.foes.iter()).enumerate() {
+    // Each lap from home.
+    let fights = (0..player.laps).flat_map(|_| way.foes.iter());
+    for (k, (map, foes)) in fights.enumerate() {
         let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
         let most: u32 = party.iter().map(|s| u32::from(s.max_hp)).sum();
-        if hp * 2 < most || k > 0 && k % way.foes.len() == 0 {
-            rest(&mut party, &mut bag, &mut gold);
+        if k > 0 && k % way.foes.len() == 0 {
+            rest(None, &mut party, &mut bag, &mut gold);
+        } else if hp * 2 < most {
+            rest(Some(*map), &mut party, &mut bag, &mut gold);
         }
         let ran = fight(
             foes,
@@ -616,13 +683,14 @@ fn journey(
             seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32),
             player,
         );
+        // Beaten, from the last save: home, say.
         if ran.won != Some(true) {
             beaten += 1;
-            rest(&mut party, &mut bag, &mut gold);
+            rest(None, &mut party, &mut bag, &mut gold);
         }
         outfit(&mut party, &mut bag, slots_first);
     }
-    rest(&mut party, &mut bag, &mut gold);
+    rest(Some(way.map), &mut party, &mut bag, &mut gold);
     // For the boss, the most attack, if that's how they play.
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut party, &mut bag, false);
@@ -651,7 +719,7 @@ fn journeys() {
         let boss = boss.unwrap_or_else(|| panic!("no monster {name}")) as u16;
         let way = crate::world::way_to(boss).unwrap_or_else(|| panic!("{name} is never fought"));
         let mut met: Vec<(&str, usize)> = Vec::new();
-        for &m in way.foes.iter().flatten() {
+        for &m in way.foes.iter().flat_map(|(_, g)| g) {
             let name = MONSTERS[usize::from(m)].name;
             match met.iter_mut().find(|(n, _)| *n == name) {
                 Some((_, n)) => *n += 1,
@@ -677,7 +745,7 @@ fn journeys() {
             },
             way.round,
             way.foes.len(),
-            way.foes.iter().flatten().count(),
+            way.foes.iter().map(|(_, g)| g.len()).sum::<usize>(),
             met.join(", "),
             items.join(", ")
         );
