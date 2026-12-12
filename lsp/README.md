@@ -19,6 +19,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   `script/README.md`.
 - References: everywhere an id or flag is used, whole, in the scripts and
   maps (`.tmx` too), open files as they're being written.
+- Names in text, `{rin}`: go to their definition (`consts.lisp`, else a
+  character in `party.lisp`, as the compiler looks), what they say on
+  hover, their uses as references, and completion after a `{`.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.

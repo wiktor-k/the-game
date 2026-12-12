@@ -115,6 +115,8 @@ pub struct Data {
     pub music: Vec<String>,
     /// Flags as the scripts and maps use them.
     pub flags: BTreeSet<String>,
+    /// Names for `{id}` in text, from `consts.lisp`.
+    pub consts: Vec<(String, String)>,
 }
 
 /// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
@@ -178,15 +180,8 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
         "cards.lisp",
         "consts.lisp",
     ];
-    for file in data {
-        let path = root.join(file);
-        let src = std::fs::read_to_string(&path).unwrap_or_default();
-        for (n, line) in src.lines().enumerate() {
-            let mut words = line.strip_prefix('(').unwrap_or("").split_whitespace();
-            if words.nth(1) == Some(word) {
-                return Some((path, n, line.find(word).unwrap_or(0)));
-            }
-        }
+    if let Some(found) = defined_in(root, &data, word) {
+        return Some(found);
     }
     for path in scripts(root) {
         let src = std::fs::read_to_string(&path).unwrap_or_default();
@@ -201,6 +196,88 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
         }
     }
     command()
+}
+
+/// Where a form in one of `files` under `root` names `word` first, as
+/// `(item apple …)`: file, line and column, from 0.
+fn defined_in(root: &Path, files: &[&str], word: &str) -> Option<(PathBuf, usize, usize)> {
+    for file in files {
+        let path = root.join(file);
+        let src = std::fs::read_to_string(&path).unwrap_or_default();
+        for (n, line) in src.lines().enumerate() {
+            let mut words = line.strip_prefix('(').unwrap_or("").split_whitespace();
+            if words.nth(1) == Some(word) {
+                return Some((path, n, line.find(word).unwrap_or(0)));
+            }
+        }
+    }
+    None
+}
+
+/// Whether `c` can be in an id.
+fn id_char(c: char) -> bool {
+    c.is_alphanumeric() || "-_".contains(c)
+}
+
+/// The `{name}` in text around `at` bytes into `src`: where the name
+/// starts, and it.
+pub fn placeholder(src: &str, at: usize) -> Option<(usize, &str)> {
+    let at = at.min(src.len());
+    let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
+    let open = src[line..at].rfind('{')? + line;
+    let close = open + src[open..].find('}')?;
+    let name = &src[open + 1..close];
+    (at <= close && !name.is_empty() && name.chars().all(id_char)).then_some((open + 1, name))
+}
+
+/// The name begun after a `{` just before `at` bytes into `src`, if
+/// there's one: what's typed of it.
+pub fn placeholder_begun(src: &str, at: usize) -> Option<&str> {
+    let at = at.min(src.len());
+    let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
+    let open = src[line..at].rfind('{')? + line;
+    let typed = &src[open + 1..at];
+    typed.chars().all(id_char).then_some(typed)
+}
+
+/// Where the name in `{name}` is defined, as the compiler finds it:
+/// `consts.lisp`, else a character in `party.lisp`.
+pub fn name_definition(root: &Path, name: &str) -> Option<(PathBuf, usize, usize)> {
+    defined_in(root, &["consts.lisp", "party.lisp"], name)
+}
+
+/// What `{name}` says, to show.
+pub fn describe_name(name: &str, data: &Data) -> Option<String> {
+    if let Some((_, text)) = data.consts.iter().find(|(id, _)| id == name) {
+        return Some(format!("**{text}** (`consts.lisp`)"));
+    }
+    let c = data.characters.iter().find(|c| c.id == name)?;
+    Some(format!("**{}** (a character's name)", c.name))
+}
+
+/// What could go in `{…}`: the consts, then the characters' names.
+pub fn names(data: &Data) -> Vec<CompletionItem> {
+    let item = |label: &str, detail: &str, k| CompletionItem {
+        label: label.to_owned(),
+        kind: Some(k),
+        detail: Some(detail.to_owned()),
+        ..CompletionItem::default()
+    };
+    let consts =
+        (data.consts.iter()).map(|(id, text)| item(id, text, CompletionItemKind::CONSTANT));
+    let characters =
+        (data.characters.iter()).map(|c| item(&c.id, &c.name, CompletionItemKind::CLASS));
+    consts.chain(characters).collect()
+}
+
+/// Where `{name}` is in `src`: line and column (bytes) of the name, from 0.
+pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
+    let written = format!("{{{name}}}");
+    let mut found = Vec::new();
+    for (n, line) in src.lines().enumerate() {
+        found.extend(line.match_indices(&written).map(|(i, _)| (n, i + 1)));
+    }
+    found
 }
 
 /// The flags the game's scripts and maps use, found by how they're written.
@@ -383,6 +460,19 @@ mod tests {
             at("; (give\n(set "),
             (Some("set".into()), 0, None, String::new())
         );
+    }
+
+    #[test]
+    fn placeholders() {
+        let src = "(say \"Hey, {rin}!\")";
+        assert_eq!(placeholder(src, 13), Some((12, "rin")));
+        assert_eq!(placeholder(src, 15), Some((12, "rin")));
+        assert_eq!(placeholder(src, 18), None);
+        assert_eq!(placeholder_begun("(say \"Hey, {ri", 15), Some("ri"));
+        assert_eq!(placeholder_begun("(say \"Hey, {rin} y", 18), None);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
+        let (path, ..) = name_definition(&root, "rin").unwrap();
+        assert!(path.ends_with("party.lisp"));
     }
 
     #[test]

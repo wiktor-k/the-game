@@ -168,6 +168,13 @@ fn completions(
     open: &HashMap<Url, String>,
 ) -> Vec<lsp_types::CompletionItem> {
     let at = offset(src, position);
+    let root = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file());
+    // In text, after a `{`: the names it can be.
+    if complete::placeholder_begun(src, at).is_some() {
+        return root.map_or_else(Vec::new, |root| complete::names(&data(root, &files(open))));
+    }
     let (head, n, parent, _) = complete::context(src, at);
     let Some(kind) = script::arg(head.as_deref(), n, parent.as_deref()) else {
         return Vec::new();
@@ -188,13 +195,20 @@ fn completions(
 /// What the word at `position` in `src` is: a command, or one of the
 /// game's ids.
 fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>) -> Option<Hover> {
-    let (start, word) = complete::word_at(src, offset(src, position))?;
-    // Where a form starts: a command.
-    let head = src[..start].trim_end().ends_with('(');
+    let at = offset(src, position);
     let root = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())?;
-    let text = complete::describe(word, head, &data(root, &files(open)))?;
+    let data = data(root, &files(open));
+    let text = match complete::placeholder(src, at) {
+        Some((_, name)) => complete::describe_name(name, &data)?,
+        None => {
+            let (start, word) = complete::word_at(src, at)?;
+            // Where a form starts: a command.
+            let head = src[..start].trim_end().ends_with('(');
+            complete::describe(word, head, &data)?
+        }
+    };
     Some(Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,
@@ -207,12 +221,18 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
 /// Where the word at `position` in `src` is defined, see
 /// [`complete::definition`].
 fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
-    let (start, word) = complete::word_at(src, offset(src, position))?;
-    let head = src[..start].trim_end().ends_with('(');
+    let at = offset(src, position);
     let root = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())?;
-    let (file, n, i) = complete::definition(root, word, head)?;
+    let (file, n, i) = match complete::placeholder(src, at) {
+        Some((_, name)) => complete::name_definition(root, name)?,
+        None => {
+            let (start, word) = complete::word_at(src, at)?;
+            let head = src[..start].trim_end().ends_with('(');
+            complete::definition(root, word, head)?
+        }
+    };
     let file = file.canonicalize().unwrap_or(file);
     // The column in UTF-16, as LSP counts.
     let line = std::fs::read_to_string(&file)
@@ -237,16 +257,19 @@ fn references(
     position: Position,
     open: &HashMap<Url, String>,
 ) -> Vec<Location> {
-    let Some((start, word)) = complete::word_at(src, offset(src, position)) else {
-        return Vec::new();
-    };
+    let at = offset(src, position);
     let Some(root) = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())
     else {
         return Vec::new();
     };
-    if src[..start].trim_end().ends_with('(') {
+    // A `{name}`: where it's written so, and where it's defined.
+    let named = complete::placeholder(src, at).map(|(_, name)| name);
+    let Some((start, word)) = named.map(|n| (0, n)).or_else(|| complete::word_at(src, at)) else {
+        return Vec::new();
+    };
+    if named.is_none() && src[..start].trim_end().ends_with('(') {
         return Vec::new();
     }
     let open = files(open);
@@ -261,7 +284,11 @@ fn references(
             continue;
         };
         let lines: Vec<&str> = text.lines().collect();
-        for (n, i) in complete::find_word(&text, word) {
+        let uses = match named {
+            Some(name) => complete::find_placeholder(&text, name),
+            None => complete::find_word(&text, word),
+        };
+        for (n, i) in uses {
             // Columns in UTF-16, as LSP counts.
             let column = |i: usize| lines[n][..i].encode_utf16().count() as u32;
             let range = Range::new(
@@ -270,6 +297,19 @@ fn references(
             );
             found.push(Location::new(uri.clone(), range));
         }
+    }
+    if let Some((file, n, i)) = named.and_then(|name| complete::name_definition(root, name))
+        && let Some(line) = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|s| s.lines().nth(n).map(str::to_owned))
+        && let Ok(uri) = Url::from_file_path(file.canonicalize().unwrap_or(file))
+    {
+        let column = |i: usize| line[..i].encode_utf16().count() as u32;
+        let range = Range::new(
+            Position::new(n as u32, column(i)),
+            Position::new(n as u32, column(i + word.len())),
+        );
+        found.push(Location::new(uri, range));
     }
     found
 }
@@ -327,6 +367,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
         .unwrap_or_default();
     complete::Data {
         monsters,
+        consts,
         flags: complete::flags(root),
         music: complete::music(root),
         items,
@@ -605,6 +646,34 @@ mod tests {
             "{files:?}"
         );
         assert!(references(&path, "(say \"x\")", Position::new(0, 2), &HashMap::new()).is_empty());
+    }
+
+    /// `{rin}` in text: the name, from party.lisp.
+    #[test]
+    fn names_in_text() {
+        let path = game("maps/new.lisp");
+        let src = "(say \"Hey, {rin}!\")";
+        let found = definition(&path, src, Position::new(0, 13)).unwrap();
+        assert!(
+            found.uri.path().ends_with("game/party.lisp"),
+            "{}",
+            found.uri
+        );
+        let shown =
+            match hover(&path, src, Position::new(0, 13), &HashMap::new()).map(|h| h.contents) {
+                Some(HoverContents::Markup(m)) => m.value,
+                _ => String::new(),
+            };
+        assert_eq!(shown, "**Rin** (a character's name)");
+        let found = completions(
+            &path,
+            "(say \"Hey, {r",
+            Position::new(0, 13),
+            &HashMap::new(),
+        );
+        assert!(found.iter().any(|c| c.label == "rin"));
+        let found = references(&path, src, Position::new(0, 13), &HashMap::new());
+        assert!(found.iter().any(|l| l.uri.path().ends_with("party.lisp")));
     }
 
     #[test]
