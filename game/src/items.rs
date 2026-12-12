@@ -356,6 +356,8 @@ pub struct CharacterDef {
     pub favorite: Option<u16>,
     /// How at home with each element, -50 to 50, see [`Stats::affinity`].
     pub affinity: [i8; 5],
+    /// Scrolls they start with in their weapon's free slots, and AP each.
+    pub scrolls: &'static [(u16, u16)],
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -420,6 +422,15 @@ impl Stats {
             affinity: def.affinity,
         };
         stats.burn_in();
+        // Then theirs in the free slots, with what they've learnt so far.
+        let free = stats.scrolls.iter_mut().filter(|s| s.is_none());
+        for (slot, &(scroll, ap)) in free.zip(def.scrolls) {
+            *slot = Some(Socketed {
+                scroll,
+                ap,
+                gained: 0,
+            });
+        }
         stats
     }
 

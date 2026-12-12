@@ -985,11 +985,10 @@ impl Menu {
                     return Action::Play(Sfx::Denied);
                 }
                 // A dark one teaches nothing: what it does, as for one that
-                // does.
-                let about = match row {
-                    _ if skills::taught(scroll).is_none() => About::Penalty(scroll),
-                    EquipRow::Scroll(n) => About::Slot(n),
-                    _ => About::Lent(scroll),
+                // does; a good one lends its skill.
+                let about = match skills::taught(scroll) {
+                    None => About::Penalty(scroll),
+                    Some(_) => About::Lent(scroll),
                 };
                 (self.details, self.details_first, self.about) = (true, 0, about);
                 Action::Play(Sfx::Open)
@@ -2885,6 +2884,12 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Some(p) if p.mastery => "Mastering",
         Some(_) => "Learning",
         None if stats.mastered(skill) => "Mastered",
+        // Lent by a weapon, not learnt.
+        None if stats.learnt[skill] == 0
+            && (0..skills::MAX_SLOTS).any(|n| stats.lent(n) == Some(skill)) =>
+        {
+            "Lent while held"
+        }
         None => "",
     };
 
@@ -2907,8 +2912,12 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             let _ = body.push(Detail::Text(along, WHITE));
             let _ = body.push(Detail::Bar(p));
         }
-        None if !along.is_empty() => {
+        // Mastered in yellow; lent in white, as for one being learnt.
+        None if along == "Mastered" => {
             let _ = body.push(Detail::Text(along, YELLOW));
+        }
+        None if !along.is_empty() => {
+            let _ = body.push(Detail::Text(along, WHITE));
         }
         None => {}
     }

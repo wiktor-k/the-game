@@ -198,8 +198,9 @@ Hana (`Princess`) joins on the bridge past the forest's frozen puddle
 camera follows Hana running from Kagemaru, a rogue ninja (`NinjaDark`,
 `kagemaru` in `monsters.lisp`); she falls, he raises his blade, she joins
 and they fight him, a deadly fight; beaten, he vanishes, swearing revenge.
-Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand,
-on her way to the village elder. Walking into his house with her
+Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand
+(Care burned in, lent while she holds it, and her own Care Scroll half
+learnt: `(scrolls …)` in `party.lisp`), on her way to the village elder. Walking into his house with her
 (`elder-hana.lisp`), once (`met-hana`): she asks for his best people to
 guard her shrine, he says they're beside her, and has her wake the Gold
 Cup (`gold-cup-awake`), which the stone frog only takes once woken; and

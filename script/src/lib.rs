@@ -1451,14 +1451,16 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
             };
             let wrong = || {
                 format!(
-                    "{gear}: {id} can't be burned in: only dark scrolls go into a weapon, \
-                     and scrolls raising attack, defense or speed, or bad ones, into an \
-                     accessory"
+                    "{gear}: {id} can't be burned in: only dark scrolls, and those that \
+                     teach a spell or technique, go into a weapon, and scrolls raising \
+                     attack, defense or speed, or bad ones, into an accessory"
                 )
             };
             let more = || format!("{gear}: more than two stats");
             match (*slot, kind, bad) {
                 (Slot::Weapon, ..) if *dark => {}
+                // Lent while it's held, see the game's `Stats::lent`.
+                (Slot::Weapon, Some(kind), None) if !matches!(kind, SkillKind::Gain(..)) => {}
                 (Slot::Accessory, Some(SkillKind::Gain(Growth::Stat(stat), gain)), _) => match also
                 {
                     _ if *n == 0 => (*raised, *n) = (*stat, *gain),
@@ -1773,11 +1775,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             }
         }
     }
-    // What's burned into gear is a scroll.
+    // What's burned into gear is a scroll: Care heals too.
     for item in &items {
         for id in &item.burned {
             let scroll = items.iter().find(|i| i.id == *id);
-            if scroll.is_none_or(|i| i.effect != Effect::Scroll) {
+            if scroll.is_none_or(|i| i.effect != Effect::Scroll && i.teaches.is_none()) {
                 return Err(format!("{}: {id}, burned in, isn't a scroll", item.id));
             }
         }
@@ -1821,6 +1823,9 @@ pub struct Character {
     pub luck: u16,
     /// Ids of the items they start with on.
     pub gear: Vec<String>,
+    /// Scrolls they start with in their weapon's free slots, by id, and
+    /// the AP each has towards its skill.
+    pub scrolls: Vec<(String, u16)>,
     /// The id of a food that heals them half as much again.
     pub favorite: Option<String>,
     /// How at home with each element they are, -50 to 50, in the order of
@@ -1860,6 +1865,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             speed: 0,
             luck: LUCK,
             gear: Vec::new(),
+            scrolls: Vec::new(),
             favorite: None,
             affinity: [0; 5],
         };
@@ -1878,6 +1884,14 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                     }
                 }
                 ("favorite", [item], _) => c.favorite = Some(symbol(item)?.to_owned()),
+                ("scrolls", scrolls, _) => {
+                    for scroll in scrolls {
+                        let (id, [ap], _) = form(scroll)? else {
+                            return Err(format!("line {line}: expected (scrolls (item ap) …)"));
+                        };
+                        c.scrolls.push((id.to_owned(), stat(ap)?));
+                    }
+                }
                 ("affinity", elements, _) => {
                     for element in elements {
                         let (name, [n], line) = form(element)? else {

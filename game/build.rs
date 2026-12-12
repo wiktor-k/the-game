@@ -223,12 +223,36 @@ fn main() {
             let edible = item.filter(|&n| ctx.items[n].effect.edible());
             edible.unwrap_or_else(|| panic!("party.lisp: {}'s favorite {id} isn't food", c.id))
         });
+        // Scrolls in their weapon's free slots, each one that teaches.
+        let weapon = c.gear.iter().find_map(|id| {
+            let item = ctx.items.iter().find(|i| i.id == *id)?;
+            matches!(item.effect, script::Effect::Equip(script::Slot::Weapon, ..)).then_some(item)
+        });
+        let free = weapon.map_or(0, |w| usize::from(w.slots) - w.burned.len());
+        if c.scrolls.len() > free {
+            panic!(
+                "party.lisp: {} has {} scrolls, room for {free}",
+                c.id,
+                c.scrolls.len()
+            );
+        }
+        let scrolls: Vec<(u16, u16)> = (c.scrolls.iter())
+            .map(|(id, ap)| {
+                let item = ctx
+                    .items
+                    .iter()
+                    .position(|i| i.id == *id && i.teaches.is_some());
+                let item =
+                    item.unwrap_or_else(|| panic!("party.lisp: {id} isn't a scroll that teaches"));
+                (item as u16, *ap)
+            })
+            .collect();
         writeln!(
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
              mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, luck: {}, gear: {gear:?}, favorite: {favorite:?}, \
-             affinity: {:?} }},",
+             affinity: {:?}, scrolls: &{scrolls:?} }},",
             c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.affinity
         )
         .unwrap();

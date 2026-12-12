@@ -262,7 +262,8 @@ impl Stats {
     /// masters it, or does nothing.
     pub fn learning(&self, n: usize) -> Option<(usize, Progress)> {
         let skill = self.teaches(n)?;
-        if SKILLS[skill].cast() && self.learnt[skill] > 0 {
+        // A burned one lends its skill instead, see `lent`.
+        if SKILLS[skill].cast() && self.learnt[skill] > 0 || self.burned(n) {
             return None;
         }
         let progress = Progress {
@@ -286,16 +287,23 @@ impl Stats {
         match SKILLS[skill].kind {
             Kind::Gain(..) => own(n),
             _ => (0..MAX_SLOTS)
-                .filter(|&m| self.teaches(m) == Some(skill))
+                .filter(|&m| self.teaches(m) == Some(skill) && !self.burned(m))
                 .map(own)
                 .sum(),
         }
     }
 
+    /// The skill the scroll burned into their weapon's slot `n` lends them
+    /// while they hold it: cast in full, never learnt from, as one learnt.
+    pub fn lent(&self, n: usize) -> Option<usize> {
+        let skill = self.teaches(n).filter(|_| self.burned(n))?;
+        SKILLS[skill].cast().then_some(skill)
+    }
+
     /// The skill the scroll in slot `n` masters, if it's one they know and
     /// haven't mastered, and how far along it is.
     pub fn mastering(&self, n: usize) -> Option<(usize, Progress)> {
-        let skill = self.teaches(n)?;
+        let skill = self.teaches(n).filter(|_| !self.burned(n))?;
         let master = SKILLS[skill].master?;
         if self.learnt[skill] != 1 || !SKILLS[skill].cast() {
             return None;
@@ -359,7 +367,7 @@ impl Stats {
     fn used_up(&mut self, skill: usize, n: usize) {
         let gain = matches!(SKILLS[skill].kind, Kind::Gain(..));
         for m in 0..MAX_SLOTS {
-            if m == n || !gain && self.teaches(m) == Some(skill) {
+            if m == n || !gain && !self.burned(m) && self.teaches(m) == Some(skill) {
                 self.scrolls[m] = None;
             }
         }
@@ -657,12 +665,13 @@ impl Stats {
         }
     }
 
-    /// The spells they can cast, learnt or being learnt (with how far
-    /// along), cheapest first; see [`by_mp`].
+    /// The spells they can cast, learnt, lent by their weapon or being
+    /// learnt (with how far along), cheapest first; see [`by_mp`].
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
+        let lent = |s: usize| (0..MAX_SLOTS).any(|n| self.lent(n) == Some(s));
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
             Kind::Star { of, .. } | Kind::Redeem { of } => self.mastered(of),
-            _ => SKILLS[s].cast() && self.learnt[s] > 0,
+            _ => SKILLS[s].cast() && (self.learnt[s] > 0 || lent(s)),
         });
         let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
             learnt.map(|s| (s, None)).collect();
@@ -1102,6 +1111,34 @@ mod tests {
         assert!(!stats.lift_curse(&mut inventory));
         stats.use_item(&mut inventory, fang);
         assert!(stats.burned(0) && stats.blood() == Some(2));
+    }
+
+    /// Hana's Prayer Wand lends Care at its full MP, never learnt from;
+    /// her own Care Scroll, half learnt, learns alone and crumbles alone.
+    #[test]
+    fn the_prayer_wand_lends_care() {
+        let hana = crate::assets::CHARACTERS
+            .iter()
+            .position(|c| c.name == "Hana");
+        let mut stats = Stats::new(hana.unwrap() as u16);
+        let care = skill("heal");
+        assert!(stats.burned(0) && !stats.burned(1));
+        assert_eq!((stats.lent(0), stats.lent(1)), (Some(care), None));
+        assert_eq!(stats.learnt[care], 0);
+        let (_, progress) = stats.learning(1).unwrap();
+        assert_eq!((progress.ap, stats.learning(0)), (60, None));
+        assert!(stats.mastering(0).is_none());
+        // Once, at its full cost.
+        let spells = stats.spells();
+        assert_eq!(spells.iter().filter(|&&(s, _)| s == care).count(), 1);
+        assert!(spells.contains(&(care, None)));
+        assert_eq!(stats.price(care, None), Price::Mp(SKILLS[care].mp));
+        // Learnt: hers crumbles, the wand's stays.
+        assert_eq!(stats.teach(500).as_slice(), &[care]);
+        assert_eq!(stats.learnt[care], 1);
+        assert!(stats.burned(0) && stats.scrolls[1].is_none());
+        stats.teach(5000);
+        assert!(stats.burned(0) && stats.mastering(0).is_none());
     }
 
     /// The Thorn Blade: its Bane Scroll sends some of every blow back.
