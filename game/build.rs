@@ -121,7 +121,7 @@ fn main() {
     println!("cargo:rerun-if-changed=cards.lisp");
     println!("cargo:rerun-if-changed=skills.lisp");
     let mut ctx = Context {
-        sounds: audio::sfx_names(),
+        sounds: script::sounds(),
         ..Context::default()
     };
     let items = fs::read_to_string("items.lisp").unwrap();

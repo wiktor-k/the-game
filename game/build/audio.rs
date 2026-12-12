@@ -14,40 +14,8 @@ pub const AUDIO: &str = "assets/ninja-adventure/Audio";
 const MUSIC: &str = "assets/ninja-adventure/Audio/Musics";
 pub const RATE: u32 = 16_000;
 
-/// Sound effects: `Sfx` variant and file in `AUDIO`.
-const SFX: &[(&str, &str)] = &[
-    ("Talk", "Sounds/Menu/Move1.wav"),
-    ("Cursor", "Sounds/Menu/Move2.wav"),
-    ("Open", "Sounds/Menu/Menu8.wav"),
-    ("Close", "Sounds/Menu/Cancel2.wav"),
-    ("Item", "Jingles/Success1.wav"),
-    ("Heal", "Sounds/Magic & Skill/Heal.wav"),
-    ("Denied", "Sounds/Menu/Cancel.wav"),
-    ("Door", "Sounds/Whoosh & Slash/Whoosh.wav"),
-    ("Encounter", "Sounds/Alert/Alert3.wav"),
-    ("Slash", "Sounds/Whoosh & Slash/Slash.wav"),
-    ("Hit", "Sounds/Hit & Impact/Hit1.wav"),
-    ("Defeat", "Sounds/Hit & Impact/Impact.wav"),
-    ("Win", "Jingles/Success2.wav"),
-    ("LevelUp", "Jingles/LevelUp1.wav"),
-    ("GameOver", "Jingles/GameOver2.wav"),
-    ("Boom", "Sounds/Elemental/Explosion2.wav"),
-    ("Equip", "Sounds/Whoosh & Slash/Sword2.wav"),
-    ("Coin", "Sounds/Bonus/Coin.wav"),
-    ("Fire", "Sounds/Elemental/Fire.wav"),
-    ("Revive", "Sounds/Magic & Skill/Spirit.wav"),
-    ("Rest", "Jingles/Success3.wav"),
-    ("Bird", "Sounds/Creature/Bird.wav"),
-    ("Ice", "Sounds/Magic & Skill/Magic1.wav"),
-    ("Thunder", "Sounds/Elemental/Explosion4.wav"),
-    ("Rock", "Sounds/Hit & Impact/Impact3.wav"),
-    ("Curse", "Jingles/GameOver4.wav"),
-];
-
-/// Sound names for scripts' `(sound name)`: the `Sfx` variants in lower case.
-pub fn sfx_names() -> Vec<String> {
-    SFX.iter().map(|(name, _)| name.to_lowercase()).collect()
-}
+/// Sound effects: `Sfx` variant and file in `AUDIO`, see `script::SFX`.
+use script::SFX;
 
 /// Rust code for the `Sfx` enum and `SFX` table.
 pub fn sfx_code(out_dir: &Path) -> String {

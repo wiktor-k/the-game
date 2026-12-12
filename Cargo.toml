@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["game", "script", "sim", "firmware", "web", "pi"]
+members = ["game", "script", "sim", "firmware", "web", "pi", "lsp"]
 # `cargo build` / `cargo run` in the root builds the host side only.
 # The firmware is built from its own directory, the web version with
 # `--target wasm32-unknown-unknown`, the Raspberry Pi one with `-p pi`

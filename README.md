@@ -25,6 +25,8 @@ them together.
   screen: [`pi/README.md`](pi/README.md).
 - `script/` – compiler for NPC and monster scripts, used by
   `game/build.rs`; the language: [`script/README.md`](script/README.md).
+- `lsp/` – language server for the scripts: errors as you type,
+  formatting: [`lsp/README.md`](lsp/README.md).
 
 `cargo build` / `cargo test` in the repository root cover `game`, `script`
 and `sim`.

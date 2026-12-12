@@ -1,0 +1,17 @@
+# The game's scripts in Helix, with lsp/'s language server: open Helix in
+# the repository's folder. See lsp/README.md.
+
+[language-server.script-lsp]
+command = "cargo"
+args = ["run", "-q", "--release", "-p", "script-lsp"]
+
+[[language]]
+name = "game-script"
+scope = "source.game-script"
+file-types = [{ glob = "game/**/*.lisp" }]
+roots = []
+comment-token = ";"
+indent = { tab-width = 2, unit = "  " }
+grammar = "scheme"
+language-servers = ["script-lsp"]
+auto-format = true

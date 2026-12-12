@@ -1,0 +1,270 @@
+//! A language server for the game's scripts, `.lisp` files under `game/`:
+//! errors as you type (the open file compiled as the game's build would,
+//! with the game's data) and formatting (as `script`'s `fmt`).
+//!
+//! It speaks LSP over standard input and output; see `README.md` for
+//! editors.
+
+use std::collections::HashMap;
+use std::error::Error;
+use std::path::{Path, PathBuf};
+
+use lsp_server::{Connection, Message, Notification, Response};
+use lsp_types::notification::{
+    DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
+    PublishDiagnostics,
+};
+use lsp_types::request::{Formatting, Request as _};
+use lsp_types::{
+    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+    DidOpenTextDocumentParams, DocumentFormattingParams, OneOf, Position, PublishDiagnosticsParams,
+    Range, ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+};
+
+fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
+    let (connection, io) = Connection::stdio();
+    let capabilities = ServerCapabilities {
+        text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+        document_formatting_provider: Some(OneOf::Left(true)),
+        ..ServerCapabilities::default()
+    };
+    connection.initialize(serde_json::to_value(capabilities)?)?;
+    // What's open, as it is in the editor.
+    let mut open: HashMap<Url, String> = HashMap::new();
+    for message in &connection.receiver {
+        match message {
+            Message::Request(request) => {
+                if connection.handle_shutdown(&request)? {
+                    break;
+                }
+                let response = match request.method.as_str() {
+                    Formatting::METHOD => {
+                        let params: DocumentFormattingParams =
+                            serde_json::from_value(request.params)?;
+                        let edits = open
+                            .get(&params.text_document.uri)
+                            .and_then(|src| format(src));
+                        Response::new_ok(request.id, edits)
+                    }
+                    _ => Response::new_err(request.id, -32601, "not supported".into()),
+                };
+                connection.sender.send(Message::Response(response))?;
+            }
+            Message::Notification(notification) => {
+                match notification.method.as_str() {
+                    DidOpenTextDocument::METHOD => {
+                        let params: DidOpenTextDocumentParams =
+                            serde_json::from_value(notification.params)?;
+                        open.insert(params.text_document.uri, params.text_document.text);
+                    }
+                    DidChangeTextDocument::METHOD => {
+                        let params: DidChangeTextDocumentParams =
+                            serde_json::from_value(notification.params)?;
+                        // Whole files, as asked for.
+                        if let Some(change) = params.content_changes.into_iter().last() {
+                            open.insert(params.text_document.uri, change.text);
+                        }
+                    }
+                    DidCloseTextDocument::METHOD => {
+                        let params: DidCloseTextDocumentParams =
+                            serde_json::from_value(notification.params)?;
+                        open.remove(&params.text_document.uri);
+                        publish(&connection, params.text_document.uri, Vec::new())?;
+                        continue;
+                    }
+                    _ => continue,
+                }
+                // A data file changed can break what's open: all again.
+                let files: HashMap<PathBuf, String> = (open.iter())
+                    .filter_map(|(uri, src)| Some((uri.to_file_path().ok()?, src.clone())))
+                    .collect();
+                for (uri, src) in &open {
+                    let Ok(path) = uri.to_file_path() else {
+                        continue;
+                    };
+                    publish(&connection, uri.clone(), diagnostics(&path, src, &files))?;
+                }
+            }
+            Message::Response(_) => {}
+        }
+    }
+    // Closed, so its threads end.
+    drop(connection);
+    io.join()?;
+    Ok(())
+}
+
+fn publish(
+    connection: &Connection,
+    uri: Url,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<(), Box<dyn Error + Sync + Send>> {
+    let params = PublishDiagnosticsParams {
+        uri,
+        diagnostics,
+        version: None,
+    };
+    let notification = Notification::new(PublishDiagnostics::METHOD.into(), params);
+    connection
+        .sender
+        .send(Message::Notification(notification))?;
+    Ok(())
+}
+
+/// `src` formatted, as one edit; `None` if it's formatted already.
+fn format(src: &str) -> Option<Vec<TextEdit>> {
+    let mut formatted = script::format(src);
+    if !formatted.ends_with('\n') {
+        formatted.push('\n');
+    }
+    let lines = src.lines().count() as u32 + 1;
+    let all = Range::new(Position::new(0, 0), Position::new(lines, 0));
+    (formatted != src).then(|| vec![TextEdit::new(all, formatted)])
+}
+
+/// The error in `src`, the file at `path`, as a diagnostic on its line.
+fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Diagnostic> {
+    let Err(message) = check(path, src, open) else {
+        return Vec::new();
+    };
+    // "line 12: …", the first a line's named.
+    let line = (message.split("line ").skip(1))
+        .find_map(|rest| {
+            rest.split(|c: char| !c.is_ascii_digit())
+                .next()?
+                .parse::<u32>()
+                .ok()
+        })
+        .map_or(0, |n| n.saturating_sub(1));
+    let end = src
+        .lines()
+        .nth(line as usize)
+        .map_or(0, |l| l.encode_utf16().count() as u32);
+    vec![Diagnostic {
+        range: Range::new(Position::new(line, 0), Position::new(line, end)),
+        severity: Some(DiagnosticSeverity::ERROR),
+        source: Some("script".into()),
+        message,
+        ..Diagnostic::default()
+    }]
+}
+
+/// Compiles `src`, the file at `path`, as `game/build.rs` does, with the
+/// game's data: the files open as they are in the editor, the rest from
+/// disk. A data file is read as such; any other is an NPC's script.
+fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), String> {
+    let Some(root) = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())
+    else {
+        return Ok(());
+    };
+    let name = path
+        .strip_prefix(root)
+        .ok()
+        .and_then(Path::to_str)
+        .unwrap_or("");
+    let text = |file: &str| match file == name {
+        true => src.to_owned(),
+        false => (open.get(&root.join(file)).cloned())
+            .unwrap_or_else(|| std::fs::read_to_string(root.join(file)).unwrap_or_default()),
+    };
+    // Another file's error says which.
+    let at = |file: &'static str| {
+        move |e: String| {
+            if file == name {
+                e
+            } else {
+                format!("{file}: {e}")
+            }
+        }
+    };
+    let mut items = script::items(&text("items.lisp")).map_err(at("items.lisp"))?;
+    let skills = script::skills(&text("skills.lisp")).map_err(at("skills.lisp"))?;
+    script::burn_in(&mut items, &skills).map_err(at("items.lisp"))?;
+    let cards = script::cards(&text("cards.lisp")).map_err(at("cards.lisp"))?;
+    let characters = script::characters(&text("party.lisp")).map_err(at("party.lisp"))?;
+    let consts = script::consts(&text("consts.lisp")).map_err(at("consts.lisp"))?;
+    let sounds = script::sounds();
+    let mut flags = script::Flags::default();
+    let mut defs = script::Defs {
+        items: &items,
+        skills: &skills,
+        cards: &cards,
+        characters: &characters,
+        sounds: &sounds,
+        monsters: &[],
+        consts: &consts,
+        dir: path.parent(),
+        props: &[],
+    };
+    let monsters =
+        script::monsters(&text("monsters.lisp"), &mut flags, defs).map_err(at("monsters.lisp"))?;
+    let data = [
+        "items.lisp",
+        "skills.lisp",
+        "cards.lisp",
+        "party.lisp",
+        "consts.lisp",
+        "monsters.lisp",
+        "world.lisp",
+    ];
+    if data.contains(&name) {
+        return Ok(());
+    }
+    defs.monsters = &monsters;
+    script::compile(src, &mut flags, defs).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game(file: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../game")
+            .join(file)
+    }
+
+    /// The game's own files are fine.
+    #[test]
+    fn the_game_checks() {
+        for file in [
+            "maps/ambush.lisp",
+            "maps/frog.lisp",
+            "items.lisp",
+            "monsters.lisp",
+        ] {
+            let src = std::fs::read_to_string(game(file)).unwrap();
+            assert_eq!(check(&game(file), &src, &HashMap::new()), Ok(()), "{file}");
+        }
+    }
+
+    /// An error lands on its line, in the file it's in; an error in a data
+    /// file shows in what's open too, named.
+    #[test]
+    fn errors_land_on_their_line() {
+        let path = game("maps/ambush.lisp");
+        let src = "(on touch\n  (say \"Hi\")\n  (give no-such-thing))\n";
+        let found = diagnostics(&path, src, &HashMap::new());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].range.start.line, 2, "{}", found[0].message);
+        let broken = HashMap::from([(game("items.lisp"), "(item".to_owned())]);
+        let found = diagnostics(&path, "(on touch (say \"Hi\"))", &broken);
+        assert!(
+            found[0].message.starts_with("items.lisp: "),
+            "{}",
+            found[0].message
+        );
+    }
+
+    #[test]
+    fn formats() {
+        assert_eq!(format("(on touch (say \"Hi\"))\n"), None);
+        let edits = format("(on touch\n(say \"Hi\"))").unwrap();
+        assert_eq!(
+            edits[0].new_text,
+            script::format("(on touch\n(say \"Hi\"))") + "\n"
+        );
+    }
+}

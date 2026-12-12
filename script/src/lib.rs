@@ -2095,6 +2095,42 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
 /// Luck, of characters and monsters, unless given.
 pub const LUCK: u16 = 10;
 
+/// Sound effects scripts can play, `(sound name)` in lower case: the
+/// game's `Sfx` variant, and its file in the asset pack's `Audio`.
+pub const SFX: &[(&str, &str)] = &[
+    ("Talk", "Sounds/Menu/Move1.wav"),
+    ("Cursor", "Sounds/Menu/Move2.wav"),
+    ("Open", "Sounds/Menu/Menu8.wav"),
+    ("Close", "Sounds/Menu/Cancel2.wav"),
+    ("Item", "Jingles/Success1.wav"),
+    ("Heal", "Sounds/Magic & Skill/Heal.wav"),
+    ("Denied", "Sounds/Menu/Cancel.wav"),
+    ("Door", "Sounds/Whoosh & Slash/Whoosh.wav"),
+    ("Encounter", "Sounds/Alert/Alert3.wav"),
+    ("Slash", "Sounds/Whoosh & Slash/Slash.wav"),
+    ("Hit", "Sounds/Hit & Impact/Hit1.wav"),
+    ("Defeat", "Sounds/Hit & Impact/Impact.wav"),
+    ("Win", "Jingles/Success2.wav"),
+    ("LevelUp", "Jingles/LevelUp1.wav"),
+    ("GameOver", "Jingles/GameOver2.wav"),
+    ("Boom", "Sounds/Elemental/Explosion2.wav"),
+    ("Equip", "Sounds/Whoosh & Slash/Sword2.wav"),
+    ("Coin", "Sounds/Bonus/Coin.wav"),
+    ("Fire", "Sounds/Elemental/Fire.wav"),
+    ("Revive", "Sounds/Magic & Skill/Spirit.wav"),
+    ("Rest", "Jingles/Success3.wav"),
+    ("Bird", "Sounds/Creature/Bird.wav"),
+    ("Ice", "Sounds/Magic & Skill/Magic1.wav"),
+    ("Thunder", "Sounds/Elemental/Explosion4.wav"),
+    ("Rock", "Sounds/Hit & Impact/Impact3.wav"),
+    ("Curse", "Jingles/GameOver4.wav"),
+];
+
+/// The names [`SFX`] gives scripts.
+pub fn sounds() -> Vec<String> {
+    SFX.iter().map(|(name, _)| name.to_lowercase()).collect()
+}
+
 /// What scripts can name, to check names and number them.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Defs<'a> {
