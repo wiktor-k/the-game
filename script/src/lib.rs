@@ -1542,6 +1542,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (and luck for an accessory); \
                  a weapon may add (critical n), (kill n), (slots 1 or 2) and (burned scroll …), \
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
+                 or (slots 1), to purify a bad scroll in, \
                  any gear (counter n) \
                  and another stat, up or down, like (speed -1)",
                 effect.line()
@@ -1600,9 +1601,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                         _ => None,
                     };
                     // An accessory may have no stat of its own, its burned
-                    // scrolls' gains its stats: see `burn_in`.
+                    // scrolls' gains its stats: see `burn_in`; or a slot.
                     let (raised, own, extra) = match form(first)? {
-                        ("burned", _, _) if slot == Slot::Accessory => (
+                        ("burned" | "slots", _, _) if slot == Slot::Accessory => (
                             Stat::Defense,
                             0,
                             core::slice::from_ref(first).iter().chain(extra),
@@ -1623,6 +1624,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             }
                             (Slot::Weapon, ("kill", [n], _)) => kill = int(n, 0..=100)? as u8,
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
+                            // A slot to purify a bad scroll in, nothing
+                            // burned.
+                            (Slot::Accessory, ("slots", [n], _)) if slots == 0 => {
+                                slots = int(n, 1..=1)? as u8;
+                            }
                             (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
                                 if !scrolls.is_empty() && burned.is_empty() =>
                             {
@@ -1630,6 +1636,12 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                     burned.push(symbol(scroll)?.to_owned());
                                 }
                                 if slot == Slot::Accessory {
+                                    if slots > 0 {
+                                        return Err(format!(
+                                            "line {line}: an accessory has a slot or \
+                                             scrolls burned in, not both"
+                                        ));
+                                    }
                                     if burned.len() > MAX_BURNED {
                                         return Err(format!(
                                             "line {line}: {} scrolls burned into an accessory, \
@@ -4212,6 +4224,12 @@ mod tests {
         assert!(err("(accessory (burned leak-scroll))").contains("a good one beside it"));
         assert!(err("(accessory (speed 2) (burned sloth-scroll))").contains("lowers what"));
         assert!(err("(weapon (attack 1) (slots 1) (burned leak-scroll))").contains("can't be"));
+        // The Lotus Charm's: a slot, nothing burned.
+        let charm = (Effect::Equip(Slot::Accessory, Stat::Defense, 0), None, 1);
+        assert_eq!(gear("(accessory (slots 1))"), Ok(charm));
+        assert!(err("(accessory (slots 2))").contains("1..=1"));
+        assert!(err("(accessory (slots 1) (burned wall-scroll))").contains("not both"));
+        assert!(err("(accessory (burned wall-scroll) (slots 1))").contains("expected"));
     }
 
     /// A bad scroll: a penalty, attack, defense or speed down or a Leak, and

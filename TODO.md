@@ -23,7 +23,7 @@
     make it none and then absorb it, more the higher the wearer's
     affinity; techniques counter, Steal snatches when hit.
   - Agreed 2026-12-12, to build (bad scrolls, bad gear, Sap and Haste
-    done; the bad gear is for the user to place):
+    and the Lotus Charm done; the bad gear is for the user to place):
     - Bad scrolls: items with a penalty while worn and the clean scroll
       they purify into; never in weapon slots. Two pairs: Leak (1 in 3
       of the wearer's turns loses 1 MP, white "1 MP" popup) → Sap (takes

@@ -115,6 +115,19 @@ violet or "Purifies into Sap Scroll". The Brawl Band has Fury and Leak;
 the Iron Anklet, Wall and Sloth. No shop sells gear with scrolls burned
 in: `(shop …)` and `(shop-scales …)` won't build with one.
 
+The Lotus Charm, `(accessory (slots 1))`, has a slot instead of burned
+scrolls, under it in the Equip tab: A there lists only the bad scrolls in
+the bag ("Lotus Charm" over the picker). The one in it is purified by
+battles' AP, all of it, not shared with the weapon's slots, as much as
+learning what it purifies into takes (`skills::purify_needed`); its
+penalty's on meanwhile. Under its name a bar drains as it goes; Y shows
+the same box as for one burned in, "Purifying into Sap Scroll" and the AP
+left counting down beside the bar. Done, the clean scroll goes in the bag
+with a lingering note, "Leak Scroll purified into Sap Scroll!", and the
+slot's empty. Taking it out once begun, or the charm off (or another
+accessory on), asks first, as for a weapon's scrolls; it goes back in the
+bag, its progress lost. It's saved with the character (`Stats::charm`).
+
 Sap and Haste, the spells the bad scrolls purify into: Sap, `(sap n)`,
 ice magic for 0 MP, draws n MP (by the caster's ice affinity) out of a
 foe for the caster, as monsters sap the party's; Haste, `(boost haste)`,

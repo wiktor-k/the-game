@@ -32,7 +32,11 @@
 ;   is DEF +6; with (defense 2) first, DEF +8. Two stats at most. Bad gear
 ;   has a bad scroll burned in beside a good one: its penalty too while
 ;   it's worn, the piece never changing. Only chests and monsters give gear
-;   with scrolls burned in: no shop sells it.
+;   with scrolls burned in: no shop sells it. (accessory (slots 1)) has a
+;   slot instead, nothing burned: a bad scroll in it is purified by the
+;   wearer's battle AP, all of it, as much as learning what it purifies
+;   into takes, its penalty on meanwhile; then the clean scroll goes in
+;   the bag.
 ;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
@@ -381,6 +385,11 @@
 (item guard-ring "Guard Ring" "Gear/Ring.png" (accessory (burned wall-scroll))
   "Wards off blows."
   (price 150))
+
+; The frog's, for the first curse it lifts: a bad scroll in its slot is
+; purified by battles' AP, all of it, into a scroll that teaches.
+(item lotus-charm "Lotus Charm" "Gear/Charm.png" (accessory (slots 1))
+  "A lotus, white as snow.")
 
 ; Bad gear: something good, something bad, both for good.
 (item brawl-band "Brawl Band" "Gear/Ring.png" (accessory (burned fury-scroll leak-scroll))

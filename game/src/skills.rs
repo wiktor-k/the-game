@@ -229,6 +229,13 @@ pub fn taught(item: usize) -> Option<usize> {
     ITEMS[item].teaches.map(usize::from)
 }
 
+/// The AP purifying bad scroll `scroll` takes: as much as learning what
+/// it purifies into.
+pub fn purify_needed(scroll: usize) -> u32 {
+    let clean = ITEMS[scroll].purifies.and_then(|c| taught(usize::from(c)));
+    clean.map_or(1, |skill| u32::from(SKILLS[skill].learn))
+}
+
 impl Progress {
     /// Its share of `n`, rounded down: `n` × p. Only what's learnt in full
     /// gets all of it, never 99%.
@@ -585,6 +592,60 @@ impl Stats {
         });
     }
 
+    /// Whether their accessory has a slot to purify a bad scroll in: the
+    /// Lotus Charm's.
+    pub fn purifies(&self) -> bool {
+        let open = |item: usize| usize::from(ITEMS[item].slots) > ITEMS[item].burned.len();
+        self.worn(Slot::Accessory).is_some_and(open)
+    }
+
+    /// Puts bad scroll `scroll` in their charm's slot (or nothing), taking
+    /// out what was there, its progress lost, back into `inventory`.
+    pub fn purify(&mut self, inventory: &mut [u8], scroll: Option<usize>) {
+        if let Some(had) = self.charm.take() {
+            crate::items::add(&mut inventory[usize::from(had.scroll)], 1);
+        }
+        self.charm = scroll.map(|scroll| {
+            inventory[scroll] -= 1;
+            Socketed {
+                scroll: scroll as u16,
+                ap: 0,
+                gained: 0,
+            }
+        });
+    }
+
+    /// The bad scroll in their charm, and how much is left of purifying
+    /// it: AP left, of the AP learning what it purifies into takes.
+    pub fn purifying(&self) -> Option<(usize, Progress)> {
+        let charm = self.charm?;
+        let scroll = usize::from(charm.scroll);
+        let needed = purify_needed(scroll);
+        let left = needed.saturating_sub(u32::from(charm.ap));
+        Some((
+            scroll,
+            Progress {
+                ap: left,
+                needed,
+                mastery: false,
+            },
+        ))
+    }
+
+    /// A battle's `ap`, all of it, for the bad scroll in their charm: the
+    /// scroll it purified into, the charm empty then, once it's had all
+    /// it needs. Put it in the bag.
+    pub fn cleanse(&mut self, ap: u32) -> Option<usize> {
+        let charm = self.charm.as_mut()?;
+        charm.ap = (u32::from(charm.ap) + ap).min(u32::from(u16::MAX)) as u16;
+        let scroll = usize::from(charm.scroll);
+        if u32::from(charm.ap) < purify_needed(scroll) {
+            return None;
+        }
+        self.charm = None;
+        ITEMS[scroll].purifies.map(usize::from)
+    }
+
     /// Takes every scroll out of their weapon, back into `inventory`; the
     /// burned ones stay with it.
     pub fn unsocket_all(&mut self, inventory: &mut [u8]) {
@@ -653,13 +714,17 @@ impl Stats {
         }
     }
 
-    /// The scrolls in their weapon that would lose what they've learnt, or
-    /// mastered, if they came out, and how far along.
-    pub fn at_stake(&self) -> impl Iterator<Item = (usize, Progress)> + '_ {
-        (0..MAX_SLOTS).filter(|&n| self.begun(n)).filter_map(|n| {
+    /// The scrolls in what they wear in `slot` that would lose what
+    /// they've learnt, mastered or been purified, if it came off, and how
+    /// far along: a weapon's, or a charm's.
+    pub fn at_stake(&self, slot: Slot) -> impl Iterator<Item = (usize, Progress)> + '_ {
+        let weapon = (0..MAX_SLOTS).filter(move |&n| slot == Slot::Weapon && self.begun(n));
+        let weapon = weapon.filter_map(|n| {
             let (_, progress) = self.learning(n).or(self.mastering(n))?;
             Some((usize::from(self.scrolls[n]?.scroll), progress))
-        })
+        });
+        let begun = slot == Slot::Accessory && self.charm.is_some_and(|c| c.ap > 0);
+        weapon.chain(self.purifying().filter(|_| begun))
     }
 
     /// Whether the scroll in slot `n` has learnt or mastered anything yet
@@ -1213,7 +1278,7 @@ mod tests {
         stats.practise(fire, 30);
         stats.practise(skill("ice"), 30);
         assert_eq!(stats.mastering(0).unwrap().1.ap, 30);
-        assert_eq!(stats.at_stake().count(), 1, "nothing to lose");
+        assert_eq!(stats.at_stake(Slot::Weapon).count(), 1, "nothing to lose");
         assert!(stats.master().is_empty());
         stats.practise(fire, u16::MAX);
         assert_eq!(stats.mastering(0).unwrap().1.ap, progress.needed);

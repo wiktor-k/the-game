@@ -308,6 +308,8 @@ impl ItemDef {
             Effect::Blast(n) => write!(w, "{n} damage to all foes"),
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
+            // Nothing of its own: a slot to purify in.
+            Effect::Equip(Slot::Accessory, _, 0) => w.write_str("Purifies bad scrolls"),
             // With another stat, no room for the slot.
             Effect::Equip(_, stat, n) if let Some((other, m)) = self.also => {
                 write!(w, "{} +{n}, {} {m:+}", stat.label(), other.label())
@@ -384,6 +386,9 @@ pub struct Stats {
     pub gear: [Option<u16>; SLOTS.len()],
     /// Scrolls in their weapon's slots, learning.
     pub scrolls: [Option<Socketed>; MAX_SLOTS],
+    /// The bad scroll in their accessory's slot, the Lotus Charm's, being
+    /// purified: its AP so far.
+    pub charm: Option<Socketed>,
     /// How many times they've learnt each skill: spells once, gains again
     /// and again.
     pub learnt: [u8; SKILL_COUNT],
@@ -410,6 +415,7 @@ impl Stats {
             speed: def.speed,
             gear: def.gear,
             scrolls: [None; MAX_SLOTS],
+            charm: None,
             learnt: [0; SKILL_COUNT],
             affinity: def.affinity,
         };
@@ -437,7 +443,12 @@ impl Stats {
                 raised + i32::from(also)
             })
             .sum::<i32>();
-        (i32::from(base) + gear).max(0) as u16
+        // A bad scroll being purified: its penalty meanwhile.
+        let purifying = match self.charm.and_then(|c| ITEMS[usize::from(c.scroll)].bad) {
+            Some(Bad::Stat(s, n)) if s == stat => i32::from(n),
+            _ => 0,
+        };
+        (i32::from(base) + gear + purifying).max(0) as u16
     }
 
     /// The item worn in `slot`.
@@ -445,12 +456,15 @@ impl Stats {
         self.gear[slot as usize].map(usize::from)
     }
 
-    /// With a Leak Scroll in what they wear, one in how many of their
-    /// turns in battle they lose 1 MP; the worst, with two.
+    /// With a Leak Scroll in what they wear, burned in or being purified,
+    /// one in how many of their turns in battle they lose 1 MP; the worst,
+    /// with two.
     pub fn leak(&self) -> Option<u8> {
         let worn = self.gear.iter().flatten();
         let burned = worn.flat_map(|&item| ITEMS[usize::from(item)].burned);
-        let leaks = burned.filter_map(|&scroll| match ITEMS[usize::from(scroll)].bad {
+        let purifying = self.charm.map(|c| c.scroll);
+        let scrolls = burned.copied().chain(purifying);
+        let leaks = scrolls.filter_map(|scroll| match ITEMS[usize::from(scroll)].bad {
             Some(Bad::Leak(n)) => Some(n),
             _ => None,
         });
@@ -491,9 +505,12 @@ impl Stats {
 
     /// Takes off what's in `slot`, back into `inventory`, cursed or not.
     fn take_off(&mut self, inventory: &mut [u8], slot: Slot) -> bool {
-        // A weapon's scrolls come out with it, their progress lost.
-        if slot == Slot::Weapon {
-            self.unsocket_all(inventory);
+        // A weapon's scrolls come out with it, their progress lost; a
+        // charm's too.
+        match slot {
+            Slot::Weapon => self.unsocket_all(inventory),
+            Slot::Accessory => self.purify(inventory, None),
+            Slot::Armor => {}
         }
         let Some(item) = self.gear[slot as usize].take() else {
             return false;
@@ -610,6 +627,10 @@ impl Stats {
         let main = item.or(old).and_then(raised);
         let mut changed = *self;
         changed.gear[slot as usize] = item.map(|item| item as u16);
+        // A charm's scroll comes out with it.
+        if slot == Slot::Accessory {
+            changed.charm = None;
+        }
         STATS
             .into_iter()
             .filter(|&stat| Some(stat) != main)

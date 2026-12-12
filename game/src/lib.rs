@@ -8289,6 +8289,52 @@ mod battle_tests {
         assert!(hero.attack > attack);
     }
 
+    /// A bad scroll in the Lotus Charm is purified by all of a battle's AP
+    /// (no share with the weapon's): once it's had enough, the clean
+    /// scroll's in the bag, said so, and the charm's empty, its penalty
+    /// gone.
+    #[test]
+    fn battles_purify_the_charm() {
+        let mut game = fight(0);
+        let (charm, sloth, haste) = (
+            item_index("lotus-charm"),
+            item_index("sloth-scroll"),
+            item_index("haste-scroll"),
+        );
+        let scroll = item_index("fury-scroll");
+        let hero = &mut game.party[0];
+        hero.gear[Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
+        hero.gear[Slot::Accessory as usize] = Some(charm as u16);
+        let speed = hero.get(Stat::Speed);
+        let mut bag = [0; assets::ITEM_COUNT];
+        (bag[sloth], bag[scroll]) = (1, 1);
+        hero.socket(&mut bag, 0, Some(scroll));
+        hero.purify(&mut bag, Some(sloth));
+        assert_eq!(hero.get(Stat::Speed), speed - 3, "its penalty meanwhile");
+        let ap = u32::from(assets::MONSTERS[0].ap);
+        let needed = skills::purify_needed(sloth);
+        hero.charm.as_mut().unwrap().ap = (needed - ap) as u16;
+        let fury_ap = hero.scrolls[0].unwrap().ap;
+        let mut said = std::string::String::new();
+        for _ in 0..2000 {
+            let Some(battle) = &game.battle else {
+                break;
+            };
+            said += &battle.result().unwrap_or_default();
+            game.update(A);
+            game.update(Buttons::default());
+        }
+        assert!(
+            said.contains("Sloth Scroll purified into Haste Scroll!"),
+            "{said}"
+        );
+        let hero = &game.party[0];
+        assert_eq!((hero.charm, game.inventory[haste]), (None, 1));
+        assert_eq!(hero.get(Stat::Speed), speed);
+        // The weapon's scroll had its share as if alone.
+        assert_eq!(u32::from(hero.scrolls[0].unwrap().ap - fury_ap), ap);
+    }
+
     /// Casts the scroll at the monster, then waits for it to land.
     fn cast(game: &mut Game, scroll: usize) {
         fight_until(game, &[UP, A, A, A], |game| game.inventory[scroll] == 0);

@@ -2471,7 +2471,7 @@ impl Battle {
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
                 if self.targets().next().is_none() {
-                    sound = Some(self.win(party, gold));
+                    sound = Some(self.win(party, gold, inventory));
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
                     self.phase = Phase::Lost;
@@ -3708,7 +3708,7 @@ impl Battle {
         look
     }
 
-    fn win(&mut self, party: &mut Party, gold: &mut u32) -> Sfx {
+    fn win(&mut self, party: &mut Party, gold: &mut u32, inventory: &mut [u8]) -> Sfx {
         // Nothing for one that ran away, or was turned into its card.
         let beaten = || self.enemies.iter().filter(|e| !e.fled && !e.captured);
         let found: u32 = beaten().map(|e| u32::from(e.def.gold)).sum();
@@ -3720,9 +3720,9 @@ impl Battle {
         *gold += found;
         // What was gained, if anything: no line for nothing, nor for AP
         // with no scroll to learn from.
-        let learning = party
-            .iter()
-            .any(|s| s.hp > 0 && (0..MAX_SLOTS).any(|n| s.learning(n).is_some()));
+        let learning = party.iter().any(|s| {
+            s.hp > 0 && ((0..MAX_SLOTS).any(|n| s.learning(n).is_some()) || s.charm.is_some())
+        });
         let ap = if learning { ap } else { 0 };
         // One line for it all, "Got Apple, 3 AP and $100" (a coin for $,
         // the apple's icon before it), and no note for what's in it.
@@ -3787,6 +3787,23 @@ impl Battle {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
                 let _ = write!(line, " {}", crumble(skill, &had));
+                let _ = self.results.push((line, true));
+                sound = Sfx::LevelUp;
+            }
+        }
+        // A bad scroll in a charm, purified by all of the AP.
+        for stats in party.iter_mut().filter(|s| s.hp > 0) {
+            let Some(bad) = stats.charm.map(|c| usize::from(c.scroll)) else {
+                continue;
+            };
+            if let Some(clean) = stats.cleanse(ap) {
+                items::add(&mut inventory[clean], 1);
+                let mut line = heapless::String::new();
+                let _ = write!(
+                    line,
+                    "{} purified into {}!",
+                    ITEMS[bad].name, ITEMS[clean].name
+                );
                 let _ = self.results.push((line, true));
                 sound = Sfx::LevelUp;
             }

@@ -149,6 +149,19 @@ impl Writer {
             self.put(&[s.affinity[skills::LEAF] as u8]);
         }
     }
+
+    /// Each one's bad scroll being purified in their charm, and its AP.
+    fn charms(&mut self, party: &Party) {
+        for s in party {
+            match s.charm {
+                Some(charm) => {
+                    self.name(ITEM_IDS[usize::from(charm.scroll)]);
+                    self.put(&charm.ap.to_le_bytes());
+                }
+                None => self.put(&[0; 6]),
+            }
+        }
+    }
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -189,6 +202,19 @@ impl Reader<'_> {
             for (a, &b) in s.affinity.iter_mut().zip(&elements) {
                 *a = b as i8;
             }
+        }
+        Some(())
+    }
+
+    /// See [`Writer::charms`].
+    fn charms(&mut self, party: &mut Party) -> Option<()> {
+        for s in party.iter_mut() {
+            let (scroll, ap) = (self.u32()?, self.u16()?);
+            s.charm = find(ITEM_IDS, scroll).map(|scroll| Socketed {
+                scroll: scroll as u16,
+                ap,
+                gained: 0,
+            });
         }
         Some(())
     }
@@ -280,6 +306,8 @@ impl Save {
         w.skills(&self.bench);
         w.leaf(&self.party);
         w.leaf(&self.bench);
+        w.charms(&self.party);
+        w.charms(&self.bench);
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -348,6 +376,8 @@ impl Save {
         let _ = r.skills(&mut party).and_then(|()| r.skills(&mut bench));
         // Leaf affinity after that, for older saves still.
         let _ = r.leaf(&mut party).and_then(|()| r.leaf(&mut bench));
+        // Charms after that.
+        let _ = r.charms(&mut party).and_then(|()| r.charms(&mut bench));
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -667,6 +697,11 @@ mod tests {
                     gained: 2,
                 }),
             ],
+            charm: Some(Socketed {
+                scroll: 2,
+                ap: 40,
+                gained: 0,
+            }),
             learnt,
             affinity: [-20, 0, 30, 0, 15],
             ..Stats::new(1)
@@ -712,11 +747,12 @@ mod tests {
         assert_eq!(back.party[1].hp, 33);
         let rin = (
             back.party[1].scrolls,
+            back.party[1].charm,
             back.party[1].learnt,
             back.party[1].affinity,
         );
         let was = &save.party[1];
-        assert_eq!(rin, (was.scrolls, was.learnt, was.affinity));
+        assert_eq!(rin, (was.scrolls, was.charm, was.learnt, was.affinity));
         assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
         assert_eq!(back.party[0].gear, save.party[0].gear);
         assert_eq!(back.order, 7);
@@ -725,14 +761,17 @@ mod tests {
         assert_eq!(back.bench[0].attack, 5);
     }
 
-    /// Saves from before leaf affinity load, with what the characters
-    /// start with.
+    /// A charm's bad scroll and AP, last.
+    const CHARM: usize = 6;
+
+    /// Saves from before leaf affinity (and charms) load, with what the
+    /// characters start with.
     #[test]
     fn older_saves_have_no_leaf() {
         let save = save();
         let bytes = save.encode();
         let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        let leaf = save.party.len() + save.bench.len();
+        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM);
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - leaf]).unwrap();
         let new_len = (old.len() + 4) as u16;
@@ -743,6 +782,7 @@ mod tests {
         let (was, rin) = (save.party[1].affinity, back.party[1].affinity);
         assert_eq!(rin[..skills::LEAF], was[..skills::LEAF]);
         assert_eq!(rin[skills::LEAF], Stats::new(1).affinity[skills::LEAF]);
+        assert_eq!(back.party[1].charm, None);
     }
 
     /// Scales saved before they were an item come back in the bag.
@@ -754,7 +794,7 @@ mod tests {
         let skills: usize = (save.party.iter().chain(&save.bench))
             .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
             .sum();
-        let leaf = save.party.len() + save.bench.len();
+        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM);
         let at = len - 4 - leaf - skills - 4;
         bytes[at..at + 4].copy_from_slice(&21u32.to_le_bytes());
         let sum = hash(&bytes[..len - 4]);
@@ -780,7 +820,7 @@ mod tests {
             .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
             .sum();
         let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
-        let after = after + skills + save.party.len();
+        let after = after + skills + save.party.len() * (1 + CHARM);
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;

@@ -86,8 +86,9 @@ enum Asking {
     Open,
     /// Changing the scroll in a slot, losing what it taught so far.
     Reset,
-    /// Changing a weapon, losing what its scrolls taught so far.
-    Weapon,
+    /// Changing the piece in a slot, losing what its scrolls taught, or
+    /// a charm's purified, so far.
+    Gear(Slot),
 }
 
 /// What the party window is choosing someone for.
@@ -801,10 +802,13 @@ impl Menu {
             self.target = None;
             return Action::Escape(item);
         }
-        // A weapon in place of one with scrolls learning: asked first.
-        let weapon = matches!(ITEMS[item].effect, Effect::Equip(Slot::Weapon, ..));
-        if pressed.a && weapon && party[chosen].at_stake().next().is_some() {
-            self.confirm = Some((Asking::Weapon, false));
+        // A piece in place of one with scrolls learning, or purifying:
+        // asked first.
+        if pressed.a
+            && let Effect::Equip(slot, ..) = ITEMS[item].effect
+            && party[chosen].at_stake(slot).next().is_some()
+        {
+            self.confirm = Some((Asking::Gear(slot), false));
             return Action::Play(Sfx::Open);
         }
         if pressed.a {
@@ -848,15 +852,16 @@ impl Menu {
                 .row(inventory, self.cursor)
                 .map_or(Action::None, Action::Open),
             Asking::Reset => {
-                self.scroll_pick = Some(usize::from(scrolls(inventory).next().is_some()));
+                let slot = self.equip_slot(party).unwrap_or(0);
+                self.scroll_pick = Some(usize::from(scrolls(inventory, slot).next().is_some()));
                 Action::Play(Sfx::Open)
             }
             // Putting one on from the bag, or choosing one on the status
             // screen.
-            Asking::Weapon => match self.target {
+            Asking::Gear(slot) => match self.target {
                 Some(target) => self.use_on_target(inventory, party, target),
                 None => {
-                    let any = fitting(inventory, Slot::Weapon).next().is_some();
+                    let any = fitting(inventory, slot).next().is_some();
                     self.pick = Some(usize::from(any));
                     Action::Play(Sfx::Open)
                 }
@@ -926,11 +931,13 @@ impl Menu {
         stats.spells().get(self.skill_row?).copied()
     }
 
-    /// The weapon slot with the cursor in the Equip tab, if it's on one.
+    /// The weapon slot with the cursor in the Equip tab, if it's on one,
+    /// or [`CHARM`].
     fn equip_slot(&self, party: &[Stats]) -> Option<usize> {
         let stats = party.get(self.member)?;
         match equip_rows(stats).get(self.equip_row?) {
             Some(&EquipRow::Scroll(n)) => Some(n),
+            Some(EquipRow::Charm) => Some(CHARM),
             _ => None,
         }
     }
@@ -1006,15 +1013,29 @@ impl Menu {
                 if stats.begun(n) {
                     self.confirm = Some((Asking::Reset, false));
                 } else {
-                    let any = scrolls(inventory).next().is_some();
+                    let any = scrolls(inventory, n).next().is_some();
+                    self.scroll_pick = Some(usize::from(any));
+                }
+                Action::Play(Sfx::Open)
+            }
+            // The charm's: Y all about what's purifying, A what to purify.
+            EquipRow::Charm if pressed.y && stats.charm.is_some() => {
+                (self.details, self.details_first, self.about) = (true, 0, About::Charm);
+                Action::Play(Sfx::Open)
+            }
+            EquipRow::Charm if pressed.a => {
+                if stats.at_stake(Slot::Accessory).next().is_some() {
+                    self.confirm = Some((Asking::Reset, false));
+                } else {
+                    let any = scrolls(inventory, CHARM).next().is_some();
                     self.scroll_pick = Some(usize::from(any));
                 }
                 Action::Play(Sfx::Open)
             }
             EquipRow::Gear(slot) if pressed.a => {
                 self.slot = Some(slot);
-                if SLOTS[slot] == Slot::Weapon && stats.at_stake().next().is_some() {
-                    self.confirm = Some((Asking::Weapon, false));
+                if stats.at_stake(SLOTS[slot]).next().is_some() {
+                    self.confirm = Some((Asking::Gear(SLOTS[slot]), false));
                 } else {
                     // On the first piece that fits, if any, not on Remove.
                     let any = fitting(inventory, SLOTS[slot]).next().is_some();
@@ -1045,17 +1066,19 @@ impl Menu {
             self.scroll_pick = None;
             return Action::None;
         };
-        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory).count());
+        let chosen = ui::step(pick, pressed, 1 + scrolls(inventory, slot).count());
         self.scroll_pick = Some(chosen);
         if pressed.a {
             let scroll = chosen
                 .checked_sub(1)
-                .and_then(|n| scrolls(inventory).nth(n));
-            if scroll.is_some_and(|scroll| !stats.takes(scroll)) {
+                .and_then(|n| scrolls(inventory, slot).nth(n));
+            if slot < CHARM && scroll.is_some_and(|scroll| !stats.takes(scroll)) {
                 return Action::Play(Sfx::Denied);
             }
-            if let Some(stats) = party.get_mut(self.member) {
-                stats.socket(inventory, slot, scroll);
+            match party.get_mut(self.member) {
+                Some(stats) if slot == CHARM => stats.purify(inventory, scroll),
+                Some(stats) => stats.socket(inventory, slot, scroll),
+                None => {}
             }
             self.scroll_pick = None;
             return Action::Play(if scroll.is_some() {
@@ -1225,7 +1248,7 @@ impl Menu {
         let popup = self.target.is_some()
             || (self.slot.is_some() && self.pick.is_some())
             || self.scroll_pick.is_some()
-            || matches!(self.confirm, Some((Asking::Reset | Asking::Weapon, _)))
+            || matches!(self.confirm, Some((Asking::Reset | Asking::Gear(_), _)))
             || self.amount.is_some()
             || self.details
             || asking;
@@ -1294,7 +1317,8 @@ impl Menu {
                 About::Gear(item) => {
                     let filled = |n: usize| {
                         party.get(self.member).is_some_and(|s| {
-                            s.worn(Slot::Weapon) == Some(item) && s.scrolls[n].is_some()
+                            let charm = s.worn(Slot::Accessory) == Some(item) && s.charm.is_some();
+                            charm || s.worn(Slot::Weapon) == Some(item) && s.scrolls[n].is_some()
                         })
                     };
                     draw_details(d, &area, item, 0, &[], filled)?
@@ -1313,10 +1337,10 @@ impl Menu {
                 ];
                 ui::ask(d, &lines, 0, ["Yes", "No"], area.center(), yes)?;
             }
-            Some((Asking::Weapon, yes)) => {
+            Some((Asking::Gear(slot), yes)) => {
                 let who = self.target.unwrap_or(self.member);
                 if let Some(stats) = party.get(who) {
-                    draw_weapon_warning(d, &area, stats, yes)?;
+                    draw_gear_warning(d, &area, stats, slot, yes)?;
                 }
             }
             None => {}
@@ -1943,6 +1967,25 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                 }
                 x
             }
+            // The charm's, purifying: a bar draining as it goes.
+            EquipRow::Charm => {
+                let x = branch(d, line, y, true)?;
+                match stats.purifying() {
+                    Some((scroll, left)) => {
+                        skills::crisp(d, ITEMS[scroll].icon, Point::new(x, y))?;
+                        let at = Point::new(x + 14, y + 1);
+                        ui::text(d, ITEMS[scroll].name, at, WHITE)?;
+                        let width = ITEMS[scroll].name.len() as u32 * CHAR.width;
+                        let under = at + Point::new(0, CHAR.height as i32);
+                        skills::bar(d, under, width, left)?;
+                    }
+                    None => {
+                        skills::ring(d, Point::new(x, y))?;
+                        ui::text(d, "Empty", Point::new(x + 14, y + 1), GREY)?;
+                    }
+                }
+                x
+            }
             EquipRow::Scroll(slot) => {
                 let x = branch(d, line, y, slot + 1 == stats.slots())?;
                 match stats.scrolls[slot] {
@@ -2245,10 +2288,16 @@ enum EquipRow {
     Scroll(usize),
     /// The nth scroll burned into the piece in slot `.0`, not a weapon.
     Burned(usize, usize),
+    /// The accessory's slot to purify a bad scroll in, the Lotus Charm's.
+    Charm,
 }
 
+/// The charm's slot, in the scroll picker, after the weapon's.
+const CHARM: usize = skills::MAX_SLOTS;
+
 /// The rows of the Equip tab for one of the party: each piece of gear,
-/// the weapon's slots under it, and an accessory's burned scrolls.
+/// the weapon's slots under it, and an accessory's burned scrolls, or its
+/// slot to purify in.
 fn equip_rows(stats: &Stats) -> heapless::Vec<EquipRow, { SLOTS.len() + 2 * skills::MAX_SLOTS }> {
     let mut rows = heapless::Vec::new();
     for (slot, &kind) in SLOTS.iter().enumerate() {
@@ -2257,6 +2306,9 @@ fn equip_rows(stats: &Stats) -> heapless::Vec<EquipRow, { SLOTS.len() + 2 * skil
         match kind {
             Slot::Weapon => rows.extend((0..stats.slots()).map(EquipRow::Scroll)),
             _ => rows.extend((0..burned).map(|n| EquipRow::Burned(slot, n))),
+        }
+        if kind == Slot::Accessory && stats.purifies() {
+            let _ = rows.push(EquipRow::Charm);
         }
     }
     rows
@@ -2280,11 +2332,14 @@ fn skilled(party: &[Stats]) -> impl Iterator<Item = usize> + '_ {
     (0..party.len()).filter(move |&i| !party[i].spells().is_empty())
 }
 
-/// The scrolls in the bag that teach a skill.
-/// The scrolls in the bag: some may not go in a weapon, see
-/// [`Stats::takes`].
-fn scrolls(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    owned(inventory).filter(|&item| skills::taught(item).is_some())
+/// The scrolls in the bag for weapon slot `slot`, those that teach a
+/// skill (some may not go in, see [`Stats::takes`]); or for [`CHARM`],
+/// the bad ones.
+fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usize> + '_ {
+    owned(inventory).filter(move |&item| match slot {
+        CHARM => ITEMS[item].bad.is_some(),
+        _ => skills::taught(item).is_some(),
+    })
 }
 
 /// The spells the party knows, all learnt: whose and which, in order.
@@ -2624,16 +2679,21 @@ enum About {
     /// A dark or bad scroll burned into what they wear, teaching nothing:
     /// what it does to them.
     Penalty(usize),
+    /// The bad scroll in their charm: as for one burned in, and how much
+    /// is left of purifying it.
+    Charm,
 }
 
 /// All about a dark or bad scroll, teaching nothing, in a window over
 /// `area` as [`draw_skill_details`] has it: its icon and name, its
 /// description, what it does to whoever wears it, and where a skill's says
-/// how far it's learnt, "Cursed", or what it purifies into.
+/// how far it's learnt, "Cursed", or what it purifies into; in a charm,
+/// the AP left to purify it, `purifying`, a bar draining as it goes.
 fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     scroll: usize,
+    purifying: Option<Progress>,
 ) -> Result<(), D::Error> {
     let def = &ITEMS[scroll];
     let line = CHAR.height as i32 + 1;
@@ -2644,7 +2704,12 @@ fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
     let mut status = heapless::String::<32>::new();
     let color = match def.purifies {
         Some(clean) => {
-            let _ = write!(status, "Purifies into {}", ITEMS[usize::from(clean)].name);
+            let verb = if purifying.is_some() {
+                "Purifying"
+            } else {
+                "Purifies"
+            };
+            let _ = write!(status, "{verb} into {}", ITEMS[usize::from(clean)].name);
             WHITE
         }
         None => {
@@ -2658,14 +2723,15 @@ fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
         let status = dialogue::lines(&status, columns).map(move |t| (t, color));
         about.chain(effect).chain(status)
     };
-    let height = 5 + ROW + 4 + lines().count() as i32 * line + 3;
+    let rows = lines().count() + usize::from(purifying.is_some());
+    let height = 5 + ROW + 4 + rows as i32 * line + 3;
     let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
     let window = Rectangle::new(
         Point::new(area.top_left.x + 3, top),
         Size::new(width, height as u32),
     );
     ui::window(d, &window)?;
-    let left = window.top_left.x + 6;
+    let (left, right) = (window.top_left.x + 6, window.top_left.x + width as i32 - 6);
     let mut y = top + 5;
     skills::crisp(d, def.icon, Point::new(left, y))?;
     ui::text(d, def.name, Point::new(left + 14, y + 1), WHITE)?;
@@ -2675,6 +2741,19 @@ fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
     for (text, color) in lines() {
         ui::text(d, text, Point::new(left, y), color)?;
         y += line;
+    }
+    // The AP left, counting down, beside the bar.
+    if let Some(p) = purifying {
+        let mut numbers = heapless::String::<16>::new();
+        let _ = write!(numbers, "{} AP", p.ap);
+        ui::text_right(d, &numbers, Point::new(right, y), WHITE)?;
+        let width = (right - left - numbers.len() as i32 * CHAR.width as i32 - 4).max(0);
+        skills::bar(
+            d,
+            Point::new(left, y + CHAR.height as i32 / 2),
+            width as u32,
+            p,
+        )?;
     }
     Ok(())
 }
@@ -2731,7 +2810,13 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
-        About::Penalty(scroll) => return draw_penalty_details(d, area, scroll),
+        About::Penalty(scroll) => return draw_penalty_details(d, area, scroll, None),
+        About::Charm => {
+            return match stats.purifying() {
+                Some((scroll, left)) => draw_penalty_details(d, area, scroll, Some(left)),
+                None => Ok(()),
+            };
+        }
     };
     // A double: with whom, and both their MP.
     let shares = skills::shares(party, member, skill);
@@ -2928,7 +3013,7 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     let line = CHAR.height as i32;
     let header = line + 6;
     let footer = ROW + 6;
-    let entries = 1 + scrolls(inventory).count();
+    let entries = 1 + scrolls(inventory, slot).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
     let area = Rectangle::new(
@@ -2943,24 +3028,32 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     let right = area.top_left.x + area.size.width as i32 - 5;
     let top = area.top_left.y + 4;
     let mut s = heapless::String::<16>::new();
-    let _ = write!(s, "Weapon slot #{}", slot + 1);
+    let _ = match stats.worn(Slot::Accessory).filter(|_| slot == CHARM) {
+        Some(charm) => s.push_str(ITEMS[charm].name).map_err(|_| core::fmt::Error),
+        None => write!(s, "Weapon slot #{}", slot + 1),
+    };
     ui::text(d, &s, Point::new(left - 1, top), WHITE)?;
     divider(d, &area, top + line + 1)?;
 
     let first = (pick + 1).saturating_sub(visible);
-    let rows = core::iter::once(None).chain(scrolls(inventory).map(Some));
+    let rows = core::iter::once(None).chain(scrolls(inventory, slot).map(Some));
+    let takes = |item| slot == CHARM || stats.takes(item);
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {
             None => ui::text(d, "Remove", Point::new(left + 13, y), GREY)?,
             // Grey where it can't go.
             Some(item) => {
-                let color = if stats.takes(item) { WHITE } else { GREY };
+                let color = if takes(item) { WHITE } else { GREY };
                 skills::crisp(d, ITEMS[item].icon, Point::new(left - 1, y - 1))?;
-                ui::text(d, ITEMS[item].name, Point::new(left + 13, y), color)?;
                 s.clear();
                 let _ = write!(s, "x{}", inventory[item]);
                 ui::text_right(d, &s, Point::new(right, y), color)?;
+                // A long name scrolls, at the cursor, before its count.
+                let room = right - (s.len() as i32 + 1) * CHAR.width as i32 - (left + 13);
+                let shown = if i == pick { ticks } else { 0 };
+                let at = Point::new(left + 13, y);
+                ui::marquee(d, ITEMS[item].name, at, room.max(0) as u32, shown, color)?;
             }
         }
         if i == pick {
@@ -2982,9 +3075,11 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
 
     // What the scroll teaches, as in the list; a spell they know, grey,
     // or to master.
-    let picked = pick.checked_sub(1).and_then(|n| scrolls(inventory).nth(n));
+    let picked = pick
+        .checked_sub(1)
+        .and_then(|n| scrolls(inventory, slot).nth(n));
     // One that can't go there: why.
-    if picked.is_some_and(|item| !stats.takes(item)) {
+    if picked.is_some_and(|item| !takes(item)) {
         let at = Point::new(left - 1, bottom + 4);
         let width = (right - left + 1) as u32;
         return ui::marquee(
@@ -3025,20 +3120,22 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
-/// Before changing the weapon of `stats` with scrolls being learnt in it:
-/// those scrolls, with how far along, and whether to go on.
-fn draw_weapon_warning<D: DrawTarget<Color = Rgb565>>(
+/// Before changing the piece of `stats` in `slot` with scrolls being
+/// learnt or purified in it: those scrolls, with how far along, and
+/// whether to go on.
+fn draw_gear_warning<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     stats: &Stats,
+    slot: Slot,
     yes: bool,
 ) -> Result<(), D::Error> {
     let lines = ["Scrolls will lose", "their progress:"];
-    let rows = stats.at_stake().count() as i32;
+    let rows = stats.at_stake(slot).count() as i32;
     let choices = ["Continue", "Cancel"];
     let mut at = ui::ask(d, &lines, rows * (ROW + 1) + 2, choices, area.center(), yes)?;
     at.y += 1;
-    for (scroll, progress) in stats.at_stake() {
+    for (scroll, progress) in stats.at_stake(slot) {
         skills::crisp(d, ITEMS[scroll].icon, at)?;
         let name = ITEMS[scroll].name;
         let text_at = at + Point::new(14, 0);
@@ -3379,7 +3476,7 @@ mod tests {
         // The other slot: care is there, but grey, and can't go in.
         press(&mut menu, DOWN, &mut inventory, &mut party);
         press(&mut menu, A, &mut inventory, &mut party);
-        assert_eq!(scrolls(&inventory).collect::<Vec<_>>(), [fire, care]);
+        assert_eq!(scrolls(&inventory, 1).collect::<Vec<_>>(), [fire, care]);
         press(&mut menu, DOWN, &mut inventory, &mut party);
         assert_eq!(menu.scroll_pick, Some(2));
         assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
@@ -3481,6 +3578,64 @@ mod tests {
         inventory[band] = 1;
         party[0].use_item(&mut inventory, band);
         assert_eq!(party[0].leak(), Some(3));
+    }
+
+    /// The Lotus Charm's slot, under it: A lists only bad scrolls; one in,
+    /// its penalty's on, its bar under it, and Y says how much is left.
+    /// Taking it out, or the charm off, once begun: asked first.
+    #[test]
+    fn the_charm_in_the_equip_tab() {
+        let (charm, sloth, leak) = (
+            item("lotus-charm"),
+            item("sloth-scroll"),
+            item("leak-scroll"),
+        );
+        let mut message = Message::new();
+        ITEMS[charm].write_effect(&mut message);
+        assert_eq!(message, "Purifies bad scrolls");
+        let mut inventory = [0; ITEM_COUNT];
+        (inventory[charm], inventory[sloth], inventory[leak]) = (1, 1, 1);
+        inventory[item("fire-scroll")] = 1;
+        let mut party = [Stats::new(0)];
+        let speed = party[0].get(Stat::Speed);
+        party[0].use_item(&mut inventory, charm);
+        let rows = equip_rows(&party[0]);
+        assert_eq!(rows.last(), Some(&EquipRow::Charm));
+        assert_eq!(
+            scrolls(&inventory, CHARM).collect::<Vec<_>>(),
+            [leak, sloth]
+        );
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        for _ in 1..rows.len() {
+            press(&mut menu, DOWN, &mut inventory, &mut party);
+        }
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(menu.scroll_pick, Some(1));
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        let had = party[0].charm.map(|c| usize::from(c.scroll));
+        assert_eq!((had, inventory[sloth]), (Some(sloth), 0));
+        assert_eq!(party[0].get(Stat::Speed), speed - 3);
+        press(&mut menu, Y, &mut inventory, &mut party);
+        assert!(menu.details && menu.about == About::Charm);
+        let (_, left) = party[0].purifying().unwrap();
+        assert_eq!(left.ap, skills::purify_needed(sloth));
+        press(&mut menu, Y, &mut inventory, &mut party);
+        // Begun: taking it out, or the charm off, asked first.
+        party[0].charm.as_mut().unwrap().ap = 5;
+        assert_eq!(party[0].purifying().unwrap().1.ap, left.needed - 5);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(menu.confirm, Some((Asking::Reset, false)));
+        press(&mut menu, B, &mut inventory, &mut party);
+        press(&mut menu, UP, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        assert_eq!(menu.confirm, Some((Asking::Gear(Slot::Accessory), false)));
+        // Off, the scroll's back in the bag, its penalty gone.
+        party[0].unequip(&mut inventory, Slot::Accessory);
+        assert_eq!((party[0].charm, inventory[sloth]), (None, 1));
+        assert_eq!(party[0].get(Stat::Speed), speed);
     }
 
     /// The Skills tab lists the doubles too, after a section for whom
@@ -3697,7 +3852,7 @@ mod tests {
         assert_eq!(menu.tab, Tab::Equip);
         press(&mut menu, A, &mut inventory, &mut party);
         press(&mut menu, A, &mut inventory, &mut party);
-        assert_eq!(menu.confirm, Some((Asking::Weapon, false)));
+        assert_eq!(menu.confirm, Some((Asking::Gear(Slot::Weapon), false)));
         press(&mut menu, UP, &mut inventory, &mut party);
         press(&mut menu, A, &mut inventory, &mut party);
         assert_eq!(menu.pick, Some(0), "nothing else to wield");
