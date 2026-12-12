@@ -5941,6 +5941,40 @@ mod battle_tests {
         assert_eq!(battle.boost(0), Some(items::Boost::Haste), "bounced");
     }
 
+    /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
+    /// number white with "MP"; never below none.
+    #[test]
+    fn leak_drips_mp() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let band = item_index("brawl-band");
+        game.inventory[band] = 1;
+        game.party[0].use_item(&mut game.inventory, band);
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
+        (hero.mp, hero.max_mp) = (30, 30);
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 999);
+        let commanding = |game: &Game| game.battle.as_ref().unwrap().commanding();
+        let turns = |game: &mut Game, n| {
+            for _ in 0..n {
+                fight_until(game, &[], commanding);
+                fight_until(game, &DEFEND, |game| !commanding(game));
+            }
+        };
+        turns(&mut game, 30);
+        let lost = 30 - game.party[0].mp;
+        assert!((4..=18).contains(&lost), "{lost} in 30 turns");
+        game.party[0].mp = 0;
+        turns(&mut game, 10);
+        assert_eq!(game.party[0].mp, 0);
+    }
+
     /// A golem: on its first turn it gathers its strength, its own flag
     /// set, doing nothing; next, a rock spell; ice in between breaks it.
     /// Struck, it says so; anything else falls to `(on attacked …)`.

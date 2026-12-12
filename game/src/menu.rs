@@ -980,7 +980,7 @@ impl Menu {
                 // A dark one teaches nothing: what it does, as for one that
                 // does.
                 let about = match row {
-                    _ if skills::taught(scroll).is_none() => About::Dark(scroll),
+                    _ if skills::taught(scroll).is_none() => About::Penalty(scroll),
                     EquipRow::Scroll(n) => About::Slot(n),
                     _ => About::Lent(scroll),
                 };
@@ -2621,14 +2621,16 @@ enum About {
     Lent(usize),
     /// A piece they wear.
     Gear(usize),
-    /// A dark scroll burned into their weapon: what it does to them.
-    Dark(usize),
+    /// A dark or bad scroll burned into what they wear, teaching nothing:
+    /// what it does to them.
+    Penalty(usize),
 }
 
-/// All about a dark scroll, teaching nothing, in a window over `area` as
-/// [`draw_skill_details`] has it: its icon and name, then what it does to
-/// whoever wears it, and "Cursed" where a skill's says how far it's learnt.
-fn draw_dark_details<D: DrawTarget<Color = Rgb565>>(
+/// All about a dark or bad scroll, teaching nothing, in a window over
+/// `area` as [`draw_skill_details`] has it: its icon and name, its
+/// description, what it does to whoever wears it, and where a skill's says
+/// how far it's learnt, "Cursed", or what it purifies into.
+fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     scroll: usize,
@@ -2637,9 +2639,24 @@ fn draw_dark_details<D: DrawTarget<Color = Rgb565>>(
     let line = CHAR.height as i32 + 1;
     let width = area.size.width - 6;
     let columns = ((width - 12) / CHAR.width) as usize;
+    let mut effect = heapless::String::<32>::new();
+    def.write_effect(&mut effect);
+    let mut status = heapless::String::<32>::new();
+    let color = match def.purifies {
+        Some(clean) => {
+            let _ = write!(status, "Purifies into {}", ITEMS[usize::from(clean)].name);
+            WHITE
+        }
+        None => {
+            let _ = status.push_str("Cursed");
+            ui::VIOLET
+        }
+    };
     let lines = || {
         let about = dialogue::lines(def.description, columns).map(|t| (t, WHITE));
-        about.chain(core::iter::once(("Cursed", ui::VIOLET)))
+        let effect = dialogue::lines(&effect, columns).map(|t| (t, GREY));
+        let status = dialogue::lines(&status, columns).map(move |t| (t, color));
+        about.chain(effect).chain(status)
     };
     let height = 5 + ROW + 4 + lines().count() as i32 * line + 3;
     let top = area.top_left.y + (area.size.height as i32 - height).max(0) / 2;
@@ -2714,7 +2731,7 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
-        About::Dark(scroll) => return draw_dark_details(d, area, scroll),
+        About::Penalty(scroll) => return draw_penalty_details(d, area, scroll),
     };
     // A double: with whom, and both their MP.
     let shares = skills::shares(party, member, skill);
@@ -3354,7 +3371,7 @@ mod tests {
         // Y: all about it, as for a scroll that teaches.
         press(&mut menu, Y, &mut inventory, &mut party);
         let blood = item("blood-scroll");
-        assert!(menu.details && menu.about == About::Dark(blood));
+        assert!(menu.details && menu.about == About::Penalty(blood));
         let mut does = Message::new();
         ITEMS[blood].write_effect(&mut does);
         assert_eq!(does, "Techs cost 2x MP, in HP");
@@ -3413,6 +3430,57 @@ mod tests {
         // Off, it's gone.
         party[0].unequip(&mut inventory, Slot::Accessory);
         assert_eq!(party[0].get(Stat::Defense), defense);
+    }
+
+    /// Bad gear: the Iron Anklet's Wall and Sloth, DEF +6 and SPD -3, both
+    /// under it; Y on Sloth, what it does and what it purifies into.
+    #[test]
+    fn bad_gear_in_the_equip_tab() {
+        let (anklet, wall, sloth) = (
+            item("iron-anklet"),
+            item("wall-scroll"),
+            item("sloth-scroll"),
+        );
+        let mut message = Message::new();
+        ITEMS[anklet].write_effect(&mut message);
+        assert_eq!(message, "DEF +6, SPD -3");
+        message.clear();
+        ITEMS[sloth].write_effect(&mut message);
+        assert_eq!(message, "SPD -3");
+        message.clear();
+        ITEMS[item("leak-scroll")].write_effect(&mut message);
+        assert_eq!(message, "1/3 turns: -1 MP");
+        let mut inventory = [0; ITEM_COUNT];
+        let mut party = [Stats::new(0)];
+        let (defense, speed) = (party[0].get(Stat::Defense), party[0].get(Stat::Speed));
+        inventory[anklet] = 1;
+        party[0].use_item(&mut inventory, anklet);
+        assert_eq!(party[0].get(Stat::Defense), defense + 6);
+        assert_eq!(party[0].get(Stat::Speed), speed - 3);
+        assert_eq!(party[0].leak(), None);
+        let rows = equip_rows(&party[0]);
+        let burned: Vec<_> = rows
+            .iter()
+            .filter_map(|&r| burned_on(&party[0], r))
+            .collect();
+        assert_eq!(burned, [wall, sloth]);
+        let mut menu = Menu::new(None);
+        press(&mut menu, RIGHT, &mut inventory, &mut party);
+        press(&mut menu, A, &mut inventory, &mut party);
+        let under = rows
+            .iter()
+            .rposition(|&r| matches!(r, EquipRow::Burned(..)));
+        for _ in 0..under.unwrap() {
+            press(&mut menu, DOWN, &mut inventory, &mut party);
+        }
+        press(&mut menu, Y, &mut inventory, &mut party);
+        assert!(menu.details && menu.about == About::Penalty(sloth));
+        assert_eq!(ITEMS[sloth].purifies, Some(item("haste-scroll") as u16));
+        // The Brawl Band's Leak.
+        let band = item("brawl-band");
+        inventory[band] = 1;
+        party[0].use_item(&mut inventory, band);
+        assert_eq!(party[0].leak(), Some(3));
     }
 
     /// The Skills tab lists the doubles too, after a section for whom

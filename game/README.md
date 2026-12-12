@@ -102,6 +102,25 @@ burned ones; Y on one shows the same as in a weapon's slot, but what it
 does says "DEF +6" where a slot's says "Learn DEF +6". Only dark scrolls
 burn into weapons for now. The Guard Ring has Wall.
 
+A bad scroll, `(bad …)` and `(purifies scroll)` instead of `(teaches …)`,
+never goes in a weapon's slot (the scroll picker lists only scrolls that
+teach). Bad gear is an accessory with a bad one burned in beside a good
+one (or a stat of its own): a stat penalty, `(bad (speed -3))`, folds
+into its stats after the good ones' gains at build ("DEF +6, SPD -3"); a
+Leak, `(bad (leak 3))`, is the battle's: at one in three of the
+wearer's turns, if they have any, 1 MP drips away, the number white with
+"MP" as when a monster saps it (`Stats::leak`). Y on a dark or bad
+scroll shows its description, what it does in grey, then "Cursed" in
+violet or "Purifies into Sap Scroll". The Brawl Band has Fury and Leak;
+the Iron Anklet, Wall and Sloth. No shop sells gear with scrolls burned
+in: `(shop …)` and `(shop-scales …)` won't build with one.
+
+Sap and Haste, the spells the bad scrolls purify into: Sap, `(sap n)`,
+ice magic for 0 MP, draws n MP (by the caster's ice affinity) out of a
+foe for the caster, as monsters sap the party's; Haste, `(boost haste)`,
+leaf magic, gives one of the party the dish's Haste for its 3 turns,
+bounced by a Mirror as healing is.
+
 ## Shops
 
 `(shop item …)` opens a shop selling these items, at their prices or,

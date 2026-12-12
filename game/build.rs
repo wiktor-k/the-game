@@ -510,7 +510,7 @@ fn main() {
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, burned: &{:?}, boost: {} }},",
+             curse: {}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
             item.description,
@@ -523,6 +523,11 @@ fn main() {
             item.slots,
             item.curse
                 .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
+            item.bad.map_or("None".into(), |bad| match bad {
+                script::Bad::Leak(n) => format!("Some(Bad::Leak({n}))"),
+                script::Bad::Stat(stat, n) => format!("Some(Bad::Stat(Stat::{stat:?}, {n}))"),
+            }),
+            item.purifies.as_ref().map(|id| ctx.item_index(id)),
             item.burned.iter().map(|id| ctx.item_index(id)).collect::<Vec<_>>(),
             item.boost
                 .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),

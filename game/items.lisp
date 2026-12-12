@@ -29,7 +29,10 @@
 ;   An accessory may have one or two scrolls raising attack, defense or
 ;   speed (like Wall) burned in, with or without a stat of its own: their
 ;   gains are its stats, lent while it's worn: (accessory (burned wall-scroll))
-;   is DEF +6; with (defense 2) first, DEF +8. Two stats at most.
+;   is DEF +6; with (defense 2) first, DEF +8. Two stats at most. Bad gear
+;   has a bad scroll burned in beside a good one: its penalty too while
+;   it's worn, the piece never changing. Only chests and monsters give gear
+;   with scrolls burned in: no shop sells it.
 ;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
@@ -38,7 +41,10 @@
 ;   weapon's slot. A dark scroll has a curse instead: (curse (blood n)),
 ;   techniques cost n times their MP, in HP (never the last), and no MP;
 ;   (curse (recoil n)), one in n of the HP the wearer's blows take comes
-;   back at them (never the last).
+;   back at them (never the last). A bad scroll has a penalty instead, and
+;   the scroll it purifies into: (bad (leak n)), one in n of the wearer's
+;   turns in battle, 1 MP lost; or (bad (speed -n)), attack or defense
+;   too, so much less of it; and (purifies scroll), one that teaches.
 ;   Shops don't sell or buy items without one, like key items.
 
 ; Food heals, and brings back the fallen: healing items are always food,
@@ -269,12 +275,22 @@
 
 ; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
 (item blood-scroll "Blood Scroll" "Scroll/ScrollDark.png" scroll
-  "Techs cost twice their MP, in HP."
+  "Written in something red."
   (curse (blood 2)))
 
 (item bane-scroll "Bane Scroll" "Scroll/ScrollDark.png" scroll
-  "An eighth of every blow comes back."
+  "The letters have thorns."
   (curse (recoil 8)))
+
+; Bad scrolls: burned into bad gear beside a good one, a penalty while
+; it's worn.
+(item leak-scroll "Leak Scroll" "Scroll/Scroll.png" scroll
+  "Damp, and it drips."
+  (bad (leak 3)) (purifies sap-scroll))
+
+(item sloth-scroll "Sloth Scroll" "Scroll/Scroll.png" scroll
+  "Heavy as a wet blanket."
+  (bad (speed -3)) (purifies haste-scroll))
 
 (item skip-scroll "Skip Scroll" "Scroll/ScrollEmpty.png" scroll
   "Ripples drawn in a row."
@@ -365,6 +381,15 @@
 (item guard-ring "Guard Ring" "Gear/Ring.png" (accessory (burned wall-scroll))
   "Wards off blows."
   (price 150))
+
+; Bad gear: something good, something bad, both for good.
+(item brawl-band "Brawl Band" "Gear/Ring.png" (accessory (burned fury-scroll leak-scroll))
+  "Hits hard, and drips."
+  (price 120))
+
+(item iron-anklet "Iron Anklet" "Gear/Boot.png" (accessory (burned wall-scroll sloth-scroll))
+  "Sturdy, and so heavy."
+  (price 120))
 
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3) (defense -1))
   "Light and quick."

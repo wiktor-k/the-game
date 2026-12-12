@@ -36,8 +36,13 @@ pub struct ItemDef {
     pub teaches: Option<u8>,
     /// A dark scroll's curse, instead of teaching anything.
     pub curse: Option<Curse>,
+    /// A bad scroll's penalty while it's worn, instead of teaching
+    /// anything; and the scroll it purifies into.
+    pub bad: Option<Bad>,
+    pub purifies: Option<u16>,
     /// For a weapon: the scrolls burned into its first slots, there while
-    /// it's worn and never coming out.
+    /// it's worn and never coming out. For an accessory, those whose gains
+    /// and penalties are its stats, a bad one's Leak besides.
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
@@ -51,6 +56,16 @@ pub enum Curse {
     Blood(u8),
     /// One in this many of the HP their blows take comes back at them.
     Recoil(u8),
+}
+
+/// What a bad scroll does to whoever wears it, burned into an accessory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on items.lisp
+pub enum Bad {
+    /// One in this many of their turns in battle, 1 MP lost.
+    Leak(u8),
+    /// So much off a stat, folded into the piece's at build.
+    Stat(Stat, i8),
 }
 
 /// Whether `item` is cursed: a dark scroll burned into it. Worn, it won't
@@ -279,6 +294,11 @@ impl ItemDef {
                 Curse::Blood(n) => write!(w, "Techs cost {n}x MP, in HP"),
                 Curse::Recoil(n) => write!(w, "1/{n} of blows comes back"),
             },
+            // A bad one, what it does while it's worn.
+            Effect::Scroll if let Some(bad) = self.bad => match bad {
+                Bad::Leak(n) => write!(w, "1/{n} turns: -1 MP"),
+                Bad::Stat(stat, n) => write!(w, "{} {n}", stat.label()),
+            },
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),
@@ -423,6 +443,18 @@ impl Stats {
     /// The item worn in `slot`.
     pub fn worn(&self, slot: Slot) -> Option<usize> {
         self.gear[slot as usize].map(usize::from)
+    }
+
+    /// With a Leak Scroll in what they wear, one in how many of their
+    /// turns in battle they lose 1 MP; the worst, with two.
+    pub fn leak(&self) -> Option<u8> {
+        let worn = self.gear.iter().flatten();
+        let burned = worn.flat_map(|&item| ITEMS[usize::from(item)].burned);
+        let leaks = burned.filter_map(|&scroll| match ITEMS[usize::from(scroll)].bad {
+            Some(Bad::Leak(n)) => Some(n),
+            _ => None,
+        });
+        leaks.min()
     }
 
     /// Chance in a hundred that their gear strikes back when they're hit.

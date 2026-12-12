@@ -1356,6 +1356,10 @@ pub struct Item {
     pub teaches: Option<String>,
     /// A dark scroll's curse, instead of teaching anything.
     pub curse: Option<Curse>,
+    /// A bad scroll's penalty while it's worn, instead of teaching
+    /// anything; and the scroll it purifies into, by id.
+    pub bad: Option<Bad>,
+    pub purifies: Option<String>,
     /// For a weapon: the scrolls burned into its first slots, by id, there
     /// while it's worn and never coming out. For an accessory: scrolls
     /// whose gains are its stats, see [`burn_in`].
@@ -1368,46 +1372,88 @@ pub struct Item {
 const MAX_BURNED: usize = 2;
 
 /// Folds the gains of the scrolls burned into accessories into their
-/// stats, as if their own: `(accessory (burned wall-scroll))` is DEF +6.
+/// stats, as if their own: `(accessory (burned wall-scroll))` is DEF +6;
+/// a bad scroll's stat penalty too, after the good ones: with
+/// `sloth-scroll`, SPD -3 besides. A bad scroll's Leak is the game's, in
+/// battle.
 /// Only scrolls of a gain to attack, defense or speed burn into one, two
 /// stats at most with its own; into a weapon, only dark ones, for now.
 pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
     for i in 0..items.len() {
-        for id in items[i].burned.clone() {
-            let scroll = items.iter().find(|item| item.id == id);
-            let teaches = scroll.and_then(|scroll| scroll.teaches.as_deref());
-            let kind = teaches
-                .and_then(|t| skills.iter().find(|s| s.id == t))
-                .map(|s| s.kind);
-            let Item {
-                id: gear,
-                effect,
-                also,
-                ..
-            } = &mut items[i];
+        // Each burned scroll: whether it's dark, its skill or what's bad
+        // about it; the good ones first, so the bad ones' penalties fall on
+        // other stats.
+        let mut burned: Vec<_> = items[i]
+            .burned
+            .iter()
+            .map(|id| {
+                let scroll = items.iter().find(|item| item.id == *id);
+                let kind = scroll
+                    .and_then(|scroll| scroll.teaches.as_deref())
+                    .and_then(|t| skills.iter().find(|s| s.id == t))
+                    .map(|s| s.kind);
+                let dark = scroll.is_some_and(|s| s.curse.is_some());
+                (id.clone(), dark, kind, scroll.and_then(|s| s.bad))
+            })
+            .collect();
+        burned.sort_by_key(|(.., bad)| bad.is_some());
+        let Item {
+            id: gear,
+            effect,
+            also,
+            ..
+        } = &mut items[i];
+        for (id, dark, kind, bad) in &burned {
             let Effect::Equip(slot, raised, n) = effect else {
                 return Err(format!("{gear}: only gear has scrolls burned in"));
             };
             let wrong = || {
                 format!(
                     "{gear}: {id} can't be burned in: only dark scrolls go into a weapon, \
-                     and scrolls raising attack, defense or speed into an accessory"
+                     and scrolls raising attack, defense or speed, or bad ones, into an \
+                     accessory"
                 )
             };
-            match (*slot, kind) {
-                (Slot::Weapon, None) => {}
-                (Slot::Accessory, Some(SkillKind::Gain(Growth::Stat(stat), gain))) => match also {
-                    _ if *n == 0 => (*raised, *n) = (stat, gain),
-                    _ if *raised == stat => *n += gain,
-                    None => *also = Some((stat, gain as i16)),
-                    Some((other, m)) if *other == stat => *m += gain as i16,
-                    Some(_) => return Err(format!("{gear}: more than two stats")),
+            let more = || format!("{gear}: more than two stats");
+            match (*slot, kind, bad) {
+                (Slot::Weapon, ..) if *dark => {}
+                (Slot::Accessory, Some(SkillKind::Gain(Growth::Stat(stat), gain)), _) => match also
+                {
+                    _ if *n == 0 => (*raised, *n) = (*stat, *gain),
+                    _ if raised == stat => *n += gain,
+                    None => *also = Some((*stat, *gain as i16)),
+                    Some((other, m)) if other == stat => *m += *gain as i16,
+                    Some(_) => return Err(more()),
+                },
+                (Slot::Accessory, _, Some(Bad::Leak(_))) => {}
+                (Slot::Accessory, _, Some(Bad::Stat(stat, by))) => match also {
+                    _ if raised == stat && *n > 0 => {
+                        return Err(format!("{gear}: {id} lowers what it raises"));
+                    }
+                    None => *also = Some((*stat, (*by).into())),
+                    Some((other, m)) if other == stat => *m += i16::from(*by),
+                    Some(_) => return Err(more()),
                 },
                 _ => return Err(wrong()),
             }
         }
+        // Bad gear: something good about it too, its own stat or a scroll's.
+        let bad = burned.iter().any(|(.., bad)| bad.is_some());
+        if bad && matches!(effect, Effect::Equip(_, _, 0)) {
+            return Err(format!("{gear}: a bad scroll needs a good one beside it"));
+        }
     }
     Ok(())
+}
+
+/// What a bad scroll does to whoever wears it, burned into an accessory;
+/// the names match the game's `items::Bad`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bad {
+    /// One in this many of their turns in battle, 1 MP lost.
+    Leak(u8),
+    /// So much off a stat: attack, defense or speed.
+    Stat(Stat, i8),
 }
 
 /// What a dark scroll does to whoever wears it, burned into their weapon;
@@ -1436,14 +1482,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             format!(
                 "line {line}: expected (item id \"Name\" \"icon.png\" effect \"Description\"), \
                  optionally followed by (price n), (teaches skill) or, for a dark scroll, \
-                 (curse (blood n)) or (curse (recoil n)) and, for what heals, \
-                 (boost haste|guard|power|regen|focus)"
+                 (curse (blood n)) or (curse (recoil n)), for a bad one, \
+                 (bad (leak n)) or (bad (speed -n)) (or attack, defense) and \
+                 (purifies scroll), and, for what heals, (boost haste|guard|power|regen|focus)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
+        let (mut bad, mut purifies) = (None, None);
         for option in rest {
             match form(option)? {
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
@@ -1459,6 +1507,24 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 }
                 ("boost", [name], _) if boost.is_none() => {
                     boost = Some(Boost::named(symbol(name)?).ok_or_else(usage)?);
+                }
+                ("bad", [what], _) if bad.is_none() => {
+                    bad = Some(match form(what)? {
+                        ("leak", [n], _) => Bad::Leak(int(n, 1..=9)? as u8),
+                        (stat, [n], _) => {
+                            let stat = match stat {
+                                "attack" => Stat::Attack,
+                                "defense" => Stat::Defense,
+                                "speed" => Stat::Speed,
+                                _ => return Err(usage()),
+                            };
+                            Bad::Stat(stat, int(n, -99..=-1)? as i8)
+                        }
+                        _ => return Err(usage()),
+                    });
+                }
+                ("purifies", [scroll], _) if purifies.is_none() => {
+                    purifies = Some(symbol(scroll)?.to_owned());
                 }
                 _ => return Err(usage()),
             }
@@ -1598,14 +1664,21 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if boost.is_some() && !matches!(effect, Effect::Heal(_) | Effect::HealAll(_)) {
             return Err(format!("line {line}: only what heals can boost"));
         }
-        if effect == Effect::Scroll && (teaches.is_some() == cursed.is_some() || price.is_some()) {
+        let kinds = [teaches.is_some(), cursed.is_some(), bad.is_some()];
+        let one = kinds.iter().filter(|&&k| k).count() == 1;
+        if effect == Effect::Scroll && (!one || price.is_some()) {
             return Err(format!(
                 "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
-                 and isn't sold"
+                 or, a bad one, (bad …); and isn't sold"
             ));
         }
-        if effect != Effect::Scroll && cursed.is_some() {
-            return Err(format!("line {line}: only a scroll is dark"));
+        if effect != Effect::Scroll && (cursed.is_some() || bad.is_some()) {
+            return Err(format!("line {line}: only a scroll is dark or bad"));
+        }
+        if bad.is_some() != purifies.is_some() {
+            return Err(format!(
+                "line {line}: a bad scroll needs (purifies scroll), and only a bad one has it"
+            ));
         }
         if burned.len() > usize::from(slots) {
             return Err(format!(
@@ -1628,9 +1701,23 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             slots,
             teaches,
             curse: cursed,
+            bad,
+            purifies,
             burned,
             boost,
         });
+    }
+    // A bad scroll purifies into one that teaches.
+    for item in &items {
+        if let Some(id) = &item.purifies {
+            let clean = items.iter().find(|i| i.id == *id);
+            if clean.is_none_or(|i| i.effect != Effect::Scroll || i.teaches.is_none()) {
+                return Err(format!(
+                    "{}: purifies into {id}, which isn't a scroll that teaches",
+                    item.id
+                ));
+            }
+        }
     }
     // What's burned into gear is a scroll.
     for item in &items {
@@ -2311,6 +2398,21 @@ impl<'a> Compiler<'a> {
                 ))
             }
         }
+    }
+
+    /// An item a shop sells: never gear with scrolls burned in, which only
+    /// chests and monsters give, one at a time.
+    fn ware(&self, expr: &Expr) -> Result<u16, String> {
+        let item = self.item(expr)?;
+        let def = &self.items[usize::from(item)];
+        if !def.burned.is_empty() {
+            return Err(format!(
+                "line {}: {} has scrolls burned in: no shop sells such gear",
+                expr.line(),
+                def.id
+            ));
+        }
+        Ok(item)
     }
 
     /// Item and count of `(give item)`, `(give item 2)` and the like.
@@ -3274,10 +3376,10 @@ impl<'a> Compiler<'a> {
                         let [item, price] = parts.as_slice() else {
                             return Err(format!("line {line}: expected item or (item price)"));
                         };
-                        wares.push((self.item(item)?, int(price, 1..=9999)? as u16));
+                        wares.push((self.ware(item)?, int(price, 1..=9999)? as u16));
                         continue;
                     }
-                    let item = self.item(ware)?;
+                    let item = self.ware(ware)?;
                     let def = &self.items[usize::from(item)];
                     let Some(price) = def.price else {
                         return Err(format!(
@@ -3302,7 +3404,7 @@ impl<'a> Compiler<'a> {
                     let [item, price] = parts.as_slice() else {
                         return Err(format!("line {line}: expected (item price)"));
                     };
-                    wares.push((self.item(item)?, int(price, 1..=999)? as u16));
+                    wares.push((self.ware(item)?, int(price, 1..=999)? as u16));
                 }
                 self.ops.push(Op::ScaleShop(wares));
             }
@@ -3729,7 +3831,9 @@ mod tests {
         (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
         (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")
         (item key "Key" "Other/Key.png" key "Opens a door.")
-        (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks." (teaches rock))"#;
+        (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks." (teaches rock))
+        (item fury-scroll "Fury Scroll" "Scroll/Scroll.png" scroll "Hot." (teaches fury))
+        (item band "Band" "Gear/Ring.png" (accessory (burned fury-scroll)) "Odd." (price 9))"#;
 
     const SKILLS: &str = r#"
         (spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
@@ -4049,7 +4153,9 @@ mod tests {
             (item wall-scroll "W" "w.png" scroll "" (teaches wall))
             (item life-scroll "L" "l.png" scroll "" (teaches life))
             (item rock-scroll "R" "r.png" scroll "" (teaches rock))
-            (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))"#;
+            (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
+            (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
+            (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
         let gear = |gear: &str| {
             let mut items = items(&format!(r#"{scrolls} (item g "G" "g.png" {gear} "")"#))?;
             burn_in(&mut items, &skills)?;
@@ -4087,6 +4193,59 @@ mod tests {
         assert!(err("(armor (burned fury-scroll))").contains("expected"));
         assert!(err("(weapon (attack 1) (slots 1) (burned fury-scroll))").contains("can't be"));
         assert!(gear("(weapon (attack 1) (slots 1) (burned dark-scroll))").is_ok());
+        // Bad gear: the good scroll's gain, a bad one's penalty besides,
+        // whichever is first; a Leak is the game's.
+        let anklet = (
+            Effect::Equip(Slot::Accessory, Stat::Defense, 6),
+            Some((Stat::Speed, -3)),
+            2,
+        );
+        assert_eq!(
+            gear("(accessory (burned sloth-scroll wall-scroll))"),
+            Ok(anklet)
+        );
+        let band = (Effect::Equip(Slot::Accessory, Stat::Attack, 3), None, 2);
+        assert_eq!(
+            gear("(accessory (burned fury-scroll leak-scroll))"),
+            Ok(band)
+        );
+        assert!(err("(accessory (burned leak-scroll))").contains("a good one beside it"));
+        assert!(err("(accessory (speed 2) (burned sloth-scroll))").contains("lowers what"));
+        assert!(err("(weapon (attack 1) (slots 1) (burned leak-scroll))").contains("can't be"));
+    }
+
+    /// A bad scroll: a penalty, attack, defense or speed down or a Leak, and
+    /// a scroll that teaches to purify into; only a scroll, unsold.
+    #[test]
+    fn bad_scrolls() {
+        let rock = r#"(item rock-scroll "R" "r.png" scroll "" (teaches rock))"#;
+        let bad = |src: &str| items(&format!("{rock} {src}"));
+        let leak = bad(r#"(item l "L" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))"#);
+        let leak = leak.unwrap().pop().unwrap();
+        assert_eq!(leak.bad, Some(Bad::Leak(3)));
+        assert_eq!(leak.purifies.as_deref(), Some("rock-scroll"));
+        let slow = bad(r#"(item s "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#);
+        assert_eq!(slow.unwrap()[1].bad, Some(Bad::Stat(Stat::Speed, -3)));
+        let err = |src| bad(src).unwrap_err();
+        assert!(err(r#"(item l "L" "l.png" scroll "" (bad (leak 3)))"#).contains("(purifies"));
+        assert!(
+            err(r#"(item l "L" "l.png" scroll "" (bad (luck -1)) (purifies rock-scroll))"#)
+                .contains("expected")
+        );
+        assert!(
+            err(r#"(item l "L" "l.png" scroll "" (bad (speed 2)) (purifies rock-scroll))"#)
+                .contains("-99..=-1")
+        );
+        assert!(
+            err(r#"(item l "L" "l.png" (heal 1) "" (bad (leak 3)) (purifies rock-scroll))"#)
+                .contains("only a scroll")
+        );
+        assert!(
+            err(r#"(item l "L" "l.png" scroll "" (bad (leak 3)) (purifies l))"#)
+                .contains("isn't a scroll that teaches")
+        );
+        assert!(err(r#"(item l "L" "l.png" scroll "" (teaches rock) (bad (leak 3)) (purifies rock-scroll))"#)
+            .contains("(bad …)"));
     }
 
     /// Card, mastered by points, and its redeeming star: of a Card skill
@@ -5073,6 +5232,7 @@ mod tests {
             "Op::ScaleShop(&[(1, 8)])"
         );
         assert!(err("(on interact (shop-scales medipack))").contains("(item price)"));
+        assert!(err("(on interact (shop-scales (band 1)))").contains("no shop sells"));
         assert!(err("(on interact (pose dance))").contains("stand, attack or cheer"));
     }
 
@@ -5090,6 +5250,8 @@ mod tests {
                 .contains(&Op::Shop(vec![(0, 1), (1, 5), (0, 30)]))
         );
         assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
+        assert!(err("(on interact (shop band))").contains("no shop sells"));
+        assert!(err("(on interact (shop (band 5)))").contains("no shop sells"));
         assert!(err("(on interact (shop (medipack 0)))").contains("1..=9999"));
         assert_eq!(
             Op::Shop(vec![(0, 30), (3, 1)]).to_rust(),
@@ -5204,7 +5366,7 @@ mod tests {
         );
         assert_eq!(
             err("(on interact (give porion))"),
-            "line 1: unknown item porion (items: potion, medipack, key, rock-scroll)"
+            "line 1: unknown item porion (items: potion, medipack, key, rock-scroll, fury-scroll, band)"
         );
     }
 }

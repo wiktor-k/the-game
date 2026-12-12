@@ -1548,6 +1548,15 @@ impl Battle {
                 self.popup(self.spots[m], regen, Number::Hp);
             }
         }
+        // A Leak Scroll worn: now and then, a drop of MP.
+        if let Fighter::Party(m) = next
+            && let Some(n) = party[m].leak()
+            && party[m].mp > 0
+            && self.roll().is_multiple_of(u32::from(n))
+        {
+            party[m].mp -= 1;
+            self.popup(self.spots[m], 1, Number::MpLost);
+        }
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
         match next {
