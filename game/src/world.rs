@@ -935,8 +935,16 @@ fn need_src(have: &Have, n: Need) -> Option<(String, Src)> {
     Some((need(n), *have.from.get(&n)?))
 }
 
-/// The report: what opens up in each round, then what never does.
-fn report(world: &World, have: &Have) -> String {
+/// Something to look at: its key for `world.lisp`, like `repeatable
+/// village statue`, and what it says.
+struct Finding {
+    key: String,
+    text: String,
+}
+
+/// The report: what opens up in each round, then what never does; and
+/// those findings.
+fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
     let mut out = String::new();
     let rounds = (have
         .comps
@@ -980,12 +988,16 @@ fn report(world: &World, have: &Have) -> String {
             }
         }
     }
-    let mut problems = Vec::new();
+    let mut problems: Vec<Finding> = Vec::new();
+    let mut find = |key: String, text: String| problems.push(Finding { key, text });
     // Never got to.
     let maps: BTreeSet<usize> = have.comps.keys().map(|&c| world.comps[c].map).collect();
     for (m, data) in assets::MAPS.iter().enumerate() {
         if !maps.contains(&m) {
-            problems.push(format!("map {} is never reached", data.id));
+            find(
+                format!("unreached {}", data.id),
+                format!("map {} is never reached", data.id),
+            );
         }
     }
     for (m, data) in assets::MAPS.iter().enumerate() {
@@ -1027,7 +1039,10 @@ fn report(world: &World, have: &Have) -> String {
                     missing.into_iter().collect::<Vec<_>>().join(" or ")
                 ),
             };
-            problems.push(format!("{what} {}: never runs, {why}", place(m, n)));
+            find(
+                format!("never-runs {} {}", data.id, def.name),
+                format!("{what} {}: never runs, {why}", place(m, n)),
+            );
         }
     }
     // Needed somewhere, got nowhere: things; flags no script sets.
@@ -1049,7 +1064,10 @@ fn report(world: &World, have: &Have) -> String {
             _ => !have.has(n),
         };
         if missing {
-            problems.push(format!("never got, but needed: {}", need(n)));
+            find(
+                format!("missing {}", need(n)),
+                format!("never got, but needed: {}", need(n)),
+            );
         }
     }
     // In the way of nothing: all that's there until a flag is set, but
@@ -1078,11 +1096,14 @@ fn report(world: &World, have: &Have) -> String {
         });
         if !switch && around(world, m, &gates) {
             let names: Vec<String> = gates.iter().map(|&g| place(m, g)).collect();
-            problems.push(format!(
-                "{} in the way until {} of nothing: there's a way around",
-                names.join(", "),
-                flag(f)
-            ));
+            find(
+                format!("way-around {} {}", assets::MAPS[m].id, flag(f)),
+                format!(
+                    "{} in the way until {} of nothing: there's a way around",
+                    names.join(", "),
+                    flag(f)
+                ),
+            );
         }
     }
     // Given for nothing again and again.
@@ -1128,18 +1149,21 @@ fn report(world: &World, have: &Have) -> String {
     }
     for ((m, n), gains) in again {
         let gains: Vec<String> = gains.into_iter().collect();
-        problems.push(format!(
-            "{} gives {} again and again",
-            place(m, n),
-            gains.join(", ")
-        ));
+        find(
+            format!(
+                "repeatable {} {}",
+                assets::MAPS[m].id,
+                assets::MAPS[m].npcs[n].name
+            ),
+            format!("{} gives {} again and again", place(m, n), gains.join(", ")),
+        );
     }
-    problems.dedup();
+    problems.dedup_by(|a, b| a.key == b.key);
     let _ = writeln!(out, "\n{} to look at:", problems.len());
     for p in &problems {
-        let _ = writeln!(out, "  {p}");
+        let _ = writeln!(out, "  {} ({})", p.text, p.key);
     }
-    out
+    (out, problems)
 }
 
 /// Whether there's a way around `gates` on map `m`: what's on their
@@ -1288,13 +1312,41 @@ fn dot(world: &World, have: &Have) -> String {
     out
 }
 
+/// The findings `world.lisp` allows: `(allow key)`, one a line.
+fn allowed() -> Vec<String> {
+    (include_str!("../world.lisp").lines())
+        .filter_map(|line| line.trim().strip_prefix("(allow ")?.strip_suffix(')'))
+        .map(|key| key.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+/// Fails on findings `world.lisp` doesn't allow, and on what it allows
+/// that's no longer found.
 #[test]
 fn world() {
     let world = build();
     let have = walk(&world);
-    std::println!("{}", report(&world, &have));
+    let (text, findings) = report(&world, &have);
+    std::println!("{text}");
     if let Ok(path) = std::env::var("WORLD_DOT") {
         std::fs::write(&path, dot(&world, &have)).unwrap();
     }
     assert!(have.comps.len() > 1, "the start leads somewhere");
+    let allowed = allowed();
+    let new: Vec<String> = (findings.iter())
+        .filter(|f| !allowed.contains(&f.key))
+        .map(|f| format!("  {}\n    (allow {})", f.text, f.key))
+        .collect();
+    let stale: Vec<&String> = (allowed.iter())
+        .filter(|key| !findings.iter().any(|f| f.key == **key))
+        .collect();
+    assert!(
+        new.is_empty(),
+        "new findings; fix them, or allow them in game/world.lisp:\n{}",
+        new.join("\n")
+    );
+    assert!(
+        stale.is_empty(),
+        "game/world.lisp allows what's no longer found, remove: {stale:?}"
+    );
 }
