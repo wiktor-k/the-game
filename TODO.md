@@ -7,7 +7,7 @@
 
 ## Next
 
-- Language server (`lsp/`): go to definition, flags' references;
+- Language server (`lsp/`): flags' references;
   what commands take kept by the compiler, not `lsp/src/complete.rs`'s
   table; errors at the argument that's wrong, not its form, where they
   name the form's position.

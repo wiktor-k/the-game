@@ -2,7 +2,8 @@
 //! errors as you type (the open file compiled as the game's build would,
 //! with the game's data), completion (commands, and the game's ids where
 //! they go, see [`complete`]), hover (a command's section of the README,
-//! an id's name and stats) and formatting (as `script`'s `fmt`).
+//! an id's name and stats), go to definition and formatting (as
+//! `script`'s `fmt`).
 //!
 //! It speaks LSP over standard input and output; see `README.md` for
 //! editors.
@@ -18,13 +19,14 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
-use lsp_types::request::{Completion, Formatting, HoverRequest, Request as _};
+use lsp_types::request::{Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
 use lsp_types::{
     CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DocumentFormattingParams, Hover, HoverContents, HoverParams, HoverProviderCapability,
-    MarkupContent, MarkupKind, OneOf, Position, PublishDiagnosticsParams, Range,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    DocumentFormattingParams, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
+    HoverParams, HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf, Position,
+    PublishDiagnosticsParams, Range, ServerCapabilities, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Url,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -33,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
+        definition_provider: Some(OneOf::Left(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["(".into(), " ".into(), "\"".into()]),
             ..CompletionOptions::default()
@@ -73,6 +76,14 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                             .zip(at.text_document.uri.to_file_path().ok())
                             .and_then(|(src, path)| hover(&path, src, at.position, &open));
                         Response::new_ok(request.id, found)
+                    }
+                    GotoDefinition::METHOD => {
+                        let params: GotoDefinitionParams = serde_json::from_value(request.params)?;
+                        let at = params.text_document_position_params;
+                        let found = (open.get(&at.text_document.uri))
+                            .zip(at.text_document.uri.to_file_path().ok())
+                            .and_then(|(src, path)| definition(&path, src, at.position));
+                        Response::new_ok(request.id, found.map(GotoDefinitionResponse::Scalar))
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
                 };
@@ -179,6 +190,30 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
         }),
         range: None,
     })
+}
+
+/// Where the word at `position` in `src` is defined, see
+/// [`complete::definition`].
+fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
+    let (start, word) = complete::word_at(src, offset(src, position))?;
+    let head = src[..start].trim_end().ends_with('(');
+    let root = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())?;
+    let (file, n, i) = complete::definition(root, word, head)?;
+    let file = file.canonicalize().unwrap_or(file);
+    // The column in UTF-16, as LSP counts.
+    let line = std::fs::read_to_string(&file)
+        .ok()?
+        .lines()
+        .nth(n)?
+        .to_owned();
+    let column = line[..i.min(line.len())].encode_utf16().count() as u32;
+    let at = Position::new(n as u32, column);
+    Some(Location::new(
+        Url::from_file_path(&file).ok()?,
+        Range::new(at, at),
+    ))
 }
 
 /// The open files, by path.
@@ -480,6 +515,17 @@ mod tests {
         assert!(shown("(fight villain kagemaru)", 18).contains("a boss"));
         assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
         assert_eq!(shown("(say \"Hi\")", 6), "");
+    }
+
+    #[test]
+    fn goes_to_definitions() {
+        let path = game("maps/new.lisp");
+        let found = definition(&path, "(give apple)", Position::new(0, 8)).unwrap();
+        assert!(
+            found.uri.path().ends_with("game/items.lisp"),
+            "{}",
+            found.uri
+        );
     }
 
     #[test]

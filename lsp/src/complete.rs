@@ -3,7 +3,7 @@
 //! takes them, by [`kind`].
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent, MarkupKind};
 
@@ -160,9 +160,10 @@ pub struct Data {
     pub flags: BTreeSet<String>,
 }
 
-/// The flags the game's scripts and maps use, found by how they're written.
-pub fn flags(root: &Path) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
+/// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
+/// sorted.
+pub fn scripts(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -172,33 +173,100 @@ pub fn flags(root: &Path) -> BTreeSet<String> {
             let path = entry.path();
             if path.is_dir() && !path.ends_with("assets") {
                 stack.push(path);
-                continue;
-            }
-            let script = matches!(
+            } else if matches!(
                 path.extension().and_then(|e| e.to_str()),
                 Some("lisp" | "tmx")
-            );
-            let Some(src) = script
-                .then(|| std::fs::read_to_string(&path).ok())
-                .flatten()
-            else {
-                continue;
-            };
-            for head in [
-                "(set ",
-                "(clear ",
-                "(tomorrow ",
-                "name=\"when\" value=\"",
-                "name=\"unless\" value=\"",
-            ] {
-                for rest in src.split(head).skip(1) {
-                    let name: String = rest
-                        .chars()
-                        .take_while(|c| c.is_alphanumeric() || "-:_".contains(*c))
-                        .collect();
-                    if !name.is_empty() {
-                        found.insert(name);
-                    }
+            ) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Where `word` is in `src`, whole: line and column (bytes), from 0.
+pub fn find_word(src: &str, word: &str) -> Vec<(usize, usize)> {
+    let edge = |c: Option<char>| c.is_none_or(|c| !(c.is_alphanumeric() || "-:_".contains(c)));
+    let mut found = Vec::new();
+    for (n, line) in src.lines().enumerate() {
+        for (i, _) in line.match_indices(word) {
+            if edge(line[..i].chars().last()) && edge(line[i + word.len()..].chars().next()) {
+                found.push((n, i));
+            }
+        }
+    }
+    found
+}
+
+/// Where `word` is defined under `root`: an id in its data file (a form
+/// it names first), a flag where it's first set, a command's section in
+/// the language's README: file, line and column, from 0.
+pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize, usize)> {
+    let readme = root.join("../script/README.md");
+    let command = || {
+        let src = std::fs::read_to_string(&readme).ok()?;
+        let title = format!("`{word}`");
+        let n = (src.lines()).position(|l| l.starts_with("## ") && l.contains(&title))?;
+        Some((readme.clone(), n, 3))
+    };
+    if head && let Some(found) = command() {
+        return Some(found);
+    }
+    let data = [
+        "items.lisp",
+        "monsters.lisp",
+        "skills.lisp",
+        "party.lisp",
+        "cards.lisp",
+        "consts.lisp",
+    ];
+    for file in data {
+        let path = root.join(file);
+        let src = std::fs::read_to_string(&path).unwrap_or_default();
+        for (n, line) in src.lines().enumerate() {
+            let mut words = line.strip_prefix('(').unwrap_or("").split_whitespace();
+            if words.nth(1) == Some(word) {
+                return Some((path, n, line.find(word).unwrap_or(0)));
+            }
+        }
+    }
+    for path in scripts(root) {
+        let src = std::fs::read_to_string(&path).unwrap_or_default();
+        let lines: Vec<&str> = src.lines().collect();
+        let set = |&(n, i): &(usize, usize)| {
+            ["(set ", "(tomorrow "]
+                .iter()
+                .any(|s| lines[n][..i].ends_with(s))
+        };
+        if let Some((n, i)) = find_word(&src, word).into_iter().find(set) {
+            return Some((path, n, i));
+        }
+    }
+    command()
+}
+
+/// The flags the game's scripts and maps use, found by how they're written.
+pub fn flags(root: &Path) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for path in scripts(root) {
+        let Ok(src) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let heads = [
+            "(set ",
+            "(clear ",
+            "(tomorrow ",
+            "name=\"when\" value=\"",
+            "name=\"unless\" value=\"",
+        ];
+        for head in heads {
+            for rest in src.split(head).skip(1) {
+                let name: String = (rest.chars())
+                    .take_while(|c| c.is_alphanumeric() || "-:_".contains(*c))
+                    .collect();
+                if !name.is_empty() {
+                    found.insert(name);
                 }
             }
         }
@@ -374,6 +442,25 @@ mod tests {
         assert_eq!(word_at("(give apple)", 8), Some((6, "apple")));
         assert_eq!(word_at("(give apple)", 1), Some((1, "give")));
         assert_eq!(word_at("( )", 1), None);
+    }
+
+    #[test]
+    fn definitions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
+        let line = |path: &Path, n: usize| {
+            std::fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .nth(n)
+                .unwrap()
+                .to_owned()
+        };
+        let (path, n, i) = definition(&root, "apple", false).unwrap();
+        assert!(path.ends_with("items.lisp") && line(&path, n)[i..].starts_with("apple "));
+        let (path, ..) = definition(&root, "ambush-done", false).unwrap();
+        assert!(path.ends_with("ambush.lisp"));
+        let (path, n, _) = definition(&root, "say", true).unwrap();
+        assert_eq!(line(&path, n), "## `say`");
     }
 
     /// Every command the README names, and its conditions.
