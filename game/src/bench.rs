@@ -6,8 +6,9 @@
 //! BENCH_MONSTER=Kagemaru cargo test -q -p game --release bench -- --ignored --nocapture
 //! ```
 //!
+//! - `BENCH_MONSTER`: a monster's name, or several: `Slime,Bat,Snake`.
 //! - `BENCH_SAVE=~/.the-game/save1.bin`: that save's party and bag; else
-//!   Hiro, Rin and Hana as they join, the bag empty.
+//!   `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
 //! - `BENCH_RUNS` (1000), `BENCH_SEED` (the first seed, 1).
 //! - `BENCH_CSV=bench.csv`: a row a run.
 //! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
@@ -184,8 +185,10 @@ fn party_and_bag() -> (Party, [u8; ITEM_COUNT]) {
         return (save.party, save.inventory);
     }
     let mut party = Party::new();
-    for id in ["hiro", "rin", "hana"] {
-        let c = assets::CHARACTER_IDS.iter().position(|&c| c == id).unwrap();
+    let ids = std::env::var("BENCH_PARTY").unwrap_or_else(|_| "hiro,rin,hana".into());
+    for id in ids.split(',') {
+        let c = (assets::CHARACTER_IDS.iter().position(|&c| c == id))
+            .unwrap_or_else(|| panic!("no character {id}: {:?}", assets::CHARACTER_IDS));
         let _ = party.push(Stats::new(c as u16));
     }
     (party, [0; ITEM_COUNT])
@@ -208,15 +211,22 @@ fn bench() {
             .and_then(|v| v.parse().ok())
             .unwrap_or(default)
     };
-    // By its name, any case.
-    let name = std::env::var("BENCH_MONSTER").unwrap_or_else(|_| "kagemaru".into());
-    let monster = (MONSTERS
-        .iter()
-        .position(|m| m.name.eq_ignore_ascii_case(&name)))
-    .unwrap_or_else(|| {
-        let names: Vec<&str> = MONSTERS.iter().map(|m| m.name).collect();
-        panic!("no monster {name}: {names:?}")
-    }) as u16;
+    let names = std::env::var("BENCH_MONSTER").unwrap_or_else(|_| "Kagemaru".into());
+    for name in names.split(',') {
+        // By its name, any case.
+        let monster = (MONSTERS
+            .iter()
+            .position(|m| m.name.eq_ignore_ascii_case(name)))
+        .unwrap_or_else(|| {
+            let names: Vec<&str> = MONSTERS.iter().map(|m| m.name).collect();
+            panic!("no monster {name}: {names:?}")
+        });
+        bench_one(monster as u16, &var);
+    }
+}
+
+/// The runs against `monster`, summed up.
+fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
     let (party, bag) = party_and_bag();
     let (runs, first) = (var("BENCH_RUNS", 1000), var("BENCH_SEED", 1));
     let results: Vec<Run> = (first..first + runs)

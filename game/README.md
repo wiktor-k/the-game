@@ -547,6 +547,7 @@ BENCH_MONSTER=Kagemaru BENCH_SAVE=~/.the-game/save1.bin \
   cargo test -q -p game --release bench -- --ignored --nocapture
 ```
 
-Without `BENCH_SAVE` it's Hiro, Rin and Hana as they join, the bag empty.
+`BENCH_MONSTER` takes a list too (`Slime,Bat,Snake`). Without `BENCH_SAVE`
+it's `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
 `BENCH_RUNS` (1000), `BENCH_SEED` (1), `BENCH_CSV=file` (a row a run),
 `BENCH_TRACE=1` (every choice).
