@@ -25,9 +25,9 @@
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
 ;   from the start, there while it's worn, never coming out. A dark
 ;   one curses it: worn, it won't come off until the frog lifts it, it
-;   keeps leaf scrolls out of the other slot, and it gets no AP. One
-;   teaching a spell or technique lends it while the weapon's held: cast
-;   at its full MP, never learnt from it.
+;   keeps leaf scrolls (those with Care's look, like Life's) out of the
+;   other slot, and it gets no AP. One teaching a spell or technique lends
+;   it while the weapon's held: cast at its full MP, never learnt from it.
 ;   An accessory may have one or two scrolls raising attack, defense or
 ;   speed (like Wall) burned in, with or without a stat of its own: their
 ;   gains are its stats, lent while it's worn: (accessory (burned wall-scroll))

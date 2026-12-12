@@ -23,7 +23,8 @@ use crate::{
 /// Colour key for transparent pixels (magenta).
 const TRANSPARENT: u16 = 0xF81F;
 
-/// Image in RGB565, little endian.
+/// Image in RGB565, little endian; equal, they look the same.
+#[derive(PartialEq, Eq)]
 pub struct Sheet {
     width: u32,
     data: &'static [u8],

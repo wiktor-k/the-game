@@ -1947,9 +1947,16 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
             EquipRow::Gear(slot) => {
                 let kind = SLOTS[slot];
                 match stats.worn(kind) {
+                    // Its slots' dots, filled as they are; grey, cursed,
+                    // as it won't come off.
                     Some(item) => {
                         skills::crisp(d, ITEMS[item].icon, Point::new(left, y))?;
-                        ui::text(d, ITEMS[item].name, Point::new(left + 14, y + 1), WHITE)?;
+                        let color = if items::cursed(item) { GREY } else { WHITE };
+                        let filled = |n: usize| match kind {
+                            Slot::Weapon => stats.scrolls[n].is_some(),
+                            _ => stats.charm.is_some(),
+                        };
+                        draw_name(d, item, Point::new(left + 14, y + 1), color, filled)?;
                     }
                     None => ui::text(d, kind.name(), Point::new(left + 14, y + 1), GREY)?,
                 }

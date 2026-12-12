@@ -573,8 +573,7 @@ impl Stats {
     /// Whether `scroll` may go in their weapon's free slot: a dark one in it
     /// keeps leaf scrolls out.
     pub fn takes(&self, scroll: usize) -> bool {
-        let leaf = taught(scroll).is_some_and(|s| home(s) == Some(LEAF));
-        !leaf || self.curses().next().is_none()
+        !leafy(scroll) || self.curses().next().is_none()
     }
 
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,
@@ -802,6 +801,12 @@ pub fn leaning(stats: &Stats) -> impl Iterator<Item = usize> + '_ {
 pub fn home_icon(home: usize) -> &'static Sheet {
     let skill = (0..SKILL_COUNT).find(|&s| self::home(s) == Some(home));
     ITEMS[skill.map_or(0, scroll_of)].icon
+}
+
+/// Whether `scroll` is a leaf one, by its look: Care's, as leaf magic's
+/// is shown (Life's too, say).
+pub fn leafy(scroll: usize) -> bool {
+    taught(scroll).is_some() && *ITEMS[scroll].icon == *home_icon(LEAF)
 }
 
 /// The scroll that teaches `skill`, for its icon.
@@ -1088,8 +1093,11 @@ mod tests {
         inventory[fire] = 1;
         stats.socket(&mut inventory, 0, Some(fire));
         assert_eq!(stats.scrolls[0].map(|s| usize::from(s.scroll)), Some(blood));
-        // No leaf in the other slot; anything else.
-        assert!(!stats.takes(item("heal-scroll")) && stats.takes(fire));
+        // No leaf in the other slot, by its look; anything else.
+        for leaf in ["heal-scroll", "haste-scroll", "life-scroll"] {
+            assert!(!stats.takes(item(leaf)), "{leaf}");
+        }
+        assert!(stats.takes(fire) && stats.takes(item("mind-scroll")));
         stats.socket(&mut inventory, 1, Some(fire));
         // No AP for it: it stays, and fire learns alone.
         stats.teach(5000);
