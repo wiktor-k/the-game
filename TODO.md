@@ -7,6 +7,10 @@
 
 ## Next
 
+- World check (`game/src/world.rs`): a hints file (rules in Rust code,
+  accepted findings like the statue's seed) so the test can fail on new
+  findings; then the battle bot and boss bench, then the simulated player
+  walking the graph (see the 2026-12-12 discussion).
 - Playtest (2026-12-12): stat scrolls were rare, so the party's blows
   barely grew from boss to boss: they drop about three times as often now,
   Kagemaru has 1000 HP and DEF 4. MP ran out: Spring Water sold at the shop

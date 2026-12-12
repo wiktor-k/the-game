@@ -27,6 +27,8 @@ mod skills;
 mod sweep;
 mod ui;
 mod weather;
+#[cfg(test)]
+mod world;
 
 use core::{cell::Cell, fmt::Write};
 

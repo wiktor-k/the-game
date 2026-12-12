@@ -509,3 +509,18 @@ converts music (OGG) and effects (WAV) to mono 16 kHz IMA ADPCM, about 8 KB
 per second; the effects are listed in `SFX` in `game/build/audio.rs`. On the
 console the mixer runs on the second core and streams to the amplifier over
 I2S (PIO and DMA).
+
+## World check
+
+`src/world.rs` (a test) reads the maps and scripts as a graph: each map's
+walkable areas by the game's own collision, joined by warps and by gates
+(solid things with `when`/`unless`), and each script section as what it
+needs on the way to what it gives. From the start it opens up in rounds
+and reports what's never reached, things needed but never got, gates with
+a way around, and things given for nothing again and again.
+
+```
+cargo test -p game world -- --nocapture         # the report
+WORLD_DOT=world.dot cargo test -p game world    # and the graph
+dot -Tsvg world.dot > world.svg
+```
