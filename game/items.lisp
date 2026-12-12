@@ -259,6 +259,14 @@
   "It shows your face back."
   (teaches mirror))
 
+(item sap-scroll "Sap Scroll" "Scroll/ScrollIce.png" scroll
+  "Thirsty paper, cold to the touch."
+  (teaches sap))
+
+(item haste-scroll "Haste Scroll" "Scroll/ScrollPlant.png" scroll
+  "The ink looks still wet."
+  (teaches haste))
+
 ; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
 (item blood-scroll "Blood Scroll" "Scroll/ScrollDark.png" scroll
   "Techs cost twice their MP, in HP."

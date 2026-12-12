@@ -666,6 +666,11 @@ pub enum SkillKind {
     Mirror(u8),
     /// So much more of a stat, for good, each time it's learnt.
     Gain(Growth, u16),
+    /// So much MP drawn out of a foe for the caster, as monsters sap the
+    /// party's. An ice spell.
+    Sap(u16),
+    /// A dish's boost for one of the party, for its turns.
+    Boost(Boost),
     /// A technique: a strike, so many in a hundred of a plain attack's
     /// damage, each foe's defense counting; no element. At one foe, or more
     /// in a line or a zone, by how it's done.
@@ -715,6 +720,8 @@ impl SkillKind {
             SkillKind::Spell(spell, n) => format!("Kind::Spell(Spell::{spell:?}, {n})"),
             SkillKind::Heal(n) => format!("Kind::Heal({n})"),
             SkillKind::Mirror(n) => format!("Kind::Mirror({n})"),
+            SkillKind::Sap(n) => format!("Kind::Sap({n})"),
+            SkillKind::Boost(boost) => format!("Kind::Boost(Boost::{boost:?})"),
             SkillKind::Gain(Growth::Stat(stat), n) => {
                 format!("Kind::Gain(Growth::Stat(Stat::{stat:?}), {n})")
             }
@@ -933,7 +940,8 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (spell id \"Name\" (fire n) (mp n) (learn n) \"About.\"), \
-                 fire, ice, thunder, rock, heal or mirror (n turns); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
+                 fire, ice, thunder, rock, heal, mirror (n turns), sap (n MP drawn) or \
+                 boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
@@ -947,6 +955,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = match form(what)? {
                     ("heal", [n], _) => SkillKind::Heal(int(n, 1..=999)? as u16),
                     ("mirror", [n], _) => SkillKind::Mirror(int(n, 1..=9)? as u8),
+                    ("sap", [n], _) => SkillKind::Sap(int(n, 1..=99)? as u16),
+                    ("boost", [name], _) => {
+                        SkillKind::Boost(Boost::named(symbol(name)?).ok_or_else(usage)?)
+                    }
                     (spell, [n], _) if let Some(spell) = Spell::named(spell) => {
                         SkillKind::Spell(spell, int(n, 1..=999)? as u16)
                     }

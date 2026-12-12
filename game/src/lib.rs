@@ -5892,6 +5892,55 @@ mod battle_tests {
         assert!(party[1].hp > 1);
     }
 
+    /// The party's Sap draws MP out of a monster for the caster, no more
+    /// than their max, the number white; Haste gives an ally the dish's
+    /// boost, or the caster, behind a Mirror.
+    #[test]
+    fn sap_and_haste() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let _ = game.party.push(Stats::new(1));
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        let (sap, haste, mirror) = (
+            skill_index("sap"),
+            skill_index("haste"),
+            skill_index("mirror"),
+        );
+        for stats in &mut game.party {
+            (stats.learnt[sap], stats.learnt[haste], stats.learnt[mirror]) = (1, 1, 1);
+            (stats.hp, stats.max_hp, stats.defense) = (999, 999, 999);
+            (stats.mp, stats.max_mp) = (50, 52);
+        }
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_enemy_hp(0, 999);
+        let power = game.party[0].power(sap, None);
+        assert!(power > 2, "{power}");
+        battle.try_cast(&mut game.party, 0, sap, battle::Fighter::Enemy(0));
+        assert_eq!(game.party[0].mp, 50, "free");
+        for _ in 0..60 {
+            if game.party[0].mp > 50 {
+                break;
+            }
+            game.update(PRESS_NONE);
+        }
+        assert_eq!(game.party[0].mp, 52, "drawn, to the max");
+        let battle = game.battle.as_mut().unwrap();
+        assert!(battle.numbers()[2].contains(&power));
+        assert_eq!(battle.enemy_hp(0), 999, "no damage");
+        let party = &mut game.party;
+        let them = battle::Fighter::Party(1);
+        battle.try_cast(party, 0, haste, them);
+        assert_eq!(battle.boost(1), Some(items::Boost::Haste));
+        battle.try_cast(party, 1, mirror, battle::Fighter::Party(1));
+        battle.try_cast(party, 0, haste, them);
+        assert_eq!(battle.boost(0), Some(items::Boost::Haste), "bounced");
+    }
+
     /// A golem: on its first turn it gathers its strength, its own flag
     /// set, doing nothing; next, a rock spell; ice in between breaks it.
     /// Struck, it says so; anything else falls to `(on attacked …)`.

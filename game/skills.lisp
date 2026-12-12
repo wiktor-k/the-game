@@ -10,7 +10,11 @@
 ;   a spell cast at them (a monster's, or healing from the rest of the
 ;   party) bounces back to whoever cast it. Spells on everyone, and items,
 ;   go through. Each cast of a Mirror counts 20 towards learning or
-;   mastering it.
+;   mastering it. (sap n), ice magic: n MP drawn out of a foe for the
+;   caster, as monsters sap the party's. (boost name), leaf magic: a
+;   dish's boost (items.lisp: haste, guard, power, regen or focus) on one
+;   of the party for 3 of their turns, bounced by a Mirror as healing is;
+;   each cast counts 20, as a Mirror's.
 ; - mp: what casting it costs once learnt; while it's being learnt, more
 ;   (twice at first), and it's weaker (half at first) and may fizzle.
 ; - learn: the AP to learn it; faster in an element the character is at
@@ -97,6 +101,9 @@
   "Leaf magic that heals.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
   "A barrier of ice that sends spells back.")
+; From bad scrolls purified: free MP for a turn, and a quicker ally.
+(spell sap "Sap" (sap 4) (mp 0) (learn 120) "Ice that draws MP out of a foe.")
+(spell haste "Haste" (boost haste) (mp 6) (learn 150) "Leaf magic that hurries an ally.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) (master 4000 (rank 1))

@@ -2302,7 +2302,7 @@ pub fn casts(
                 true => {
                     matches!(
                         kind,
-                        Kind::Spell(..) | Kind::Tech(..) | Kind::Steal | Kind::Card
+                        Kind::Spell(..) | Kind::Sap(_) | Kind::Tech(..) | Kind::Steal | Kind::Card
                     ) || matches!(kind, Kind::Star { .. }) && !skills::heals(skill)
                 }
                 // Techniques, Card and mastered skills beside their plain
@@ -2733,6 +2733,13 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Kind::Spell(spell, _) => write!(does, "{power} {} damage, rank {rank}", spell.name()),
         Kind::Heal(_) => write!(does, "Heals {power} HP, rank {rank}"),
         Kind::Mirror(_) => write!(does, "Reflects spells {power} turns"),
+        Kind::Sap(_) => write!(does, "Draws {power} MP, rank {rank}"),
+        Kind::Boost(boost) => write!(
+            does,
+            "{} for {} turns",
+            boost.name(),
+            crate::battle::BOOST_TURNS
+        ),
         Kind::Steal if stats.mastered(skill) => write!(does, "Two goes at the rarest"),
         Kind::Steal => write!(does, "Takes an item a foe has"),
         Kind::Card => write!(does, "A foe's card, likelier weak"),

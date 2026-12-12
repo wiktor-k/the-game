@@ -212,8 +212,8 @@ const RING_BLINK: u16 = 10;
 const MIRROR_RING: Rgb565 = Rgb565::new(31, 63, 31);
 /// What casting a Mirror teaches of it.
 const MIRROR_PRACTICE: u16 = 20;
-/// How many more of the eater's turns a dish's boost lasts.
-const BOOST_TURNS: u8 = 3;
+/// How many more of the eater's turns a dish's boost lasts, or a spell's.
+pub(crate) const BOOST_TURNS: u8 = 3;
 /// Added chance in a hundred of a critical hit with Focus.
 const FOCUS_CRITICAL: u32 = 30;
 /// Frames in the puff of smoke.
@@ -1097,6 +1097,10 @@ impl Battle {
                     }
                     (Kind::Star { .. }, _) => write!(second, "{power} damage each"),
                     (Kind::Mirror(_), _) => write!(second, "Reflects for {power} turns"),
+                    (Kind::Sap(_), _) => write!(second, "Draws {power} MP"),
+                    (Kind::Boost(boost), _) => {
+                        write!(second, "{} for {BOOST_TURNS} turns", boost.name())
+                    }
                     (Kind::Double { spell, .. }, Some((_, p, _))) => {
                         let element = SKILLS[spell].element().map_or("", Spell::name);
                         write!(second, "{power}% {element}, with {}", party[p].name)
@@ -1706,6 +1710,20 @@ impl Battle {
                 self.phase = Phase::Act(cast, 0);
                 Some(spell_look(spell).sound)
             }
+            // Ice drawing MP out of the foe, as monsters sap the party's.
+            (Kind::Sap(_), Fighter::Enemy(_)) => {
+                party[member].lean(Spell::Ice, skills::CAST_STEP);
+                let sap = Act::Spell {
+                    spell: Spell::Ice,
+                    who: Fighter::Party(member),
+                    target,
+                    damage: power,
+                    scroll: None,
+                    sap: true,
+                };
+                self.phase = Phase::Act(sap, 0);
+                Some(spell_look(Spell::Ice).sound)
+            }
             (kind @ (Kind::Steal | Kind::Card), Fighter::Enemy(_)) => {
                 let steal = Act::Steal {
                     who: Fighter::Party(member),
@@ -1779,6 +1797,21 @@ impl Battle {
                 };
                 self.phase = Phase::Act(heal, 0);
                 Some(spell_look(Spell::Ice).sound)
+            }
+            // A dish's boost, bounced as healing is.
+            (Kind::Boost(boost), Fighter::Party(m)) => {
+                party[member].lean_with(skill, skills::CAST_STEP);
+                party[member].practise(skill, MIRROR_PRACTICE);
+                let Fighter::Party(m) = self.bounce(m, Fighter::Party(member)) else {
+                    return None;
+                };
+                self.give_boost(m, boost);
+                let heal = Act::Heal {
+                    party: 1 << m,
+                    enemies: 0,
+                };
+                self.phase = Phase::Act(heal, 0);
+                Some(Sfx::Heal)
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
                 let Fighter::Party(m) = self.bounce(m, Fighter::Party(member)) else {
@@ -2531,14 +2564,22 @@ impl Battle {
                             sound = Some(spell_look(spell).sound);
                         }
                         if ticks == spell_land(scroll) {
-                            match (sap, target) {
-                                (true, Fighter::Party(m)) => {
+                            match (sap, who, target) {
+                                (true, _, Fighter::Party(m)) => {
                                     let taken = damage.min(party[m].mp);
                                     party[m].mp -= taken;
                                     self.popup(self.spots[m], taken, Number::MpLost);
                                 }
+                                // The party's Sap: the caster gets it.
+                                (true, Fighter::Party(m), Fighter::Enemy(_)) => {
+                                    let had = party[m].mp;
+                                    party[m].mp = had.saturating_add(damage).min(party[m].max_mp);
+                                    let drawn = party[m].mp - had;
+                                    self.practise(party, drawn);
+                                    self.popup(self.spots[m], damage, Number::Mp);
+                                }
                                 // Bounced back to a monster, it has none.
-                                (true, Fighter::Enemy(_)) => {}
+                                (true, _, Fighter::Enemy(_)) => {}
                                 _ => self.spell_lands(spell, who, target, damage, party),
                             }
                             sound = Some(Sfx::Hit);
