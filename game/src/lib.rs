@@ -115,6 +115,8 @@ const RETREAT: usize = 2 * battle::FLEE_TICKS as usize;
 /// How far the camera may move to show a battle, in steps of two pixels,
 /// and a monster walk to be seen, in steps of four.
 const CAMERA_REACH: i32 = 24;
+/// Pixels a tick the camera pans at most, following an NPC for a script.
+const PAN: i32 = 3;
 const MONSTER_REACH: i32 = 16;
 /// How long the party sparkles after a script heals it.
 const HEAL_TICKS: u16 = 48;
@@ -302,6 +304,12 @@ pub struct Game {
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
     shift_to: Point,
+    /// The NPC a script has the camera follow, see [`npc::Op::Camera`];
+    /// and whether it's panning, there or back, at [`PAN`] at most.
+    camera_on: Option<&'static str>,
+    panning: bool,
+    /// Where whoever just joined comes from: the NPC that had them join.
+    joined_at: Option<Point>,
     /// Notes like "Got Big Sword", shown one after another, and how long
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
@@ -601,6 +609,9 @@ impl Game {
             view: Cell::new(Size::new(120, 120)),
             shift: Point::zero(),
             shift_to: Point::zero(),
+            camera_on: None,
+            panning: false,
+            joined_at: None,
             notes: heapless::Deque::new(),
             note_ticks: 0,
             shop: None,
@@ -702,8 +713,9 @@ impl Game {
             let character = usize::from(self.party[i + 1].character);
             let sprite = Sprite::Character(assets::CHARACTERS[character].sprite);
             if i >= self.followers.len() {
+                // Out of the NPC that had them join, if one did.
                 let _ = self.followers.push(Actor {
-                    pos: step.pos,
+                    pos: self.joined_at.take().unwrap_or(step.pos),
                     level: step.level,
                     dir: step.dir,
                     walk: 0,
@@ -852,7 +864,21 @@ impl Game {
             }
         }
 
-        let ease = |d: i32| d / 4 + d.signum();
+        // Following someone for a script (while they're there), or back:
+        // a slower pan.
+        if self.battle.is_none() && (self.panning || self.camera_on.is_some()) {
+            let target = self.camera_on.and_then(|name| {
+                let npc = self
+                    .npcs
+                    .iter()
+                    .find(|n| n.def.name == name && n.present())?;
+                Some(npc.actor.px() - self.player.px())
+            });
+            self.shift_to = target.unwrap_or_default();
+            self.panning = self.camera_on.is_some() || self.shift != self.shift_to;
+        }
+        let most = if self.panning { PAN } else { i32::MAX };
+        let ease = |d: i32| (d / 4 + d.signum()).clamp(-most, most);
         let d = self.shift_to - self.shift;
         self.shift += Point::new(ease(d.x), ease(d.y));
 
@@ -913,8 +939,8 @@ impl Game {
                 self.battle = None;
                 self.shift_to = Point::zero();
                 // A script's fight: whoever it was stays, and losing isn't
-                // the end.
-                let scripted = matches!(self.fight, Fight::Asking { .. });
+                // the end, unless it's deadly.
+                let scripted = matches!(self.fight, Fight::Asking { deadly: false, .. });
                 if let Fight::Asking { npc, .. } = self.fight {
                     self.fight = Fight::Fought(match outcome {
                         Outcome::Won => Some(true),
@@ -1280,7 +1306,7 @@ impl Game {
             return;
         }
         // A script picks a fight: with the NPC it names, if it's there.
-        if let Fight::Asking { npc, monster } = self.fight
+        if let Fight::Asking { npc, monster, .. } = self.fight
             && self.battle.is_none()
         {
             match self
@@ -1663,7 +1689,8 @@ impl Game {
 
     /// A battle against NPC `first` as `monster`, and the monsters near it.
     fn start_battle(&mut self, first: usize, monster: u16) {
-        self.fishing = None;
+        // The battle moves the camera its own way.
+        (self.fishing, self.camera_on, self.panning) = (None, None, false);
         let center = self.npcs[first].actor.feet();
         let mut foes: heapless::Vec<(usize, u16), MAX_ENEMIES> = heapless::Vec::new();
         let _ = foes.push((first, monster));
@@ -1978,6 +2005,7 @@ impl Game {
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
+        (self.camera_on, self.panning) = (None, false);
         (self.pick, self.bumped, self.fishing) = (Pick::None, None, None);
         self.start_music();
         self.reset_trail();
@@ -2062,6 +2090,8 @@ impl Game {
             let _ = actors.push(presence(npc));
         }
         let (mut warp, mut healed) = (None, false);
+        let mut events = heapless::Vec::new();
+        let mut camera = self.camera_on;
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -2087,11 +2117,23 @@ impl Game {
                 weather: &mut self.weather,
                 leaves: &mut self.leaves,
                 puffs: &mut self.puffs,
+                camera: &mut camera,
+                events: &mut events,
+                joined_at: &mut self.joined_at,
                 player: &self.player,
                 actors: &actors,
             };
             npc.update(i, &mut world);
             actors[i + 1] = presence(npc);
+        }
+        if camera != self.camera_on {
+            (self.camera_on, self.panning) = (camera, true);
+        }
+        // What the scripts set off, for whoever's waiting for it.
+        for event in events {
+            for npc in self.npcs.iter_mut() {
+                npc.trigger(event);
+            }
         }
         for sfx in sounds {
             self.play(sfx);
@@ -3165,7 +3207,7 @@ mod tests {
         assert!(wall.unwrap().hidden, "the wall is back");
     }
 
-    /// A puddle in the forest keeps a chest out of reach until Ice
+    /// A puddle in the forest keeps the way to the bridge shut until Ice
     /// freezes it; the ice lies flat, to walk over.
     #[test]
     fn ice_over_the_puddle() {
@@ -3176,7 +3218,6 @@ mod tests {
             ..Buttons::default()
         };
         press(&mut game, left, 20);
-        let x = game.player.pos.x;
         assert!(game.player.hitbox().top_left.x >= 32, "waded through");
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 10).contains("Too deep"));
@@ -3187,14 +3228,9 @@ mod tests {
         tap(&mut game, PRESS_A);
         until_cast(&mut game);
         assert!(said(&mut game, 10).contains("freezes"));
-        press(&mut game, left, 40);
-        assert!(
-            game.player.pos.x < x - 12 * actor::SUBPX,
-            "the ice holds no one"
-        );
-        tap(&mut game, PRESS_A);
-        said(&mut game, 10);
-        assert_eq!(game.inventory[item_index("wheel-scroll")], 1);
+        press(&mut game, left, 40 + u32::from(TRANSITION));
+        let id = assets::MAPS[game.map.index()].id;
+        assert_eq!(id, "bridge", "the ice holds no one");
         // Back on the map, the ice has thawed.
         let forest = assets::MAPS.iter().position(|m| m.id == "forest").unwrap();
         game.enter(&assets::Warp {
@@ -4728,6 +4764,102 @@ mod tests {
         }
     }
 
+    /// On the bridge, the ambush plays once: Rin hears someone, the camera
+    /// follows Hana running from Kagemaru, she falls, he strikes a pose;
+    /// she joins, they fight him, he vanishes. Losing it is the end.
+    #[test]
+    fn the_ambush_on_the_bridge() {
+        let bridge = &assets::BRIDGE;
+        let rin = assets::CHARACTER_IDS
+            .iter()
+            .position(|&c| c == "rin")
+            .unwrap();
+        let hana = assets::CHARACTER_IDS
+            .iter()
+            .position(|&c| c == "hana")
+            .unwrap();
+        let left = Buttons {
+            left: true,
+            ..Buttons::default()
+        };
+        let scene = |strong: bool| {
+            let mut game = Game::with_map(Map::new(bridge), Point::new(600, 126));
+            let _ = game.party.push(Stats::new(rin as u16));
+            let hero = &mut game.party[0];
+            if strong {
+                (hero.attack, hero.max_hp, hero.hp, hero.speed) = (999, 999, 999, 99);
+            } else {
+                (hero.attack, hero.defense, hero.hp) = (1, 0, 1);
+                game.party[1].hp = 1;
+            }
+            for _ in 0..200 {
+                if game.dialogue.is_some() {
+                    break;
+                }
+                game.update(left);
+            }
+            let (mut said, mut followed, mut fell, mut struck) =
+                (std::string::String::new(), false, false, false);
+            let npc = |game: &Game, name: &str| {
+                let i = game.npcs.iter().position(|n| n.def.name == name).unwrap();
+                game.npcs[i].clone()
+            };
+            for _ in 0..3000 {
+                if game.battle.is_some() {
+                    break;
+                }
+                followed |= game.camera_on == Some("girl");
+                fell |= matches!(npc(&game, "girl").actor.sprite, Sprite::Posed(_, false));
+                struck |= matches!(npc(&game, "villain").actor.sprite, Sprite::Posed(_, true));
+                match &game.dialogue {
+                    Some(d) => {
+                        if !said.ends_with(d.text) {
+                            said += d.text;
+                        }
+                        tap(&mut game, PRESS_A);
+                    }
+                    None => game.update(Buttons::default()),
+                }
+            }
+            assert!(
+                said.contains("footsteps") && said.contains("Leave her"),
+                "{said}"
+            );
+            assert!(followed && fell && struck, "{followed} {fell} {struck}");
+            assert!(game.party.iter().any(|s| usize::from(s.character) == hana));
+            assert!(!npc(&game, "girl").present(), "Hana's in the party now");
+            game
+        };
+        let mut game = scene(true);
+        let done = assets::FLAG_NAMES.iter().position(|&f| f == "ambush-done");
+        for _ in 0..3000 {
+            if game.flags[done.unwrap()] && game.dialogue.is_none() {
+                break;
+            }
+            match &game.dialogue {
+                Some(_) if game.battle.is_none() => tap(&mut game, PRESS_A),
+                _ => {
+                    game.update(PRESS_A);
+                    game.update(Buttons::default());
+                }
+            }
+        }
+        assert!(game.flags[done.unwrap()], "not over");
+        let gone = |name: &str| game.npcs.iter().all(|n| n.def.name != name || !n.present());
+        assert!(gone("villain") && gone("girl"));
+        assert_eq!((game.party.len(), game.camera_on), (3, None));
+        // Weak, they lose: the load screen.
+        let mut game = scene(false);
+        for _ in 0..3000 {
+            if game.slots.is_some() {
+                break;
+            }
+            game.update(PRESS_A);
+            game.update(Buttons::default());
+        }
+        assert!(game.slots.is_some(), "losing to him isn't the end");
+    }
+
     /// Touching the sword on the dojo wall, the master fights for it:
     /// losing gets mocked, not game over; winning gets the sword off the
     /// wall.
@@ -5670,6 +5802,7 @@ mod battle_tests {
         let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
             name: "foe",
             sprite: Sprite::Character(NINJA),
+            poses: None,
             chest: None,
             opened: None,
             plot: None,
@@ -6643,6 +6776,7 @@ mod battle_tests {
         let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
             name: "crier",
             sprite: Sprite::Hidden(Size::new(8, 8)),
+            poses: None,
             chest: None,
             opened: None,
             plot: None,
@@ -6686,6 +6820,7 @@ mod battle_tests {
         let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
             name: ":init",
             sprite: Sprite::Hidden(Size::zero()),
+            poses: None,
             chest: None,
             opened: None,
             plot: None,
@@ -9230,6 +9365,7 @@ mod npc_tests {
             NpcDef {
                 name: "talker",
                 sprite: Sprite::Character(NINJA),
+                poses: None,
                 chest: None,
                 opened: None,
                 plot: None,
@@ -9253,6 +9389,7 @@ mod npc_tests {
             NpcDef {
                 name: "walker",
                 sprite: Sprite::Character(NINJA),
+                poses: None,
                 chest: None,
                 opened: None,
                 plot: None,
@@ -9441,6 +9578,7 @@ mod item_tests {
         npcs: &[NpcDef {
             name: "chest",
             sprite: Sprite::Chest { open: false },
+            poses: None,
             chest: Some(0),
             opened: None,
             plot: None,

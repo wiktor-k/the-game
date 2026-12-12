@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="110">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="112">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="37 - Dark Forest"/>
@@ -270,6 +270,18 @@
    </properties>
    <point/>
   </object>
+  <object id="110" name="to bridge" x="0" y="224" width="16" height="16">
+   <properties>
+    <property name="map" value="bridge"/>
+    <property name="to" value="entrance"/>
+   </properties>
+  </object>
+  <object id="111" name="bridge" x="40" y="238">
+   <properties>
+    <property name="facing" value="right"/>
+   </properties>
+   <point/>
+  </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
   <object id="103" name="burrow bush" gid="822" x="576" y="32" width="16" height="16">
@@ -470,12 +482,6 @@
     <property name="flat" type="bool" value="true"/>
     <property name="when" value="here:puddle-frozen"/>
    </properties>
-  </object>
-  <object id="109" name="chest" x="8" y="238">
-   <properties>
-    <property name="chest" value="wheel-scroll"/>
-   </properties>
-   <point/>
   </object>
  </objectgroup>
 </map>

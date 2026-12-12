@@ -36,6 +36,8 @@ pub enum Op {
     Say(String),
     /// Direction and number of tiles.
     Walk(Dir, u8),
+    /// The same, running, as fast as the party runs.
+    Run(Dir, u8),
     Face(Dir),
     FacePlayer,
     /// Ticks.
@@ -94,8 +96,8 @@ pub enum Op {
     },
     /// A monster's: the battle is over, nobody won.
     EndBattle,
-    /// A monster's: once the battle's over, every NPC on the map with an
-    /// `(on event name …)` runs it.
+    /// Every NPC on the map with an `(on event name …)` runs it: right
+    /// away in a map's script, once the battle's over in a monster's.
     Trigger(String),
     /// Jump to `target` if having won the last `Fight` or `Cards` equals
     /// `value`.
@@ -202,6 +204,10 @@ pub enum Op {
     GiveCards,
     /// The party stands in a pose on the map, `None` as usual.
     Pose(Option<Pose>),
+    /// The NPC itself stands in a pose, `None` as usual.
+    Stance(Option<Pose>),
+    /// The camera follows the NPC with this name, `None` the party again.
+    Camera(Option<String>),
     /// The map's weather from now till it's left: so many clouds' shadows,
     /// rain or not, so many falling leaves.
     Clouds(u8),
@@ -245,10 +251,11 @@ pub enum Op {
     /// Takes one of the item picked by the last `Use`.
     TakePicked,
     /// A battle against the NPC with this name on the map, as this monster;
-    /// losing it isn't the end of the game.
+    /// losing it isn't the end of the game, unless it's `deadly`.
     Fight {
         npc: String,
         monster: u16,
+        deadly: bool,
     },
     /// A game of cards against `who`, with a hand from `deck` (cards) and
     /// as well as `skill` (0 to 3) allows; the winner takes a card unless
@@ -318,6 +325,7 @@ impl Op {
         match self {
             Op::Say(text) => format!("Op::Say({text:?})"),
             Op::Walk(dir, tiles) => format!("Op::Walk(Dir::{dir:?}, {tiles})"),
+            Op::Run(dir, tiles) => format!("Op::Run(Dir::{dir:?}, {tiles})"),
             Op::Face(dir) => format!("Op::Face(Dir::{dir:?})"),
             Op::FacePlayer => "Op::FacePlayer".into(),
             Op::Wait(ticks) => format!("Op::Wait({ticks})"),
@@ -425,8 +433,12 @@ impl Op {
             Op::OneOf(n) => format!("Op::OneOf({n})"),
             Op::Wander(n) => format!("Op::Wander({n})"),
             Op::TakePicked => "Op::TakePicked".into(),
-            Op::Fight { npc, monster } => {
-                format!("Op::Fight {{ npc: {npc:?}, monster: {monster} }}")
+            Op::Fight {
+                npc,
+                monster,
+                deadly,
+            } => {
+                format!("Op::Fight {{ npc: {npc:?}, monster: {monster}, deadly: {deadly} }}")
             }
             Op::Cards {
                 who,
@@ -470,6 +482,11 @@ impl Op {
             Op::Clouds(n) => format!("Op::Clouds({n})"),
             Op::Rain(on) => format!("Op::Rain({on})"),
             Op::Leaves(n) => format!("Op::Leaves({n})"),
+            Op::Stance(pose) => match pose {
+                Some(pose) => format!("Op::Stance(Some(Pose::{pose:?}))"),
+                None => "Op::Stance(None)".into(),
+            },
+            Op::Camera(npc) => format!("Op::Camera({npc:?})"),
             Op::Pose(pose) => match pose {
                 Some(pose) => format!("Op::Pose(Some(Pose::{pose:?}))"),
                 None => "Op::Pose(None)".into(),
@@ -1189,6 +1206,7 @@ pub enum Slot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pose {
     Attack,
+    Down,
     Cheer,
 }
 
@@ -2957,10 +2975,36 @@ impl<'a> Compiler<'a> {
                     self.ops.push(Op::Say(text.to_owned()));
                 }
             }
-            "walk" => {
+            "walk" | "run" => {
                 arity(1..=2)?;
-                let tiles = args.get(1).map_or(Ok(1), |n| int(n, 1..=255))?;
-                self.ops.push(Op::Walk(dir(&args[0])?, tiles as u8));
+                let tiles = args.get(1).map_or(Ok(1), |n| int(n, 1..=255))? as u8;
+                let dir = dir(&args[0])?;
+                self.ops.push(match head {
+                    "walk" => Op::Walk(dir, tiles),
+                    _ => Op::Run(dir, tiles),
+                });
+            }
+            "stance" => {
+                arity(1..=1)?;
+                let pose = match symbol(&args[0])? {
+                    "stand" => None,
+                    "attack" => Some(Pose::Attack),
+                    "down" => Some(Pose::Down),
+                    "cheer" => Some(Pose::Cheer),
+                    _ => {
+                        return Err(format!(
+                            "line {line}: expected stand, attack, down or cheer"
+                        ));
+                    }
+                };
+                self.ops.push(Op::Stance(pose));
+            }
+            "camera" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Camera(match symbol(&args[0])? {
+                    "party" => None,
+                    npc => Some(npc.to_owned()),
+                }));
             }
             "face" => {
                 arity(1..=1)?;
@@ -3318,14 +3362,22 @@ impl<'a> Compiler<'a> {
                 self.place(end);
             }
             "fight" => {
-                arity(2..=2)?;
+                arity(2..=3)?;
                 let id = symbol(&args[1])?;
                 let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
                     return Err(format!("line {line}: unknown monster {id}"));
                 };
+                let deadly = match args.get(2).map(symbol).transpose()? {
+                    None => false,
+                    Some("deadly") => true,
+                    Some(_) => {
+                        return Err(format!("line {line}: expected (fight npc monster deadly)"));
+                    }
+                };
                 self.ops.push(Op::Fight {
                     npc: symbol(&args[0])?.to_owned(),
                     monster: monster as u16,
+                    deadly,
                 });
             }
             // (cards who (deck card…) (skill n) friendly)
@@ -3516,7 +3568,7 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Jump(top));
                 self.place(end);
             }
-            "end-battle" | "trigger" if !self.monster => {
+            "end-battle" if !self.monster => {
                 return Err(format!("line {line}: {head} is for monsters' scripts"));
             }
             "end-battle" => {
@@ -4563,7 +4615,7 @@ mod tests {
         assert!(monsters_of(twice).unwrap_err().contains("defined twice"));
         let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (on item cake))"#;
         assert!(monsters_of(sweet).unwrap_err().contains("no item cake"));
-        assert!(err("(on interact (trigger yum))").contains("is for monsters"));
+        assert!(err("(on interact (end-battle))").contains("is for monsters"));
         // One drop each, so the rarest come first; sure ones go anywhere.
         let drops =
             "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";
@@ -5256,6 +5308,40 @@ mod tests {
         let twice = r#"(include "talk.lisp") (include "talk.lisp")"#;
         assert!(compile(twice, &mut Flags::default(), defs).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A scene's commands: running, a pose of the NPC's own, the camera on
+    /// someone and back, an event for the others, a fight to the death.
+    #[test]
+    fn scene_commands() {
+        let src = "(on start (run left 3) (stance down) (stance stand) (camera girl) \
+                   (camera party) (trigger chase) (fight villain slime deadly) (fight villain slime))";
+        let ops = compile(src, &mut Flags::default(), defs()).unwrap().ops;
+        let fight = |deadly| Op::Fight {
+            npc: "villain".into(),
+            monster: 0,
+            deadly,
+        };
+        assert_eq!(
+            ops[..8],
+            [
+                Op::Run(Dir::Left, 3),
+                Op::Stance(Some(Pose::Down)),
+                Op::Stance(None),
+                Op::Camera(Some("girl".into())),
+                Op::Camera(None),
+                Op::Trigger("chase".into()),
+                fight(true),
+                fight(false),
+            ]
+        );
+        assert_eq!(
+            Op::Stance(Some(Pose::Attack)).to_rust(),
+            "Op::Stance(Some(Pose::Attack))"
+        );
+        assert_eq!(Op::Camera(None).to_rust(), "Op::Camera(None)");
+        assert!(err("(on start (stance sit))").contains("stand, attack, down or cheer"));
+        assert!(err("(on start (fight villain slime softly))").contains("deadly"));
     }
 
     /// The snake's shop sells for Scales, at its own prices, anything;

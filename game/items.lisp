@@ -369,6 +369,10 @@
   "A light staff with room for two scrolls."
   (price 60))
 
+; Hana's, from the lotus shrine.
+(item prayer-wand "Prayer Wand" "Weapons/MagicWand/Sprite.png" (weapon (attack 3) (slots 2))
+  "A shrine maiden's wand.")
+
 ; Cursed: once worn, they won't come off until the frog lifts the curse.
 (item night-fang "Night Fang" "Weapons/NightFang/Sprite.png"
   (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll))

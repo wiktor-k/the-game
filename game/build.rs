@@ -182,24 +182,13 @@ fn main() {
                 Err(_) => panic!("party.lisp: {e}, nor in {MONSTERS}"),
             },
         };
-        let id = c.id.to_uppercase().replace('-', "_");
-        let dir = Path::new(CHARACTERS).join(&c.sprite);
         // Battle poses: attacking (four directions), down, cheering.
-        let mut pose = |name: &str, file: &str| {
-            if !posed {
-                return sprite.clone();
-            }
-            let path = dir.join("SeparateAnim").join(file);
-            assert!(path.exists(), "party.lisp: {} is missing", path.display());
-            let name = format!("POSE_{id}_{name}");
-            ctx.sheets.insert(name.clone(), path);
-            name
+        let [attack, down, cheer] = match posed {
+            true => ctx
+                .poses(&c.sprite)
+                .unwrap_or_else(|e| panic!("party.lisp: {e}")),
+            false => [sprite.clone(), sprite.clone(), sprite.clone()],
         };
-        let (attack, down, cheer) = (
-            pose("ATTACK", "Attack.png"),
-            pose("DOWN", "Dead.png"),
-            pose("CHEER", "Item.png"),
-        );
         // What they start with on, a piece per slot.
         let mut gear = [const { None }; 3];
         for name in &c.gear {
@@ -951,6 +940,28 @@ impl Context {
         }
     }
 
+    /// The statics for character `character`'s poses: attacking (four
+    /// directions), down and cheering.
+    fn poses(&mut self, character: &str) -> Result<[String; 3], String> {
+        let dir = folder(CHARACTERS, character)
+            .ok_or_else(|| format!("no character \"{character}\" in {CHARACTERS}"))?;
+        let upper = character.to_uppercase();
+        let mut pose = |name: &str, file: &str| {
+            let path = dir.join("SeparateAnim").join(file);
+            if !path.exists() {
+                return Err(format!("{} is missing", path.display()));
+            }
+            let name = format!("POSE_{upper}_{name}");
+            self.sheets.insert(name.clone(), path);
+            Ok(name)
+        };
+        Ok([
+            pose("ATTACK", "Attack.png")?,
+            pose("DOWN", "Dead.png")?,
+            pose("CHEER", "Item.png")?,
+        ])
+    }
+
     /// The static for character `character`'s walking sheet.
     fn sprite(&mut self, character: &str) -> Result<String, String> {
         let path = folder(CHARACTERS, character)
@@ -1141,7 +1152,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             parts.npcs.insert(
                 0,
                 format!(
-                    "NpcDef {{ name: \":init\", sprite: Sprite::Hidden(Size::zero()), chest: None, \
+                    "NpcDef {{ name: \":init\", sprite: Sprite::Hidden(Size::zero()), poses: None, chest: None, \
                      plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
                      ops: &[{ops}], start: {:?}, talk: None, touch: None, events: &[], when: None, \
                      unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false }}",
@@ -1574,11 +1585,29 @@ fn convert_npc(
         None if sprite.starts_with("Sprite::Hidden") => hidden(object).1,
         None => (object.x as i32, object.y as i32),
     };
+    // A character striking poses: theirs.
+    let stance = script
+        .ops
+        .iter()
+        .any(|op| matches!(op, script::Op::Stance(_)));
+    let poses = match object.properties.get("sprite") {
+        Some(StringValue(name)) if stance && sprite.starts_with("Sprite::Character") => {
+            let [attack, down, cheer] = ctx.poses(name)?;
+            Some(format!(
+                "Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}"
+            ))
+        }
+        _ if stance => return Err("(stance …) needs a character's sprite".into()),
+        _ => None,
+    };
     npc_def(
         object,
         ctx,
         &sprite,
-        Looks::default(),
+        Looks {
+            poses,
+            ..Looks::default()
+        },
         None,
         None,
         monster,
@@ -1627,6 +1656,8 @@ fn tile_sprite(
 struct Looks {
     opened: Option<String>,
     gone: Option<u16>,
+    /// A character's poses, `Poses { … }`, for `(stance …)`.
+    poses: Option<String>,
 }
 
 /// A warp: a rectangle with properties `map` (file name without extension)
@@ -1779,11 +1810,11 @@ fn convert_chest(
                 (false, false),
                 ctx,
             )?),
-            gone: None,
+            ..Looks::default()
         },
         None => Looks {
-            opened: None,
             gone: Some(opened),
+            ..Looks::default()
         },
         _ => return Err("open must be an int, a tile's id in its tileset".into()),
     };
@@ -2003,6 +2034,7 @@ fn npc_def(
         (unless, gone) => unless.or(gone),
     };
     let opened = looks.opened.map_or("None".into(), |s| format!("Some({s})"));
+    let poses = looks.poses.map_or("None".into(), |p| format!("Some(&{p})"));
     let defeated = flag("defeated")?;
     let away = flag("away")?;
     if let Some(away) = away
@@ -2033,7 +2065,7 @@ fn npc_def(
     }
     let ops = ops_code(script, ctx);
     Ok(format!(
-        "NpcDef {{ name: {name:?}, sprite: {sprite}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
+        "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random} }}",

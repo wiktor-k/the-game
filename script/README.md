@@ -93,8 +93,8 @@ Sections:
   facing it), then `start` carries on where it was.
 - `(on touch …)`: when the player walks into it.
 - `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
-- `(on event name …)`: when a monster's script triggers `name`, see
-  `trigger`.
+- `(on event name …)`: when a script triggers `name`, see `trigger`; it
+  runs instead of what was running, as talking does.
 
 Scripts run alongside the game: a text box doesn't stop anything, and
 walking away closes it (further than `TALK_RANGE`, or a little further than
@@ -191,15 +191,17 @@ Both. On the map, a text box per string. In battle, a battle message.
      "The elder is waiting for you. Don't keep him waiting!")
 ```
 
-## `walk`
+## `walk`, `run`
 
 ```
 (walk dir tiles)
+(run dir tiles)
 ```
 
 Map. Walks `tiles` tiles `up`, `down`, `left` or `right`, waiting while
 something is in the way, so keep its route clear of walls and of other
-NPCs' routes.
+NPCs' routes. `run` is the same three times as fast, as fast as the party
+runs.
 
 ```lisp
 (walk up 1)
@@ -600,6 +602,34 @@ buys nothing.
 Map. Opens the Cards to give cards away, each for its strength in Scales,
 asked first; the script waits until they're closed.
 
+## `stance`
+
+```
+(stance down)
+(stance attack)
+(stance cheer)
+(stance stand)
+```
+
+Map. The NPC itself stands in a pose of its character's sprite (its
+`SeparateAnim`): fallen, striking the way it faces, cheering; or as usual
+again. Only an NPC with a character's `sprite`.
+
+```lisp
+(on event chase (run right 18) (stance down) (say "Hana: Ah...!"))
+```
+
+## `camera`
+
+```
+(camera npc)
+(camera party)
+```
+
+Map. The camera pans to the NPC named `npc` and follows it while it's
+there, or back to the party: for scenes, with `lock`. A battle takes the
+camera back.
+
 ## `pose`
 
 ```
@@ -670,7 +700,8 @@ like a warp object; the script ends there.
 
 Map. A battle against the NPC named `npc` on the map, as `monster` from
 `monsters.lisp`; waits until it's over, then `(won)` and `(lost)` say how
-it went. Losing it isn't game over.
+it went. Losing it isn't game over, unless it's `(fight npc monster
+deadly)`.
 
 ```lisp
 (fight monk master)
@@ -977,10 +1008,11 @@ top of it. An overkill gives each two goes. Cards drop only with the Cards.
 (trigger name)
 ```
 
-Battle. `end-battle`: the battle's over, nobody winning (what follows still
-says and triggers things, nothing else). `trigger`: once the battle's
-over, every NPC on the map with `(on event name …)` runs it. The bear,
-given honey:
+`end-battle`, battle: the battle's over, nobody winning (what follows still
+says and triggers things, nothing else). `trigger`: every NPC on the map
+with `(on event name …)` runs it, in a monster's script once the battle's
+over, in a map's right after; a scene's cues, each NPC acting its part
+(`game/maps/ambush.lisp`). The bear, given honey:
 
 ```lisp
 (on item honey (end-battle) (trigger card-game))

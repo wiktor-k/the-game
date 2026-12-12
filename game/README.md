@@ -189,7 +189,16 @@ holds three
 (`MAX_PARTY`); `(join …)` with no room does nothing, so check
 `(party-full)` first. Whoever leaves keeps their stats and skills (the save
 keeps them too) for when they join again; the first in the party is the one
-walking on the map, the others `FOLLOW_GAP` steps behind each other.
+walking on the map, the others `FOLLOW_GAP` steps behind each other. One
+who joins steps out of the NPC whose script has them join, then walks into
+line.
+
+Hana (`Princess`) joins on the bridge past the forest's frozen puddle
+(`bridge.tmx`, `ambush.lisp`): walking onto it, Rin hears footsteps, the
+camera follows Hana running from Kagemaru, a rogue ninja (`NinjaDark`,
+`kagemaru` in `monsters.lisp`); she falls, he raises his blade, she joins
+and they fight him, a deadly fight; beaten, he vanishes, swearing revenge.
+Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand.
 
 ## Battles
 

@@ -7,6 +7,15 @@
 
 ## Next
 
+- The ambush on the bridge (2026-12-12), first pass done (map, scene,
+  Hana, Kagemaru with plain attacks and Sap). Next: Hana's Prayer Wand with
+  Care burned in (lent, castable in full while held, no AP) and a second
+  Care scroll half learnt, from party.lisp `(scrolls …)`; Kagemaru's
+  techniques (those the scrolls teach) and `(retreat)`: at low HP he says
+  his line and leaves in smoke, the battle counting as won (AP, gold,
+  drops), instead of being beaten then vanishing on the map. A `(music …)`
+  command, so the bridge's Tension stops once it's over.
+
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.
   - Good gear, the rest: Mind and Life (max MP and HP) burned into

@@ -48,6 +48,9 @@ impl Dir {
 pub enum Sprite {
     /// Character sprite sheet: columns are directions, rows walking frames.
     Character(&'static Sheet),
+    /// A character standing in a pose, see [`crate::items::Poses`]: one
+    /// frame, or one for each direction.
+    Posed(&'static Sheet, bool),
     /// Animal sprite sheet: two 16×16 frames side by side, seen from the
     /// side facing right, mirrored when it walks left; and the row its feet
     /// are on.
@@ -211,6 +214,15 @@ impl Actor {
                     self.walk / 8 % frames
                 };
                 sheet.draw_tile(d, (column, frame as i32), self.px())
+            }
+            Sprite::Posed(sheet, directional) => {
+                let column = match (directional, self.dir) {
+                    (false, _) | (true, Dir::Down) => 0,
+                    (true, Dir::Up) => 1,
+                    (true, Dir::Left) => 2,
+                    (true, Dir::Right) => 3,
+                };
+                sheet.draw_tile(d, (column, 0), self.px())
             }
             Sprite::Big(sheet) => {
                 let size = sheet.size().height;

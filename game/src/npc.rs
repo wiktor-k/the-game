@@ -9,13 +9,15 @@ use crate::{
     assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
-    items::{self, Party, SLOTS, Spell, Stats, cursed},
+    items::{self, Party, Poses, SLOTS, Spell, Stats, cursed},
     map::{Map, TILE},
     skills,
 };
 
-/// Walking speed in sub-pixels per tick.
+/// Walking speed in sub-pixels per tick, a stroll; and running speed, as
+/// fast as the party runs.
 const SPEED: i32 = 8;
+const RUN_SPEED: i32 = 3 * SUBPX / 2;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 const MAX_OPS_PER_TICK: usize = 64;
 
@@ -106,6 +108,7 @@ impl Cmp {
 pub enum Op {
     Say(&'static str),
     Walk(Dir, u8),
+    Run(Dir, u8),
     Face(Dir),
     FacePlayer,
     Wait(u16),
@@ -152,6 +155,9 @@ pub enum Op {
     },
     /// Monsters' only, see `Battle`.
     EndBattle,
+    /// Every NPC on the map with an `(on event name …)` runs it: from a
+    /// map's script once this tick's scripts have run, from a monster's
+    /// once the battle's over.
     Trigger(&'static str),
     JumpIfLost {
         value: bool,
@@ -282,6 +288,12 @@ pub enum Op {
     GiveCards,
     /// The party stands in a pose on the map, `None` as usual.
     Pose(Option<Pose>),
+    /// The NPC itself stands in a pose, `None` as usual, see
+    /// [`NpcDef::poses`].
+    Stance(Option<Pose>),
+    /// The camera follows the NPC with this name, panning there; `None`,
+    /// the party again.
+    Camera(Option<&'static str>),
     /// The map's weather from now till it's left: so many clouds' shadows,
     /// rain or not, so many falling leaves.
     Clouds(u8),
@@ -318,10 +330,11 @@ pub enum Op {
     /// Takes one of what was picked, see [`Op::Use`].
     TakePicked,
     /// A battle against the NPC named `npc` as monster `monster`; waits
-    /// until it's over. Losing it isn't the end.
+    /// until it's over. Losing it isn't the end, unless it's `deadly`.
     Fight {
         npc: &'static str,
         monster: u16,
+        deadly: bool,
     },
     /// A game of cards against `who`, see `duel`; waits until it's over.
     Cards {
@@ -355,10 +368,11 @@ pub(crate) fn roll(rng: &mut u32) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fight {
     None,
-    /// Waiting for it to start and end.
+    /// Waiting for it to start and end; losing a `deadly` one is the end.
     Asking {
         npc: &'static str,
         monster: u16,
+        deadly: bool,
     },
     /// A game of cards, waiting for it to start and end.
     Cards {
@@ -484,6 +498,8 @@ pub struct NpcDef {
     #[allow(dead_code)]
     pub name: &'static str,
     pub sprite: Sprite,
+    /// A character's poses, for `(stance …)`: only if its script has one.
+    pub poses: Option<&'static Poses>,
     /// For chests: the flag that says it's open.
     pub chest: Option<u16>,
     /// What a chest-like tile object looks like open; `None` for a chest.
@@ -564,6 +580,12 @@ pub struct World<'a> {
     /// Puffs of smoke on the map, see [`Op::Vanish`]: where, and ticks
     /// since.
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
+    /// Where whoever just joined the party comes from, see [`Op::Join`].
+    pub joined_at: &'a mut Option<Point>,
+    /// Whom the camera follows, see [`Op::Camera`].
+    pub camera: &'a mut Option<&'static str>,
+    /// Events a script triggered this tick, see [`Op::Trigger`].
+    pub events: &'a mut heapless::Vec<&'static str, 4>,
     /// The map's clouds, rain and falling leaves.
     pub weather: &'a mut crate::weather::Weather,
     pub leaves: &'a mut crate::leaves::Leaves,
@@ -606,8 +628,8 @@ pub struct Sleep {
 enum Wait {
     Ready,
     Ticks(u16),
-    /// Direction and sub-pixels left to walk.
-    Walk(Dir, i32),
+    /// Direction, sub-pixels left to walk and how many a tick.
+    Walk(Dir, i32, i32),
     /// The same, wandering: given up when something's in the way, so
     /// nobody waits on anybody for good.
     Stroll(Dir, i32),
@@ -816,9 +838,9 @@ impl Npc {
                     thread.wait = Wait::Ticks(n - 1);
                     break;
                 }
-                Wait::Walk(dir, left) if left > 0 => {
-                    moved = self.walk(dir, SPEED.min(left), me, world);
-                    thread.wait = Wait::Walk(dir, left - moved);
+                Wait::Walk(dir, left, speed) if left > 0 => {
+                    moved = self.walk(dir, speed.min(left), me, world);
+                    thread.wait = Wait::Walk(dir, left - moved, speed);
                     break;
                 }
                 Wait::Stroll(dir, left) if left > 0 => {
@@ -894,9 +916,14 @@ impl Npc {
                     *world.dialogue = Some(Dialogue::new(text, Some(me)));
                     thread.wait = Wait::Say;
                 }
-                Op::Walk(dir, tiles) => {
+                Op::Walk(dir, tiles) | Op::Run(dir, tiles) => {
                     self.actor.dir = dir;
-                    thread.wait = Wait::Walk(dir, i32::from(tiles) * TILE * SUBPX);
+                    let speed = if let Op::Run(..) = op {
+                        RUN_SPEED
+                    } else {
+                        SPEED
+                    };
+                    thread.wait = Wait::Walk(dir, i32::from(tiles) * TILE * SUBPX, speed);
                 }
                 Op::Face(dir) => self.actor.dir = dir,
                 Op::FacePlayer => {
@@ -963,7 +990,22 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
-                Op::EndBattle | Op::Trigger(_) => {}
+                Op::EndBattle => {}
+                Op::Trigger(event) => {
+                    if world.events.push(event).is_err() {
+                        let _ = world.traps.push("trigger: too many events at once");
+                    }
+                }
+                Op::Stance(pose) => {
+                    let posed = |sheet, directional| Sprite::Posed(sheet, directional);
+                    self.actor.sprite = match (pose, self.def.poses) {
+                        (Some(Pose::Attack), Some(p)) => posed(p.attack, true),
+                        (Some(Pose::Down), Some(p)) => posed(p.down, false),
+                        (Some(Pose::Cheer), Some(p)) => posed(p.cheer, false),
+                        _ => self.def.sprite,
+                    };
+                }
+                Op::Camera(npc) => *world.camera = npc,
                 Op::JumpIfWon { value, target } => {
                     if (self.won == Some(true)) == value {
                         thread.pc = target;
@@ -1085,7 +1127,10 @@ impl Npc {
                             Some(i) => world.bench.remove(i),
                             None => Stats::new(member),
                         };
-                        let _ = world.party.push(stats);
+                        // They step out of the NPC that has them join.
+                        if world.party.push(stats).is_ok() && self.present() {
+                            *world.joined_at = Some(self.actor.pos);
+                        }
                     }
                 }
                 // Anyone but the last one; the next one leads if the leader
@@ -1161,12 +1206,20 @@ impl Npc {
                         *n = n.saturating_sub(1);
                     }
                 }
-                Op::Fight { npc, monster } => {
+                Op::Fight {
+                    npc,
+                    monster,
+                    deadly,
+                } => {
                     if world.dialogue.is_some() || *world.fight != Fight::None {
                         thread.pc -= 1;
                         break;
                     }
-                    *world.fight = Fight::Asking { npc, monster };
+                    *world.fight = Fight::Asking {
+                        npc,
+                        monster,
+                        deadly,
+                    };
                     thread.wait = Wait::Fight;
                 }
                 Op::Cards {

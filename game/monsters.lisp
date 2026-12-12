@@ -144,6 +144,14 @@
   (on attacked
     (unless (alone) (say "Counter: Fire!") (fire 40)))
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
+; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
+; than the Cyclops; Sap starves a healer of MP.
+(monster kagemaru "Kagemaru" "NinjaDark" (hp 900) (attack 30) (defense 14) (speed 10) (ap 500) (gold 500)
+  (music "17 - Fight") (boss)
+  (on turn
+    (if (chance 30)
+      (do (say "Your magic is mine!") (sap 4))
+      (attack))))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
   (music "34  - Fight") (boss) (absorb ice)
   (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
