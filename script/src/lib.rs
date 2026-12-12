@@ -169,6 +169,12 @@ pub enum Op {
     Choice(String, usize),
     /// Adds a character to the party.
     Join(u16),
+    /// For a scene: the party stands side by side, facing the leader's
+    /// way, till the player walks.
+    Spread,
+    /// For a scene: the party turns to this character among them, and they
+    /// to the leader, till the player walks.
+    TurnTo(u16),
     /// Takes a character out of the party, but never the leader; their gear
     /// goes in the bag.
     Leave(u16),
@@ -302,6 +308,12 @@ pub enum Op {
     UseOwn(u16),
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
+    /// A technique from skills.lisp, by number: a strike that much harder,
+    /// at one of the party, and with a zone, those beside them too.
+    Tech(u16),
+    /// A Mirror on the monster itself, for so many of its turns: the
+    /// party's spells come back at whoever cast them.
+    Mirror(u8),
     Spell(Spell, u16),
     /// Uses up a scroll, an item, casting its spell; it shows which.
     Cast(u16),
@@ -434,6 +446,8 @@ impl Op {
             Op::Flee => "Op::Flee".into(),
             Op::Retreat => "Op::Retreat".into(),
             Op::Snatch(item) => format!("Op::Snatch({item})"),
+            Op::Tech(skill) => format!("Op::Tech({skill})"),
+            Op::Mirror(turns) => format!("Op::Mirror({turns})"),
             Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
             Op::DropCard { card, chance } => {
                 format!("Op::DropCard {{ card: {card}, chance: {chance} }}")
@@ -461,6 +475,8 @@ impl Op {
             Op::Ask(text) => format!("Op::Ask({text:?})"),
             Op::Choice(text, target) => format!("Op::Choice({text:?}, {target})"),
             Op::Join(member) => format!("Op::Join({member})"),
+            Op::Spread => "Op::Spread".into(),
+            Op::TurnTo(member) => format!("Op::TurnTo({member})"),
             Op::Leave(member) => format!("Op::Leave({member})"),
             Op::Hide => "Op::Hide".into(),
             Op::Vanish => "Op::Vanish".into(),
@@ -2140,6 +2156,8 @@ pub enum Calc {
     Sub,
     Mul,
     Div,
+    /// What's left after dividing.
+    Rem,
 }
 
 impl Calc {
@@ -2150,6 +2168,7 @@ impl Calc {
             Calc::Sub => Some(a.saturating_sub(b)),
             Calc::Mul => Some(a.saturating_mul(b)),
             Calc::Div => a.checked_div(b),
+            Calc::Rem => a.checked_rem(b),
         }
     }
 }
@@ -2372,6 +2391,8 @@ const MONSTER_COMMANDS: &[&str] = &[
     "flee",
     "retreat",
     "snatch",
+    "tech",
+    "mirror",
     "end-battle",
     "trigger",
     "set",
@@ -2871,7 +2892,7 @@ impl<'a> Compiler<'a> {
         let battle = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
             "revive", "drop", "flee", "pass", "become", "summon", "split", "use", "snatch",
-            "retreat",
+            "retreat", "tech", "mirror",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -2893,6 +2914,19 @@ impl<'a> Compiler<'a> {
             "snatch" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Snatch(self.item(&args[0])?));
+            }
+            "tech" => {
+                arity(1..=1)?;
+                let id = symbol(&args[0])?;
+                let tech = self.skills.iter().position(|s| s.id == id);
+                match tech.filter(|&n| matches!(self.skills[n].kind, SkillKind::Tech(..))) {
+                    Some(n) => self.ops.push(Op::Tech(n as u16)),
+                    None => return Err(format!("line {line}: no technique {id}")),
+                }
+            }
+            "mirror" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Mirror(int(&args[0], 1..=9)? as u8));
             }
             "sap" => {
                 arity(1..=1)?;
@@ -3091,13 +3125,18 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::End);
             }
-            "join" | "leave" => {
+            "join" | "leave" | "turn-to" => {
                 arity(1..=1)?;
                 let member = self.character(&args[0])?;
                 self.ops.push(match head {
                     "join" => Op::Join(member),
+                    "turn-to" => Op::TurnTo(member),
                     _ => Op::Leave(member),
                 });
+            }
+            "spread" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Spread);
             }
             "vanish" => {
                 arity(0..=0)?;
@@ -3686,6 +3725,7 @@ impl<'a> Compiler<'a> {
             "-" => Some(Calc::Sub),
             "*" => Some(Calc::Mul),
             "/" => Some(Calc::Div),
+            "%" => Some(Calc::Rem),
             _ => None,
         };
         match form(expr)? {
@@ -3706,7 +3746,7 @@ impl<'a> Compiler<'a> {
             }
             (_, _, line) => Err(format!(
                 "line {line}: expected a number, (money), (count item), or (+ a b), \
-                 (- a b), (* a b) or (/ a b)"
+                 (- a b), (* a b), (/ a b) or (% a b)"
             )),
         }
     }
@@ -4232,13 +4272,17 @@ mod tests {
             (give-money (* (count potion) 10 2))
             (when (= (money) (+ 5 40)) (say "right"))
             (when (> (- 1 2 3) 0) (say "below 0"))
-            (when (= (/ 7 2) 3) (say "rounds down")))"#;
+            (when (= (/ 7 2) 3) (say "rounds down"))
+            (when (= (% 7 5) 2) (say "what's left")))"#;
         let mut state = State {
             gold: 12,
             items: [2, 0],
             ..State::default()
         };
-        assert_eq!(talk(src, &mut state), ["40 gold", "right", "rounds down"]);
+        assert_eq!(
+            talk(src, &mut state),
+            ["40 gold", "right", "rounds down", "what's left"]
+        );
         let by_0 = Num::Calc(Calc::Div, Box::new(Num::Int(1)), Box::new(Num::Int(0)));
         assert_eq!(by_0.value(&|n| num(n, &state)), None);
         let script = compile(
@@ -4627,6 +4671,10 @@ mod tests {
             r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (snatch potion)) (on dead (retreat)))"#;
         let ops = &monsters_of(src).unwrap()[0].script.ops;
         assert!(ops.contains(&Op::Snatch(0)) && ops.contains(&Op::Retreat));
+        // A technique of its own, and a Mirror on itself.
+        let src = r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (mirror 3) (tech fury)))"#;
+        assert!(monsters_of(src).unwrap_err().contains("no technique fury"));
+        assert!(monster_err("(on turn (mirror 10))").contains("1..=9"));
         assert!(err("(on interact (retreat))").contains("is for monsters"));
         // Running away is a monster's; a rare kind must be one.
         assert!(err("(on interact (flee))").contains("is for monsters"));
@@ -5375,6 +5423,15 @@ mod tests {
             "Op::Stance(Some(Pose::Attack))"
         );
         assert_eq!(Op::Camera(None).to_rust(), "Op::Camera(None)");
+        // The party stood for a scene.
+        let ops = compile(
+            "(on start (spread) (turn-to rin))",
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap()
+        .ops;
+        assert_eq!(ops[..2], [Op::Spread, Op::TurnTo(1)]);
         assert!(err("(on start (stance sit))").contains("stand, attack, down or cheer"));
         assert!(err("(on start (fight villain slime softly))").contains("deadly"));
     }

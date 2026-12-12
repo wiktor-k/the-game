@@ -91,7 +91,8 @@
   (immune ice)
   (on turn (when (chance 10) (rock 35)) (attack))
   (on dead
-    (drop question-seed 1) (drop spring-water 2) (drop skull-card 3) (drop wall-scroll 3) (drop sushi 5) (drop rock-scroll 15) (drop cookie 25)
+    (drop question-seed 1) (drop skull-card 3) (drop wall-scroll 3) (drop sushi 5) (drop spring-water 10) (drop rock-scroll 15)
+    (drop cookie 25)
     (drop apple 50)
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (ap 20) (gold 10)
@@ -104,10 +105,13 @@
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
-  (on dead (drop question-seed 1) (drop life-scroll 2) (drop spring-water 3) (drop heal-scroll 4) (drop mushroom-card 5) (drop ginseng 8) (drop apple 40)))
+  (on dead
+    (drop question-seed 1) (drop life-scroll 2) (drop heal-scroll 4) (drop mushroom-card 5) (drop ginseng 8) (drop spring-water 12)
+    (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
-  (on dead (drop question-seed 1) (drop fury-scroll 2) (drop spider-card 5) (drop yakitori 15) (drop apple 40)))
+  (on dead
+    (drop question-seed 1) (drop fury-scroll 2) (drop spider-card 5) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
 ; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
@@ -145,10 +149,12 @@
     (unless (alone) (say "Counter: Fire!") (fire 40)))
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
-; than the Cyclops; Sap starves a healer of MP. Below 40% HP he takes the
-; Hero's Amulet, for good (the bridge's villain sets amulet-stolen on
+; than the Cyclops, but softer, so the party's blows tell. A Mirror for
+; three of his turns, then two without, for spells; the techniques the
+; scrolls teach; Sap now and then. Below 40% HP he takes the Hero's
+; Amulet, for good (the bridge's villain sets amulet-stolen on
 ; took-amulet); beaten, he gets away in smoke, the battle won.
-(monster kagemaru "Kagemaru" "NinjaDark" (hp 900) (attack 30) (defense 14) (speed 10) (ap 500) (gold 500)
+(monster kagemaru "Kagemaru" "NinjaDark" (hp 750) (attack 30) (defense 4) (speed 10) (ap 500) (gold 500)
   (music "17 - Fight") (boss)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
@@ -157,8 +163,15 @@
       (trigger took-amulet)
       (say "Oh? What do we have here?")
       (snatch amulet))
-    (if (chance 30)
-      (do (say "Your magic is mine!") (sap 4))
+    (when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
+    (when (chance 15) (say "Your magic is mine!") (sap 4))
+    (one-of
+      (tech quick-draw)
+      (tech passing-cut)
+      (tech stone-skip)
+      (tech pinwheel)
+      (tech falling-petals)
+      (attack)
       (attack)))
   (on hit
     (when (and (hp-below 40) (not self:took))
@@ -168,7 +181,7 @@
       (snatch amulet)))
   (on dead
     (drop smoke-bomb 100)
-    (say "You'll pay for this. This isn't over!")
+    (say "Tch... This isn't over!")
     (retreat)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
   (music "34  - Fight") (boss) (absorb ice)

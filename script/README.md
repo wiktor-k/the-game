@@ -620,6 +620,25 @@ again. Only an NPC with a character's `sprite`.
 (on event chase (run right 18) (stance down) (say "Hana: Ah...!"))
 ```
 
+## `spread`, `turn-to`
+
+```
+(spread)
+(turn-to character)
+```
+
+Map. For a scene, till the player walks: `spread` stands the party side by
+side, facing the leader's way, each where they can walk to from the
+leader; `turn-to` turns them all to `character` among them, and them to
+the leader (after a `spread`, as they'll stand).
+
+```lisp
+(spread)
+(turn-to hana)
+(wait 20)
+(say "Hana: Thank you...")
+```
+
 ## `camera`
 
 ```
@@ -1002,19 +1021,29 @@ top of it. An overkill gives each two goes. Cards drop only with the Cards.
 (on dead (drop raw-meat 100) (drop wall-scroll 10))
 ```
 
-## `snatch`, `retreat`
+## `snatch`, `retreat`, `tech`, `mirror`
 
 ```
 (snatch item)
 (retreat)
+(tech id)
+(mirror turns)
 ```
 
 Battle. `snatch` takes `item` for good, out of the bag or off whoever wears
 it, and says so: a scene's theft, it always lands. `retreat`: gone in a
 puff of smoke, beaten as if it had fallen, even from a `fight`: its AP,
 gold and its `(on dead …)` drops the party's, what it stole gone with it.
-In `(on dead …)`, it gets away instead of falling (Kagemaru in
-`monsters.lisp`).
+In `(on dead …)`, it gets away instead of falling. `tech`: a technique
+from `skills.lisp`, named, a strike that much harder at one of the party;
+a zone's (`shuriken`, `spin`) at those beside them too. `mirror`: a
+Mirror on itself for so many of its turns, its ring showing it; the
+party's spells at it come back at whoever cast them. All of them
+Kagemaru's in `monsters.lisp`, a Mirror every fifth turn:
+
+```lisp
+(when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
+```
 
 ## `end-battle`, `trigger`
 
@@ -1077,9 +1106,9 @@ Where a number is compared or given:
 - `(money)`: the money there is. Map.
 - `(count item)`: how many are in the bag. Map.
 - `(turn)`: the monster's turn, from 1 (a lost turn counts). Battle.
-- `(+ a b)`, `(- a b)`, `(* a b)`, `(/ a b)`: two of them worked out; more
-  than two, from the left. Never below 0; a division rounds down, and by 0
-  it traps and is 0.
+- `(+ a b)`, `(- a b)`, `(* a b)`, `(/ a b)`, `(% a b)`: two of them worked
+  out, `%` what's left after dividing; more than two, from the left. Never
+  below 0; a division rounds down, and by 0 it traps and is 0.
 
 ```lisp
 (when (>= (money) (* 2 (count apple))) …)

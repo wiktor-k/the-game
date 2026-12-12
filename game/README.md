@@ -207,7 +207,12 @@ names his old friend Tetsu in Grod. Leaving home the first time, Mom
 calls the Hero back and gives the Amulet, a family heirloom (`got-amulet`,
 in `home.tmx`); Kagemaru takes it in the fight below 40% HP, off whoever
 wears it or out of the bag (`(snatch amulet)`), and beaten, he gets away
-in smoke (`(retreat)`), the battle won.
+in smoke (`(retreat)`), the battle won. Softer than the Cyclops (DEF 4)
+so blows tell, he keeps a Mirror up three of every five turns (spells at
+him come back), uses the techniques the scrolls teach (Pinwheel and
+Falling Petals hit those beside the target too) and Sap now and then.
+After the fight the party stands side by side, turned to Hana as she
+speaks (`(spread)`, `(turn-to hana)`); at the elder's, side by side.
 
 ## Battles
 

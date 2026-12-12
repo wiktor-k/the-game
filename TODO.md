@@ -7,14 +7,14 @@
 
 ## Next
 
-- The ambush on the bridge (2026-12-12), first pass done (map, scene,
-  Hana, Kagemaru with plain attacks and Sap). Next: Hana's Prayer Wand with
+- The ambush on the bridge (2026-12-12): done but Hana's Prayer Wand with
   Care burned in (lent, castable in full while held, no AP) and a second
-  Care scroll half learnt, from party.lisp `(scrolls …)`; Kagemaru's
-  techniques (those the scrolls teach) and `(retreat)`: at low HP he says
-  his line and leaves in smoke, the battle counting as won (AP, gold,
-  drops), instead of being beaten then vanishing on the map. A `(music …)`
-  command, so the bridge's Tension stops once it's over.
+  Care scroll half learnt, from party.lisp `(scrolls …)`; the Lotus Charm
+  recoloured white and pink (the Amulet keeps the gold pendant). A
+  `(music …)` command, so the bridge's Tension stops once it's over.
+- Playtest (2026-12-12): stat scrolls are rare, so the party's blows barely
+  grow from boss to boss; Kagemaru's DEF lowered for now. MP runs out:
+  Spring Water sold at the shop (60) and dropped more often.
 
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.

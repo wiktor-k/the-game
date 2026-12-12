@@ -93,9 +93,10 @@
   "Plenty to share."
   (price 100))
 
-; Rare: a little MP back.
+; A little MP back: sold, and dropped now and then.
 (item spring-water "Spring Water" "Potion/WaterPot.png" (mp 10)
-  "From a hidden spring. It clears the head.")
+  "From a hidden spring. It clears the head."
+  (price 60))
 
 (item ginseng "Ginseng" "Food/TeaLeaf.png" (revive 30)
   "Bitter, but it wakes."

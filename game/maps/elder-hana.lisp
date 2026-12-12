@@ -5,6 +5,8 @@
 (on touch
   (lock)
   (hide)
+  (spread)
+  (wait 20)
   (say "Elder: Back so soon? And who is this young lady?")
   (say "Hana: I'm Hana, from the lotus shrine across the river. Elder, I've come to ask for your help."
     "Dark forces swarm the shrine, and a ninja called Kagemaru hunts what it guards."

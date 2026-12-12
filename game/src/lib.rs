@@ -310,6 +310,9 @@ pub struct Game {
     panning: bool,
     /// Where whoever just joined comes from: the NPC that had them join.
     joined_at: Option<Point>,
+    /// Where each follower stands for a scene, and which way they face,
+    /// instead of in line, till the player walks: see [`npc::Stage`].
+    staged: heapless::Vec<Step, MAX_PARTY>,
     /// Notes like "Got Big Sword", shown one after another, and how long
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
@@ -612,6 +615,7 @@ impl Game {
             camera_on: None,
             panning: false,
             joined_at: None,
+            staged: heapless::Vec::new(),
             notes: heapless::Deque::new(),
             note_ticks: 0,
             shop: None,
@@ -700,6 +704,10 @@ impl Game {
         }
         let members = self.party.len().saturating_sub(1);
         self.followers.truncate(members);
+        // Staged for a scene till the player walks.
+        if walking {
+            self.staged.clear();
+        }
         let here = Step {
             pos: self.player.pos,
             dir: self.player.dir,
@@ -710,6 +718,7 @@ impl Game {
                 .or(self.trail.back())
                 .copied()
                 .unwrap_or(here);
+            let step = self.staged.get(i).copied().unwrap_or(step);
             let character = usize::from(self.party[i + 1].character);
             let sprite = Sprite::Character(assets::CHARACTERS[character].sprite);
             if i >= self.followers.len() {
@@ -736,6 +745,79 @@ impl Game {
             } else {
                 (f.pos, f.dir) = (step.pos, step.dir);
                 f.walk = if walking { f.walk + 1 } else { 0 };
+            }
+        }
+    }
+
+    /// Stands the party for a scene, see [`npc::Stage`]: side by side,
+    /// each where they can walk to from the leader; or turned to one of
+    /// them, who turns to the leader.
+    fn stage_party(&mut self, stage: npc::Stage) {
+        let (leader, dir, level) = (self.player.pos, self.player.dir, self.player.level);
+        const TILE: i32 = map::TILE;
+        match stage {
+            npc::Stage::Spread => {
+                self.staged.clear();
+                let side = match dir {
+                    Dir::Up | Dir::Down => Point::new(TILE, 0),
+                    Dir::Left | Dir::Right => Point::new(0, TILE),
+                };
+                let back = match dir {
+                    Dir::Up => Point::new(0, TILE),
+                    Dir::Down => Point::new(0, -TILE),
+                    Dir::Left => Point::new(TILE, 0),
+                    Dir::Right => Point::new(-TILE, 0),
+                };
+                let at = self.player.px();
+                let spots = [
+                    side,
+                    -side,
+                    side * 2,
+                    -side * 2,
+                    back,
+                    back + side,
+                    back - side,
+                ];
+                let mut taken: heapless::Vec<Point, MAX_PARTY> = heapless::Vec::new();
+                for follower in self.followers.iter() {
+                    let free = spots
+                        .iter()
+                        .map(|&d| at + d)
+                        .find(|&to| !taken.contains(&to) && self.can_walk(follower, None, at, to));
+                    let to = free.unwrap_or(at);
+                    let _ = taken.push(to);
+                    let pos = to * actor::SUBPX;
+                    let _ = self.staged.push(Step { pos, dir, level });
+                }
+            }
+            npc::Stage::TurnTo(character) => {
+                let Some(j) = self.party.iter().position(|s| s.character == character) else {
+                    return;
+                };
+                // Where they stand, or will, staged already.
+                let pos = |k: usize| match k {
+                    0 => leader,
+                    k => (self.staged.get(k - 1).map(|s| s.pos))
+                        .or(self.followers.get(k - 1).map(|f| f.pos))
+                        .unwrap_or(leader),
+                };
+                // They turn to the leader; the leader, if it's them, to the
+                // next.
+                let theirs = Dir::towards(pos(j), pos(usize::from(j == 0)));
+                let facing = |k: usize| {
+                    if k == j {
+                        theirs
+                    } else {
+                        Dir::towards(pos(k), pos(j))
+                    }
+                };
+                let staged = (1..self.party.len()).map(|k| Step {
+                    pos: pos(k),
+                    dir: facing(k),
+                    level,
+                });
+                let staged: heapless::Vec<Step, MAX_PARTY> = staged.collect();
+                (self.player.dir, self.staged) = (facing(0), staged);
             }
         }
     }
@@ -2010,6 +2092,7 @@ impl Game {
         (self.dialogue, self.sleep) = (None, None);
         (self.shift, self.shift_to) = (Point::zero(), Point::zero());
         (self.camera_on, self.panning) = (None, false);
+        self.staged.clear();
         (self.pick, self.bumped, self.fishing) = (Pick::None, None, None);
         self.start_music();
         self.reset_trail();
@@ -2096,6 +2179,7 @@ impl Game {
         let (mut warp, mut healed) = (None, false);
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
+        let mut stage = None;
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -2124,6 +2208,7 @@ impl Game {
                 camera: &mut camera,
                 events: &mut events,
                 joined_at: &mut self.joined_at,
+                stage: &mut stage,
                 player: &self.player,
                 actors: &actors,
             };
@@ -2132,6 +2217,9 @@ impl Game {
         }
         if camera != self.camera_on {
             (self.camera_on, self.panning) = (camera, true);
+        }
+        if let Some(stage) = stage {
+            self.stage_party(stage);
         }
         // What the scripts set off, for whoever's waiting for it.
         for event in events {
@@ -4869,6 +4957,32 @@ mod tests {
         assert_eq!(sit_through(&mut game, Dir::Up), "", "without Hana");
         let _ = game.party.push(Stats::new(who("hana")));
         game.enter(&elder);
+        // Walked in, they stand side by side, facing him.
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        while game.dialogue.is_none() {
+            game.update(up);
+        }
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+        let at = game.player.px();
+        let mut beside: Vec<_> = game
+            .followers
+            .iter()
+            .map(|f| (f.px() - at, f.dir))
+            .collect();
+        beside.sort_by_key(|(d, _)| d.x);
+        let tile = map::TILE;
+        assert_eq!(
+            beside,
+            [
+                (Point::new(-tile, 0), Dir::Up),
+                (Point::new(tile, 0), Dir::Up)
+            ]
+        );
         let said = sit_through(&mut game, Dir::Up);
         for line in ["best people", "so young", "amulet", "glows", "Tetsu"] {
             assert!(said.contains(line), "{line}: {said}");
@@ -4946,9 +5060,25 @@ mod tests {
         };
         let mut game = scene(true);
         let done = assets::FLAG_NAMES.iter().position(|&f| f == "ambush-done");
+        let mut faced = false;
         for _ in 0..3000 {
             if game.flags[done.unwrap()] && game.dialogue.is_none() {
                 break;
+            }
+            // Hana speaking to them: they face her, she them.
+            if game
+                .dialogue
+                .as_ref()
+                .is_some_and(|d| d.text.contains("I'm Hana"))
+            {
+                let to_hana = |from: Point| Dir::towards(from, game.followers[1].pos);
+                assert_eq!(game.player.dir, to_hana(game.player.pos));
+                assert_eq!(game.followers[0].dir, to_hana(game.followers[0].pos));
+                assert_eq!(
+                    game.followers[1].dir,
+                    Dir::towards(game.followers[1].pos, game.player.pos)
+                );
+                faced = true;
             }
             match &game.dialogue {
                 Some(_) if game.battle.is_none() => tap(&mut game, PRESS_A),
@@ -4958,7 +5088,7 @@ mod tests {
                 }
             }
         }
-        assert!(game.flags[done.unwrap()], "not over");
+        assert!(game.flags[done.unwrap()] && faced, "not over");
         let gone = |name: &str| game.npcs.iter().all(|n| n.def.name != name || !n.present());
         assert!(gone("villain") && gone("girl"));
         assert_eq!((game.party.len(), game.camera_on), (3, None));
@@ -6038,6 +6168,62 @@ mod battle_tests {
         assert_eq!(game.gold, gold + 500);
         assert_eq!((game.inventory[bomb], game.inventory[amulet]), (1, 0));
         assert!(game.npcs.iter().all(|n| n.monster.is_none() || n.hidden));
+    }
+
+    /// Kagemaru opens with a Mirror, three of his turns: a spell at him
+    /// comes back at whoever cast it, his ring showing it; then two turns
+    /// without. His zone techniques hit those beside the target too.
+    #[test]
+    fn kagemaru_mirrors_and_sweeps() {
+        let kagemaru = assets::MONSTERS.iter().position(|m| m.name == "Kagemaru");
+        let arena = arena(kagemaru.unwrap() as u16);
+        let mut game = Game::with_map(Map::new(arena), Point::new(46, 46));
+        let rin = assets::CHARACTER_IDS
+            .iter()
+            .position(|&c| c == "rin")
+            .unwrap();
+        let _ = game.party.push(Stats::new(rin as u16));
+        game.update(Buttons::default());
+        gather(&mut game);
+        let fire = skill_index("fire");
+        for stats in game.party.iter_mut() {
+            (stats.max_hp, stats.hp, stats.defense, stats.mp) = (9999, 9999, 0, 99);
+        }
+        let seen = std::cell::Cell::new(false);
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().message().contains("Mirror")
+        });
+        fight_until(&mut game, &[], |game| {
+            let battle = game.battle.as_ref().unwrap();
+            seen.set(seen.get() || battle.ring(0).is_some());
+            battle.commanding()
+        });
+        for _ in 0..40 {
+            seen.set(seen.get() || game.battle.as_ref().unwrap().ring(0).is_some());
+            game.update(Buttons::default());
+        }
+        assert!(seen.get(), "no ring");
+        let battle = game.battle.as_mut().unwrap();
+        let (hp, theirs) = (game.party[0].hp, battle.enemy_hp(0));
+        game.party[0].learnt[fire] = 1;
+        battle.try_cast(&mut game.party, 0, fire, battle::Fighter::Enemy(0));
+        game.party[0].learnt[fire] = 0;
+        for _ in 0..120 {
+            game.update(Buttons::default());
+        }
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.enemy_hp(0), theirs, "through the Mirror");
+        assert!(game.party[0].hp < hp, "not back at the caster");
+        // A zone technique: two hit at once.
+        let both = std::cell::Cell::new(false);
+        fight_until(&mut game, &DEFEND, |game| {
+            let battle = game.battle.as_ref().unwrap();
+            let zone = ["Pinwheel", "Petals"]
+                .iter()
+                .any(|t| battle.message().contains(t));
+            both.set(zone && game.party.iter().all(|s| s.hp < 9999));
+            both.get()
+        });
     }
 
     /// Now and then a slime is a gold one, worth a lot, which runs away

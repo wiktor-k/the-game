@@ -143,6 +143,11 @@ enum Deed {
     Steal,
     /// This item for good, from the bag or off whoever wears it.
     Snatch(u16),
+    /// A technique, skill `n`: a harder strike, a zone's at those beside
+    /// too.
+    Tech(u16),
+    /// A Mirror on itself, for so many of its turns.
+    Mirror(u8),
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -345,6 +350,8 @@ struct Enemy {
     fled: bool,
     /// Gone in a puff of smoke, beaten as if fallen, see [`Deed::Retreat`].
     retreated: bool,
+    /// Its own turns left of a Mirror, the party's spells coming back.
+    mirror: u8,
     /// What can still be stolen from it, rarest first.
     steals: heapless::Vec<(u16, u8), MAX_STEALS>,
     /// What it stole from the party: back if it's beaten, lost if it flees.
@@ -384,6 +391,7 @@ impl Enemy {
             bubble: 0,
             fled: false,
             retreated: false,
+            mirror: 0,
             steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
             stolen: heapless::Vec::new(),
             overkilled: false,
@@ -721,6 +729,9 @@ pub struct Battle {
     boosts: [Option<(Boost, u8)>; MAX_PARTY],
     /// Turns each of the party has left behind a Mirror.
     mirrors: [u8; MAX_PARTY],
+    /// Those beside a monster's zone technique's target, hit with it, and
+    /// how hard: when it lands.
+    splash: heapless::Vec<(usize, u16), MAX_PARTY>,
     /// Ticks left of the heart over a party member who ate their favorite.
     hearts: [u16; MAX_PARTY],
     /// Whether the menu and messages are at the top, not the bottom; Y
@@ -807,6 +818,7 @@ impl Battle {
             guarding: 0,
             boosts: [None; MAX_PARTY],
             mirrors: [0; MAX_PARTY],
+            splash: heapless::Vec::new(),
             hearts: [0; MAX_PARTY],
             panel_top: false,
             practising: None,
@@ -1473,9 +1485,17 @@ impl Battle {
     }
 
     /// The colour of the ring around monster `e`, while it blinks on.
+    /// With a Mirror too, the two take turns.
     pub fn ring(&self, e: usize) -> Option<Rgb565> {
-        let on = (self.tick / RING_BLINK).is_multiple_of(2);
-        self.status(e).filter(|_| on).map(|status| status.look().0)
+        let blink = self.tick / RING_BLINK;
+        let status = self.status(e).map(|status| status.look().0);
+        let mirror = (self.enemies.get(e)?.mirror > 0).then_some(MIRROR_RING);
+        let ring = if blink.is_multiple_of(4) {
+            status.or(mirror)
+        } else {
+            mirror.or(status)
+        };
+        ring.filter(|_| blink.is_multiple_of(2))
     }
 
     fn alive(&self, fighter: Fighter, party: &Party) -> bool {
@@ -1547,8 +1567,12 @@ impl Battle {
         }
         // A boost counts down with its turns, as a Mirror does; Regen heals
         // at each.
-        if let Fighter::Party(m) = next {
-            self.mirrors[m] = self.mirrors[m].saturating_sub(1);
+        match next {
+            Fighter::Party(m) => self.mirrors[m] = self.mirrors[m].saturating_sub(1),
+            Fighter::Enemy(e) => {
+                let enemy = &mut self.enemies[e];
+                enemy.mirror = enemy.mirror.saturating_sub(1);
+            }
         }
         if let Fighter::Party(m) = next
             && let Some((boost, turns)) = self.boosts[m]
@@ -2515,6 +2539,9 @@ impl Battle {
                     } => {
                         if ticks == STEP_IN {
                             self.missed = !self.lands(who, target, party);
+                            if self.missed {
+                                self.splash.clear();
+                            }
                         }
                         if ticks == STEP_IN && self.missed {
                             self.popup(self.over(target), 0, Number::Miss);
@@ -2526,6 +2553,10 @@ impl Battle {
                             sound = Some(self.land(who, target, damage, party));
                             if critical {
                                 self.flash = FLASH_TICKS;
+                            }
+                            // A zone technique's: those beside, too.
+                            for (m, hurt) in core::mem::take(&mut self.splash) {
+                                self.land(who, Fighter::Party(m), hurt, party);
                             }
                             if let (true, Fighter::Enemy(e)) = (drain, who) {
                                 let enemy = &mut self.enemies[e];
@@ -2610,6 +2641,12 @@ impl Battle {
                                     let taken = damage.min(party[m].mp);
                                     party[m].mp -= taken;
                                     self.popup(self.spots[m], taken, Number::MpLost);
+                                }
+                                // A Mirror on it: nothing.
+                                (true, Fighter::Party(_), Fighter::Enemy(e))
+                                    if self.enemies[e].mirror > 0 =>
+                                {
+                                    self.say(format_args!("Reflected!"));
                                 }
                                 // The party's Sap: the caster gets it.
                                 (true, Fighter::Party(m), Fighter::Enemy(_)) => {
@@ -2851,6 +2888,8 @@ impl Battle {
                     | Op::Steal
                     | Op::Snatch(_)
                     | Op::Retreat
+                    | Op::Tech(_)
+                    | Op::Mirror(_)
                     | Op::Sap(_)
                     | Op::Spell(..)
                     | Op::Cast(_)
@@ -2869,6 +2908,8 @@ impl Battle {
                 Op::Drain => Some(Deed::Drain),
                 Op::Steal => Some(Deed::Steal),
                 Op::Snatch(item) => Some(Deed::Snatch(item)),
+                Op::Tech(skill) => Some(Deed::Tech(skill)),
+                Op::Mirror(turns) => Some(Deed::Mirror(turns)),
                 Op::Sap(mp) => Some(Deed::Sap(mp)),
                 Op::Spell(spell, damage) => Some(Deed::Spell(spell, damage)),
                 Op::Cast(item) => Some(Deed::Cast(usize::from(item))),
@@ -2956,6 +2997,8 @@ impl Battle {
                     *n = n.saturating_add(1);
                 }
                 Op::Jump(target) => pc = usize::from(target),
+                // One of the jumps after it, at random.
+                Op::OneOf(n) => pc += (self.roll() % u32::from(n.max(1))) as usize,
                 Op::JumpIfChance {
                     percent,
                     value,
@@ -3131,6 +3174,15 @@ impl Battle {
             let mend = Act::Mend { member: target, hp };
             return (Phase::Act(mend, 0), Some(Sfx::Heal));
         }
+        // A Mirror on itself, sparkling as healing does.
+        if let Deed::Mirror(turns) = deed {
+            self.enemies[e].mirror = turns;
+            let heal = Act::Heal {
+                party: 0,
+                enemies: 1 << e,
+            };
+            return (Phase::Act(heal, 0), Some(spell_look(Spell::Ice).sound));
+        }
         let attack = self.enemies[e].def.attack;
         let guard = if self.guarding & 1 << target != 0 {
             2
@@ -3186,6 +3238,44 @@ impl Battle {
                 // A scroll's spell sounds once it plays.
                 let sound = scroll.is_none().then_some(spell_look(spell).sound);
                 (Phase::Act(cast, 0), sound)
+            }
+            // A technique: a strike so much harder, named; a zone's at
+            // those beside the target too.
+            Deed::Tech(skill) => {
+                let skill = usize::from(skill);
+                let (hit, reach) = match SKILLS[skill].kind {
+                    Kind::Tech(hit, reach) => (hit, reach),
+                    _ => (100, Reach::One),
+                };
+                let zone = matches!(reach, Reach::Shuriken | Reach::Spin);
+                let attack = (u32::from(attack) * u32::from(hit) / 100).min(u16::MAX.into()) as u16;
+                self.say(format_args!(
+                    "{} uses {}!",
+                    self.enemies[e].def.name, SKILLS[skill].name
+                ));
+                self.splash.clear();
+                let (from, to) = (
+                    self.middle(Fighter::Enemy(e)),
+                    self.middle(Fighter::Party(target)),
+                );
+                for m in (0..party.len()).filter(|&m| m != target && party[m].hp > 0) {
+                    let at = self.middle(Fighter::Party(m));
+                    if zone && sweep::reaches(reach, from, to, at) {
+                        let guard = if self.guarding & 1 << m != 0 { 2 } else { 1 };
+                        let defense = self.party_defense(m, party).saturating_mul(guard);
+                        let hurt = self.damage(attack, defense);
+                        let _ = self.splash.push((m, hurt));
+                    }
+                }
+                let strike = Act::Strike {
+                    who: Fighter::Enemy(e),
+                    target: Fighter::Party(target),
+                    damage: self.damage(attack, defense),
+                    critical: false,
+                    kill: false,
+                    drain: false,
+                };
+                (Phase::Act(strike, 0), None)
             }
             _ => {
                 // Draining: half the damage, back to it.
@@ -3379,6 +3469,14 @@ impl Battle {
             self.land(who, target, damage, party);
             return;
         };
+        // Its Mirror sends the party's back at whoever cast it.
+        if self.enemies[e].mirror > 0
+            && let Fighter::Party(_) = who
+        {
+            self.say(format_args!("Reflected!"));
+            self.land(target, who, damage, party);
+            return;
+        }
         let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
         if heals {
             let enemy = &mut self.enemies[e];

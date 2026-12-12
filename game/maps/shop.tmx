@@ -108,8 +108,9 @@
       (unless shop-restocked
         (set shop-restocked)
         (say &quot;The mine's safe again, so the traders are back. Fresh stock!&quot;))
-      (shop apple onigiri cookie yakitori noodles honey roast-meat ginseng smoke-bomb ninjaku katana chain-mail))
-    (shop apple onigiri cookie yakitori noodles ginseng smoke-bomb ninjaku))
+      (shop apple onigiri cookie yakitori noodles honey roast-meat ginseng spring-water smoke-bomb ninjaku katana
+        chain-mail))
+    (shop apple onigiri cookie yakitori noodles ginseng spring-water smoke-bomb ninjaku))
   (say &quot;Come again, and mind the monsters!&quot;))</property>
     <property name="sprite" value="Villager4"/>
    </properties>

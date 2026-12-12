@@ -14,6 +14,15 @@ use crate::{
     skills,
 };
 
+/// How a scene stands the party, till the player walks: side by side,
+/// facing the leader's way; or all turned to a character among them, by
+/// number, and they to the leader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Spread,
+    TurnTo(u16),
+}
+
 /// Walking speed in sub-pixels per tick, a stroll; and running speed, as
 /// fast as the party runs.
 const SPEED: i32 = 8;
@@ -54,6 +63,7 @@ pub enum Calc {
     Sub,
     Mul,
     Div,
+    Rem,
 }
 
 impl Calc {
@@ -64,6 +74,7 @@ impl Calc {
             Calc::Sub => Some(a.saturating_sub(b)),
             Calc::Mul => Some(a.saturating_mul(b)),
             Calc::Div => a.checked_div(b),
+            Calc::Rem => a.checked_rem(b),
         }
     }
 }
@@ -225,6 +236,11 @@ pub enum Op {
     Steal,
     /// Takes this item for good, from the bag or off whoever wears it.
     Snatch(u16),
+    /// A technique, skill `n`, at one of the party, a zone's at those
+    /// beside them too.
+    Tech(u16),
+    /// A Mirror on itself for so many of its turns.
+    Mirror(u8),
     /// So much MP from whoever in the party has most.
     Sap(u16),
     Spell(Spell, u16),
@@ -255,6 +271,10 @@ pub enum Op {
     Ask(&'static str),
     Choice(&'static str, u16),
     Join(u16),
+    /// The party side by side, facing the leader's way, see [`Stage`].
+    Spread,
+    /// The party turns to this character among them, see [`Stage`].
+    TurnTo(u16),
     /// Takes a character out of the party, never the leader; their gear goes
     /// in the bag.
     Leave(u16),
@@ -584,6 +604,8 @@ pub struct World<'a> {
     /// Puffs of smoke on the map, see [`Op::Vanish`]: where, and ticks
     /// since.
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
+    /// How a scene stands the party, see [`Stage`].
+    pub stage: &'a mut Option<Stage>,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
@@ -1010,6 +1032,8 @@ impl Npc {
                     };
                 }
                 Op::Camera(npc) => *world.camera = npc,
+                Op::Spread => *world.stage = Some(Stage::Spread),
+                Op::TurnTo(member) => *world.stage = Some(Stage::TurnTo(member)),
                 Op::JumpIfWon { value, target } => {
                     if (self.won == Some(true)) == value {
                         thread.pc = target;
@@ -1072,6 +1096,8 @@ impl Npc {
                 | Op::Flee
                 | Op::Retreat
                 | Op::Snatch(_)
+                | Op::Tech(_)
+                | Op::Mirror(_)
                 | Op::Drop { .. }
                 | Op::DropCard { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,

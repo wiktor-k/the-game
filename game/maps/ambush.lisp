@@ -25,6 +25,9 @@
   (wait 30)
   (fight villain kagemaru deadly)
   (wait 40)
+  (spread)
+  (turn-to hana)
+  (wait 20)
   (say "Hana: Thank you... I'm Hana. I tend the lotus shrine across the river."
     "He brought the rocks down behind us. I was on my way to your village elder, to ask for help.")
   (say "Rin: Then we'll take you to him. Follow us!")
