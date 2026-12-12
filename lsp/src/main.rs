@@ -389,13 +389,49 @@ fn format(src: &str) -> Option<Vec<TextEdit>> {
     (formatted != src).then(|| vec![TextEdit::new(all, formatted)])
 }
 
-/// The error in `src`, the file at `path`, as a diagnostic where it says
-/// (`line 3:5: …`): the word there, a form's command; the whole line
-/// without a column.
+/// What's wrong in `src`, the file at `path`: the compiler's error, where
+/// it says (`line 3:5: …`): the word there, a form's command, the whole
+/// line without a column; and flags read that nothing sets, as warnings.
 fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Diagnostic> {
-    let Err(message) = check(path, src, open) else {
-        return Vec::new();
-    };
+    let mut found = Vec::new();
+    if let Err(message) = check(path, src, open) {
+        found.push(error(src, message));
+    }
+    // Flags read that nothing sets: a typo, likely.
+    if let Some(root) = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())
+    {
+        let set = complete::set_flags(root, open);
+        for (at, flag) in complete::unset_flags(src, &set) {
+            let start = position(src, at);
+            let end = Position::new(
+                start.line,
+                start.character + flag.encode_utf16().count() as u32,
+            );
+            found.push(Diagnostic {
+                range: Range::new(start, end),
+                severity: Some(DiagnosticSeverity::WARNING),
+                source: Some("script".into()),
+                message: format!("{flag} is never set: no (set {flag}) anywhere"),
+                ..Diagnostic::default()
+            });
+        }
+    }
+    found
+}
+
+/// Where `at` bytes into `src` is, as LSP counts: line, and column in
+/// UTF-16.
+fn position(src: &str, at: usize) -> Position {
+    let before = &src[..at.min(src.len())];
+    let line = before.matches('\n').count() as u32;
+    let start = before.rfind('\n').map_or(0, |i| i + 1);
+    Position::new(line, before[start..].encode_utf16().count() as u32)
+}
+
+/// The error `message` about `src` as a diagnostic, see [`diagnostics`].
+fn error(src: &str, message: String) -> Diagnostic {
     // "line 12:5: …", the first a line's named; numbers from 1.
     let number = |s: &str| {
         s.split(|c: char| !c.is_ascii_digit())
@@ -437,7 +473,7 @@ fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<D
             .sum::<u32>()
     };
     let line = line.saturating_sub(1) as u32;
-    vec![Diagnostic {
+    Diagnostic {
         range: Range::new(
             Position::new(line, utf16(start)),
             Position::new(line, utf16(end)),
@@ -446,7 +482,7 @@ fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<D
         source: Some("script".into()),
         message,
         ..Diagnostic::default()
-    }]
+    }
 }
 
 /// Compiles `src`, the file at `path`, as `game/build.rs` does, with the
@@ -526,17 +562,20 @@ mod tests {
             .join(file)
     }
 
-    /// The game's own files are fine.
+    /// The game's own files are fine: no errors, no flags never set.
     #[test]
     fn the_game_checks() {
-        for file in [
-            "maps/ambush.lisp",
-            "maps/frog.lisp",
-            "items.lisp",
-            "monsters.lisp",
-        ] {
-            let src = std::fs::read_to_string(game(file)).unwrap();
-            assert_eq!(check(&game(file), &src, &HashMap::new()), Ok(()), "{file}");
+        let root = game("");
+        for path in complete::scripts(&root)
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "lisp"))
+        {
+            let src = std::fs::read_to_string(&path).unwrap();
+            let found: Vec<String> = diagnostics(&path, &src, &HashMap::new())
+                .into_iter()
+                .map(|d| d.message)
+                .collect();
+            assert!(found.is_empty(), "{}: {found:?}", path.display());
         }
     }
 
@@ -674,6 +713,32 @@ mod tests {
         assert!(found.iter().any(|c| c.label == "rin"));
         let found = references(&path, src, Position::new(0, 13), &HashMap::new());
         assert!(found.iter().any(|l| l.uri.path().ends_with("party.lisp")));
+    }
+
+    /// A flag read that nothing sets is a warning, on it.
+    #[test]
+    fn warns_of_flags_never_set() {
+        let path = game("maps/new.lisp");
+        let found = diagnostics(
+            &path,
+            "(on touch\n  (when met-rinn (say \"Hi\")))",
+            &HashMap::new(),
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].severity, Some(DiagnosticSeverity::WARNING));
+        let range = found[0].range;
+        assert_eq!(
+            (range.start.line, range.start.character, range.end.character),
+            (1, 8, 16)
+        );
+        assert!(
+            diagnostics(
+                &path,
+                "(on touch (when met-rin (say \"Hi\")))",
+                &HashMap::new()
+            )
+            .is_empty()
+        );
     }
 
     #[test]

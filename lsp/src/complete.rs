@@ -2,7 +2,7 @@
 //! README (each with its section to show); the game's ids where a command
 //! takes them, as the compiler says (`script::arg`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent, MarkupKind};
@@ -280,6 +280,116 @@ pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
     found
 }
 
+/// The flags that get set somewhere under `root` (open files as they're
+/// being written): by `(set …)` and `(tomorrow …)`, and maps' monsters'
+/// `defeated` and `away`.
+pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for path in scripts(root) {
+        let path = path.canonicalize().unwrap_or(path);
+        let Some(src) = open
+            .get(&path)
+            .cloned()
+            .or_else(|| std::fs::read_to_string(&path).ok())
+        else {
+            continue;
+        };
+        let heads = [
+            "(set ",
+            "(tomorrow ",
+            "name=\"defeated\" value=\"",
+            "name=\"away\" value=\"",
+        ];
+        for head in heads {
+            for rest in src.split(head).skip(1) {
+                let name: String = rest
+                    .chars()
+                    .take_while(|&c| id_char(c) || c == ':')
+                    .collect();
+                if !name.is_empty() {
+                    found.insert(name);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Whether the game sets `flag` itself: on rainy days, chests', the
+/// garden's; or it's a monster's own.
+fn engine_flag(flag: &str) -> bool {
+    flag == "raining"
+        || ["chest:", "plot:", "self:"]
+            .iter()
+            .any(|p| flag.starts_with(p))
+}
+
+/// The flags `src` reads (or clears) that nothing sets: where each is,
+/// in bytes, and it.
+pub fn unset_flags(src: &str, set: &BTreeSet<String>) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    // Each open list: its head once read, how many arguments after.
+    let mut lists: Vec<(Option<String>, usize)> = Vec::new();
+    let mut word = (0, String::new());
+    let (mut string, mut comment) = (false, false);
+    let mut end = |lists: &mut Vec<(Option<String>, usize)>, (at, word): &mut (usize, String)| {
+        if word.is_empty() {
+            return;
+        }
+        let parent = lists.iter().rev().nth(1).and_then(|(h, _)| h.clone());
+        if let Some((head, n)) = lists.last_mut() {
+            match head {
+                None => *head = Some(std::mem::take(word)),
+                Some(h) => {
+                    let reads = !["set", "tomorrow"].contains(&h.as_str());
+                    let flag =
+                        script::arg(Some(h), *n, parent.as_deref()) == Some(script::Arg::Flag);
+                    let symbol = word.parse::<i64>().is_err() && !word.starts_with('"');
+                    let name = word.strip_prefix("tomorrow:").unwrap_or(word);
+                    if flag && reads && symbol && !set.contains(name) && !engine_flag(name) {
+                        found.push((*at, word.clone()));
+                    }
+                    *n += 1;
+                }
+            }
+        }
+        word.clear();
+    };
+    for (i, c) in src.char_indices() {
+        match c {
+            _ if comment => comment = c != '\n',
+            '"' => {
+                string = !string;
+                if !string {
+                    word = (i, "\"".into());
+                    end(&mut lists, &mut word);
+                }
+            }
+            _ if string => {}
+            ';' => comment = true,
+            '(' => {
+                end(&mut lists, &mut word);
+                lists.push((None, 0));
+            }
+            ')' => {
+                end(&mut lists, &mut word);
+                lists.pop();
+                if let Some((Some(_), n)) = lists.last_mut() {
+                    *n += 1;
+                }
+            }
+            c if c.is_whitespace() => end(&mut lists, &mut word),
+            c => {
+                if word.1.is_empty() {
+                    word.0 = i;
+                }
+                word.1.push(c);
+            }
+        }
+    }
+    found
+}
+
 /// The flags the game's scripts and maps use, found by how they're written.
 pub fn flags(root: &Path) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
@@ -473,6 +583,19 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
         let (path, ..) = name_definition(&root, "rin").unwrap();
         assert!(path.ends_with("party.lisp"));
+    }
+
+    /// A flag read that nothing sets; not one that's set, nor the game's.
+    #[test]
+    fn unset_flags_found() {
+        let set = BTreeSet::from(["met-rin".to_owned()]);
+        let src = "(on interact (when met-rinn (say \"a\")) (unless met-rin (set x)) (if raining (say \"b\") (say \"c\")))";
+        let found = unset_flags(src, &set);
+        assert_eq!(found, [(19, "met-rinn".to_owned())]);
+        assert_eq!(
+            unset_flags("(when (and (not a-b) (has key)) (say \"x\"))", &set),
+            [(16, "a-b".to_owned())]
+        );
     }
 
     #[test]
