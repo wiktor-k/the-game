@@ -4,7 +4,8 @@
 ; finding ends with its key, to copy here as (allow key).
 ;
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
-; way-around map flag, repeatable map npc.
+; way-around map flag, repeatable map npc, start-hide map npc (an NPC
+; without a name: at-x-y).
 
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)
@@ -14,3 +15,13 @@
 
 ; To fix: grod-system-domow sets met-MIKSEN.
 (allow missing met-MIXEN)
+
+; To fix: (unless flag) says these, and is checked all the time.
+(allow start-hide cave rubble)
+(allow start-hide cave cracked wall)
+(allow start-hide cave2 locked door)
+(allow start-hide forest burrow bush)
+(allow start-hide grod-system-domow at-452-262)
+(allow start-hide grod-system-domow at-328-236)
+(allow start-hide grod-system-domow at-326-265)
+(allow start-hide grod-system-domow at-328-300)

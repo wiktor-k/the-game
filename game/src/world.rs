@@ -73,6 +73,8 @@ struct Path {
     sets: BTreeSet<u16>,
     clears: BTreeSet<u16>,
     hides: bool,
+    /// What it had set when it hid its NPC first.
+    hid_after: Option<BTreeSet<u16>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -441,7 +443,10 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.gains.push(Gain::Item(assets::SCALE as u16));
                     path.takes = true;
                 }
-                Op::Hide | Op::Vanish => path.hides = true,
+                Op::Hide | Op::Vanish => {
+                    path.hides = true;
+                    path.hid_after.get_or_insert_with(|| path.sets.clone());
+                }
                 Op::JumpIf {
                     flag,
                     value,
@@ -856,6 +861,14 @@ fn need(n: Need) -> String {
     }
 }
 
+/// An NPC's name for a key in `world.lisp`: its name, else where it is.
+fn who(def: &NpcDef) -> String {
+    match def.name {
+        "" => format!("at-{}-{}", def.feet.x, def.feet.y),
+        name => name.to_string(),
+    }
+}
+
 fn place(map: usize, npc: usize) -> String {
     let data = assets::MAPS[map];
     let def = &data.npcs[npc];
@@ -1090,7 +1103,7 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
                 ),
             };
             find(
-                format!("never-runs {} {}", data.id, def.name),
+                format!("never-runs {} {}", data.id, who(def)),
                 format!("{what} {}: never runs, {why}", place(m, n)),
             );
         }
@@ -1156,6 +1169,51 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             );
         }
     }
+    // A start section that's only (when x (hide)): (unless x) says it,
+    // and is checked all the time.
+    for (m, data) in assets::MAPS.iter().enumerate() {
+        for (n, def) in data.npcs.iter().enumerate() {
+            let Some(start) = def.start.map(usize::from) else {
+                continue;
+            };
+            // Not if a script hides it before the flag's set, like a
+            // scene's zone: `unless` would show it again.
+            let hides_early = |f: u16| {
+                (world.rules.iter())
+                    .filter(|r| r.map == m && r.npc == n && r.trigger != Trigger::Start)
+                    .any(|r| {
+                        r.path
+                            .hid_after
+                            .as_ref()
+                            .is_some_and(|set| !set.contains(&f))
+                    })
+            };
+            if let [
+                Op::JumpIf {
+                    flag: f,
+                    value: false,
+                    target,
+                },
+                Op::Hide,
+                Op::End,
+                ..,
+            ] = def.ops[start..]
+                && usize::from(target) == start + 2
+                && def.unless.is_none()
+                && !hides_early(f)
+            {
+                find(
+                    format!("start-hide {} {}", data.id, who(def)),
+                    format!(
+                        "{}: (on start (when {} (hide))) is (unless {}) said longer",
+                        place(m, n),
+                        flag(f),
+                        flag(f)
+                    ),
+                );
+            }
+        }
+    }
     // Given for nothing again and again.
     let mut again: BTreeMap<(usize, usize), BTreeSet<String>> = BTreeMap::new();
     for rule in &world.rules {
@@ -1203,7 +1261,7 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             format!(
                 "repeatable {} {}",
                 assets::MAPS[m].id,
-                assets::MAPS[m].npcs[n].name
+                who(&assets::MAPS[m].npcs[n])
             ),
             format!("{} gives {} again and again", place(m, n), gains.join(", ")),
         );
