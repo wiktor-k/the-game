@@ -11,6 +11,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   sets: no `(set …)` or `(tomorrow …)` anywhere, no monster's `defeated` or
   `away` in a map; not the game's own (`raining`, `chest:`, `plot:`,
   `self:`).
+- Quick fixes: "Did you mean …?" for an unknown item, monster, character,
+  sound, card, skill or command, or a flag never set: the nearest real
+  ones of its kind.
 - Completion: commands where a form starts (from `script/README.md`'s
   sections, shown alongside), and the game's ids where commands take them:
   items after `(give `, flags after `(set `, monsters in `(fight npc `,

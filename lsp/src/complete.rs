@@ -390,6 +390,57 @@ pub fn unset_flags(src: &str, set: &BTreeSet<String>) -> Vec<(usize, String)> {
     found
 }
 
+/// How many single-letter changes turn `a` into `b`.
+pub fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, &cb) in b.iter().enumerate() {
+            let next = (row[j + 1] + 1)
+                .min(row[j] + 1)
+                .min(diagonal + usize::from(ca != cb));
+            diagonal = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
+
+/// The few of `known` nearest `word`, near enough to be what was meant.
+pub fn nearest<'a>(word: &str, known: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let most = (word.chars().count() / 3).max(2);
+    let mut near: Vec<(usize, &str)> = (known.map(|k| (distance(word, k), k)))
+        .filter(|&(d, _)| d > 0 && d <= most)
+        .collect();
+    near.sort();
+    near.into_iter().take(3).map(|(_, k)| k).collect()
+}
+
+/// What an error or warning `message` says is unknown, by its words: the
+/// ids it could have meant.
+pub fn meant<'a>(message: &str, data: &'a Data, set: &'a BTreeSet<String>) -> Vec<&'a str> {
+    let has = |words: &[&str]| words.iter().any(|w| message.contains(w));
+    if has(&["never set"]) {
+        set.iter().map(String::as_str).collect()
+    } else if has(&["unknown item", "no item"]) {
+        data.items.iter().map(|i| i.id.as_str()).collect()
+    } else if has(&["monster"]) {
+        data.monsters.iter().map(|m| m.id.as_str()).collect()
+    } else if has(&["character"]) {
+        data.characters.iter().map(|c| c.id.as_str()).collect()
+    } else if has(&["unknown sound"]) {
+        data.sounds.iter().map(String::as_str).collect()
+    } else if has(&["unknown card"]) {
+        data.cards.iter().map(|c| c.id.as_str()).collect()
+    } else if has(&["no spell", "no technique", "no skill"]) {
+        data.skills.iter().map(|s| s.id.as_str()).collect()
+    } else {
+        Vec::new()
+    }
+}
+
 /// The flags the game's scripts and maps use, found by how they're written.
 pub fn flags(root: &Path) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
@@ -596,6 +647,16 @@ mod tests {
             unset_flags("(when (and (not a-b) (has key)) (say \"x\"))", &set),
             [(16, "a-b".to_owned())]
         );
+    }
+
+    #[test]
+    fn nearest_ids() {
+        assert_eq!(distance("aple", "apple"), 1);
+        assert_eq!(
+            nearest("aple", ["apple", "egg", "maple-leaf"].into_iter()),
+            ["apple"]
+        );
+        assert!(nearest("zzz", ["apple"].into_iter()).is_empty());
     }
 
     #[test]

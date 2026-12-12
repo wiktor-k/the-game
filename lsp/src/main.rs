@@ -21,15 +21,18 @@ use lsp_types::notification::{
     PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, Formatting, GotoDefinition, HoverRequest, References, Request as _,
+    CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, References,
+    Request as _,
 };
 use lsp_types::{
-    CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
-    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DocumentFormattingParams, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
-    HoverParams, HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf, Position,
-    PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
+    CodeActionProviderCapability, CompletionOptions, CompletionParams, CompletionResponse,
+    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+    DidOpenTextDocumentParams, DocumentFormattingParams, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability, Location,
+    MarkupContent, MarkupKind, OneOf, Position, PublishDiagnosticsParams, Range, ReferenceParams,
+    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    WorkspaceEdit,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -40,6 +43,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
+        code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["(".into(), " ".into(), "\"".into()]),
             ..CompletionOptions::default()
@@ -95,6 +99,17 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                         let found = (open.get(&at.text_document.uri))
                             .zip(at.text_document.uri.to_file_path().ok())
                             .map(|(src, path)| references(&path, src, at.position, &open));
+                        Response::new_ok(request.id, found)
+                    }
+                    CodeActionRequest::METHOD => {
+                        let params: CodeActionParams = serde_json::from_value(request.params)?;
+                        let uri = params.text_document.uri;
+                        let found =
+                            (open.get(&uri))
+                                .zip(uri.to_file_path().ok())
+                                .map(|(src, path)| {
+                                    fixes(&path, &uri, src, &params.context.diagnostics, &open)
+                                });
                         Response::new_ok(request.id, found)
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
@@ -310,6 +325,59 @@ fn references(
             Position::new(n as u32, column(i + word.len())),
         );
         found.push(Location::new(uri, range));
+    }
+    found
+}
+
+/// "Did you mean …?" for each of `diagnostics` about something unknown in
+/// `src`: the nearest ids of its kind, each a quick fix replacing it.
+fn fixes(
+    path: &Path,
+    uri: &Url,
+    src: &str,
+    diagnostics: &[Diagnostic],
+    open: &HashMap<Url, String>,
+) -> Vec<CodeActionOrCommand> {
+    let Some(root) = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())
+    else {
+        return Vec::new();
+    };
+    let files = files(open);
+    let (data, set) = (data(root, &files), complete::set_flags(root, &files));
+    let mut found = Vec::new();
+    for diagnostic in diagnostics {
+        let mut range = diagnostic.range;
+        let (start, end) = (offset(src, range.start), offset(src, range.end));
+        let Some(word) = src.get(start..end) else {
+            continue;
+        };
+        // A form's command: past its `(`.
+        let (word, known) = match word.strip_prefix('(') {
+            Some(command) => {
+                range.start.character += 1;
+                let names: Vec<String> = complete::commands().into_iter().map(|(n, _)| n).collect();
+                (command, names)
+            }
+            None => {
+                let known = complete::meant(&diagnostic.message, &data, &set);
+                (word, known.into_iter().map(str::to_owned).collect())
+            }
+        };
+        for meant in complete::nearest(word, known.iter().map(String::as_str)) {
+            let edit = TextEdit::new(range, meant.to_owned());
+            found.push(CodeActionOrCommand::CodeAction(CodeAction {
+                title: format!("Did you mean {meant}?"),
+                kind: Some(CodeActionKind::QUICKFIX),
+                diagnostics: Some(vec![diagnostic.clone()]),
+                edit: Some(WorkspaceEdit::new(HashMap::from([(
+                    uri.clone(),
+                    vec![edit],
+                )]))),
+                ..CodeAction::default()
+            }));
+        }
     }
     found
 }
@@ -739,6 +807,30 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// An unknown item and a flag never set: the nearest real ones.
+    #[test]
+    fn suggests_fixes() {
+        let path = game("maps/new.lisp");
+        let uri = Url::from_file_path(&path).unwrap();
+        let titles = |src: &str| {
+            let found = diagnostics(&path, src, &HashMap::new());
+            let fixes = fixes(&path, &uri, src, &found, &HashMap::new());
+            let titles: Vec<String> = (fixes.into_iter())
+                .filter_map(|f| match f {
+                    CodeActionOrCommand::CodeAction(a) => Some(a.title),
+                    _ => None,
+                })
+                .collect();
+            titles
+        };
+        assert!(titles("(on touch (give aple))").contains(&"Did you mean apple?".to_owned()));
+        assert!(
+            titles("(on touch (when ambush-don (say \"a\")))")
+                .contains(&"Did you mean ambush-done?".to_owned())
+        );
+        assert!(titles("(on touch (sya \"a\"))").contains(&"Did you mean say?".to_owned()));
     }
 
     #[test]
