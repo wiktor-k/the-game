@@ -220,26 +220,59 @@ fn format(src: &str) -> Option<Vec<TextEdit>> {
     (formatted != src).then(|| vec![TextEdit::new(all, formatted)])
 }
 
-/// The error in `src`, the file at `path`, as a diagnostic on its line.
+/// The error in `src`, the file at `path`, as a diagnostic where it says
+/// (`line 3:5: …`): the word there, a form's command; the whole line
+/// without a column.
 fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Diagnostic> {
     let Err(message) = check(path, src, open) else {
         return Vec::new();
     };
-    // "line 12: …", the first a line's named.
-    let line = (message.split("line ").skip(1))
+    // "line 12:5: …", the first a line's named; numbers from 1.
+    let number = |s: &str| {
+        s.split(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse::<usize>()
+            .ok()
+    };
+    let (line, column) = (message.split("line ").skip(1))
         .find_map(|rest| {
-            rest.split(|c: char| !c.is_ascii_digit())
-                .next()?
-                .parse::<u32>()
-                .ok()
+            Some((
+                number(rest)?,
+                rest.split_once(':').and_then(|(_, c)| number(c)),
+            ))
         })
-        .map_or(0, |n| n.saturating_sub(1));
-    let end = src
-        .lines()
-        .nth(line as usize)
-        .map_or(0, |l| l.encode_utf16().count() as u32);
+        .unwrap_or((1, None));
+    let text = src.lines().nth(line.saturating_sub(1)).unwrap_or("");
+    let chars: Vec<char> = text.chars().collect();
+    let (start, end) = match column.map(|c| c.saturating_sub(1)) {
+        Some(at) if at < chars.len() => {
+            // A form: its command; a string: to its end; else the word.
+            let from = if chars[at] == '(' { at + 1 } else { at };
+            let end = match chars.get(from) {
+                Some('"') => (from + 1..chars.len())
+                    .find(|&i| chars[i] == '"')
+                    .map_or(chars.len(), |i| i + 1),
+                _ => (from..chars.len())
+                    .find(|&i| chars[i].is_whitespace() || "()\";".contains(chars[i]))
+                    .unwrap_or(chars.len()),
+            };
+            (at, end.max(at + 1))
+        }
+        _ => (0, chars.len()),
+    };
+    // Columns as LSP counts them: UTF-16.
+    let utf16 = |n: usize| {
+        chars[..n.min(chars.len())]
+            .iter()
+            .map(|c| c.len_utf16() as u32)
+            .sum::<u32>()
+    };
+    let line = line.saturating_sub(1) as u32;
     vec![Diagnostic {
-        range: Range::new(Position::new(line, 0), Position::new(line, end)),
+        range: Range::new(
+            Position::new(line, utf16(start)),
+            Position::new(line, utf16(end)),
+        ),
         severity: Some(DiagnosticSeverity::ERROR),
         source: Some("script".into()),
         message,
@@ -346,7 +379,23 @@ mod tests {
         let src = "(on touch\n  (say \"Hi\")\n  (give no-such-thing))\n";
         let found = diagnostics(&path, src, &HashMap::new());
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].range.start.line, 2, "{}", found[0].message);
+        // Just its word: "no-such-thing".
+        let range = found[0].range;
+        assert_eq!(
+            (range.start.line, range.start.character, range.end.character),
+            (2, 8, 21),
+            "{}",
+            found[0].message
+        );
+        // A form: its command.
+        let found = diagnostics(&path, "(on touch\n  (dance))", &HashMap::new());
+        let range = found[0].range;
+        assert_eq!(
+            (range.start.character, range.end.character),
+            (2, 8),
+            "{}",
+            found[0].message
+        );
         let broken = HashMap::from([(game("items.lisp"), "(item".to_owned())]);
         let found = diagnostics(&path, "(on touch (say \"Hi\"))", &broken);
         assert!(

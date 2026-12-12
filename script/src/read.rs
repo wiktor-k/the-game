@@ -1,23 +1,42 @@
 //! S-expression reader.
 
-use std::{iter::Peekable, str::Chars};
+use std::{fmt, iter::Peekable, str::Chars};
+
+/// Where an expression starts: its line and column (in characters), from
+/// 1; shown `line:column`, so errors say "line 3:5: …".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Pos {
+    pub line: usize,
+    pub column: usize,
+}
+
+impl Pos {
+    pub const fn new(line: usize, column: usize) -> Self {
+        Self { line, column }
+    }
+}
+
+impl fmt::Display for Pos {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}:{}", self.line, self.column)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
-    Symbol(String, usize),
-    Int(i64, usize),
-    Str(String, usize),
-    List(Vec<Expr>, usize),
+    Symbol(String, Pos),
+    Int(i64, Pos),
+    Str(String, Pos),
+    List(Vec<Expr>, Pos),
 }
 
 impl Expr {
-    /// Line the expression starts on, from 1.
-    pub fn line(&self) -> usize {
+    /// Where the expression starts.
+    pub fn pos(&self) -> Pos {
         match self {
-            Expr::Symbol(_, line)
-            | Expr::Int(_, line)
-            | Expr::Str(_, line)
-            | Expr::List(_, line) => *line,
+            Expr::Symbol(_, pos) | Expr::Int(_, pos) | Expr::Str(_, pos) | Expr::List(_, pos) => {
+                *pos
+            }
         }
     }
 }
@@ -26,7 +45,7 @@ impl Expr {
 pub fn read(src: &str) -> Result<Vec<Expr>, String> {
     let mut reader = Reader {
         chars: src.chars().peekable(),
-        line: 1,
+        at: Pos::new(1, 1),
     };
     let mut exprs = Vec::new();
     while let Some(expr) = reader.expr()? {
@@ -37,14 +56,17 @@ pub fn read(src: &str) -> Result<Vec<Expr>, String> {
 
 struct Reader<'a> {
     chars: Peekable<Chars<'a>>,
-    line: usize,
+    /// Where the next character is.
+    at: Pos,
 }
 
 impl Reader<'_> {
     fn next(&mut self) -> Option<char> {
         let c = self.chars.next();
-        if c == Some('\n') {
-            self.line += 1;
+        match c {
+            Some('\n') => self.at = Pos::new(self.at.line + 1, 1),
+            Some(_) => self.at.column += 1,
+            None => {}
         }
         c
     }
@@ -68,7 +90,7 @@ impl Reader<'_> {
     /// Next expression, `None` at the end of the input.
     fn expr(&mut self) -> Result<Option<Expr>, String> {
         self.skip_space();
-        let line = self.line;
+        let line = self.at;
         let Some(c) = self.next() else {
             return Ok(None);
         };
@@ -97,11 +119,9 @@ impl Reader<'_> {
                             Some('n') => s.push('\n'),
                             Some(c @ ('"' | '\\')) => s.push(c),
                             other => {
-                                return Err(format!(
-                                    "line {}: unknown escape \\{}",
-                                    self.line,
-                                    other.unwrap_or(' ')
-                                ));
+                                let at = Pos::new(self.at.line, self.at.column - 2);
+                                let c = other.unwrap_or(' ');
+                                return Err(format!("line {at}: unknown escape \\{c}"));
                             }
                         },
                         Some(c) => s.push(c),
@@ -131,8 +151,8 @@ impl Reader<'_> {
 mod tests {
     use super::*;
 
-    fn sym(s: &str, line: usize) -> Expr {
-        Expr::Symbol(s.into(), line)
+    fn sym(s: &str, line: usize, column: usize) -> Expr {
+        Expr::Symbol(s.into(), Pos::new(line, column))
     }
 
     #[test]
@@ -141,19 +161,36 @@ mod tests {
         assert_eq!(
             exprs,
             [
-                Expr::List(vec![sym("walk", 1), sym("left", 1), Expr::Int(2, 1)], 1),
-                Expr::List(vec![sym("say", 3), Expr::Str("a \"b\"\nc".into(), 3)], 3),
+                Expr::List(
+                    vec![
+                        sym("walk", 1, 2),
+                        sym("left", 1, 7),
+                        Expr::Int(2, Pos::new(1, 12))
+                    ],
+                    Pos::new(1, 1)
+                ),
+                Expr::List(
+                    vec![
+                        sym("say", 3, 2),
+                        Expr::Str("a \"b\"\nc".into(), Pos::new(3, 6))
+                    ],
+                    Pos::new(3, 1)
+                ),
             ]
         );
     }
 
     #[test]
     fn reports_errors_with_lines() {
-        assert_eq!(read("(say\n\"x\"").unwrap_err(), "line 1: missing )");
-        assert_eq!(read("\n)").unwrap_err(), "line 2: unexpected )");
+        assert_eq!(read("(say\n\"x\"").unwrap_err(), "line 1:1: missing )");
+        assert_eq!(read("\n  )").unwrap_err(), "line 2:3: unexpected )");
         assert_eq!(
             read("(say \"x)").unwrap_err(),
-            "line 1: unterminated string"
+            "line 1:6: unterminated string"
+        );
+        assert_eq!(
+            read("(say \"a\\qb\")").unwrap_err(),
+            "line 1:8: unknown escape \\q"
         );
     }
 }

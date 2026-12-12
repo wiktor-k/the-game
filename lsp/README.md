@@ -5,8 +5,8 @@ A language server for the game's scripts, the `.lisp` files under `game/`
 
 - Errors as you type: the open file compiled as `game/build.rs` would, with
   the game's data (items, skills, cards, party, consts, monsters) as it is
-  in the editor, or on disk. A broken data file shows in what's open too,
-  named.
+  in the editor, or on disk; on the word the error's at (`line 3:5: …`), a
+  form's command. A broken data file shows in what's open too, named.
 - Completion: commands where a form starts (from `script/README.md`'s
   sections, shown alongside), and the game's ids where commands take them:
   items after `(give `, flags after `(set `, monsters in `(fight npc `,

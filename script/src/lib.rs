@@ -21,7 +21,7 @@ mod fmt;
 mod read;
 
 pub use fmt::{format, format_tmx};
-pub use read::{Expr, read};
+pub use read::{Expr, Pos, read};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dir {
@@ -862,7 +862,7 @@ impl Master {
 
 /// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
 /// beside it `(zone)`, `(line)` or `(all)` with `(mp n)`.
-fn master(args: &[Expr], kind: SkillKind, line: usize) -> Result<Master, String> {
+fn master(args: &[Expr], kind: SkillKind, line: Pos) -> Result<Master, String> {
     let usage = || {
         format!(
             "line {line}: expected (master n (power n) (rank n)), either or both, or \
@@ -1075,11 +1075,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         };
         let skill = Skill {
             id: id.to_owned(),
-            name: ascii(string(name)?, name.line())?.to_owned(),
+            name: ascii(string(name)?, name.pos())?.to_owned(),
             kind,
             mp,
             learn: int(learn, 1..=9999)? as u16,
-            about: ascii(string(about)?, about.line())?.to_owned(),
+            about: ascii(string(about)?, about.pos())?.to_owned(),
             rank: rank.unwrap_or(NORMAL_RANK),
             master,
         };
@@ -1116,7 +1116,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
 
 /// A double technique, from what's in its form but its rank: a technique
 /// reaching a line or a zone, and an elemental spell, both listed before.
-fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Result<Skill, String> {
+fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Result<Skill, String> {
     let usage =
         || format!("line {line}: expected (double id \"Name\" (of tech spell) (hit n) \"About.\")");
     let [id, name, of, hit, about] = args else {
@@ -1147,7 +1147,7 @@ fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Res
     }
     Ok(Skill {
         id: id.to_owned(),
-        name: ascii(string(name)?, name.line())?.to_owned(),
+        name: ascii(string(name)?, name.pos())?.to_owned(),
         kind: SkillKind::Double {
             hit: int(hit, 1..=999)? as u16,
             tech,
@@ -1155,7 +1155,7 @@ fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Res
         },
         mp: 0,
         learn: 0,
-        about: ascii(string(about)?, about.line())?.to_owned(),
+        about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
         master: None,
     })
@@ -1163,7 +1163,7 @@ fn double(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Res
 
 /// Card★: redeeming cards for items, beside Card skill `of` once it's
 /// mastered.
-fn redeem(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Result<Skill, String> {
+fn redeem(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Result<Skill, String> {
     let usage =
         || format!("line {line}: expected (redeem id \"Name\" (of card) (mp n) \"About.\")");
     let [id, name, of, mp, about] = args else {
@@ -1187,11 +1187,11 @@ fn redeem(skills: &[Skill], args: &[Expr], line: usize, rank: Option<u8>) -> Res
     }
     Ok(Skill {
         id: id.to_owned(),
-        name: ascii(string(name)?, name.line())?.to_owned(),
+        name: ascii(string(name)?, name.pos())?.to_owned(),
         kind: SkillKind::Redeem { of },
         mp: int(mp, 0..=99)? as u16,
         learn: 0,
-        about: ascii(string(about)?, about.line())?.to_owned(),
+        about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
         master: None,
     })
@@ -1348,7 +1348,7 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
             let Some(bit) = ARROWS.iter().position(|&a| a == name) else {
                 return Err(format!(
                     "line {}: {name} isn't an arrow: {}",
-                    dir.line(),
+                    dir.pos(),
                     ARROWS.join(" ")
                 ));
             };
@@ -1363,11 +1363,11 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
         }
         cards.push(Card {
             id: id.to_owned(),
-            name: ascii(string(name)?, name.line())?.to_owned(),
+            name: ascii(string(name)?, name.pos())?.to_owned(),
             sprite: string(sprite)?.to_owned(),
             strength,
             arrows: bits,
-            about: ascii(string(about)?, about.line())?.to_owned(),
+            about: ascii(string(about)?, about.pos())?.to_owned(),
             unique,
             becomes,
         });
@@ -1594,7 +1594,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  or (slots 1), to purify a bad scroll in, \
                  any gear (counter n) \
                  and another stat, up or down, like (speed -1)",
-                effect.line()
+                effect.pos()
             )
         };
         let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
@@ -1747,7 +1747,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 burned.len()
             ));
         }
-        let text = |expr| string(expr).and_then(|s| ascii(s, expr.line()));
+        let text = |expr| string(expr).and_then(|s| ascii(s, expr.pos()));
         items.push(Item {
             id: id.to_owned(),
             name: text(name)?.to_owned(),
@@ -1859,7 +1859,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
         }
         let mut c = Character {
             id: id.to_owned(),
-            name: ascii(string(name)?, name.line())?.to_owned(),
+            name: ascii(string(name)?, name.pos())?.to_owned(),
             sprite: string(sprite)?.to_owned(),
             hp: 0,
             max_hp: 0,
@@ -1900,7 +1900,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                 ("affinity", elements, _) => {
                     for element in elements {
                         let (name, [n], line) = form(element)? else {
-                            return Err(format!("line {}: expected (fire n)", element.line()));
+                            return Err(format!("line {}: expected (fire n)", element.pos()));
                         };
                         // Leaf magic after the elements, with no opposite.
                         let at = match (Spell::named(name), name) {
@@ -1994,7 +1994,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
         }
         let mut m = Monster {
             id: id.to_owned(),
-            name: ascii(string(name)?, name.line())?.to_owned(),
+            name: ascii(string(name)?, name.pos())?.to_owned(),
             sprite: string(sprite)?.to_owned(),
             hp: 0,
             attack: 0,
@@ -2469,7 +2469,7 @@ impl<'a> Compiler<'a> {
                 let known: Vec<&str> = self.characters.iter().map(|c| c.id.as_str()).collect();
                 Err(format!(
                     "line {}: unknown character {id} (characters: {})",
-                    expr.line(),
+                    expr.pos(),
                     known.join(", ")
                 ))
             }
@@ -2501,7 +2501,7 @@ impl<'a> Compiler<'a> {
             {
                 Ok(n as u16)
             }
-            _ => Err(format!("line {}: no spell {id}", expr.line())),
+            _ => Err(format!("line {}: no spell {id}", expr.pos())),
         }
     }
 
@@ -2513,7 +2513,7 @@ impl<'a> Compiler<'a> {
                 let known: Vec<&str> = self.items.iter().map(|item| item.id.as_str()).collect();
                 Err(format!(
                     "line {}: unknown item {id} (items: {})",
-                    expr.line(),
+                    expr.pos(),
                     known.join(", ")
                 ))
             }
@@ -2528,7 +2528,7 @@ impl<'a> Compiler<'a> {
         if !def.burned.is_empty() {
             return Err(format!(
                 "line {}: {} has scrolls burned in: no shop sells such gear",
-                expr.line(),
+                expr.pos(),
                 def.id
             ));
         }
@@ -2803,7 +2803,7 @@ impl<'a> Compiler<'a> {
     /// `(take-spell …)`'s branches, one for each spell: `(fire commands…)`, and
     /// `(else …)` for nothing picked. Asks for one of them, by spell or
     /// scroll, then runs its branch.
-    fn cast_branches(&mut self, args: &[Expr], line: usize) -> Result<(), String> {
+    fn cast_branches(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         let (mut branches, mut otherwise) = (Vec::new(), None);
         for arg in args {
             let Expr::List(parts, line) = arg else {
@@ -3080,12 +3080,12 @@ impl<'a> Compiler<'a> {
             "say" => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
-                    let text = ascii(string(arg)?, arg.line())?;
+                    let text = ascii(string(arg)?, arg.pos())?;
                     // A battle's message is short.
                     if self.monster && text.len() > MAX_BATTLE_SAY {
                         return Err(format!(
                             "line {}: a monster says {MAX_BATTLE_SAY} letters at most",
-                            arg.line()
+                            arg.pos()
                         ));
                     }
                     self.ops.push(Op::Say(text.to_owned()));
@@ -3332,7 +3332,7 @@ impl<'a> Compiler<'a> {
                 let mut guard_of = Vec::new();
                 for (arg, guard) in arms {
                     let Expr::List(parts, line) = arg else {
-                        return Err(format!("line {}: expected (item commands…)", arg.line()));
+                        return Err(format!("line {}: expected (item commands…)", arg.pos()));
                     };
                     match parts.split_first() {
                         Some((head, _)) if guard.is_some() && symbol(head) == Ok("else") => {
@@ -3533,7 +3533,7 @@ impl<'a> Compiler<'a> {
                         other => {
                             return Err(format!(
                                 "line {}: expected (deck …), (skill n) or friendly",
-                                other.line()
+                                other.pos()
                             ));
                         }
                     }
@@ -3598,7 +3598,7 @@ impl<'a> Compiler<'a> {
                         return Err(format!(
                             "line {}: {} has no (price n) in items.lisp: give it one, \
                              ({} price)",
-                            ware.line(),
+                            ware.pos(),
                             def.id,
                             def.id
                         ));
@@ -3612,7 +3612,7 @@ impl<'a> Compiler<'a> {
                 let mut wares = Vec::new();
                 for ware in args {
                     let Expr::List(parts, line) = ware else {
-                        return Err(format!("line {}: expected (item price)", ware.line()));
+                        return Err(format!("line {}: expected (item price)", ware.pos()));
                     };
                     let [item, price] = parts.as_slice() else {
                         return Err(format!("line {line}: expected (item price)"));
@@ -3634,7 +3634,7 @@ impl<'a> Compiler<'a> {
             }
             "ask" => {
                 arity(3..=usize::MAX)?;
-                let question = ascii(string(&args[0])?, args[0].line())?.to_owned();
+                let question = ascii(string(&args[0])?, args[0].pos())?.to_owned();
                 // Each choice, maybe offered only (when …) or (unless …).
                 let (arms, guards) = guarded_arms(&args[1..])?;
                 let end = self.label();
@@ -3643,7 +3643,7 @@ impl<'a> Compiler<'a> {
                     let Expr::List(parts, line) = option else {
                         return Err(format!(
                             "line {}: expected (\"Option\" commands…)",
-                            option.line()
+                            option.pos()
                         ));
                     };
                     let Some((text, body)) = parts.split_first() else {
@@ -3746,7 +3746,7 @@ impl<'a> Compiler<'a> {
     /// others.
     fn flag(&mut self, expr: &Expr) -> Result<Flag, String> {
         let name = symbol(expr)?;
-        let line = expr.line();
+        let line = expr.pos();
         match (name.strip_prefix("self:"), self.monster) {
             (None, false) => Ok(Flag::Global(self.flags.id(name))),
             (Some(_), false) => Err(format!(
@@ -3982,31 +3982,31 @@ impl<'a> Compiler<'a> {
 }
 
 /// Splits `(head args…)`.
-fn form(expr: &Expr) -> Result<(&str, &[Expr], usize), String> {
+fn form(expr: &Expr) -> Result<(&str, &[Expr], Pos), String> {
     match expr {
         Expr::List(items, line) => match items.split_first() {
             Some((Expr::Symbol(head, _), args)) => Ok((head, args, *line)),
             _ => Err(format!("line {line}: expected (command …)")),
         },
-        other => Err(format!("line {}: expected (command …)", other.line())),
+        other => Err(format!("line {}: expected (command …)", other.pos())),
     }
 }
 
 fn symbol(expr: &Expr) -> Result<&str, String> {
     match expr {
         Expr::Symbol(s, _) => Ok(s),
-        other => Err(format!("line {}: expected a name", other.line())),
+        other => Err(format!("line {}: expected a name", other.pos())),
     }
 }
 
 fn string(expr: &Expr) -> Result<&str, String> {
     match expr {
         Expr::Str(s, _) => Ok(s),
-        other => Err(format!("line {}: expected \"text\"", other.line())),
+        other => Err(format!("line {}: expected \"text\"", other.pos())),
     }
 }
 
-fn ascii(text: &str, line: usize) -> Result<&str, String> {
+fn ascii(text: &str, line: Pos) -> Result<&str, String> {
     if text.is_ascii() {
         Ok(text)
     } else {
@@ -4019,7 +4019,7 @@ fn int(expr: &Expr, range: std::ops::RangeInclusive<i64>) -> Result<i64, String>
         Expr::Int(n, _) if range.contains(n) => Ok(*n),
         other => Err(format!(
             "line {}: expected a number in {range:?}",
-            other.line()
+            other.pos()
         )),
     }
 }
@@ -4032,7 +4032,7 @@ fn dir(expr: &Expr) -> Result<Dir, String> {
         "right" => Ok(Dir::Right),
         _ => Err(format!(
             "line {}: expected up, down, left or right",
-            expr.line()
+            expr.pos()
         )),
     }
 }
@@ -4963,7 +4963,7 @@ mod tests {
         let err = |src| compile(src, &mut Flags::default(), defs).unwrap_err();
         assert_eq!(
             err("(on interact\n  (set prop:mine))"),
-            "line 2: prop:mine: no property mine on it"
+            "line 2:8: prop:mine: no property mine on it"
         );
         assert!(err("(on interact (prop:both))").contains("one word, number or"));
     }
@@ -5431,7 +5431,7 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["fight sensei", "Weak!"]);
         assert_eq!(
             err("(on interact (fight sensei dragon))"),
-            "line 1: unknown monster dragon"
+            "line 1:14: unknown monster dragon"
         );
         assert!(err("(include \"x.lisp\")").contains("expected (include"));
     }
@@ -5569,7 +5569,7 @@ mod tests {
         );
         assert_eq!(
             err("(on interact (shop medipack))"),
-            "line 1: medipack has no (price n) in items.lisp: give it one, (medipack price)"
+            "line 1:20: medipack has no (price n) in items.lisp: give it one, (medipack price)"
         );
         let items = items(ITEMS).unwrap();
         assert_eq!((items[0].price, items[1].price), (Some(30), None));
@@ -5588,7 +5588,7 @@ mod tests {
         assert!(
             super::items(r#"(item x "X" "x.png" (fly) "")"#)
                 .unwrap_err()
-                .starts_with("line 1: expected (heal hp), (heal full), (heal-all hp)")
+                .starts_with("line 1:21: expected (heal hp), (heal full), (heal-all hp)")
         );
         let bomb = super::items(r#"(item bomb "Bomb" "b.png" flee "Poof.")"#).unwrap();
         assert_eq!(bomb[0].effect.to_rust(), "Effect::Flee");
@@ -5660,23 +5660,23 @@ mod tests {
     fn errors() {
         assert_eq!(
             err("(on interact\n (dance))"),
-            "line 2: unknown command dance"
+            "line 2:2: unknown command dance"
         );
         assert_eq!(
             err("(on interact (walk sideways))"),
-            "line 1: expected up, down, left or right"
+            "line 1:20: expected up, down, left or right"
         );
         assert_eq!(
             err("(say \"hi\")"),
-            "line 1: expected (on start …), (on interact …), (on touch …), (on cast spell …), (on event name …) or (include \"file\")"
+            "line 1:1: expected (on start …), (on interact …), (on touch …), (on cast spell …), (on event name …) or (include \"file\")"
         );
         assert_eq!(
             err("(on interact (wait))"),
-            "line 1: wrong number of arguments for wait"
+            "line 1:14: wrong number of arguments for wait"
         );
         assert_eq!(
             err("(on interact (give porion))"),
-            "line 1: unknown item porion (items: potion, medipack, key, rock-scroll, fury-scroll, band)"
+            "line 1:20: unknown item porion (items: potion, medipack, key, rock-scroll, fury-scroll, band)"
         );
     }
 }
