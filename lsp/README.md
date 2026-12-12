@@ -17,6 +17,8 @@ A language server for the game's scripts, the `.lisp` files under `game/`
 - Go to definition: an id where its data file defines it (`items.lisp`,
   `monsters.lisp`…), a flag where it's first set, a command's section of
   `script/README.md`.
+- References: everywhere an id or flag is used, whole, in the scripts and
+  maps (`.tmx` too), open files as they're being written.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.

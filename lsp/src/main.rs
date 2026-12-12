@@ -2,8 +2,9 @@
 //! errors as you type (the open file compiled as the game's build would,
 //! with the game's data), completion (commands, and the game's ids where
 //! they go, see [`complete`]), hover (a command's section of the README,
-//! an id's name and stats), go to definition and formatting (as
-//! `script`'s `fmt`).
+//! an id's name and stats), go to definition, references (an id's or
+//! flag's uses in the scripts and maps) and formatting (as `script`'s
+//! `fmt`).
 //!
 //! It speaks LSP over standard input and output; see `README.md` for
 //! editors.
@@ -19,14 +20,16 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
-use lsp_types::request::{Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
+use lsp_types::request::{
+    Completion, Formatting, GotoDefinition, HoverRequest, References, Request as _,
+};
 use lsp_types::{
     CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     DocumentFormattingParams, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
     HoverParams, HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf, Position,
-    PublishDiagnosticsParams, Range, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextEdit, Url,
+    PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -36,6 +39,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         document_formatting_provider: Some(OneOf::Left(true)),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         definition_provider: Some(OneOf::Left(true)),
+        references_provider: Some(OneOf::Left(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["(".into(), " ".into(), "\"".into()]),
             ..CompletionOptions::default()
@@ -84,6 +88,14 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                             .zip(at.text_document.uri.to_file_path().ok())
                             .and_then(|(src, path)| definition(&path, src, at.position));
                         Response::new_ok(request.id, found.map(GotoDefinitionResponse::Scalar))
+                    }
+                    References::METHOD => {
+                        let params: ReferenceParams = serde_json::from_value(request.params)?;
+                        let at = params.text_document_position;
+                        let found = (open.get(&at.text_document.uri))
+                            .zip(at.text_document.uri.to_file_path().ok())
+                            .map(|(src, path)| references(&path, src, at.position, &open));
+                        Response::new_ok(request.id, found)
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
                 };
@@ -214,6 +226,52 @@ fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
         Url::from_file_path(&file).ok()?,
         Range::new(at, at),
     ))
+}
+
+/// Everywhere the id or flag at `position` in `src` is used, whole, in
+/// the game's scripts and maps (open ones as they're being written); not
+/// for commands.
+fn references(
+    path: &Path,
+    src: &str,
+    position: Position,
+    open: &HashMap<Url, String>,
+) -> Vec<Location> {
+    let Some((start, word)) = complete::word_at(src, offset(src, position)) else {
+        return Vec::new();
+    };
+    let Some(root) = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())
+    else {
+        return Vec::new();
+    };
+    if src[..start].trim_end().ends_with('(') {
+        return Vec::new();
+    }
+    let open = files(open);
+    let mut found = Vec::new();
+    for file in complete::scripts(root) {
+        let file = file.canonicalize().unwrap_or(file);
+        let Some(text) = (open.get(&file).cloned()).or_else(|| std::fs::read_to_string(&file).ok())
+        else {
+            continue;
+        };
+        let Ok(uri) = Url::from_file_path(&file) else {
+            continue;
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        for (n, i) in complete::find_word(&text, word) {
+            // Columns in UTF-16, as LSP counts.
+            let column = |i: usize| lines[n][..i].encode_utf16().count() as u32;
+            let range = Range::new(
+                Position::new(n as u32, column(i)),
+                Position::new(n as u32, column(i + word.len())),
+            );
+            found.push(Location::new(uri.clone(), range));
+        }
+    }
+    found
 }
 
 /// The open files, by path.
@@ -526,6 +584,27 @@ mod tests {
             "{}",
             found.uri
         );
+    }
+
+    /// A flag where it's set, and where a map reads it.
+    #[test]
+    fn finds_references() {
+        let path = game("maps/new.lisp");
+        let found = references(
+            &path,
+            "(set guard-moved)",
+            Position::new(0, 8),
+            &HashMap::new(),
+        );
+        let files: Vec<String> = found
+            .iter()
+            .map(|l| l.uri.path().rsplit('/').next().unwrap().to_owned())
+            .collect();
+        assert!(
+            files.iter().filter(|f| *f == "village.tmx").count() >= 3,
+            "{files:?}"
+        );
+        assert!(references(&path, "(say \"x\")", Position::new(0, 2), &HashMap::new()).is_empty());
     }
 
     #[test]
