@@ -12,6 +12,8 @@
 //! - `BENCH_RUNS` (1000), `BENCH_SEED` (the first seed, 1).
 //! - `BENCH_CSV=bench.csv`: a row a run.
 //! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
+//! - `BENCH_GEAR=power`: journeys put on the weapon with the most attack,
+//!   not one with the most slots.
 //!
 //! The same seed with the same party and game data plays out the same.
 
@@ -22,7 +24,7 @@ use std::{format, println};
 
 use crate::assets::{self, ITEM_COUNT, ITEMS, MONSTERS, SKILLS};
 use crate::battle::{self, Battle, Choice, Fighter};
-use crate::items::{Effect, Party, Stat, Stats};
+use crate::items::{Effect, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
 use crate::skills::Kind;
@@ -337,11 +339,15 @@ fn rank(scroll: usize) -> u8 {
 }
 
 /// Puts on the best gear in the bag, never anything cursed, the Hero
-/// first; fills empty weapon slots with scrolls, best first.
+/// first: weapons with more slots first, unless `BENCH_GEAR=power` (the
+/// most of their stat only); fills empty weapon slots with scrolls, best
+/// first.
 fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT]) {
-    let bonus = |item: Option<usize>| match item.map(|i| ITEMS[i].effect) {
-        Some(Effect::Equip(_, _, n)) => n,
-        _ => 0,
+    let slots_first = std::env::var("BENCH_GEAR").map_or(true, |g| g != "power");
+    let bonus = |item: Option<usize>| match item.map(|i| (ITEMS[i].effect, ITEMS[i].slots)) {
+        Some((Effect::Equip(Slot::Weapon, _, n), slots)) if slots_first => (slots, n),
+        Some((Effect::Equip(_, _, n), _)) => (0, n),
+        _ => (0, 0),
     };
     for stats in party.iter_mut() {
         for i in 0..ITEM_COUNT {

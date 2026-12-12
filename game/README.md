@@ -555,7 +555,8 @@ it's `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
 `journeys` plays the way to a boss from the start, by the world check's
 rounds (`world::way_to`): the party as it is by then, with the gear and
 scrolls chests and people give before it, fights each monster on the way
-once (sleeping under half its HP, or beaten), puts on the best gear and
+once (sleeping under half its HP, or beaten), puts on the best gear
+(weapons with slots first; `BENCH_GEAR=power` for the most attack) and
 fills empty weapon slots with scrolls after each fight, then fights the
 boss rested. No shops yet; monsters one at a time.
 
