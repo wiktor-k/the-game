@@ -1,6 +1,6 @@
 //! Completion: commands where a form starts, read from the language's
 //! README (each with its section to show); the game's ids where a command
-//! takes them, by [`kind`].
+//! takes them, as the compiler says (`script::arg`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -9,49 +9,6 @@ use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent
 
 /// The language's README: its `## \`command\`` sections.
 const README: &str = include_str!("../../script/README.md");
-
-/// What goes where a command takes something.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind {
-    Command,
-    Item,
-    Flag,
-    Character,
-    Monster,
-    Skill,
-    Sound,
-    Music,
-    Card,
-}
-
-/// What argument `n` (from 0) of `head` is, inside `parent` (the head of
-/// the list `head`'s is in, if any).
-pub fn kind(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Kind> {
-    let Some(head) = head else {
-        // A list's head: a command, but for those whose arms start with
-        // what they're about.
-        return Some(match parent {
-            Some("pick-item" | "take-items" | "shop" | "shop-scales") => Kind::Item,
-            Some("take-spell") => Kind::Skill,
-            _ => Kind::Command,
-        });
-    };
-    Some(match (head, n) {
-        ("give" | "take" | "has" | "picked" | "drop" | "steal" | "use", 0) => Kind::Item,
-        ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Kind::Item,
-        (
-            "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag",
-            _,
-        ) => Kind::Flag,
-        ("join" | "leave" | "in-party" | "turn-to", 0) => Kind::Character,
-        ("fight", 1) | ("summon" | "become", 0) => Kind::Monster,
-        ("cast" | "can-cast" | "tech", 0) => Kind::Skill,
-        ("sound", 0) => Kind::Sound,
-        ("music", 0) => Kind::Music,
-        ("deck", _) => Kind::Card,
-        _ => return None,
-    })
-}
 
 /// Where the cursor is, `at` bytes into `src`: the heads of the list it's
 /// in and of the one around that, which argument it's at, and the word
@@ -286,7 +243,7 @@ pub fn music(root: &Path) -> Vec<String> {
 }
 
 /// What could go where `kind` goes: label, what it is, and more to show.
-pub fn candidates(kind: Kind, data: &Data) -> Vec<CompletionItem> {
+pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
     let item = |label: &str, detail: &str, doc: &str, k: CompletionItemKind| CompletionItem {
         label: label.to_owned(),
         kind: Some(k),
@@ -301,31 +258,31 @@ pub fn candidates(kind: Kind, data: &Data) -> Vec<CompletionItem> {
     };
     use CompletionItemKind as K;
     match kind {
-        Kind::Command => (commands().iter())
+        script::Arg::Command => (commands().iter())
             .map(|(n, doc)| item(n, "", doc, K::KEYWORD))
             .collect(),
-        Kind::Item => (data.items.iter())
+        script::Arg::Item => (data.items.iter())
             .map(|i| item(&i.id, &i.name, &i.description, K::CONSTANT))
             .collect(),
-        Kind::Flag => (data.flags.iter())
+        script::Arg::Flag => (data.flags.iter())
             .map(|f| item(f, "flag", "", K::VARIABLE))
             .collect(),
-        Kind::Character => (data.characters.iter())
+        script::Arg::Character => (data.characters.iter())
             .map(|c| item(&c.id, &c.name, "", K::CLASS))
             .collect(),
-        Kind::Monster => (data.monsters.iter())
+        script::Arg::Monster => (data.monsters.iter())
             .map(|m| item(&m.id, &m.name, "", K::STRUCT))
             .collect(),
-        Kind::Skill => (data.skills.iter())
+        script::Arg::Skill => (data.skills.iter())
             .map(|s| item(&s.id, &s.name, "", K::FUNCTION))
             .collect(),
-        Kind::Card => (data.cards.iter())
+        script::Arg::Card => (data.cards.iter())
             .map(|c| item(&c.id, &c.name, "", K::CONSTANT))
             .collect(),
-        Kind::Sound => (data.sounds.iter())
+        script::Arg::Sound => (data.sounds.iter())
             .map(|s| item(s, "sound", "", K::EVENT))
             .collect(),
-        Kind::Music => (data.music.iter())
+        script::Arg::Music => (data.music.iter())
             .map(|m| CompletionItem {
                 insert_text: Some(format!("\"{m}\"")),
                 ..item(m, "music", "", K::FILE)
@@ -426,15 +383,6 @@ mod tests {
             at("; (give\n(set "),
             (Some("set".into()), 0, None, String::new())
         );
-    }
-
-    #[test]
-    fn what_goes_there() {
-        assert_eq!(kind(None, 0, Some("on")), Some(Kind::Command));
-        assert_eq!(kind(Some("give"), 0, None), Some(Kind::Item));
-        assert_eq!(kind(Some("give"), 1, None), None);
-        assert_eq!(kind(Some("fight"), 1, None), Some(Kind::Monster));
-        assert_eq!(kind(None, 0, Some("pick-item")), Some(Kind::Item));
     }
 
     #[test]

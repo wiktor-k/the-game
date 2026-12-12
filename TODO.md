@@ -7,9 +7,8 @@
 
 ## Next
 
-- Language server (`lsp/`): what commands take kept by the compiler, not
-  `lsp/src/complete.rs`'s table; errors at the argument that's wrong, not its form, where they
-  name the form's position.
+- Language server (`lsp/`): errors at the argument that's wrong, not its
+  form, where they name the form's position.
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'

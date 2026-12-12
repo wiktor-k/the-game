@@ -2131,6 +2131,49 @@ pub fn sounds() -> Vec<String> {
     SFX.iter().map(|(name, _)| name.to_lowercase()).collect()
 }
 
+/// What goes where a command takes something, for an editor's completion,
+/// see [`arg`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Arg {
+    Command,
+    Item,
+    Flag,
+    Character,
+    Monster,
+    Skill,
+    Sound,
+    Music,
+    Card,
+}
+
+/// What argument `n` (from 0) of command `head` is; with no head yet, what
+/// starts a list inside one headed `parent`, like `pick-item`'s arms. Kept
+/// by the compiler, and checked against it by its tests.
+pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
+    let Some(head) = head else {
+        return Some(match parent {
+            Some("pick-item" | "take-items" | "shop" | "shop-scales") => Arg::Item,
+            Some("take-spell") => Arg::Skill,
+            _ => Arg::Command,
+        });
+    };
+    Some(match (head, n) {
+        ("give" | "take" | "has" | "picked" | "drop" | "steal" | "use", 0) => Arg::Item,
+        ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
+        (
+            "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag",
+            _,
+        ) => Arg::Flag,
+        ("join" | "leave" | "in-party" | "turn-to", 0) => Arg::Character,
+        ("fight", 1) | ("summon" | "become", 0) => Arg::Monster,
+        ("cast" | "can-cast" | "tech", 0) => Arg::Skill,
+        ("sound", 0) => Arg::Sound,
+        ("music", 0) => Arg::Music,
+        ("deck", _) => Arg::Card,
+        _ => return None,
+    })
+}
+
 /// What scripts can name, to check names and number them.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Defs<'a> {
@@ -4263,6 +4306,59 @@ mod tests {
 
     fn err(src: &str) -> String {
         compile(src, &mut Flags::default(), defs()).unwrap_err()
+    }
+
+    /// What `arg` says goes where is what the compiler takes there: an
+    /// unknown one's an error naming it, a known one isn't.
+    #[test]
+    fn args_are_what_the_compiler_takes() {
+        let cases = [
+            ((Some("give"), 0, None), Arg::Item, "(give {})", "potion"),
+            ((Some("take"), 0, None), Arg::Item, "(take {})", "potion"),
+            (
+                (Some("has"), 0, None),
+                Arg::Item,
+                "(when (has {}) (say \"a\"))",
+                "potion",
+            ),
+            (
+                (None, 0, Some("pick-item")),
+                Arg::Item,
+                "(pick-item \"What?\" ({} (say \"a\")))",
+                "potion",
+            ),
+            ((Some("join"), 0, None), Arg::Character, "(join {})", "rin"),
+            (
+                (Some("in-party"), 0, None),
+                Arg::Character,
+                "(when (in-party {}) (say \"a\"))",
+                "rin",
+            ),
+            (
+                (Some("fight"), 1, None),
+                Arg::Monster,
+                "(fight foe {})",
+                "slime",
+            ),
+            ((Some("sound"), 0, None), Arg::Sound, "(sound {})", "boom"),
+            (
+                (Some("can-cast"), 0, None),
+                Arg::Skill,
+                "(when (can-cast {}) (say \"a\"))",
+                "rock",
+            ),
+        ];
+        for ((head, n, parent), kind, form, good) in cases {
+            assert_eq!(arg(head, n, parent), Some(kind), "{form}");
+            let src = |id: &str| format!("(on interact {})", form.replace("{}", id));
+            let bad = compile(&src("nope-xyz"), &mut Flags::default(), defs());
+            assert!(
+                bad.is_err_and(|e| e.contains("nope-xyz")),
+                "{form}: an unknown one"
+            );
+            let fine = compile(&src(good), &mut Flags::default(), defs());
+            assert!(fine.is_ok(), "{form}: {fine:?}");
+        }
     }
 
     #[test]

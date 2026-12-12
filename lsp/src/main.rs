@@ -169,7 +169,7 @@ fn completions(
 ) -> Vec<lsp_types::CompletionItem> {
     let at = offset(src, position);
     let (head, n, parent, _) = complete::context(src, at);
-    let Some(kind) = complete::kind(head.as_deref(), n, parent.as_deref()) else {
+    let Some(kind) = script::arg(head.as_deref(), n, parent.as_deref()) else {
         return Vec::new();
     };
     let files: HashMap<PathBuf, String> = (open.iter())
