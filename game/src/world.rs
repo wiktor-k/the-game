@@ -122,12 +122,28 @@ fn npc_hitbox(map: &Map, def: &NpcDef) -> Rectangle {
     Actor::new(def.sprite, map, def.feet, def.level, Dir::Down).hitbox()
 }
 
-/// Whether it's in the way while its flag says so: a gate.
+/// The flag that takes it away for good: its `unless`, or one its start
+/// section hides it on, like the cave's rubble.
+fn opens(def: &NpcDef) -> Option<u16> {
+    def.unless.or_else(|| {
+        let start = paths(def.ops, usize::from(def.start?));
+        start
+            .iter()
+            .filter(|p| p.hides)
+            .find_map(|p| match *p.needs.iter().next()? {
+                Need::Flag(f) if p.needs.len() == 1 => Some(f),
+                _ => None,
+            })
+    })
+}
+
+/// Whether it's in the way while its flag says so: a gate. Not a monster,
+/// not something flat, not a spot walked onto.
 fn is_gate(def: &NpcDef) -> bool {
-    (def.when.is_some() || def.unless.is_some())
+    (def.when.is_some() || opens(def).is_some())
         && def.monster.is_none()
-        && def.touch.is_none()
         && !matches!(def.sprite, Sprite::Flat(_))
+        && !(matches!(def.sprite, Sprite::Hidden(_)) && def.touch.is_some())
 }
 
 struct World {
@@ -420,6 +436,11 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.takes = true;
                 }
                 Op::Take(..) | Op::TakeGold(_) | Op::TakePicked => path.takes = true,
+                // Cards for scales, on the giving screen.
+                Op::GiveCards => {
+                    path.gains.push(Gain::Item(assets::SCALE as u16));
+                    path.takes = true;
+                }
                 Op::Hide | Op::Vanish => path.hides = true,
                 Op::JumpIf {
                     flag,
@@ -612,9 +633,45 @@ struct Have {
     events: BTreeMap<(usize, &'static str), usize>,
     /// Rules that ran.
     ran: BTreeSet<usize>,
+    /// Where each flag, item and member first came from.
+    from: BTreeMap<Need, Src>,
+}
+
+/// Where something came from.
+#[derive(Clone, Copy, Debug)]
+enum Src {
+    Start,
+    Rule(usize),
+    /// Monster `.1`'s drop or steal, met by rule `.0`.
+    Drop(usize, u16),
+    Fishing(usize),
+    /// Nights, rain.
+    Engine,
 }
 
 impl Have {
+    /// Got `need` in `round` from `src`, unless they had it.
+    fn got(&mut self, need: Need, round: usize, src: Src) {
+        let (map, key) = match need {
+            Need::Flag(f) => (&mut self.flags, f),
+            Need::Item(i) => (&mut self.items, i),
+            Need::Member(c) => (&mut self.members, c),
+            Need::Skill(_) => return,
+        };
+        // A sure source over a chance one got the same round.
+        let chancy = |s: Option<&Src>| matches!(s, Some(Src::Drop(..) | Src::Fishing(_)));
+        match map.get(&key) {
+            None => {
+                map.insert(key, round);
+                self.from.insert(need, src);
+            }
+            Some(&r) if r == round && chancy(self.from.get(&need)) && !chancy(Some(&src)) => {
+                self.from.insert(need, src);
+            }
+            Some(_) => {}
+        }
+    }
+
     fn has(&self, need: Need) -> bool {
         match need {
             Need::Flag(f) => self.flags.contains_key(&f),
@@ -628,7 +685,7 @@ impl Have {
 
 fn walk(world: &World) -> Have {
     let mut have = Have::default();
-    have.members.insert(0, 0);
+    have.got(Need::Member(0), 0, Src::Start);
     if let Some(c) = arrival(world, assets::START_MAP, assets::START) {
         have.comps.insert(c, 0);
     }
@@ -656,7 +713,7 @@ fn walk(world: &World) -> Have {
                 Class::Wall => false,
                 Class::Gate(g) => {
                     let def = &assets::MAPS[world.comps[c].map].npcs[g];
-                    def.when.is_some() || def.unless.is_some_and(|f| have.flags.contains_key(&f))
+                    def.when.is_some() || opens(def).is_some_and(|f| have.flags.contains_key(&f))
                 }
             };
             for &n in neighbours.get(&c).map_or(&[][..], |v| v) {
@@ -696,20 +753,15 @@ fn walk(world: &World) -> Have {
             };
             if triggered && rule.path.needs.iter().all(|&n| have.has(n)) {
                 have.ran.insert(r);
-                gains.extend(rule.path.gains.iter().map(|g| (rule.map, g.clone())));
+                gains.extend(rule.path.gains.iter().map(|g| (r, g.clone())));
             }
         }
-        for (map, gain) in gains {
+        for (r, gain) in gains {
+            let map = world.rules[r].map;
             match gain {
-                Gain::Flag(f) => {
-                    have.flags.entry(f).or_insert(round);
-                }
-                Gain::Item(i) => {
-                    have.items.entry(i).or_insert(round);
-                }
-                Gain::Member(c) => {
-                    have.members.entry(c).or_insert(round);
-                }
+                Gain::Flag(f) => have.got(Need::Flag(f), round, Src::Rule(r)),
+                Gain::Item(i) => have.got(Need::Item(i), round, Src::Rule(r)),
+                Gain::Member(c) => have.got(Need::Member(c), round, Src::Rule(r)),
                 Gain::Gold => {}
                 Gain::Event(e) => {
                     have.events.entry((map, e)).or_insert(round);
@@ -725,11 +777,11 @@ fn walk(world: &World) -> Have {
                     let def = &assets::MONSTERS[usize::from(m)];
                     for op in def.ops {
                         if let Op::Drop { item, .. } = *op {
-                            have.items.entry(item).or_insert(round);
+                            have.got(Need::Item(item), round, Src::Drop(r, m));
                         }
                     }
                     for &(item, _) in def.steals {
-                        have.items.entry(item).or_insert(round);
+                        have.got(Need::Item(item), round, Src::Drop(r, m));
                     }
                 }
             }
@@ -737,21 +789,21 @@ fn walk(world: &World) -> Have {
         // What the game itself does: rain some days, nights turning
         // `tomorrow:x` into `x` and growing what's planted (or weeds),
         // fish biting where there's water, a rod and bait.
-        have.flags.entry(assets::RAINING).or_insert(round);
+        have.got(Need::Flag(assets::RAINING), round, Src::Engine);
         let names: Vec<(u16, &str)> = (have.flags.keys())
             .filter_map(|&f| flag(f).strip_prefix("tomorrow:").map(|name| (f, name)))
             .collect();
         for (_, name) in names {
             if let Some(f) = assets::FLAG_NAMES.iter().position(|&n| n == name) {
-                have.flags.entry(f as u16).or_insert(round);
+                have.got(Need::Flag(f as u16), round, Src::Engine);
             }
         }
         for &m in &reached_maps {
             for def in assets::MAPS[m].npcs {
                 if let Some(plot) = def.plot {
-                    have.flags.entry(plot.weeds).or_insert(round);
+                    have.got(Need::Flag(plot.weeds), round, Src::Engine);
                     if plot.seeds.iter().any(|(f, _)| have.flags.contains_key(f)) {
-                        have.flags.entry(plot.ripe).or_insert(round);
+                        have.got(Need::Flag(plot.ripe), round, Src::Engine);
                     }
                 }
             }
@@ -759,14 +811,16 @@ fn walk(world: &World) -> Have {
                 .iter()
                 .all(|&i| have.items.contains_key(&(i as u16)));
             if fishing && !assets::MAPS[m].fishing.is_empty() {
-                have.items
-                    .entry(assets::FIRST_CATCH as u16)
-                    .or_insert(round);
+                have.got(
+                    Need::Item(assets::FIRST_CATCH as u16),
+                    round,
+                    Src::Fishing(m),
+                );
             }
             for water in assets::MAPS[m].fishing.iter().filter(|_| fishing) {
                 for (catch, _) in water.catches {
                     if let crate::items::Gain::Item(i) = *catch {
-                        have.items.entry(i as u16).or_insert(round);
+                        have.got(Need::Item(i as u16), round, Src::Fishing(m));
                     }
                 }
             }
@@ -811,6 +865,76 @@ fn place(map: usize, npc: usize) -> String {
     )
 }
 
+/// Where `src` is, in words.
+fn describe(world: &World, src: Src) -> String {
+    match src {
+        Src::Start => "start".into(),
+        Src::Engine => "nights".into(),
+        Src::Fishing(m) => format!("fishing, {}", assets::MAPS[m].id),
+        Src::Drop(r, m) => format!(
+            "{}, {}",
+            assets::MONSTERS[usize::from(m)].name,
+            assets::MAPS[world.rules[r].map].id
+        ),
+        Src::Rule(r) => {
+            let rule = &world.rules[r];
+            let def = &assets::MAPS[rule.map].npcs[rule.npc];
+            let who = match def.chest {
+                Some(_) => "chest".to_string(),
+                None if def.name.is_empty() => format!("({}, {})", def.feet.x, def.feet.y),
+                None => def.name.to_string(),
+            };
+            let how = if rule.trigger == Trigger::Cast {
+                "cast at "
+            } else {
+                ""
+            };
+            format!("{how}{who}, {}", assets::MAPS[rule.map].id)
+        }
+    }
+}
+
+/// Where `src` is: a component it's got from, for the graph.
+fn src_comp(world: &World, have: &Have, src: Src) -> Option<usize> {
+    let anywhere = |m: usize| {
+        (have.comps.keys().copied())
+            .find(|&c| world.comps[c].map == m && world.comps[c].class == Class::Free)
+    };
+    let r = match src {
+        Src::Rule(r) | Src::Drop(r, _) => r,
+        Src::Fishing(m) => return anywhere(m),
+        Src::Start | Src::Engine => return None,
+    };
+    let rule = &world.rules[r];
+    let def = &assets::MAPS[rule.map].npcs[rule.npc];
+    let k = match rule.trigger {
+        Trigger::Talk => 0,
+        Trigger::Touch if def.monster.is_some() => 3,
+        Trigger::Touch => 1,
+        Trigger::Cast => 2,
+        Trigger::Start | Trigger::Event(_) => return anywhere(rule.map),
+    };
+    let near = &world.near[rule.map][rule.npc][k];
+    (near.iter().copied())
+        .find(|c| have.comps.contains_key(c))
+        .or(near.first().copied())
+}
+
+/// What `need` is called, and where it first came from: for a skill, the
+/// first scroll of it got.
+fn need_src(have: &Have, n: Need) -> Option<(String, Src)> {
+    let n = match n {
+        Need::Skill(s) => Need::Item(
+            *(have.items.iter())
+                .filter(|&(&i, _)| crate::skills::taught(usize::from(i)) == Some(usize::from(s)))
+                .min_by_key(|&(_, &round)| round)?
+                .0,
+        ),
+        n => n,
+    };
+    Some((need(n), *have.from.get(&n)?))
+}
+
 /// The report: what opens up in each round, then what never does.
 fn report(world: &World, have: &Have) -> String {
     let mut out = String::new();
@@ -828,12 +952,14 @@ fn report(world: &World, have: &Have) -> String {
             .map(|(&c, _)| assets::MAPS[world.comps[c].map].id)
             .collect();
         maps.dedup();
-        let items: Vec<&str> = have
-            .items
-            .iter()
+        let items: Vec<String> = (have.items.iter())
             .filter(|&(_, &r)| r == round)
-            .map(|(&i, _)| item(i))
+            .map(|(&i, _)| match have.from.get(&Need::Item(i)) {
+                Some(&src) => format!("{} ({})", item(i), describe(world, src)),
+                None => item(i).to_string(),
+            })
             .collect();
+        let items: Vec<&str> = items.iter().map(String::as_str).collect();
         let flags: Vec<&str> = (have.flags.iter())
             .filter(|&(&f, &r)| r == round && !flag(f).starts_with("chest:"))
             .map(|(&f, _)| flag(f))
@@ -934,13 +1060,23 @@ fn report(world: &World, have: &Have) -> String {
             let picked_up = (world.rules.iter())
                 .filter(|r| r.map == m && r.npc == g)
                 .any(|r| r.path.gains.iter().any(|g| matches!(g, Gain::Item(_))));
-            if let Some(f) = def.unless.filter(|_| is_gate(def) && !picked_up) {
+            if let Some(f) = opens(def).filter(|_| is_gate(def) && !picked_up) {
                 by_flag.entry((m, f)).or_default().push(g);
             }
         }
     }
     for ((m, f), gates) in by_flag {
-        if around(world, m, &gates) {
+        // A switch, not a gate: another script reads its flag.
+        let switch = assets::MAPS.iter().enumerate().any(|(om, data)| {
+            (data.npcs.iter().enumerate()).any(|(on, def)| {
+                !(om == m && gates.contains(&on))
+                    && def
+                        .ops
+                        .iter()
+                        .any(|op| matches!(*op, Op::JumpIf { flag, .. } if flag == f))
+            })
+        });
+        if !switch && around(world, m, &gates) {
             let names: Vec<String> = gates.iter().map(|&g| place(m, g)).collect();
             problems.push(format!(
                 "{} in the way until {} of nothing: there's a way around",
@@ -1060,8 +1196,11 @@ fn dot(world: &World, have: &Have) -> String {
             let (label, shape) = match comp.class {
                 Class::Gate(g) => {
                     let def = &data.npcs[g];
-                    let cond = match (def.when, def.unless) {
-                        (_, Some(f)) => format!("until {}", flag(f)),
+                    let cond = match (def.when, opens(def)) {
+                        (_, Some(f)) => match have.from.get(&Need::Flag(f)) {
+                            Some(&src) => format!("until {}\\n← {}", flag(f), describe(world, src)),
+                            None => format!("until {}", flag(f)),
+                        },
                         (Some(f), None) => format!("while not {}", flag(f)),
                         _ => String::new(),
                     };
@@ -1100,6 +1239,37 @@ fn dot(world: &World, have: &Have) -> String {
             );
         }
         out += "  }\n";
+    }
+    // What opens each gate, from where it's got: its flag from whoever
+    // sets it, or what its own script needs (Ice for the puddle).
+    for (c, comp) in world.comps.iter().enumerate() {
+        let Class::Gate(g) = comp.class else { continue };
+        let Some(f) = opens(&assets::MAPS[comp.map].npcs[g]) else {
+            continue;
+        };
+        let Some(&src) = have.from.get(&Need::Flag(f)) else {
+            continue;
+        };
+        let mut arrows: Vec<(Option<usize>, String)> = Vec::new();
+        match src {
+            Src::Rule(r) if world.rules[r].map == comp.map && world.rules[r].npc == g => {
+                for &n in &world.rules[r].path.needs {
+                    let skip = matches!(n, Need::Flag(f) if flag(f).starts_with("chest:"));
+                    if let Some((name, from)) = need_src(have, n).filter(|_| !skip) {
+                        arrows.push((src_comp(world, have, from), name));
+                    }
+                }
+            }
+            src => arrows.push((src_comp(world, have, src), flag(f).to_string())),
+        }
+        for (from, label) in arrows {
+            if let Some(from) = from {
+                let _ = writeln!(
+                    out,
+                    "  c{from} -> c{c} [style=dotted, color=blue, fontcolor=blue, fontsize=9, label=\"{label}\"];"
+                );
+            }
+        }
     }
     for &(a, b) in &world.edges {
         let _ = writeln!(out, "  c{a} -> c{b} [dir=none];");

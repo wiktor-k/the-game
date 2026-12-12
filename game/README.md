@@ -515,9 +515,14 @@ I2S (PIO and DMA).
 `src/world.rs` (a test) reads the maps and scripts as a graph: each map's
 walkable areas by the game's own collision, joined by warps and by gates
 (solid things with `when`/`unless`), and each script section as what it
-needs on the way to what it gives. From the start it opens up in rounds
-and reports what's never reached, things needed but never got, gates with
-a way around, and things given for nothing again and again.
+needs on the way to what it gives. A gate is out of the way once its
+`unless` flag is set, or the flag its start section hides it on (`(on
+start (when rubble-cleared (hide)))`). From the start it opens up in
+rounds, each item with where it first comes from, and reports what's never
+reached, things needed but never got, gates with a way around (not
+switches, whose flag another script reads), and things given for nothing
+again and again. In the graph, blue dotted arrows run from where a gate's
+flag, or what its own script needs, comes from.
 
 ```
 cargo test -p game world -- --nocapture         # the report
