@@ -75,6 +75,10 @@ struct Path {
     hides: bool,
     /// What it had set when it hid its NPC first.
     hid_after: Option<BTreeSet<u16>>,
+    /// The shops it opens: wares and prices.
+    shops: Vec<&'static [(u16, u16)]>,
+    /// The gold it gives, so much a time.
+    gold: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -428,12 +432,20 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.clears.insert(f);
                 }
                 Op::Give(item, _) => path.gains.push(Gain::Item(item)),
-                Op::GiveGold(_) => path.gains.push(Gain::Gold),
+                Op::GiveGold(n) => {
+                    path.gains.push(Gain::Gold);
+                    if let crate::npc::Num::Int(n) = n {
+                        path.gold += n;
+                    }
+                }
                 Op::Join(c) => path.gains.push(Gain::Member(c)),
                 Op::Warp(n) => path.gains.push(Gain::Warp(n)),
                 Op::Fight { monster, .. } => path.gains.push(Gain::Fight(monster)),
                 Op::Trigger(e) => path.gains.push(Gain::Event(e)),
                 Op::Shop(wares) | Op::ScaleShop(wares) => {
+                    if matches!(ops[pc], Op::Shop(_)) {
+                        path.shops.push(wares);
+                    }
                     path.gains.extend(wares.iter().map(|&(i, _)| Gain::Item(i)));
                     path.takes = true;
                 }
@@ -896,6 +908,10 @@ pub(crate) struct Way {
     pub flags: Vec<u16>,
     pub map: usize,
     pub at: Point,
+    /// What shops sell by then, for gold: each item at its lowest price.
+    pub wares: Vec<(u16, u16)>,
+    /// Gold given by then, each giving once.
+    pub gold: u32,
 }
 
 /// The way to `boss`, if it's ever fought.
@@ -956,6 +972,17 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
             foes.push(group(m, n, &mut taken));
         }
     }
+    let before = |r: &usize| have.ran.get(r).is_some_and(|&got| got < round);
+    let mut wares: Vec<(u16, u16)> = (world.rules.iter().enumerate())
+        .filter(|(r, _)| before(r))
+        .flat_map(|(_, rule)| rule.path.shops.iter().flat_map(|w| w.iter().copied()))
+        .collect();
+    wares.sort_unstable();
+    wares.dedup_by_key(|w| w.0);
+    let gold = (world.rules.iter().enumerate())
+        .filter(|(r, _)| before(r))
+        .map(|(_, rule)| rule.path.gold)
+        .sum();
     let flags = (have.flags.iter())
         .filter(|&(&f, &got)| got < round && !flag(f).starts_with("here:"))
         .map(|(&f, _)| f)
@@ -987,6 +1014,8 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         flags,
         map: met.map,
         at: spot.unwrap_or(assets::START),
+        wares,
+        gold,
     })
 }
 

@@ -39,21 +39,68 @@ const DRINK_BELOW: u32 = 25;
 /// A battle longer than this (ticks) is called off.
 const MAX_TICKS: u32 = 60 * 60 * 20;
 
-/// A kind of player, `BENCH_PLAYER`.
+/// How a player picks gear, see [`outfit`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Player {
-    /// The weapon with the most attack, slots or not; everything on the
-    /// way fought once; the strongest strike.
-    Simple,
-    /// Weapons with slots first; never grinds.
-    Casual,
-    /// The same, everything on the way fought twice, and weaknesses used:
-    /// the strike and foe that hurt most, elements counting.
-    Expert,
+enum Gear {
+    /// The weapon with the most attack.
+    Power,
+    /// Weapons with slots first, to learn on the way.
+    Slots,
+    /// The same, but for bosses the most attack.
+    SlotsThenPower,
+}
+
+/// What a player buys when they sleep, see [`shop`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Buying {
+    Nothing,
+    /// Better gear, as they pick it.
+    Gear,
+    /// That, and enough to keep so many things healing HP, and MP.
+    Supplies {
+        heal: u8,
+        mp: u8,
+    },
+}
+
+/// A kind of player: their strategies, `BENCH_PLAYER`.
+#[derive(Clone, Copy, Debug)]
+struct Player {
+    name: &'static str,
+    gear: Gear,
+    /// How many times they fight everything on the way.
+    laps: usize,
+    /// Whether they pick the strike and foe that hurt most, elements
+    /// counting; else the strongest strike at the weakest foe.
+    weaknesses: bool,
+    buying: Buying,
 }
 
 impl Player {
-    const ALL: [Player; 3] = [Player::Simple, Player::Casual, Player::Expert];
+    const ALL: [Player; 3] = [
+        Player {
+            name: "simple",
+            gear: Gear::Power,
+            laps: 1,
+            weaknesses: false,
+            buying: Buying::Gear,
+        },
+        Player {
+            name: "casual",
+            gear: Gear::Slots,
+            laps: 1,
+            weaknesses: false,
+            buying: Buying::Supplies { heal: 3, mp: 0 },
+        },
+        Player {
+            name: "expert",
+            gear: Gear::SlotsThenPower,
+            laps: 2,
+            weaknesses: true,
+            buying: Buying::Supplies { heal: 5, mp: 5 },
+        },
+    ];
+    const CASUAL: Player = Player::ALL[1];
 
     /// Those in `BENCH_PLAYER` (`simple,casual,expert`), or `default`.
     fn chosen(default: &[Player]) -> Vec<Player> {
@@ -62,7 +109,7 @@ impl Player {
                 .map(|n| {
                     let found = Player::ALL
                         .into_iter()
-                        .find(|p| format!("{p:?}").eq_ignore_ascii_case(n));
+                        .find(|p| p.name.eq_ignore_ascii_case(n));
                     found.unwrap_or_else(|| panic!("no player {n}: simple, casual or expert"))
                 })
                 .collect(),
@@ -138,7 +185,7 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
     // counting at the foe), a technique's share of a plain one; at the
     // weakest foe, or for an expert whichever it hurts most.
     let plain = u32::from(me.get(Stat::Attack));
-    let expert = player == Player::Expert;
+    let expert = player.weaknesses;
     let strike = |s: usize, &(e, _, _, mirrored): &(usize, u16, u16, bool)| match SKILLS[s].kind {
         Kind::Spell(_, _) if mirrored => 0,
         Kind::Spell(element, power) if expert => {
@@ -170,6 +217,7 @@ fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32, player: P
         &[monster],
         &mut party.clone(),
         &mut bag.clone(),
+        &mut 0,
         seed,
         player,
     )
@@ -181,12 +229,13 @@ fn fight(
     monsters: &[u16],
     party: &mut Party,
     bag: &mut [u8; ITEM_COUNT],
+    gold: &mut u32,
     seed: u32,
     player: Player,
 ) -> Run {
     let arena = crate::battle_tests::arena_of(monsters);
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
-    (game.party, game.inventory, game.rng) = (party.clone(), *bag, seed | 1);
+    (game.party, game.inventory, game.rng, game.gold) = (party.clone(), *bag, seed | 1, *gold);
     let a = Buttons {
         a: true,
         ..Buttons::default()
@@ -235,7 +284,7 @@ fn fight(
     for (i, used) in used.iter_mut().enumerate() {
         *used = bag[i].saturating_sub(game.inventory[i]);
     }
-    (*party, *bag) = (game.party.clone(), game.inventory);
+    (*party, *bag, *gold) = (game.party.clone(), game.inventory, game.gold);
     Run {
         seed,
         won,
@@ -307,7 +356,7 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
                 &party,
                 &bag,
                 seed,
-                Player::chosen(&[Player::Casual])[0],
+                Player::chosen(&[Player::CASUAL])[0],
             )
         })
         .collect();
@@ -405,6 +454,70 @@ fn save_at(way: &crate::world::Way, party: &Party, bag: &[u8; ITEM_COUNT]) -> Ve
     bytes.to_vec()
 }
 
+/// What `player` buys with `gold` from `wares`, asleep by the shops:
+/// gear better than what's worn, as they pick it, put on at once; then
+/// enough to keep so many things healing HP, and MP, the most for the
+/// gold first.
+fn shop(
+    party: &mut Party,
+    bag: &mut [u8; ITEM_COUNT],
+    gold: &mut u32,
+    wares: &[(u16, u16)],
+    player: Player,
+) {
+    if player.buying == Buying::Nothing {
+        return;
+    }
+    let slots_first = player.gear != Gear::Power;
+    // Gear: the best upgrade anyone gets, until none's left to afford.
+    loop {
+        let upgrade = (wares.iter().copied())
+            .filter(|&(i, price)| {
+                u32::from(price) <= *gold && !crate::items::cursed(usize::from(i))
+            })
+            .filter(|&(i, _)| {
+                let Effect::Equip(slot, ..) = ITEMS[usize::from(i)].effect else {
+                    return false;
+                };
+                let i = Some(usize::from(i));
+                party
+                    .iter()
+                    .any(|s| worth(i, slots_first) > worth(s.worn(slot), slots_first))
+            })
+            .max_by_key(|&(i, _)| worth(Some(usize::from(i)), slots_first));
+        let Some((item, price)) = upgrade else { break };
+        *gold -= u32::from(price);
+        crate::items::add(&mut bag[usize::from(item)], 1);
+        outfit(party, bag, slots_first);
+    }
+    let Buying::Supplies { heal, mp } = player.buying else {
+        return;
+    };
+    for (keep, mp_too) in [(heal, false), (mp, true)] {
+        let of = |i: usize| match ITEMS[i].effect {
+            Effect::Heal(n) | Effect::HealAll(n) if !mp_too => n,
+            Effect::Mp(n) if mp_too => n,
+            _ => 0,
+        };
+        let best = (wares.iter().copied())
+            .filter(|&(i, _)| of(usize::from(i)) > 0)
+            .max_by_key(|&(i, price)| {
+                u32::from(of(usize::from(i))) * 100 / u32::from(price.max(1))
+            });
+        let Some((item, price)) = best else { continue };
+        let had = |bag: &[u8; ITEM_COUNT]| {
+            (0..ITEM_COUNT)
+                .filter(|&i| of(i) > 0)
+                .map(|i| u32::from(bag[i]))
+                .sum::<u32>()
+        };
+        while had(bag) < u32::from(keep) && u32::from(price) <= *gold {
+            *gold -= u32::from(price);
+            crate::items::add(&mut bag[usize::from(item)], 1);
+        }
+    }
+}
+
 /// A night's sleep: everyone's HP and MP back.
 fn sleep(party: &mut Party) {
     for stats in party.iter_mut() {
@@ -422,16 +535,21 @@ fn rank(scroll: usize) -> u8 {
     }
 }
 
-/// Puts on the best gear in the bag, never anything cursed, the Hero
-/// first: weapons with more slots first, but for a simple player (the most
-/// attack); fills empty weapon slots with scrolls, best first.
-fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT], player: Player) {
-    let slots_first = player != Player::Simple;
-    let bonus = |item: Option<usize>| match item.map(|i| (ITEMS[i].effect, ITEMS[i].slots)) {
+/// How good gear `item` is to wear: its bonus, a weapon's slots first if
+/// `slots_first`.
+fn worth(item: Option<usize>, slots_first: bool) -> (u8, u16) {
+    match item.map(|i| (ITEMS[i].effect, ITEMS[i].slots)) {
         Some((Effect::Equip(Slot::Weapon, _, n), slots)) if slots_first => (slots, n),
         Some((Effect::Equip(_, _, n), _)) => (0, n),
         _ => (0, 0),
-    };
+    }
+}
+
+/// Puts on the best gear in the bag, never anything cursed, the Hero
+/// first: weapons with more slots first if `slots_first`; fills empty
+/// weapon slots with scrolls, best first.
+fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT], slots_first: bool) {
+    let bonus = |item: Option<usize>| worth(item, slots_first);
     for stats in party.iter_mut() {
         for i in 0..ITEM_COUNT {
             if let Effect::Equip(slot, ..) = ITEMS[i].effect
@@ -464,7 +582,7 @@ fn journey(
     way: &crate::world::Way,
     seed: u32,
     player: Player,
-) -> (Run, Party, [u8; ITEM_COUNT], u32) {
+) -> (Run, Party, [u8; ITEM_COUNT], u32, u32) {
     let mut party = Party::new();
     for &c in &way.members {
         let _ = party.push(Stats::new(c));
@@ -473,42 +591,46 @@ fn journey(
     for &i in &way.items {
         crate::items::add(&mut bag[usize::from(i)], 1);
     }
-    sleep(&mut party);
-    outfit(&mut party, &mut bag, player);
+    let mut gold = way.gold;
+    let slots_first = player.gear != Gear::Power;
+    // A night's sleep, and the shops on the way.
+    let rest = |party: &mut Party, bag: &mut [u8; ITEM_COUNT], gold: &mut u32| {
+        sleep(party);
+        shop(party, bag, gold, &way.wares, player);
+    };
+    outfit(&mut party, &mut bag, slots_first);
+    rest(&mut party, &mut bag, &mut gold);
     let mut beaten = 0;
-    // An expert's second lap, after a night's sleep.
-    let laps = if player == Player::Expert { 2 } else { 1 };
-    for (k, foes) in (0..laps).flat_map(|_| way.foes.iter()).enumerate() {
-        if k == way.foes.len() {
-            sleep(&mut party);
-        }
+    // Each lap after a night's sleep.
+    for (k, foes) in (0..player.laps).flat_map(|_| way.foes.iter()).enumerate() {
         let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
         let most: u32 = party.iter().map(|s| u32::from(s.max_hp)).sum();
-        if hp * 2 < most {
-            sleep(&mut party);
+        if hp * 2 < most || k > 0 && k % way.foes.len() == 0 {
+            rest(&mut party, &mut bag, &mut gold);
         }
         let ran = fight(
             foes,
             &mut party,
             &mut bag,
+            &mut gold,
             seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32),
             player,
         );
         if ran.won != Some(true) {
             beaten += 1;
-            sleep(&mut party);
+            rest(&mut party, &mut bag, &mut gold);
         }
-        outfit(&mut party, &mut bag, player);
+        outfit(&mut party, &mut bag, slots_first);
     }
-    sleep(&mut party);
+    rest(&mut party, &mut bag, &mut gold);
+    // For the boss, the most attack, if that's how they play.
+    if player.gear == Gear::SlotsThenPower {
+        outfit(&mut party, &mut bag, false);
+    }
     let came = party.clone();
-    let had = bag;
-    (
-        fight(&way.boss, &mut party, &mut bag, seed, player),
-        came,
-        had,
-        beaten,
-    )
+    let (had, left) = (bag, gold);
+    let ran = fight(&way.boss, &mut party, &mut bag, &mut gold, seed, player);
+    (ran, came, had, beaten, left)
 }
 
 /// A journey to each boss in `BENCH_MONSTER` from the start, fighting all
@@ -564,26 +686,28 @@ fn journeys() {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(1u32);
-            let results: Vec<(Run, Party, [u8; ITEM_COUNT], u32)> = (first..first + runs)
+            let results: Vec<(Run, Party, [u8; ITEM_COUNT], u32, u32)> = (first..first + runs)
                 .map(|seed| journey(&way, seed, player))
                 .collect();
             // The first journey's party at the boss, as a save to play it.
-            if let Ok(path) = std::env::var("BENCH_SAVE_OUT")
-                .map(|p| p.replace("{player}", &format!("{player:?}").to_lowercase()))
+            if let Ok(path) =
+                std::env::var("BENCH_SAVE_OUT").map(|p| p.replace("{player}", player.name))
             {
                 let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
-                let (_, party, bag, _) = &results[0];
+                let (_, party, bag, ..) = &results[0];
                 std::fs::write(&path, save_at(&way, party, bag))
                     .unwrap_or_else(|e| panic!("{path}: {e}"));
                 let _ = writeln!(
                     out,
-                    "saved the {player:?} party at {name} (seed {first}) to {path}"
+                    "saved the {} party at {name} (seed {first}) to {path}",
+                    player.name
                 );
             }
             let won = results.iter().filter(|(r, ..)| r.won == Some(true)).count();
             let _ = writeln!(
                 out,
-                "{player:?}: won {won} of {runs} ({}%)",
+                "{}: won {won} of {runs} ({}%)",
+                player.name,
                 won * 100 / results.len().max(1)
             );
             let median = |mut v: Vec<u32>| {
@@ -597,8 +721,9 @@ fn journeys() {
             };
             let _ = writeln!(
                 out,
-                "beaten on the way: {}",
-                median(results.iter().map(|(.., b)| *b).collect())
+                "beaten on the way: {}; gold at the boss: {}",
+                median(results.iter().map(|(.., b, _)| *b).collect()),
+                median(results.iter().map(|(.., g)| *g).collect())
             );
             // How each came, and what they'd learnt.
             for (m, stats) in results[0].1.iter().enumerate() {

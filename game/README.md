@@ -559,11 +559,16 @@ rounds (`world::way_to`): the party as it is by then, with the gear and
 scrolls chests and people give before it, fights each monster on the way
 once (sleeping under half its HP, or beaten), puts on the best gear and
 fills empty weapon slots with scrolls after each fight, then fights the
-boss rested. Three players (`BENCH_PLAYER`, all by default): simple (the
-weapon with the most attack, the strongest strike), casual (weapons with
-slots first, never grinding) and expert (everything on the way fought
-twice, and the strike and foe that hurt most, elements counting). Monsters come in groups as the game makes them: touching one,
-those within `JOIN_DISTANCE` join (the boss's too). No shops yet.
+boss rested. Gold is kept: what scripts give before the boss (once each)
+and what fights bring; shops sell what the world check finds on the way,
+bought each time the party sleeps. Three players (`BENCH_PLAYER`, all by
+default), each a set of strategies (`Player` in `bench.rs`): simple (the
+weapon with the most attack, the strongest strike, buys gear), casual
+(weapons with slots first, never grinding, buys gear and keeps 3 things
+healing HP) and expert (slotted weapons on the way, the most attack for
+the boss, everything fought twice, the strike and foe that hurt most,
+elements counting, keeps 5 things healing HP and 5 MP). Monsters come in groups as the game makes them: touching one,
+those within `JOIN_DISTANCE` join (the boss's too).
 `BENCH_SAVE_OUT=~/.the-game/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
