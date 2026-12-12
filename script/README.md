@@ -650,6 +650,17 @@ Map. The camera pans to the NPC named `npc` and follows it while it's
 there, or back to the party: for scenes, with `lock`. A battle takes the
 camera back.
 
+## `music`
+
+```
+(music "28 - Tension")
+(music)
+```
+
+Map. Plays a track (a file in the asset pack's `Audio/Musics`, as a map's
+`music`), or with none the map's own again; the one playing already goes
+on. It plays on after battles until the map's left.
+
 ## `pose`
 
 ```

@@ -75,7 +75,7 @@
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (rare gold-slime 5)
   (on hit (when (chance 25) (say "The slime splits!") (split)))
-  (on dead (drop question-seed 1) (drop mind-scroll 2) (drop ice-scroll 4) (drop slime-card 5) (drop onigiri 30) (drop apple 50)))
+  (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop mind-scroll 6) (drop onigiri 30) (drop apple 50)))
 ; Now and then a slime is golden: tough, quick to run, worth a scroll.
 (monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (ap 200) (gold 50)
   (on turn (when (chance 35) (flee)))
@@ -84,34 +84,34 @@
   (immune rock)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
-  (on dead (drop question-seed 1) (drop dash-scroll 2) (drop thunder-scroll 4) (drop bat-card 5) (drop onigiri 25) (drop apple 50)))
+  (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
-  (on dead (drop question-seed 1) (drop life-scroll 2) (drop snake-card 4) (drop ice-scroll 5) (drop yakitori 20) (drop apple 50)))
+  (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (immune ice)
   (on turn (when (chance 10) (rock 35)) (attack))
   (on dead
-    (drop question-seed 1) (drop skull-card 3) (drop wall-scroll 3) (drop sushi 5) (drop spring-water 10) (drop rock-scroll 15)
+    (drop question-seed 1) (drop skull-card 3) (drop sushi 5) (drop wall-scroll 8) (drop spring-water 10) (drop rock-scroll 15)
     (drop cookie 25)
     (drop apple 50)
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (ap 20) (gold 10)
-  (on dead (drop question-seed 1) (drop life-scroll 3) (drop yakitori 25) (drop apple 50)))
+  (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (absorb fire)
   (on turn (when (chance 15) (fire 30)) (attack))
-  (on dead (drop question-seed 1) (drop flam-card 3) (drop fury-scroll 3) (drop fire-scroll 6) (drop noodles 20) (drop apple 50)))
+  (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
 ; Hinoki Forest.
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
   (on dead
-    (drop question-seed 1) (drop life-scroll 2) (drop heal-scroll 4) (drop mushroom-card 5) (drop ginseng 8) (drop spring-water 12)
+    (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
     (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead
-    (drop question-seed 1) (drop fury-scroll 2) (drop spider-card 5) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
+    (drop question-seed 1) (drop spider-card 5) (drop fury-scroll 6) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
 ; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
@@ -119,7 +119,7 @@
   (on item apple (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
   (on turn (when (chance 8) (flee)))
-  (on dead (drop question-seed 1) (drop dash-scroll 2) (drop racoon-card 5) (drop cookie 15) (drop apple 40)))
+  (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (on turn (when (chance 35) (flee)))
   (on dead (drop petal-scroll 30) (drop question-seed 40)))
@@ -131,7 +131,7 @@
   (on turn
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
     (attack))
-  (on dead (drop raw-meat 100) (drop wall-scroll 10)))
+  (on dead (drop raw-meat 100) (drop wall-scroll 20)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
@@ -154,7 +154,7 @@
 ; scrolls teach; Sap now and then. Below 40% HP he takes the Hero's
 ; Amulet, for good (the bridge's villain sets amulet-stolen on
 ; took-amulet); beaten, he gets away in smoke, the battle won.
-(monster kagemaru "Kagemaru" "NinjaDark" (hp 750) (attack 30) (defense 4) (speed 10) (ap 500) (gold 500)
+(monster kagemaru "Kagemaru" "NinjaDark" (hp 1000) (attack 30) (defense 4) (speed 10) (ap 500) (gold 500)
   (music "17 - Fight") (boss)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
@@ -190,4 +190,4 @@
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (immune rock)
   (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
-  (on dead (drop question-seed 1) (drop dash-scroll 3) (drop bat-card 5) (drop thunder-scroll 6) (drop onigiri 25) (drop apple 50)))
+  (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))

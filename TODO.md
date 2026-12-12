@@ -7,17 +7,15 @@
 
 ## Next
 
-- The ambush on the bridge (2026-12-12): done but a `(music …)` command,
-  so the bridge's Tension stops once it's over.
-- Playtest (2026-12-12): stat scrolls are rare, so the party's blows barely
-  grow from boss to boss; Kagemaru's DEF lowered for now. MP runs out:
-  Spring Water sold at the shop (60) and dropped more often.
+- Playtest (2026-12-12): stat scrolls were rare, so the party's blows
+  barely grew from boss to boss: they drop about three times as often now,
+  Kagemaru has 1000 HP and DEF 4. MP ran out: Spring Water sold at the shop
+  (60) and dropped more often. To check with the gameplay simulator.
 
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.
   - Good gear, the rest: Mind and Life (max MP and HP) burned into
-    accessories; good scrolls burned into weapons (lent like an
-    accessory's; spells and techniques castable while worn).
+    accessories.
   - Ideas, later: weapons teach, armor guards, accessories change you.
     Burned spells in accessories give a passive (Care: Regen, Mirror:
     auto-Reflect, Scan: foes' HP bars), not stacking. Weapons may lend

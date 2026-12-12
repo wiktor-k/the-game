@@ -194,7 +194,8 @@ who joins steps out of the NPC whose script has them join, then walks into
 line.
 
 Hana (`Princess`) joins on the bridge past the forest's frozen puddle
-(`bridge.tmx`, `ambush.lisp`): walking onto it, Rin hears footsteps, the
+(`bridge.tmx`, `ambush.lisp`): walking onto it, the music turns tense
+(`(music …)`, the forest's again after), Rin hears footsteps, the
 camera follows Hana running from Kagemaru, a rogue ninja (`NinjaDark`,
 `kagemaru` in `monsters.lisp`); she falls, he raises his blade, she joins
 and they fight him, a deadly fight; beaten, he vanishes, swearing revenge.

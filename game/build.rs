@@ -2118,6 +2118,12 @@ fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
         .iter()
         .map(|op| match op {
             script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
+            script::Op::Music(Some(name)) => {
+                let track = ctx
+                    .track(name)
+                    .unwrap_or_else(|e| panic!("(music {name:?}): {e}"));
+                format!("Op::Music(Some({track}))")
+            }
             _ => op.to_rust(),
         })
         .collect()

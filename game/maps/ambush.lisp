@@ -5,6 +5,7 @@
 (on touch
   (lock)
   (hide)
+  (music "28 - Tension")
   (say "Rin: Wait... footsteps! Someone's running this way!")
   (trigger appear)
   (camera girl)
@@ -31,4 +32,5 @@
   (say "Hana: Thank you... I'm Hana. I tend the lotus shrine across the river."
     "He brought the rocks down behind us. I was on my way to your village elder, to ask for help.")
   (say "Rin: Then we'll take you to him. Follow us!")
+  (music)
   (set ambush-done))

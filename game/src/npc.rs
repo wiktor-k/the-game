@@ -318,6 +318,9 @@ pub enum Op {
     /// The camera follows the NPC with this name, panning there; `None`,
     /// the party again.
     Camera(Option<&'static str>),
+    /// Plays this track of `TRACKS`, `None` the map's own; the one playing
+    /// already goes on.
+    Music(Option<u8>),
     /// The map's weather from now till it's left: so many clouds' shadows,
     /// rain or not, so many falling leaves.
     Clouds(u8),
@@ -610,6 +613,8 @@ pub struct World<'a> {
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
     pub camera: &'a mut Option<&'static str>,
+    /// The music a script asks for, see [`Op::Music`].
+    pub music: &'a mut Option<Option<u8>>,
     /// Events a script triggered this tick, see [`Op::Trigger`].
     pub events: &'a mut heapless::Vec<&'static str, 4>,
     /// The map's clouds, rain and falling leaves.
@@ -1032,6 +1037,7 @@ impl Npc {
                     };
                 }
                 Op::Camera(npc) => *world.camera = npc,
+                Op::Music(track) => *world.music = Some(track),
                 Op::Spread => *world.stage = Some(Stage::Spread),
                 Op::TurnTo(member) => *world.stage = Some(Stage::TurnTo(member)),
                 Op::JumpIfWon { value, target } => {

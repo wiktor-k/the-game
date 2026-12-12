@@ -214,6 +214,9 @@ pub enum Op {
     Stance(Option<Pose>),
     /// The camera follows the NPC with this name, `None` the party again.
     Camera(Option<String>),
+    /// Plays this music track, `None` the map's own; the one playing
+    /// already goes on.
+    Music(Option<String>),
     /// The map's weather from now till it's left: so many clouds' shadows,
     /// rain or not, so many falling leaves.
     Clouds(u8),
@@ -511,6 +514,8 @@ impl Op {
                 None => "Op::Stance(None)".into(),
             },
             Op::Camera(npc) => format!("Op::Camera({npc:?})"),
+            // Numbered by the game's build, as the tracks are.
+            Op::Music(track) => format!("Op::Music({track:?})"),
             Op::Pose(pose) => match pose {
                 Some(pose) => format!("Op::Pose(Some(Pose::{pose:?}))"),
                 None => "Op::Pose(None)".into(),
@@ -3074,6 +3079,11 @@ impl<'a> Compiler<'a> {
                 };
                 self.ops.push(Op::Stance(pose));
             }
+            "music" => {
+                arity(0..=1)?;
+                let track = args.first().map(string).transpose()?;
+                self.ops.push(Op::Music(track.map(str::to_owned)));
+            }
             "camera" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Camera(match symbol(&args[0])? {
@@ -5408,11 +5418,13 @@ mod tests {
     }
 
     /// A scene's commands: running, a pose of the NPC's own, the camera on
-    /// someone and back, an event for the others, a fight to the death.
+    /// someone and back, music and the map's own again, an event for the
+    /// others, a fight to the death.
     #[test]
     fn scene_commands() {
         let src = "(on start (run left 3) (stance down) (stance stand) (camera girl) \
-                   (camera party) (trigger chase) (fight villain slime deadly) (fight villain slime))";
+                   (camera party) (music \"28 - Tension\") (music) (trigger chase) \
+                   (fight villain slime deadly) (fight villain slime))";
         let ops = compile(src, &mut Flags::default(), defs()).unwrap().ops;
         let fight = |deadly| Op::Fight {
             npc: "villain".into(),
@@ -5420,13 +5432,15 @@ mod tests {
             deadly,
         };
         assert_eq!(
-            ops[..8],
+            ops[..10],
             [
                 Op::Run(Dir::Left, 3),
                 Op::Stance(Some(Pose::Down)),
                 Op::Stance(None),
                 Op::Camera(Some("girl".into())),
                 Op::Camera(None),
+                Op::Music(Some("28 - Tension".into())),
+                Op::Music(None),
                 Op::Trigger("chase".into()),
                 fight(true),
                 fight(false),

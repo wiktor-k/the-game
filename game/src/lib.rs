@@ -839,7 +839,12 @@ impl Game {
 
     /// Starts the map's music, unless it's playing already.
     fn start_music(&mut self) {
-        if let Some(track) = self.map.music()
+        self.play_music(self.map.music());
+    }
+
+    /// Starts `track`, unless it's playing already.
+    fn play_music(&mut self, track: Option<u8>) {
+        if let Some(track) = track
             && self.music != Some(track)
         {
             self.music = Some(track);
@@ -2179,7 +2184,7 @@ impl Game {
         let (mut warp, mut healed) = (None, false);
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
-        let mut stage = None;
+        let (mut stage, mut music) = (None, None);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -2206,6 +2211,7 @@ impl Game {
                 leaves: &mut self.leaves,
                 puffs: &mut self.puffs,
                 camera: &mut camera,
+                music: &mut music,
                 events: &mut events,
                 joined_at: &mut self.joined_at,
                 stage: &mut stage,
@@ -2220,6 +2226,9 @@ impl Game {
         }
         if let Some(stage) = stage {
             self.stage_party(stage);
+        }
+        if let Some(track) = music {
+            self.play_music(track.or(self.map.music()));
         }
         // What the scripts set off, for whoever's waiting for it.
         for event in events {
@@ -5026,6 +5035,8 @@ mod tests {
                 }
                 game.update(left);
             }
+            // The scene's music, not the bridge's.
+            assert!(game.music.is_some() && game.music != game.map.music());
             let (mut said, mut followed, mut fell, mut struck) =
                 (std::string::String::new(), false, false, false);
             let npc = |game: &Game, name: &str| {
@@ -5092,6 +5103,7 @@ mod tests {
         let gone = |name: &str| game.npcs.iter().all(|n| n.def.name != name || !n.present());
         assert!(gone("villain") && gone("girl"));
         assert_eq!((game.party.len(), game.camera_on), (3, None));
+        assert_eq!(game.music, game.map.music(), "the bridge's own again");
         // Weak, they lose: the load screen.
         let mut game = scene(false);
         for _ in 0..3000 {
