@@ -24,10 +24,6 @@
   (camera party)
   (wait 30)
   (fight villain kagemaru deadly)
-  (camera villain)
-  (say "Kagemaru: Tch... Not bad. But this isn't over. The lotus will be mine!")
-  (trigger escape)
-  (camera party)
   (wait 40)
   (say "Hana: Thank you... I'm Hana. I tend the lotus shrine across the river."
     "He brought the rocks down behind us. I was on my way to your village elder, to ask for help.")

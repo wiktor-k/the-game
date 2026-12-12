@@ -205,7 +205,9 @@ guard her shrine, he says they're beside her, and has her wake the Gold
 Cup (`gold-cup-awake`), which the stone frog only takes once woken; and
 names his old friend Tetsu in Grod. Leaving home the first time, Mom
 calls the Hero back and gives the Amulet, a family heirloom (`got-amulet`,
-in `home.tmx`).
+in `home.tmx`); Kagemaru takes it in the fight below 40% HP, off whoever
+wears it or out of the bag (`(snatch amulet)`), and beaten, he gets away
+in smoke (`(retreat)`), the battle won.
 
 ## Battles
 

@@ -184,7 +184,8 @@ up to 4 deep. The chickens walk each their own way and share their talk:
 (say "text" …)
 ```
 
-Both. On the map, a text box per string. In battle, a battle message.
+Both. On the map, a text box per string. In battle, a battle message, 40
+letters at most.
 
 ```lisp
 (say "Good morning, Hero!"
@@ -1000,6 +1001,20 @@ top of it. An overkill gives each two goes. Cards drop only with the Cards.
 ```lisp
 (on dead (drop raw-meat 100) (drop wall-scroll 10))
 ```
+
+## `snatch`, `retreat`
+
+```
+(snatch item)
+(retreat)
+```
+
+Battle. `snatch` takes `item` for good, out of the bag or off whoever wears
+it, and says so: a scene's theft, it always lands. `retreat`: gone in a
+puff of smoke, beaten as if it had fallen, even from a `fight`: its AP,
+gold and its `(on dead …)` drops the party's, what it stole gone with it.
+In `(on dead …)`, it gets away instead of falling (Kagemaru in
+`monsters.lisp`).
 
 ## `end-battle`, `trigger`
 

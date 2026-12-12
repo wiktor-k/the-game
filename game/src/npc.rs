@@ -223,6 +223,8 @@ pub enum Op {
     Attack,
     Drain,
     Steal,
+    /// Takes this item for good, from the bag or off whoever wears it.
+    Snatch(u16),
     /// So much MP from whoever in the party has most.
     Sap(u16),
     Spell(Spell, u16),
@@ -233,6 +235,8 @@ pub enum Op {
     Revive,
     /// A monster runs away, leaving nothing.
     Flee,
+    /// A monster leaves in a puff of smoke, beaten as if it had fallen.
+    Retreat,
     Drop {
         item: u16,
         chance: u8,
@@ -1066,6 +1070,8 @@ impl Npc {
                 | Op::HealAllies(_)
                 | Op::Revive
                 | Op::Flee
+                | Op::Retreat
+                | Op::Snatch(_)
                 | Op::Drop { .. }
                 | Op::DropCard { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,

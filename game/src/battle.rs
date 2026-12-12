@@ -141,6 +141,8 @@ enum Deed {
     Drain,
     /// An item from the party's bag.
     Steal,
+    /// This item for good, from the bag or off whoever wears it.
+    Snatch(u16),
     /// So much MP from whoever in the party has most: an ice spell.
     Sap(u16),
     Spell(Spell, u16),
@@ -152,6 +154,8 @@ enum Deed {
     Revive,
     /// Running away: gone, leaving nothing.
     Flee,
+    /// Leaving in a puff of smoke, beaten as if fallen.
+    Retreat,
     /// Ending the battle, nobody winning.
     End,
 }
@@ -339,6 +343,8 @@ struct Enemy {
     bubble: u16,
     /// Ran away: nothing for beating it.
     fled: bool,
+    /// Gone in a puff of smoke, beaten as if fallen, see [`Deed::Retreat`].
+    retreated: bool,
     /// What can still be stolen from it, rarest first.
     steals: heapless::Vec<(u16, u8), MAX_STEALS>,
     /// What it stole from the party: back if it's beaten, lost if it flees.
@@ -377,6 +383,7 @@ impl Enemy {
             status: None,
             bubble: 0,
             fled: false,
+            retreated: false,
             steals: def.steals.iter().copied().take(MAX_STEALS).collect(),
             stolen: heapless::Vec::new(),
             overkilled: false,
@@ -489,6 +496,8 @@ enum Act {
         who: Fighter,
         target: Fighter,
         card: bool,
+        /// A monster's theft of this item, for good.
+        snatch: Option<u16>,
     },
     /// A monster heals party member `member` by `hp`: then sparkles, as
     /// `Heal`.
@@ -1178,6 +1187,11 @@ impl Battle {
             .take_if(|_| self.first_strike.is_none() && !matches!(self.phase, Phase::Won(_)))
     }
 
+    /// The NPCs of the monsters that got away in smoke, to stay gone.
+    pub fn retreated(&self) -> impl Iterator<Item = usize> + '_ {
+        self.enemies.iter().filter(|e| e.retreated).map(|e| e.npc)
+    }
+
     /// Won: over now, the cheer cut short.
     pub fn hurry(&mut self) {
         if let Phase::Won(_) = self.phase {
@@ -1738,6 +1752,7 @@ impl Battle {
                     who: Fighter::Party(member),
                     target,
                     card: kind == Kind::Card,
+                    snatch: None,
                 };
                 self.phase = Phase::Act(steal, 0);
                 None
@@ -2533,6 +2548,7 @@ impl Battle {
                         who: Fighter::Party(m),
                         target: Fighter::Enemy(e),
                         card: true,
+                        ..
                     } => {
                         if ticks == STEP_IN {
                             sound = Some(self.capture(e, party));
@@ -2543,6 +2559,22 @@ impl Battle {
                         } else if ticks >= STRIKE_TICKS {
                             let who = Fighter::Party(m);
                             let target = Fighter::Enemy(e);
+                            let (phase, after) =
+                                self.after_hit(who, target, Blow::Other, party, npcs);
+                            self.phase = phase;
+                            sound = after;
+                        }
+                    }
+                    Act::Steal {
+                        who,
+                        target,
+                        snatch: Some(item),
+                        ..
+                    } => {
+                        if ticks == STEP_IN {
+                            sound = Some(self.snatch(who, usize::from(item), party, inventory));
+                        }
+                        if ticks >= STRIKE_TICKS {
                             let (phase, after) =
                                 self.after_hit(who, target, Blow::Other, party, npcs);
                             self.phase = phase;
@@ -2817,6 +2849,8 @@ impl Battle {
                     | Op::Flee
                     | Op::Drain
                     | Op::Steal
+                    | Op::Snatch(_)
+                    | Op::Retreat
                     | Op::Sap(_)
                     | Op::Spell(..)
                     | Op::Cast(_)
@@ -2831,8 +2865,10 @@ impl Battle {
                 Op::Attack => Some(Deed::Attack),
                 Op::Pass => Some(Deed::Pass),
                 Op::Flee => Some(Deed::Flee),
+                Op::Retreat => Some(Deed::Retreat),
                 Op::Drain => Some(Deed::Drain),
                 Op::Steal => Some(Deed::Steal),
+                Op::Snatch(item) => Some(Deed::Snatch(item)),
                 Op::Sap(mp) => Some(Deed::Sap(mp)),
                 Op::Spell(spell, damage) => Some(Deed::Spell(spell, damage)),
                 Op::Cast(item) => Some(Deed::Cast(usize::from(item))),
@@ -3001,6 +3037,21 @@ impl Battle {
             self.say(format_args!("The {name} ran away!"));
             return (self.fell(e), Some(Sfx::Door));
         }
+        // Gone as if fallen, what it said still showing: its drops, and
+        // what it stole goes with it.
+        if deed == Deed::Retreat {
+            let dying = self.dying == Some(e);
+            let enemy = &mut self.enemies[e];
+            (enemy.hp, enemy.down, enemy.retreated) = (0, true, true);
+            enemy.stolen.clear();
+            if !dying {
+                let message = self.message.clone();
+                let _ = self.decide(e, self.enemies[e].def.dead);
+                self.message = message;
+            }
+            // Even from a script's fight, where the beaten stay.
+            return (Phase::Act(Act::Vanish(e), 0), Some(Sfx::Door));
+        }
         // Food, shown while it heals as (heal …) does; a revive brings back
         // one with so much HP.
         if let Deed::Eat(item) = deed {
@@ -3095,11 +3146,21 @@ impl Battle {
             _ => None,
         };
         match deed {
-            Deed::Steal => {
+            Deed::Steal | Deed::Snatch(_) => {
+                // A theft goes for whoever wears it, if anyone does.
+                let snatch = match deed {
+                    Deed::Snatch(item) => Some(item),
+                    _ => None,
+                };
+                let wearer = snatch.and_then(|item| {
+                    let worn = |s: &items::Stats| s.gear.contains(&Some(item));
+                    (0..party.len()).find(|&m| party[m].hp > 0 && worn(&party[m]))
+                });
                 let steal = Act::Steal {
                     who: Fighter::Enemy(e),
-                    target: Fighter::Party(target),
+                    target: Fighter::Party(wearer.unwrap_or(target)),
                     card: false,
+                    snatch,
                 };
                 (Phase::Act(steal, 0), None)
             }
@@ -3411,6 +3472,38 @@ impl Battle {
     /// mastered), the rarer the more towards mastering it; or a monster
     /// from the party's bag, anything but key items, if its luck lets it.
     /// What happened is said; its sound.
+    /// Monster `who` takes `item` for good: from the bag, or off whoever
+    /// wears it, said so.
+    fn snatch(
+        &mut self,
+        who: Fighter,
+        item: usize,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Sfx {
+        let Fighter::Enemy(e) = who else {
+            return Sfx::Denied;
+        };
+        let name = self.enemies[e].def.name;
+        let wearer = party
+            .iter_mut()
+            .find(|s| s.gear.contains(&Some(item as u16)));
+        match (inventory[item], wearer) {
+            (1.., _) => inventory[item] -= 1,
+            (0, Some(stats)) => {
+                if let Some(slot) = stats.gear.iter_mut().find(|g| **g == Some(item as u16)) {
+                    *slot = None;
+                }
+            }
+            (0, None) => {
+                self.say(format_args!("{name} found nothing."));
+                return Sfx::Denied;
+            }
+        }
+        self.say(format_args!("{name} took the {}!", ITEMS[item].name));
+        Sfx::Item
+    }
+
     fn steal(
         &mut self,
         who: Fighter,
@@ -3640,7 +3733,9 @@ impl Battle {
                     }
                 }
                 Act::Vanish(e) if who == Fighter::Enemy(e) => {
-                    look.visible = t < BLINK && (t / 2).is_multiple_of(2);
+                    // Gone in smoke without a blink when it got away.
+                    let blink = (t / 2).is_multiple_of(2) || self.enemies[e].retreated;
+                    look.visible = t < BLINK && blink;
                 }
                 Act::Spell {
                     who: caster,

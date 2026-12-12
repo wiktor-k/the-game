@@ -277,6 +277,9 @@ pub enum Op {
     /// A monster takes an item from the party's bag, given back if it's
     /// beaten.
     Steal,
+    /// A monster takes this item for good, from the bag or off whoever
+    /// wears it: a scene's theft, always landing.
+    Snatch(u16),
     /// A monster does nothing this turn.
     Pass,
     /// Whom a monster's next op, an action, is at.
@@ -307,6 +310,9 @@ pub enum Op {
     Revive,
     /// A monster runs away: gone, without leaving anything.
     Flee,
+    /// A monster leaves in a puff of smoke, beaten as if it had fallen:
+    /// its AP, gold and drops (its `(on dead …)` section's) the party's.
+    Retreat,
     /// A monster's: it may leave `item` behind, `chance` in a hundred.
     Drop {
         item: u16,
@@ -426,6 +432,8 @@ impl Op {
             Op::HealAllies(hp) => format!("Op::HealAllies({hp})"),
             Op::Revive => "Op::Revive".into(),
             Op::Flee => "Op::Flee".into(),
+            Op::Retreat => "Op::Retreat".into(),
+            Op::Snatch(item) => format!("Op::Snatch({item})"),
             Op::Drop { item, chance } => format!("Op::Drop {{ item: {item}, chance: {chance} }}"),
             Op::DropCard { card, chance } => {
                 format!("Op::DropCard {{ card: {card}, chance: {chance} }}")
@@ -2336,6 +2344,10 @@ enum Flag {
     Own(u8),
 }
 
+/// The longest line a monster says, its battle message: the game's
+/// `Message`.
+const MAX_BATTLE_SAY: usize = 40;
+
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
     "say",
@@ -2358,6 +2370,8 @@ const MONSTER_COMMANDS: &[&str] = &[
     "revive",
     "drop",
     "flee",
+    "retreat",
+    "snatch",
     "end-battle",
     "trigger",
     "set",
@@ -2856,14 +2870,15 @@ impl<'a> Compiler<'a> {
         }
         let battle = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
-            "revive", "drop", "flee", "pass", "become", "summon", "split", "use",
+            "revive", "drop", "flee", "pass", "become", "summon", "split", "use", "snatch",
+            "retreat",
         ]
         .contains(&head);
         if !self.monster && battle {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
         match head {
-            "attack" | "drain" | "steal" | "revive" | "flee" | "pass" => {
+            "attack" | "drain" | "steal" | "revive" | "flee" | "pass" | "retreat" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
                     "attack" => Op::Attack,
@@ -2871,8 +2886,13 @@ impl<'a> Compiler<'a> {
                     "steal" => Op::Steal,
                     "flee" => Op::Flee,
                     "pass" => Op::Pass,
+                    "retreat" => Op::Retreat,
                     _ => Op::Revive,
                 });
+            }
+            "snatch" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Snatch(self.item(&args[0])?));
             }
             "sap" => {
                 arity(1..=1)?;
@@ -2972,6 +2992,13 @@ impl<'a> Compiler<'a> {
                 arity(1..=usize::MAX)?;
                 for arg in args {
                     let text = ascii(string(arg)?, arg.line())?;
+                    // A battle's message is short.
+                    if self.monster && text.len() > MAX_BATTLE_SAY {
+                        return Err(format!(
+                            "line {}: a monster says {MAX_BATTLE_SAY} letters at most",
+                            arg.line()
+                        ));
+                    }
                     self.ops.push(Op::Say(text.to_owned()));
                 }
             }
@@ -4593,6 +4620,14 @@ mod tests {
             monsters_of(&src).unwrap_err()
         };
         assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
+        let long = format!("(on turn (say \"{}\") (attack))", "a".repeat(41));
+        assert!(monster_err(&long).contains("40 letters"));
+        // A theft, and getting away.
+        let src =
+            r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (snatch potion)) (on dead (retreat)))"#;
+        let ops = &monsters_of(src).unwrap()[0].script.ops;
+        assert!(ops.contains(&Op::Snatch(0)) && ops.contains(&Op::Retreat));
+        assert!(err("(on interact (retreat))").contains("is for monsters"));
         // Running away is a monster's; a rare kind must be one.
         assert!(err("(on interact (flee))").contains("is for monsters"));
         let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare b 5)) (monster b "B" "B" (hp 9) (speed 1))"#;
