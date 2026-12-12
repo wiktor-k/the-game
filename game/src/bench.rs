@@ -1,0 +1,303 @@
+//! The boss bench: a party against a monster again and again, a bot
+//! choosing for them ([`decide`]), each run its own seed: how often they
+//! win, in how many turns, with what left and used.
+//!
+//! ```text
+//! BENCH_MONSTER=Kagemaru cargo test -q -p game --release bench -- --ignored --nocapture
+//! ```
+//!
+//! - `BENCH_SAVE=~/.the-game/save1.bin`: that save's party and bag; else
+//!   Hiro, Rin and Hana as they join, the bag empty.
+//! - `BENCH_RUNS` (1000), `BENCH_SEED` (the first seed, 1).
+//! - `BENCH_CSV=bench.csv`: a row a run.
+//! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
+//!
+//! The same seed with the same party and game data plays out the same.
+
+use std::fmt::Write as _;
+use std::string::String;
+use std::vec::Vec;
+use std::{format, println};
+
+use crate::assets::{self, ITEM_COUNT, ITEMS, MONSTERS, SKILLS};
+use crate::battle::{self, Battle, Choice, Fighter};
+use crate::items::{Effect, Party, Stat, Stats};
+use crate::map::Map;
+use crate::save::Save;
+use crate::skills::Kind;
+use crate::{Buttons, Game};
+
+/// Heals whoever's below this many in a hundred of their HP.
+const HEAL_BELOW: u32 = 40;
+/// Drinks for MP below this many in a hundred of theirs.
+const DRINK_BELOW: u32 = 25;
+/// A battle longer than this (ticks) is called off.
+const MAX_TICKS: u32 = 60 * 60 * 20;
+
+/// How a run went.
+struct Run {
+    seed: u32,
+    /// Won, lost, or neither in time (`None`).
+    won: Option<bool>,
+    /// Party turns.
+    turns: u32,
+    ticks: u32,
+    /// HP and MP left, in a hundred of the party's most.
+    hp: u32,
+    mp: u32,
+    /// What came out of the bag.
+    used: [u8; ITEM_COUNT],
+}
+
+/// What party member `m` does: heal whoever's low (a spell, else
+/// something to eat), raise the fallen, drink when out of MP; else the
+/// strongest strike they can pay for at the weakest foe, no spell at a
+/// mirror.
+fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize) -> Choice {
+    let me = &party[m];
+    let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
+    let Some(&(target, _, _, mirrored)) = foes.iter().min_by_key(|f| f.1) else {
+        return Choice::Defend;
+    };
+    let skills: Vec<usize> = (battle::skill_list(party, m).into_iter())
+        .filter(|&(s, p)| battle::affordable(party, m, (s, p)))
+        .map(|(s, _)| s)
+        .collect();
+    let has = |effect: fn(&Effect) -> bool| {
+        (0..ITEM_COUNT).find(|&i| inventory[i] > 0 && effect(&ITEMS[i].effect))
+    };
+    let share = |a: u16, b: u16| u32::from(a) * 100 / u32::from(b.max(1));
+    // Someone low.
+    let low = (0..party.len())
+        .filter(|&i| party[i].hp > 0 && share(party[i].hp, party[i].max_hp) < HEAL_BELOW)
+        .min_by_key(|&i| share(party[i].hp, party[i].max_hp));
+    if let Some(i) = low {
+        if let Some(&s) = skills
+            .iter()
+            .find(|&&s| matches!(SKILLS[s].kind, Kind::Heal(_)))
+        {
+            return Choice::Skill(s, Fighter::Party(i));
+        }
+        if let Some(item) =
+            has(|e| matches!(e, Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_)))
+        {
+            return Choice::Item(item, Fighter::Party(i));
+        }
+    }
+    // Someone down.
+    if let Some(i) = (0..party.len()).find(|&i| party[i].hp == 0)
+        && let Some(item) = has(|e| matches!(e, Effect::Revive(_)))
+    {
+        return Choice::Item(item, Fighter::Party(i));
+    }
+    // Out of MP.
+    if me.max_mp > 0
+        && share(me.mp, me.max_mp) < DRINK_BELOW
+        && let Some(item) = has(|e| matches!(e, Effect::Mp(_)))
+    {
+        return Choice::Item(item, Fighter::Party(m));
+    }
+    // The strongest strike: a spell's damage, a technique's share of a
+    // plain one.
+    let plain = u32::from(me.get(Stat::Attack));
+    let strike = |s: usize| match SKILLS[s].kind {
+        Kind::Spell(_, power) if !mirrored => u32::from(power),
+        Kind::Tech(power, _) => plain * u32::from(power) / 100,
+        _ => 0,
+    };
+    match skills.iter().copied().max_by_key(|&s| strike(s)) {
+        Some(s) if strike(s) > plain => Choice::Skill(s, Fighter::Enemy(target)),
+        _ => Choice::Attack(target),
+    }
+}
+
+/// One fight against `monster`, from `seed`.
+fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32) -> Run {
+    let arena = crate::battle_tests::arena(monster);
+    let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
+    (game.party, game.inventory, game.rng) = (party.clone(), *bag, seed | 1);
+    let a = Buttons {
+        a: true,
+        ..Buttons::default()
+    };
+    let (mut turns, mut ticks) = (0, 0);
+    game.update(Buttons::default());
+    while ticks < MAX_TICKS {
+        let Some(battle) = game.battle.as_mut() else {
+            break;
+        };
+        // A choice when it's theirs; otherwise A now and then, to read on.
+        let pressed = match battle.choosing() {
+            Some(m) => {
+                let choice = decide(battle, &game.party, &game.inventory, m);
+                if std::env::var("BENCH_TRACE").is_ok() {
+                    let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
+                    let hp: Vec<u16> = game.party.iter().map(|s| s.hp).collect();
+                    let mp: Vec<u16> = game.party.iter().map(|s| s.mp).collect();
+                    println!(
+                        "{} {choice:?}  party HP {hp:?} MP {mp:?}  foes {foes:?}",
+                        game.party[m].name
+                    );
+                }
+                battle.choose(choice, &game.party);
+                turns += 1;
+                a
+            }
+            None if ticks % 2 == 0 => a,
+            None => Buttons::default(),
+        };
+        game.update(pressed);
+        ticks += 1;
+    }
+    let won = match (game.battle.is_some(), game.slots.is_some()) {
+        (true, _) => None,
+        (false, lost) => Some(!lost),
+    };
+    let sum = |f: fn(&Stats) -> u16| {
+        game.party
+            .iter()
+            .map(|s| u32::from(f(s)))
+            .sum::<u32>()
+            .max(1)
+    };
+    let mut used = [0; ITEM_COUNT];
+    for (i, used) in used.iter_mut().enumerate() {
+        *used = bag[i].saturating_sub(game.inventory[i]);
+    }
+    Run {
+        seed,
+        won,
+        turns,
+        ticks,
+        hp: sum(|s| s.hp) * 100 / sum(|s| s.max_hp),
+        mp: sum(|s| s.mp) * 100 / sum(|s| s.max_mp),
+        used,
+    }
+}
+
+/// The party and bag to fight with: a save's, or the three as they join.
+fn party_and_bag() -> (Party, [u8; ITEM_COUNT]) {
+    if let Ok(path) = std::env::var("BENCH_SAVE") {
+        let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let save = Save::decode(&bytes).unwrap_or_else(|| panic!("{path}: not a save"));
+        return (save.party, save.inventory);
+    }
+    let mut party = Party::new();
+    for id in ["hiro", "rin", "hana"] {
+        let c = assets::CHARACTER_IDS.iter().position(|&c| c == id).unwrap();
+        let _ = party.push(Stats::new(c as u16));
+    }
+    (party, [0; ITEM_COUNT])
+}
+
+/// The `p`th percentile of `values`, sorted.
+fn percentile(values: &[u32], p: usize) -> u32 {
+    values
+        .get((values.len().saturating_sub(1)) * p / 100)
+        .copied()
+        .unwrap_or(0)
+}
+
+#[test]
+#[ignore = "a benchmark: BENCH_MONSTER=name, see the module"]
+fn bench() {
+    let var = |name: &str, default: u32| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    // By its name, any case.
+    let name = std::env::var("BENCH_MONSTER").unwrap_or_else(|_| "kagemaru".into());
+    let monster = (MONSTERS
+        .iter()
+        .position(|m| m.name.eq_ignore_ascii_case(&name)))
+    .unwrap_or_else(|| {
+        let names: Vec<&str> = MONSTERS.iter().map(|m| m.name).collect();
+        panic!("no monster {name}: {names:?}")
+    }) as u16;
+    let (party, bag) = party_and_bag();
+    let (runs, first) = (var("BENCH_RUNS", 1000), var("BENCH_SEED", 1));
+    let results: Vec<Run> = (first..first + runs)
+        .map(|seed| run(monster, &party, &bag, seed))
+        .collect();
+
+    let who: Vec<String> = (party.iter())
+        .map(|s| {
+            format!(
+                "{} (HP {}, MP {}, ATK {}, DEF {})",
+                s.name,
+                s.max_hp,
+                s.max_mp,
+                s.get(Stat::Attack),
+                s.get(Stat::Defense)
+            )
+        })
+        .collect();
+    let mut out = format!(
+        "{} against {}, {runs} runs from seed {first}\n",
+        MONSTERS[usize::from(monster)].name,
+        who.join(", ")
+    );
+    let won: Vec<&Run> = results.iter().filter(|r| r.won == Some(true)).collect();
+    let lost = results.iter().filter(|r| r.won == Some(false)).count();
+    let _ = writeln!(
+        out,
+        "won {} ({}%), lost {lost}, called off {}",
+        won.len(),
+        won.len() * 100 / results.len().max(1),
+        results.len() - won.len() - lost
+    );
+    let stat = |f: fn(&Run) -> u32| {
+        let mut v: Vec<u32> = won.iter().map(|r| f(r)).collect();
+        v.sort_unstable();
+        format!(
+            "{} ({}–{})",
+            percentile(&v, 50),
+            percentile(&v, 10),
+            percentile(&v, 90)
+        )
+    };
+    if !won.is_empty() {
+        let _ = writeln!(
+            out,
+            "won, median (10th–90th): turns {}, HP left {}%, MP left {}%",
+            stat(|r| r.turns),
+            stat(|r| r.hp),
+            stat(|r| r.mp)
+        );
+    }
+    let mut used = Vec::new();
+    for i in 0..ITEM_COUNT {
+        let total: u32 = results.iter().map(|r| u32::from(r.used[i])).sum();
+        if total > 0 {
+            used.push(format!(
+                "{} {:.2}",
+                assets::ITEM_IDS[i],
+                f64::from(total) / f64::from(runs)
+            ));
+        }
+    }
+    if !used.is_empty() {
+        let _ = writeln!(out, "used a run: {}", used.join(", "));
+    }
+    println!("{out}");
+    if let Ok(path) = std::env::var("BENCH_CSV") {
+        let mut csv = String::from("seed,won,turns,ticks,hp_left,mp_left,items_used\n");
+        for r in &results {
+            let won = match r.won {
+                Some(true) => "won",
+                Some(false) => "lost",
+                None => "off",
+            };
+            let used: u32 = r.used.iter().map(|&n| u32::from(n)).sum();
+            let _ = writeln!(
+                csv,
+                "{},{won},{},{},{},{},{used}",
+                r.seed, r.turns, r.ticks, r.hp, r.mp
+            );
+        }
+        std::fs::write(&path, csv).unwrap();
+    }
+}

@@ -621,6 +621,18 @@ enum Phase {
     Lost,
 }
 
+/// What a bot has a party member do, see [`Battle::choose`].
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub enum Choice {
+    Attack(usize),
+    /// A skill at a foe, or one of the party.
+    Skill(usize, Fighter),
+    /// An item for one of the party, or a foe.
+    Item(usize, Fighter),
+    Defend,
+}
+
 /// What a party member can do on their turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Command {
@@ -1202,6 +1214,55 @@ impl Battle {
     /// The NPCs of the monsters that got away in smoke, to stay gone.
     pub fn retreated(&self) -> impl Iterator<Item = usize> + '_ {
         self.enemies.iter().filter(|e| e.retreated).map(|e| e.npc)
+    }
+
+    /// The party member choosing what to do: a bot's cue, see
+    /// [`Battle::choose`].
+    #[cfg(test)]
+    pub fn choosing(&self) -> Option<usize> {
+        match (self.phase, self.turn) {
+            (Phase::Command(_), Fighter::Party(m)) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// The foes standing: which, their HP and most HP, and whether a
+    /// mirror would turn a spell back.
+    #[cfg(test)]
+    pub fn foes(&self) -> impl Iterator<Item = (usize, u16, u16, bool)> + '_ {
+        self.targets().map(|e| {
+            let enemy = &self.enemies[e];
+            (e, enemy.hp, enemy.max_hp, enemy.mirror > 0)
+        })
+    }
+
+    /// Puts the menus on `choice`, for a bot: the next A does it, as a
+    /// player's would.
+    #[cfg(test)]
+    pub fn choose(&mut self, choice: Choice, party: &Party) {
+        let Fighter::Party(m) = self.turn else {
+            return;
+        };
+        self.phase = match choice {
+            Choice::Attack(enemy) => Phase::Target {
+                enemy,
+                item: None,
+                skill: None,
+            },
+            Choice::Skill(skill, Fighter::Enemy(enemy)) => Phase::Target {
+                enemy,
+                item: None,
+                skill: Some(skill),
+            },
+            Choice::Skill(skill, Fighter::Party(member)) => Phase::SkillTarget { skill, member },
+            Choice::Item(item, who) => Phase::ItemTarget { item, who },
+            Choice::Defend => {
+                let at = commands(party, m)
+                    .iter()
+                    .position(|&c| c == Command::Defend);
+                Phase::Command(at.unwrap_or(0))
+            }
+        };
     }
 
     /// Won: over now, the cheer cut short.

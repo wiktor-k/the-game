@@ -532,3 +532,21 @@ cargo test -p game world -- --nocapture         # the report
 WORLD_DOT=world.dot cargo test -p game world    # and the graph
 dot -Tsvg world.dot > world.svg
 ```
+
+## Boss bench
+
+`src/bench.rs` (an ignored test) fights a monster again and again in a
+bare arena, a bot choosing for the party (heal whoever's below 40%, raise
+the fallen, drink below 25% MP, else the strongest strike they can pay
+for, no spell at a mirror), each run its own seed, and sums up: won,
+lost, turns, HP and MP left, items used. Same seed, party and data, same
+fight.
+
+```
+BENCH_MONSTER=Kagemaru BENCH_SAVE=~/.the-game/save1.bin \
+  cargo test -q -p game --release bench -- --ignored --nocapture
+```
+
+Without `BENCH_SAVE` it's Hiro, Rin and Hana as they join, the bag empty.
+`BENCH_RUNS` (1000), `BENCH_SEED` (1), `BENCH_CSV=file` (a row a run),
+`BENCH_TRACE=1` (every choice).

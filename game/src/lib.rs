@@ -10,6 +10,8 @@ mod adpcm;
 mod assets;
 pub mod audio;
 mod battle;
+#[cfg(test)]
+mod bench;
 mod birds;
 mod cards;
 mod case;
@@ -6041,7 +6043,7 @@ mod battle_tests {
     }];
 
     /// An open 8×8 room with a monster (`MONSTERS[n]`) at tile (3, 2).
-    fn arena(monster: u16) -> &'static MapData {
+    pub(crate) fn arena(monster: u16) -> &'static MapData {
         arena_under(monster, &[])
     }
 
