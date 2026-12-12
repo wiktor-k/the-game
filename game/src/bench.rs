@@ -12,8 +12,8 @@
 //! - `BENCH_RUNS` (1000), `BENCH_SEED` (the first seed, 1).
 //! - `BENCH_CSV=bench.csv`: a row a run.
 //! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
-//! - `BENCH_GEAR=power`: journeys put on the weapon with the most attack,
-//!   not one with the most slots.
+//! - `BENCH_PLAYER=simple,casual,expert` (all, for journeys; casual for
+//!   single fights): see [`Player`].
 //! - `BENCH_SAVE_OUT=~/.the-game/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
@@ -39,6 +39,38 @@ const DRINK_BELOW: u32 = 25;
 /// A battle longer than this (ticks) is called off.
 const MAX_TICKS: u32 = 60 * 60 * 20;
 
+/// A kind of player, `BENCH_PLAYER`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Player {
+    /// The weapon with the most attack, slots or not; everything on the
+    /// way fought once; the strongest strike.
+    Simple,
+    /// Weapons with slots first; never grinds.
+    Casual,
+    /// The same, everything on the way fought twice, and weaknesses used:
+    /// the strike and foe that hurt most, elements counting.
+    Expert,
+}
+
+impl Player {
+    const ALL: [Player; 3] = [Player::Simple, Player::Casual, Player::Expert];
+
+    /// Those in `BENCH_PLAYER` (`simple,casual,expert`), or `default`.
+    fn chosen(default: &[Player]) -> Vec<Player> {
+        match std::env::var("BENCH_PLAYER") {
+            Ok(names) => (names.split(','))
+                .map(|n| {
+                    let found = Player::ALL
+                        .into_iter()
+                        .find(|p| format!("{p:?}").eq_ignore_ascii_case(n));
+                    found.unwrap_or_else(|| panic!("no player {n}: simple, casual or expert"))
+                })
+                .collect(),
+            Err(_) => default.to_vec(),
+        }
+    }
+}
+
 /// How a run went.
 struct Run {
     seed: u32,
@@ -58,10 +90,10 @@ struct Run {
 /// something to eat), raise the fallen, drink when out of MP; else the
 /// strongest strike they can pay for at the weakest foe, no spell at a
 /// mirror.
-fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize) -> Choice {
+fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Player) -> Choice {
     let me = &party[m];
     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
-    let Some(&(target, _, _, mirrored)) = foes.iter().min_by_key(|f| f.1) else {
+    let Some(&(weakest, ..)) = foes.iter().min_by_key(|f| f.1) else {
         return Choice::Defend;
     };
     let skills: Vec<usize> = (battle::skill_list(party, m).into_iter())
@@ -102,28 +134,56 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize) -> Choice 
     {
         return Choice::Item(item, Fighter::Party(m));
     }
-    // The strongest strike: a spell's damage, a technique's share of a
-    // plain one.
+    // The strongest strike: a spell's damage (an expert's, its element
+    // counting at the foe), a technique's share of a plain one; at the
+    // weakest foe, or for an expert whichever it hurts most.
     let plain = u32::from(me.get(Stat::Attack));
-    let strike = |s: usize| match SKILLS[s].kind {
-        Kind::Spell(_, power) if !mirrored => u32::from(power),
+    let expert = player == Player::Expert;
+    let strike = |s: usize, &(e, _, _, mirrored): &(usize, u16, u16, bool)| match SKILLS[s].kind {
+        Kind::Spell(_, _) if mirrored => 0,
+        Kind::Spell(element, power) if expert => {
+            match battle::elemental(battle.foe(e), element, power) {
+                (_, true) => 0,
+                (damage, false) => u32::from(damage),
+            }
+        }
+        Kind::Spell(_, power) => u32::from(power),
         Kind::Tech(power, _) => plain * u32::from(power) / 100,
         _ => 0,
     };
-    match skills.iter().copied().max_by_key(|&s| strike(s)) {
-        Some(s) if strike(s) > plain => Choice::Skill(s, Fighter::Enemy(target)),
-        _ => Choice::Attack(target),
+    let at: Vec<&(usize, u16, u16, bool)> = match expert {
+        true => foes.iter().collect(),
+        false => foes.iter().filter(|f| f.0 == weakest).collect(),
+    };
+    let best = (skills.iter().copied())
+        .flat_map(|s| at.iter().map(move |&f| (s, f)))
+        .max_by_key(|&(s, f)| (strike(s, f), std::cmp::Reverse(f.1)));
+    match best {
+        Some((s, f)) if strike(s, f) > plain => Choice::Skill(s, Fighter::Enemy(f.0)),
+        _ => Choice::Attack(weakest),
     }
 }
 
 /// One fight against `monster`, from `seed`.
-fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32) -> Run {
-    fight(&[monster], &mut party.clone(), &mut bag.clone(), seed)
+fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32, player: Player) -> Run {
+    fight(
+        &[monster],
+        &mut party.clone(),
+        &mut bag.clone(),
+        seed,
+        player,
+    )
 }
 
 /// A fight against `monsters` together, the party and bag as it leaves
 /// them: AP learnt, drops taken, items used.
-fn fight(monsters: &[u16], party: &mut Party, bag: &mut [u8; ITEM_COUNT], seed: u32) -> Run {
+fn fight(
+    monsters: &[u16],
+    party: &mut Party,
+    bag: &mut [u8; ITEM_COUNT],
+    seed: u32,
+    player: Player,
+) -> Run {
     let arena = crate::battle_tests::arena_of(monsters);
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
     (game.party, game.inventory, game.rng) = (party.clone(), *bag, seed | 1);
@@ -140,7 +200,7 @@ fn fight(monsters: &[u16], party: &mut Party, bag: &mut [u8; ITEM_COUNT], seed: 
         // A choice when it's theirs; otherwise A now and then, to read on.
         let pressed = match battle.choosing() {
             Some(m) => {
-                let choice = decide(battle, &game.party, &game.inventory, m);
+                let choice = decide(battle, &game.party, &game.inventory, m, player);
                 if std::env::var("BENCH_TRACE").is_ok() {
                     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
                     let hp: Vec<u16> = game.party.iter().map(|s| s.hp).collect();
@@ -241,7 +301,15 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
     let (party, bag) = party_and_bag();
     let (runs, first) = (var("BENCH_RUNS", 1000), var("BENCH_SEED", 1));
     let results: Vec<Run> = (first..first + runs)
-        .map(|seed| run(monster, &party, &bag, seed))
+        .map(|seed| {
+            run(
+                monster,
+                &party,
+                &bag,
+                seed,
+                Player::chosen(&[Player::Casual])[0],
+            )
+        })
         .collect();
 
     let who: Vec<String> = (party.iter())
@@ -355,11 +423,10 @@ fn rank(scroll: usize) -> u8 {
 }
 
 /// Puts on the best gear in the bag, never anything cursed, the Hero
-/// first: weapons with more slots first, unless `BENCH_GEAR=power` (the
-/// most of their stat only); fills empty weapon slots with scrolls, best
-/// first.
-fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT]) {
-    let slots_first = std::env::var("BENCH_GEAR").map_or(true, |g| g != "power");
+/// first: weapons with more slots first, but for a simple player (the most
+/// attack); fills empty weapon slots with scrolls, best first.
+fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT], player: Player) {
+    let slots_first = player != Player::Simple;
     let bonus = |item: Option<usize>| match item.map(|i| (ITEMS[i].effect, ITEMS[i].slots)) {
         Some((Effect::Equip(Slot::Weapon, _, n), slots)) if slots_first => (slots, n),
         Some((Effect::Equip(_, _, n), _)) => (0, n),
@@ -393,7 +460,11 @@ fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT]) {
 /// the way once (asleep whenever under half their HP, or beaten), dressed
 /// and slotted after each fight; then, rested, the boss. The party as it
 /// came, and how often they were beaten on the way.
-fn journey(way: &crate::world::Way, seed: u32) -> (Run, Party, [u8; ITEM_COUNT], u32) {
+fn journey(
+    way: &crate::world::Way,
+    seed: u32,
+    player: Player,
+) -> (Run, Party, [u8; ITEM_COUNT], u32) {
     let mut party = Party::new();
     for &c in &way.members {
         let _ = party.push(Stats::new(c));
@@ -403,9 +474,14 @@ fn journey(way: &crate::world::Way, seed: u32) -> (Run, Party, [u8; ITEM_COUNT],
         crate::items::add(&mut bag[usize::from(i)], 1);
     }
     sleep(&mut party);
-    outfit(&mut party, &mut bag);
+    outfit(&mut party, &mut bag, player);
     let mut beaten = 0;
-    for (k, foes) in way.foes.iter().enumerate() {
+    // An expert's second lap, after a night's sleep.
+    let laps = if player == Player::Expert { 2 } else { 1 };
+    for (k, foes) in (0..laps).flat_map(|_| way.foes.iter()).enumerate() {
+        if k == way.foes.len() {
+            sleep(&mut party);
+        }
         let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
         let most: u32 = party.iter().map(|s| u32::from(s.max_hp)).sum();
         if hp * 2 < most {
@@ -416,18 +492,19 @@ fn journey(way: &crate::world::Way, seed: u32) -> (Run, Party, [u8; ITEM_COUNT],
             &mut party,
             &mut bag,
             seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32),
+            player,
         );
         if ran.won != Some(true) {
             beaten += 1;
             sleep(&mut party);
         }
-        outfit(&mut party, &mut bag);
+        outfit(&mut party, &mut bag, player);
     }
     sleep(&mut party);
     let came = party.clone();
     let had = bag;
     (
-        fight(&way.boss, &mut party, &mut bag, seed),
+        fight(&way.boss, &mut party, &mut bag, seed, player),
         came,
         had,
         beaten,
@@ -482,76 +559,83 @@ fn journeys() {
             met.join(", "),
             items.join(", ")
         );
-        let first = std::env::var("BENCH_SEED")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1u32);
-        let results: Vec<(Run, Party, [u8; ITEM_COUNT], u32)> = (first..first + runs)
-            .map(|seed| journey(&way, seed))
-            .collect();
-        // The first journey's party at the boss, as a save to play it.
-        if let Ok(path) = std::env::var("BENCH_SAVE_OUT") {
-            let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
-            let (_, party, bag, _) = &results[0];
-            std::fs::write(&path, save_at(&way, party, bag))
-                .unwrap_or_else(|e| panic!("{path}: {e}"));
-            let _ = writeln!(out, "saved the party at {name} (seed {first}) to {path}");
-        }
-        let won = results.iter().filter(|(r, ..)| r.won == Some(true)).count();
-        let _ = writeln!(
-            out,
-            "won {won} of {runs} ({}%)",
-            won * 100 / results.len().max(1)
-        );
-        let median = |mut v: Vec<u32>| {
-            v.sort_unstable();
-            format!(
-                "{} ({}–{})",
-                percentile(&v, 50),
-                percentile(&v, 10),
-                percentile(&v, 90)
-            )
-        };
-        let _ = writeln!(
-            out,
-            "beaten on the way: {}",
-            median(results.iter().map(|(.., b)| *b).collect())
-        );
-        // How each came, and what they'd learnt.
-        for (m, stats) in results[0].1.iter().enumerate() {
-            let of = |f: fn(&Stats) -> u16| {
-                median(
-                    results
-                        .iter()
-                        .map(|(_, p, ..)| u32::from(f(&p[m])))
-                        .collect(),
+        for player in Player::chosen(&Player::ALL) {
+            let first = std::env::var("BENCH_SEED")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1u32);
+            let results: Vec<(Run, Party, [u8; ITEM_COUNT], u32)> = (first..first + runs)
+                .map(|seed| journey(&way, seed, player))
+                .collect();
+            // The first journey's party at the boss, as a save to play it.
+            if let Ok(path) = std::env::var("BENCH_SAVE_OUT")
+                .map(|p| p.replace("{player}", &format!("{player:?}").to_lowercase()))
+            {
+                let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
+                let (_, party, bag, _) = &results[0];
+                std::fs::write(&path, save_at(&way, party, bag))
+                    .unwrap_or_else(|e| panic!("{path}: {e}"));
+                let _ = writeln!(
+                    out,
+                    "saved the {player:?} party at {name} (seed {first}) to {path}"
+                );
+            }
+            let won = results.iter().filter(|(r, ..)| r.won == Some(true)).count();
+            let _ = writeln!(
+                out,
+                "{player:?}: won {won} of {runs} ({}%)",
+                won * 100 / results.len().max(1)
+            );
+            let median = |mut v: Vec<u32>| {
+                v.sort_unstable();
+                format!(
+                    "{} ({}–{})",
+                    percentile(&v, 50),
+                    percentile(&v, 10),
+                    percentile(&v, 90)
                 )
             };
             let _ = writeln!(
                 out,
-                "{}: HP {}, MP {}, ATK {}, DEF {}",
-                stats.name,
-                of(|s| s.max_hp),
-                of(|s| s.max_mp),
-                of(|s| s.get(Stat::Attack)),
-                of(|s| s.get(Stat::Defense))
+                "beaten on the way: {}",
+                median(results.iter().map(|(.., b)| *b).collect())
             );
-            let mut learnt: Vec<String> = Vec::new();
-            for skill in 0..SKILLS.len() {
-                let k = results
-                    .iter()
-                    .filter(|(_, p, ..)| p[m].learnt[skill] > 0)
-                    .count();
-                if k > 0 {
-                    learnt.push(format!(
-                        "{} {}%",
-                        SKILLS[skill].name,
-                        k * 100 / results.len()
-                    ));
+            // How each came, and what they'd learnt.
+            for (m, stats) in results[0].1.iter().enumerate() {
+                let of = |f: fn(&Stats) -> u16| {
+                    median(
+                        results
+                            .iter()
+                            .map(|(_, p, ..)| u32::from(f(&p[m])))
+                            .collect(),
+                    )
+                };
+                let _ = writeln!(
+                    out,
+                    "{}: HP {}, MP {}, ATK {}, DEF {}",
+                    stats.name,
+                    of(|s| s.max_hp),
+                    of(|s| s.max_mp),
+                    of(|s| s.get(Stat::Attack)),
+                    of(|s| s.get(Stat::Defense))
+                );
+                let mut learnt: Vec<String> = Vec::new();
+                for skill in 0..SKILLS.len() {
+                    let k = results
+                        .iter()
+                        .filter(|(_, p, ..)| p[m].learnt[skill] > 0)
+                        .count();
+                    if k > 0 {
+                        learnt.push(format!(
+                            "{} {}%",
+                            SKILLS[skill].name,
+                            k * 100 / results.len()
+                        ));
+                    }
                 }
-            }
-            if !learnt.is_empty() {
-                let _ = writeln!(out, "  learnt: {}", learnt.join(", "));
+                if !learnt.is_empty() {
+                    let _ = writeln!(out, "  learnt: {}", learnt.join(", "));
+                }
             }
         }
         println!("{out}");

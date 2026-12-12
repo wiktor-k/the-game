@@ -112,7 +112,7 @@ impl Status {
 
 /// `damage` of `spell` on a monster of `def`: times its element, and
 /// whether it heals it instead.
-fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
+pub(crate) fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bool) {
     match def.element {
         Some((Affinity::Immune, e)) if e == spell => (0, false),
         Some((Affinity::Absorb, e)) if e == spell => (damage, true),
@@ -1234,6 +1234,12 @@ impl Battle {
             let enemy = &self.enemies[e];
             (e, enemy.hp, enemy.max_hp, enemy.mirror > 0)
         })
+    }
+
+    /// Foe `e`, as its kind is.
+    #[cfg(test)]
+    pub fn foe(&self, e: usize) -> &'static MonsterDef {
+        self.enemies[e].def
     }
 
     /// Puts the menus on `choice`, for a bot: the next A does it, as a
