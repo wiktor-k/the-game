@@ -11,6 +11,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   sections, shown alongside), and the game's ids where commands take them:
   items after `(give `, flags after `(set `, monsters in `(fight npc `,
   music in `(music `…
+- Hover: a command's section of `script/README.md`; an item's name,
+  description, price and what it teaches; a monster's, skill's,
+  character's or card's name and numbers.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.

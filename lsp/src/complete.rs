@@ -266,6 +266,68 @@ pub fn candidates(kind: Kind, data: &Data) -> Vec<CompletionItem> {
     }
 }
 
+/// The word around `at` bytes into `src`, and where it starts.
+pub fn word_at(src: &str, at: usize) -> Option<(usize, &str)> {
+    let at = at.min(src.len());
+    let edge = |c: char| c.is_whitespace() || "()\";".contains(c);
+    let start = src[..at].rfind(edge).map_or(0, |i| i + 1);
+    let end = src[at..].find(edge).map_or(src.len(), |i| at + i);
+    (start < end).then(|| (start, &src[start..end]))
+}
+
+/// What `word` is, to show: a command where a form starts (its section of
+/// the README), else one of the game's ids.
+pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
+    let command = || {
+        commands()
+            .into_iter()
+            .find(|(n, _)| n == word)
+            .map(|(_, doc)| doc)
+    };
+    if head && let Some(doc) = command().filter(|d| !d.is_empty()) {
+        return Some(doc);
+    }
+    if let Some(i) = data.items.iter().find(|i| i.id == word) {
+        let mut text = format!("**{}** (item)\n\n{}", i.name, i.description);
+        if let Some(price) = i.price {
+            text += &format!("\n\nPrice: {price}");
+        }
+        if let Some(skill) = &i.teaches {
+            text += &format!("\n\nTeaches: {skill}");
+        }
+        return Some(text);
+    }
+    if let Some(m) = data.monsters.iter().find(|m| m.id == word) {
+        let boss = if m.boss { ", a boss" } else { "" };
+        return Some(format!(
+            "**{}** (monster{boss})\n\nHP {}, ATK {}, DEF {}, SPD {}; AP {}, gold {}",
+            m.name, m.hp, m.attack, m.defense, m.speed, m.ap, m.gold
+        ));
+    }
+    if let Some(s) = data.skills.iter().find(|s| s.id == word) {
+        return Some(format!(
+            "**{}** (skill)\n\n{}\n\nMP {}, learnt in {} AP",
+            s.name, s.about, s.mp, s.learn
+        ));
+    }
+    if let Some(c) = data.characters.iter().find(|c| c.id == word) {
+        return Some(format!(
+            "**{}** (character)\n\nHP {}, MP {}, ATK {}, DEF {}, SPD {}",
+            c.name, c.max_hp, c.max_mp, c.attack, c.defense, c.speed
+        ));
+    }
+    if let Some(c) = data.cards.iter().find(|c| c.id == word) {
+        return Some(format!(
+            "**{}** (card, strength {})\n\n{}",
+            c.name, c.strength, c.about
+        ));
+    }
+    if data.flags.contains(word) {
+        return Some(format!("`{word}` (flag)"));
+    }
+    command().filter(|d| !d.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,6 +367,13 @@ mod tests {
         assert_eq!(kind(Some("give"), 1, None), None);
         assert_eq!(kind(Some("fight"), 1, None), Some(Kind::Monster));
         assert_eq!(kind(None, 0, Some("pick-item")), Some(Kind::Item));
+    }
+
+    #[test]
+    fn words() {
+        assert_eq!(word_at("(give apple)", 8), Some((6, "apple")));
+        assert_eq!(word_at("(give apple)", 1), Some((1, "give")));
+        assert_eq!(word_at("( )", 1), None);
     }
 
     /// Every command the README names, and its conditions.

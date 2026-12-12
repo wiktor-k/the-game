@@ -1,7 +1,8 @@
 //! A language server for the game's scripts, `.lisp` files under `game/`:
 //! errors as you type (the open file compiled as the game's build would,
 //! with the game's data), completion (commands, and the game's ids where
-//! they go, see [`complete`]) and formatting (as `script`'s `fmt`).
+//! they go, see [`complete`]), hover (a command's section of the README,
+//! an id's name and stats) and formatting (as `script`'s `fmt`).
 //!
 //! It speaks LSP over standard input and output; see `README.md` for
 //! editors.
@@ -17,12 +18,13 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
-use lsp_types::request::{Completion, Formatting, Request as _};
+use lsp_types::request::{Completion, Formatting, HoverRequest, Request as _};
 use lsp_types::{
     CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DocumentFormattingParams, OneOf, Position, PublishDiagnosticsParams, Range, ServerCapabilities,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    DocumentFormattingParams, Hover, HoverContents, HoverParams, HoverProviderCapability,
+    MarkupContent, MarkupKind, OneOf, Position, PublishDiagnosticsParams, Range,
+    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -30,6 +32,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
     let capabilities = ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
+        hover_provider: Some(HoverProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["(".into(), " ".into(), "\"".into()]),
             ..CompletionOptions::default()
@@ -63,6 +66,14 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                             .unwrap_or_default();
                         Response::new_ok(request.id, CompletionResponse::Array(found))
                     }
+                    HoverRequest::METHOD => {
+                        let params: HoverParams = serde_json::from_value(request.params)?;
+                        let at = params.text_document_position_params;
+                        let found = (open.get(&at.text_document.uri))
+                            .zip(at.text_document.uri.to_file_path().ok())
+                            .and_then(|(src, path)| hover(&path, src, at.position, &open));
+                        Response::new_ok(request.id, found)
+                    }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
                 };
                 connection.sender.send(Message::Response(response))?;
@@ -92,9 +103,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                     _ => continue,
                 }
                 // A data file changed can break what's open: all again.
-                let files: HashMap<PathBuf, String> = (open.iter())
-                    .filter_map(|(uri, src)| Some((uri.to_file_path().ok()?, src.clone())))
-                    .collect();
+                let files = files(&open);
                 for (uri, src) in &open {
                     let Ok(path) = uri.to_file_path() else {
                         continue;
@@ -151,6 +160,32 @@ fn completions(
         None => complete::Data::default(),
     };
     complete::candidates(kind, &data)
+}
+
+/// What the word at `position` in `src` is: a command, or one of the
+/// game's ids.
+fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>) -> Option<Hover> {
+    let (start, word) = complete::word_at(src, offset(src, position))?;
+    // Where a form starts: a command.
+    let head = src[..start].trim_end().ends_with('(');
+    let root = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())?;
+    let text = complete::describe(word, head, &data(root, &files(open)))?;
+    Some(Hover {
+        contents: HoverContents::Markup(MarkupContent {
+            kind: MarkupKind::Markdown,
+            value: text,
+        }),
+        range: None,
+    })
+}
+
+/// The open files, by path.
+fn files(open: &HashMap<Url, String>) -> HashMap<PathBuf, String> {
+    (open.iter())
+        .filter_map(|(uri, src)| Some((uri.to_file_path().ok()?, src.clone())))
+        .collect()
 }
 
 /// How many bytes into `src` `position` is, its column counted in UTF-16
@@ -429,6 +464,22 @@ mod tests {
                 .iter()
                 .any(|c| c.label == "say" && c.documentation.is_some())
         );
+    }
+
+    #[test]
+    fn hovers() {
+        let path = game("maps/new.lisp");
+        let shown = |src: &str, column| {
+            let found = hover(&path, src, Position::new(0, column), &HashMap::new());
+            match found.map(|h| h.contents) {
+                Some(HoverContents::Markup(m)) => m.value,
+                _ => String::new(),
+            }
+        };
+        assert!(shown("(give apple)", 8).starts_with("**Apple** (item)"));
+        assert!(shown("(fight villain kagemaru)", 18).contains("a boss"));
+        assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
+        assert_eq!(shown("(say \"Hi\")", 6), "");
     }
 
     #[test]
