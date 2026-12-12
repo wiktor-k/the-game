@@ -1,8 +1,9 @@
 ; The stone frog: a save point with a saying, that takes offerings, only
 ; those that do something: it eats an apple and heals the party, or a cookie
 ; and reads out its fortune, a hint, or ginseng, drawing out a curse: every
-; cursed piece the party wears comes off, into the bag. With one worn, it
-; greets with a remark about it instead. The cups stay the party's: the
+; cursed piece the party wears comes off, into the bag; the first time, it
+; gives the Lotus Charm too. With one worn, it greets with a remark about it
+; instead. The cups stay the party's: the
 ; Gold Cup takes them to Grod, the Silver Cup back to the village. It asks
 ; again until there's nothing more.
 (on interact
@@ -50,7 +51,12 @@
               (do (take ginseng)
                   (sound revive)
                   (lift-curse)
-                  (say "The frog gulps the ginseng. The dark blade slips free!"))
+                  (say "The frog gulps the ginseng. The dark blade slips free!")
+                  (if (not got-lotus-charm)
+                    (do (say "Ribbit. Take this lotus. Mud can't stain it."
+                          "Lay what ails you in it, and fight. It comes clean.")
+                        (give lotus-charm)
+                        (set got-lotus-charm))))
               (say "Ribbit. Nothing here is cursed. Keep the ginseng.")))
           (gold-cup
             (say "The cup glows in the frog's eyes...")

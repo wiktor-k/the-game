@@ -127,6 +127,9 @@ with a lingering note, "Leak Scroll purified into Sap Scroll!", and the
 slot's empty. Taking it out once begun, or the charm off (or another
 accessory on), asks first, as for a weapon's scrolls; it goes back in the
 bag, its progress lost. It's saved with the character (`Stats::charm`).
+The stone frog gives the Lotus Charm the first time it lifts a curse
+(`got-lotus-charm`). The Refiner's `(refine)` splits a piece of bad gear
+in the bag into its two scrolls, the piece gone (script/README.md).
 
 Sap and Haste, the spells the bad scrolls purify into: Sap, `(sap n)`,
 ice magic for 0 MP, draws n MP (by the caster's ice affinity) out of a

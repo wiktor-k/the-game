@@ -3098,6 +3098,29 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Jump(section));
             }
             "take-spell" => self.cast_branches(args, line)?,
+            // The Refiner: a piece of bad gear picked from the bag splits
+            // into its scrolls, the piece gone; (else commands…) if none
+            // is. As (pick-item "Refine what?" (brawl-band (take
+            // brawl-band) (give fury-scroll) (give leak-scroll)) …).
+            "refine" => {
+                let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
+                let list = |v| Expr::List(v, line);
+                let bad = |id: &String| self.items.iter().any(|i| i.id == *id && i.bad.is_some());
+                let mut pick = vec![sym("pick-item"), Expr::Str("Refine what?".into(), line)];
+                for gear in self.items.iter().filter(|i| i.burned.iter().any(bad)) {
+                    let mut arm = vec![sym(&gear.id), list(vec![sym("take"), sym(&gear.id)])];
+                    let scrolls = gear.burned.iter();
+                    arm.extend(scrolls.map(|s| list(vec![sym("give"), sym(s)])));
+                    pick.push(list(arm));
+                }
+                if pick.len() == 2 {
+                    return Err(format!(
+                        "line {line}: (refine) needs bad gear in items.lisp"
+                    ));
+                }
+                pick.extend(args.iter().cloned());
+                self.stmt(&list(pick))?;
+            }
             "pick-item" | "take-items" => {
                 let take = head == "take-items";
                 // A title first, like "Give what?", instead of "Use what?".
@@ -5254,6 +5277,32 @@ mod tests {
         assert!(err("(on interact (pose dance))").contains("stand, attack or cheer"));
     }
 
+    /// The Refiner: bad gear picked from the bag splits into its scrolls;
+    /// good gear isn't offered.
+    #[test]
+    fn refining_bad_gear() {
+        let more = r#"(item leak-scroll "Leak Scroll" "Scroll/Scroll.png" scroll "Damp."
+                (bad (leak 3)) (purifies fury-scroll))
+            (item bad-band "Bad Band" "Gear/Ring.png" (accessory (burned fury-scroll leak-scroll)) "Ugh.")"#;
+        let items = Box::leak(
+            items(&format!("{ITEMS} {more}"))
+                .unwrap()
+                .into_boxed_slice(),
+        );
+        let defs = Defs { items, ..defs() };
+        let src = r#"(on interact (refine (else (say "Nothing odd."))) (say "Done."))"#;
+        let ops = compile(src, &mut Flags::default(), defs).unwrap().ops;
+        let (fury, leak, bad) = (4, 6, 7);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Use { items, title: Some(t), .. }
+            if items == &[bad] && t == "Refine what?"))
+        );
+        for op in [Op::Take(bad, 1), Op::Give(fury, 1), Op::Give(leak, 1)] {
+            assert!(ops.contains(&op), "{op:?} in {ops:?}");
+        }
+    }
+
     /// A shop sells items at their prices, or (item price) at its own,
     /// even one with none.
     #[test]
@@ -5268,6 +5317,7 @@ mod tests {
                 .contains(&Op::Shop(vec![(0, 1), (1, 5), (0, 30)]))
         );
         assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
+        assert!(err("(on interact (refine))").contains("needs bad gear"));
         assert!(err("(on interact (shop band))").contains("no shop sells"));
         assert!(err("(on interact (shop (band 5)))").contains("no shop sells"));
         assert!(err("(on interact (shop (medipack 0)))").contains("1..=9999"));

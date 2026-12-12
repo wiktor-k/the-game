@@ -487,6 +487,26 @@ cursed (see `game/README.md`). The frog, for ginseng:
     (say "Ribbit. Nothing here is cursed. Keep the ginseng.")))
 ```
 
+## `refine`
+
+```
+(refine)
+(refine (else …))
+```
+
+Map. The Refiner: asks "Refine what?" for a piece of bad gear in the bag
+(gear with a bad scroll burned in, items.lisp), which is taken, and its
+scrolls given, each with its note; `(else …)` runs if nothing is picked.
+Good gear and cursed weapons aren't offered. The same as a `pick-item`
+with a branch for each piece of bad gear, so it needs one in items.lisp.
+
+```lisp
+(on interact
+  (say "Odd gear? I'll take it apart.")
+  (refine (else (say "Nothing? Come back with something odd.")))
+  (say "There. Two scrolls, as good as new."))
+```
+
 ## `heal`
 
 ```

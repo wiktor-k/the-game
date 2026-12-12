@@ -4681,6 +4681,53 @@ mod tests {
         assert_eq!((game.inventory[cookie], game.inventory[key]), (0, 1));
     }
 
+    /// Ginseng offered to the frog lifts a curse, and the first time it
+    /// gives the Lotus Charm too; only the once.
+    #[test]
+    fn the_frog_gives_the_lotus_charm_once() {
+        let down = Buttons {
+            down: true,
+            ..Default::default()
+        };
+        let (fang, herb, charm) = (
+            item_index("night-fang"),
+            item_index("ginseng"),
+            item_index("lotus-charm"),
+        );
+        let mut game = at_the_frog(&assets::VILLAGE);
+        for first in [true, false] {
+            game.inventory[fang] = 1;
+            game.party[0].use_item(&mut game.inventory, fang);
+            game.inventory[herb] = 1;
+            until_choosing(&mut game, 20);
+            tap(&mut game, down);
+            tap(&mut game, PRESS_A); // Offer
+            tap(&mut game, PRESS_A); // the ginseng
+            game.update(Buttons::default());
+            // What it says, until it asks again.
+            let mut words = std::string::String::new();
+            for _ in 0..20 {
+                let text = game.dialogue.as_ref().map_or("", |d| d.text);
+                if text.starts_with("What") {
+                    break;
+                }
+                words += text;
+                tap(&mut game, PRESS_A);
+            }
+            assert!(words.contains("slips free"), "{words}");
+            assert_eq!(words.contains("lotus"), first, "{words}");
+            assert_eq!(game.party[0].worn(Slot::Weapon), None);
+            assert_eq!(game.inventory[charm], 1);
+            // Done with the frog, to come back.
+            tap(&mut game, down);
+            tap(&mut game, down);
+            tap(&mut game, PRESS_A); // Nothing
+            for _ in 0..10 {
+                game.update(Buttons::default());
+            }
+        }
+    }
+
     /// Touching the sword on the dojo wall, the master fights for it:
     /// losing gets mocked, not game over; winning gets the sword off the
     /// wall.
