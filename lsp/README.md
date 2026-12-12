@@ -7,6 +7,10 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   the game's data (items, skills, cards, party, consts, monsters) as it is
   in the editor, or on disk. A broken data file shows in what's open too,
   named.
+- Completion: commands where a form starts (from `script/README.md`'s
+  sections, shown alongside), and the game's ids where commands take them:
+  items after `(give `, flags after `(set `, monsters in `(fight npc `,
+  music in `(music `…
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.
@@ -16,6 +20,10 @@ It speaks LSP over standard input and output.
 `.helix/languages.toml` sets it up for the repository: open Helix in its
 folder. It runs the server with `cargo run`, so it's always the current
 one (the first start builds it).
+
+## VS Code
+
+`editors/vscode/install.sh`: see [its README](../editors/vscode/README.md).
 
 ## Elsewhere
 

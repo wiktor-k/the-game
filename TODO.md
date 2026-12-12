@@ -7,9 +7,9 @@
 
 ## Next
 
-- Language server (`lsp/`): completion (commands, then ids by argument),
-  hover, go to definition, flags' references; a VS Code extension in the
-  repository, easy to install; columns in compile errors.
+- Language server (`lsp/`): hover, go to definition, flags' references;
+  columns in compile errors (positions in `read.rs`'s `Expr`); what
+  commands take kept by the compiler, not `lsp/src/complete.rs`'s table.
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'

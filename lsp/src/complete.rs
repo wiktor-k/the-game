@@ -1,0 +1,320 @@
+//! Completion: commands where a form starts, read from the language's
+//! README (each with its section to show); the game's ids where a command
+//! takes them, by [`kind`].
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent, MarkupKind};
+
+/// The language's README: its `## \`command\`` sections.
+const README: &str = include_str!("../../script/README.md");
+
+/// What goes where a command takes something.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Command,
+    Item,
+    Flag,
+    Character,
+    Monster,
+    Skill,
+    Sound,
+    Music,
+    Card,
+}
+
+/// What argument `n` (from 0) of `head` is, inside `parent` (the head of
+/// the list `head`'s is in, if any).
+pub fn kind(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Kind> {
+    let Some(head) = head else {
+        // A list's head: a command, but for those whose arms start with
+        // what they're about.
+        return Some(match parent {
+            Some("pick-item" | "take-items" | "shop" | "shop-scales") => Kind::Item,
+            Some("take-spell") => Kind::Skill,
+            _ => Kind::Command,
+        });
+    };
+    Some(match (head, n) {
+        ("give" | "take" | "has" | "picked" | "drop" | "steal" | "use", 0) => Kind::Item,
+        ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Kind::Item,
+        (
+            "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag",
+            _,
+        ) => Kind::Flag,
+        ("join" | "leave" | "in-party" | "turn-to", 0) => Kind::Character,
+        ("fight", 1) | ("summon" | "become", 0) => Kind::Monster,
+        ("cast" | "can-cast" | "tech", 0) => Kind::Skill,
+        ("sound", 0) => Kind::Sound,
+        ("music", 0) => Kind::Music,
+        ("deck", _) => Kind::Card,
+        _ => return None,
+    })
+}
+
+/// Where the cursor is, `at` bytes into `src`: the heads of the list it's
+/// in and of the one around that, which argument it's at, and the word
+/// it's in so far.
+pub fn context(src: &str, at: usize) -> (Option<String>, usize, Option<String>, String) {
+    // Each open list: its head once read, and how many arguments after.
+    let mut lists: Vec<(Option<String>, usize)> = Vec::new();
+    let mut word = String::new();
+    let (mut string, mut comment) = (false, false);
+    let end = |lists: &mut Vec<(Option<String>, usize)>, word: &mut String| {
+        if let Some((head, n)) = lists.last_mut()
+            && !word.is_empty()
+        {
+            match head {
+                None => *head = Some(std::mem::take(word)),
+                Some(_) => *n += 1,
+            }
+        }
+        word.clear();
+    };
+    for c in src[..at.min(src.len())].chars() {
+        match c {
+            _ if comment => comment = c != '\n',
+            '"' => {
+                // A string's a word: an argument, or a head as `ask`'s.
+                string = !string;
+                word.push('"');
+                if !string {
+                    end(&mut lists, &mut word);
+                }
+            }
+            _ if string => word.push(c),
+            ';' => comment = true,
+            '(' => {
+                end(&mut lists, &mut word);
+                lists.push((None, 0));
+            }
+            ')' => {
+                end(&mut lists, &mut word);
+                lists.pop();
+                if let Some((head, n)) = lists.last_mut()
+                    && head.is_some()
+                {
+                    *n += 1;
+                }
+            }
+            c if c.is_whitespace() => end(&mut lists, &mut word),
+            c => word.push(c),
+        }
+    }
+    let parent = lists.iter().rev().nth(1).and_then(|(h, _)| h.clone());
+    match lists.last() {
+        Some((head, n)) => (head.clone(), *n, parent, word),
+        None => (None, 0, None, word),
+    }
+}
+
+/// The commands, by the README's headings, and each one's section.
+pub fn commands() -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut sections = README.split("\n## ").skip(1);
+    for section in sections.by_ref() {
+        let (title, _) = section.split_once('\n').unwrap_or((section, ""));
+        let names: Vec<&str> = title.split('`').skip(1).step_by(2).collect();
+        found.extend(
+            names
+                .iter()
+                .map(|n| (n.to_string(), format!("## {section}"))),
+        );
+    }
+    // Sections, and the conditions listed under theirs.
+    for section in ["on", "flag"] {
+        found.push((section.to_owned(), String::new()));
+    }
+    let conditions = README.split("\n## Conditions").nth(1).unwrap_or("");
+    let conditions = conditions.split("\n## ").next().unwrap_or("");
+    for line in conditions.lines().filter(|l| l.starts_with("- ")) {
+        for form in line.split("`(").skip(1) {
+            let name: String = form
+                .chars()
+                .take_while(|c| !c.is_whitespace() && *c != ')' && *c != '`')
+                .collect();
+            if !name.is_empty() && !found.iter().any(|(n, _)| *n == name) {
+                found.push((
+                    name,
+                    format!("## Conditions\n\n{}", line.trim_start_matches("- ")),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// The game's data, for completing ids.
+#[derive(Default)]
+pub struct Data {
+    pub items: Vec<script::Item>,
+    pub skills: Vec<script::Skill>,
+    pub cards: Vec<script::Card>,
+    pub characters: Vec<script::Character>,
+    pub monsters: Vec<script::Monster>,
+    pub sounds: Vec<String>,
+    /// Music tracks: files in the asset pack's `Audio/Musics`.
+    pub music: Vec<String>,
+    /// Flags as the scripts and maps use them.
+    pub flags: BTreeSet<String>,
+}
+
+/// The flags the game's scripts and maps use, found by how they're written.
+pub fn flags(root: &Path) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && !path.ends_with("assets") {
+                stack.push(path);
+                continue;
+            }
+            let script = matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some("lisp" | "tmx")
+            );
+            let Some(src) = script
+                .then(|| std::fs::read_to_string(&path).ok())
+                .flatten()
+            else {
+                continue;
+            };
+            for head in [
+                "(set ",
+                "(clear ",
+                "(tomorrow ",
+                "name=\"when\" value=\"",
+                "name=\"unless\" value=\"",
+            ] {
+                for rest in src.split(head).skip(1) {
+                    let name: String = rest
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric() || "-:_".contains(*c))
+                        .collect();
+                    if !name.is_empty() {
+                        found.insert(name);
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The music tracks under `root`'s assets.
+pub fn music(root: &Path) -> Vec<String> {
+    let dir = root.join("assets/ninja-adventure/Audio/Musics");
+    let mut found: Vec<String> = (std::fs::read_dir(dir).into_iter().flatten().flatten())
+        .filter_map(|e| Some(e.path().file_stem()?.to_str()?.to_owned()))
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// What could go where `kind` goes: label, what it is, and more to show.
+pub fn candidates(kind: Kind, data: &Data) -> Vec<CompletionItem> {
+    let item = |label: &str, detail: &str, doc: &str, k: CompletionItemKind| CompletionItem {
+        label: label.to_owned(),
+        kind: Some(k),
+        detail: (!detail.is_empty()).then(|| detail.to_owned()),
+        documentation: (!doc.is_empty()).then(|| {
+            Documentation::MarkupContent(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: doc.to_owned(),
+            })
+        }),
+        ..CompletionItem::default()
+    };
+    use CompletionItemKind as K;
+    match kind {
+        Kind::Command => (commands().iter())
+            .map(|(n, doc)| item(n, "", doc, K::KEYWORD))
+            .collect(),
+        Kind::Item => (data.items.iter())
+            .map(|i| item(&i.id, &i.name, &i.description, K::CONSTANT))
+            .collect(),
+        Kind::Flag => (data.flags.iter())
+            .map(|f| item(f, "flag", "", K::VARIABLE))
+            .collect(),
+        Kind::Character => (data.characters.iter())
+            .map(|c| item(&c.id, &c.name, "", K::CLASS))
+            .collect(),
+        Kind::Monster => (data.monsters.iter())
+            .map(|m| item(&m.id, &m.name, "", K::STRUCT))
+            .collect(),
+        Kind::Skill => (data.skills.iter())
+            .map(|s| item(&s.id, &s.name, "", K::FUNCTION))
+            .collect(),
+        Kind::Card => (data.cards.iter())
+            .map(|c| item(&c.id, &c.name, "", K::CONSTANT))
+            .collect(),
+        Kind::Sound => (data.sounds.iter())
+            .map(|s| item(s, "sound", "", K::EVENT))
+            .collect(),
+        Kind::Music => (data.music.iter())
+            .map(|m| CompletionItem {
+                insert_text: Some(format!("\"{m}\"")),
+                ..item(m, "music", "", K::FILE)
+            })
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(src: &str) -> (Option<String>, usize, Option<String>, String) {
+        context(src, src.len())
+    }
+
+    #[test]
+    fn where_the_cursor_is() {
+        assert_eq!(
+            at("(on touch (gi"),
+            (None, 0, Some("on".into()), "gi".into())
+        );
+        assert_eq!(
+            at("(on touch (give ap"),
+            (Some("give".into()), 0, Some("on".into()), "ap".into())
+        );
+        assert_eq!(
+            at("(say \"a (b\" \"c\") (fight villain ka"),
+            (Some("fight".into()), 1, None, "ka".into())
+        );
+        assert_eq!(
+            at("(pick-item \"What?\" (ap"),
+            (None, 0, Some("pick-item".into()), "ap".into())
+        );
+        assert_eq!(
+            at("; (give\n(set "),
+            (Some("set".into()), 0, None, String::new())
+        );
+    }
+
+    #[test]
+    fn what_goes_there() {
+        assert_eq!(kind(None, 0, Some("on")), Some(Kind::Command));
+        assert_eq!(kind(Some("give"), 0, None), Some(Kind::Item));
+        assert_eq!(kind(Some("give"), 1, None), None);
+        assert_eq!(kind(Some("fight"), 1, None), Some(Kind::Monster));
+        assert_eq!(kind(None, 0, Some("pick-item")), Some(Kind::Item));
+    }
+
+    /// Every command the README names, and its conditions.
+    #[test]
+    fn commands_from_the_readme() {
+        let names: Vec<String> = commands().into_iter().map(|(n, _)| n).collect();
+        for name in [
+            "say", "give", "take", "fight", "music", "snatch", "if", "has", "in-party", "can-cast",
+        ] {
+            assert!(names.contains(&name.to_owned()), "{name}");
+        }
+    }
+}

@@ -1,0 +1,57 @@
+{
+  "name": "game-script",
+  "displayName": "The game's scripts",
+  "description": "Highlighting, errors as you type, completion and formatting for the game's .lisp scripts, with script-lsp.",
+  "version": "0.1.0",
+  "publisher": "the-game",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wiktor-k/the-game"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "game-script",
+        "aliases": ["Game script"],
+        "filenamePatterns": ["**/game/**/*.lisp"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "game-script",
+        "scopeName": "source.game-script",
+        "path": "./syntaxes/game-script.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Game scripts",
+      "properties": {
+        "gameScript.server": {
+          "type": "string",
+          "default": "",
+          "description": "The script-lsp to run; empty runs the repository's with `cargo run`."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[game-script]": {
+        "editor.formatOnSave": true,
+        "editor.tabSize": 2
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.2.1"
+  }
+}

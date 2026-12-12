@@ -1,9 +1,12 @@
 //! A language server for the game's scripts, `.lisp` files under `game/`:
 //! errors as you type (the open file compiled as the game's build would,
-//! with the game's data) and formatting (as `script`'s `fmt`).
+//! with the game's data), completion (commands, and the game's ids where
+//! they go, see [`complete`]) and formatting (as `script`'s `fmt`).
 //!
 //! It speaks LSP over standard input and output; see `README.md` for
 //! editors.
+
+mod complete;
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -14,11 +17,12 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
-use lsp_types::request::{Formatting, Request as _};
+use lsp_types::request::{Completion, Formatting, Request as _};
 use lsp_types::{
-    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentFormattingParams, OneOf, Position, PublishDiagnosticsParams,
-    Range, ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+    DocumentFormattingParams, OneOf, Position, PublishDiagnosticsParams, Range, ServerCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -26,6 +30,10 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
     let capabilities = ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
+        completion_provider: Some(CompletionOptions {
+            trigger_characters: Some(vec!["(".into(), " ".into(), "\"".into()]),
+            ..CompletionOptions::default()
+        }),
         ..ServerCapabilities::default()
     };
     connection.initialize(serde_json::to_value(capabilities)?)?;
@@ -45,6 +53,15 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                             .get(&params.text_document.uri)
                             .and_then(|src| format(src));
                         Response::new_ok(request.id, edits)
+                    }
+                    Completion::METHOD => {
+                        let params: CompletionParams = serde_json::from_value(request.params)?;
+                        let at = params.text_document_position;
+                        let found = (open.get(&at.text_document.uri))
+                            .zip(at.text_document.uri.to_file_path().ok())
+                            .map(|(src, path)| completions(&path, src, at.position, &open))
+                            .unwrap_or_default();
+                        Response::new_ok(request.id, CompletionResponse::Array(found))
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
                 };
@@ -109,6 +126,87 @@ fn publish(
         .sender
         .send(Message::Notification(notification))?;
     Ok(())
+}
+
+/// What could go at `position` in `src`, the file at `path`.
+fn completions(
+    path: &Path,
+    src: &str,
+    position: Position,
+    open: &HashMap<Url, String>,
+) -> Vec<lsp_types::CompletionItem> {
+    let at = offset(src, position);
+    let (head, n, parent, _) = complete::context(src, at);
+    let Some(kind) = complete::kind(head.as_deref(), n, parent.as_deref()) else {
+        return Vec::new();
+    };
+    let files: HashMap<PathBuf, String> = (open.iter())
+        .filter_map(|(uri, src)| Some((uri.to_file_path().ok()?, src.clone())))
+        .collect();
+    let data = match path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())
+    {
+        Some(root) => data(root, &files),
+        None => complete::Data::default(),
+    };
+    complete::candidates(kind, &data)
+}
+
+/// How many bytes into `src` `position` is, its column counted in UTF-16
+/// as LSP does.
+fn offset(src: &str, position: Position) -> usize {
+    let mut at = 0;
+    for (n, line) in src.split_inclusive('\n').enumerate() {
+        if n == position.line as usize {
+            let mut units = 0;
+            for (i, c) in line.char_indices() {
+                if units >= position.character as usize {
+                    return at + i;
+                }
+                units += c.len_utf16();
+            }
+            return at + line.trim_end_matches('\n').len();
+        }
+        at += line.len();
+    }
+    src.len()
+}
+
+/// The game's data under `root`, for completion: what of it reads.
+fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
+    let text = |file: &str| {
+        (open.get(&root.join(file)).cloned())
+            .unwrap_or_else(|| std::fs::read_to_string(root.join(file)).unwrap_or_default())
+    };
+    let mut items = script::items(&text("items.lisp")).unwrap_or_default();
+    let skills = script::skills(&text("skills.lisp")).unwrap_or_default();
+    let _ = script::burn_in(&mut items, &skills);
+    let cards = script::cards(&text("cards.lisp")).unwrap_or_default();
+    let characters = script::characters(&text("party.lisp")).unwrap_or_default();
+    let consts = script::consts(&text("consts.lisp")).unwrap_or_default();
+    let sounds = script::sounds();
+    let defs = script::Defs {
+        items: &items,
+        skills: &skills,
+        cards: &cards,
+        characters: &characters,
+        sounds: &sounds,
+        consts: &consts,
+        ..script::Defs::default()
+    };
+    let monsters = script::monsters(&text("monsters.lisp"), &mut script::Flags::default(), defs)
+        .unwrap_or_default();
+    complete::Data {
+        monsters,
+        flags: complete::flags(root),
+        music: complete::music(root),
+        items,
+        skills,
+        cards,
+        characters,
+        sounds,
+    }
 }
 
 /// `src` formatted, as one edit; `None` if it's formatted already.
@@ -255,6 +353,32 @@ mod tests {
             found[0].message.starts_with("items.lisp: "),
             "{}",
             found[0].message
+        );
+    }
+
+    /// Items after `(give `, from the game's own data.
+    #[test]
+    fn completes_ids() {
+        let path = game("maps/new.lisp");
+        let src = "(on touch\n  (give ap";
+        let found = completions(&path, src, Position::new(1, 10), &HashMap::new());
+        let labels: Vec<&str> = found.iter().map(|c| c.label.as_str()).collect();
+        assert!(
+            labels.contains(&"apple") && labels.contains(&"spring-water"),
+            "{labels:?}"
+        );
+        let found = completions(
+            &path,
+            "(on touch (set ",
+            Position::new(0, 15),
+            &HashMap::new(),
+        );
+        assert!(found.iter().any(|c| c.label == "ambush-done"));
+        let found = completions(&path, "(on touch (", Position::new(0, 11), &HashMap::new());
+        assert!(
+            found
+                .iter()
+                .any(|c| c.label == "say" && c.documentation.is_some())
         );
     }
 

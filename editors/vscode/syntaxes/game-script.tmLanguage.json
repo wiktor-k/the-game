@@ -1,0 +1,40 @@
+{
+  "scopeName": "source.game-script",
+  "name": "Game script",
+  "patterns": [
+    { "name": "comment.line.semicolon.game-script", "match": ";.*$" },
+    {
+      "name": "string.quoted.double.game-script",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.game-script", "match": "\\\\." },
+        { "name": "variable.other.constant.game-script", "match": "\\{[a-z0-9-]+\\}" }
+      ]
+    },
+    {
+      "comment": "A section: (on start …), (on cast fire …).",
+      "match": "(?<=\\()\\s*(on)\\s+([a-z-]+)",
+      "captures": {
+        "1": { "name": "keyword.control.game-script" },
+        "2": { "name": "entity.name.section.game-script" }
+      }
+    },
+    {
+      "comment": "Branching.",
+      "match": "(?<=\\()\\s*(if|when|unless|do|loop|break|end|one-of|and|or|not)(?=[\\s()])",
+      "captures": { "1": { "name": "keyword.control.game-script" } }
+    },
+    {
+      "comment": "A command: a list's head.",
+      "match": "(?<=\\()\\s*([a-z][a-z0-9-]*)",
+      "captures": { "1": { "name": "entity.name.function.game-script" } }
+    },
+    { "name": "constant.numeric.game-script", "match": "(?<![\\w-])-?\\d+(?![\\w-])" },
+    {
+      "comment": "Flags of a kind: self:, here:, tomorrow:, prop:, chest:.",
+      "match": "\\b(self|here|tomorrow|prop|chest):[a-z0-9:-]+",
+      "name": "variable.other.game-script"
+    }
+  ]
+}

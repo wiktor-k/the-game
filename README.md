@@ -26,7 +26,8 @@ them together.
 - `script/` – compiler for NPC and monster scripts, used by
   `game/build.rs`; the language: [`script/README.md`](script/README.md).
 - `lsp/` – language server for the scripts: errors as you type,
-  formatting: [`lsp/README.md`](lsp/README.md).
+  completion, formatting: [`lsp/README.md`](lsp/README.md); its VS Code
+  extension: [`editors/vscode/`](editors/vscode/README.md).
 
 `cargo build` / `cargo test` in the repository root cover `game`, `script`
 and `sim`.
