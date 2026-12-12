@@ -21,6 +21,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
 - Hover: a command's section of `script/README.md`; an item's name,
   description, price and what it teaches; a monster's, skill's,
   character's or card's name and numbers.
+- Signature help: a command's forms from the code block opening its
+  section of `script/README.md`, `(fight npc monster)`, the argument
+  being written marked.
 - Go to definition: an id where its data file defines it (`items.lisp`,
   `monsters.lisp`…), a flag where it's first set, a command's section of
   `script/README.md`.

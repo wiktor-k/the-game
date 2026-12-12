@@ -102,6 +102,65 @@ pub fn commands() -> Vec<(String, String)> {
     found
 }
 
+/// Command `head`'s forms, from the plain code block opening its README
+/// section, `(fight npc monster)`: each, and its arguments' places in it
+/// (bytes).
+pub fn signatures(head: &str) -> Vec<(String, Vec<(usize, usize)>)> {
+    let Some((_, section)) = commands().into_iter().find(|(n, _)| n == head) else {
+        return Vec::new();
+    };
+    let Some(block) = section.split("\n```\n").nth(1) else {
+        return Vec::new();
+    };
+    let form = format!("({head}");
+    (block.lines())
+        .filter(|l| {
+            l.strip_prefix(&form)
+                .is_some_and(|rest| rest.starts_with([' ', ')']))
+        })
+        .map(|line| (line.to_owned(), arguments(line)))
+        .collect()
+}
+
+/// Where the arguments of the form `line` is are in it (bytes): each
+/// after the head, a list as one.
+fn arguments(line: &str) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let (mut depth, mut start) = (0, None);
+    for (i, c) in line.char_indices() {
+        match c {
+            '(' => {
+                if depth == 1 && start.is_none() {
+                    start = Some(i);
+                }
+                depth += 1;
+            }
+            ')' => {
+                depth -= 1;
+                if depth == 1
+                    && let Some(s) = start.take()
+                {
+                    found.push((s, i + 1));
+                }
+                if depth == 0
+                    && let Some(s) = start.take()
+                {
+                    found.push((s, i));
+                }
+            }
+            c if c.is_whitespace() && depth == 1 => {
+                if let Some(s) = start.take() {
+                    found.push((s, i));
+                }
+            }
+            _ if depth == 1 && start.is_none() => start = Some(i),
+            _ => {}
+        }
+    }
+    // The head's the first.
+    found.into_iter().skip(1).collect()
+}
+
 /// The game's data, for completing ids.
 #[derive(Default)]
 pub struct Data {
@@ -657,6 +716,18 @@ mod tests {
             ["apple"]
         );
         assert!(nearest("zzz", ["apple"].into_iter()).is_empty());
+    }
+
+    #[test]
+    fn signatures_from_the_readme() {
+        let found = signatures("fight");
+        assert_eq!(found[0].0, "(fight npc monster)");
+        let args: Vec<&str> = found[0].1.iter().map(|&(a, b)| &found[0].0[a..b]).collect();
+        assert_eq!(args, ["npc", "monster"]);
+        let give = signatures("take");
+        assert!(give.iter().any(|(l, _)| l == "(take item n)"), "{give:?}");
+        let (line, args) = &signatures("take-spell")[1];
+        assert_eq!(&line[args[0].0..args[0].1], "(spell …)", "{line}");
     }
 
     #[test]

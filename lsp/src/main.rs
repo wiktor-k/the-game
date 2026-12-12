@@ -22,7 +22,7 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, References,
-    Request as _,
+    Request as _, SignatureHelpRequest,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
@@ -30,9 +30,10 @@ use lsp_types::{
     Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
     DidOpenTextDocumentParams, DocumentFormattingParams, GotoDefinitionParams,
     GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability, Location,
-    MarkupContent, MarkupKind, OneOf, Position, PublishDiagnosticsParams, Range, ReferenceParams,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
-    WorkspaceEdit,
+    MarkupContent, MarkupKind, OneOf, ParameterInformation, ParameterLabel, Position,
+    PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities, SignatureHelp,
+    SignatureHelpOptions, SignatureHelpParams, SignatureInformation, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -44,6 +45,10 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
+        signature_help_provider: Some(SignatureHelpOptions {
+            trigger_characters: Some(vec![" ".into(), "(".into()]),
+            ..SignatureHelpOptions::default()
+        }),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["(".into(), " ".into(), "\"".into()]),
             ..CompletionOptions::default()
@@ -110,6 +115,13 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                                 .map(|(src, path)| {
                                     fixes(&path, &uri, src, &params.context.diagnostics, &open)
                                 });
+                        Response::new_ok(request.id, found)
+                    }
+                    SignatureHelpRequest::METHOD => {
+                        let params: SignatureHelpParams = serde_json::from_value(request.params)?;
+                        let at = params.text_document_position_params;
+                        let found = (open.get(&at.text_document.uri))
+                            .and_then(|src| signature(src, at.position));
                         Response::new_ok(request.id, found)
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
@@ -380,6 +392,43 @@ fn fixes(
         }
     }
     found
+}
+
+/// The forms of the command whose arguments `position` in `src` is among,
+/// the one being written marked; see [`complete::signatures`].
+fn signature(src: &str, position: Position) -> Option<SignatureHelp> {
+    let (head, n, _, _) = complete::context(src, offset(src, position));
+    let found = complete::signatures(&head?);
+    if found.is_empty() {
+        return None;
+    }
+    // The first with as many arguments, as LSP counts places: UTF-16.
+    let active = found
+        .iter()
+        .position(|(_, args)| args.len() > n)
+        .unwrap_or(0);
+    let signatures = (found.into_iter())
+        .map(|(line, args)| {
+            let at = |i: usize| line[..i].encode_utf16().count() as u32;
+            let parameters = (args.iter())
+                .map(|&(a, b)| ParameterInformation {
+                    label: ParameterLabel::LabelOffsets([at(a), at(b)]),
+                    documentation: None,
+                })
+                .collect();
+            SignatureInformation {
+                label: line,
+                documentation: None,
+                parameters: Some(parameters),
+                active_parameter: None,
+            }
+        })
+        .collect();
+    Some(SignatureHelp {
+        signatures,
+        active_signature: Some(active as u32),
+        active_parameter: Some(n as u32),
+    })
 }
 
 /// The open files, by path.
@@ -831,6 +880,14 @@ mod tests {
                 .contains(&"Did you mean ambush-done?".to_owned())
         );
         assert!(titles("(on touch (sya \"a\"))").contains(&"Did you mean say?".to_owned()));
+    }
+
+    #[test]
+    fn helps_with_signatures() {
+        let help = signature("(on touch (fight villain ", Position::new(0, 25)).unwrap();
+        assert_eq!(help.signatures[0].label, "(fight npc monster)");
+        assert_eq!(help.active_parameter, Some(1));
+        assert!(signature("(on touch (dance ", Position::new(0, 17)).is_none());
     }
 
     #[test]
