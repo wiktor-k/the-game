@@ -1,20 +1,5 @@
 {
-  // Scripts: Clojure's highlighting fits them well enough.
   "files.associations": {
-    "**/game/**/*.lisp": "lisp"
-  },
-  // Formatted on save by the script formatter (script/src/fmt.rs).
-  "customLocalFormatters.formatters": [
-    {
-      "command": "cargo run -q -p script -- -",
-      "languages": ["lisp"],
-      "patterns": ["game/**/*.lisp"]
-    }
-  ],
-  "[lisp]": {
-    "editor.defaultFormatter": "jkillian.custom-local-formatters",
-    "editor.formatOnSave": true,
-    "editor.insertSpaces": true,
-    "editor.tabSize": 2
+    "**/game/**/*.lisp": "game-script"
   }
 }
