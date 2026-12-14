@@ -387,7 +387,7 @@
   "A black blade. It thirsts.")
 
 (item thorn-blade "Thorn Blade" "Weapons/Rapier/Sprite.png"
-  (weapon (attack 7) (slots 2) (burned bane-scroll))
+  (weapon (attack 10) (slots 2) (burned bane-scroll))
   "Thorns on the grip, too.")
 
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
