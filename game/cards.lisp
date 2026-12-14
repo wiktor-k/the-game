@@ -122,7 +122,7 @@
   (becomes gold-turnip turnip-seeds))
 
 ; A blocker: like a rock where it's put, no one's.
-(card zero-card "Zero Rock" "Resource/Rock.png" (strength 0) (arrows)
+(card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
   "Blocks a square, like a rock."
   unique
   (becomes ore ore))
