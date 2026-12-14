@@ -181,6 +181,7 @@
       (snatch amulet)))
   (on dead
     (drop smoke-bomb 100)
+    (drop leak-scroll 100)
     (say "Tch... This isn't over!")
     (retreat)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
