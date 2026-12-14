@@ -10,9 +10,6 @@
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)
 
-; To fix: the player can walk past the guard into the mine.
-(allow way-around village guard-moved)
-
 ; To fix: grod-system-domow sets met-MIKSEN.
 (allow missing met-MIXEN)
 

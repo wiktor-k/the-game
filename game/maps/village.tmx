@@ -441,7 +441,7 @@
    <point/>
   </object>
  </objectgroup>
- <objectgroup id="12" name="npcs" visible="0">
+ <objectgroup id="12" name="npcs">
   <object id="57" name="fallen tree" gid="1373" x="32" y="416" width="16" height="16">
    <properties>
     <property name="script">(on interact
@@ -840,7 +840,7 @@
    </properties>
    <point/>
   </object>
-  <object id="41" name="guard" x="360" y="94">
+  <object id="41" name="guard" x="360" y="90">
    <properties>
     <property name="facing" value="down"/>
     <property name="script">(on interact
