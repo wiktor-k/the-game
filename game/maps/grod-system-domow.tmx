@@ -451,7 +451,7 @@
 
 (on interact
   (face player)
-  (if met-MIXEN
+  (if met-MIKSEN
     (say &quot;Back again?NOW YOU GOING TO DEFEAT KING OF THE SLIMES?&quot;)
     (do
       (say &quot;I am a jus a traveler who want to defeat KING OF THE SLIMES&quot;

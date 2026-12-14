@@ -10,9 +10,6 @@
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)
 
-; To fix: grod-system-domow sets met-MIKSEN.
-(allow missing met-MIXEN)
-
 ; To fix: (unless flag) says these, and is checked all the time.
 (allow start-hide cave rubble)
 (allow start-hide cave cracked wall)
