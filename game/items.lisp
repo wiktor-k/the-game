@@ -276,7 +276,7 @@
   "Thirsty paper, cold to the touch."
   (teaches sap))
 
-(item haste-scroll "Haste Scroll" "Scroll/ScrollPlant.png" scroll
+(item haste-scroll "Haste Scroll" "Scroll/ScrollThunder.png" scroll
   "The ink looks still wet."
   (teaches haste))
 
@@ -291,11 +291,11 @@
 
 ; Bad scrolls: burned into bad gear beside a good one, a penalty while
 ; it's worn.
-(item leak-scroll "Leak Scroll" "Scroll/Scroll.png" scroll
+(item leak-scroll "Leak Scroll" "Scroll/ScrollIce.png" scroll
   "Damp, and it drips."
   (bad (leak 3)) (purifies sap-scroll))
 
-(item sloth-scroll "Sloth Scroll" "Scroll/Scroll.png" scroll
+(item sloth-scroll "Sloth Scroll" "Scroll/ScrollEmpty.png" scroll
   "Heavy as a wet blanket."
   (bad (speed -3)) (purifies haste-scroll))
 
