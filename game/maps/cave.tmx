@@ -206,7 +206,7 @@
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="7" name="stairs" x="440" y="110">
+  <object id="7" name="stairs" x="440" y="94">
    <properties>
     <property name="facing" value="down"/>
    </properties>

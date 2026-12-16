@@ -281,7 +281,7 @@
     <property name="to" value="stairs"/>
    </properties>
   </object>
-  <object id="6" name="entrance" x="72" y="78">
+  <object id="6" name="entrance" x="72" y="61">
    <properties>
     <property name="facing" value="down"/>
    </properties>
