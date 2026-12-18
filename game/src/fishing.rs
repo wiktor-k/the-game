@@ -85,8 +85,13 @@ pub enum Step {
 }
 
 impl Fishing {
-    /// Casts from `feet` facing `dir`, if there's water to fish there.
-    pub fn cast(map: &Map, feet: Point, dir: Dir, rng: &mut u32) -> Option<Self> {
+    /// Where the float lands and in what water, cast from `feet` facing
+    /// `dir`, if there's water to fish in within reach.
+    pub fn water(
+        map: &Map,
+        feet: Point,
+        dir: Dir,
+    ) -> Option<(Point, &'static crate::assets::Water)> {
         // Facing up, off to the side where the rod points, clear of the
         // bubble over the head.
         let side = if dir == Dir::Up {
@@ -94,10 +99,15 @@ impl Fishing {
         } else {
             Point::zero()
         };
-        let (float, water) = (8..=CAST)
+        (8..=CAST)
             .rev()
             .map(|d| feet + side + dir.delta() * d)
-            .find_map(|at| Some((at, map.fishing_at(at)?)))?;
+            .find_map(|at| Some((at, map.fishing_at(at)?)))
+    }
+
+    /// Casts from `feet` facing `dir`, if there's water to fish there.
+    pub fn cast(map: &Map, feet: Point, dir: Dir, rng: &mut u32) -> Option<Self> {
+        let (float, water) = Self::water(map, feet, dir)?;
         let (least, most) = WAIT;
         let left = (least + roll(rng) % (most - least)) as u16;
         Some(Fishing {

@@ -111,6 +111,29 @@ const JUMP_HEIGHT: i32 = 10;
 const SPARK_SPEED: i32 = 2;
 /// How far a song on the Pan Flute is heard, in pixels.
 const SONG_REACH: i32 = 64;
+/// How many ticks the action buttons' hint takes to fade in or out.
+const HINT_FADE: u8 = 8;
+
+/// What Y does here, see [`Game::y_does`].
+enum YDoes {
+    /// Casts at someone ahead who takes spells.
+    Npc(usize),
+    /// Ice at water ahead, on this tile.
+    Water(Point),
+    /// Around the leader: Scan★, if it's known, or the flute.
+    Around { reveal: bool },
+}
+
+/// The action buttons' hint in the corner, see [`Game::draw_hints`].
+#[derive(Clone, Copy, Default)]
+struct Hints {
+    /// Whether A, and Y, would do something here.
+    a: bool,
+    y: bool,
+    /// How far it's faded in, to `HINT_FADE`.
+    fade: u8,
+}
+
 /// The event of `(on song else …)`: a song heard without a section of its
 /// own.
 const SONG_ELSE: &str = "song:else";
@@ -509,6 +532,7 @@ pub struct Game {
     flute: Option<flute::Flute>,
     /// A song a script is teaching, `SONGS[n]`, till the flute's put away.
     teach: Option<u16>,
+    hints: Hints,
     /// A scene's light in eighths, and what it fades to, see
     /// [`npc::Op::Fade`]; as usual again on another map.
     scene_light: (u8, u8),
@@ -802,6 +826,7 @@ impl Game {
             spark: None,
             flute: None,
             teach: None,
+            hints: Hints::default(),
             scene_light: (8, 8),
             holding: None,
             slide: None,
@@ -1589,6 +1614,27 @@ impl Game {
         if walking {
             self.dialogue_top = None;
         }
+        // The action buttons' hint: lit while they'd do something, faded
+        // out while nothing would, or something else is up.
+        let free = self.dialogue.is_none()
+            && !locked
+            && self.menu.is_none()
+            && self.pick == Pick::None
+            && self.fishing.is_none()
+            && self.holding.is_none();
+        let (a, y) = match free {
+            true => (self.a_does(), self.y_does().is_some()),
+            false => (false, false),
+        };
+        let fade = self.hints.fade;
+        self.hints = Hints {
+            a,
+            y,
+            fade: match a || y {
+                true => (fade + 1).min(HINT_FADE),
+                false => fade.saturating_sub(1),
+            },
+        };
         // Walking into something with a `touch` section, like a locked
         // door, runs it once per bump.
         let pushing = input.up || input.down || input.left || input.right;
@@ -2879,6 +2925,41 @@ impl Game {
     /// off, with an `(on cast …)` section, if anyone knows a spell or the
     /// bag holds a scroll of one.
     fn cast_ahead(&mut self) {
+        match self.y_does() {
+            Some(YDoes::Npc(npc)) => {
+                if !self.npcs[npc].busy() {
+                    self.npcs[npc].trigger(npc::CAST_EVENT);
+                }
+            }
+            Some(YDoes::Water(tile)) => {
+                self.pick = Pick::Casting {
+                    spells: assets::ICE_SPELLS,
+                    scrolls: assets::ICE_SCROLLS,
+                    at: CastAt::Water(tile),
+                };
+            }
+            // A look around for what's hidden; once revealed, Scan★ again
+            // lets it go, for nothing, in case it's in the way. And the
+            // Pan Flute, first of the items, where it'd do something.
+            Some(YDoes::Around { reveal }) => {
+                self.pick = Pick::Casting {
+                    spells: if reveal { assets::REVEAL_SPELLS } else { &[] },
+                    scrolls: &[],
+                    at: match self.reveal {
+                        Some(_) => CastAt::Dispel,
+                        None => CastAt::Reveal,
+                    },
+                };
+            }
+            None => {}
+        }
+    }
+
+    /// What Y would do here, see [`Game::cast_ahead`]: nothing unless
+    /// someone can cast or has a scroll or the flute's of use; at someone
+    /// ahead who takes spells; else at water ahead not yet frozen, for
+    /// Ice, if anyone can cast it; else around, with Scan★ or the flute.
+    fn y_does(&self) -> Option<YDoes> {
         let scroll = |(item, &n): (usize, &u8)| {
             n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
         };
@@ -2887,7 +2968,7 @@ impl Game {
             && !self.inventory.iter().enumerate().any(scroll)
             && !flute
         {
-            return;
+            return None;
         }
         let p = &self.player;
         let target = (2..=CAST_REACH / 4).find_map(|k| {
@@ -2900,12 +2981,8 @@ impl Game {
             })
         });
         if let Some(npc) = target {
-            if !self.npcs[npc].busy() {
-                self.npcs[npc].trigger(npc::CAST_EVENT);
-            }
-            return;
+            return Some(YDoes::Npc(npc));
         }
-        // Else water ahead not yet frozen, for Ice, if anyone can cast it.
         let ice = |&s: &u16| self.party.iter().any(|m| m.learnt[usize::from(s)] > 0);
         let scroll = |&i: &u16| self.inventory[usize::from(i)] > 0;
         let can = assets::ICE_SPELLS.iter().any(ice) || assets::ICE_SCROLLS.iter().any(scroll);
@@ -2916,31 +2993,61 @@ impl Game {
             && can
             && p.level == 0
         {
-            self.pick = Pick::Casting {
-                spells: assets::ICE_SPELLS,
-                scrolls: assets::ICE_SCROLLS,
-                at: CastAt::Water(tile),
-            };
-            return;
+            return Some(YDoes::Water(tile));
         }
-        // Else, with Scan★, a look around for what's hidden; once revealed,
-        // Scan★ again lets it go, for nothing, in case it's in the way.
-        // And the Pan Flute, first of the items, where it'd do something.
         let knows = |&s: &u16| {
             let s = usize::from(s);
             (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
         };
         let reveal = assets::REVEAL_SPELLS.iter().any(knows);
-        if reveal || flute {
-            self.pick = Pick::Casting {
-                spells: if reveal { assets::REVEAL_SPELLS } else { &[] },
-                scrolls: &[],
-                at: match self.reveal {
-                    Some(_) => CastAt::Dispel,
-                    None => CastAt::Reveal,
-                },
-            };
+        (reveal || flute).then_some(YDoes::Around { reveal })
+    }
+
+    /// Whether A would do something here: strike a monster ahead first,
+    /// talk to someone ahead, or fish in water ahead with the rod.
+    fn a_does(&self) -> bool {
+        let talks = self
+            .npc_in_front()
+            .is_some_and(|i| self.npcs[i].def.talk.is_some());
+        let fish = self.inventory[assets::FISHING_ROD] > 0
+            && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
+        self.monster_ahead().is_some() || talks || fish
+    }
+
+    /// The action buttons in the corner: A and Y lit while they'd do
+    /// something here, the rest faded in with them; out of the way while
+    /// anything else is up.
+    fn draw_hints<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        view: Size,
+    ) -> Result<(), D::Error> {
+        use embedded_graphics::primitives::{Circle, PrimitiveStyle};
+        if self.hints.fade == 0 {
+            return Ok(());
         }
+        let mut d = Dim {
+            inner: d,
+            light: self.hints.fade,
+        };
+        let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
+        // As on a pad: X up, Y left, A right, B down.
+        let buttons = [
+            (0, -7, false),
+            (-7, 0, self.hints.y),
+            (7, 0, self.hints.a),
+            (0, 7, false),
+        ];
+        for (x, y, lit) in buttons {
+            let style = match lit {
+                true => PrimitiveStyle::with_fill(ui::WHITE),
+                false => PrimitiveStyle::with_stroke(ui::GREY, 1),
+            };
+            Circle::with_center(middle + Point::new(x, y), 7)
+                .into_styled(style)
+                .draw(&mut d)?;
+        }
+        Ok(())
     }
 
     /// Leaning on a block (`leaning`) for a moment slides it a tile away,
@@ -3302,6 +3409,16 @@ impl Game {
             screen.clear(Rgb565::WHITE)?;
         }
 
+        let busy = self.dialogue.is_some()
+            || self.menu.is_some()
+            || self.battle.is_some()
+            || self.duel.is_some()
+            || self.flute.is_some()
+            || self.transition.is_some();
+        if !busy {
+            screen.inner().light = 8;
+            self.draw_hints(&mut screen, size)?;
+        }
         if let Some(dialogue) = &self.dialogue {
             // Readable in the dark; dimmed under a menu, like the rest.
             if self.menu.is_none() {
@@ -7998,6 +8115,33 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(stepped, "never stepped in");
+    }
+
+    /// The action buttons' hint: A lit facing someone to talk to, faded
+    /// in; facing away, faded out.
+    #[test]
+    fn hints_light_up() {
+        let first = arena(0);
+        let talker = NpcDef {
+            monster: None,
+            talk: Some(0),
+            ops: &[npc::Op::End],
+            ..first.npcs[0]
+        };
+        let npcs: &'static [NpcDef] = Box::leak(Box::new([talker]));
+        let map = Box::leak(Box::new(MapData { npcs, ..*first }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+        game.player.dir = Dir::Right;
+        for _ in 0..HINT_FADE {
+            game.update(Buttons::default());
+        }
+        let hints = game.hints;
+        assert!(hints.a && !hints.y && hints.fade == HINT_FADE);
+        game.player.dir = Dir::Left;
+        for _ in 0..HINT_FADE {
+            game.update(Buttons::default());
+        }
+        assert_eq!((game.hints.a, game.hints.fade), (false, 0));
     }
 
     /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the

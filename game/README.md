@@ -489,6 +489,16 @@ go at 0 MP (`CastAt::Dispel`): something revealed might be in the way. Revealed 
 the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
 Study Tome and the AP x3 Scroll), and a chest in Ben's house.
 
+## Action hints
+
+In the bottom right corner, the buttons as on a pad (X up, Y left, A
+right, B down): A lit while it'd do something here (`Game::a_does`: a
+monster ahead to strike first, someone ahead to talk to, water ahead to
+fish in with the rod), Y while it would (`Game::y_does`: someone ahead
+who takes spells, water to freeze, Scan★ or the flute around). They
+fade in over `HINT_FADE` ticks, and out while neither would, or while
+something else is up.
+
 ## Ice on water
 
 Y facing water on the ground (level 0, a tile with the pack's water colour
