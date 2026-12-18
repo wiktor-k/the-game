@@ -18,3 +18,17 @@
 ; Songs played nearby.
 (on song lullaby (emote content))
 (on song joy (face player) (emote smile))
+
+(test "his quick draw for Rin, once the Gold Cup's back"
+  (give gold-cup)
+  (at monk)
+  (talk)
+  (expect (not (has draw-scroll)))
+  (join rin)
+  (at monk)
+  (talk)
+  (expect (said "quick draw"))
+  (expect (= (count draw-scroll) 1))
+  (at monk)
+  (talk)
+  (expect (= (count draw-scroll) 1)))

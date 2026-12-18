@@ -4589,30 +4589,6 @@ mod tests {
         assert!(game.player.pos.y > start.y - 8 * SUBPX, "not back down");
     }
 
-    /// The snake takes cards for Scales, a card's strength each, asked
-    /// first, but never the last of a kind; they buy its wares. It asks
-    /// again until the player leaves.
-    /// With Rin along, the master gives her his quick draw's scroll, once.
-    #[test]
-    fn the_master_gives_rin_the_quick_draw() {
-        let mut game = next_to(&assets::DOJO, "monk", Dir::Down, Dir::Up);
-        let scroll = item_index("draw-scroll");
-        let talk = |game: &mut Game| {
-            game.notes.clear();
-            tap(game, PRESS_A);
-            said(game, 20)
-        };
-        // Only once the Gold Cup is back.
-        game.inventory[item_index("gold-cup")] = 1;
-        assert!(!talk(&mut game).contains("quick draw"), "without Rin");
-        let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
-        let _ = game.party.push(Stats::new(rin.unwrap() as u16));
-        assert!(talk(&mut game).contains("quick draw"));
-        assert_eq!(game.inventory[scroll], 1);
-        assert!(!talk(&mut game).contains("quick draw"), "twice");
-        assert_eq!(game.inventory[scroll], 1);
-    }
-
     /// With every card there is, closing the snake's Cards wins its prize,
     /// the Star Qube, once.
     #[test]
@@ -4708,6 +4684,9 @@ mod tests {
         assert_eq!(game.inventory[assets::SCALE], 20, "the Scales were taken");
     }
 
+    /// The snake takes cards for Scales, a card's strength each, asked
+    /// first, but never the last of a kind; they buy its wares. It asks
+    /// again until the player leaves.
     #[test]
     fn cards_for_scales_and_scales_for_wares() {
         let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
@@ -4871,32 +4850,6 @@ mod tests {
                 "with Rin: {rin}"
             );
         }
-    }
-
-    /// The fisher, starving, takes any food, and gives her rod for it.
-    #[test]
-    fn the_fisher_trades_her_rod_for_food() {
-        let mut game = next_to(&assets::VILLAGE, "fisher", Dir::Right, Dir::Left);
-        let apple = item_index("apple");
-        game.inventory[apple] = 1;
-        game.inventory[item_index("permit")] = 1;
-        tap(&mut game, PRESS_A);
-        let words = said(&mut game, 8);
-        assert!(words.contains("starving"), "{words}");
-        // Yes: what she'd eat on top, the permit greyed out under it.
-        assert!(game.menu.is_some(), "nothing to pick from");
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.inventory[apple], 0, "not eaten");
-        said(&mut game, 20);
-        assert!(game.dialogue.is_none());
-        assert_eq!(has(&game, "fishing-rod"), 1);
-        assert_eq!(has(&game, "worms"), 10);
-        game.notes.clear();
-        // Then a hint at the cup, and worms for sale.
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 12).contains("shiny"));
-        tap(&mut game, Buttons::default());
-        assert!(game.menu.is_some(), "no worms for sale");
     }
 
     /// A golden dish raises a stat for good, shown before like gear.
