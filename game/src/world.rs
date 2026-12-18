@@ -1169,6 +1169,27 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
     let mut find = |key: String, text: String| problems.push(Finding { key, text });
     // Never got to.
     let maps: BTreeSet<usize> = have.comps.keys().map(|&c| world.comps[c].map).collect();
+    // Warps no one walks onto.
+    for (m, data) in assets::MAPS.iter().enumerate() {
+        for (w, warp) in data.warps.iter().enumerate() {
+            let walked = world.warps_from[m][w]
+                .iter()
+                .any(|c| have.comps.contains_key(c));
+            if maps.contains(&m) && !walked {
+                let at = warp.area.center();
+                find(
+                    format!("unreachable-warp {} at-{}-{}", data.id, at.x, at.y),
+                    format!(
+                        "warp in {} at ({}, {}) to {} is never walked onto",
+                        data.id,
+                        at.x,
+                        at.y,
+                        assets::MAPS[usize::from(warp.map)].id
+                    ),
+                );
+            }
+        }
+    }
     for (m, data) in assets::MAPS.iter().enumerate() {
         if !maps.contains(&m) {
             find(

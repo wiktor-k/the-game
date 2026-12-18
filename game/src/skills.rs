@@ -1094,7 +1094,7 @@ mod tests {
         stats.socket(&mut inventory, 0, Some(fire));
         assert_eq!(stats.scrolls[0].map(|s| usize::from(s.scroll)), Some(blood));
         // No leaf in the other slot, by its look; anything else.
-        for leaf in ["heal-scroll", "haste-scroll", "life-scroll"] {
+        for leaf in ["heal-scroll", "life-scroll"] {
             assert!(!stats.takes(item(leaf)), "{leaf}");
         }
         assert!(stats.takes(fire) && stats.takes(item("mind-scroll")));

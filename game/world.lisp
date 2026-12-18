@@ -5,7 +5,7 @@
 ;
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
 ; way-around map flag, repeatable map npc, start-hide map npc (an NPC
-; without a name: at-x-y).
+; without a name: at-x-y), unreachable-warp map at-x-y.
 
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)
