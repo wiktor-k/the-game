@@ -212,7 +212,7 @@ impl Side {
 
 /// Experience a card needs for each level: a game it's in, and each card
 /// it turns over, a point. A level is a point more strength, to 15.
-pub const LEVELS: [u8; 3] = [4, 12, 24];
+pub const LEVELS: [u8; 3] = [16, 48, 96];
 /// The most cards the player keeps.
 pub const MAX_CARDS: usize = 250;
 
@@ -894,13 +894,14 @@ mod tests {
             .unwrap();
         assert!(Card::theirs(zero, 3, &mut rng).blocks());
         let at = |exp| Card { exp, ..plain };
-        let levels: std::vec::Vec<u8> = [0, 3, 4, 11, 12, 24, 255].map(|e| at(e).level()).to_vec();
+        let levels: std::vec::Vec<u8> =
+            [0, 15, 16, 47, 48, 96, 255].map(|e| at(e).level()).to_vec();
         assert_eq!(levels, [0, 0, 1, 1, 2, 3, 3]);
-        assert_eq!(at(24).strength(), CARDS[slime].strength + 3);
+        assert_eq!(at(LEVELS[2]).strength(), CARDS[slime].strength + 3);
         let strongest = (0..CARD_COUNT).max_by_key(|&c| CARDS[c].strength).unwrap();
         assert!(
             Card {
-                exp: 24,
+                exp: LEVELS[2],
                 ..Card::plain(strongest)
             }
             .strength()
@@ -914,12 +915,18 @@ mod tests {
     fn best_first() {
         let plain = Card::plain(1);
         let (two, more, best) = (
-            Card { exp: 12, ..plain },
+            Card {
+                exp: LEVELS[1],
+                ..plain
+            },
             Card {
                 arrows: 0xff,
                 ..plain
             },
-            Card { exp: 24, ..plain },
+            Card {
+                exp: LEVELS[2],
+                ..plain
+            },
         );
         let mut cards = Collection::default();
         for card in [plain, two, Card::plain(2), more, best] {

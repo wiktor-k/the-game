@@ -1107,7 +1107,7 @@ mod tests {
         let (plain, best) = (
             Card::plain(1),
             Card {
-                exp: 24,
+                exp: cards::LEVELS[2],
                 ..Card::plain(1)
             },
         );
