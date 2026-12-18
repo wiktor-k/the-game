@@ -2,7 +2,9 @@
 ;
 ; - id: name used in scripts, e.g. (give onigiri)
 ; - Name: up to 11 letters, what fits in the item list.
-; - icon: image in assets/ninja-adventure/Items
+; - icon: image in assets/ninja-adventure/Items. A scroll whose skill has
+;   no picture of its own (like Fire's ScrollFire.png) is
+;   Scroll/ScrollWritten.png; ScrollEmpty.png is the Empty Scroll's.
 ; - effect: (heal hp), (heal full): all of one's HP, (heal-all hp): hp to
 ;   everyone in the party, (revive hp): a fallen one back up with hp (other
 ;   healing doesn't reach the fallen), (mp n): n MP to one standing,
@@ -259,19 +261,19 @@
 
 ; Techniques' scrolls are plain: no element. The master's quick draw, for
 ; Rin; the rest found behind a puzzle, sold dear, or dropped rarely.
-(item draw-scroll "Draw Scroll" "Scroll/ScrollEmpty.png" scroll
+(item draw-scroll "Draw Scroll" "Scroll/ScrollWritten.png" scroll
   "The master's own brushwork."
   (teaches quick-draw))
 
-(item cut-scroll "Cut Scroll" "Scroll/ScrollEmpty.png" scroll
+(item cut-scroll "Cut Scroll" "Scroll/ScrollWritten.png" scroll
   "One long stroke across the paper."
   (teaches passing-cut))
 
-(item thief-scroll "Thief Scroll" "Scroll/ScrollEmpty.png" scroll
+(item thief-scroll "Thief Scroll" "Scroll/ScrollWritten.png" scroll
   "Light fingers, in ink."
   (teaches steal))
 
-(item card-scroll "Card Scroll" "Scroll/ScrollEmpty.png" scroll
+(item card-scroll "Card Scroll" "Scroll/ScrollWritten.png" scroll
   "A blank card, pressed flat."
   (teaches card))
 
@@ -302,39 +304,39 @@
   "Damp, and it drips."
   (bad (leak 3)) (purifies sap-scroll))
 
-(item sloth-scroll "Sloth Scroll" "Scroll/ScrollEmpty.png" scroll
+(item sloth-scroll "Sloth Scroll" "Scroll/ScrollWritten.png" scroll
   "Heavy as a wet blanket."
   (bad (speed -3)) (purifies haste-scroll))
 
-(item skip-scroll "Skip Scroll" "Scroll/ScrollEmpty.png" scroll
+(item skip-scroll "Skip Scroll" "Scroll/ScrollWritten.png" scroll
   "Ripples drawn in a row."
   (teaches stone-skip))
 
-(item wheel-scroll "Wheel Scroll" "Scroll/ScrollEmpty.png" scroll
+(item wheel-scroll "Wheel Scroll" "Scroll/ScrollWritten.png" scroll
   "A circle drawn in one turn of the brush."
   (teaches pinwheel))
 
-(item scan-scroll "Scan Scroll" "Scroll/Scroll.png" scroll
+(item scan-scroll "Scan Scroll" "Scroll/ScrollWritten.png" scroll
   "Eyes in the margins."
   (teaches scan))
 
-(item petal-scroll "Petal Scroll" "Scroll/ScrollEmpty.png" scroll
+(item petal-scroll "Petal Scroll" "Scroll/ScrollWritten.png" scroll
   "Pressed petals between the lines."
   (teaches falling-petals))
 
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.
-(item double-scroll "AP x2 Scroll" "Scroll/Scroll.png" scroll
+(item double-scroll "AP x2 Scroll" "Scroll/ScrollWritten.png" scroll
   "Two hands copied it."
   (ap-times 2))
 
-(item triple-scroll "AP x3 Scroll" "Scroll/Scroll.png" scroll
+(item triple-scroll "AP x3 Scroll" "Scroll/ScrollWritten.png" scroll
   "Three hands copied it."
   (ap-times 3))
 
 ; Burned into an accessory: at each of the wearer's turns in battle, a
 ; tenth of their most HP or MP back.
-(item regen-scroll "Regen Scroll" "Scroll/ScrollEmpty.png" scroll
+(item regen-scroll "Regen Scroll" "Scroll/ScrollWritten.png" scroll
   "Smells of spring."
   (passive (hp 10)))
 

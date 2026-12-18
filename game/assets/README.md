@@ -18,7 +18,9 @@ colours of `TilesetWater.png`), `Items/Object/StarQube.png` (`Dice 6.png`
 recoloured, a star on top).
 `Backgrounds/Animated/Campfire` is put together from the camp tileset's
 fire pit, `FX/Particle/Fire.png` and `FX/Smoke/Smoke`.
-`Items/Projectile/Bomb.png` is changed. `Items/Scroll/ScrollDark.png`
+`Items/Projectile/Bomb.png` is changed. `Items/Scroll/ScrollWritten.png` is
+`ScrollEmpty.png` with lines of writing, for scrolls without a picture of
+their own. `Items/Scroll/ScrollDark.png`
 (`ScrollEmpty.png` darkened, a black orb on it) and `Items/Weapons/NightFang`
 (`Katana` recoloured) are for the cursed gear. `Items/Gear/Lotus.png` is
 `Charm.png` recoloured white and pink, for the Lotus Charm.
