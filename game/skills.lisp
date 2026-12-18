@@ -48,6 +48,9 @@
 ;   too) as if each had done it.
 ;
 ; (steal id "Name" (mp n) (learn n) "About.")
+; (scan id "Name" (mp n) (learn n) "About."): at a foe, its HP, its
+;   element, what it has and its (about …) from monsters.lisp; mastered,
+;   every foe's in turn. Mastered by uses, as Steal.
 ; - takes an item from a foe: what's on its list (its steal list in
 ;   monsters.lisp, or what it may drop), rarest first, each its chance in a
 ;   hundred; taken off the list, so stealing again tries the rest.
@@ -126,6 +129,9 @@
 
 (steal steal "Steal" (mp 2) (learn 120) (master 100)
   "Takes something a foe has.")
+
+(scan scan "Scan" (mp 1) (learn 100) (master 60)
+  "Sees into a foe; mastered, into all, and what's hidden.")
 
 (card card "Card" (mp 4) (learn 150) (master 12)
   "Turns a weak foe into its card.")

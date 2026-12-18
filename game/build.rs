@@ -301,7 +301,7 @@ fn main() {
         writeln!(
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
-             defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, boss: {}, \
+             defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
              element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
@@ -311,6 +311,7 @@ fn main() {
             m.luck,
             m.ap,
             m.gold,
+            m.about.as_deref().unwrap_or(""),
             m.boss,
             match m.element {
                 Some((affinity, spell)) =>

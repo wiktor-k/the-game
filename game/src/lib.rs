@@ -6793,6 +6793,33 @@ mod battle_tests {
 
     /// A Mirror, from the Skill command, sends a monster's spells back at
     /// it, for a few of its turns.
+    /// Scan at a foe shows it till A; mastered, each foe in turn.
+    #[test]
+    fn scan_sees_into_foes() {
+        let scan = skill_index("scan");
+        for (learnt, seen) in [(1, &[0][..]), (2, &[0, 1, 2][..])] {
+            let mut game = Game::with_map(Map::new(arena_of(&[0, 0, 2])), Point::new(46, 46));
+            game.update(Buttons::default());
+            gather(&mut game);
+            let hero = &mut game.party[0];
+            hero.learnt[scan] = learnt;
+            hero.mp = 99;
+            let battle = game.battle.as_mut().unwrap();
+            battle.try_cast(&mut game.party, 0, scan, battle::Fighter::Enemy(0));
+            let mut shown = std::vec::Vec::new();
+            for _ in 0..10 {
+                game.update(Buttons::default());
+                match game.battle.as_ref().unwrap().scanning() {
+                    Some(e) => shown.push(e),
+                    None => break,
+                }
+                game.update(A);
+                game.update(Buttons::default());
+            }
+            assert_eq!(shown, seen, "learnt {learnt}");
+        }
+    }
+
     /// The Empty Scroll in the Ink Charm: a monster's spell, or its
     /// technique, hitting the wearer turns it into that one's scroll, in
     /// the bag, the slot empty; the blow lands all the same.

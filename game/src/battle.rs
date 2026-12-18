@@ -29,6 +29,8 @@ use crate::{
 /// A kind of monster, from `monsters.lisp`.
 pub struct MonsterDef {
     pub name: &'static str,
+    /// What Scan says of it, if anything.
+    pub about: &'static str,
     pub hp: u16,
     pub attack: u16,
     pub defense: u16,
@@ -594,6 +596,9 @@ enum Phase {
     Gather(u16),
     /// A party member chooses one of their [`commands`].
     Command(usize),
+    /// Scan: what's seen in the monsters in the mask, the first of them
+    /// now; A or B on to the next.
+    Scan(u8),
     /// Choosing whom to attack, or to cast the spell `item` or `skill` at.
     Target {
         enemy: usize,
@@ -900,6 +905,15 @@ impl Battle {
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
+    }
+
+    /// The monster Scan shows now, if it does.
+    #[cfg(test)]
+    pub fn scanning(&self) -> Option<usize> {
+        match self.phase {
+            Phase::Scan(seen) => Some(seen.trailing_zeros() as usize),
+            _ => None,
+        }
     }
 
     /// Puts a Mirror on monster `i` for so many of its turns.
@@ -1872,6 +1886,15 @@ impl Battle {
                 self.phase = Phase::Act(sap, 0);
                 Some(spell_look(Spell::Ice).sound)
             }
+            // Seeing into it, or into them all, mastered.
+            (Kind::Scan, Fighter::Enemy(e)) => {
+                party[member].practise(skill, MIRROR_PRACTICE);
+                self.phase = Phase::Scan(match party[member].mastered(skill) {
+                    true => self.targets().fold(0, |mask, e| mask | 1 << e),
+                    false => 1 << e,
+                });
+                Some(Sfx::Open)
+            }
             (kind @ (Kind::Steal | Kind::Card), Fighter::Enemy(_)) => {
                 let steal = Act::Steal {
                     who: Fighter::Party(member),
@@ -2625,6 +2648,15 @@ impl Battle {
                 _ => self.next_turn(party),
             },
             Phase::Gather(_) => self.next_turn(party),
+            Phase::Scan(seen) if pressed.a || pressed.b => {
+                let left = seen & (seen - 1);
+                self.phase = match left {
+                    0 => self.after_act(),
+                    _ => Phase::Scan(left),
+                };
+                sound = Some(Sfx::Cursor);
+            }
+            Phase::Scan(_) => {}
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
                 if self.targets().next().is_none() {
@@ -4739,6 +4771,7 @@ impl Battle {
                     self.message_box(d, party[m].name, false)?;
                 }
             }
+            Phase::Scan(seen) => self.scan_box(d, seen.trailing_zeros() as usize)?,
             // The one pointed at, and how many more are reached.
             Phase::Target { enemy, .. } => {
                 let mut text = heapless::String::<24>::new();
@@ -4930,6 +4963,69 @@ impl Battle {
             let offset = ui::marquee_offset(rich_width(line), width, self.tick.into());
             let mut row = d.clipped(&Rectangle::new(start, Size::new(width, height)));
             draw_rich(&mut row, line, start - Point::new(offset, 0), height)?;
+        }
+        Ok(())
+    }
+}
+
+impl Battle {
+    /// What Scan sees in monster `e`: its HP, its element, what it has,
+    /// and what's said of it, in a window as wide as the screen.
+    fn scan_box<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D, e: usize) -> Result<(), D::Error> {
+        let enemy = &self.enemies[e];
+        let def = enemy.def;
+        let mut text: heapless::Vec<heapless::String<96>, 6> = heapless::Vec::new();
+        let mut line = heapless::String::new();
+        let _ = write!(line, "{} HP {}/{}", def.name, enemy.hp, enemy.max_hp);
+        let _ = text.push(line);
+        if let Some((affinity, spell)) = def.element {
+            let mut line = heapless::String::new();
+            let _ = match affinity {
+                Affinity::Immune => write!(line, "Immune to {}", spell.name()),
+                Affinity::Absorb => write!(line, "Absorbs {}", spell.name()),
+            };
+            let _ = text.push(line);
+        }
+        // What it has to steal, or else what it drops.
+        let mut has = heapless::String::<96>::new();
+        let drops = def.ops.iter().filter_map(|op| match *op {
+            Op::Drop { item, .. } => Some(item),
+            _ => None,
+        });
+        let items: heapless::Vec<u16, 8> = match enemy.steals.is_empty() {
+            false => enemy.steals.iter().map(|&(item, _)| item).collect(),
+            true => drops.take(8).collect(),
+        };
+        for (n, &item) in items.iter().enumerate() {
+            let _ = write!(
+                has,
+                "{}{}",
+                if n > 0 { ", " } else { "Has: " },
+                ITEMS[usize::from(item)].name
+            );
+        }
+        if !has.is_empty() {
+            let _ = text.push(has);
+        }
+        let size = d.bounding_box().size;
+        let mut area = message_window(size, 4, self.panel_top);
+        area.size.width = size.width - 2 * area.top_left.x as u32;
+        let columns = ((area.size.width - 10) / CHAR.width).max(1) as usize;
+        for about in lines(def.about, columns) {
+            let mut line = heapless::String::new();
+            let _ = line.push_str(about);
+            let _ = text.push(line);
+        }
+        area.size.height = text.len() as u32 * CHAR.height + 8;
+        area.top_left.y = edge(size, area.size.height, self.panel_top);
+        ui::window(d, &area)?;
+        // What doesn't fit scrolls by.
+        let width = area.size.width - 10;
+        for (i, line) in text.iter().enumerate() {
+            let start = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
+            let offset = ui::marquee_offset(rich_width(line), width, self.tick.into());
+            let mut row = d.clipped(&Rectangle::new(start, Size::new(width, CHAR.height)));
+            draw_rich(&mut row, line, start - Point::new(offset, 0), CHAR.height)?;
         }
         Ok(())
     }

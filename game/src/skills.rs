@@ -89,6 +89,9 @@ pub enum Kind {
     Mirror(u8),
     /// Taking an item a foe has: Steal.
     Steal,
+    /// Seeing into a foe: its HP, elements, what it has; mastered, every
+    /// foe, and on the map what's hidden. Scan.
+    Scan,
     /// Turning a foe into its card, the weaker the likelier: Card.
     Card,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
@@ -487,6 +490,7 @@ impl Stats {
                 | Kind::Boost(_) => self.lean_with(skill, AFFINITY_STEP),
                 Kind::Tech(..)
                 | Kind::Steal
+                | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
                 | Kind::Double { .. }
@@ -775,7 +779,7 @@ impl Stats {
             }
             Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) | Kind::Sap(n) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
-            Kind::Steal | Kind::Card | Kind::Redeem { .. } | Kind::Boost(_) => 100,
+            Kind::Steal | Kind::Scan | Kind::Card | Kind::Redeem { .. } | Kind::Boost(_) => 100,
             Kind::Mirror(turns) => turns.into(),
         };
         let base = u32::from(base);

@@ -466,6 +466,13 @@ scroll used in battle is a quarter stronger than its spell's base, so
 more than one cast with no affinity, less than one at home in the
 element. The status screen shows what they're most at home in.
 
+Scan, `(scan …)` in `skills.lisp`, cast at a foe opens a window over the
+battle (`Phase::Scan`): its name and HP, its element (immune or
+absorbing), what it has to steal or else may drop, and its `(about …)`
+from `monsters.lisp`; A or B closes it. Mastered by uses, as Steal, it
+shows every foe in turn. The Scan Scroll teaches it; nothing gives that
+yet.
+
 ## Ice on water
 
 Y facing water on the ground (level 0, a tile with the pack's water colour

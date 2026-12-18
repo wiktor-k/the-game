@@ -6,6 +6,8 @@
 ;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
 ; - (music "track"): optional, a track for its battles instead of the usual.
 ; - (boss): optional, there's no running from it.
+; - (about "…"): optional, what Scan says of it, under its HP, element and
+;   what it has.
 ; - (rare id n): optional, n in a hundred that one of these on a map is
 ;   monster id instead, looking it from the start, at most one each time the
 ;   map is entered: a gold slime for a slime.
@@ -73,21 +75,26 @@
 
 ; Struck, a slime may split in two, each with half its HP.
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
+  (about "Splits when struck.")
   (rare gold-slime 5)
   (on hit (when (chance 25) (say "The slime splits!") (split)))
   (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop mind-scroll 6) (drop onigiri 30) (drop apple 50)))
 ; Now and then a slime is golden: tough, quick to run, worth a scroll.
 (monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (ap 200) (gold 50)
+  (about "Hard as metal, quick to flee.")
   (on turn (when (chance 35) (flee)))
   (on dead (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
+  (about "Drinks blood to heal.")
   (immune rock)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
+  (about "Lies in the grass, quick to bite.")
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
+  (about "Old bones that throw rocks.")
   (immune ice)
   (on turn (when (chance 10) (rock 35)) (attack))
   (on dead
@@ -96,47 +103,56 @@
     (drop apple 50)
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (ap 20) (gold 10)
+  (about "A bigger slime: slow, and tough.")
   (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
+  (about "A living flame. Fire feeds it.")
   (absorb fire)
   (on turn (when (chance 15) (fire 30)) (attack))
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
 ; Hinoki Forest.
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
+  (about "Its spores heal it.")
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
   (on dead
     (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
     (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
+  (about "Its bite drains.")
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead
     (drop question-seed 1) (drop spider-card 5) (drop fury-scroll 6) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
 ; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
+  (about "Fond of apples and cookies.")
   (rare gold-racoon 5)
   (on item apple (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
   (on turn (when (chance 8) (flee)))
   (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
+  (about "Shy and shiny, gone in a blink.")
   (on turn (when (chance 35) (flee)))
   (on dead (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
 ; Hurt, it may eat a fish.
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
+  (about "Wants honey above all.")
   (on item honey (end-battle) (trigger card-game))
   (on turn
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
     (attack))
   (on dead (drop raw-meat 100) (drop wall-scroll 20)))
 ; Sparring in the dojo; looks like the master.
-(monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0))
+(monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
+  (about "The dojo master, testing, not hating."))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and brings them back on its third turn.
 (monster cyclops "Cyclops" "DemonCyclop" (hp 400) (attack 26) (defense 12) (speed 6) (ap 300) (gold 400)
+  (about "Its Flams guard it, and it calls them back.")
   (music "34  - Fight") (boss) (immune fire)
   (on turn
     (when (alone 1) (say "Four..."))
@@ -155,6 +171,7 @@
 ; Amulet, for good (the bridge's villain sets amulet-stolen on
 ; took-amulet); beaten, he gets away in smoke, the battle won.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 1000) (attack 30) (defense 4) (speed 10) (ap 500) (gold 500)
+  (about "Quick hands; spells bounce off his mirror.")
   (music "17 - Fight") (boss)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
@@ -185,10 +202,12 @@
     (say "Tch... This isn't over!")
     (retreat)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
+  (about "A slime grown huge.")
   (music "34  - Fight") (boss) (absorb ice)
   (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
+  (about "Saps MP.")
   (immune rock)
   (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
   (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))

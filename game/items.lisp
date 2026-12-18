@@ -314,6 +314,10 @@
   "A circle drawn in one turn of the brush."
   (teaches pinwheel))
 
+(item scan-scroll "Scan Scroll" "Scroll/Scroll.png" scroll
+  "Eyes in the margins."
+  (teaches scan))
+
 (item petal-scroll "Petal Scroll" "Scroll/ScrollEmpty.png" scroll
   "Pressed petals between the lines."
   (teaches falling-petals))

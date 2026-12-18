@@ -741,6 +741,9 @@ pub enum SkillKind {
     Tech(u16, Reach),
     /// Taking an item a foe has to steal: Steal.
     Steal,
+    /// Seeing into a foe: its HP, elements, what it has; mastered, every
+    /// foe, and on the map what's hidden. Scan.
+    Scan,
     /// Turning a foe into its card, the weaker the likelier: Card.
     Card,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
@@ -792,6 +795,7 @@ impl SkillKind {
             SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
             SkillKind::Tech(n, reach) => format!("Kind::Tech({n}, Reach::{reach:?})"),
             SkillKind::Steal => "Kind::Steal".into(),
+            SkillKind::Scan => "Kind::Scan".into(),
             SkillKind::Card => "Kind::Card".into(),
             SkillKind::Redeem { of } => format!("Kind::Redeem {{ of: {of} }}"),
             SkillKind::Double { hit, tech, spell } => {
@@ -922,11 +926,13 @@ fn master(args: &[Expr], kind: SkillKind, line: Pos) -> Result<Master, String> {
             "line {line}: only a spell masters to a zone or a line, or healing to all"
         )),
         // Mastered stealing has two goes at the rarest; Card brings Card★.
-        (None, None, None, None, SkillKind::Steal | SkillKind::Card) => Ok(Master::Better {
-            points,
-            power: 100,
-            rank: None,
-        }),
+        (None, None, None, None, SkillKind::Steal | SkillKind::Card | SkillKind::Scan) => {
+            Ok(Master::Better {
+                points,
+                power: 100,
+                rank: None,
+            })
+        }
         (power, rank, None, None, _) if power.is_some() || rank.is_some() => Ok(Master::Better {
             points,
             power: power.unwrap_or(100),
@@ -979,9 +985,9 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 _ => args.push(arg.clone()),
             }
         }
-        if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card") {
+        if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card" | "scan") {
             return Err(format!(
-                "line {line}: only a spell, a technique, stealing or Card is mastered"
+                "line {line}: only a spell, a technique, stealing, Scan or Card is mastered"
             ));
         }
         if head == "double" {
@@ -1008,6 +1014,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
+                 (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
                  (redeem id \"Name\" (of card) (mp n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
@@ -1040,15 +1047,15 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = SkillKind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            (head @ ("steal" | "card"), [id, name, mp, learn, about]) => {
+            (head @ ("steal" | "card" | "scan"), [id, name, mp, learn, about]) => {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
                 (
-                    if head == "steal" {
-                        SkillKind::Steal
-                    } else {
-                        SkillKind::Card
+                    match head {
+                        "steal" => SkillKind::Steal,
+                        "card" => SkillKind::Card,
+                        _ => SkillKind::Scan,
                     },
                     int(mp, 0..=99)? as u16,
                     learn,
@@ -2037,6 +2044,8 @@ pub struct Monster {
     pub steals: Vec<(String, u8)>,
     /// A track for its battles instead of the usual one.
     pub music: Option<String>,
+    /// What Scan says of it, `(about "…")`.
+    pub about: Option<String>,
     /// A boss: there's no running from it.
     pub boss: bool,
     /// What it makes of an element: `(immune fire)` or `(absorb fire)`.
@@ -2088,6 +2097,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             ap: 0,
             gold: 0,
             music: None,
+            about: None,
             boss: false,
             element: None,
             script: Script::default(),
@@ -2107,6 +2117,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 }
                 ("boss", [], _) => {
                     m.boss = true;
+                    continue;
+                }
+                ("about", [text], _) => {
+                    m.about = Some(ascii(string(text)?, text.pos())?.to_owned());
                     continue;
                 }
                 ("steal", [item, n], _) => {
