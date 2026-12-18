@@ -598,8 +598,8 @@ with `(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
 Each card the player has is one of its own (`cards::Card`, kept in a
 `cards::Collection`): its kind, its arrows and its experience. A new
 one, found, dropped, caught or given, has its kind's arrows, one time in
-two with one moved to a way it doesn't point (`Card::new`). A game earns
-each card played a point, and one more for each card it turns over; at
+two with one moved to a way it doesn't point (`Card::new`). A game, but
+a friendly one, earns each card played a point, and one more for each card it turns over; at
 `LEVELS` (16, 48 and 96 points) it goes up a level, its kind's strength
 and the level its strength (to 15), a gold pip beside it for each
 level; a note after the game says so. The player keeps `MAX_CARDS`;

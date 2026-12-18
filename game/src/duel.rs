@@ -259,9 +259,12 @@ impl Duel {
     }
 
     /// The experience each of the player's cards gains: by its place in
-    /// their cards, see [`Placed::id`].
+    /// their cards, see [`Placed::id`]. None in a friendly game.
     pub fn gains(&self) -> &[(u8, u8)] {
-        &self.gains
+        match self.friendly {
+            true => &[],
+            false => &self.gains,
+        }
     }
 
     /// The hand the player picked, once the game started.
@@ -1126,8 +1129,9 @@ mod tests {
         assert_eq!(duel.yours[0].kept(), plain, "the one chosen");
         duel.update(A, &owned);
         assert_eq!(duel.yours[1].kept(), best, "the one left: no asking");
-        // A game played: a point each, more for what they turned.
-        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], 0, true, &owned, &[], 4);
+        // A game played, not friendly: a point each, more for what they
+        // turned.
+        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], 0, false, &owned, &[], 4);
         play_out(&mut duel, &owned);
         assert_eq!(duel.gains().len(), HAND);
         assert!(duel.gains().iter().all(|&(_, exp)| exp >= 1));
@@ -1259,6 +1263,7 @@ mod tests {
                 core::cmp::Ordering::Equal => Outcome::Draw,
             };
             assert_eq!(outcome, expected, "friendly: nothing taken");
+            assert!(duel.gains().is_empty(), "friendly: nothing learnt");
             assert_eq!(duel.shown, duel.board, "everything shown");
             assert_eq!(duel.hand(), &[0, 0, 1, 1, 2]);
         }

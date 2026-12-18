@@ -902,7 +902,8 @@ nothing and traps: check `(enough-cards)` first.
   hand is guarded, played when the player has one card left to answer
   with, put where it's hard to take, and taken back first, and at 3 they
   weigh the player's best answer too.
-- `friendly`: no card changes hands; otherwise the winner takes one card it
+- `friendly`: no card changes hands, nor do the player's cards level up;
+  otherwise the winner takes one card it
   flipped, or all of them after a perfect game (every card on the board
   its own).
 
