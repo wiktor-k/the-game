@@ -1309,7 +1309,7 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
         let (head, args, line) = form(&expr)?;
         let usage = || {
             format!(
-                "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-9) \
+                "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-15) \
                  (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
                  after it; or (strength 0) (arrows) for a blocker"
             )
@@ -1355,7 +1355,7 @@ pub fn cards(src: &str) -> Result<Vec<Card>, String> {
             bits |= 1 << bit;
         }
         // Strength 0 and no arrows: a blocker, nothing else.
-        let strength = int(n, 0..=9)? as u8;
+        let strength = int(n, 0..=15)? as u8;
         if (bits == 0) != (strength == 0) {
             return Err(format!(
                 "line {line}: card {id} needs an arrow, or strength 0 and none"
@@ -5306,7 +5306,7 @@ mod tests {
         assert_eq!((all[1].strength, all[1].arrows.count_ones()), (6, 6));
         assert_eq!(all[0].becomes, ["potion", "potion"]);
         let err = |src: &str| cards(&format!("{src} (becomes a b))")).unwrap_err();
-        assert!(err(r#"(card a "A" "S" (strength 10) (arrows n) "x""#).contains("0..=9"));
+        assert!(err(r#"(card a "A" "S" (strength 16) (arrows n) "x""#).contains("0..=15"));
         assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x""#).contains("strength 0"));
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x""#).contains("isn't an arrow"));
         assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x""#).contains("needs an arrow"));

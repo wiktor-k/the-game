@@ -7,7 +7,8 @@
 ; - Name: shown in the game, at most 11 letters.
 ; - Sprite: a folder in Actor/Character or Actor/Monster; the card shows the
 ;   first frame. Or an icon in Items, like "Resource/Rock.png".
-; - strength: 1 to 9, who wins when two cards point at each other.
+; - strength: 1 to 15, who wins when two cards point at each other; shown
+;   in hex, 10 to 15 as A to F.
 ; - arrows: which ways it points, of n ne e se s sw w nw. An arrow flips the
 ;   card it points at, unless that card points back: then they fight.
 ;   (strength 0) and (arrows) with none: a blocker, like a rock where it's

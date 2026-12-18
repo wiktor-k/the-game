@@ -34,7 +34,8 @@ const EDGE: [&str; 5] = ["...#...", "..#o#..", ".#ooo#.", "#ooooo#", "#######"];
 /// An arrow in a card's top left corner.
 const CORNER: [&str; 5] = ["#####", "#oo#.", "#o#..", "##...", "#...."];
 /// Digits, 3×5.
-const DIGITS: [[u8; 5]; 10] = [
+/// Strengths 0 to 15 in hex, 3×5 pixels a row each, bits left to right.
+const DIGITS: [[u8; 5]; 16] = [
     [7, 5, 5, 5, 7],
     [2, 6, 2, 2, 7],
     [7, 1, 7, 4, 7],
@@ -45,6 +46,12 @@ const DIGITS: [[u8; 5]; 10] = [
     [7, 1, 2, 2, 2],
     [7, 5, 7, 5, 7],
     [7, 5, 7, 1, 7],
+    [2, 5, 7, 5, 5],
+    [6, 5, 6, 5, 6],
+    [3, 4, 4, 4, 3],
+    [6, 5, 5, 5, 6],
+    [7, 4, 6, 4, 7],
+    [7, 4, 6, 4, 4],
 ];
 
 /// A card's face, `size` square with its top left at `at`: the picture on
@@ -110,7 +117,7 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
         &Rectangle::new(digit - Point::new(1, 1), Size::new(5, 7)),
         INK,
     )?;
-    let rows = DIGITS[usize::from(card.strength % 10)];
+    let rows = DIGITS[usize::from(card.strength & 15)];
     for (y, bits) in rows.into_iter().enumerate() {
         for x in (0..3).filter(|x| bits & 4 >> x != 0) {
             d.draw_iter([Pixel(digit + Point::new(x, y as i32), ui::WHITE)])?;
