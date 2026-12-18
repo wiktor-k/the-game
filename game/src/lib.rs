@@ -1648,9 +1648,8 @@ impl Game {
             && self.spell_fx.is_none()
         {
             let need = match at {
-                CastAt::Reveal => menu::Need::Mastered,
                 CastAt::Dispel => menu::Need::Free,
-                _ => menu::Need::Learnt,
+                _ => menu::Need::Mp,
             };
             self.menu = Some(Menu::cast(spells, scrolls, &self.party, need));
             self.play(Sfx::Open);
@@ -2875,11 +2874,13 @@ impl Game {
             };
             return;
         }
-        // Else, with Scan mastered, a look around for what's hidden (only
-        // who mastered it can); once revealed, Scan★ again lets it go, for
-        // nothing, in case it's in the way.
-        let mastered = |&s: &u16| self.party.iter().any(|m| m.mastered(usize::from(s)));
-        if assets::REVEAL_SPELLS.iter().any(mastered) {
+        // Else, with Scan★, a look around for what's hidden; once revealed,
+        // Scan★ again lets it go, for nothing, in case it's in the way.
+        let knows = |&s: &u16| {
+            let s = usize::from(s);
+            (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
+        };
+        if assets::REVEAL_SPELLS.iter().any(knows) {
             self.pick = Pick::Casting {
                 spells: assets::REVEAL_SPELLS,
                 scrolls: &[],
@@ -7714,8 +7715,8 @@ mod battle_tests {
 
     /// A Mirror, from the Skill command, sends a monster's spells back at
     /// it, for a few of its turns.
-    /// Scan at a foe shows it till A; mastered, the same: Scan★ is for
-    /// the map.
+    /// Scan at a foe shows it till A; mastered, the same: Scan★, beside
+    /// it then, is for the map.
     #[test]
     fn scan_sees_into_foes() {
         let scan = skill_index("scan");
@@ -7726,6 +7727,9 @@ mod battle_tests {
             let hero = &mut game.party[0];
             hero.learnt[scan] = learnt;
             hero.mp = 99;
+            // Scan★, mastered, is for the map.
+            let listed = battle::skill_list(&game.party, 0);
+            assert!(listed.iter().all(|&(s, _)| s != skill_index("scan-star")));
             let battle = game.battle.as_mut().unwrap();
             battle.try_cast(&mut game.party, 0, scan, battle::Fighter::Enemy(0));
             let mut shown = std::vec::Vec::new();

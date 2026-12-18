@@ -758,14 +758,17 @@ pub enum SkillKind {
     Tech(u16, Reach),
     /// Taking an item a foe has to steal: Steal.
     Steal,
-    /// Seeing into a foe: its HP, elements, what it has; mastered, every
-    /// foe, and on the map what's hidden. Scan.
+    /// Seeing into a foe: its HP, elements, what it has; on the map, into
+    /// someone's mind. Scan.
     Scan,
     /// Turning a foe into its card, the weaker the likelier: Card.
     Card,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
     /// items. Never learnt: there once `of` is mastered.
     Redeem { of: usize },
+    /// Scan skill `of` mastered, beside it: on the map, what's hidden
+    /// around revealed (Scan★). Never learnt: there once `of` is mastered.
+    Reveal { of: usize },
     /// A double technique, as in Chrono Trigger: one does technique `tech`
     /// (a skill's number) and another gives it spell `spell`'s element,
     /// `hit` in a hundred of a plain attack's damage.
@@ -815,6 +818,7 @@ impl SkillKind {
             SkillKind::Scan => "Kind::Scan".into(),
             SkillKind::Card => "Kind::Card".into(),
             SkillKind::Redeem { of } => format!("Kind::Redeem {{ of: {of} }}"),
+            SkillKind::Reveal { of } => format!("Kind::Reveal {{ of: {of} }}"),
             SkillKind::Double { hit, tech, spell } => {
                 format!("Kind::Double {{ hit: {hit}, tech: {tech}, spell: {spell} }}")
             }
@@ -1011,8 +1015,8 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             skills.push(double(&skills, &args, line, rank)?);
             continue;
         }
-        if head == "redeem" {
-            skills.push(redeem(&skills, &args, line, rank)?);
+        if head == "redeem" || head == "reveal" {
+            skills.push(beside(head, &skills, &args, line, rank)?);
             continue;
         }
         if head == "gain" && rank.is_some() {
@@ -1034,6 +1038,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
                  (redeem id \"Name\" (of card) (mp n) \"About.\"); \
+                 (reveal id \"Name\" (of scan) (mp n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
                  attack, defense, speed, max-hp or max-mp"
             )
@@ -1211,11 +1216,22 @@ fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Resul
     })
 }
 
-/// Card★: redeeming cards for items, beside Card skill `of` once it's
-/// mastered.
-fn redeem(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Result<Skill, String> {
+/// A skill beside another once that's mastered, `head` saying which:
+/// Card★, `redeem`, redeeming cards for items, beside a Card skill; Scan★,
+/// `reveal`, revealing what's hidden on the map, beside a Scan skill.
+fn beside(
+    head: &str,
+    skills: &[Skill],
+    args: &[Expr],
+    line: Pos,
+    rank: Option<u8>,
+) -> Result<Skill, String> {
+    let (plain, what) = match head {
+        "redeem" => (SkillKind::Card, "card"),
+        _ => (SkillKind::Scan, "scan"),
+    };
     let usage =
-        || format!("line {line}: expected (redeem id \"Name\" (of card) (mp n) \"About.\")");
+        || format!("line {line}: expected ({head} id \"Name\" (of {what}) (mp n) \"About.\")");
     let [id, name, of, mp, about] = args else {
         return Err(usage());
     };
@@ -1225,10 +1241,10 @@ fn redeem(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Resul
     let of_id = symbol(of)?;
     let Some(of) = skills
         .iter()
-        .position(|s| s.id == of_id && s.kind == SkillKind::Card && s.master.is_some())
+        .position(|s| s.id == of_id && s.kind == plain && s.master.is_some())
     else {
         return Err(format!(
-            "line {line}: {of_id} isn't a Card skill before it, with (master n)"
+            "line {line}: {of_id} isn't a {what} skill before it, with (master n)"
         ));
     };
     let id = symbol(id)?;
@@ -1238,7 +1254,10 @@ fn redeem(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Resul
     Ok(Skill {
         id: id.to_owned(),
         name: ascii(string(name)?, name.pos())?.to_owned(),
-        kind: SkillKind::Redeem { of },
+        kind: match head {
+            "redeem" => SkillKind::Redeem { of },
+            _ => SkillKind::Reveal { of },
+        },
         mp: int(mp, 0..=99)? as u16,
         learn: 0,
         about: ascii(string(about)?, about.pos())?.to_owned(),
@@ -4993,10 +5012,18 @@ mod tests {
         );
         assert_eq!((list[1].mp, list[1].rank, list[1].learn), (1, 2, 0));
         let err = |src: &str| skills(src).unwrap_err();
-        assert!(err(r#"(redeem r "C" (of c) (mp 1) "R.")"#).contains("isn't a Card skill"));
+        assert!(err(r#"(redeem r "C" (of c) (mp 1) "R.")"#).contains("isn't a card skill"));
         let unmastered = r#"(card c "C" (mp 4) (learn 9) "C.") (redeem r "C" (of c) (mp 1) "R.")"#;
         assert!(err(unmastered).contains("(master n)"));
         assert!(err(&format!(r#"{card} (redeem r "C" (mp 1) "R.")"#)).contains("(of card)"));
+        // Scan★ the same, beside Scan.
+        let scan = r#"(scan s "S" (mp 1) (learn 9) (master 6) "S.")"#;
+        let list = skills(&format!(r#"{scan} (reveal r "S" (of s) (mp 1) "R.")"#)).unwrap();
+        assert_eq!(list[1].kind, SkillKind::Reveal { of: 0 });
+        assert!(
+            err(&format!(r#"{card} (reveal r "S" (of c) (mp 1) "R.")"#))
+                .contains("isn't a scan skill")
+        );
     }
 
     /// Stealing: a skill mastered by points alone; a monster's own steal

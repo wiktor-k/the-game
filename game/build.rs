@@ -629,6 +629,7 @@ fn main() {
                 script::SkillKind::Double { .. }
                     | script::SkillKind::Star { .. }
                     | script::SkillKind::Redeem { .. }
+                    | script::SkillKind::Reveal { .. }
             ) || ctx
                 .items
                 .iter()
@@ -673,11 +674,11 @@ fn main() {
         "/// What freezes water on the map, see `Map::freeze`: spells, scrolls.\npub static ICE_SPELLS: &[u16] = &{ice:?};\npub static ICE_SCROLLS: &[u16] = &{scrolls:?};"
     )
     .unwrap();
-    let scan: Vec<usize> = (ctx.skills.iter().enumerate())
-        .filter(|(_, s)| s.kind == script::SkillKind::Scan)
+    let reveal: Vec<usize> = (ctx.skills.iter().enumerate())
+        .filter(|(_, s)| matches!(s.kind, script::SkillKind::Reveal { .. }))
         .map(|(i, _)| i)
         .collect();
-    writeln!(code, "/// Scan, which mastered reveals what's hidden.\npub static REVEAL_SPELLS: &[u16] = &{scan:?};").unwrap();
+    writeln!(code, "/// Scan★, which reveals what's hidden on the map.\npub static REVEAL_SPELLS: &[u16] = &{reveal:?};").unwrap();
     // What can be used in battle: food, scrolls' spells and smoke bombs,
     // and whatever a monster does something with.
     let given = |id: &str| {

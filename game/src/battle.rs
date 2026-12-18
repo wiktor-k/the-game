@@ -698,7 +698,9 @@ pub(crate) fn skill_list(
     party: &Party,
     m: usize,
 ) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
+    // Scan★ is for the map.
     let mut list = party[m].spells();
+    list.retain(|(s, _)| !matches!(SKILLS[*s].kind, Kind::Reveal { .. }));
     let mut doubles: heapless::Vec<usize, SKILL_COUNT> = (0..SKILL_COUNT)
         .filter(|&s| skills::pair(party, m, s).is_some())
         .collect();

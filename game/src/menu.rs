@@ -198,7 +198,7 @@ impl Menu {
             wanted: None,
             pairs: &[],
             spells: None,
-            need: Need::Learnt,
+            need: Need::Mp,
             sneak: None,
             title: None,
             tab: Tab::Items,
@@ -254,20 +254,22 @@ impl Menu {
 
     /// The tabs: Skills only once there's someone for it, see [`skilled`].
     /// Casting one of `spells`, or using one of `scrolls` for one: on the
-    /// spells if one can be cast, else on the scrolls.
+    /// first spell that can be cast, else on the scrolls.
     pub fn cast(
         spells: &'static [u16],
         scrolls: &'static [u16],
         party: &[Stats],
         need: Need,
     ) -> Self {
-        let castable = casts(party, false)
+        // On the first that can be cast, if any.
+        let first = casts(party, false)
             .iter()
-            .any(|&(m, skill)| can_cast(spells, &party[m], skill, need));
+            .position(|&(m, skill)| can_cast(spells, &party[m], skill, need));
         Self {
             spells: Some(spells),
             need,
-            tab: if castable { Tab::Cast } else { Tab::Use },
+            tab: if first.is_some() { Tab::Cast } else { Tab::Use },
+            cursor: first.unwrap_or(0),
             ..Self::pick(scrolls, None, &[])
         }
     }
@@ -2424,24 +2426,17 @@ pub fn casts(
 /// What casting from [`Menu::cast`] needs of the caster.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Need {
-    /// The spell learnt, and its MP.
+    /// The spell's MP.
     #[default]
-    Learnt,
-    /// The spell mastered, and its MP: Scan★ on the map.
-    Mastered,
-    /// The spell mastered, for nothing: Scan★ letting go what it revealed.
+    Mp,
+    /// Nothing: Scan★ letting go what it revealed.
     Free,
 }
 
-/// Whether `stats` can cast `skill`, one of `spells`, as `need` asks.
+/// Whether `stats`, who know `skill`, can cast it here, one of `spells`,
+/// as `need` asks.
 fn can_cast(spells: &[u16], stats: &Stats, skill: usize, need: Need) -> bool {
-    let mp = stats.mp >= stats.cost(skill, None);
-    spells.contains(&(skill as u16))
-        && match need {
-            Need::Learnt => mp,
-            Need::Mastered => mp && stats.mastered(skill),
-            Need::Free => stats.mastered(skill),
-        }
+    spells.contains(&(skill as u16)) && (need == Need::Free || stats.mp >= stats.cost(skill, None))
 }
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
@@ -2913,9 +2908,9 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         Kind::Steal if stats.mastered(skill) => write!(does, "Two goes at the rarest"),
         Kind::Steal => write!(does, "Takes an item a foe has"),
         Kind::Card => write!(does, "A foe's card, likelier weak"),
-        Kind::Scan if stats.mastered(skill) => write!(does, "Every foe; reveals"),
-        Kind::Scan => write!(does, "Sees into a foe"),
+        Kind::Scan => write!(does, "Sees into a foe, a mind"),
         Kind::Redeem { .. } => write!(does, "A card for its two items"),
+        Kind::Reveal { .. } => write!(does, "Shows what's hidden"),
         Kind::Tech(_, reach) => {
             let reach = match () {
                 _ if reach.line() => ", a line",
@@ -3433,35 +3428,37 @@ mod tests {
         assert_eq!(a, Action::Play(Sfx::Denied));
     }
 
-    /// Scan★ on the map: only who mastered Scan casts it, the plain Scan
-    /// grey; letting it go is at 0 MP, even with none left.
+    /// Scan★ on the map: beside Scan once it's mastered, and only then;
+    /// the picker on it, the plain Scan grey; letting it go is at 0 MP,
+    /// even with none left.
     #[test]
-    fn scan_star_needs_mastering() {
+    fn scan_star_beside_scan() {
         let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0), Stats::new(1)]);
-        let scan = skill("scan");
-        let spells: &'static [u16] = Box::leak(Box::new([scan as u16]));
+        let (scan, star) = (skill("scan"), skill("scan-star"));
+        let spells: &'static [u16] = Box::leak(Box::new([star as u16]));
         static SCROLLS: [u16; 0] = [];
         (party[0].learnt[scan], party[1].learnt[scan]) = (1, 2);
         (party[0].mp, party[1].mp) = (99, 99);
-        assert!(!party[0].mastered(scan) && party[1].mastered(scan));
-        let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Mastered);
+        let knows = |stats: &Stats| stats.spells().iter().any(|&(s, _)| s == star);
+        assert!(!knows(&party[0]) && knows(&party[1]));
+        assert!(party[1].starred(star));
+        let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Mp);
         assert_eq!(menu.tab, Tab::Cast);
         assert_eq!(
             press(&mut menu, A, &mut inventory, &mut party),
-            Action::Play(Sfx::Denied),
-            "the plain Scan cast"
-        );
-        press(&mut menu, DOWN, &mut inventory, &mut party);
-        assert_eq!(
-            press(&mut menu, A, &mut inventory, &mut party),
-            Action::Cast(1, scan)
+            Action::Cast(1, star)
         );
         party[1].mp = 0;
         let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Free);
-        press(&mut menu, DOWN, &mut inventory, &mut party);
         assert_eq!(
             press(&mut menu, A, &mut inventory, &mut party),
-            Action::Cast(1, scan)
+            Action::Cast(1, star)
+        );
+        press(&mut menu, UP, &mut inventory, &mut party);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Denied),
+            "a plain Scan cast"
         );
     }
 
@@ -3474,12 +3471,12 @@ mod tests {
         let (rock, ice) = (skill("rock"), skill("ice"));
         assert_eq!(SPELLS[0] as usize, rock, "rock isn't spell 6");
         static SCROLLS: [u16; 0] = [];
-        let menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Learnt);
+        let menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Mp);
         assert_eq!(menu.tabs(&party).as_slice(), [Tab::Use]);
         assert_eq!(menu.tab, Tab::Use);
         // Ice, known but no use here: grey, on the Items to begin with.
         party[1].learnt[ice] = 1;
-        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Learnt);
+        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Mp);
         assert_eq!(menu.tabs(&party).as_slice(), [Tab::Cast, Tab::Use]);
         assert_eq!(menu.tab, Tab::Use);
         press(&mut menu, RIGHT, &mut inventory, &mut party);
@@ -3490,7 +3487,7 @@ mod tests {
         );
         // Rock: there to begin with, cast for its caster's MP.
         party[0].learnt[rock] = 1;
-        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Learnt);
+        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Mp);
         assert_eq!(menu.tab, Tab::Cast);
         assert_eq!(
             press(&mut menu, A, &mut inventory, &mut party),

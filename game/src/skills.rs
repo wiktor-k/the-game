@@ -89,14 +89,17 @@ pub enum Kind {
     Mirror(u8),
     /// Taking an item a foe has: Steal.
     Steal,
-    /// Seeing into a foe: its HP, elements, what it has; mastered, Scan★,
-    /// on the map what's hidden. Scan.
+    /// Seeing into a foe: its HP, elements, what it has; on the map, into
+    /// someone's mind. Scan.
     Scan,
     /// Turning a foe into its card, the weaker the likelier: Card.
     Card,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
     /// items (Card★). Never learnt: there once `of` is mastered.
     Redeem { of: usize },
+    /// Scan skill `of` mastered, beside it: on the map, what's hidden
+    /// around revealed (Scan★). Never learnt: there once `of` is mastered.
+    Reveal { of: usize },
     /// A double technique, as in Chrono Trigger: one does technique `tech`
     /// and another gives it spell `spell`'s element, `hit` in a hundred of
     /// a plain attack's damage. Never learnt: there whenever both know
@@ -146,7 +149,11 @@ impl SkillDef {
     pub fn cast(&self) -> bool {
         !matches!(
             self.kind,
-            Kind::Gain(..) | Kind::Double { .. } | Kind::Star { .. } | Kind::Redeem { .. }
+            Kind::Gain(..)
+                | Kind::Double { .. }
+                | Kind::Star { .. }
+                | Kind::Redeem { .. }
+                | Kind::Reveal { .. }
         )
     }
 
@@ -325,13 +332,15 @@ impl Stats {
     }
 
     /// Whether `skill` has a star after its name for them: mastered, in its
-    /// place or beside it. Card's is Card★, beside it.
+    /// place or beside it. Card's is Card★, beside it, as Scan's is Scan★.
     pub fn starred(&self, skill: usize) -> bool {
         let kind = SKILLS[skill].kind;
-        matches!(kind, Kind::Star { .. } | Kind::Redeem { .. })
-            || self.mastered(skill)
-                && kind != Kind::Card
-                && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
+        matches!(
+            kind,
+            Kind::Star { .. } | Kind::Redeem { .. } | Kind::Reveal { .. }
+        ) || self.mastered(skill)
+            && kind != Kind::Card
+            && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
     }
 
     /// A use of `skill` in battle took `hp` off a foe or healed it: towards
@@ -493,6 +502,7 @@ impl Stats {
                 | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
+                | Kind::Reveal { .. }
                 | Kind::Double { .. }
                 | Kind::Star { .. } => {}
             }
@@ -694,7 +704,7 @@ impl Stats {
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
         let lent = |s: usize| (0..MAX_SLOTS).any(|n| self.lent(n) == Some(s));
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
-            Kind::Star { of, .. } | Kind::Redeem { of } => self.mastered(of),
+            Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } => self.mastered(of),
             _ => SKILLS[s].cast() && (self.learnt[s] > 0 || lent(s)),
         });
         let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
@@ -779,7 +789,12 @@ impl Stats {
             }
             Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) | Kind::Sap(n) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
-            Kind::Steal | Kind::Scan | Kind::Card | Kind::Redeem { .. } | Kind::Boost(_) => 100,
+            Kind::Steal
+            | Kind::Scan
+            | Kind::Card
+            | Kind::Redeem { .. }
+            | Kind::Reveal { .. }
+            | Kind::Boost(_) => 100,
             Kind::Mirror(turns) => turns.into(),
         };
         let base = u32::from(base);
@@ -839,7 +854,7 @@ pub fn scroll_of(skill: usize) -> usize {
     // A double's: its element's; a mastered one's, its plain one's.
     match SKILLS[skill].kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
-        Kind::Star { of, .. } | Kind::Redeem { of } => return scroll_of(of),
+        Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } => return scroll_of(of),
         _ => {}
     }
     (0..ITEMS.len())

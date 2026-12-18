@@ -51,8 +51,8 @@
 ;
 ; (steal id "Name" (mp n) (learn n) "About.")
 ; (scan id "Name" (mp n) (learn n) "About."): at a foe, its HP, its
-;   element, what it has and its (about …) from monsters.lisp. Mastered
-;   by uses, as Steal: Scan★, on the map only, reveals what's hidden.
+;   element, what it has and its (about …) from monsters.lisp; on the map,
+;   at someone, their (on cast scan …). Mastered by uses, as Steal.
 ; - takes an item from a foe: what's on its list (its steal list in
 ;   monsters.lisp, or what it may drop), rarest first, each its chance in a
 ;   hundred; taken off the list, so stealing again tries the rest.
@@ -69,6 +69,10 @@
 ; - Card mastered, beside it (Card★): redeems a card from the Cards for
 ;   the two items it becomes (cards.lisp). Never learnt: there once the
 ;   Card skill is mastered. From the Skills tab, or in battle (a turn).
+; (reveal id "Name" (of scan) (mp n) "About.")
+; - Scan mastered, beside it (Scan★): on the map, Y with nothing ahead
+;   reveals what's hidden around; again, at 0 MP, hides it. Never learnt:
+;   there once the Scan skill is mastered. Not in battle.
 ;
 ; (gain id "Name" what (learn n) "About.")
 ; - what: (attack n), (defense n), (speed n), (max-hp n) or (max-mp n),
@@ -137,7 +141,10 @@
   "Takes something a foe has.")
 
 (scan scan "Scan" (mp 1) (learn 100) (master 60)
-  "Sees into a foe; mastered, reveals what's hidden.")
+  "Sees into a foe, or into a mind.")
+
+(reveal scan-star "Scan" (of scan) (mp 1)
+  "Reveals what's hidden around.")
 
 (card card "Card" (mp 4) (learn 150) (master 12)
   "Turns a weak foe into its card.")
