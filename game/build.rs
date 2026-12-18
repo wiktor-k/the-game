@@ -521,22 +521,27 @@ fn main() {
         let battle = match song.battle {
             None => "None".into(),
             Some(script::SongEffect::Sleep) => "Some(SongEffect::Sleep)".into(),
+            Some(script::SongEffect::Slow) => "Some(SongEffect::Slow)".into(),
             Some(script::SongEffect::Boost(boost)) => {
                 format!("Some(SongEffect::Boost(Boost::{boost:?}))")
             }
         };
+        let map = song
+            .map
+            .map_or("None".into(), |m| format!("Some(OnMap::{m:?})"));
         writeln!(
             code,
-            "    SongDef {{ name: {:?}, notes: &{:?}, beats: &{:?}, flag: {flag}, event: {event:?}, battle: {battle} }},",
+            "    SongDef {{ name: {:?}, notes: &{:?}, beats: &{:?}, flag: {flag}, event: {event:?}, battle: {battle}, map: {map} }},",
             song.name, song.notes, song.beats
         )
         .unwrap();
     }
     writeln!(code, "];").unwrap();
+    // For tests.
     for (name, id) in [("SUN_SONG", "sun"), ("LULLABY", "lullaby")] {
         let n = ctx.songs.iter().position(|s| s.id == id);
         let n = n.unwrap_or_else(|| panic!("songs.lisp needs the song {id}"));
-        writeln!(code, "pub const {name}: usize = {n};").unwrap();
+        writeln!(code, "#[cfg(test)]\npub const {name}: usize = {n};").unwrap();
     }
     writeln!(
         code,

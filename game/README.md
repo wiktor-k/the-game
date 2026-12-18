@@ -555,10 +555,13 @@ a second each), lit on the staff, and the flute's put away: NPCs within
 for a song without one (`Game::sing`): the Kappa, the Mole, the hen, the
 frog, the monk, the thief, the elder, the miner and his wife react to
 some, with a bubble (the Kappa plays along); the miner gives the Iron
-Anklet for his waking song, Frere Jacques. Two do more: the Lullaby (`LULLABY`) puts monsters there to sleep
-(`Npc::asleep`: still, a sleepy bubble over them, no fight unless struck
-first, until the map is left), and the Sun Song (`SUN_SONG`) clears the
-day's rain.
+Anklet for his waking song, Frere Jacques. A song's `(map …)` does more:
+`sleep` (the Lullaby) puts monsters there to sleep (`Npc::asleep`: still,
+a sleepy bubble over them, no fight unless struck first, until the map
+is left), `dance` (the Mountain King) sets them dancing (`Npc::danced`:
+hopping and turning, their scripts still, seeing nothing, not even
+touched, until the map is left; A still strikes first), and `clear` (the
+Sun Song) clears the day's rain.
 
 `(teach-song id)` brings the flute up with no choosing, the song's notes
 faint on the staff: each played after them lights up, a wrong one shows
@@ -569,13 +572,15 @@ got; else it isn't, and the script goes on either way. The Burrow's
 Kappa gives the flute and teaches the Lullaby, the Sun Song and Ode to
 Joy, one a visit; the miner's wife, in the village, once the mine's
 rubble is gone and the party has a flute, Twinkle, Frere Jacques and the
-Bridal Chorus.
+Bridal Chorus. A stone tablet against the wall of the Cyclops's hall
+(`carving.lisp`) has the Mountain King cut into it: without the flute,
+rows of marks like notes; with it, the song to play after them.
 
 In battle the flute is first among the items (`Battle::flute`, set when
 the battle starts) once a song's learnt, for anyone's turn, battle time
 stopped while it's up (`Phase::Flute`; the game plays it,
 `Flute::battle`). The stack shows what each song does there, its
-`(battle …)` in `songs.lisp`: a boost's icon, or a sleepy bubble. A
+`(battle …)` in `songs.lisp`: a boost's icon, a sleepy bubble or a slow one. A
 note that begins no song learnt shows in red, the song chosen still
 faint, and after `MISSED` the turn is lost (`Step::Missed`); B goes back
 as on the map, and with nothing chosen, back to the items. Played right,
@@ -584,7 +589,8 @@ standing, half as strong as a dish's (a quarter more attack or defense,
 a twentieth of max HP back, two thirds the wait, half the added
 critical chance; `Battle::sung`), not over a dish's; `sleep` puts every
 monster but a boss to sleep for its next turn (`Status::Sleep`, a sleepy
-bubble). The Lullaby lulls, the Sun Song regenerates, Ode to Joy gives
+bubble); `slow` slows them as an ice scroll's would. The Lullaby lulls,
+the Mountain King slows, the Sun Song regenerates, Ode to Joy gives
 power, Twinkle focus, Frere Jacques haste, the Bridal Chorus guard.
 
 ## Sparks

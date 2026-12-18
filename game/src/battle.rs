@@ -3727,7 +3727,8 @@ impl Battle {
     /// The Pan Flute put away, after `step`: a song played, or a note
     /// missed, which loses the turn; or unplayed, back to the items. A
     /// song's boost goes on everyone standing, half as strong as a dish's;
-    /// a sleep, on every monster but a boss, for its next turn.
+    /// a sleep, on every monster but a boss, for its next turn; a slow, as
+    /// an ice scroll's.
     pub(crate) fn played(&mut self, step: &flute::Step, party: &Party) -> Option<Sfx> {
         let song = match *step {
             flute::Step::Away(Some(song)) => song,
@@ -3760,10 +3761,22 @@ impl Battle {
                 self.phase = Phase::Act(heal, 0);
                 Some(Sfx::Heal)
             }
-            Some(SongEffect::Sleep) => {
-                let lulled = |enemy: &&mut Enemy| enemy.hp > 0 && !enemy.def.boss;
-                for enemy in self.enemies.iter_mut().filter(lulled) {
-                    (enemy.status, enemy.bubble) = (Some((Status::Sleep, 1)), BUBBLE_TICKS);
+            Some(effect @ (SongEffect::Sleep | SongEffect::Slow)) => {
+                let (status, turns) = match effect {
+                    SongEffect::Sleep => (Status::Sleep, 1),
+                    _ => Status::of(Spell::Ice),
+                };
+                for e in 0..self.enemies.len() {
+                    let enemy = &self.enemies[e];
+                    if enemy.hp == 0 || enemy.def.boss {
+                        continue;
+                    }
+                    // Slowed now: what's left of its wait doubles too.
+                    if status == Status::Slow && self.status(e) != Some(Status::Slow) {
+                        self.wait[Self::slot(Fighter::Enemy(e))] *= 2;
+                    }
+                    let enemy = &mut self.enemies[e];
+                    (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
                 }
                 self.phase = Phase::Show(SHOW_TICKS / 2);
                 None

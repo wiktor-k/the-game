@@ -7,7 +7,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::{EMOTES, SLEEPY, SONGS},
+    assets::{EMOTE_SLOW, EMOTES, SLEEPY, SONGS},
     items::Boost,
     ui,
 };
@@ -25,6 +25,20 @@ pub struct SongDef {
     pub event: &'static str,
     /// What it does played in battle, if anything.
     pub battle: Option<SongEffect>,
+    /// What it does played on the map, if anything, besides what NPCs
+    /// make of it.
+    pub map: Option<OnMap>,
+}
+
+/// What a song does played on the map, see `Game::sing`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnMap {
+    /// Monsters nearby fall asleep: no fight unless struck first.
+    Sleep,
+    /// Monsters nearby dance, seeing nothing, till the map's left.
+    Dance,
+    /// The day's rain clears.
+    Clear,
 }
 
 /// What a song does played in battle, see [`crate::battle`].
@@ -34,6 +48,8 @@ pub enum SongEffect {
     Boost(Boost),
     /// The monsters lose their next turn, but not a boss.
     Sleep,
+    /// The monsters slowed for three of their turns, but not a boss.
+    Slow,
 }
 
 /// The most notes played before the flute's put away, the longest song's
@@ -344,6 +360,7 @@ impl Flute {
             let icon = match SONGS[s].battle.filter(|_| self.battle) {
                 Some(SongEffect::Boost(boost)) => Some(boost.icon()),
                 Some(SongEffect::Sleep) => Some(EMOTES[SLEEPY]),
+                Some(SongEffect::Slow) => Some(&EMOTE_SLOW),
                 None => None,
             };
             if let Some(icon) = icon {

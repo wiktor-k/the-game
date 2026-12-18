@@ -52,6 +52,7 @@ use battle::{Battle, Fighter, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Pose, Strike}
 use dialogue::Dialogue;
 use duel::{Duel, Taken};
 use fishing::Fishing;
+use flute::OnMap;
 use items::{Gain, MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
@@ -2599,18 +2600,22 @@ impl Game {
     }
 
     /// Whether the Pan Flute, and a song learnt, would do something here:
-    /// someone near enough to hear it who'd react, a monster for the
-    /// Lullaby, or rain for the Sun Song.
+    /// someone near enough to hear it who'd react, a monster for a song
+    /// that lulls or sets dancing, or rain for one that clears it.
     fn flute_useful(&self) -> bool {
         let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];
         if self.inventory[assets::PAN_FLUTE] == 0 || !(0..assets::SONGS.len()).any(learnt) {
             return false;
         }
+        let does = |effect: OnMap| {
+            (0..assets::SONGS.len()).any(|s| learnt(s) && assets::SONGS[s].map == Some(effect))
+        };
         let feet = self.player.feet();
         let near = |npc: &&Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
         let listens = |npc: &Npc| npc.def.events.iter().any(|&(e, _)| e.starts_with("song:"));
-        let sleepy = |npc: &Npc| npc.monster.is_some() && !npc.asleep && learnt(assets::LULLABY);
-        let rain = learnt(assets::SUN_SONG) && self.flags[usize::from(assets::RAINING)];
+        let lulls = does(OnMap::Sleep) || does(OnMap::Dance);
+        let sleepy = |npc: &Npc| npc.monster.is_some() && !npc.asleep && !npc.danced && lulls;
+        let rain = does(OnMap::Clear) && self.flags[usize::from(assets::RAINING)];
         rain || self
             .npcs
             .iter()
@@ -2675,21 +2680,26 @@ impl Game {
 
     /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
     /// their `(on song …)`, or `(on song else …)` for a song without one;
-    /// the Lullaby puts monsters there to sleep, and
-    /// the Sun Song clears the rain away, for the day.
+    /// and what it does on the map: monsters there asleep, or dancing, or
+    /// the rain cleared away for the day.
     fn sing(&mut self, song: usize) {
         let feet = self.player.feet();
         let heard = |npc: &&mut Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
+        let effect = assets::SONGS[song].map;
         for npc in self.npcs.iter_mut().filter(heard) {
-            if song == assets::LULLABY && npc.monster.is_some() {
-                npc.asleep = true;
+            if npc.monster.is_some() {
+                match effect {
+                    Some(OnMap::Sleep) => (npc.asleep, npc.danced) = (true, false),
+                    Some(OnMap::Dance) => (npc.asleep, npc.danced) = (false, true),
+                    _ => {}
+                }
             }
             let event = assets::SONGS[song].event;
             let own = npc.def.events.iter().any(|&(e, _)| e == event);
             npc.trigger(if own { event } else { SONG_ELSE });
         }
         let raining = &mut self.flags[usize::from(assets::RAINING)];
-        if song == assets::SUN_SONG && *raining {
+        if effect == Some(OnMap::Clear) && *raining {
             *raining = false;
             self.weather = self.weather_here();
             self.flash = npc::FLASH_TICKS;
@@ -2904,7 +2914,9 @@ impl Game {
                 player: &self.player,
                 actors: &actors,
             };
-            if !npc.asleep {
+            if npc.danced {
+                npc.dance(self.tick);
+            } else if !npc.asleep {
                 npc.update(i, &mut world);
             }
             actors[i + 1] = presence(npc);
@@ -9802,6 +9814,27 @@ mod battle_tests {
         assert_eq!(game.npcs[0].idle, None, "still dozing");
     }
 
+    /// A song that sets monsters dancing: those within earshot dance,
+    /// seeing nothing, not even touched; in battle, it slows them.
+    #[test]
+    fn a_song_sets_monsters_dancing() {
+        let dance = assets::SONGS
+            .iter()
+            .position(|s| s.map == Some(OnMap::Dance));
+        let dance = dance.expect("no song sets monsters dancing");
+        let mut game = Game::with_map(Map::new(arena_with(0, &[], (2, false))), Point::new(66, 46));
+        game.sing(dance);
+        for _ in 0..30 {
+            game.update(Buttons::default());
+        }
+        assert!(game.battle.is_none(), "touched dancing");
+        assert!(game.npcs[0].danced && game.npcs[0].idle == Some(npc::Idle::Dance));
+        let mut game = fight(0);
+        let battle = game.battle.as_mut().unwrap();
+        battle.played(&flute::Step::Away(Some(dance)), &game.party);
+        assert_eq!(battle.status_of(0), Some(battle::Status::Slow));
+    }
+
     /// A monster in ambush is nowhere to be seen until the player comes
     /// within its reach; then it jumps out.
     #[test]
@@ -12754,5 +12787,21 @@ mod item_tests {
         assert_eq!(game.player.pos, before);
         tap(&mut game, Buttons { b: true, ..NONE });
         assert!(game.menu.is_none());
+    }
+}
+
+impl Game {
+    pub fn shot_map(map: u8, ticks: u32) -> Game {
+        let (m, x, y): (&'static assets::MapData, i32, i32) = match map {
+            0 => (&assets::CAVE3, 184, 250),
+            _ => (&assets::CAVE, 440, 280),
+        };
+        let mut g = Game::with_map(Map::new(m), Point::new(x, y));
+        g.encounter_cooldown = u16::MAX;
+        let _ = assets::FLAG_NAMES;
+        for _ in 0..ticks {
+            g.update(Buttons::default());
+        }
+        g
     }
 }

@@ -755,6 +755,16 @@ pub enum Idle {
     Chat,
 }
 
+/// `dir` turned a quarter, as a dancer turns.
+fn turned(dir: Dir) -> Dir {
+    match dir {
+        Dir::Down => Dir::Left,
+        Dir::Left => Dir::Up,
+        Dir::Up => Dir::Right,
+        Dir::Right => Dir::Down,
+    }
+}
+
 /// Ticks between a dancer's turns, and a chatter's bubbles.
 const DANCE_TURN: u16 = 16;
 const CHAT_BUBBLE: u16 = 60;
@@ -867,6 +877,9 @@ pub struct Npc {
     pub asleep: bool,
     /// What it's busy with, if anything, see [`Idle`].
     pub idle: Option<Idle>,
+    /// A monster set dancing by a song: dancing, seeing nothing, its
+    /// script still, until the map's left.
+    pub danced: bool,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -892,6 +905,7 @@ impl Npc {
             veiled: def.secret,
             asleep: false,
             idle: None,
+            danced: false,
             monster: def.monster,
             start: Thread::new(def.start),
             talk: None,
@@ -910,6 +924,9 @@ impl Npc {
     /// eating or chatting, nothing dozing.
     pub fn sight(&self) -> Option<i32> {
         let reach = i32::from(self.def.reach) * TILE;
+        if self.danced {
+            return None;
+        }
         match self.idle {
             Some(Idle::Doze) => None,
             Some(Idle::Eat | Idle::Chat) => Some(reach / 2),
@@ -1016,17 +1033,21 @@ impl Npc {
         }
     }
 
+    /// A tick of dancing to a song, `tick` the game's: see
+    /// [`Npc::danced`].
+    pub fn dance(&mut self, tick: u32) {
+        self.idle = Some(Idle::Dance);
+        if tick.is_multiple_of(u32::from(DANCE_TURN)) {
+            self.actor.dir = turned(self.actor.dir);
+        }
+    }
+
     /// A tick of being busy, `left` ticks to go: a dancer turns now and
     /// then, a chatter's bubbles come and go.
     fn idling(&mut self, left: u16, me: usize, world: &mut World) {
         match self.idle {
             Some(Idle::Dance) if left.is_multiple_of(DANCE_TURN) => {
-                self.actor.dir = match self.actor.dir {
-                    Dir::Down => Dir::Left,
-                    Dir::Left => Dir::Up,
-                    Dir::Up => Dir::Right,
-                    Dir::Right => Dir::Down,
-                };
+                self.actor.dir = turned(self.actor.dir);
             }
             Some(Idle::Chat) if left.is_multiple_of(CHAT_BUBBLE) => {
                 let said = CHATTER[usize::from(left / CHAT_BUBBLE) % CHATTER.len()];

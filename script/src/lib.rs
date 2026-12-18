@@ -1959,6 +1959,21 @@ pub struct Song {
     pub about: String,
     /// What it does played in battle, if anything.
     pub battle: Option<SongEffect>,
+    /// What it does played on the map, if anything, besides what NPCs
+    /// make of it.
+    pub map: Option<OnMap>,
+}
+
+/// What a song does played on the map: `(map sleep)`, `(map dance)` or
+/// `(map clear)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnMap {
+    /// Monsters nearby fall asleep: no fight unless struck first.
+    Sleep,
+    /// Monsters nearby dance, seeing nothing, till the map's left.
+    Dance,
+    /// The day's rain clears.
+    Clear,
 }
 
 /// What a monster is busy with on the map, see [`Op::Idle`]; the names
@@ -1983,6 +1998,9 @@ pub enum SongEffect {
     Boost(Boost),
     /// The monsters lose their next turn, but not a boss.
     Sleep,
+    /// The monsters' turns come half as often for three of them, but not
+    /// a boss's.
+    Slow,
 }
 
 /// The Pan Flute's notes, low to high, by the button that plays each.
@@ -1994,9 +2012,10 @@ pub const SONG_FLAG: &str = "song:";
 
 /// The songs in `src`: `(song id "Name" (notes …) (beats …) "About
 /// it.")`, each note a button, see [`NOTES`], and how long it lasts, in
-/// tenths of a second; then, if it does something in battle, `(battle
-/// sleep)` or a boost, see [`SongEffect`]. No song may end the way a
-/// shorter one goes, or it would never be played.
+/// tenths of a second; then, if it does something on the map, `(map …)`,
+/// see [`OnMap`], and in battle, `(battle sleep)`, `(battle slow)` or a
+/// boost, see [`SongEffect`]. No song may end the way a shorter one goes,
+/// or it would never be played.
 pub fn songs(src: &str) -> Result<Vec<Song>, String> {
     let mut songs: Vec<Song> = Vec::new();
     for expr in read(src)? {
@@ -2004,23 +2023,33 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
         let usage = || {
             format!(
                 "line {line}: expected (song id \"Name\" (notes …) (beats …) \"About it.\" \
-                 [(battle sleep|haste|guard|power|regen|focus)])"
+                 [(map sleep|dance|clear)] [(battle sleep|slow|haste|guard|power|regen|focus)])"
             )
         };
         let ("song", [id, name, notes, beats, about, extra @ ..]) = (head, args) else {
             return Err(usage());
         };
-        let battle = match extra {
-            [] => None,
-            [battle] => match form(battle)? {
-                ("battle", [effect], _) => match symbol(effect)? {
-                    "sleep" => Some(SongEffect::Sleep),
-                    name => Some(SongEffect::Boost(Boost::named(name).ok_or_else(usage)?)),
-                },
+        let (mut map, mut battle) = (None, None);
+        for expr in extra {
+            match form(expr)? {
+                ("map", [effect], _) if map.is_none() => {
+                    map = Some(match symbol(effect)? {
+                        "sleep" => OnMap::Sleep,
+                        "dance" => OnMap::Dance,
+                        "clear" => OnMap::Clear,
+                        _ => return Err(usage()),
+                    });
+                }
+                ("battle", [effect], _) if battle.is_none() => {
+                    battle = Some(match symbol(effect)? {
+                        "sleep" => SongEffect::Sleep,
+                        "slow" => SongEffect::Slow,
+                        name => SongEffect::Boost(Boost::named(name).ok_or_else(usage)?),
+                    });
+                }
                 _ => return Err(usage()),
-            },
-            _ => return Err(usage()),
-        };
+            }
+        }
         let id = symbol(id)?;
         if songs.iter().any(|song| song.id == id) {
             return Err(format!("line {line}: song {id} defined twice"));
@@ -2068,6 +2097,7 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
             beats,
             about: ascii(string(about)?, line)?.to_owned(),
             battle,
+            map,
         });
     }
     Ok(songs)
@@ -5119,6 +5149,12 @@ mod tests {
             Some(SongEffect::Sleep)
         );
         assert!(song("(battle zoom)").is_err());
+        let both = song("(map dance) (battle slow)").unwrap();
+        assert_eq!(
+            (both[0].map, both[0].battle),
+            (Some(OnMap::Dance), Some(SongEffect::Slow))
+        );
+        assert!(song("(map dance) (map sleep)").is_err());
         let mut flags = Flags::default();
         let script = compile(
             "(on interact (teach-song lullaby) (when (knows-song lullaby) (say \"Yes\")))
