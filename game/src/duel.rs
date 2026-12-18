@@ -1055,10 +1055,8 @@ mod tests {
         for (seed, skill) in [(1, 0), (2, 1), (3, 2), (4, 3)] {
             let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], skill, true, &owned, &[], seed);
             let outcome = play_out(&mut duel, &owned);
-            assert_eq!(
-                duel.board.empty().count(),
-                SQUARES - cards::ROCKS - 2 * HAND
-            );
+            let rocks = duel.board.0.iter().filter(|s| **s == Square::Rock).count();
+            assert_eq!(duel.board.empty().count(), SQUARES - rocks - 2 * HAND);
             let (you, them) = (duel.board.count(Side::You), duel.board.count(Side::Them));
             let expected = match you.cmp(&them) {
                 core::cmp::Ordering::Greater => Outcome::Won(None),

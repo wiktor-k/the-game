@@ -166,8 +166,8 @@ pub const SIDE: usize = 4;
 pub const SQUARES: usize = SIDE * SIDE;
 /// Cards in a hand.
 pub const HAND: usize = 5;
-/// Squares blocked by rocks, somewhere else each game.
-pub const ROCKS: usize = 2;
+/// Squares blocked by rocks, somewhere else each game: two or three.
+pub const ROCKS: core::ops::RangeInclusive<usize> = 2..=3;
 /// Arrows, clockwise from up, as (column, row) steps; bit `i` of a card's
 /// arrows is `DIRS[i]`.
 const DIRS: [(i32, i32); 8] = [
@@ -271,10 +271,13 @@ impl Board {
         Board(squares)
     }
 
-    /// An empty board with `ROCKS` rocks at random.
+    /// An empty board with `ROCKS` rocks at random, as many as chance has
+    /// it.
     pub fn random(rng: &mut u32) -> Board {
-        let mut rocks = heapless::Vec::<usize, ROCKS>::new();
-        while !rocks.is_full() {
+        let (fewest, most) = (*ROCKS.start(), *ROCKS.end());
+        let count = fewest + crate::npc::roll(rng) as usize % (most - fewest + 1);
+        let mut rocks = heapless::Vec::<usize, { *ROCKS.end() }>::new();
+        while rocks.len() < count {
             let at = crate::npc::roll(rng) as usize % SQUARES;
             if !rocks.contains(&at) {
                 let _ = rocks.push(at);
@@ -603,12 +606,19 @@ mod tests {
             sq(0, 0),
         );
         assert!(events.is_empty());
+        // Two rocks or three, both.
         let mut rng = 7;
-        let board = Board::random(&mut rng);
-        assert_eq!(
-            board.0.iter().filter(|s| **s == Square::Rock).count(),
-            ROCKS
-        );
+        let rocks: std::vec::Vec<usize> = (0..20)
+            .map(|_| {
+                Board::random(&mut rng)
+                    .0
+                    .iter()
+                    .filter(|s| **s == Square::Rock)
+                    .count()
+            })
+            .collect();
+        assert!(rocks.iter().all(|n| ROCKS.contains(n)), "{rocks:?}");
+        assert!(rocks.contains(ROCKS.start()) && rocks.contains(ROCKS.end()));
     }
 
     #[test]
