@@ -2453,9 +2453,9 @@ impl Battle {
             }
             Phase::Defend if pressed.a => {
                 sound = Some(Sfx::Cursor);
+                // Guarding needs no words, just a beat before the next turn.
                 self.guarding |= 1 << member;
-                self.say(format_args!("{} defends.", party[member].name));
-                self.phase = Phase::Show(SHOW_TICKS);
+                self.phase = Phase::Show(SHOW_TICKS / 4);
             }
             Phase::Defend => {}
             Phase::SkillTarget {

@@ -10086,7 +10086,7 @@ mod battle_tests {
         press(&mut game, A);
         assert!(!game.battle.as_ref().unwrap().commanding());
         press(&mut game, A);
-        assert_eq!(game.battle.as_ref().unwrap().message(), "Hero defends.");
+        assert_eq!(game.battle.as_ref().unwrap().message(), "", "said");
         assert_eq!(next(&game), defend, "not as shown");
     }
 
