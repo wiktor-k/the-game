@@ -701,6 +701,9 @@ pub struct World<'a> {
     pub spark: &'a mut Option<crate::Spark>,
     /// A song being taught, see [`Op::Teach`].
     pub teach: &'a mut Option<u16>,
+    /// Whether the Pan Flute would do something here, offered when a spell
+    /// is asked for too.
+    pub flute: bool,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
@@ -1458,9 +1461,10 @@ impl Npc {
                         thread.pc -= 1;
                         break;
                     }
-                    // Nobody knows any of them and no scroll of one: as if
-                    // nothing was picked, with no empty picker.
-                    if !spells.iter().any(|&s| castable(world, usize::from(s))) {
+                    // Nobody knows any of them and no scroll of one, nor a
+                    // flute to play instead: as if nothing was picked, with
+                    // no empty picker.
+                    if !spells.iter().any(|&s| castable(world, usize::from(s))) && !world.flute {
                         match otherwise {
                             Some(target) => thread.pc = target,
                             None => thread.wait = Wait::Done,

@@ -1383,6 +1383,21 @@ impl Game {
                     (self.menu, self.shop) = (None, None);
                     self.play(Sfx::Close);
                 }
+                // The Pan Flute, from Y where it'd do something: no spell
+                // for whoever asked, then.
+                Action::Picked(Some(assets::PAN_FLUTE))
+                    if matches!(self.pick, Pick::Casting { .. }) =>
+                {
+                    self.menu = None;
+                    self.pick = match self.pick {
+                        Pick::Casting {
+                            at: CastAt::Water(_) | CastAt::Reveal | CastAt::Dispel,
+                            ..
+                        } => Pick::None,
+                        _ => Pick::Picked(None),
+                    };
+                    self.flute_up(flute::Flute::new());
+                }
                 // A scroll, when casting: used up for its spell.
                 Action::Picked(Some(item)) if matches!(self.pick, Pick::Casting { .. }) => {
                     self.menu = None;
@@ -1656,7 +1671,9 @@ impl Game {
                 CastAt::Dispel => menu::Need::Free,
                 _ => menu::Need::Mp,
             };
-            self.menu = Some(Menu::cast(spells, scrolls, &self.party, need));
+            let mut menu = Menu::cast(spells, scrolls, &self.party, need);
+            menu.also = self.flute_useful().then_some(assets::PAN_FLUTE);
+            self.menu = Some(menu);
             self.play(Sfx::Open);
         }
         // A script deals cards: the opponent's hand from their deck and
@@ -2528,6 +2545,26 @@ impl Game {
         }
     }
 
+    /// Whether the Pan Flute, and a song learnt, would do something here:
+    /// someone near enough to hear it who'd react, a monster for the
+    /// Lullaby, or rain for the Sun Song.
+    fn flute_useful(&self) -> bool {
+        let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];
+        if self.inventory[assets::PAN_FLUTE] == 0 || !(0..assets::SONGS.len()).any(learnt) {
+            return false;
+        }
+        let feet = self.player.feet();
+        let near = |npc: &&Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
+        let listens = |npc: &Npc| npc.def.events.iter().any(|&(e, _)| e.starts_with("song:"));
+        let sleepy = |npc: &Npc| npc.monster.is_some() && !npc.asleep && learnt(assets::LULLABY);
+        let rain = learnt(assets::SUN_SONG) && self.flags[usize::from(assets::RAINING)];
+        rain || self
+            .npcs
+            .iter()
+            .filter(near)
+            .any(|n| listens(n) || sleepy(n))
+    }
+
     /// The Pan Flute up, played with the music down.
     fn flute_up(&mut self, flute: flute::Flute) {
         self.flute = Some(flute);
@@ -2728,6 +2765,7 @@ impl Game {
         let (mut stage, mut music) = (None, None);
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
         let mut lead = self.lead.map(|(to, _)| to);
+        let flute = self.flute_useful();
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -2765,6 +2803,7 @@ impl Game {
                 lead: &mut lead,
                 spark: &mut self.spark,
                 teach: &mut self.teach,
+                flute,
                 player: &self.player,
                 actors: &actors,
             };
@@ -2843,8 +2882,10 @@ impl Game {
         let scroll = |(item, &n): (usize, &u8)| {
             n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
         };
+        let flute = self.flute_useful();
         if menu::casts(&self.party, false).is_empty()
             && !self.inventory.iter().enumerate().any(scroll)
+            && !flute
         {
             return;
         }
@@ -2884,13 +2925,15 @@ impl Game {
         }
         // Else, with Scan★, a look around for what's hidden; once revealed,
         // Scan★ again lets it go, for nothing, in case it's in the way.
+        // And the Pan Flute, first of the items, where it'd do something.
         let knows = |&s: &u16| {
             let s = usize::from(s);
             (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
         };
-        if assets::REVEAL_SPELLS.iter().any(knows) {
+        let reveal = assets::REVEAL_SPELLS.iter().any(knows);
+        if reveal || flute {
             self.pick = Pick::Casting {
-                spells: assets::REVEAL_SPELLS,
+                spells: if reveal { assets::REVEAL_SPELLS } else { &[] },
                 scrolls: &[],
                 at: match self.reveal {
                     Some(_) => CastAt::Dispel,

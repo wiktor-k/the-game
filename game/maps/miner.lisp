@@ -27,3 +27,13 @@
   (expect (has iron-anklet))
   (play frere)
   (expect (not (has iron-anklet 2))))
+
+(test "Y brings up the flute where someone listens"
+  (no-monsters)
+  (give pan-flute)
+  (learn-song frere)
+  (press y)
+  (press a)
+  (expect (not (said "Careful")))
+  (play frere)
+  (expect (has iron-anklet)))

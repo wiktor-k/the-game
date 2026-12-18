@@ -504,7 +504,10 @@ slides again, or off the ice once square on a tile.
 ## The Pan Flute
 
 The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
-plays (`flute.rs`, the music turned down). First a song learnt is chosen
+plays (`flute.rs`, the music turned down). Y offers it too, at the top of
+its items (`Menu::also`), where it'd do something (`Game::flute_useful`):
+someone near enough to hear it who reacts to a song, a monster awake for
+the Lullaby, or rain for the Sun Song. First a song learnt is chosen
 (from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
 the one on top with its name and notes and an edge of the next few
 showing under it, arrows for more above or below, the staff dark; up and

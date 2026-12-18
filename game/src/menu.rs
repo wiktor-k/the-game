@@ -132,6 +132,8 @@ pub struct Menu {
     /// The items a script asks the player to pick from, see [`Menu::pick`],
     /// and what it asks instead of "Use what?".
     wanted: Option<&'static [u16]>,
+    /// Usable too, at the top: the Pan Flute where it'd do something.
+    pub(crate) also: Option<usize>,
     /// Wanted items that only go with another, see [`Menu::pick`].
     pairs: &'static [(u16, u16)],
     /// The spells a script asks for, see [`Menu::cast`], and what casting
@@ -196,6 +198,7 @@ impl Menu {
             slots,
             wares: None,
             wanted: None,
+            also: None,
             pairs: &[],
             spells: None,
             need: Need::Mp,
@@ -337,11 +340,19 @@ impl Menu {
 
     /// The wanted items the player has, see [`Menu::pick`].
     pub(crate) fn usable(&self, inventory: &[u8]) -> usize {
-        let wanted = self.wanted.unwrap_or_default();
-        wanted
+        self.usable_items(inventory).count()
+    }
+
+    /// Those, `also` first.
+    fn usable_items<'a>(&'a self, inventory: &'a [u8]) -> impl Iterator<Item = usize> + Clone + 'a {
+        let wanted = self
+            .wanted
+            .unwrap_or_default()
             .iter()
-            .filter(|&&item| self.fits(usize::from(item), inventory))
-            .count()
+            .map(|&w| usize::from(w));
+        let also = self.also.filter(|&item| inventory[item] > 0);
+        (also.into_iter())
+            .chain(wanted.filter(move |&item| Some(item) != also && self.fits(item, inventory)))
     }
 
     /// Whether wanted `item` can be picked: it's in the bag, and so is
@@ -370,12 +381,9 @@ impl Menu {
             Tab::Sell => sellable(inventory).nth(n),
             Tab::Status | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => None,
             Tab::Use => {
-                let wanted = self.wanted.unwrap_or_default();
-                let fits = |item: usize| {
-                    wanted.iter().any(|&w| usize::from(w) == item) && self.fits(item, inventory)
-                };
-                let first = wanted.iter().map(|&w| usize::from(w)).filter(|&i| fits(i));
-                first.chain(owned(inventory).filter(|&i| !fits(i))).nth(n)
+                let usable = self.usable_items(inventory);
+                let rest = owned(inventory).filter(move |&i| !usable.clone().any(|u| u == i));
+                self.usable_items(inventory).chain(rest).nth(n)
             }
         }
     }
