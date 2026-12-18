@@ -111,15 +111,7 @@
  <objectgroup id="8" name="npcs">
   <object id="7" name="jar" x="152" y="110">
    <properties>
-    <property name="script">(on interact
-  (if dojo-jar
-    (say &quot;An empty bin.&quot;)
-    (if (has card-case)
-      (do
-        (say &quot;Rin's own card, in the bin. She won't miss it.&quot;)
-        (set dojo-jar)
-        (give rin-card))
-      (say &quot;Huh? Just a card in the bin.&quot;))))</property>
+    <property name="script-file" type="file" value="dojo-jar.lisp"/>
    </properties>
    <point/>
   </object>

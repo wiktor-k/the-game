@@ -5579,28 +5579,6 @@ mod tests {
         assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
     }
 
-    /// Rin's card waits in the dojo's bin until there's a case for it.
-    #[test]
-    fn rins_card_waits_in_the_dojo_jar() {
-        let mut game = next_to(&assets::DOJO, "jar", Dir::Up, Dir::Down);
-        let rin = assets::CARD_IDS
-            .iter()
-            .position(|&id| id == "rin-card")
-            .unwrap();
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 5).contains("Just a card"));
-        game.inventory[assets::CARD_CASE] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 5).contains("Rin's own card"));
-        assert_eq!(game.cards.count(rin), 1);
-        assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Card(rin), 1)));
-        tap(&mut game, PRESS_A);
-        assert!(game.notes.is_empty(), "A puts the note away first");
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 5).contains("empty"));
-        assert_eq!(game.cards.count(rin), 1);
-    }
-
     /// The elder asks for help, then for the Silver Cup, then for Rin
     /// along, and gives a permit and smoke bombs, once. After that, shown
     /// the Silver Cup he plays a friendly game, shown the Gold Cup his trial.
@@ -5791,18 +5769,6 @@ mod tests {
             let inside = assets::MAPS[game.map.index()].id == "house-ben";
             assert_eq!(inside, enters, "{dx} px off");
         }
-    }
-
-    /// The jar in the elder's house has an apple in it, once.
-    #[test]
-    fn the_elders_jar_has_an_apple() {
-        let mut game = next_to(&assets::HOUSE_ELDER, "jar", Dir::Up, Dir::Down);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 5);
-        assert_eq!(has(&game, "apple"), 1);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 5);
-        assert_eq!(has(&game, "apple"), 1);
     }
 
     /// Standing below the stone frog of `map`, facing it.
@@ -6631,41 +6597,6 @@ mod tests {
         game.npcs = npcs(&game.map);
         game.update(Buttons::default());
         assert!(game.npcs[rin].hidden);
-    }
-
-    /// Ore lies about the mine, each piece to be picked up once.
-    #[test]
-    fn ore_in_the_mine() {
-        let mut game = next_to(&assets::CAVE, "ore", Dir::Down, Dir::Up);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 5);
-        assert_eq!(has(&game, "ore"), 1);
-        game.update_npcs();
-        let ore = |n: &&Npc| n.def.name == "ore";
-        let all = game.npcs.iter().filter(ore).count();
-        let left = game.npcs.iter().filter(ore).filter(|n| !n.hidden);
-        assert_eq!(left.count(), all - 1, "the one picked up still there");
-    }
-
-    /// The miner's wife has a rock scroll for the rubble: once it's been
-    /// seen, while it's there and the party has none.
-    #[test]
-    fn the_miners_wife_has_a_rock_scroll() {
-        let talk = |seen: bool, cleared: bool, has_one: bool| {
-            let mut game = next_to(&assets::VILLAGE, "villager", Dir::Down, Dir::Up);
-            for (flag, on) in [("seen-rubble", seen), ("rubble-cleared", cleared)] {
-                let flag = assets::FLAG_NAMES.iter().position(|&f| f == flag);
-                game.flags[flag.unwrap()] = on;
-            }
-            game.inventory[item_index("rock-scroll")] = u8::from(has_one);
-            tap(&mut game, PRESS_A);
-            said(&mut game, 10);
-            has(&game, "rock-scroll")
-        };
-        assert_eq!(talk(false, false, false), 0, "before the rubble's seen");
-        assert_eq!(talk(true, false, false), 1, "for the rubble");
-        assert_eq!(talk(true, false, true), 1, "one is enough");
-        assert_eq!(talk(true, true, false), 0, "after it's cleared");
     }
 
     /// The rubble in the cave goes with a rock scroll, and the stairs

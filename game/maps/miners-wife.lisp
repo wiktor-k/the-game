@@ -53,11 +53,18 @@
 ; Songs played nearby: she listens, smiling.
 (on song else (face player) (emote smile))
 
-(test "a rock scroll for the rubble"
+(test "a rock scroll for the rubble, while it's there and the party has none"
+  (at villager)
+  (talk)
+  (expect (not (has rock-scroll)))
   (set seen-rubble)
   (at villager)
   (talk)
-  (expect (has rock-scroll)))
+  (expect (has rock-scroll))
+  (at villager)
+  (talk)
+  (expect (said "Read that rock scroll"))
+  (expect (= (count rock-scroll) 1)))
 
 (test "teaches her three songs once there's a flute"
   (set rubble-cleared)

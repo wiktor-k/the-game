@@ -37,3 +37,9 @@
   (expect (not (said "Careful")))
   (play frere)
   (expect (has iron-anklet)))
+
+(test "ore at the walls, each piece picked up once"
+  (no-monsters)
+  (at ore)
+  (talk)
+  (expect (and (= (count ore) 1) ore-1)))

@@ -99,12 +99,7 @@
  <objectgroup id="8" name="npcs">
   <object id="3" name="jar" x="120" y="94">
    <properties>
-    <property name="script">(on interact
-  (if elder-jar
-    (say &quot;An empty jar.&quot;)
-    (do
-      (set elder-jar)
-      (give apple))))</property>
+    <property name="script-file" type="file" value="elder-jar.lisp"/>
    </properties>
    <point/>
   </object>
