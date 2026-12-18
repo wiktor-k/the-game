@@ -528,7 +528,8 @@ day's rain.
 
 `(teach-song id)` brings the flute up with no choosing, the song's notes
 faint on the staff: each played after them lights up, a wrong one shows
-in red and ends the try, as does B; played right to the end, the song's
+in red and ends the try, the staff up a while longer (`MISSED`) to see
+it, as does B; played right to the end, the song's
 learnt (its flag `song:id`, `(knows-song id)`), to the sound of an item
 got; else it isn't, and the script goes on either way. The Burrow's
 Kappa gives the flute and teaches the Lullaby, the Sun Song and Ode to

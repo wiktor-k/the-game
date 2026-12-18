@@ -32,6 +32,8 @@ const MAX_NOTES: usize = 12;
 /// flute's put away; a tenth of a second, what a song's beats count.
 const LEAD: u16 = 24;
 const AFTER: u16 = 40;
+/// Taught a song, ticks a wrong note stays up, to see what went wrong.
+const MISSED: u16 = 100;
 const TENTH: u16 = (crate::TICKS_PER_SECOND / 10) as u16;
 /// How many songs under the one on top show an edge.
 const STACKED: usize = 3;
@@ -163,13 +165,17 @@ impl Flute {
     /// its note; the notes being any song learnt, it plays back in its
     /// rhythm and the flute's put away; the notes shown are of the song
     /// they begin, if any; B, or a full staff a moment later, goes back to
-    /// choosing. Taught a song, a wrong note or its last puts it away a
-    /// moment later, as does B.
+    /// choosing. Taught a song, its last note puts it away a moment later,
+    /// a wrong one a longer moment later, to see it, and B at once.
     pub fn update(&mut self, pressed: Buttons, learnt: impl Fn(usize) -> bool) -> Step {
         let known = known(learnt);
         if let Some(t) = &mut self.over {
             *t += 1;
-            return match (*t >= AFTER, self.taught) {
+            let wait = match self.taught {
+                Some(song) if self.played != SONGS[song].notes => MISSED,
+                _ => AFTER,
+            };
+            return match (*t >= wait, self.taught) {
                 (false, _) => Step::Nothing,
                 (true, Some(song)) => Step::Taught(self.played == SONGS[song].notes),
                 (true, None) => {
@@ -526,7 +532,7 @@ mod tests {
 
     /// Ticks until it's put away, and how.
     fn away(flute: &mut Flute) -> Step {
-        for _ in 0..=AFTER {
+        for _ in 0..=MISSED {
             match flute.update(Buttons::default(), |_| false) {
                 Step::Nothing => {}
                 step => return step,
@@ -536,7 +542,7 @@ mod tests {
     }
 
     /// Taught a song: played after its notes, learnt a moment after the
-    /// last; a wrong note, or B, and not.
+    /// last; a wrong note, a longer moment after, or B, and not.
     #[test]
     fn songs_taught_by_playing_after() {
         let lullaby = crate::assets::LULLABY;
@@ -555,6 +561,10 @@ mod tests {
             Step::Nothing,
             "played on"
         );
+        // Up longer after a wrong note, to see it.
+        for _ in 0..AFTER {
+            assert_eq!(flute.update(Buttons::default(), |_| false), Step::Nothing);
+        }
         assert_eq!(away(&mut flute), Step::Taught(false));
         let b = Buttons {
             b: true,
