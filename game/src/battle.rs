@@ -592,6 +592,8 @@ enum Phase {
     },
     /// Choosing a skill of theirs, the cursor on the nth of their spells.
     Skill(usize),
+    /// Defending, pointed at the one whose turn it is, to confirm.
+    Defend,
     /// Choosing who of the party a skill heals.
     SkillTarget {
         skill: usize,
@@ -1245,10 +1247,10 @@ impl Battle {
     /// Puts the menus on `choice`, for a bot: the next A does it, as a
     /// player's would.
     #[cfg(test)]
-    pub fn choose(&mut self, choice: Choice, party: &Party) {
-        let Fighter::Party(m) = self.turn else {
+    pub fn choose(&mut self, choice: Choice) {
+        if !matches!(self.turn, Fighter::Party(_)) {
             return;
-        };
+        }
         self.phase = match choice {
             Choice::Attack(enemy) => Phase::Target {
                 enemy,
@@ -1262,12 +1264,7 @@ impl Battle {
             },
             Choice::Skill(skill, Fighter::Party(member)) => Phase::SkillTarget { skill, member },
             Choice::Item(item, who) => Phase::ItemTarget { item, who },
-            Choice::Defend => {
-                let at = commands(party, m)
-                    .iter()
-                    .position(|&c| c == Command::Defend);
-                Phase::Command(at.unwrap_or(0))
-            }
+            Choice::Defend => Phase::Defend,
         };
     }
 
@@ -2230,7 +2227,8 @@ impl Battle {
             Phase::Item
             | Phase::ItemTarget { .. }
             | Phase::Target { item: Some(_), .. }
-            | Phase::Redeem(_) => Some(QUICK_RANK),
+            | Phase::Redeem(_)
+            | Phase::Defend => Some(QUICK_RANK),
             Phase::Target { .. } => Some(NORMAL_RANK),
             _ => None,
         }
@@ -2279,11 +2277,7 @@ impl Battle {
                             skill: None,
                         },
                         Command::Skill => Phase::Skill(0),
-                        Command::Defend => {
-                            self.guarding |= 1 << member;
-                            self.say(format_args!("{} defends.", party[member].name));
-                            Phase::Show(SHOW_TICKS)
-                        }
+                        Command::Defend => Phase::Defend,
                         Command::Use => {
                             self.items = Some(Menu::pick(CONSUMABLES, None, &[]));
                             Phase::Item
@@ -2321,6 +2315,19 @@ impl Battle {
                     }
                 }
             }
+            Phase::Defend if pressed.b => {
+                let at = commands(party, member)
+                    .iter()
+                    .position(|&c| c == Command::Defend);
+                self.phase = Phase::Command(at.unwrap_or(0));
+            }
+            Phase::Defend if pressed.a => {
+                sound = Some(Sfx::Cursor);
+                self.guarding |= 1 << member;
+                self.say(format_args!("{} defends.", party[member].name));
+                self.phase = Phase::Show(SHOW_TICKS);
+            }
+            Phase::Defend => {}
             Phase::SkillTarget {
                 skill,
                 member: before,
@@ -4166,6 +4173,11 @@ impl Battle {
                 }
             }
             Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::Defend => {
+                if let Fighter::Party(m) = self.turn {
+                    ui::cursor(d, above(self.spots[m]), true)?;
+                }
+            }
             // Whose turn it is: corners round them and their HP bar.
             Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
                 if let Fighter::Party(i) = self.turn {
@@ -4460,6 +4472,7 @@ impl Battle {
                 (Phase::SkillTarget { member, .. }, _) => {
                     (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
                 }
+                (Phase::Defend, _) => (fighter == self.turn).then_some(CHOSEN_TAG),
                 _ => None,
             };
             // Choosing a double: both doing it, at their next turns.
@@ -4549,6 +4562,11 @@ impl Battle {
             }
             Phase::Target { .. } if self.aim(party) == Aim::All => {
                 self.message_box(d, "All foes", false)?
+            }
+            Phase::Defend => {
+                if let Fighter::Party(m) = self.turn {
+                    self.message_box(d, party[m].name, false)?;
+                }
             }
             // The one pointed at, and how many more are reached.
             Phase::Target { enemy, .. } => {

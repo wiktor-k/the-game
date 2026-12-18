@@ -310,7 +310,7 @@ fn fight(
                         game.party[m].name
                     );
                 }
-                battle.choose(choice, &game.party);
+                battle.choose(choice);
                 turns += 1;
                 a
             }

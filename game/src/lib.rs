@@ -6420,7 +6420,7 @@ mod battle_tests {
         });
         assert_eq!(battle(&game).mirror(0), 3);
         // Defending from now on.
-        let defend = [down, down, A];
+        let defend = [down, down, A, A];
         fight_until(&mut game, &defend, |game| battle(game).enemy_hp(0) < 999);
         assert_eq!(game.party[0].hp, 999, "not reflected");
         assert_eq!(battle(&game).message(), "Reflected!");
@@ -6641,7 +6641,7 @@ mod battle_tests {
         };
         // Fire costs less, so it's first: Skill, Fire; Skill, down, Ice.
         let (fire_it, ice_it) = ([down, A, A, A], [down, A, down, A, A]);
-        let defend = [down, down, A];
+        let defend = [down, down, A, A];
         said(&mut game, &defend, "Gathering...");
         said(&mut game, &ice_it, "Broken!");
         fight_until(&mut game, &defend, |game| battle(game).enemy_turns(0) >= 3);
@@ -7796,7 +7796,7 @@ mod battle_tests {
         game.party[0].attack = 1;
         let countered = core::cell::Cell::new(false);
         let said = core::cell::RefCell::new(Vec::new());
-        let turns = play(&mut game, &[down, A], |game| {
+        let turns = play(&mut game, &[down, A, A], |game| {
             let message = battle(game).message();
             countered.set(countered.get() || message == "Counter!");
             let mut said = said.borrow_mut();
@@ -7817,7 +7817,7 @@ mod battle_tests {
         assert!(turns >= 2, "back after {turns} turns");
         // A chance in four each time: if not yet, then soon.
         if !countered.get() {
-            play(&mut game, &[down, A], |game| {
+            play(&mut game, &[down, A, A], |game| {
                 battle(game).message() == "Counter!"
             });
         }
@@ -8469,7 +8469,18 @@ mod battle_tests {
         let defend = next(&game);
         assert!(defend < attack, "defending {defend}, attacking {attack}");
         assert_eq!(defend * 3, attack * 2, "not two thirds");
+        // Confirming it, the same; B goes back to the commands.
         press(&mut game, A);
+        assert_eq!(next(&game), defend, "not shown while confirming");
+        press(&mut game, B);
+        assert!(
+            game.battle.as_ref().unwrap().commanding(),
+            "B didn't go back"
+        );
+        press(&mut game, A);
+        assert!(!game.battle.as_ref().unwrap().commanding());
+        press(&mut game, A);
+        assert_eq!(game.battle.as_ref().unwrap().message(), "Hero defends.");
         assert_eq!(next(&game), defend, "not as shown");
     }
 
@@ -8730,11 +8741,13 @@ mod battle_tests {
         y: false,
         repeat: false,
     };
-    const DEFEND: [Buttons; 2] = [
+    /// Down to Defend, then confirm it.
+    const DEFEND: [Buttons; 3] = [
         Buttons {
             down: true,
             ..PRESS_NONE
         },
+        A,
         A,
     ];
 
@@ -9443,7 +9456,7 @@ mod battle_tests {
         while game.battle.is_none() {
             game.update(right);
         }
-        fight_until(&mut game, &[down, A], |game| game.party[0].hp <= 996);
+        fight_until(&mut game, &[down, A, A], |game| game.party[0].hp <= 996);
         assert_eq!(game.party[0].hp, 996, "bitten hard while defending");
     }
 
@@ -9521,7 +9534,7 @@ mod battle_tests {
         battle.set_enemy_hp(2, 1);
         let hp = |game: &Game, e| game.battle.as_ref().unwrap().enemy_hp(e);
         // Defend until it does.
-        fight_until(&mut game, &[down, A], |game| hp(game, 1) > 1);
+        fight_until(&mut game, &[down, A, A], |game| hp(game, 1) > 1);
         assert_eq!((hp(&game, 1), hp(&game, 2)), (11, 11));
     }
 
