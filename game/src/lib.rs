@@ -1401,7 +1401,7 @@ impl Game {
                     // Nobody waits for one at water, or for Scan★.
                     self.pick = match self.pick {
                         Pick::Casting {
-                            at: CastAt::Water(_) | CastAt::Reveal,
+                            at: CastAt::Water(_) | CastAt::Reveal | CastAt::Dispel,
                             ..
                         } => Pick::None,
                         _ => Pick::Picked(picked.map(|item| item as u16)),
@@ -1414,7 +1414,14 @@ impl Game {
                 Action::Cast(member, skill) => {
                     self.menu = None;
                     let caster = &mut self.party[member];
-                    caster.mp -= caster.cost(skill, None);
+                    let free = matches!(
+                        self.pick,
+                        Pick::Casting {
+                            at: CastAt::Dispel,
+                            ..
+                        }
+                    );
+                    caster.mp -= if free { 0 } else { caster.cost(skill, None) };
                     caster.lean_with(skill, skills::CAST_STEP);
                     self.cast_spell(skill);
                 }
@@ -1633,12 +1640,19 @@ impl Game {
             self.play(Sfx::Open);
         }
         if let Pick::Casting {
-            spells, scrolls, ..
+            spells,
+            scrolls,
+            at,
         } = self.pick
             && self.menu.is_none()
             && self.spell_fx.is_none()
         {
-            self.menu = Some(Menu::cast(spells, scrolls, &self.party));
+            let need = match at {
+                CastAt::Reveal => menu::Need::Mastered,
+                CastAt::Dispel => menu::Need::Free,
+                _ => menu::Need::Learnt,
+            };
+            self.menu = Some(Menu::cast(spells, scrolls, &self.party, need));
             self.play(Sfx::Open);
         }
         // A script deals cards: the opponent's hand from their deck and
@@ -2861,18 +2875,18 @@ impl Game {
             };
             return;
         }
-        // Else, with Scan mastered, a look around for what's hidden; once
-        // revealed, Y lets it go, for nothing, in case it's in the way.
+        // Else, with Scan mastered, a look around for what's hidden (only
+        // who mastered it can); once revealed, Scan★ again lets it go, for
+        // nothing, in case it's in the way.
         let mastered = |&s: &u16| self.party.iter().any(|m| m.mastered(usize::from(s)));
-        if self.reveal.is_some() {
-            self.reveal = None;
-            self.hide_by_flags();
-            self.play(Sfx::Close);
-        } else if assets::REVEAL_SPELLS.iter().any(mastered) {
+        if assets::REVEAL_SPELLS.iter().any(mastered) {
             self.pick = Pick::Casting {
                 spells: assets::REVEAL_SPELLS,
                 scrolls: &[],
-                at: CastAt::Reveal,
+                at: match self.reveal {
+                    Some(_) => CastAt::Dispel,
+                    None => CastAt::Reveal,
+                },
             };
         }
     }
@@ -3431,7 +3445,7 @@ impl Game {
         let at = match at {
             CastAt::Npc(npc) => self.npcs[npc].actor.px(),
             CastAt::Water(tile) => tile * map::TILE,
-            CastAt::Reveal => self.player.px(),
+            CastAt::Reveal | CastAt::Dispel => self.player.px(),
         } + Point::new(8, 8);
         self.spell_fx = Some((skill, at, 0));
         self.play(spell_fx(skill).2);
@@ -3461,6 +3475,13 @@ impl Game {
                     at: CastAt::Reveal, ..
                 } => {
                     self.reveal = Some(self.player.feet());
+                    Pick::None
+                }
+                Pick::Casting {
+                    at: CastAt::Dispel, ..
+                } => {
+                    self.reveal = None;
+                    self.hide_by_flags();
                     Pick::None
                 }
                 _ => Pick::Picked(Some(skill as u16)),
@@ -7961,15 +7982,24 @@ mod battle_tests {
         assert!(game.reveal.is_some(), "nothing revealed");
         game.update(Buttons::default());
         assert!(game.npcs[0].present(), "not revealed");
-        // Y again lets it go, for nothing.
+        // Scan★ again, from Y, lets it go, for nothing.
         let mp = game.party[0].mp;
         game.update(y);
+        game.update(Buttons::default());
+        assert!(game.menu.is_some(), "no picker");
+        game.update(A);
+        for _ in 0..200 {
+            if game.reveal.is_none() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
         game.update(Buttons::default());
         assert!(
             game.reveal.is_none() && !game.npcs[0].present(),
             "still revealed"
         );
-        assert!(game.menu.is_none() && game.party[0].mp == mp);
+        assert_eq!(game.party[0].mp, mp, "paid for");
         game.reveal = Some(game.player.feet());
         // Out of it, hidden again.
         let right = Buttons {

@@ -479,12 +479,13 @@ Scan★, the same in battle. The Scan Scroll teaches it, sold by the
 Burrow's snake. On the map, Scan at someone runs their `(on cast
 scan …)`, which may `(think …)`: the Kappa, the Mole, Ben, the miner,
 the hen, the frog and the thief do, two of them about what Scan★ shows.
-Mastered, Y with nothing else ahead casts it around the leader
-(`CastAt::Reveal`): until they step `REVEAL` pixels from there, the map
-is grey (`scaled::Gray`) but for `secret` NPCs and warps, there in
-colour, everything outside the ring that shows how far it goes sways
-(`scaled::Wave`), and Y with nothing else ahead lets it go, for nothing
-(something revealed might be in the way). Revealed so far: a hatch in
+Mastered, Scan★, Y with nothing else ahead casts it around the leader
+(`CastAt::Reveal`; only who mastered it can, `menu::Need::Mastered`):
+until they step `REVEAL` pixels from there, the map is grey
+(`scaled::Gray`) but for `secret` NPCs and warps, there in colour, and
+everything outside the ring that shows how far it goes sways
+(`scaled::Wave`). Scan★ again, from Y with nothing else ahead, lets it
+go at 0 MP (`CastAt::Dispel`): something revealed might be in the way. Revealed so far: a hatch in
 the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
 Study Tome and the AP x3 Scroll), and a chest in Ben's house.
 

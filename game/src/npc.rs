@@ -489,6 +489,8 @@ pub enum CastAt {
     Water(Point),
     /// Nothing ahead: Scan★ reveals what's hidden around the leader.
     Reveal,
+    /// Nothing ahead, revealed: Scan★ again lets it go, for nothing.
+    Dispel,
 }
 
 /// A garden square, a `plot` object in Tiled; its script plants and

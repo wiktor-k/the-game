@@ -134,8 +134,10 @@ pub struct Menu {
     wanted: Option<&'static [u16]>,
     /// Wanted items that only go with another, see [`Menu::pick`].
     pairs: &'static [(u16, u16)],
-    /// The spells a script asks for, see [`Menu::cast`].
+    /// The spells a script asks for, see [`Menu::cast`], and what casting
+    /// one needs.
     spells: Option<&'static [u16]>,
+    need: Need,
     /// Skills to strike first with at a monster sneaked up on, see
     /// [`Menu::sneak`]: why Card won't do on it, if it won't.
     sneak: Option<Option<&'static str>>,
@@ -196,6 +198,7 @@ impl Menu {
             wanted: None,
             pairs: &[],
             spells: None,
+            need: Need::Learnt,
             sneak: None,
             title: None,
             tab: Tab::Items,
@@ -252,12 +255,18 @@ impl Menu {
     /// The tabs: Skills only once there's someone for it, see [`skilled`].
     /// Casting one of `spells`, or using one of `scrolls` for one: on the
     /// spells if one can be cast, else on the scrolls.
-    pub fn cast(spells: &'static [u16], scrolls: &'static [u16], party: &[Stats]) -> Self {
+    pub fn cast(
+        spells: &'static [u16],
+        scrolls: &'static [u16],
+        party: &[Stats],
+        need: Need,
+    ) -> Self {
         let castable = casts(party, false)
             .iter()
-            .any(|&(m, skill)| can_cast(spells, &party[m], skill));
+            .any(|&(m, skill)| can_cast(spells, &party[m], skill, need));
         Self {
             spells: Some(spells),
+            need,
             tab: if castable { Tab::Cast } else { Tab::Use },
             ..Self::pick(scrolls, None, &[])
         }
@@ -291,7 +300,7 @@ impl Menu {
                     && stats.affords(stats.price(skill, None))
                     && !(card && no_card.is_some())
             }
-            None => can_cast(self.spells.unwrap_or_default(), stats, skill),
+            None => can_cast(self.spells.unwrap_or_default(), stats, skill, self.need),
         }
     }
 
@@ -1468,8 +1477,8 @@ impl Menu {
             }
             Tab::Cast => {
                 let castable = |stats: &Stats, skill| self.castable(stats, skill);
-                let sneak = self.sneak.is_some();
-                draw_casts(d, &body, party, (castable, sneak), self.cursor)?;
+                let (sneak, free) = (self.sneak.is_some(), self.need == Need::Free);
+                draw_casts(d, &body, party, (castable, sneak, free), self.cursor)?;
                 if self.message_ticks > 0 {
                     self.draw_note(d, &area, &body)?;
                 }
@@ -2412,19 +2421,39 @@ pub fn casts(
 
 /// Whether `stats` can cast `skill`, learnt, here where `spells` do
 /// something: one of them, with the MP for it.
-fn can_cast(spells: &[u16], stats: &Stats, skill: usize) -> bool {
-    spells.contains(&(skill as u16)) && stats.mp >= stats.cost(skill, None)
+/// What casting from [`Menu::cast`] needs of the caster.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Need {
+    /// The spell learnt, and its MP.
+    #[default]
+    Learnt,
+    /// The spell mastered, and its MP: Scan★ on the map.
+    Mastered,
+    /// The spell mastered, for nothing: Scan★ letting go what it revealed.
+    Free,
+}
+
+/// Whether `stats` can cast `skill`, one of `spells`, as `need` asks.
+fn can_cast(spells: &[u16], stats: &Stats, skill: usize, need: Need) -> bool {
+    let mp = stats.mp >= stats.cost(skill, None);
+    spells.contains(&(skill as u16))
+        && match need {
+            Need::Learnt => mp,
+            Need::Mastered => mp && stats.mastered(skill),
+            Need::Free => stats.mastered(skill),
+        }
 }
 
 /// The spells to cast, in `body`: for each one in the party who knows any,
 /// a line with their name, dots, and their MP; their spells under it as in
-/// battle, grey where they do nothing or there isn't the MP. The cursor on
-/// spell `cursor`, scrolled to show it; what fits of the next row, faded.
+/// battle (at 0 MP if `free`), grey where they do nothing or there isn't
+/// the MP. The cursor on spell `cursor`, scrolled to show it; what fits of
+/// the next row, faded.
 fn draw_casts<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     body: &Rectangle,
     party: &[Stats],
-    (castable, sneak): (impl Fn(&Stats, usize) -> bool, bool),
+    (castable, sneak, free): (impl Fn(&Stats, usize) -> bool, bool, bool),
     cursor: usize,
 ) -> Result<(), D::Error> {
     let (left, top) = (body.top_left.x, body.top_left.y);
@@ -2478,7 +2507,7 @@ fn draw_casts<D: DrawTarget<Color = Rgb565>>(
                 }
                 let price = stats.price(skill, None);
                 s.clear();
-                let _ = write!(s, "{}", price.amount());
+                let _ = write!(s, "{}", if free { 0 } else { price.amount() });
                 let color = if castable(stats, skill) { WHITE } else { GREY };
                 let after = [(s.as_str(), color), (price.unit(), GREY)];
                 let row = (skill, None, stats.starred(skill));
@@ -3404,6 +3433,38 @@ mod tests {
         assert_eq!(a, Action::Play(Sfx::Denied));
     }
 
+    /// Scan★ on the map: only who mastered Scan casts it, the plain Scan
+    /// grey; letting it go is at 0 MP, even with none left.
+    #[test]
+    fn scan_star_needs_mastering() {
+        let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0), Stats::new(1)]);
+        let scan = skill("scan");
+        let spells: &'static [u16] = Box::leak(Box::new([scan as u16]));
+        static SCROLLS: [u16; 0] = [];
+        (party[0].learnt[scan], party[1].learnt[scan]) = (1, 2);
+        (party[0].mp, party[1].mp) = (99, 99);
+        assert!(!party[0].mastered(scan) && party[1].mastered(scan));
+        let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Mastered);
+        assert_eq!(menu.tab, Tab::Cast);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Play(Sfx::Denied),
+            "the plain Scan cast"
+        );
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Cast(1, scan)
+        );
+        party[1].mp = 0;
+        let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Free);
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+        assert_eq!(
+            press(&mut menu, A, &mut inventory, &mut party),
+            Action::Cast(1, scan)
+        );
+    }
+
     /// Casting at something that asks for Rock: on the spells when one can
     /// be cast, beside the Items; only "Use what?" when nobody knows one.
     #[test]
@@ -3413,12 +3474,12 @@ mod tests {
         let (rock, ice) = (skill("rock"), skill("ice"));
         assert_eq!(SPELLS[0] as usize, rock, "rock isn't spell 6");
         static SCROLLS: [u16; 0] = [];
-        let menu = Menu::cast(&SPELLS, &SCROLLS, &party);
+        let menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Learnt);
         assert_eq!(menu.tabs(&party).as_slice(), [Tab::Use]);
         assert_eq!(menu.tab, Tab::Use);
         // Ice, known but no use here: grey, on the Items to begin with.
         party[1].learnt[ice] = 1;
-        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party);
+        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Learnt);
         assert_eq!(menu.tabs(&party).as_slice(), [Tab::Cast, Tab::Use]);
         assert_eq!(menu.tab, Tab::Use);
         press(&mut menu, RIGHT, &mut inventory, &mut party);
@@ -3429,7 +3490,7 @@ mod tests {
         );
         // Rock: there to begin with, cast for its caster's MP.
         party[0].learnt[rock] = 1;
-        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party);
+        let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Learnt);
         assert_eq!(menu.tab, Tab::Cast);
         assert_eq!(
             press(&mut menu, A, &mut inventory, &mut party),
