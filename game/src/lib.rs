@@ -1757,8 +1757,22 @@ impl Game {
         if fighter == Some(Fighter::Party(0)) && self.in_bed() {
             return None;
         }
+        // In a battle, under them as they step in, lunge and run.
+        let offset = match (&self.battle, fighter) {
+            (Some(battle), Some(fighter)) => {
+                let look = battle.look(fighter, &self.party);
+                if !look.visible {
+                    return None;
+                }
+                look.offset
+            }
+            _ => Point::zero(),
+        };
         let half = SHADOW_SIZE.height as i32 / 2;
-        Some((actor.px() + Point::new(2, feet - half), actor.level))
+        Some((
+            actor.px() + offset + Point::new(2, feet - half),
+            actor.level,
+        ))
     }
 
     /// Draws someone on the map; in a battle as the battle says: stepping
@@ -8005,6 +8019,36 @@ mod battle_tests {
             game.update(right);
         }
         assert_eq!(game.player.feet(), edge);
+    }
+
+    /// In a battle, shadows go where the fighters are drawn: the hero
+    /// steps into place over theirs, not towards it.
+    #[test]
+    fn shadows_follow_the_fighters() {
+        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let _ = game.party.push(Stats::new(1));
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        while game.battle.is_none() {
+            game.update(right);
+        }
+        let mut stepped = false;
+        for _ in 0..60 {
+            let battle = game.battle.as_ref().unwrap();
+            let actors = (game.followers.iter().enumerate())
+                .map(|(m, actor)| (Fighter::Party(m + 1), actor));
+            for (fighter, actor) in actors {
+                let look = battle.look(fighter, &game.party);
+                let (shadow, _) = game.shadow(actor, Some(fighter)).unwrap();
+                let (standing, _) = game.shadow(actor, None).unwrap();
+                assert_eq!(shadow, standing + look.offset);
+                stepped |= look.offset != Point::zero();
+            }
+            game.update(Buttons::default());
+        }
+        assert!(stepped, "never stepped in");
     }
 
     /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
