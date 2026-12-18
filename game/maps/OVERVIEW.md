@@ -93,6 +93,7 @@ An object's properties decide what it is, checked in this order:
 - Monsters only: `defeated` (a flag), `reach` (tiles, default 1),
   `ambush`, `random`.
 - Tile objects only: `push`, a block pushed a tile at a time on to plates.
+- `secret` (NPCs, chests, warps): there only while Scan★ reveals it.
 - At most 40 NPCs per map; `init` counts as one.
 
 ## Checks on maps

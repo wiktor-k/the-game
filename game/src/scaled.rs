@@ -41,6 +41,50 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Dim<'_, D> {
     }
 }
 
+/// Draw target that turns everything grey while `on` is, as when Scan★
+/// reveals: what's revealed is drawn with it off meanwhile, in colour.
+pub struct Gray<'a, D> {
+    pub inner: &'a mut D,
+    pub on: &'a core::cell::Cell<bool>,
+}
+
+fn gray(color: Rgb565, on: bool) -> Rgb565 {
+    if !on {
+        return color;
+    }
+    let (r, g, b) = (
+        u32::from(color.r()) << 3,
+        u32::from(color.g()) << 2,
+        u32::from(color.b()) << 3,
+    );
+    let y = (77 * r + 150 * g + 29 * b) >> 8;
+    Rgb565::new((y >> 3) as u8, (y >> 2) as u8, (y >> 3) as u8)
+}
+
+impl<D: DrawTarget<Color = Rgb565>> Dimensions for Gray<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
+    }
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Gray<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let on = self.on.get();
+        let pixels = pixels.into_iter().map(|Pixel(p, c)| Pixel(p, gray(c, on)));
+        self.inner.draw_iter(pixels)
+    }
+
+    fn fill_solid(&mut self, area: &Rectangle, color: Self::Color) -> Result<(), Self::Error> {
+        self.inner.fill_solid(area, gray(color, self.on.get()))
+    }
+}
+
 /// A shadow's shape, a row of 12 pixels each, the leftmost the highest bit.
 const SHADOW: [u16; 7] = [0x0f0, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x0f0];
 pub const SHADOW_SIZE: Size = Size::new(12, 7);

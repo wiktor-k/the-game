@@ -638,6 +638,11 @@ fn main() {
         "/// What freezes water on the map, see `Map::freeze`: spells, scrolls.\npub static ICE_SPELLS: &[u16] = &{ice:?};\npub static ICE_SCROLLS: &[u16] = &{scrolls:?};"
     )
     .unwrap();
+    let scan: Vec<usize> = (ctx.skills.iter().enumerate())
+        .filter(|(_, s)| s.kind == script::SkillKind::Scan)
+        .map(|(i, _)| i)
+        .collect();
+    writeln!(code, "/// Scan, which mastered reveals what's hidden.\npub static REVEAL_SPELLS: &[u16] = &{scan:?};").unwrap();
     // What can be used in battle: food, scrolls' spells and smoke bombs,
     // and whatever a monster does something with.
     let given = |id: &str| {
@@ -1122,7 +1127,7 @@ struct MapParts {
     /// Named point objects: position and facing, if given.
     points: HashMap<String, ((i32, i32), Option<String>)>,
     /// x, y, width, height, target map and point.
-    warps: Vec<(i32, i32, u32, u32, String, String)>,
+    warps: Vec<WarpParts>,
     /// `NpcDef` expressions.
     npcs: Vec<String>,
     /// `BirdDef` expressions.
@@ -1343,8 +1348,9 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     let warps: Vec<String> = parts
         .warps
         .iter()
-        .map(|(x, y, w, h, map, point)| {
-            warp_code((*x, *y, *w, *h), map, point, maps).unwrap_or_else(|e| fail(&e))
+        .map(|(x, y, w, h, map, point, secret)| {
+            let warp = warp_code((*x, *y, *w, *h), map, point, maps).unwrap_or_else(|e| fail(&e));
+            warp.replace("secret: false", &format!("secret: {secret}"))
         })
         .collect();
     let exit = match &parts.exit {
@@ -1421,7 +1427,7 @@ fn warp_code(
     };
     Ok(format!(
         "Warp {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), map: {target}, \
-         to: Point::new({tx}, {ty}), facing: {facing} }}"
+         to: Point::new({tx}, {ty}), facing: {facing}, secret: false }}"
     ))
 }
 
@@ -1825,8 +1831,17 @@ struct Looks {
 
 /// A warp: a rectangle with properties `map` (file name without extension)
 /// and `to` (a point object in that map).
-fn convert_warp(object: &tiled::Object) -> Result<(i32, i32, u32, u32, String, String), String> {
-    use tiled::PropertyValue::StringValue;
+/// A warp: its area (x, y, width, height), to which map and point, and
+/// whether it's `secret`, there only while Scan★ reveals it.
+type WarpParts = (i32, i32, u32, u32, String, String, bool);
+
+fn convert_warp(object: &tiled::Object) -> Result<WarpParts, String> {
+    use tiled::PropertyValue::{BoolValue, StringValue};
+    let secret = match object.properties.get("secret") {
+        Some(BoolValue(b)) => *b,
+        None => false,
+        _ => return Err("secret must be a bool".into()),
+    };
     let tiled::ObjectShape::Rect { width, height } = object.shape else {
         return Err("must be a rectangle".into());
     };
@@ -1842,6 +1857,7 @@ fn convert_warp(object: &tiled::Object) -> Result<(i32, i32, u32, u32, String, S
         height as u32,
         map.clone(),
         to.clone(),
+        secret,
     ))
 }
 
@@ -2222,6 +2238,12 @@ fn npc_def(
         None => false,
         _ => return Err("random must be a bool".into()),
     };
+    // There only while Scan★ reveals it.
+    let secret = match object.properties.get("secret") {
+        Some(tiled::PropertyValue::BoolValue(b)) => *b,
+        None => false,
+        _ => return Err("secret must be a bool".into()),
+    };
     // A block to push, on to plates.
     let push = match object.properties.get("push") {
         Some(tiled::PropertyValue::BoolValue(b)) if object.get_tile().is_some() => *b,
@@ -2238,7 +2260,7 @@ fn npc_def(
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push} }}",
+         push: {push}, secret: {secret} }}",
         ops.join(", "),
         script.start,
         script.talk,

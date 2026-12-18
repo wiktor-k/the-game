@@ -95,13 +95,7 @@ What the game can do that no map or list uses yet, to use where it fits:
 ## Later
 
 - Battle:
-  - Scan: a monster's HP, element and drops; on people, their thoughts
-    (`(on read …)`, a thought-bubble window); Scan★ scans every foe.
-    Reveal (Scan★ on the map): a grayscale circle around the player for a
-    few seconds; secret chests drawn over a solid object (pot, bush) and
-    openable only then; secret entrances active only then (and only when
-    stepped onto). Hint them with landmarks (a ring of stones).
-    Non-damaging skills master by uses.
+  - Non-damaging skills master by uses.
   - Timed hits (Mario RPG): one window per skill, A as it lands (a
     first strike's too); stacks
     with crits and overkill; a small word and a sound.

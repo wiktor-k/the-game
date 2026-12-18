@@ -476,6 +476,8 @@ pub enum CastAt {
     Npc(usize),
     /// The water around this tile, to freeze, see `Map::freeze`.
     Water(Point),
+    /// Nothing ahead: Scan★ reveals what's hidden around the leader.
+    Reveal,
 }
 
 /// A garden square, a `plot` object in Tiled; its script plants and
@@ -590,6 +592,8 @@ pub struct NpcDef {
     /// plates (see `MapData::plates`); back where it was when the map's
     /// entered again.
     pub push: bool,
+    /// There only while Scan★ reveals it, see `Game::reveal`.
+    pub secret: bool,
 }
 
 /// The event an `(on cast …)` section is, named by the script compiler.
@@ -774,6 +778,8 @@ pub struct Npc {
     pub beaten: bool,
     /// An ambush not sprung yet: like hidden, but it attacks.
     pub lurking: bool,
+    /// Secret and not revealed by Scan★ now: not there.
+    pub veiled: bool,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -796,6 +802,7 @@ impl Npc {
             hidden: false,
             beaten: false,
             lurking: def.ambush,
+            veiled: def.secret,
             monster: def.monster,
             start: Thread::new(def.start),
             talk: None,
@@ -820,7 +827,7 @@ impl Npc {
 
     /// Drawn, in the way, there to talk to.
     pub fn present(&self) -> bool {
-        !self.hidden && !self.lurking
+        !self.hidden && !self.lurking && !self.veiled
     }
 
     /// Whether it's there and in the way: anything but what lies flat.

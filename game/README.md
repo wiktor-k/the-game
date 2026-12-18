@@ -471,7 +471,11 @@ battle (`Phase::Scan`): its name and HP, its element (immune or
 absorbing), what it has to steal or else may drop, and its `(about …)`
 from `monsters.lisp`; A or B closes it. Mastered by uses, as Steal, it
 shows every foe in turn. The Scan Scroll teaches it; nothing gives that
-yet.
+yet. On the map, Scan at someone runs their `(on cast scan …)`, which may
+`(think …)`. Mastered, Y with nothing else ahead casts it around the
+leader (`CastAt::Reveal`): until they step `REVEAL` pixels from there,
+the map is grey (`scaled::Gray`) but for `secret` NPCs and warps, there
+in colour, and a ring shows how far it goes.
 
 ## Ice on water
 

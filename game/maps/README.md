@@ -46,6 +46,9 @@ one, and a `script-file` is found next to its map.
   says what bites there and how often, out of the sum: items or cards,
   e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). See
   Fishing in [`game/README.md`](../README.md).
+- `secret` (a bool) on an NPC object (a chest too) or a warp: it's there
+  only while Scan★ reveals it, the leader within `REVEAL` pixels of where
+  it was cast. Hint at it with something to see, a ring of stones.
 - A tile object with `push` (a bool) is a block: leaning on it a moment
   (`PUSH_LEAN` ticks) slides it a tile away, if there's room. Rectangle
   objects named `plate` with a `flag` (a string) set that flag while a

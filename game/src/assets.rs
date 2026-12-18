@@ -218,6 +218,8 @@ pub struct Warp {
     pub map: u8,
     pub to: Point,
     pub facing: Option<Dir>,
+    /// There only while Scan★ reveals it.
+    pub secret: bool,
 }
 
 /// Animated tile from Tiled: frames as (tile, duration in ms).

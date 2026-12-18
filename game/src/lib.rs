@@ -56,7 +56,7 @@ use npc::{CastAt, Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
 pub use scaled::Scaled;
-use scaled::{Dim, SHADOW_SIZE, Shade};
+use scaled::{Dim, Gray, SHADOW_SIZE, Shade};
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
@@ -86,6 +86,14 @@ const FIRST_STRIKE: u32 = 16;
 const RUN: [usize; 2] = [1, 2];
 /// Pixels a tick on ice.
 const SLIDE: usize = 2;
+/// How far around Scan★ reveals what's hidden, in pixels.
+const REVEAL: i32 = 56;
+
+/// Whether `a` is within `r` pixels of `b`.
+fn within(a: Point, b: Point, r: i32) -> bool {
+    let d = a - b;
+    d.x * d.x + d.y * d.y <= r * r
+}
 /// Ticks leaning on a block before it moves.
 const PUSH_LEAN: u16 = 20;
 /// Ticks a script's `(emote …)` bubble shows.
@@ -356,6 +364,9 @@ pub struct Game {
     holding: Option<(usize, u16)>,
     /// Which way the leader slides on ice, see [`Game::slide_step`].
     slide: Option<Dir>,
+    /// Where Scan★ revealed what's hidden around (the leader's feet then):
+    /// it lasts till they step out of `REVEAL` pixels of it.
+    reveal: Option<Point>,
     /// An item a script asks the player to pick, like a key for a door.
     pick: Pick,
     /// The NPC the player is walking into, to run its `touch` section once
@@ -488,6 +499,7 @@ impl Game {
                 map: save.map as u8,
                 to: save.feet,
                 facing: Some(save.dir),
+                secret: false,
             });
             self.player.level = save.level;
             self.reset_trail();
@@ -679,6 +691,7 @@ impl Game {
             scene_light: (8, 8),
             holding: None,
             slide: None,
+            reveal: None,
             flash: 0,
             emotes: heapless::Vec::new(),
             spell_fx: None,
@@ -1217,10 +1230,10 @@ impl Game {
                 }
                 Action::Picked(picked) => {
                     self.menu = None;
-                    // Nobody waits for one at water.
+                    // Nobody waits for one at water, or for Scan★.
                     self.pick = match self.pick {
                         Pick::Casting {
-                            at: CastAt::Water(_),
+                            at: CastAt::Water(_) | CastAt::Reveal,
                             ..
                         } => Pick::None,
                         _ => Pick::Picked(picked.map(|item| item as u16)),
@@ -1390,7 +1403,11 @@ impl Game {
         self.bumped = bumped;
         self.push_blocks(pushing && !walking && !locked && self.dialogue.is_none());
         self.update_followers(walking);
-        let warp = self.map.warp_at(self.player.feet());
+        // Out of what Scan★ revealed, it's hidden again.
+        let feet = self.player.feet();
+        self.reveal = self.reveal.filter(|&at| within(feet, at, REVEAL));
+        let revealed = |warp: &&Warp| !warp.secret || self.reveal.is_some();
+        let warp = self.map.warp_at(feet).filter(revealed);
         let same = |a: Option<&Warp>, b: Option<&Warp>| match (a, b) {
             (Some(a), Some(b)) => core::ptr::eq(a, b),
             _ => false,
@@ -2181,7 +2198,7 @@ impl Game {
         self.puffs.clear();
         self.emotes.clear();
         self.scene_light = (8, 8);
-        self.slide = None;
+        (self.slide, self.reveal) = (None, None);
         (self.leaning, self.pushing) = (None, None);
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
@@ -2429,6 +2446,10 @@ impl Game {
                 npc.hidden = true;
             }
             npc.hidden |= npc.beaten;
+            // Secret: there only while revealed.
+            let feet = npc.def.feet;
+            let revealed = self.reveal.is_some_and(|at| within(feet, at, REVEAL));
+            npc.veiled = npc.def.secret && !revealed;
         }
     }
 
@@ -2475,6 +2496,16 @@ impl Game {
                 spells: assets::ICE_SPELLS,
                 scrolls: assets::ICE_SCROLLS,
                 at: CastAt::Water(tile),
+            };
+            return;
+        }
+        // Else, with Scan mastered, a look around for what's hidden.
+        let mastered = |&s: &u16| self.party.iter().any(|m| m.mastered(usize::from(s)));
+        if assets::REVEAL_SPELLS.iter().any(mastered) && self.reveal.is_none() {
+            self.pick = Pick::Casting {
+                spells: assets::REVEAL_SPELLS,
+                scrolls: &[],
+                at: CastAt::Reveal,
             };
         }
     }
@@ -2641,9 +2672,19 @@ impl Game {
             .collect();
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
+        // Grey while Scan★ reveals, but for what it reveals.
+        let grey = core::cell::Cell::new(self.reveal.is_some());
+        let mut greyed = Gray {
+            inner: &mut moved,
+            on: &grey,
+        };
+        let secret = |actor: &Actor| {
+            (self.npcs.iter()).any(|npc| npc.def.secret && core::ptr::eq(&npc.actor, actor))
+        };
+        let colour = |actor: &Actor| grey.set(self.reveal.is_some() && !secret(actor));
         // Darker under clouds and in the rain.
         let mut world = weather::Shaded {
-            inner: &mut moved,
+            inner: &mut greyed,
             weather: &self.weather,
         };
         let birds = self.birds.iter().filter(|_| self.battle.is_none());
@@ -2682,15 +2723,29 @@ impl Game {
             while let Some((actor, fighter)) =
                 actors.next_if(|(a, _)| usize::from(a.level) <= level)
             {
+                colour(actor);
                 self.draw_actor(&mut world, actor, fighter)?;
             }
+            grey.set(self.reveal.is_some());
         }
         for (actor, fighter) in actors {
+            colour(actor);
             self.draw_actor(&mut world, actor, fighter)?;
         }
+        grey.set(self.reveal.is_some());
         self.map.draw_above(&mut world, &view, time_ms)?;
         for (actor, fighter) in front {
+            colour(actor);
             self.draw_actor(&mut world, actor, fighter)?;
+        }
+        grey.set(self.reveal.is_some());
+        // How far Scan★ reveals: a ring.
+        if let Some(at) = self.reveal {
+            use embedded_graphics::primitives::{Circle, PrimitiveStyle};
+            let ring = PrimitiveStyle::with_stroke(ui::WHITE, 1);
+            Circle::with_center(at, 2 * REVEAL as u32)
+                .into_styled(ring)
+                .draw(&mut world)?;
         }
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
@@ -2960,6 +3015,7 @@ impl Game {
         let at = match at {
             CastAt::Npc(npc) => self.npcs[npc].actor.px(),
             CastAt::Water(tile) => tile * map::TILE,
+            CastAt::Reveal => self.player.px(),
         } + Point::new(8, 8);
         self.spell_fx = Some((skill, at, 0));
         self.play(spell_fx(skill).2);
@@ -2983,6 +3039,12 @@ impl Game {
                     ..
                 } => {
                     self.map.freeze(tile.x, tile.y);
+                    Pick::None
+                }
+                Pick::Casting {
+                    at: CastAt::Reveal, ..
+                } => {
+                    self.reveal = Some(self.player.feet());
                     Pick::None
                 }
                 _ => Pick::Picked(Some(skill as u16)),
@@ -3171,6 +3233,7 @@ mod tests {
             map: dojo as u8,
             to: Point::new(7 * 16 + 8, 6 * 16),
             facing: None,
+            secret: false,
         });
         // Entered half way through the fade, so it's drawn before the next
         // update runs any script.
@@ -3387,6 +3450,7 @@ mod tests {
             map: home,
             to: assets::START,
             facing: None,
+            secret: false,
         });
         assert!(
             game.sleep.is_none() && game.dialogue.is_none(),
@@ -3636,6 +3700,7 @@ mod tests {
             map: forest as u8,
             to: Point::new(72, 238),
             facing: None,
+            secret: false,
         });
         let by_name = |name: &str| game.npcs.iter().find(|n| n.def.name == name).unwrap();
         assert!(by_name("puddle").present() && !by_name("ice").present());
@@ -5291,6 +5356,7 @@ mod tests {
             map: index as u8,
             to,
             facing: None,
+            secret: false,
         }
     }
 
@@ -6135,6 +6201,7 @@ mod tests {
             map: village as u8,
             to: on,
             facing: None,
+            secret: false,
         };
         game.enter(&arrive);
         (game.sleep, game.dialogue) = (None, None);
@@ -6499,6 +6566,7 @@ mod battle_tests {
             ambush,
             random: false,
             push: false,
+            secret: false,
             events: &[],
             away: None,
         }]));
@@ -7014,6 +7082,63 @@ mod battle_tests {
         battle.try_cast(party, 1, mirror, battle::Fighter::Party(1));
         battle.try_cast(party, 0, haste, them);
         assert_eq!(battle.boost(0), Some(items::Boost::Haste), "bounced");
+    }
+
+    /// Scan★ with nothing ahead reveals what's hidden around: a secret
+    /// thing there while the leader stays near, gone once they step away;
+    /// a secret warp only while revealed.
+    #[test]
+    fn scan_star_reveals() {
+        let base = arena(0);
+        let hidden: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
+            name: "hidden",
+            sprite: Sprite::Tile(1),
+            monster: None,
+            feet: Point::new(72, 78),
+            secret: true,
+            ..base.npcs[0]
+        }]));
+        let data: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: hidden,
+            ..*base
+        }));
+        let mut game = Game::with_map(Map::new(data), Point::new(40, 46));
+        game.update(Buttons::default());
+        assert!(!game.npcs[0].present(), "shown unrevealed");
+        let y = Buttons {
+            y: true,
+            ..Buttons::default()
+        };
+        let scan = skill_index("scan");
+        (game.party[0].learnt[scan], game.party[0].mp) = (1, 99);
+        game.update(y);
+        game.update(Buttons::default());
+        assert!(game.menu.is_none(), "unmastered, nothing to reveal");
+        game.party[0].learnt[scan] = 2;
+        game.update(y);
+        game.update(Buttons::default());
+        assert!(game.menu.is_some(), "no picker");
+        game.update(A);
+        game.update(Buttons::default());
+        for _ in 0..200 {
+            if game.reveal.is_some() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.reveal.is_some(), "nothing revealed");
+        game.update(Buttons::default());
+        assert!(game.npcs[0].present(), "not revealed");
+        // Out of it, hidden again.
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        game.reveal = Some(game.player.feet() - Point::new(REVEAL, 0));
+        for _ in 0..4 {
+            game.update(right);
+        }
+        assert!(game.reveal.is_none() && !game.npcs[0].present());
     }
 
     /// `(think …)`: said, in a thought bubble.
@@ -7808,6 +7933,7 @@ mod battle_tests {
             ambush: false,
             random: false,
             push: false,
+            secret: false,
             events: &[],
             away: None,
         }]));
@@ -7858,6 +7984,7 @@ mod battle_tests {
             ambush: false,
             random: false,
             push: false,
+            secret: false,
             events: &[],
             away: None,
         }]));
@@ -8072,6 +8199,7 @@ mod battle_tests {
                 map: cave3 as u8,
                 to: door,
                 facing: None,
+                secret: false,
             });
         };
         warp(&mut game);
@@ -10416,6 +10544,7 @@ mod npc_tests {
                 ambush: false,
                 random: false,
                 push: false,
+                secret: false,
                 events: &[],
                 away: None,
             },
@@ -10441,6 +10570,7 @@ mod npc_tests {
                 ambush: false,
                 random: false,
                 push: false,
+                secret: false,
                 events: &[],
                 away: None,
             },
@@ -10645,6 +10775,7 @@ mod item_tests {
             ambush: false,
             random: false,
             push: false,
+            secret: false,
             events: &[],
             away: None,
         }],
