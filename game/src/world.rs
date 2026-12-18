@@ -39,6 +39,9 @@ enum Class {
     Free,
     /// In the way of the NPC with this index, a gate.
     Gate(usize),
+    /// Water Ice freezes: walked on once the party can cast it. Sliding
+    /// on it isn't followed: as if walked.
+    Ice,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
@@ -217,10 +220,20 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
         .filter(|(_, def)| is_gate(def))
         .map(|(i, def)| (i, npc_hitbox(&map, def)))
         .collect();
+    // The map with all the water that can freeze frozen.
+    let mut iced = Map::new(data);
+    for ty in 0..data.height as i32 {
+        for tx in 0..data.width as i32 {
+            iced.freeze(tx, ty);
+        }
+    }
     let class = |x: i32, y: i32, level: usize| {
         let hitbox = hitbox(x, y);
         if map.is_blocked(&hitbox, level as u8) {
-            Class::Wall
+            match level == 0 && !iced.is_blocked(&hitbox, 0) {
+                true => Class::Ice,
+                false => Class::Wall,
+            }
         } else if let Some(&(g, _)) = gates
             .iter()
             .find(|(_, r)| crate::actor::overlaps(r, &hitbox))
@@ -359,7 +372,7 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
                         warps_from[i].insert(c as usize);
                     }
                 }
-                if world.comps[c as usize].class != Class::Free {
+                if !matches!(world.comps[c as usize].class, Class::Free | Class::Ice) {
                     continue;
                 }
                 for (i, npc) in boxes.iter().enumerate() {
@@ -725,12 +738,14 @@ fn walk(world: &World) -> Have {
             have.members.len(),
             have.events.len(),
         );
-        // Walk as far as the gates let them.
+        // Walk as far as the gates let them, and ice.
+        let ice = (assets::ICE_SPELLS.iter()).any(|&s| have.has(Need::Skill(s)));
         let mut queue: VecDeque<usize> = have.comps.keys().copied().collect();
         while let Some(c) = queue.pop_front() {
             let open = |c: usize| match world.comps[c].class {
                 Class::Free => true,
                 Class::Wall => false,
+                Class::Ice => ice,
                 Class::Gate(g) => {
                     let def = &assets::MAPS[world.comps[c].map].npcs[g];
                     def.when.is_some() || opens(def).is_some_and(|f| have.flags.contains_key(&f))

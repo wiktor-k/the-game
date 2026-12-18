@@ -536,7 +536,9 @@ walkable areas by the game's own collision, joined by warps and by gates
 (solid things with `when`/`unless`), and each script section as what it
 needs on the way to what it gives. A gate is out of the way once its
 `unless` flag is set, or the flag its start section hides it on (`(on
-start (when rubble-cleared (hide)))`). From the start it opens up in
+start (when rubble-cleared (hide)))`). Water that freezes is walked on
+once Ice can be cast (a scroll of it got), sliding not followed. From
+the start it opens up in
 rounds, each item with where it first comes from, and reports what's never
 reached (maps, warps, chests and NPCs), things needed but never got, gates with a way around (not
 switches, whose flag another script reads), things given for nothing

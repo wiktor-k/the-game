@@ -21,4 +21,3 @@
 (allow start-hide grod-system-domow at-328-300)
 
 ; To fix: we need ice on the water to reach that chest
-(allow never-runs bridge cut-chest)
