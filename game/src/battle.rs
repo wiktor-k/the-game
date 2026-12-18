@@ -251,6 +251,9 @@ fn spell_land(scroll: Option<usize>) -> u16 {
 }
 /// The fallen come back in a ring of light.
 const REVIVE_TICKS: u16 = 6 * FX_FRAME;
+/// A healing double's whirl round the party, and the leaves after it.
+const WHEEL_TICKS: u16 = 40;
+const WHEEL_LEAVES: i32 = 4;
 /// A Mirror's shield rising, six frames, before a spell comes back.
 const SHIELD_TICKS: u16 = 6 * FX_FRAME;
 /// A blast's stars over every monster, five frames, landing on the third.
@@ -514,6 +517,10 @@ enum Act {
     /// A monster heals party member `member` by `hp`: then sparkles, as
     /// `Heal`.
     Mend { member: usize, hp: u16 },
+    /// A healing double: party member `doer`'s shuriken whirls round the
+    /// party trailing leaves, `WHEEL_TICKS`, then all standing heal `hp`
+    /// and sparkle, as `Heal`.
+    Wheel { doer: usize, hp: u16 },
     /// A puff of smoke over the monsters in the mask: they show from
     /// [`AMBUSH_SHOWS`] on, new or changed.
     Puff(u8),
@@ -1169,6 +1176,10 @@ impl Battle {
                     (Kind::Sap(_), _) => write!(second, "Draws {power} MP"),
                     (Kind::Boost(boost), _) => {
                         write!(second, "{} for {BOOST_TURNS} turns", boost.name())
+                    }
+                    (Kind::Double { .. }, Some((_, p, _))) if skills::mends(skill) => {
+                        let hp = skills::mend_hp(party, member, skill).unwrap_or(power);
+                        write!(second, "Heals {hp} each, with {}", party[p].name)
                     }
                     (Kind::Double { spell, .. }, Some((_, p, _))) => {
                         let element = SKILLS[spell].element().map_or("", Spell::name);
@@ -1840,8 +1851,12 @@ impl Battle {
         skill: usize,
         target: Fighter,
     ) -> Option<Sfx> {
-        if let (Kind::Double { .. }, Fighter::Enemy(e)) = (SKILLS[skill].kind, target) {
-            return self.double(party, member, skill, e);
+        match (SKILLS[skill].kind, target) {
+            (Kind::Double { .. }, Fighter::Enemy(e)) => {
+                return self.double(party, member, skill, e);
+            }
+            (Kind::Double { .. }, Fighter::Party(_)) => return self.wheel(party, member, skill),
+            _ => {}
         }
         let spells = party[member].spells();
         let (_, progress) = *spells.iter().find(|&&(s, _)| s == skill)?;
@@ -2040,6 +2055,54 @@ impl Battle {
         let sweep = self.sweep(doer, reach, target, hit, Some((element, giver)));
         self.phase = Phase::Act(sweep, 0);
         Some(spell_look(element).sound)
+    }
+
+    /// Party member `member` does healing double `skill` with whoever
+    /// does it with them, for the party: both pay their MP, the other
+    /// waits, as for [`Self::double`].
+    fn wheel(&mut self, party: &mut Party, member: usize, skill: usize) -> Option<Sfx> {
+        let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
+            return None;
+        };
+        let hp = skills::mend_hp(party, member, skill)?;
+        let (doer, giver) = skills::pair(party, member, skill)?;
+        let (theirs, own) = (
+            party[doer].price(tech, None),
+            party[giver].price(spell, None),
+        );
+        self.pay(party, doer, theirs);
+        self.pay(party, giver, own);
+        party[giver].lean_with(spell, skills::CAST_STEP);
+        let other = Fighter::Party(if doer == member { giver } else { doer });
+        let rank = u32::from(SKILLS[skill].rank);
+        self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
+        self.phase = Phase::Act(Act::Wheel { doer, hp }, 0);
+        Some(Sfx::Slash)
+    }
+
+    /// Where a healing double's shuriken is `t` ticks into its whirl
+    /// round the party, from `doer`, a little over once round; `None`
+    /// before and after.
+    fn wheel_at(&self, doer: usize, t: i32, party: &Party) -> Option<Point> {
+        if !(0..=i32::from(WHEEL_TICKS)).contains(&t) {
+            return None;
+        }
+        let standing = (0..party.len()).filter(|&m| party[m].hp > 0);
+        let centres = standing.map(|m| self.body(Fighter::Party(m)).center());
+        let (low, high) = centres.fold(None, |around: Option<(Point, Point)>, p| match around {
+            None => Some((p, p)),
+            Some((a, b)) => Some((a.component_min(p), b.component_max(p))),
+        })?;
+        let (middle, half) = ((low + high) / 2, (high - low) / 2 + Point::new(14, 12));
+        let from = self.body(Fighter::Party(doer)).center() - middle;
+        let round = &sweep::ROUND;
+        let start = (0..round.len())
+            .max_by_key(|&i| round[i].0 * from.x.signum() + round[i].1 * from.y.signum())
+            .unwrap_or(0) as i32;
+        let steps = round.len() as i32 * 5 / 4;
+        let step = (start + t * steps / i32::from(WHEEL_TICKS)).rem_euclid(round.len() as i32);
+        let (x, y) = round[step as usize];
+        Some(middle + Point::new(x * half.x, y * half.y) / 64)
     }
 
     /// Party member `who`'s technique done `reach`'s way at monster
@@ -2919,6 +2982,22 @@ impl Battle {
                     }
                     Act::Puff(_) if ticks >= PUFF_TICKS => self.phase = self.after_act(),
                     Act::Puff(_) => {}
+                    // Round the party, then everyone standing healed.
+                    Act::Wheel { hp, .. } if ticks >= WHEEL_TICKS => {
+                        let mut healed = 0;
+                        for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
+                            stats.hp = stats.hp.saturating_add(hp).min(stats.max_hp);
+                            self.popup(self.spots[m], hp, Number::Hp);
+                            healed |= 1 << m;
+                        }
+                        let heal = Act::Heal {
+                            party: healed,
+                            enemies: 0,
+                        };
+                        self.phase = Phase::Act(heal, 0);
+                        sound = Some(Sfx::Heal);
+                    }
+                    Act::Wheel { .. } => {}
                     Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = self.after_act(),
                     Act::Heal { .. } => {}
                     Act::Vanish(e) => {
@@ -4556,6 +4635,20 @@ impl Battle {
             };
             for at in thrown.into_iter().chain(course.petals(t)) {
                 draw_effect(d, sheet, width, at, frame * FX_FRAME)?;
+            }
+        }
+        // A healing double's shuriken round the party, leaves behind it.
+        if let Phase::Act(Act::Wheel { doer, .. }, t) = self.phase {
+            let t = i32::from(t);
+            for k in (0..=WHEEL_LEAVES).rev() {
+                let Some(at) = self.wheel_at(doer, t - 2 * k, party) else {
+                    continue;
+                };
+                let (sheet, width, frame) = match k {
+                    0 => (&FX_SHURIKEN, 23, t / 2 % 2),
+                    _ => (&FX_PETAL, 12, (t / 3 + k) % 6),
+                };
+                draw_effect(d, sheet, width, at, frame as u16 * FX_FRAME)?;
             }
         }
         // A status's bubble, up and to the right of the head, out of the

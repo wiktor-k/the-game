@@ -2899,6 +2899,14 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             write!(does, "{} +{n}", growth.short())
         }
         Kind::Gain(growth, n) => write!(does, "Learn {} +{n}", growth.short()),
+        // Healing everyone: how much, as their partner heals.
+        Kind::Double { .. } if skills::mends(skill) => match shares {
+            Some((_, partner, _)) => {
+                let hp = skills::mend_hp(party, member, skill).unwrap_or(power);
+                write!(does, "Heals {hp} HP each, with {}", party[partner].name)
+            }
+            None => write!(does, "Heals each, rank {rank}"),
+        },
         Kind::Double { spell, .. } => {
             let element = SKILLS[spell].element().map_or("", items::Spell::name);
             match shares {

@@ -42,10 +42,12 @@
 ; - a double technique, as in Chrono Trigger: one does the technique, a
 ;   line or a zone one, and another gives it the spell's element; both
 ;   listed before. n in a hundred of a plain attack's damage to each foe
-;   reached, the element counting as for the spell, its status too. Never
-;   learnt: in the Skill list of either while one knows the technique and
-;   the other the spell. Each pays the MP of theirs, and both wait (rank
-;   too) as if each had done it.
+;   reached, the element counting as for the spell, its status too. With
+;   a healing spell and (heal n) in place of (hit n), it's for the party:
+;   everyone standing healed n in a hundred of what the spell heals as the
+;   partner casts it. Never learnt: in the Skill list of either while one
+;   knows the technique and the other the spell. Each pays the MP of
+;   theirs, and both wait (rank too) as if each had done it.
 ;
 ; (steal id "Name" (mp n) (learn n) "About.")
 ; (scan id "Name" (mp n) (learn n) "About."): at a foe, its HP, its
@@ -126,6 +128,10 @@
   "Passing Cut through a trail of fire.")
 (double frost-skip "Frost Skip" (of stone-skip ice) (hit 130)
   "Stone Skip with a stone of ice.")
+; Healing: the shuriken round the party instead, everyone healed by 130 in a
+; hundred of the partner's Care.
+(double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4)
+  "Pinwheel flung round the party in a whirl of leaves that heal.")
 
 (steal steal "Steal" (mp 2) (learn 120) (master 100)
   "Takes something a foe has.")

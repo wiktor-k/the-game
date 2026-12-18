@@ -9643,6 +9643,65 @@ mod battle_tests {
         }
     }
 
+    /// A healing double, Leaf Wheel: aimed at the party, both pay, and
+    /// after the shuriken's whirl round them everyone standing heals by
+    /// its share of the partner's Care.
+    #[test]
+    fn leaf_wheel_heals_everyone() {
+        let mut game = fight(0);
+        let _ = game.party.push(crate::items::Stats::new(1));
+        let (pinwheel, care, wheel) = (
+            skill_index("pinwheel"),
+            skill_index("heal"),
+            skill_index("leaf-wheel"),
+        );
+        game.party[0].learnt[pinwheel] = 1;
+        game.party[1].learnt[care] = 1;
+        for stats in game.party.iter_mut() {
+            (stats.max_hp, stats.hp, stats.max_mp, stats.mp) = (999, 100, 50, 50);
+        }
+        for _ in 0..200 {
+            if game.battle.as_ref().unwrap().commanding() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        let Fighter::Party(m) = game.battle.as_ref().unwrap().turn_and_wait(0).0 else {
+            panic!("a monster's turn");
+        };
+        let hp = skills::mend_hp(&game.party, m, wheel).unwrap();
+        assert!(hp > 30, "{hp}");
+        let list = battle::skill_list(&game.party, m);
+        let at = list.iter().position(|&(s, _)| s == wheel).expect("listed");
+        let press = |game: &mut Game, button: Buttons| {
+            game.update(button);
+            game.update(Buttons::default());
+        };
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        press(&mut game, down);
+        press(&mut game, A);
+        for _ in 0..at {
+            press(&mut game, down);
+        }
+        // Into the party, all of them at once.
+        press(&mut game, A);
+        press(&mut game, A);
+        let mp = |s: &str| assets::SKILLS[skill_index(s)].mp;
+        assert_eq!(
+            (game.party[0].mp, game.party[1].mp),
+            (50 - mp("pinwheel"), 50 - mp("heal"))
+        );
+        for _ in 0..80 {
+            game.update(Buttons::default());
+        }
+        for stats in &game.party {
+            assert!(stats.hp >= 100 + hp - 30, "{}: {}", stats.name, stats.hp);
+        }
+    }
+
     /// Ranks, as in Final Fantasy X: defending brings the next turn sooner
     /// than attacking; the turn column shows it while choosing, and it
     /// holds once chosen.

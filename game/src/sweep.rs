@@ -25,7 +25,7 @@ const SHORT: i32 = 12;
 /// Petals in a spin.
 const PETALS: usize = 6;
 /// Points round a circle 64 across: cosines and sines.
-const ROUND: [(i32, i32); 32] = [
+pub(crate) const ROUND: [(i32, i32); 32] = [
     (64, 0),
     (63, 12),
     (59, 24),

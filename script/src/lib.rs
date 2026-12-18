@@ -1150,14 +1150,19 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
 }
 
 /// A double technique, from what's in its form but its rank: a technique
-/// reaching a line or a zone, and an elemental spell, both listed before.
+/// reaching a line or a zone, and an elemental spell, `(hit n)`, or
+/// healing, `(heal n)`, both listed before.
 fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Result<Skill, String> {
-    let usage =
-        || format!("line {line}: expected (double id \"Name\" (of tech spell) (hit n) \"About.\")");
+    let usage = || {
+        format!(
+            "line {line}: expected (double id \"Name\" (of tech spell) (hit n) \"About.\"), or (heal n)"
+        )
+    };
     let [id, name, of, hit, about] = args else {
         return Err(usage());
     };
-    let (("of", [tech, spell], _), ("hit", [hit], _)) = (form(of)?, form(hit)?) else {
+    let (("of", [tech, spell], _), (how @ ("hit" | "heal"), [hit], _)) = (form(of)?, form(hit)?)
+    else {
         return Err(usage());
     };
     let find = |what: &Expr| {
@@ -1168,11 +1173,14 @@ fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Resul
             .ok_or(format!("line {line}: no skill {id} before it"))
     };
     let (tech, spell) = (find(tech)?, find(spell)?);
-    match (skills[tech].kind, skills[spell].kind) {
-        (SkillKind::Tech(_, reach), SkillKind::Spell(..)) if reach != Reach::One => {}
+    match (skills[tech].kind, skills[spell].kind, how) {
+        (SkillKind::Tech(_, reach), SkillKind::Spell(..), "hit")
+        | (SkillKind::Tech(_, reach), SkillKind::Heal(_), "heal")
+            if reach != Reach::One => {}
         _ => {
             return Err(format!(
-                "line {line}: a double is a technique reaching a line or a zone, and a spell"
+                "line {line}: a double is a technique reaching a line or a zone, and a spell \
+                 (hit n) or healing (heal n)"
             ));
         }
     }
@@ -5440,6 +5448,12 @@ mod tests {
         assert!(with(r#"(double fq "FQ" (of q f) (hit 150) "")"#).is_err());
         assert!(with(r#"(double ff "FF" (of c c) (hit 150) "")"#).is_err());
         assert!(with(r#"(double fx "FX" (of c x) (hit 150) "")"#).is_err());
+        // Healing, with (heal n); not the other way round.
+        let heal = r#"(spell h "H" (heal 30) (mp 4) (learn 1) "")"#;
+        let with_heal = |double: &str| skills(&format!("{src} {heal} {double}"));
+        assert!(with_heal(r#"(double ch "CH" (of c h) (heal 130) "")"#).is_ok());
+        assert!(with_heal(r#"(double ch "CH" (of c h) (hit 130) "")"#).is_err());
+        assert!(with_heal(r#"(double cf "CF" (of c f) (heal 130) "")"#).is_err());
         // Mastering: in its place, or beside it.
         let master = |src: &str| skills(src).map(|list| list[0].master);
         let better =

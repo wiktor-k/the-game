@@ -849,7 +849,25 @@ pub fn scroll_of(skill: usize) -> usize {
 
 /// Whether `skill` is cast at one of the party: healing, or a Mirror.
 pub fn on_party(skill: usize) -> bool {
-    heals(skill) || matches!(SKILLS[skill].kind, Kind::Mirror(_) | Kind::Boost(_))
+    heals(skill) || mends(skill) || matches!(SKILLS[skill].kind, Kind::Mirror(_) | Kind::Boost(_))
+}
+
+/// Whether `skill` is a double technique healing the party, in battle.
+pub fn mends(skill: usize) -> bool {
+    matches!(SKILLS[skill].kind, Kind::Double { spell, .. } if matches!(SKILLS[spell].kind, Kind::Heal(_)))
+}
+
+/// What healing double `skill` heals each of the party by, done with
+/// party member `m`: its `(heal n)` in a hundred of what its healing
+/// heals as the one giving it casts it.
+pub fn mend_hp(party: &[Stats], m: usize, skill: usize) -> Option<u16> {
+    let (Kind::Double { hit, spell, .. }, Some((_, giver))) =
+        (SKILLS[skill].kind, pair(party, m, skill))
+    else {
+        return None;
+    };
+    let plain = u32::from(party[giver].power(spell, None));
+    Some((plain * u32::from(hit) / 100).max(1) as u16)
 }
 
 /// Whether `skill` heals: one of the party, or mastered, everyone.
@@ -863,14 +881,15 @@ pub fn heals(skill: usize) -> bool {
 
 /// Whether `skill` heals everyone.
 pub fn heals_all(skill: usize) -> bool {
-    heals(skill)
-        && matches!(
-            SKILLS[skill].kind,
-            Kind::Star {
-                spread: Spread::All,
-                ..
-            }
-        )
+    mends(skill)
+        || heals(skill)
+            && matches!(
+                SKILLS[skill].kind,
+                Kind::Star {
+                    spread: Spread::All,
+                    ..
+                }
+            )
 }
 
 /// Who does double technique `skill` with party member `m`: the one doing
