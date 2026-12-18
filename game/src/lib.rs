@@ -1786,6 +1786,7 @@ impl Game {
         if gained || self.party.len() > members {
             self.play(Sfx::Item);
         }
+        self.wake_dozers(input.b);
         if self.encounter_cooldown > 0 {
             self.encounter_cooldown -= 1;
         } else if self.battle.is_none()
@@ -1899,7 +1900,16 @@ impl Game {
                 shown.walk = self.tick + 1;
                 return shown.draw(d);
             }
-            return actor.draw(d);
+            // A monster dancing hops, one eating nibbles.
+            let npc = self.npcs.iter().find(|n| core::ptr::eq(&n.actor, actor));
+            let lift = match npc.and_then(|n| n.idle) {
+                Some(npc::Idle::Dance) if (self.tick / 6).is_multiple_of(2) => 2,
+                Some(npc::Idle::Eat) if (self.tick / 10).is_multiple_of(2) => -1,
+                _ => 0,
+            };
+            let mut shown = *actor;
+            shown.pos.y -= lift * actor::SUBPX;
+            return shown.draw(d);
         };
         let look = battle.look(fighter, &self.party);
         if !look.visible {
@@ -2081,14 +2091,14 @@ impl Game {
     }
 
     /// A monster NPC close enough to attack: right next to the player, or
-    /// with the player within its reach ahead of it, the quarter of a
+    /// with the player within its sight ahead of it, the quarter of a
     /// circle it faces; one in ambush, unseen, all round it. Lurking ones
-    /// too.
+    /// too. Not one dozing, see [`Npc::sight`].
     fn monster_near(&self) -> Option<(usize, u16)> {
         let player = self.player.hitbox();
         self.npcs.iter().enumerate().find_map(|(i, npc)| {
             let body = npc.actor.hitbox();
-            let reach = 2 + i32::from(npc.def.reach) * map::TILE;
+            let reach = 2 + npc.sight()?;
             let touching = overlaps(&body.offset(2), &player);
             let around = npc.def.ambush && overlaps(&body.offset(reach), &player);
             // Centre to centre: its reach from the edges of both.
@@ -2106,6 +2116,25 @@ impl Game {
                 && (touching || around || seen);
             npc.monster.filter(|_| near).map(|m| (i, m))
         })
+    }
+
+    /// Monsters dozing within a tile of the leader wake, unless the leader
+    /// is `sneaking` (B held, walking slowly): an alarm, and they face them.
+    fn wake_dozers(&mut self, sneaking: bool) {
+        if sneaking || self.battle.is_some() {
+            return;
+        }
+        let (near, feet) = (self.player.hitbox().offset(map::TILE), self.player.feet());
+        for (i, npc) in self.npcs.iter_mut().enumerate() {
+            let dozing = npc.idle == Some(npc::Idle::Doze) && npc.present();
+            if dozing && overlaps(&npc.actor.hitbox(), &near) {
+                npc.idle = None;
+                npc.actor.dir = Dir::towards(npc.actor.feet(), feet);
+                let who = npc::Bubbler::Npc(i);
+                self.emotes.retain(|&(w, _, _)| w != who);
+                let _ = self.emotes.push((who, assets::ALERT as u8, 0));
+            }
+        }
     }
 
     /// A battle with NPC `npc` as `monster`, sneaked up on: `strike` at it
@@ -3374,7 +3403,8 @@ impl Game {
             )?;
         }
         // Monsters asleep, a sleepy bubble over each.
-        for npc in self.npcs.iter().filter(|n| n.asleep && n.present()) {
+        let asleep = |n: &&Npc| n.asleep || n.idle == Some(npc::Idle::Doze);
+        for npc in self.npcs.iter().filter(asleep).filter(|n| n.present()) {
             let sheet = assets::EMOTES[assets::SLEEPY];
             let size = sheet.size();
             let at = npc.actor.px() + Point::new(8 - size.width as i32 / 2, -(size.height as i32));
@@ -9717,6 +9747,59 @@ mod battle_tests {
         assert!(!starts(Point::new(86, 46)), "behind");
         assert!(!starts(Point::new(56, 16)), "beside");
         assert!(starts(Point::new(66, 46)), "touching it from behind");
+    }
+
+    /// A monster busy with something sees less: eating, half as far;
+    /// dozing, nothing, not even touched by someone sneaking (B held),
+    /// while anyone else within a tile wakes it, and it fights. `(doze …)`
+    /// is over after its ticks.
+    #[test]
+    fn busy_monsters_see_less() {
+        let game_with = |feet: Point, idle: npc::Idle| {
+            let mut game = Game::with_map(Map::new(arena_with(0, &[], (2, false))), feet);
+            game.npcs[0].idle = Some(idle);
+            game
+        };
+        // It's at (56, 46), facing left: 30 pixels ahead is in its sight.
+        let mut game = game_with(Point::new(26, 46), npc::Idle::Eat);
+        game.update(Buttons::default());
+        assert!(game.battle.is_none(), "seen eating");
+        game.npcs[0].idle = None;
+        game.update(Buttons::default());
+        assert!(game.battle.is_some(), "not seen");
+        let sneak = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        let mut game = game_with(Point::new(66, 46), npc::Idle::Doze);
+        for _ in 0..10 {
+            game.update(sneak);
+        }
+        assert!(game.battle.is_none(), "touched dozing");
+        assert_eq!(
+            game.npcs[0].idle,
+            Some(npc::Idle::Doze),
+            "woken by sneaking"
+        );
+        game.update(Buttons::default());
+        assert!(game.battle.is_some(), "slept on");
+        // A script's doze, for so long.
+        let map = arena_with(0, &[], (2, false));
+        let ops = [npc::Op::Idle(npc::Idle::Doze, 5), npc::Op::Wait(u16::MAX)];
+        let def = NpcDef {
+            ops: std::vec::Vec::from(ops).leak(),
+            start: Some(0),
+            ..map.npcs[0]
+        };
+        let npcs = std::vec![def].leak();
+        let map = Box::leak(Box::new(MapData { npcs, ..*map }));
+        let mut game = Game::with_map(Map::new(map), Point::new(10, 10));
+        game.update(Buttons::default());
+        assert_eq!(game.npcs[0].idle, Some(npc::Idle::Doze));
+        for _ in 0..6 {
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.npcs[0].idle, None, "still dozing");
     }
 
     /// A monster in ambush is nowhere to be seen until the player comes

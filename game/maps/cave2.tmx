@@ -361,84 +361,42 @@
   <object id="16" name="snake" x="392" y="206">
    <properties>
     <property name="monster" value="snake"/>
-    <property name="script">(on start
-  (loop
-    (walk right 4)
-    (wait 30)
-    (walk left 4)
-    (wait 30)))</property>
    </properties>
    <point/>
   </object>
   <object id="17" name="snake" x="104" y="366">
    <properties>
     <property name="monster" value="snake"/>
-    <property name="script">(on start
-  (loop
-    (walk right 4)
-    (wait 40)
-    (walk left 4)
-    (wait 40)))</property>
    </properties>
    <point/>
   </object>
   <object id="18" name="snake" x="584" y="254">
    <properties>
     <property name="monster" value="snake"/>
-    <property name="script">(on start
-  (loop
-    (walk down 4)
-    (wait 30)
-    (walk up 4)
-    (wait 30)))</property>
    </properties>
    <point/>
   </object>
   <object id="19" name="skull" x="120" y="302">
    <properties>
     <property name="monster" value="skull"/>
-    <property name="script">(on start
-  (loop
-    (walk up 1)
-    (wait 50)
-    (walk down 1)
-    (wait 50)))</property>
    </properties>
    <point/>
   </object>
   <object id="20" name="skull" x="520" y="110">
    <properties>
     <property name="monster" value="skull"/>
-    <property name="script">(on start
-  (loop
-    (walk right 2)
-    (wait 60)
-    (walk left 2)
-    (wait 60)))</property>
    </properties>
    <point/>
   </object>
   <object id="21" name="skull" x="360" y="366">
    <properties>
     <property name="monster" value="skull"/>
-    <property name="script">(on start
-  (loop
-    (walk left 4)
-    (wait 40)
-    (walk right 4)
-    (wait 40)))</property>
    </properties>
    <point/>
   </object>
   <object id="22" name="snake" x="168" y="462">
    <properties>
     <property name="monster" value="snake"/>
-    <property name="script">(on start
-  (loop
-    (walk right 5)
-    (wait 30)
-    (walk left 5)
-    (wait 30)))</property>
    </properties>
    <point/>
   </object>
@@ -446,12 +404,6 @@
    <properties>
     <property name="level" type="int" value="1"/>
     <property name="monster" value="bat"/>
-    <property name="script">(on start
-  (loop
-    (walk right 6)
-    (wait 20)
-    (walk left 6)
-    (wait 20)))</property>
    </properties>
    <point/>
   </object>

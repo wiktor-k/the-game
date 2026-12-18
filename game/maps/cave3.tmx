@@ -140,6 +140,7 @@
    <properties>
     <property name="monster" value="flam"/>
     <property name="defeated" value="cyclops-beaten"/>
+    <property name="script">(on start (loop (chat 300)))</property>
    </properties>
    <point/>
   </object>
@@ -147,6 +148,7 @@
    <properties>
     <property name="monster" value="flam"/>
     <property name="defeated" value="cyclops-beaten"/>
+    <property name="script">(on start (loop (chat 300)))</property>
    </properties>
    <point/>
   </object>
@@ -169,12 +171,6 @@
    <properties>
     <property name="monster" value="flam"/>
     <property name="random" type="bool" value="true"/>
-    <property name="script">(on start
-  (loop
-    (walk right 3)
-    (wait 40)
-    (walk left 3)
-    (wait 40)))</property>
     <property name="when" value="cyclops-beaten"/>
    </properties>
    <point/>
@@ -183,12 +179,6 @@
    <properties>
     <property name="monster" value="flam"/>
     <property name="random" type="bool" value="true"/>
-    <property name="script">(on start
-  (loop
-    (walk up 3)
-    (wait 50)
-    (walk down 3)
-    (wait 50)))</property>
     <property name="when" value="cyclops-beaten"/>
    </properties>
    <point/>
@@ -197,12 +187,6 @@
    <properties>
     <property name="monster" value="flam"/>
     <property name="random" type="bool" value="true"/>
-    <property name="script">(on start
-  (loop
-    (walk right 4)
-    (wait 30)
-    (walk left 4)
-    (wait 30)))</property>
     <property name="when" value="cyclops-beaten"/>
    </properties>
    <point/>

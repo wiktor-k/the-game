@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{CARD_CASE, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
+    assets::{CARD_CASE, CHATTER, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
     items::{self, Party, Poses, SLOTS, Spell, Stats, cursed},
@@ -270,6 +270,8 @@ pub enum Op {
     /// A tile's step in a free direction, at random, staying this many
     /// tiles from where the NPC started.
     Wander(u8),
+    /// Busy for so many ticks, see [`Idle`].
+    Idle(Idle, u16),
     Jump(u16),
     End,
     Ask(&'static str),
@@ -737,6 +739,26 @@ impl World<'_> {
     }
 }
 
+/// What a monster is busy with on the map, for a while: `(doze …)`,
+/// `(eat …)`, `(dance …)` or `(chat …)`. It changes what it sees, see
+/// [`Npc::sight`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Idle {
+    /// Asleep, a sleepy bubble over it: sees nothing, nor fights; wakes
+    /// when the leader comes within a tile, unless sneaking.
+    Doze,
+    /// Facing down, nibbling: sees half as far.
+    Eat,
+    /// Hopping and turning about.
+    Dance,
+    /// Facing whoever's nearest, bubbles going: sees half as far.
+    Chat,
+}
+
+/// Ticks between a dancer's turns, and a chatter's bubbles.
+const DANCE_TURN: u16 = 16;
+const CHAT_BUBBLE: u16 = 60;
+
 /// Whose head a bubble is over, see [`Op::Emote`]: an NPC's, by its
 /// index on the map, or a party member's, by their character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -767,6 +789,8 @@ enum Wait {
     /// The same, wandering: given up when something's in the way, so
     /// nobody waits on anybody for good.
     Stroll(Dir, i32),
+    /// Busy, see [`Idle`], for so many more ticks, or till woken.
+    Idle(u16),
     /// Until our text box is closed.
     Say,
     /// Until our question is answered; the `Ask` op's index.
@@ -841,6 +865,8 @@ pub struct Npc {
     /// A monster sung to sleep with the Lullaby: still, and no fight
     /// unless struck, until the map's left.
     pub asleep: bool,
+    /// What it's busy with, if anything, see [`Idle`].
+    pub idle: Option<Idle>,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -865,6 +891,7 @@ impl Npc {
             lurking: def.ambush,
             veiled: def.secret,
             asleep: false,
+            idle: None,
             monster: def.monster,
             start: Thread::new(def.start),
             talk: None,
@@ -876,6 +903,18 @@ impl Npc {
     /// Runs its `start` section again from the top.
     pub fn restart(&mut self) {
         self.start = Thread::new(self.def.start);
+        self.idle = None;
+    }
+
+    /// How far ahead a monster sees, in pixels: its `reach`, half that
+    /// eating or chatting, nothing dozing.
+    pub fn sight(&self) -> Option<i32> {
+        let reach = i32::from(self.def.reach) * TILE;
+        match self.idle {
+            Some(Idle::Doze) => None,
+            Some(Idle::Eat | Idle::Chat) => Some(reach / 2),
+            _ => Some(reach),
+        }
     }
 
     /// Puts it at `feet` instead, as if it had started there.
@@ -977,6 +1016,26 @@ impl Npc {
         }
     }
 
+    /// A tick of being busy, `left` ticks to go: a dancer turns now and
+    /// then, a chatter's bubbles come and go.
+    fn idling(&mut self, left: u16, me: usize, world: &mut World) {
+        match self.idle {
+            Some(Idle::Dance) if left.is_multiple_of(DANCE_TURN) => {
+                self.actor.dir = match self.actor.dir {
+                    Dir::Down => Dir::Left,
+                    Dir::Left => Dir::Up,
+                    Dir::Up => Dir::Right,
+                    Dir::Right => Dir::Down,
+                };
+            }
+            Some(Idle::Chat) if left.is_multiple_of(CHAT_BUBBLE) => {
+                let said = CHATTER[usize::from(left / CHAT_BUBBLE) % CHATTER.len()];
+                let _ = world.emotes.push((Bubbler::Npc(me), said as u8));
+            }
+            _ => {}
+        }
+    }
+
     /// Runs `thread` until it has to wait.
     fn run(&mut self, thread: &mut Thread, me: usize, world: &mut World) {
         let mut moved = 0;
@@ -987,6 +1046,12 @@ impl Npc {
                     thread.wait = Wait::Ticks(n - 1);
                     break;
                 }
+                Wait::Idle(n) if n > 0 && self.idle.is_some() => {
+                    thread.wait = Wait::Idle(n - 1);
+                    self.idling(n, me, world);
+                    break;
+                }
+                Wait::Idle(_) => self.idle = None,
                 Wait::Walk(dir, left, speed) if left > 0 => {
                     moved = self.walk(dir, speed.min(left), me, world);
                     thread.wait = Wait::Walk(dir, left - moved, speed);
@@ -1259,6 +1324,29 @@ impl Npc {
                         self.actor.dir = dir;
                         thread.wait = Wait::Stroll(dir, TILE * SUBPX);
                     }
+                }
+                Op::Idle(idle, ticks) => {
+                    self.idle = Some(idle);
+                    self.actor.walk = 0;
+                    match idle {
+                        Idle::Eat => self.actor.dir = Dir::Down,
+                        Idle::Chat => {
+                            let feet = self.actor.feet();
+                            let others = (world.actors.iter().enumerate().skip(1))
+                                .filter(|&(i, &(_, level))| {
+                                    i != me + 1 && level == self.actor.level
+                                })
+                                .map(|(_, (hitbox, _))| hitbox.center() + Point::new(0, 6) - feet);
+                            let near = others
+                                .filter(|d| d.x.abs() <= 3 * TILE && d.y.abs() <= 3 * TILE)
+                                .min_by_key(|d| d.x * d.x + d.y * d.y);
+                            if let Some(d) = near {
+                                self.actor.dir = Dir::towards(Point::zero(), d);
+                            }
+                        }
+                        _ => {}
+                    }
+                    thread.wait = Wait::Idle(ticks);
                 }
                 Op::Jump(target) => thread.pc = target,
                 Op::End => thread.wait = Wait::Done,

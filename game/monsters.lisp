@@ -1,5 +1,6 @@
 ; Monsters. Place one in a map with an object property `monster` naming it;
-; give it a script to make it wander. Touching one starts a battle.
+; it does its kind's routine there, or a script of its own. Touching one
+; starts a battle, as does coming into its sight.
 ;
 ; (monster id "Name" "Sprite" (hp n) (attack n) (defense n) (speed n) (ap n) (gold n))
 ; - Sprite: a folder in assets/ninja-adventure/Actor/Monster, or for a boss in
@@ -16,6 +17,13 @@
 ; - speed: how often its turn comes, compared with the party's.
 ; - (luck n): optional, 10 if not; its strikes land its luck in a hundred of
 ;   the target's, from 25 to 95 times in a hundred.
+; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
+;   placed without a `reach`.
+; - (routine …): optional, what it does on the map, over and over, placed
+;   without a script or an ambush: map script steps, among them (doze
+;   ticks), asleep, seeing nothing, woken by the leader within a tile unless
+;   sneaking; (eat ticks) and (chat ticks), seeing half as far; (dance
+;   ticks), hopping and turning about.
 ; - ap, gold: what beating it gives: AP teaches the scrolls in the party's
 ;   weapons, gold goes in the purse.
 ;
@@ -76,6 +84,7 @@
 ; Struck, a slime may split in two, each with half its HP.
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (about "Splits when struck.")
+  (routine (wander 2) (wait 40) (wander 2) (one-of (dance 150) (wait 60)) (wander 2) (wait 60))
   (rare gold-slime 5)
   (on hit (when (chance 25) (say "The slime splits!") (split)))
   (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop mind-scroll 6) (drop onigiri 30) (drop apple 50)))
@@ -86,15 +95,21 @@
   (on dead (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (about "Drinks blood to heal.")
+  (sight 2)
+  (routine (wander 3) (wait 20) (wander 3) (wait 20) (wander 3) (doze 360))
   (immune rock)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
   (about "Lies in the grass, quick to bite.")
+  (sight 2)
+  (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (about "Old bones that throw rocks.")
+  (sight 3)
+  (routine (wander 3) (wait 50) (wander 3) (wait 50))
   (immune ice)
   (on turn (when (chance 10) (rock 35)) (attack))
   (on dead
@@ -107,6 +122,8 @@
   (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (about "A living flame. Fire feeds it.")
+  (sight 2)
+  (routine (wander 3) (wait 30) (chat 300) (wander 3) (wait 40))
   (absorb fire)
   (on turn (when (chance 15) (fire 30)) (attack))
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
@@ -114,12 +131,15 @@
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (about "Its spores heal it.")
+  (routine (doze 480) (wander 1) (wait 60))
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
   (on dead
     (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
     (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (about "Its bite drains.")
+  (sight 3)
+  (routine (wait 150) (wander 2) (wander 2) (wander 2))
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead
     (drop question-seed 1) (drop spider-card 5) (drop fury-scroll 6) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
@@ -127,6 +147,8 @@
 ; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
   (about "Fond of apples and cookies.")
+  (sight 2)
+  (routine (wander 3) (wait 30) (eat 240) (wander 3) (wait 40))
   (rare gold-racoon 5)
   (on item apple (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
   (on item cookie (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
@@ -208,6 +230,8 @@
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (about "Saps MP.")
+  (sight 2)
+  (routine (wander 3) (wait 25) (wander 3) (wait 25) (doze 240))
   (immune rock)
   (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
   (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))

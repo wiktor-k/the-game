@@ -138,7 +138,8 @@ object, placed where its feet are. Properties:
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again, unless it has `away`.
 - `reach`: for monsters, how far in tiles it sees the player coming and
-  attacks (default 1; 0 is touching it): only ahead of it, in the quarter
+  attacks (by default its kind's `(sight n)`, see `monsters.lisp`; 0 is
+  touching it), less while it's busy (see `game/README.md`): only ahead of it, in the quarter
   of a circle it faces; beside or behind it, only touching it starts a
   battle. One in `ambush`, unseen, springs all round.
 - `ambush`: for monsters, `true` keeps it unseen until it attacks; it jumps

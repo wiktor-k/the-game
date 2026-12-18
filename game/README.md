@@ -255,7 +255,21 @@ speaks (`(spread)`, `(turn-to hana)`); at the elder's, side by side.
 The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
 (or a character's, for a monster that looks like a person). In a map, a
 point object with a `monster` property naming one places it; a `sprite`
-gives it other looks, a `script` makes it wander, like any NPC.
+gives it other looks. It does its kind's `(routine …)` there, over and
+over, unless it has a `script` of its own or lies in ambush: wandering
+and waiting, and being busy for a while (`npc::Idle`), which changes what
+it sees (`Npc::sight`):
+
+| Step | Looks | Sees |
+| ---- | ----- | ---- |
+| `(doze ticks)` | still, a sleepy bubble | nothing; no fight even touched, but the leader within a tile wakes it (an alarm bubble, facing them) unless sneaking with B held |
+| `(eat ticks)` | facing down, nibbling | half as far |
+| `(chat ticks)` | facing whoever's nearest, bubbles in turn | half as far |
+| `(dance ticks)` | hopping, turning every `DANCE_TURN` ticks | as far as ever, all round as it turns |
+
+Slimes dance now and then, bats and mushrooms doze, snakes doze or eat,
+racoons eat, flams chat, spiders sit still a while, then scuttle; skulls
+just patrol.
 
 What a monster does in battle is its script: see
 [`script/README.md`](../script/README.md), Battle scripts. What it leaves
@@ -318,7 +332,8 @@ The Lullaby on the flute puts them to sleep: their next turn is lost
 plain damage.
 
 A battle starts when the party touches a monster, or steps into its sight
-(its `reach`, ahead of it, see `maps/README.md`). Monsters within three
+(its `reach`, ahead of it, see `maps/README.md`; its kind's `(sight n)`
+if not given). Monsters within three
 tiles of that one join it. Sneaking up on one from beside or behind
 (walking, with B held, helps) and pressing A from up to a tile away
 (`FIRST_STRIKE`) is a first strike: the leader's plain Attack lands

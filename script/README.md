@@ -250,6 +250,26 @@ the step when someone gets in the way, so nobody waits on it for good.
 (loop (wander 3) (one-of (wait 40) (wait 90)))
 ```
 
+## `doze`, `eat`, `chat`, `dance`
+
+```
+(doze ticks)
+(eat ticks)
+(chat ticks)
+(dance ticks)
+```
+
+Map, for monsters. Busy for so many ticks, which changes what it sees:
+dozing, nothing, until the leader comes within a tile without sneaking;
+eating (facing down) or chatting (facing whoever's nearest, bubbles going),
+half as far; dancing, hopping and turning about, as far as ever. A
+monster kind's `(routine …)` in `monsters.lisp` is made of these and the
+other map steps.
+
+```lisp
+(routine (wander 3) (wait 30) (eat 240) (wander 3) (wait 40))
+```
+
 ## `face`
 
 ```

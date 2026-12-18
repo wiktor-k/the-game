@@ -412,6 +412,16 @@ fn main() {
         "/// Over monsters a Lullaby put to sleep.\npub const SLEEPY: usize = {sleepy};"
     )
     .unwrap();
+    let emote = |name: &str| script::EMOTES.iter().position(|&e| e == name).unwrap();
+    writeln!(
+        code,
+        "/// Over monsters chatting, in turn; over one woken.\npub static CHATTER: [usize; 3] = [{}, {}, {}];\npub const ALERT: usize = {};",
+        emote("dots"),
+        emote("question"),
+        emote("content"),
+        emote("alert")
+    )
+    .unwrap();
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30,
     // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23,
     // petal 12×7, ember 8×12, glint 10×8 and ice shard 18×10.
@@ -1886,7 +1896,14 @@ fn convert_npc(
             let code = fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
             (code, Some(path))
         }
-        (None, None) => (String::new(), None),
+        // A monster does what its kind does, unless it lies in ambush.
+        (None, None) => match monster {
+            Some(m) if !matches!(props.get("ambush"), Some(BoolValue(true))) => {
+                let routine = &ctx.monsters[usize::from(m)].routine;
+                (routine.clone().unwrap_or_default(), None)
+            }
+            _ => (String::new(), None),
+        },
         _ => return Err("use either script or script-file".into()),
     };
     let level = match props.get("level") {
@@ -2492,8 +2509,8 @@ fn npc_def(
     }
     let reach = match object.properties.get("reach") {
         Some(tiled::PropertyValue::IntValue(n)) => u8::try_from(*n).map_err(|_| "bad reach")?,
-        // Monsters spring at whoever comes within a tile.
-        None if monster.is_some() => 1,
+        // Monsters see as far as their kind.
+        None if let Some(m) = monster => ctx.monsters[usize::from(m)].sight,
         None => 0,
         _ => return Err("reach must be an int, in tiles".into()),
     };

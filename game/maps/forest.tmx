@@ -364,24 +364,12 @@
   <object id="6" name="mushroom" x="72" y="428">
    <properties>
     <property name="monster" value="mushroom"/>
-    <property name="script">(on start
-  (loop
-    (walk up 1)
-    (wait 60)
-    (walk down 1)
-    (wait 60)))</property>
    </properties>
    <point/>
   </object>
   <object id="7" name="mushroom" x="120" y="428">
    <properties>
     <property name="monster" value="mushroom"/>
-    <property name="script">(on start
-  (loop
-    (walk up 1)
-    (wait 60)
-    (walk down 1)
-    (wait 60)))</property>
    </properties>
    <point/>
   </object>
@@ -395,48 +383,24 @@
   <object id="9" name="spider" x="216" y="364">
    <properties>
     <property name="monster" value="spider"/>
-    <property name="script">(on start
-  (loop
-    (walk left 2)
-    (wait 20)
-    (walk right 2)
-    (wait 20)))</property>
    </properties>
    <point/>
   </object>
   <object id="10" name="spider" x="104" y="188">
    <properties>
     <property name="monster" value="spider"/>
-    <property name="script">(on start
-  (loop
-    (walk down 2)
-    (wait 25)
-    (walk up 2)
-    (wait 25)))</property>
    </properties>
    <point/>
   </object>
   <object id="11" name="racoon" x="504" y="364">
    <properties>
     <property name="monster" value="racoon"/>
-    <property name="script">(on start
-  (loop
-    (walk left 3)
-    (wait 40)
-    (walk right 3)
-    (wait 40)))</property>
    </properties>
    <point/>
   </object>
   <object id="12" name="racoon" x="424" y="252">
    <properties>
     <property name="monster" value="racoon"/>
-    <property name="script">(on start
-  (loop
-    (walk down 2)
-    (wait 35)
-    (walk up 2)
-    (wait 35)))</property>
    </properties>
    <point/>
   </object>

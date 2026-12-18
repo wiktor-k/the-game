@@ -1214,7 +1214,7 @@ mod tests {
         let help = signature("(on touch (fight villain ", Position::new(0, 25)).unwrap();
         assert_eq!(help.signatures[0].label, "(fight npc monster)");
         assert_eq!(help.active_parameter, Some(1));
-        assert!(signature("(on touch (dance ", Position::new(0, 17)).is_none());
+        assert!(signature("(on touch (twirl ", Position::new(0, 17)).is_none());
     }
 
     #[test]

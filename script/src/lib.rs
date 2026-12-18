@@ -165,6 +165,9 @@ pub enum Op {
     /// A tile's step in a free direction, at random, staying this many tiles
     /// from where the NPC started.
     Wander(u8),
+    /// A monster busy for so many ticks: dozing, eating, dancing or
+    /// chatting, which changes what it sees.
+    Idle(Idle, u16),
     Jump(usize),
     End,
     /// Shows the text with a choice of the `Choice`s right after it, then
@@ -485,6 +488,7 @@ impl Op {
             }
             Op::OneOf(n) => format!("Op::OneOf({n})"),
             Op::Wander(n) => format!("Op::Wander({n})"),
+            Op::Idle(idle, ticks) => format!("Op::Idle(Idle::{idle:?}, {ticks})"),
             Op::TakePicked => "Op::TakePicked".into(),
             Op::Fight {
                 npc,
@@ -1957,6 +1961,21 @@ pub struct Song {
     pub battle: Option<SongEffect>,
 }
 
+/// What a monster is busy with on the map, see [`Op::Idle`]; the names
+/// match the game's `npc::Idle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Idle {
+    /// Asleep: sees nothing, and wakes when someone comes near, unless
+    /// they sneak.
+    Doze,
+    /// Sees half as far.
+    Eat,
+    /// Hops and turns about.
+    Dance,
+    /// Faces another of its kind nearby, bubbles going; sees half as far.
+    Chat,
+}
+
 /// What a song does played in battle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SongEffect {
@@ -2211,6 +2230,12 @@ pub struct Monster {
     /// A rare kind it is now and then instead, chance in a hundred:
     /// `(rare gold-slime 5)`.
     pub rare: Option<(String, u8)>,
+    /// How far ahead it sees, in tiles, placed without a `reach`:
+    /// `(sight n)`, 1 if not given.
+    pub sight: u8,
+    /// What it does on the map, placed without a script of its own: an NPC
+    /// script, `(on start (loop …))` of `(routine …)`'s steps.
+    pub routine: Option<String>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -2259,6 +2284,8 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             script: Script::default(),
             rare: None,
             steals: Vec::new(),
+            sight: 1,
+            routine: None,
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -2282,6 +2309,19 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 ("steal", [item, n], _) => {
                     m.steals
                         .push((symbol(item)?.to_owned(), int(n, 1..=99)? as u8));
+                    continue;
+                }
+                ("sight", [n], _) => {
+                    m.sight = int(n, 0..=8)? as u8;
+                    continue;
+                }
+                ("routine", steps, line) => {
+                    let steps: Vec<String> = steps.iter().map(|s| s.to_string()).collect();
+                    let source = format!("(on start (loop {}))", steps.join(" "));
+                    // Checked here, compiled for each one placed.
+                    compile(&source, flags, defs)
+                        .map_err(|e| format!("line {line}: {id}'s routine: {e}"))?;
+                    m.routine = Some(source);
                     continue;
                 }
                 ("rare", [kind, n], _) => {
@@ -4223,6 +4263,17 @@ impl<'a> Compiler<'a> {
             "wander" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Wander(int(&args[0], 1..=16)? as u8));
+            }
+            "doze" | "eat" | "dance" | "chat" => {
+                arity(1..=1)?;
+                let idle = match head {
+                    "doze" => Idle::Doze,
+                    "eat" => Idle::Eat,
+                    "dance" => Idle::Dance,
+                    _ => Idle::Chat,
+                };
+                let ticks = int(&args[0], 1..=u16::MAX.into())? as u16;
+                self.ops.push(Op::Idle(idle, ticks));
             }
             "one-of" => {
                 arity(1..=255)?;
@@ -6576,8 +6627,8 @@ mod tests {
     #[test]
     fn errors() {
         assert_eq!(
-            err("(on interact\n (dance))"),
-            "line 2:2: unknown command dance"
+            err("(on interact\n (twirl))"),
+            "line 2:2: unknown command twirl"
         );
         assert_eq!(
             err("(on interact (walk sideways))"),
