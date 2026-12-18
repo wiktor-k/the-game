@@ -28,6 +28,8 @@ them together.
 - `lsp/` – language server for the scripts: errors as you type,
   completion, formatting: [`lsp/README.md`](lsp/README.md); its VS Code
   extension: [`editors/vscode/`](editors/vscode/README.md).
+- `scripts/check.sh` – what has to pass before a commit: formatting,
+  clippy, the tests; how to work on the code: [`AGENTS.md`](AGENTS.md).
 
 `cargo build` / `cargo test` in the repository root cover `game`, `script`
 and `sim`.

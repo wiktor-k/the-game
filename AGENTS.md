@@ -1,0 +1,102 @@
+# Working on the-game
+
+Instructions for coding agents (and people) working in this repository.
+What the code does is in the READMEs: [`README.md`](README.md) (layout,
+simulator), [`game/README.md`](game/README.md) (rules and systems),
+[`game/maps/README.md`](game/maps/README.md) and
+[`game/maps/OVERVIEW.md`](game/maps/OVERVIEW.md) (maps),
+[`script/README.md`](script/README.md) (the script language). Known gaps
+and plans: [`TODO.md`](TODO.md).
+
+## Working with the owner
+
+- Keep explanations brief and to the point.
+- Small things can be done right away; bigger ones need clarifying
+  first. Before extensive work, ask for confirmation.
+- Story, scenes and new features the player sees: talk about them first,
+  implement once agreed.
+- Sometimes an 80% solution that's vastly simpler is better: suggest the
+  best way forward and ask which to take.
+- Don't do extra work nobody asked for. Mention it instead.
+- When asked for a mockup, make one. For UI changes, look at real
+  screenshots of the game (see Screenshots below), not just the code.
+- Commit and push after each step; the owner checks and reports back.
+
+## Code
+
+- Keep it as simple as possible, but no simpler: little code to
+  maintain, but no code golf. Correctness first, then readability.
+- Reuse existing libraries instead of writing things from scratch.
+- `game/` is `no_std` with no allocator: `heapless` collections, fixed
+  sizes. It runs on an RP2350 with 16 MB of flash, so keep an eye on
+  memory.
+- Content lives in data files the build compiles and checks:
+  `game/*.lisp` (items, skills, party, monsters, cards, songs, consts),
+  maps in `game/maps/` (Tiled), NPC scripts in the maps or `.lisp`
+  files beside them. Prefer data and scripts to special cases in Rust.
+- Follow the style around you: a doc comment on every item, saying what
+  it is or does in plain words; comments explain why.
+- Saves: the format only grows at the end, so older saves still load.
+  When what's saved changes, convert what older saves have.
+- Every change comes with tests; prefer ones that play the real maps and
+  scripts. Keep the READMEs in step with the code: they're technical
+  only, no story or advertising. Deferred work goes in `TODO.md`.
+
+## Before committing
+
+Run `scripts/check.sh`: it formats the code, and fails on any clippy
+warning, failing test or unformatted script. Never commit when it fails.
+Then commit and push to `main`.
+
+- Message: a short summary line, then what changed and why in plain
+  sentences (see `git log`).
+- End with an `Assisted-by:` trailer naming the agent and model, e.g.
+  `Assisted-by: Claude Opus 5.5 <noreply@anthropic.com>`. Never use
+  `Co-Authored-By`.
+- Touching the firmware, the web version or what they share (audio,
+  assets, memory use): build them too, see their READMEs.
+- In a sandbox where rustup can't add the firmware's target, set
+  `RUSTUP_TOOLCHAIN=stable` for the host builds.
+
+## Maps
+
+- The owner paints the maps and places the NPCs. Don't edit their maps
+  unasked, and never regenerate a map wholesale: change only what's
+  needed, and say what changed.
+- Every cell is painted (a test checks; deliberate gaps are listed in
+  it). Map ids are file names, unique, in any folder under `game/maps/`.
+- The world check (`game/src/world.rs`, a test) reports what can't be
+  reached, never runs, is never given, and more. The owner likes to fix
+  findings in their content themselves: allow them in `game/world.lisp`
+  with a "To fix" comment, and say so.
+
+## Design: do, show, tell
+
+In this order:
+
+1. **Do.** Let the player do it: push the block onto the plate, freeze
+   the water, jump the gap, play the song. Something the player does
+   themselves beats any explanation of it.
+2. **Show.** When the player can't do it, show it happening: the spark
+   running along the pipe and dying at the break, the spikes sinking.
+   With characters, what they do matters more than what they say: the
+   villain behaving badly is worth more than the villain threatening.
+3. **Tell.** Text is the last resort, when nothing else works. Then
+   keep it brief and only about the player's next action, above all in
+   locked scenes, where the player can only read. No recaps, no
+   explaining what was just seen. Respect the player's time.
+
+Text in the game:
+
+- Things (signs, chests, objects looked at) describe; they don't speak
+  in the first person.
+- Item and card names fit in 12 letters (the build checks).
+
+## Screenshots
+
+The game draws into any `embedded-graphics` target, so a screenshot is a
+small binary, outside the repository, that depends on `game` and
+`embedded-graphics-simulator`, sets up a `Game`, runs `update` and saves
+a `SimulatorDisplay` as PNG. To set up a scene the public API doesn't
+reach, add a temporary `pub fn` to `game/src/lib.rs`, and remove it
+before committing. The simulator (`cargo run`) is for playing.
