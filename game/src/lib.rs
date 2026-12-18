@@ -7598,11 +7598,12 @@ mod battle_tests {
 
     /// A Mirror, from the Skill command, sends a monster's spells back at
     /// it, for a few of its turns.
-    /// Scan at a foe shows it till A; mastered, each foe in turn.
+    /// Scan at a foe shows it till A; mastered, the same: Scan★ is for
+    /// the map.
     #[test]
     fn scan_sees_into_foes() {
         let scan = skill_index("scan");
-        for (learnt, seen) in [(1, &[0][..]), (2, &[0, 1, 2][..])] {
+        for learnt in [1, 2] {
             let mut game = Game::with_map(Map::new(arena_of(&[0, 0, 2])), Point::new(46, 46));
             game.update(Buttons::default());
             gather(&mut game);
@@ -7621,7 +7622,7 @@ mod battle_tests {
                 game.update(A);
                 game.update(Buttons::default());
             }
-            assert_eq!(shown, seen, "learnt {learnt}");
+            assert_eq!(shown, [0], "learnt {learnt}");
         }
     }
 

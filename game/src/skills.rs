@@ -89,8 +89,8 @@ pub enum Kind {
     Mirror(u8),
     /// Taking an item a foe has: Steal.
     Steal,
-    /// Seeing into a foe: its HP, elements, what it has; mastered, every
-    /// foe, and on the map what's hidden. Scan.
+    /// Seeing into a foe: its HP, elements, what it has; mastered, Scan★,
+    /// on the map what's hidden. Scan.
     Scan,
     /// Turning a foe into its card, the weaker the likelier: Card.
     Card,

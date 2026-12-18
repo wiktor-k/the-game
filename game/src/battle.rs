@@ -603,9 +603,8 @@ enum Phase {
     Gather(u16),
     /// A party member chooses one of their [`commands`].
     Command(usize),
-    /// Scan: what's seen in the monsters in the mask, the first of them
-    /// now; A or B on to the next.
-    Scan(u8),
+    /// Scan: what's seen in this monster; A or B closes it.
+    Scan(usize),
     /// Choosing whom to attack, or to cast the spell `item` or `skill` at.
     Target {
         enemy: usize,
@@ -918,7 +917,7 @@ impl Battle {
     #[cfg(test)]
     pub fn scanning(&self) -> Option<usize> {
         match self.phase {
-            Phase::Scan(seen) => Some(seen.trailing_zeros() as usize),
+            Phase::Scan(e) => Some(e),
             _ => None,
         }
     }
@@ -1901,13 +1900,11 @@ impl Battle {
                 self.phase = Phase::Act(sap, 0);
                 Some(spell_look(Spell::Ice).sound)
             }
-            // Seeing into it, or into them all, mastered.
+            // Seeing into it; mastered it's the same in battle, Scan★ is
+            // for the map.
             (Kind::Scan, Fighter::Enemy(e)) => {
                 party[member].practise(skill, MIRROR_PRACTICE);
-                self.phase = Phase::Scan(match party[member].mastered(skill) {
-                    true => self.targets().fold(0, |mask, e| mask | 1 << e),
-                    false => 1 << e,
-                });
+                self.phase = Phase::Scan(e);
                 Some(Sfx::Open)
             }
             (kind @ (Kind::Steal | Kind::Card), Fighter::Enemy(_)) => {
@@ -2711,12 +2708,8 @@ impl Battle {
                 _ => self.next_turn(party),
             },
             Phase::Gather(_) => self.next_turn(party),
-            Phase::Scan(seen) if pressed.a || pressed.b => {
-                let left = seen & (seen - 1);
-                self.phase = match left {
-                    0 => self.after_act(),
-                    _ => Phase::Scan(left),
-                };
+            Phase::Scan(_) if pressed.a || pressed.b => {
+                self.phase = self.after_act();
                 sound = Some(Sfx::Cursor);
             }
             Phase::Scan(_) => {}
@@ -4868,7 +4861,7 @@ impl Battle {
                     self.message_box(d, party[m].name, false)?;
                 }
             }
-            Phase::Scan(seen) => self.scan_box(d, seen.trailing_zeros() as usize)?,
+            Phase::Scan(e) => self.scan_box(d, e)?,
             // The one pointed at, and how many more are reached.
             Phase::Target { enemy, .. } => {
                 let mut text = heapless::String::<24>::new();
