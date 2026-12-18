@@ -1,0 +1,100 @@
+# How a Tiled map becomes the game
+
+**tl;dr**: `game/build.rs` reads every `maps/*.tmx` at build time and
+turns each into a `pub static NAME: MapData` in generated Rust. Tiles go
+into one atlas, layers into `u16` arrays, collision into `u8` arrays,
+objects into NPCs, warps, zones and points. Nothing is parsed at run
+time. A bad map fails the build with `maps/x.tmx: …`. Details and
+examples: [`README.md`](README.md).
+
+## The map
+
+- 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
+- The id is the file stem (`cave2.tmx` → `cave2`), used by warps,
+  `(warp …)` and saves.
+- Map properties:
+
+| Property | Type | Meaning |
+|---|---|---|
+| `music` | string | Required. Track played there |
+| `name` | string | Shown name; default is the stem, capitalised |
+| `exit` | string | `"map point"`, where an escape item leads out |
+| `init` | string | Script commands run `on start`, before any NPC's |
+| `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
+| `rain` | bool | Rain |
+
+## Tile layers
+
+Layers are drawn in file order. Each tile is looked up in its tileset
+and added to one shared atlas, deduplicated. Tiled's tile animations
+are kept. Flipped or rotated tiles are drawn unflipped, with a warning.
+
+| Layer name | Becomes |
+|---|---|
+| `collision` | What blocks walking, not drawn. A tile from a tileset named `collision…` blocks only its drawn pixels; any other tile blocks the whole cell |
+| `above…` | Drawn over everyone (tree tops, roofs) |
+| `ground`, `details`, `rugs`, `bridge` | The ground: shadows fall on it |
+| anything else | Drawn under the actors standing on it (walls, furniture) |
+
+A tile from a `collision…` tileset on a layer not named `collision` is a
+build error. Every cell must have a tile on some layer, or the previous
+frame shows through (test `every_cell_is_painted`).
+
+## Levels (heights)
+
+- Top-level layers are level 0.
+- A group layer named `level 1`, `level 2`, … holds that level's tile
+  and collision layers, for example a bridge over a river.
+- A rectangle named `level N` is a zone: feet inside it switch the
+  player to level N.
+- Each level has its own collision. Levels above the player's are drawn
+  over them.
+
+## Objects
+
+An object's properties decide what it is, checked in this order:
+
+| Has | Becomes |
+|---|---|
+| `sprite`, `animal`, `monster`, `script`, `script-file`, `flat` or `frozen` | NPC (see below) |
+| `chest` or `contains` | Chest, or a tile that holds an item (`count`, `say`, `open`) |
+| `plot` | Garden square |
+| `bird` | Bird pecking there, flies off when approached |
+| `sign` | Text read on interact |
+| `map` + `to` (rectangle) | Warp to point `to` in map `map` |
+| `when`, `unless` or `away` only | Tile there only sometimes (a herb) |
+| name `fishing` (rectangle) | Water to fish in |
+| name `level N` (rectangle) | Level zone, see above |
+| a name, as a point | Named point: warp target, `facing` optional; `spawn` is the start |
+
+## NPCs
+
+- Looks:
+  - `sprite`: a character, or a monster's looks.
+  - `animal`, or `monster`: a monster to fight.
+  - With none of these, a tile object is drawn as its tile (`tall` n
+    for taller ones, `flat` to walk over it), an `icon` item is drawn
+    as that item, and anything else is invisible: a point, or a
+    rectangle that blocks.
+- Script: `script` (inline) or `script-file` (a `.lisp` next to the
+  map), compiled at build time. `prop:name` in the script reads the
+  object's own properties.
+- Placement:
+  - `level`: defaults to the layer's level.
+  - `facing`: defaults to down.
+  - Feet sit at the point, or at the bottom centre of a tile object.
+- Presence: `when` (flag set), `unless` (flag unset), `away` (gone
+  until a night's sleep).
+- Monsters only: `defeated` (a flag), `reach` (tiles, default 1),
+  `ambush`, `random`.
+- At most 40 NPCs per map; `init` counts as one.
+
+## Checks on maps
+
+- **Build:** unknown items, flags, maps, points or properties of the
+  wrong type fail the build.
+- **`cargo test -p game`:**
+  - Map tests: sizes, a solid outside, every cell painted.
+  - The world check (`world.rs`, allows in `world.lisp`): every map,
+    warp, chest and NPC script reachable, following flags and
+    collision.

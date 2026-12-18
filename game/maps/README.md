@@ -3,7 +3,8 @@
 Maps are made in [Tiled](https://www.mapeditor.org) and converted by
 `game/build.rs` at build time: open a map here (`village.tmx`, the houses,
 `cave.tmx`, `forest.tmx`), edit, save, `cargo run`. Scripts are described
-in [`script/README.md`](../../script/README.md).
+in [`script/README.md`](../../script/README.md). The short version, as
+tables: [`OVERVIEW.md`](OVERVIEW.md).
 
 ## Layers, places and map properties
 
