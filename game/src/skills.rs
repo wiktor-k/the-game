@@ -339,7 +339,7 @@ impl Stats {
             kind,
             Kind::Star { .. } | Kind::Redeem { .. } | Kind::Reveal { .. }
         ) || self.mastered(skill)
-            && kind != Kind::Card
+            && !matches!(kind, Kind::Card | Kind::Scan)
             && matches!(SKILLS[skill].master, Some(Master::Better { .. }))
     }
 

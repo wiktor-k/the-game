@@ -3441,7 +3441,7 @@ mod tests {
         (party[0].mp, party[1].mp) = (99, 99);
         let knows = |stats: &Stats| stats.spells().iter().any(|&(s, _)| s == star);
         assert!(!knows(&party[0]) && knows(&party[1]));
-        assert!(party[1].starred(star));
+        assert!(party[1].starred(star) && !party[1].starred(scan));
         let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Mp);
         assert_eq!(menu.tab, Tab::Cast);
         assert_eq!(
