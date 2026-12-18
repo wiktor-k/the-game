@@ -452,7 +452,7 @@ pub struct Game {
     sneaking: Option<(usize, u16)>,
     /// How the party stands on the map, a script's `(pose …)`.
     pose: Option<Pose>,
-    /// Gear just got held up over the leader's head, as in Lufia II:
+    /// An item just got held up over the leader's head, as in Lufia II:
     /// which, and ticks since.
     holding: Option<(usize, u16)>,
     /// Which way the leader slides on ice, see [`Game::slide_step`].
@@ -1691,17 +1691,17 @@ impl Game {
             gains.retain(|g| !is_card(g));
             let _ = gains.push((Gain::Cards, count));
         }
-        // Gear, the first of it, held up for all to see.
-        let gear = gains.iter().find_map(|&(gain, _)| match gain {
-            Gain::Item(i) if matches!(assets::ITEMS[i].effect, items::Effect::Equip(..)) => Some(i),
+        // The first item, held up for all to see.
+        let item = gains.iter().find_map(|&(gain, _)| match gain {
+            Gain::Item(i) => Some(i),
             _ => None,
         });
-        if let Some(item) = gear
+        if let Some(item) = item
             && self.battle.is_none()
             && self.fishing.is_none()
         {
+            // Facing as before once it's put away, to talk on.
             self.holding = Some((item, 0));
-            self.player.dir = Dir::Down;
         }
         for (gain, n) in gains {
             let _ = self.notes.push_back(Note::Got(gain, n));
@@ -1790,7 +1790,7 @@ impl Game {
             let head = Rectangle::new(Point::zero(), Size::new(16, HEAD));
             return sheet.draw(d, head, actor.px());
         }
-        // Holding up a catch, or gear.
+        // Holding up a catch, or an item just got.
         if fighter == Some(Fighter::Party(0))
             && (self.fishing.as_ref().is_some_and(Fishing::holding_up) || self.holding.is_some())
         {
@@ -4018,7 +4018,7 @@ mod tests {
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
         assert_eq!(game.inventory[sword], 1, "no sword from the chest");
-        // Held up a moment, as gear is; no walking off meanwhile.
+        // Held up a moment, as anything got is; no walking off meanwhile.
         assert_eq!(game.holding.map(|(item, _)| item), Some(sword));
         press(&mut game, Buttons::default(), HOLD_TICKS.into());
         assert!(game.holding.is_none());
@@ -4331,8 +4331,8 @@ mod tests {
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
         assert_eq!(game.inventory[item_index("skip-scroll")], 1);
-        // Down again, onto the ground.
-        press(&mut game, Buttons::default(), 4);
+        // Down again, onto the ground, once it's put away.
+        press(&mut game, Buttons::default(), HOLD_TICKS.into());
         game.player.pos.x = start.x;
         press(&mut game, down, 120);
         assert_eq!(game.player.level, 0, "still up");
@@ -11924,6 +11924,9 @@ mod item_tests {
         assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Item(0), 2)));
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Got it!"));
         assert_eq!(game.inventory[0], 2);
+        // Held up, gear or not.
+        assert!(!matches!(assets::ITEMS[0].effect, items::Effect::Equip(..)));
+        assert_eq!(game.holding.map(|(item, _)| item), Some(0));
         assert!(matches!(
             game.npcs[0].actor.sprite,
             Sprite::Chest { open: true }
@@ -11936,6 +11939,9 @@ mod item_tests {
         tap(&mut game, A); // shows the rest
         tap(&mut game, A); // closes
         assert!(game.dialogue.is_none());
+        while game.holding.is_some() {
+            game.update(Buttons::default());
+        }
         tap(&mut game, A);
         assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("It's empty."));
         assert_eq!(game.inventory[0], 2);

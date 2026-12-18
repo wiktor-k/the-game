@@ -16,6 +16,10 @@ an icon from `game/assets/ninja-adventure/Items` and what it does:
 (item small-key "Small Key" "Treasure/SilverKey.png" key "Opens one door.")
 ```
 
+Outside battles, an item got (from a chest, a script, a shop) is held up
+over the leader's head for a moment (`HOLD_TICKS`), the first if several,
+and noted: "Got Yakitori".
+
 Effects: `(heal n)`, `(heal full)`, `(heal-all n)` (everyone in the party),
 `(revive n)` (a fallen one back up with n HP; healing doesn't reach the
 fallen), `(mp n)` (n MP to one standing), `flee` (away from a battle; from
