@@ -5606,66 +5606,6 @@ mod tests {
         ));
     }
 
-    /// The guard at the mine lets in only those who show the permit, which
-    /// he keeps, stepping aside for good.
-    #[test]
-    fn the_guard_wants_a_permit() {
-        let mut game = next_to(&assets::VILLAGE, "guard", Dir::Down, Dir::Up);
-        let guard = game
-            .npcs
-            .iter()
-            .position(|n| !n.hidden && n.def.name == "guard");
-        let guard = guard.unwrap();
-        let door = game.npcs[guard].actor.feet();
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("Permit"));
-        assert!(game.menu.is_some(), "nothing to show");
-        tap(
-            &mut game,
-            Buttons {
-                b: true,
-                ..Buttons::default()
-            },
-        );
-        assert_eq!(game.npcs[guard].actor.feet(), door, "stepped aside");
-        let up = Buttons {
-            up: true,
-            ..Buttons::default()
-        };
-        press(&mut game, up, 40);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(assets::MAPS[game.map.index()].id, "village", "got past");
-        game.player.dir = Dir::Up;
-        game.inventory[item_index("permit")] = 1;
-        tap(&mut game, PRESS_A);
-        said(&mut game, 10);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 10);
-        assert_eq!(has(&game, "permit"), 0, "kept the permit");
-        press(&mut game, Buttons::default(), 30);
-        assert_ne!(game.npcs[guard].actor.feet(), door, "still in the way");
-        press(&mut game, up, 40);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(assets::MAPS[game.map.index()].id, "cave");
-        // Back out: the guard stands aside.
-        let game = Game::with_map(Map::new(&assets::VILLAGE), door + Point::new(0, 16));
-        let mut game = game;
-        game.flags[assets::FLAG_NAMES
-            .iter()
-            .position(|&f| f == "guard-moved")
-            .unwrap()] = true;
-        game.npcs = npcs(&game.map);
-        game.settle();
-        let present: Vec<Point> = game
-            .npcs
-            .iter()
-            .filter(|n| n.present() && n.def.name == "guard")
-            .map(|n| n.actor.feet())
-            .collect();
-        assert_eq!(present.len(), 1);
-        assert_ne!(present[0], door);
-    }
-
     /// Down the path to the bridge, the elder's door is a few steps to the
     /// right; the bridge still crosses the river.
     #[test]

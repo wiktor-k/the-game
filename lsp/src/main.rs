@@ -1124,8 +1124,10 @@ mod tests {
             .iter()
             .map(|l| l.uri.path().rsplit('/').next().unwrap().to_owned())
             .collect();
+        // In the guard's script, and the map's when and unless.
+        let count = |name: &str| files.iter().filter(|f| *f == name).count();
         assert!(
-            files.iter().filter(|f| *f == "village.tmx").count() >= 3,
+            count("guard.lisp") >= 2 && count("village.tmx") >= 2,
             "{files:?}"
         );
         assert!(references(&path, "(say \"x\")", Position::new(0, 2), &HashMap::new()).is_empty());

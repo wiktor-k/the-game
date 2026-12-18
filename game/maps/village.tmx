@@ -783,17 +783,7 @@
   <object id="41" name="guard" x="360" y="90">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script">(on interact
-  (face player)
-  (say &quot;Halt! Entry to the mine requires the elder's permit. Show me the Permit.&quot;)
-  (pick-item &quot;Show what?&quot;
-    (permit
-      (take permit)
-      (say &quot;A permit from the elder. Everything's in order; I'll keep this.&quot;
-           &quot;Mind the bats down there.&quot;)
-      (walk left 1)
-      (face right)
-      (set guard-moved))))</property>
+    <property name="script-file" type="file" value="guard.lisp"/>
     <property name="sprite" value="Knight"/>
     <property name="unless" value="guard-moved"/>
    </properties>
@@ -802,20 +792,7 @@
   <object id="42" name="guard" x="344" y="94">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script">(on interact
-  (face player)
-  (say &quot;Your permit's in order. Be careful down there.&quot;)
-  (when (has card-case)
-    (ask &quot;Standing here is dull. A game of cards?&quot;
-      (&quot;Yes&quot;
-        (cards guard (deck guard-card skull-card flam-card snake-card owl-card eye-card larva-card) (skill 1))
-        (if (won)
-          (say &quot;Well played. You've earned that card.&quot;)
-          (if (lost)
-            (say &quot;The guard wins! I'll keep that one.&quot;
-                 &quot;Win a rematch, and it's yours again.&quot;)
-            (say &quot;Another time, then.&quot;))))
-      (&quot;Not now&quot;))))</property>
+    <property name="script-file" type="file" value="guard-aside.lisp"/>
     <property name="sprite" value="Knight"/>
     <property name="when" value="guard-moved"/>
    </properties>
