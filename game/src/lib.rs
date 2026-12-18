@@ -2469,6 +2469,20 @@ impl Game {
         }
     }
 
+    /// What A would start now, see [`Game::npc_in_front`]: an NPC with
+    /// something to say, not saying it yet, when nothing else is up.
+    fn actionable(&self) -> Option<usize> {
+        let busy = self.dialogue.is_some()
+            || self.menu.is_some()
+            || self.battle.is_some()
+            || self.fishing.is_some()
+            || self.slide.is_some()
+            || self.npcs.iter().any(Npc::locks);
+        let i = self.npc_in_front().filter(|_| !busy)?;
+        let npc = &self.npcs[i];
+        (npc.def.talk.is_some() && !npc.busy()).then_some(i)
+    }
+
     /// NPC the player faces and is close enough to talk to.
     /// Who the player would talk to: right in front, or across something
     /// solid a tile wide, like a shopkeeper behind a counter.
@@ -2644,6 +2658,16 @@ impl Game {
             let at = self.player.px()
                 + Point::new(8 - size.width as i32 / 2, 2 - size.height as i32 - rise);
             icon.draw_all(&mut world, at)?;
+        }
+        // What A would start, as in Sea of Stars: a small triangle over
+        // it, bobbing.
+        if let Some(i) = self.actionable() {
+            let actor = &self.npcs[i].actor;
+            ui::cursor(
+                &mut world,
+                Point::new(actor.px().x + 8, actor.top() - 2),
+                true,
+            )?;
         }
         for &(who, emote, _) in &self.emotes {
             let actor = match who {
@@ -3587,6 +3611,21 @@ mod tests {
         until_cast(&mut game);
         assert!(said(&mut game, 10).contains("freezes"));
         assert_eq!(game.party[0].mp, mp - assets::SKILLS[ice].mp);
+    }
+
+    /// Facing someone with something to say, a marker over them, as in
+    /// Sea of Stars; not facing away, nor while they talk.
+    #[test]
+    fn a_marker_over_what_a_starts() {
+        let mut game = next_to(&assets::VILLAGE, "fisher", Dir::Right, Dir::Left);
+        let fisher = game.npcs.iter().position(|n| n.def.name == "fisher");
+        assert_eq!(game.actionable(), fisher);
+        game.player.dir = Dir::Right;
+        assert_eq!(game.actionable(), None, "facing away");
+        game.player.dir = Dir::Left;
+        tap(&mut game, PRESS_A);
+        assert!(game.dialogue.is_some());
+        assert_eq!(game.actionable(), None, "while talking");
     }
 
     /// Ice at the water off the bridge freezes the 3×3 tiles around the

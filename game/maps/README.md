@@ -169,7 +169,9 @@ in the way and there to talk to all over it, so it needs no collision.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under
-the counter.
+the counter. Whoever A would talk to (with a `talk` section, not talking
+yet) has a small bobbing marker over them, as in Sea of Stars, while
+nothing else is up (`Game::actionable`).
 
 ## Weather, birds and shadows
 

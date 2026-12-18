@@ -155,6 +155,16 @@ impl Actor {
     }
 
     /// Where the sprite is drawn with its usual 16×16 square at `px`.
+    /// The top of what's drawn of it, or of where it's talked to if
+    /// nothing is, in pixels.
+    pub fn top(&self) -> i32 {
+        match self.sprite {
+            Sprite::Tall(tiles) => self.px().y - 16 * (tiles.len() as i32 - 1),
+            Sprite::Hidden(_) => self.hitbox().top_left.y,
+            _ => self.px().y,
+        }
+    }
+
     pub fn bounds_at(&self, px: Point) -> Rectangle {
         let size = self.sprite.size() as i32;
         Rectangle::new(
