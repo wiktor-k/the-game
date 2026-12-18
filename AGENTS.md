@@ -27,6 +27,8 @@ and plans: [`TODO.md`](TODO.md).
 - Keep it as simple as possible, but no simpler: little code to
   maintain, but no code golf. Correctness first, then readability.
 - Reuse existing libraries instead of writing things from scratch.
+- Commands run more than once go in the `justfile` as tasks (`just
+  --list`), not in shell scripts.
 - `game/` is `no_std` with no allocator: `heapless` collections, fixed
   sizes. It runs on an RP2350 with 16 MB of flash, so keep an eye on
   memory.
@@ -44,9 +46,9 @@ and plans: [`TODO.md`](TODO.md).
 
 ## Before committing
 
-Run `scripts/check.sh`: it formats the code, and fails on any clippy
-warning, failing test or unformatted script. Never commit when it fails.
-Then commit and push to `main`.
+Run `just check`: it formats the code, and fails on any clippy warning,
+failing test or unformatted script. Never commit when it fails. Then
+commit and push to `main`.
 
 - Message: a short summary line, then what changed and why in plain
   sentences (see `git log`).
