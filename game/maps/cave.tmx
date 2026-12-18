@@ -466,7 +466,7 @@
   </object>
   <object id="37" name="chest" x="712" y="350">
    <properties>
-    <property name="chest" value="scan-scroll"/>
+    <property name="chest" value="ink-charm"/>
    </properties>
    <point/>
   </object>

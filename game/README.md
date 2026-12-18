@@ -109,8 +109,8 @@ Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker
 slot `CATCHER`). A monster's spell, Sap, scroll or technique hitting the
 wearer (`Battle::catch`, after a Mirror's bounce) turns it into the first
 item teaching that skill: in the bag, noted after the battle, the slot
-empty; the blow lands all the same. Nothing gives the Ink Charm or the
-Empty Scroll yet.
+empty; the blow lands all the same. The Ink Charm is in a chest on a
+pillar in the mine; the Burrow's snake sells Empty Scrolls.
 
 An accessory may have one or two scrolls burned in too, of a gain to
 attack, defense or speed (`script::burn_in`): their gains are its own
@@ -471,8 +471,8 @@ Scan, `(scan …)` in `skills.lisp`, cast at a foe opens a window over the
 battle (`Phase::Scan`): its name and HP, its element (immune or
 absorbing), what it has to steal or else may drop, and its `(about …)`
 from `monsters.lisp`; A or B closes it. Mastered by uses, as Steal, it
-shows every foe in turn. The Scan Scroll teaches it, in a chest on a
-pillar in the mine. On the map, Scan at someone runs their `(on cast
+shows every foe in turn. The Scan Scroll teaches it, sold by the
+Burrow's snake. On the map, Scan at someone runs their `(on cast
 scan …)`, which may `(think …)`. Mastered, Y with nothing else ahead
 casts it around the leader (`CastAt::Reveal`): until they step `REVEAL`
 pixels from there, the map is grey (`scaled::Gray`) but for `secret` NPCs and warps, there

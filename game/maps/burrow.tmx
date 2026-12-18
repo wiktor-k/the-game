@@ -137,7 +137,7 @@
     (when here:snake-wares
       (clear here:snake-wares)
       (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
-                   (heal-scroll 25) (card-scroll 50)))))</property>
+                   (heal-scroll 25) (scan-scroll 15) (empty-scroll 20) (card-scroll 50)))))</property>
     <property name="sprite" value="Snake"/>
    </properties>
    <point/>
