@@ -31,6 +31,42 @@ const AFTER: u16 = 40;
 /// Lit, a note in a song played.
 const LIT: Rgb565 = Rgb565::new(31, 58, 8);
 
+/// A treble clef at the staff's start, its top six pixels over the top
+/// line, its curl around G.
+const CLEF: [&str; 31] = [
+    "......##..",
+    ".....#..#.",
+    ".....#..#.",
+    ".....#..#.",
+    ".....#.#..",
+    ".....##...",
+    ".....#....",
+    "....##....",
+    "....##....",
+    "...#.#....",
+    "...#.#....",
+    "..#..#....",
+    "..#..#....",
+    ".#...#....",
+    ".#...#....",
+    "#....#....",
+    "#...###...",
+    "#..#.#.#..",
+    "#.#..#..#.",
+    "#.#..#..#.",
+    "#.#..#...#",
+    "#..###...#",
+    "#....#...#",
+    ".#...#...#",
+    ".#...#..#.",
+    "..#..#.#..",
+    "...####...",
+    "...#.#....",
+    "..#..#....",
+    "..#..#....",
+    "...##.....",
+];
+
 /// The flute up, its notes played and a song.
 #[derive(Default)]
 pub struct Flute {
@@ -122,6 +158,11 @@ impl Flute {
                 Rgb565::new(7, 17, 20),
             )?;
         }
+        let clef = (CLEF.iter().enumerate()).flat_map(|(y, row)| {
+            let on = row.bytes().enumerate().filter(|&(_, c)| c == b'#');
+            on.map(move |(x, _)| Point::new(left + x as i32, bottom - 27 + y as i32))
+        });
+        d.draw_iter(clef.map(|at| Pixel(at, WHITE)))?;
         // A song's notes lit as they play back.
         let lit = match self.song {
             Some((song, t)) => {
@@ -131,9 +172,9 @@ impl Flute {
             }
             None => 0..0,
         };
-        let step = ((width - 24) / SHOWN as u32) as i32;
+        let step = ((width - 36) / SHOWN as u32) as i32;
         for (k, &n) in self.played.iter().enumerate() {
-            let at = Point::new(left + 4 + step * k as i32, bottom - 9 - 3 * i32::from(n));
+            let at = Point::new(left + 16 + step * k as i32, bottom - 9 - 3 * i32::from(n));
             glyph(d, n, at, if lit.contains(&k) { LIT } else { WHITE })?;
         }
         Ok(())
