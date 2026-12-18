@@ -5,8 +5,10 @@
 ;   in a monster's (on dead ...), or a chest's chest property. Without the
 ;   Cards (the card-case item) none come in: chests with a card stay shut until then.
 ; - Name: shown in the game, at most 11 letters.
-; - Sprite: a folder in Actor/Character or Actor/Monster; the card shows the
-;   first frame. Or an icon in Items, like "Resource/Rock.png".
+; - Sprite: a folder in Actor/Character or Actor/Monster; or an item's id,
+;   for its icon; or any picture in the asset pack, by its path in it
+;   ("Actor/Animal/Cat/SpriteSheet.png", or in Items "Resource/Rock.png").
+;   The card shows its first 16×16 frame.
 ; - strength: 1 to 15, who wins when two cards point at each other; shown
 ;   in hex, 10 to 15 as A to F.
 ; - arrows: which ways it points, of n ne e se s sw w nw. An arrow flips the

@@ -464,8 +464,9 @@ catch is held up in the character's item pose.
   "Sticky, but harmless." (becomes onigiri apple))
 ```
 
-The third part is a folder in `Actor/Monster` or `Actor/Character`: the card
-shows its first frame; or an icon file in `Items`. Arrows, of `n ne e se s
+The third part is a folder in `Actor/Monster` or `Actor/Character`, an
+item's id (its icon), or any picture in the asset pack by its path (or in
+`Items`, as icons are named): the card shows its first 16×16 frame. Arrows, of `n ne e se s
 sw w nw`, are drawn on the card's edges and corners; the strength, 1 to 15 (A to F past 9),
 at the bottom right. A card with `(strength 0)` and no arrows is a
 blocker, half blue half red: put down, it's like the board's rocks, no

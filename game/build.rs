@@ -67,6 +67,8 @@ const EMOTE_BATTLE: [(&str, &str); 5] = [
 ];
 /// Item icons.
 const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
+/// The asset pack, for pictures named by their path in it.
+const PACK: &str = "assets/ninja-adventure";
 const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
 const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
 /// The snake's money, a scale.
@@ -409,20 +411,32 @@ fn main() {
     ] {
         ctx.sheets.insert(name.into(), Path::new(FX).join(file));
     }
-    // Cards, their pictures a character's or monster's sprite, or an icon.
+    // Cards, their pictures a character's or monster's sprite, an item's
+    // icon, or any picture in the pack (or in Items, as icons are named).
     writeln!(code, "pub static CARDS: &[CardDef] = &[").unwrap();
     for card in ctx.cards.clone() {
-        let icon = Path::new(ITEM_ICONS).join(&card.sprite);
-        let sprite = match ctx.sprite(&card.sprite) {
-            Ok(sheet) => sheet,
-            Err(_) if card.sprite.ends_with(".png") && icon.exists() => {
+        let item = ctx.items.iter().find(|i| i.id == card.sprite);
+        let picture = match item {
+            Some(item) => Some(Path::new(ITEM_ICONS).join(&item.icon)),
+            None if card.sprite.ends_with(".png") => [PACK, ITEM_ICONS]
+                .iter()
+                .map(|dir| Path::new(dir).join(&card.sprite))
+                .find(|path| path.is_file()),
+            None => None,
+        };
+        let sprite = match (picture, ctx.sprite(&card.sprite)) {
+            (Some(path), _) => {
                 let name = format!("CARD_{}", card.id.to_uppercase().replace('-', "_"));
-                ctx.sheets.insert(name.clone(), icon);
+                ctx.sheets.insert(name.clone(), path);
                 name
             }
-            Err(e) => ctx
-                .monster_static(&card.sprite)
-                .unwrap_or_else(|_| panic!("cards.lisp: {e}, nor in {MONSTERS}")),
+            (None, Ok(sheet)) => sheet,
+            (None, Err(e)) => ctx.monster_static(&card.sprite).unwrap_or_else(|_| {
+                panic!(
+                    "cards.lisp: {}: {e}, nor in {MONSTERS}, nor an item, nor a picture in {PACK}",
+                    card.id
+                )
+            }),
         };
         writeln!(
             code,
