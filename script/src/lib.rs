@@ -18,9 +18,11 @@
 //! [`characters`]). See `README.md` here for the language.
 
 mod fmt;
+mod include;
 mod read;
 
 pub use fmt::{format, format_tmx};
+pub use include::{Included, include};
 pub use read::{Expr, Pos, read};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

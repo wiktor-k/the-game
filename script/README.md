@@ -178,6 +178,17 @@ up to 4 deep. The chickens walk each their own way and share their talk:
 (include "chicken.lisp")
 ```
 
+The data files (`items.lisp`, `skills.lisp`, `cards.lisp`, `party.lisp`,
+`consts.lisp`, `monsters.lisp`) take it too, on a line of its own: the
+file's forms go in its place, so monsters, say, can be split by location.
+The path is from the including file's folder; an error names the file
+it's in. In an editor with script-lsp, Ctrl+click on the name opens it,
+and an included file is checked as part of what includes it.
+
+```lisp
+(include "monsters/cave.lisp")
+```
+
 ## `say`
 
 ```

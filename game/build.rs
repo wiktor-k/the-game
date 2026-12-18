@@ -126,10 +126,8 @@ fn main() {
         sounds: script::sounds(),
         ..Context::default()
     };
-    let items = fs::read_to_string("items.lisp").unwrap();
-    ctx.items = script::items(&items).unwrap_or_else(|e| panic!("items.lisp: {e}"));
-    let skills = fs::read_to_string("skills.lisp").unwrap();
-    ctx.skills = script::skills(&skills).unwrap_or_else(|e| panic!("skills.lisp: {e}"));
+    ctx.items = data("items.lisp", script::items);
+    ctx.skills = data("skills.lisp", script::skills);
     script::burn_in(&mut ctx.items, &ctx.skills).unwrap_or_else(|e| panic!("items.lisp: {e}"));
     for item in &ctx.items {
         assert!(
@@ -138,8 +136,7 @@ fn main() {
             item.name
         );
     }
-    let cards = fs::read_to_string("cards.lisp").unwrap();
-    ctx.cards = script::cards(&cards).unwrap_or_else(|e| panic!("cards.lisp: {e}"));
+    ctx.cards = data("cards.lisp", script::cards);
     for card in &ctx.cards {
         assert!(
             !ctx.items.iter().any(|item| item.id == card.id),
@@ -154,11 +151,8 @@ fn main() {
     }
     let case = ctx.items.iter().position(|item| item.id == CARD_CASE);
     let case = case.unwrap_or_else(|| panic!("items.lisp needs the {CARD_CASE}"));
-    let party = fs::read_to_string("party.lisp").unwrap();
-    ctx.characters = script::characters(&party).unwrap_or_else(|e| panic!("party.lisp: {e}"));
-    let consts = fs::read_to_string("consts.lisp").unwrap();
-    ctx.consts = script::consts(&consts).unwrap_or_else(|e| panic!("consts.lisp: {e}"));
-    let monsters = fs::read_to_string("monsters.lisp").unwrap();
+    ctx.characters = data("party.lisp", script::characters);
+    ctx.consts = data("consts.lisp", script::consts);
     let defs = script::Defs {
         items: &ctx.items,
         skills: &ctx.skills,
@@ -170,8 +164,9 @@ fn main() {
         dir: None,
         props: &[],
     };
-    ctx.monsters = script::monsters(&monsters, &mut ctx.flags, defs)
-        .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+    ctx.monsters = data("monsters.lisp", |src| {
+        script::monsters(src, &mut ctx.flags, defs)
+    });
     let mut code = String::new();
     writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
     for c in ctx.characters.clone() {
@@ -1141,6 +1136,19 @@ fn tmx_files(dir: &Path) -> Vec<PathBuf> {
         }
     }
     found
+}
+
+/// The data file `file`, `(include "file")`s in place, read by `parse`;
+/// an error names the file it's in.
+fn data<T>(file: &str, parse: impl FnOnce(&str) -> Result<T, String>) -> T {
+    let src = fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let read = |path: &Path| fs::read_to_string(path).map_err(|e| e.to_string());
+    let included =
+        script::include(&src, Path::new(""), &read).unwrap_or_else(|e| panic!("{file}: {e}"));
+    for path in &included.files {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    parse(&included.src).unwrap_or_else(|e| panic!("{file}: {}", included.locate(e)))
 }
 
 fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {

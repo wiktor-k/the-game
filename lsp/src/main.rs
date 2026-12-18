@@ -256,6 +256,19 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
 /// [`complete::definition`].
 fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
     let at = offset(src, position);
+    // An included file: it, from the top.
+    if complete::context(src, at).0.as_deref() == Some("include") {
+        let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
+        let open = line + src[line..at].rfind('"')?;
+        let close = at + src[at..].find('"')?;
+        let file = path.parent()?.join(&src[open + 1..close]);
+        let file = file.canonicalize().ok()?;
+        let start = Position::new(0, 0);
+        return Some(Location::new(
+            Url::from_file_path(&file).ok()?,
+            Range::new(start, start),
+        ));
+    }
     let root = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())?;
@@ -635,8 +648,9 @@ fn offset(src: &str, position: Position) -> usize {
 /// The game's data under `root`, for completion: what of it reads.
 fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
     let text = |file: &str| {
-        (open.get(&root.join(file)).cloned())
-            .unwrap_or_else(|| std::fs::read_to_string(root.join(file)).unwrap_or_default())
+        included(root, file, open)
+            .map(|f| f.src)
+            .unwrap_or_default()
     };
     let mut items = script::items(&text("items.lisp")).unwrap_or_default();
     let skills = script::skills(&text("skills.lisp")).unwrap_or_default();
@@ -776,6 +790,46 @@ fn error(src: &str, message: String) -> Diagnostic {
     }
 }
 
+/// The game's data files, read by `game/build.rs`.
+const DATA: [&str; 6] = [
+    "items.lisp",
+    "skills.lisp",
+    "cards.lisp",
+    "party.lisp",
+    "consts.lisp",
+    "monsters.lisp",
+];
+
+/// Data file `file` under `root`, its `(include "file")`s in place: open
+/// files as they are in the editor, the rest from disk.
+fn included(
+    root: &Path,
+    file: &str,
+    open: &HashMap<PathBuf, String>,
+) -> Result<script::Included, String> {
+    let read = |path: &Path| match open.iter().find(|(open, _)| same(open, path)) {
+        Some((_, src)) => Ok(src.clone()),
+        None => std::fs::read_to_string(path).map_err(|e| e.to_string()),
+    };
+    script::include(&read(&root.join(file))?, root, &read)
+}
+
+/// Whether `a` and `b` are the same file.
+fn same(a: &Path, b: &Path) -> bool {
+    a == b || (a.canonicalize().ok()).is_some_and(|a| b.canonicalize().is_ok_and(|b| a == b))
+}
+
+/// Error `e` about data file `file` (its includes in place, `found`), as
+/// the file `name` shows it: one in it as is, another's naming it.
+fn at(file: &str, name: &str, found: Option<&script::Included>, e: String) -> String {
+    let e = found.map_or(e.clone(), |found| found.locate(e));
+    match e.strip_prefix(name).and_then(|e| e.strip_prefix(": ")) {
+        Some(own) if file != name => own.to_owned(),
+        _ if file == name => e,
+        _ => format!("{file}: {e}"),
+    }
+}
+
 /// Compiles `src`, the file at `path`, as `game/build.rs` does, with the
 /// game's data: the files open as they are in the editor, the rest from
 /// disk. A data file is read as such; any other is an NPC's script.
@@ -791,20 +845,20 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
         .ok()
         .and_then(Path::to_str)
         .unwrap_or("");
-    let text = |file: &str| match file == name {
-        true => src.to_owned(),
-        false => (open.get(&root.join(file)).cloned())
-            .unwrap_or_else(|| std::fs::read_to_string(root.join(file)).unwrap_or_default()),
-    };
-    // Another file's error says which.
+    let mut open = open.clone();
+    open.insert(path.to_path_buf(), src.to_owned());
+    // Each data file, its includes in place; this one maybe among them.
+    let mut included = HashMap::new();
+    for file in DATA {
+        let found = self::included(root, file, &open).map_err(|e| at(file, name, None, e))?;
+        included.insert(file, found);
+    }
+    let fragment = (included.values()).any(|found| found.files.iter().any(|f| same(f, path)));
+    let text = |file: &str| included[file].src.clone();
+    // An error says which file it's in, unless it's this one.
     let at = |file: &'static str| {
-        move |e: String| {
-            if file == name {
-                e
-            } else {
-                format!("{file}: {e}")
-            }
-        }
+        let found = &included[file];
+        move |e: String| at(file, name, Some(found), e)
     };
     let mut items = script::items(&text("items.lisp")).map_err(at("items.lisp"))?;
     let skills = script::skills(&text("skills.lisp")).map_err(at("skills.lisp"))?;
@@ -827,16 +881,7 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     };
     let monsters =
         script::monsters(&text("monsters.lisp"), &mut flags, defs).map_err(at("monsters.lisp"))?;
-    let data = [
-        "items.lisp",
-        "skills.lisp",
-        "cards.lisp",
-        "party.lisp",
-        "consts.lisp",
-        "monsters.lisp",
-        "world.lisp",
-    ];
-    if data.contains(&name) {
+    if DATA.contains(&name) || name == "world.lisp" || fragment {
         return Ok(());
     }
     // Its prop:names from a map object that uses it.
@@ -871,6 +916,52 @@ mod tests {
                 .collect();
             assert!(found.is_empty(), "{}: {found:?}", path.display());
         }
+    }
+
+    /// A data file's `(include "file")`: errors in that file land there,
+    /// as it is in the editor; Ctrl+click on the name opens it.
+    #[test]
+    fn included_data_files() {
+        let root = std::env::temp_dir().join(format!("lsp-include-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("monsters")).unwrap();
+        for file in DATA {
+            std::fs::copy(game(file), root.join(file)).unwrap();
+        }
+        let monsters = root.join("monsters.lisp");
+        let mut src = std::fs::read_to_string(&monsters).unwrap();
+        src += "\n(include \"monsters/extra.lisp\")\n";
+        std::fs::write(&monsters, &src).unwrap();
+        let extra = root.join("monsters/extra.lisp");
+        let bad = "; more\n(monster zz \"Zz\" \"Slime\" (hp 5) (speed 1) (nope))\n";
+        std::fs::write(&extra, bad).unwrap();
+        let found = diagnostics(&extra, bad, &HashMap::new());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].range.start.line, 1, "{}", found[0].message);
+        assert!(
+            !found[0].message.contains("extra.lisp"),
+            "{}",
+            found[0].message
+        );
+        // Seen from the file including it, named.
+        let found = diagnostics(&monsters, &src, &HashMap::new());
+        assert!(
+            found[0].message.starts_with("monsters/extra.lisp: "),
+            "{found:?}"
+        );
+        // Fixed in the editor, not saved yet.
+        let good = "(monster zz \"Zz\" \"Slime\" (hp 5) (speed 1))\n";
+        let open = HashMap::from([(extra.clone(), good.to_owned())]);
+        assert!(diagnostics(&monsters, &src, &open).is_empty());
+        assert!(diagnostics(&extra, good, &open).is_empty());
+        // Ctrl+click on the name.
+        let line = src.lines().count() - 1;
+        let at = Position::new(line as u32, 12);
+        let to = definition(&monsters, &src, at).unwrap();
+        assert_eq!(
+            to.uri.to_file_path().unwrap(),
+            extra.canonicalize().unwrap()
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// An error lands on its line, in the file it's in; an error in a data

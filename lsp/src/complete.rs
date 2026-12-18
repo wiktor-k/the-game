@@ -239,7 +239,18 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
         "cards.lisp",
         "consts.lisp",
     ];
-    if let Some(found) = defined_in(root, &data, word) {
+    // The data files, then what they include.
+    let read = |path: &Path| std::fs::read_to_string(path).map_err(|e| e.to_string());
+    let included = data.iter().flat_map(|file| {
+        let src = read(&root.join(file)).unwrap_or_default();
+        script::include(&src, root, &read).map_or_else(|_| Vec::new(), |found| found.files)
+    });
+    let files: Vec<PathBuf> = data
+        .iter()
+        .map(|file| root.join(file))
+        .chain(included)
+        .collect();
+    if let Some(found) = defined_in(&files, word) {
         return Some(found);
     }
     for path in scripts(root) {
@@ -257,16 +268,15 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
     command()
 }
 
-/// Where a form in one of `files` under `root` names `word` first, as
-/// `(item apple …)`: file, line and column, from 0.
-fn defined_in(root: &Path, files: &[&str], word: &str) -> Option<(PathBuf, usize, usize)> {
-    for file in files {
-        let path = root.join(file);
-        let src = std::fs::read_to_string(&path).unwrap_or_default();
+/// Where a form in one of `files` names `word` first, as `(item apple
+/// …)`: file, line and column, from 0.
+fn defined_in(files: &[PathBuf], word: &str) -> Option<(PathBuf, usize, usize)> {
+    for path in files {
+        let src = std::fs::read_to_string(path).unwrap_or_default();
         for (n, line) in src.lines().enumerate() {
             let mut words = line.strip_prefix('(').unwrap_or("").split_whitespace();
             if words.nth(1) == Some(word) {
-                return Some((path, n, line.find(word).unwrap_or(0)));
+                return Some((path.clone(), n, line.find(word).unwrap_or(0)));
             }
         }
     }
@@ -302,7 +312,7 @@ pub fn placeholder_begun(src: &str, at: usize) -> Option<&str> {
 /// Where the name in `{name}` is defined, as the compiler finds it:
 /// `consts.lisp`, else a character in `party.lisp`.
 pub fn name_definition(root: &Path, name: &str) -> Option<(PathBuf, usize, usize)> {
-    defined_in(root, &["consts.lisp", "party.lisp"], name)
+    defined_in(&[root.join("consts.lisp"), root.join("party.lisp")], name)
 }
 
 /// What `{name}` says, to show.
