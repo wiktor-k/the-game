@@ -520,8 +520,9 @@ its items (`Menu::also`), where it'd do something (`Game::flute_useful`):
 someone near enough to hear it who reacts to a song, a monster awake for
 the Lullaby, or rain for the Sun Song. First a song learnt is chosen
 (from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
+on parchment like the staff, set apart from the menus,
 the one on top with its name and notes and an edge of the next few
-showing under it, arrows for more above or below, the staff dark; up and
+showing under it, arrows for more above or below, the staff faded; up and
 down bring another on top, A plays it, B puts the flute away. With one
 learnt or none, it plays at once, and B puts it away. Then ↓ ← → ↑ A X Y
 each sound a note, low to high, G A B C D E F (as many tunes as fit on
@@ -529,7 +530,8 @@ seven notes), synthesized by the build (`NOTE_SFX`): held up to a second
 and a half, the next note fading it out (`audio::Mixer`), so a note
 lasts as long as a song's beat for it. A staff along the bottom, a treble clef at
 its start, shows them on its lines and between by pitch, G on the second
-line up, over the song chosen's faint ones; notes that begin another
+line up, each an eighth note (its button the head, a stem and a flag),
+over the song chosen's faint ones; notes that begin another
 song learnt bring that one on top instead. B, or `MAX_NOTES` (13) notes
 of no song, goes back to choosing. Once the notes played end as any
 song learnt's, it plays back in its rhythm (its `(beats …)`, tenths of

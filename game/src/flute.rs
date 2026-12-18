@@ -9,8 +9,7 @@ use crate::{
     Buttons,
     assets::{EMOTES, SLEEPY, SONGS},
     items::Boost,
-    scaled::Dim,
-    ui::{self, GREY, WHITE},
+    ui,
 };
 
 /// A song for the Pan Flute, from `songs.lisp`.
@@ -51,11 +50,22 @@ const TENTH: u16 = (crate::TICKS_PER_SECOND / 10) as u16;
 const STACKED: usize = 3;
 /// Between the staff's lines, in pixels: a note a half of it.
 const LINES: i32 = 6;
+/// The flute's sheets: parchment, a brown edge, notes in ink, to look
+/// like sheet music rather than a menu.
+const PAPER: Rgb565 = Rgb565::new(29, 54, 22);
+const PAPER_EDGE: Rgb565 = Rgb565::new(26, 46, 17);
+const BROWN: Rgb565 = Rgb565::new(11, 14, 4);
+const INK: Rgb565 = Rgb565::new(5, 7, 2);
+/// A song's notes on its card, and the stems of the notes played.
+const PENCIL: Rgb565 = Rgb565::new(17, 30, 12);
+/// The staff's lines; faded, as the clef, while a song's chosen.
+const LINE: Rgb565 = Rgb565::new(20, 34, 13);
+const FADED: Rgb565 = Rgb565::new(24, 44, 17);
 /// Lit, a note in a song played.
-const LIT: Rgb565 = Rgb565::new(31, 58, 8);
+const LIT: Rgb565 = Rgb565::new(4, 30, 6);
 /// A song's notes to play after, before they're played; one played wrong.
-const FAINT: Rgb565 = Rgb565::new(10, 22, 14);
-const WRONG: Rgb565 = Rgb565::new(31, 20, 10);
+const FAINT: Rgb565 = Rgb565::new(23, 40, 15);
+const WRONG: Rgb565 = Rgb565::new(24, 10, 4);
 
 /// A treble clef at the staff's start, its top seven pixels over the top
 /// line, its curl around G.
@@ -318,18 +328,18 @@ impl Flute {
         for i in (1..=below.min(STACKED) as i32).rev() {
             let at = Point::new(card.top_left.x + 2 * i, card.top_left.y + 3 * i);
             let edge = Size::new(card.size.width - 4 * i as u32, card.size.height);
-            ui::window(d, &Rectangle::new(at, edge))?;
+            sheet(d, &Rectangle::new(at, edge))?;
         }
         if shown.is_some() || known.is_empty() {
-            ui::window(d, &card)?;
+            sheet(d, &card)?;
         }
         let at = card.top_left + Point::new(5, 5);
         if known.is_empty() && self.taught.is_none() {
-            ui::text(d, "No songs yet", at, GREY)?;
+            ui::text(d, "No songs yet", at, PENCIL)?;
         }
         if let Some(s) = shown {
             let playing = self.song.is_some_and(|(song, _)| song == s);
-            ui::text(d, SONGS[s].name, at, if playing { LIT } else { WHITE })?;
+            ui::text(d, SONGS[s].name, at, if playing { LIT } else { INK })?;
             // In battle, what it does, at the right.
             let icon = match SONGS[s].battle.filter(|_| self.battle) {
                 Some(SongEffect::Boost(boost)) => Some(boost.icon()),
@@ -342,28 +352,25 @@ impl Flute {
                 icon.draw_all(d, at)?;
             }
             for (k, &n) in SONGS[s].notes.iter().enumerate() {
-                glyph(d, n, at + Point::new(8 * k as i32, 14), GREY)?;
+                glyph(d, n, at + Point::new(8 * k as i32, 14), PENCIL)?;
             }
         }
         if self.choosing {
             let middle = card.top_left.x + width as i32 / 2;
             if self.top > 0 {
-                ui::more(d, Point::new(middle, card.top_left.y + 1), true)?;
+                more(d, Point::new(middle, card.top_left.y + 1), true)?;
             }
             if below > 0 {
                 let under =
                     card.top_left.y + card.size.height as i32 + 3 * below.min(STACKED) as i32;
-                ui::more(d, Point::new(middle, under + 2), false)?;
+                more(d, Point::new(middle, under + 2), false)?;
             }
         }
-        let mut staff = Dim {
-            inner: d,
-            light: if self.choosing { 3 } else { 8 },
-        };
-        self.draw_staff(&mut staff, view)
+        self.draw_staff(d, view)
     }
 
-    /// The staff along the bottom of a `view`: see [`Flute::draw`].
+    /// The staff along the bottom of a `view`, faded while a song's
+    /// chosen: see [`Flute::draw`].
     fn draw_staff<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -373,21 +380,22 @@ impl Flute {
         // Five lines `LINES` apart, the notes on lines and between by
         // pitch, the lowest, G, on the second line up.
         let staff = Rectangle::new(Point::new(2, view.height as i32 - 48), Size::new(width, 46));
-        ui::window(d, &staff)?;
+        sheet(d, &staff)?;
+        let ink = if self.choosing { FADED } else { INK };
         let (left, top) = (staff.top_left.x + 4, staff.top_left.y + 10);
         let right = staff.top_left.x + width as i32 - 4;
         for line in 0..5 {
             let y = top + LINES * line;
             d.fill_solid(
                 &Rectangle::with_corners(Point::new(left, y), Point::new(right - 1, y)),
-                Rgb565::new(7, 17, 20),
+                if self.choosing { FADED } else { LINE },
             )?;
         }
         let clef = (CLEF.iter().enumerate()).flat_map(|(y, row)| {
             let on = row.bytes().enumerate().filter(|&(_, c)| c == b'#');
             on.map(move |(x, _)| Point::new(left + x as i32, top - 7 + y as i32))
         });
-        d.draw_iter(clef.map(|at| Pixel(at, WHITE)))?;
+        d.draw_iter(clef.map(|at| Pixel(at, ink)))?;
         // After the clef, the notes spread out to the end. A glyph's
         // middle is 4 below where it's drawn; G on the second line up.
         let first = left + 13;
@@ -408,7 +416,7 @@ impl Flute {
         // lit and a wrong one red.
         if let Some(song) = self.hint.filter(|_| !self.choosing) {
             for (k, &n) in SONGS[song].notes.iter().enumerate().skip(self.played.len()) {
-                glyph(d, n, at(k, n), FAINT)?;
+                eighth(d, n, at(k, n), FAINT, FAINT)?;
             }
         }
         // In battle, the note that missed.
@@ -420,9 +428,9 @@ impl Flute {
                 Some(true) => LIT,
                 Some(false) => WRONG,
                 None if lit.contains(&k) => LIT,
-                None => WHITE,
+                None => INK,
             };
-            glyph(d, n, at(k, n), color)?;
+            eighth(d, n, at(k, n), color, PENCIL)?;
         }
         Ok(())
     }
@@ -443,6 +451,49 @@ fn note(pressed: Buttons) -> Option<u8> {
     (!held)
         .then(|| buttons.iter().position(|&b| b))?
         .map(|n| n as u8)
+}
+
+/// A sheet of parchment over `area`: a brown edge, darker at the rim.
+fn sheet<D: DrawTarget<Color = Rgb565>>(d: &mut D, area: &Rectangle) -> Result<(), D::Error> {
+    d.fill_solid(area, BROWN)?;
+    d.fill_solid(&area.offset(-1), PAPER_EDGE)?;
+    d.fill_solid(&area.offset(-3), PAPER)
+}
+
+/// A small tab with an arrow, at the middle of `at`'s row: more songs
+/// above, or below.
+fn more<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point, up: bool) -> Result<(), D::Error> {
+    d.fill_solid(
+        &Rectangle::new(at - Point::new(5, 2), Size::new(11, 6)),
+        BROWN,
+    )?;
+    for row in 0..4 {
+        let width = if up { 2 * row + 1 } else { 7 - 2 * row };
+        let start = at + Point::new(-(width / 2), row - 1);
+        d.fill_solid(&Rectangle::new(start, Size::new(width as u32, 1)), PAPER)?;
+    }
+    Ok(())
+}
+
+/// Note `n` on the staff as an eighth note: its button the head, in
+/// `color`, with a stem and a flag, in `stem`'s.
+fn eighth<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    n: u8,
+    at: Point,
+    color: Rgb565,
+    stem: Rgb565,
+) -> Result<(), D::Error> {
+    // Up from the head's right edge, the flag to the right at its top.
+    let x = at.x + 5;
+    let (bottom, top) = (at.y + 4, at.y - 5);
+    d.fill_solid(
+        &Rectangle::with_corners(Point::new(x, top), Point::new(x, bottom)),
+        stem,
+    )?;
+    let flag = [(1, 1), (2, 2), (2, 3)].map(|(dx, dy)| Pixel(Point::new(x + dx, top + dy), stem));
+    d.draw_iter(flag)?;
+    glyph(d, n, at, color)
 }
 
 /// Note `n`'s button, an arrow or a letter, in the space of a character
