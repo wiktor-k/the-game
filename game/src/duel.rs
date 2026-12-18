@@ -38,7 +38,7 @@ const FIRST: u16 = 75;
 const CELL: i32 = 20;
 const BOARD: Point = Point::new(20, 20);
 /// Cards in the player's hand, and the backs of theirs.
-const HELD: u32 = 18;
+use crate::case::HELD;
 const BACK: u32 = 16;
 
 /// How far the card being played is lifted out of the hand, and its shadow.
@@ -955,9 +955,7 @@ impl Duel {
 }
 
 impl Duel {
-    /// Which of a kind to play: those left side by side over the grid,
-    /// best first, five at most, the one with the cursor framed and its
-    /// level on top.
+    /// Which of a kind to play: those left, see [`case::draw_copies`].
     fn draw_which<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -965,37 +963,7 @@ impl Duel {
         card: usize,
         at: usize,
     ) -> Result<(), D::Error> {
-        const SHOWN: usize = 5;
-        let unused = self.unused(owned, card);
-        let first = at.saturating_sub(SHOWN - 1);
-        let area = Rectangle::new(Point::new(4, 22), Size::new(112, 46));
-        ui::window(d, &area)?;
-        let top = area.top_left.y + 4;
-        ui::text(d, CARDS[card].name, Point::new(10, top), WHITE)?;
-        let shown = unused.len().min(SHOWN);
-        for (k, &i) in unused.iter().enumerate().skip(first).take(SHOWN) {
-            let spot = hand_spot(shown, k - first, top + 15);
-            let face = owned.0[usize::from(i)].placed(Side::You, i);
-            cards::draw_face(d, face, spot, HELD)?;
-            if k == at {
-                let frame = Rectangle::new(spot - Point::new(2, 2), Size::new(HELD + 4, HELD + 4));
-                frame
-                    .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
-                    .draw(d)?;
-                let mut level = heapless::String::<8>::new();
-                let _ = write!(level, "Lv {}", face.level());
-                ui::text_right(d, &level, Point::new(110, top), GREY)?;
-            }
-        }
-        // More on either side.
-        let middle = top + 15 + HELD as i32 / 2;
-        if first > 0 {
-            ui::left_arrow(d, Point::new(7, middle))?;
-        }
-        if first + SHOWN < unused.len() {
-            ui::arrow(d, Point::new(112, middle), false)?;
-        }
-        Ok(())
+        case::draw_copies(d, owned, card, &self.unused(owned, card), at)
     }
 }
 

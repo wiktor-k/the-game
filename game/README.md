@@ -626,7 +626,9 @@ their skill (`Card::theirs`): a level for each skill past the first,
 maybe one more, and from skill 2 maybe an arrow more, at 3 maybe two.
 Cards change hands as they are. Picking a hand, A on a kind whose cards
 differ asks which, best first (by level, then arrows); the Cards and
-the picker show the best of each kind. Giving cards to the snake, and
+the picker show the best of each kind, and in the Cards, A on a kind
+the player has more than one of shows them all the same way, to browse
+(`case::draw_copies`), A or B back. Giving cards to the snake, and
 Card★, take the worst of a kind. A board has two rocks or three.
 
 ## Saving

@@ -174,12 +174,41 @@ pub fn draw_name<D: DrawTarget<Color = Rgb565>>(
 #[derive(Default)]
 pub struct Case {
     grid: Grid,
+    /// Browsing the cards of the kind with the cursor, best first: which.
+    which: Option<usize>,
 }
 
 impl Case {
-    /// Moves the cursor around the grid; whether it moved.
-    pub fn update(&mut self, pressed: Buttons) -> bool {
-        self.grid.update(pressed)
+    /// Whether the cards of a kind are being browsed: B goes back to the
+    /// grid then, not out.
+    pub fn browsing(&self) -> bool {
+        self.which.is_some()
+    }
+
+    /// A tick: the cursor around the grid; A on a kind the player has
+    /// more than one of shows them, best first, left and right going along
+    /// them, A or B back. A sound for what happened.
+    pub fn update(&mut self, pressed: Buttons, owned: &Collection) -> Option<Sfx> {
+        let card = self.grid.cursor;
+        let copies = owned.of(card).len();
+        if let Some(at) = self.which {
+            if pressed.a || pressed.b {
+                self.which = None;
+                return Some(Sfx::Close);
+            }
+            let to = match () {
+                _ if pressed.left => at.saturating_sub(1),
+                _ if pressed.right => (at + 1).min(copies - 1),
+                _ => at,
+            };
+            self.which = Some(to);
+            return (to != at).then_some(Sfx::Cursor);
+        }
+        if pressed.a && copies > 1 {
+            self.which = Some(0);
+            return Some(Sfx::Open);
+        }
+        self.grid.update(pressed).then_some(Sfx::Cursor)
     }
 
     /// Fills `area`, a window, with how many of each card there are in
@@ -212,9 +241,65 @@ impl Case {
             (left, right, bottom + 3),
         )?;
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
-        self.grid.draw_about(d, cards, at, (right - left) as u32)
+        self.grid.draw_about(d, cards, at, (right - left) as u32)?;
+        if let Some(at) = self.which {
+            draw_copies(d, owned, card, &owned.of(card), at)?;
+        }
+        Ok(())
     }
 }
+
+/// The player's `copies` of `card` side by side, in a window over the
+/// grid, best first, five at a time, the one at `at` framed and its level
+/// on top; arrows for more on either side.
+pub fn draw_copies<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    owned: &Collection,
+    card: usize,
+    copies: &[u8],
+    at: usize,
+) -> Result<(), D::Error> {
+    const SHOWN: usize = 5;
+    let first = at.saturating_sub(SHOWN - 1);
+    let area = Rectangle::new(Point::new(4, 22), Size::new(112, 46));
+    ui::window(d, &area)?;
+    let top = area.top_left.y + 4;
+    ui::text(d, CARDS[card].name, Point::new(10, top), WHITE)?;
+    let shown = copies.len().min(SHOWN);
+    // Side by side, a pixel apart, centred.
+    let step = HELD as i32 + 1;
+    let spot = |k: usize| {
+        Point::new(
+            60 - (shown as i32 * step - 1) / 2 + k as i32 * step,
+            top + 15,
+        )
+    };
+    for (k, &i) in copies.iter().enumerate().skip(first).take(SHOWN) {
+        let spot = spot(k - first);
+        let face = owned.0[usize::from(i)].placed(Side::You, i);
+        cards::draw_face(d, face, spot, HELD)?;
+        if k == at {
+            let frame = Rectangle::new(spot - Point::new(2, 2), Size::new(HELD + 4, HELD + 4));
+            frame
+                .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+                .draw(d)?;
+            let mut level = heapless::String::<8>::new();
+            let _ = write!(level, "Lv {}", face.level());
+            ui::text_right(d, &level, Point::new(110, top), GREY)?;
+        }
+    }
+    let middle = top + 15 + HELD as i32 / 2;
+    if first > 0 {
+        ui::left_arrow(d, Point::new(7, middle))?;
+    }
+    if first + SHOWN < copies.len() {
+        ui::arrow(d, Point::new(112, middle), false)?;
+    }
+    Ok(())
+}
+
+/// How big a card is drawn when held, picked or browsed.
+pub const HELD: u32 = 18;
 
 /// The Cards opened to give cards away for Scales, a card's strength each,
 /// one at a time, asked first; never the last of a kind, and only while

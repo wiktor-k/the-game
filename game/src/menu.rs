@@ -173,7 +173,7 @@ pub struct Menu {
     /// The save slots, where saving is allowed.
     slots: Option<Slots>,
     /// The Cards, open over the menu.
-    case: Option<Case>,
+    pub(crate) case: Option<Case>,
     /// In a shop: how many to buy or sell, while asking.
     amount: Option<u8>,
     /// Asking something, and whether the answer is yes so far.
@@ -416,6 +416,24 @@ impl Menu {
     }
 
     /// Handles a tick with the buttons newly `pressed`.
+    /// A tick of the Cards, if they're open: B closes them, unless a kind
+    /// is being browsed; the player's `cards`. None if they're not open.
+    pub fn case_update(
+        &mut self,
+        pressed: Buttons,
+        cards: &crate::cards::Collection,
+    ) -> Option<Action> {
+        let case = self.case.as_mut()?;
+        if pressed.b && !case.browsing() {
+            self.case = None;
+            return Some(Action::Play(Sfx::Close));
+        }
+        Some(
+            case.update(pressed, cards)
+                .map_or(Action::None, Action::Play),
+        )
+    }
+
     pub fn update(
         &mut self,
         pressed: Buttons,
@@ -487,15 +505,9 @@ impl Menu {
         if pressed.x {
             return Action::Close;
         }
-        if let Some(case) = &mut self.case {
-            if pressed.b {
-                self.case = None;
-                return Action::Play(Sfx::Close);
-            }
-            return match case.update(pressed) {
-                true => Action::Play(Sfx::Cursor),
-                false => Action::None,
-            };
+        // The Cards: see [`Menu::case_update`].
+        if self.case.is_some() {
+            return Action::None;
         }
         if let Some((asking, yes)) = &mut self.confirm {
             let asking = *asking;
@@ -3350,18 +3362,29 @@ mod tests {
         update(&mut menu, Buttons { a: true, ..none });
         assert!(menu.case.is_some());
         // Left and right move around the grid, not between tabs.
-        update(
-            &mut menu,
-            Buttons {
-                right: true,
-                ..none
-            },
+        let mut cards = crate::cards::Collection::default();
+        cards.add(crate::cards::Card::plain(1));
+        cards.add(crate::cards::Card::plain(1));
+        let right = Buttons {
+            right: true,
+            ..none
+        };
+        assert_eq!(
+            menu.case_update(right, &cards),
+            Some(Action::Play(Sfx::Cursor))
         );
         assert_eq!(menu.tab, Tab::Items);
+        // A kind with two: A shows them, B goes back to the grid.
+        let (a, b) = (Buttons { a: true, ..none }, Buttons { b: true, ..none });
+        assert_eq!(menu.case_update(a, &cards), Some(Action::Play(Sfx::Open)));
+        assert!(menu.case.as_ref().unwrap().browsing());
         assert_eq!(
-            update(&mut menu, Buttons { b: true, ..none }),
-            Action::Play(Sfx::Close)
+            menu.case_update(right, &cards),
+            Some(Action::Play(Sfx::Cursor))
         );
+        assert_eq!(menu.case_update(b, &cards), Some(Action::Play(Sfx::Close)));
+        assert!(menu.case.is_some(), "B goes back to the grid");
+        assert_eq!(menu.case_update(b, &cards), Some(Action::Play(Sfx::Close)));
         assert!(menu.case.is_none(), "B goes back to the bag");
         assert_eq!(
             update(&mut menu, Buttons { b: true, ..none }),
