@@ -646,12 +646,21 @@ fn main() {
     let ids: Vec<&str> = ctx.characters.iter().map(|c| c.id.as_str()).collect();
     writeln!(code, "pub static CHARACTER_IDS: &[&str] = &{ids:?};").unwrap();
 
-    let mut maps: Vec<PathBuf> = fs::read_dir("maps")
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "tmx"))
-        .collect();
-    maps.sort();
+    // Maps in folders too, one per location if you like; named by their
+    // file names alone, so those are unique, and in their order, so saves
+    // keep finding them when they move.
+    let mut maps = tmx_files(Path::new("maps"));
+    let stem = |path: &PathBuf| path.file_stem().unwrap().to_owned();
+    maps.sort_by_key(stem);
+    for pair in maps.windows(2) {
+        if stem(&pair[0]) == stem(&pair[1]) {
+            panic!(
+                "{} and {}: maps need names of their own",
+                pair[0].display(),
+                pair[1].display()
+            );
+        }
+    }
     let maps: Vec<MapParts> = maps.iter().map(|path| parse_map(path, &mut ctx)).collect();
     for map in &maps {
         code += &map_code(map, &maps);
@@ -1118,6 +1127,20 @@ impl MapParts {
     fn static_name(&self) -> String {
         self.name.to_uppercase().replace(['-', ' '], "_")
     }
+}
+
+/// The `.tmx` files in `dir` and the folders in it.
+fn tmx_files(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(tmx_files(&path));
+        } else if path.extension().is_some_and(|ext| ext == "tmx") {
+            found.push(path);
+        }
+    }
+    found
 }
 
 fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {

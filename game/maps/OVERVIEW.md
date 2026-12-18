@@ -10,8 +10,11 @@ examples: [`README.md`](README.md).
 ## The map
 
 - 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
-- The id is the file stem (`cave2.tmx` → `cave2`), used by warps,
-  `(warp …)` and saves.
+- Maps may sit in folders under `maps/`, e.g. one per location. The id
+  is the file stem alone (`maps/cave/cave2.tmx` → `cave2`), so stems
+  must be unique (the build says if not). Warps, `(warp …)` and saves
+  use it. Paths in a map (tilesets, `script-file`) are relative to its
+  own folder; Tiled updates the tileset paths when a map is moved with it.
 - Map properties:
 
 | Property | Type | Meaning |
