@@ -465,12 +465,7 @@ fn symbols(
     lines: &[&str],
     inner: bool,
 ) -> Vec<DocumentSymbol> {
-    // From the reader's line and column (characters, from 1).
-    let at = |pos: script::Pos| {
-        let line = lines.get(pos.line - 1).copied().unwrap_or("");
-        let units: usize = line.chars().take(pos.column - 1).map(char::len_utf16).sum();
-        Position::new(pos.line as u32 - 1, units as u32)
-    };
+    let at = |pos| line_column(lines, pos);
     let lists: Vec<(&[script::Expr], script::Pos)> = (forms.iter())
         .filter_map(|f| match f {
             script::Expr::List(parts, pos) => Some((parts.as_slice(), *pos)),
@@ -514,8 +509,9 @@ fn symbols(
         };
         let start = at(pos);
         let range = Range::new(start, lists.get(k + 1).map_or(until, |&(_, p)| at(p)));
-        let children = match head == "on" || inner {
-            true => Vec::new(),
+        let children = match head == "on" {
+            true => tree(&parts[1..], lines),
+            false if inner => Vec::new(),
             false => symbols(&parts[1..], range.end, lines, true),
         };
         #[allow(deprecated)]
@@ -531,6 +527,82 @@ fn symbols(
         });
     }
     found
+}
+
+/// A symbol for each list among `exprs`, and each list in those: a
+/// script's commands, named by their first word, with the plain words
+/// after it as the detail.
+fn tree(exprs: &[script::Expr], lines: &[&str]) -> Vec<DocumentSymbol> {
+    let mut found = Vec::new();
+    for e in exprs {
+        let script::Expr::List(parts, pos) = e else {
+            continue;
+        };
+        let words: Vec<String> = (parts.iter().skip(1))
+            .filter_map(|p| match p {
+                script::Expr::Symbol(s, _) => Some(s.clone()),
+                script::Expr::Int(n, _) => Some(n.to_string()),
+                script::Expr::Str(s, _) => Some(format!("{s:?}")),
+                script::Expr::List(..) => None,
+            })
+            .collect();
+        let mut detail = words.join(" ");
+        if let Some((cut, _)) = detail.char_indices().nth(40) {
+            detail.truncate(cut);
+            detail.push('…');
+        }
+        let start = line_column(lines, *pos);
+        let children = tree(parts, lines);
+        #[allow(deprecated)]
+        found.push(DocumentSymbol {
+            name: symbol(parts.first()).unwrap_or("(…)").to_owned(),
+            detail: (!detail.is_empty()).then_some(detail),
+            kind: SymbolKind::FUNCTION,
+            tags: None,
+            deprecated: None,
+            range: Range::new(start, close(lines, *pos)),
+            selection_range: Range::new(start, start),
+            children: (!children.is_empty()).then_some(children),
+        });
+    }
+    found
+}
+
+/// Where the reader's `pos` (line and column in characters, from 1) is
+/// in `lines`, its column in UTF-16 as LSP counts.
+fn line_column(lines: &[&str], pos: script::Pos) -> Position {
+    let line = lines.get(pos.line - 1).copied().unwrap_or("");
+    let units: usize = line.chars().take(pos.column - 1).map(char::len_utf16).sum();
+    Position::new(pos.line as u32 - 1, units as u32)
+}
+
+/// Just past the `)` closing the list opened at `pos`, skipping strings
+/// and comments; the end of `lines` if it's never closed.
+fn close(lines: &[&str], pos: script::Pos) -> Position {
+    let (mut depth, mut string, mut escaped) = (0, false, false);
+    for (n, line) in lines.iter().enumerate().skip(pos.line - 1) {
+        let skip = if n == pos.line - 1 { pos.column - 1 } else { 0 };
+        let mut units: usize = line.chars().take(skip).map(char::len_utf16).sum();
+        for c in line.chars().skip(skip) {
+            units += c.len_utf16();
+            match c {
+                _ if escaped => escaped = false,
+                '\\' if string => escaped = true,
+                '"' => string = !string,
+                _ if string => {}
+                ';' => break,
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Position::new(n as u32, units as u32);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Position::new(lines.len() as u32, 0)
 }
 
 /// The open files, by path.
@@ -1007,6 +1079,21 @@ mod tests {
             ["on start", "on cast fire", "on event chase"]
         );
         assert_eq!(found[1].range.start.line, 1);
+        // Down to every command.
+        let found = outline("(on touch\n  (when talked (say \"a ) b\") ; (\n  (heal 3)))\n");
+        let when = &found[0].children.as_deref().unwrap()[0];
+        assert_eq!(
+            (when.name.as_str(), when.detail.as_deref()),
+            ("when", Some("talked"))
+        );
+        assert_eq!(when.range.end, Position::new(2, 11));
+        let inside: Vec<_> = when
+            .children
+            .iter()
+            .flatten()
+            .map(|s| (s.name.as_str(), s.detail.as_deref()))
+            .collect();
+        assert_eq!(inside, [("say", Some("\"a ) b\"")), ("heal", Some("3"))]);
         let monsters = std::fs::read_to_string(game("monsters.lisp")).unwrap();
         let found = outline(&monsters);
         let kagemaru = found.iter().find(|s| s.name == "kagemaru").unwrap();
