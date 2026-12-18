@@ -56,9 +56,11 @@ commit and push to `main`.
   `Assisted-by: Claude Opus 5.5 <noreply@anthropic.com>`. Never use
   `Co-Authored-By`.
 - Touching the firmware, the web version or what they share (audio,
-  assets, memory use): build them too, see their READMEs.
-- In a sandbox where rustup can't add the firmware's target, set
-  `RUSTUP_TOOLCHAIN=stable` for the host builds.
+  assets, memory use): build them too, `just firmware` and `just web`.
+- In a sandbox where rustup can't add the targets, set
+  `RUSTUP_TOOLCHAIN=stable`, and build the targets' std yourself:
+  `RUSTC_BOOTSTRAP=1 just web -Zbuild-std=std,panic_abort`,
+  `RUSTC_BOOTSTRAP=1 just firmware -Zbuild-std=core,alloc`.
 
 ## Maps
 

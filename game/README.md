@@ -635,7 +635,7 @@ The test fails on findings `world.lisp` doesn't allow (`(allow key)`, the
 key printed after each finding), and on an allow that no longer matches.
 
 ```
-cargo test -p game world -- --nocapture         # the report
+just world                                      # the report
 WORLD_DOT=world.dot cargo test -p game world    # and the graph
 dot -Tsvg world.dot > world.svg
 ```

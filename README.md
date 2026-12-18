@@ -28,9 +28,10 @@ them together.
 - `lsp/` – language server for the scripts: errors as you type,
   completion, formatting: [`lsp/README.md`](lsp/README.md); its VS Code
   extension: [`editors/vscode/`](editors/vscode/README.md).
-- `justfile` – tasks for [`just`](https://just.systems): `just check`
-  is what has to pass before a commit (formatting, clippy, the tests);
-  how to work on the code: [`AGENTS.md`](AGENTS.md).
+- `justfile` – tasks for [`just`](https://just.systems), listed by
+  `just --list`: `check` (what has to pass before a commit), `world`
+  (the world check's report), `web` and `firmware` (their builds); how
+  to work on the code: [`AGENTS.md`](AGENTS.md).
 
 `cargo build` / `cargo test` in the repository root cover `game`, `script`
 and `sim`.

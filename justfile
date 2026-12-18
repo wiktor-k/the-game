@@ -1,6 +1,28 @@
+# Tasks for `just` (https://just.systems); `just --list` shows them.
+# Extra arguments to `web` and `firmware` go to cargo, e.g.
+# `just firmware --features flash-4m`.
+
 # Formats the code, then fails on clippy warnings, tests or unformatted scripts
+[group('check')]
 check:
     cargo fmt --all
     cargo clippy -q -p game -p script -p sim -p pi -p script-lsp --all-targets -- -D warnings
     cargo test -q -p game -p script -p script-lsp
     cargo run -q -p script --bin fmt -- --check
+
+# Prints the world check's report: what can't be reached, never runs, is never given
+[group('check')]
+world:
+    cargo test -q -p game world -- --nocapture
+
+# Builds the web version into web/ (serve it with `python3 -m http.server -d web`)
+[group('build')]
+web *args:
+    cargo build -p web --profile web --target wasm32-unknown-unknown {{args}}
+    cp target/wasm32-unknown-unknown/web/web.wasm web/
+
+# Builds the firmware for the RP2350 (flash it with `cargo run --release` in firmware/)
+[group('build')]
+[working-directory('firmware')]
+firmware *args:
+    cargo build --release {{args}}
