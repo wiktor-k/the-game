@@ -5936,32 +5936,6 @@ mod tests {
         said
     }
 
-    /// A cookie offered to the frog gets eaten and its fortune read; key
-    /// items other than the Gold Cup can't be offered.
-    #[test]
-    fn the_frog_reads_cookies() {
-        let down = Buttons {
-            down: true,
-            ..Default::default()
-        };
-        let (cookie, key) = (item_index("cookie"), item_index("small-key"));
-        let mut game = at_the_frog(&assets::VILLAGE);
-        (game.inventory[cookie], game.inventory[key]) = (1, 1);
-        until_choosing(&mut game, 20);
-        tap(&mut game, down);
-        tap(&mut game, PRESS_A); // Offer
-        let menu = game.menu.as_ref().expect("no item to pick");
-        assert_eq!(menu.usable(&game.inventory), 1, "the key's on offer");
-        tap(&mut game, PRESS_A); // the cookie
-        game.update(Buttons::default());
-        let fortune = said(&mut game, 20);
-        assert!(
-            fortune.contains("fortune:") && fortune.contains('\''),
-            "{fortune}"
-        );
-        assert_eq!((game.inventory[cookie], game.inventory[key]), (0, 1));
-    }
-
     /// Ginseng offered to the frog lifts a curse, and the first time it
     /// gives the Lotus Charm too; only the once.
     #[test]

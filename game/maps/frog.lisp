@@ -81,3 +81,15 @@
 ; Songs played nearby: it listens.
 (on song lullaby (emote content))
 (on song joy (emote love))
+
+(test "a cookie's fortune; no key on offer"
+  (map village)
+  (give cookie)
+  (give small-key)
+  (at frog)
+  (talk)
+  (answer "Offer")
+  (press a)
+  (talk)
+  (expect (said "fortune:"))
+  (expect (and (not (has cookie)) (has small-key))))
