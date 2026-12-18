@@ -4277,6 +4277,36 @@ mod tests {
         assert_eq!(songs[2], own, "its own tune again");
     }
 
+    /// A song played near the Kappa: he reacts, the Lullaby with a sleepy
+    /// bubble; played farther than `SONG_REACH`, he doesn't hear it.
+    #[test]
+    fn songs_heard_nearby() {
+        let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
+        let kappa = game
+            .npcs
+            .iter()
+            .position(|n| n.def.name == "kappa")
+            .unwrap();
+        let sleepy = |game: &Game| {
+            let me = npc::Bubbler::Npc(kappa);
+            game.emotes
+                .iter()
+                .any(|&(who, emote, _)| who == me && usize::from(emote) == assets::SLEEPY)
+        };
+        game.sing(assets::LULLABY);
+        for _ in 0..5 {
+            game.update(Buttons::default());
+        }
+        assert!(sleepy(&game), "no bubble");
+        let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
+        game.player.pos += Point::new(0, SONG_REACH + 8) * SUBPX;
+        game.sing(assets::LULLABY);
+        for _ in 0..5 {
+            game.update(Buttons::default());
+        }
+        assert!(!sleepy(&game), "heard from afar");
+    }
+
     /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
     /// song learnt, there to play at once, its notes on the buttons; played
     /// to the end it puts the monster nearby to sleep: still, and no fight

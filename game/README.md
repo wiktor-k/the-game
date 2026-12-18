@@ -520,8 +520,9 @@ song learnt bring that one on top instead. B, or `MAX_NOTES` (12) notes
 of no song, goes back to choosing. Once the notes played end as any
 song learnt's, it plays back in its rhythm (its `(beats …)`, tenths of
 a second each), lit on the staff, and the flute's put away: NPCs within
-`SONG_REACH` pixels run their `(on song id …)` (`Game::sing`). Two do
-more: the Lullaby (`LULLABY`) puts monsters there to sleep
+`SONG_REACH` pixels run their `(on song id …)` (`Game::sing`): the Kappa,
+the Mole, the hen, the frog, the monk, the thief and the elder react to
+some, with a bubble (the Kappa plays along). Two do more: the Lullaby (`LULLABY`) puts monsters there to sleep
 (`Npc::asleep`: still, a sleepy bubble over them, no fight unless struck
 first, until the map is left), and the Sun Song (`SUN_SONG`) clears the
 day's rain.

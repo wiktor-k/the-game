@@ -23,3 +23,7 @@
 
 (on cast scan
   (think "Don't look at the apples. Don't look at the apples."))
+
+; Songs played nearby: the Lullaby nearly gets him; a happy tune annoys him.
+(on song lullaby (emote sleepy))
+(on song joy (face player) (emote annoyed))

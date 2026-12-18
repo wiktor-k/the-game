@@ -39,3 +39,6 @@
     "He knows more of dark forces than anyone.")
   (say "Rin: Grod, then. Let's go!")
   (set met-hana))
+
+; Songs played nearby.
+(on song sun (face player) (emote smile))

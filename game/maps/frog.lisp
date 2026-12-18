@@ -77,3 +77,7 @@
 
 (on cast scan
   (think "All these apples and cookies... Not once a fly."))
+
+; Songs played nearby: it listens.
+(on song lullaby (emote content))
+(on song joy (emote love))

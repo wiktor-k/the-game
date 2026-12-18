@@ -45,3 +45,9 @@
 
 (on cast scan
   (think "Funny how every tune there is fits on seven reeds."))
+
+; Songs played nearby: he nods off to the Lullaby and plays along with
+; the others.
+(on song lullaby (face player) (emote sleepy))
+(on song sun (face player) (emote grin) (notes))
+(on song joy (face player) (emote star) (notes))

@@ -16,3 +16,7 @@
 
 (on cast scan
   (think "Worm. Worm worm. Worm?"))
+
+; Songs played nearby: the Lullaby settles her, the morning one wakes her.
+(on song lullaby (emote sleepy))
+(on song sun (emote alert))

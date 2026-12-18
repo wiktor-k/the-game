@@ -7,3 +7,7 @@
 ; Scanned: the hatch to Grandpa's cellar, hidden in the far corner.
 (on cast scan
   (think "Grandpa's old study is still down there. The hatch was in the far corner, past the owl."))
+
+; Songs played nearby.
+(on song lullaby (emote sleepy))
+(on song joy (face player) (emote smile))

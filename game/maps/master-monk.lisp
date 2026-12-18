@@ -14,3 +14,7 @@
         (do
           (say "Rin is my best student.")
           (say "I'm sure she will surpass me one day but until then... please protect her.")))))
+
+; Songs played nearby.
+(on song lullaby (emote content))
+(on song joy (face player) (emote smile))
