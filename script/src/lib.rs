@@ -194,6 +194,11 @@ pub enum Op {
     Heal,
     /// Opens the save screen.
     Save,
+    /// The screen fades to this many eighths of the light, 0 dark, 8 as
+    /// usual; waits until it has.
+    Fade(u8),
+    /// The screen flashes white.
+    Flash,
     /// The leader sleeps in this bed: the screen fades out and back in.
     Sleep,
     /// The leader wakes up in this bed: the screen, dark until what's said
@@ -494,6 +499,8 @@ impl Op {
             Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
+            Op::Fade(light) => format!("Op::Fade({light})"),
+            Op::Flash => "Op::Flash".into(),
             Op::Sleep => "Op::Sleep".into(),
             Op::Wake => "Op::Wake".into(),
             Op::GiveGold(gold) => format!("Op::GiveGold({})", gold.to_rust()),
@@ -3322,6 +3329,27 @@ impl<'a> Compiler<'a> {
             "lift-curse" => {
                 arity(0..=0)?;
                 self.ops.push(Op::LiftCurse);
+            }
+            "fade" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Fade(match symbol(&args[0])? {
+                    "out" => 0,
+                    "in" => 8,
+                    other => {
+                        return Err(format!(
+                            "line {}: (fade out) or (fade in), not {other}",
+                            args[0].pos()
+                        ));
+                    }
+                }));
+            }
+            "darken" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Fade(int(&args[0], 0..=8)? as u8));
+            }
+            "flash" => {
+                arity(0..=0)?;
+                self.ops.push(Op::Flash);
             }
             "save" => {
                 arity(0..=0)?;

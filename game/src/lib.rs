@@ -372,6 +372,11 @@ pub struct Game {
     spell_fx: Option<(usize, Point, u16)>,
     /// Puffs of smoke where NPCs vanished, and ticks since.
     puffs: heapless::Vec<(Point, u16), 4>,
+    /// A scene's light in eighths, and what it fades to, see
+    /// [`npc::Op::Fade`]; as usual again on another map.
+    scene_light: (u8, u8),
+    /// Ticks the screen is white, see [`npc::Op::Flash`].
+    flash: u8,
     /// Bubbles over heads, see [`npc::Op::Emote`]: whose, which, and ticks
     /// since.
     emotes: heapless::Vec<(npc::Bubbler, u8, u16), 4>,
@@ -540,7 +545,7 @@ impl Game {
     /// How light the screen is, in eighths: darker while asleep.
     fn light(&self) -> u8 {
         let Some(sleep) = &self.sleep else {
-            return 8;
+            return self.scene_light.0;
         };
         // In bed, fading out, dark, fading in, in bed again.
         let t = sleep.ticks.saturating_sub(IN_BED);
@@ -651,6 +656,8 @@ impl Game {
             sleep: None,
             healing: None,
             puffs: heapless::Vec::new(),
+            scene_light: (8, 8),
+            flash: 0,
             emotes: heapless::Vec::new(),
             spell_fx: None,
             talk_range: None,
@@ -935,6 +942,12 @@ impl Game {
         for (_, _, t) in &mut self.emotes {
             *t += 1;
         }
+        // A scene's fade: an eighth of the light every few ticks.
+        let (light, to) = &mut self.scene_light;
+        if self.tick.is_multiple_of(u32::from(FADE / 8)) && light != to {
+            *light = if *light < *to { *light + 1 } else { *light - 1 };
+        }
+        self.flash = self.flash.saturating_sub(1);
         self.emotes.retain(|&(_, _, t)| t < EMOTE_TICKS);
 
         // The load or save screen stops everything else.
@@ -2116,6 +2129,7 @@ impl Game {
         self.scatter_monsters();
         self.puffs.clear();
         self.emotes.clear();
+        self.scene_light = (8, 8);
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -2251,6 +2265,8 @@ impl Game {
                 giving: &mut self.giving,
                 pose: &mut self.pose,
                 saving: &mut self.saving,
+                light: &mut self.scene_light,
+                flash: &mut self.flash,
                 sleep: &mut self.sleep,
                 pick: &mut self.pick,
                 warp: &mut warp,
@@ -2560,6 +2576,12 @@ impl Game {
             screen.fill_solid(&Rectangle::new(Point::zero(), bar), Rgb565::BLACK)?;
             let bottom = Point::new(0, (size.height - bar.height) as i32);
             screen.fill_solid(&Rectangle::new(bottom, bar), Rgb565::BLACK)?;
+        }
+
+        // White, however dark the scene.
+        if self.flash > 0 {
+            screen.inner().light = 8;
+            screen.clear(Rgb565::WHITE)?;
         }
 
         if let Some(dialogue) = &self.dialogue {
@@ -5144,6 +5166,7 @@ mod tests {
             assert!(game.music.is_some() && game.music != game.map.music());
             let (mut said, mut followed, mut fell, mut struck) =
                 (std::string::String::new(), false, false, false);
+            let (mut flashed, mut darkened) = (false, false);
             let npc = |game: &Game, name: &str| {
                 let i = game.npcs.iter().position(|n| n.def.name == name).unwrap();
                 game.npcs[i].clone()
@@ -5153,6 +5176,7 @@ mod tests {
                     break;
                 }
                 followed |= game.camera_on == Some("girl");
+                (flashed, darkened) = (flashed || game.flash > 0, darkened || game.light() == 6);
                 fell |= matches!(npc(&game, "girl").actor.sprite, Sprite::Posed(_, false));
                 struck |= matches!(npc(&game, "villain").actor.sprite, Sprite::Posed(_, true));
                 match &game.dialogue {
@@ -5170,6 +5194,8 @@ mod tests {
                 "{said}"
             );
             assert!(followed && fell && struck, "{followed} {fell} {struck}");
+            assert!(flashed && darkened, "{flashed} {darkened}");
+            assert_eq!(game.light(), 8, "the fight in the dark");
             assert!(game.party.iter().any(|s| usize::from(s.character) == hana));
             assert!(!npc(&game, "girl").present(), "Hana's in the party now");
             game

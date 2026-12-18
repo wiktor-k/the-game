@@ -639,6 +639,28 @@ the leader (after a `spread`, as they'll stand).
 (say "Hana: Thank you...")
 ```
 
+## `fade`, `darken`, `flash`
+
+```
+(fade out)
+(fade in)
+(darken n)
+(flash)
+```
+
+Map. For scenes: the screen fades to black, back again, or to `n` eighths
+of the light (8 as usual), and the script waits until it has; text stays
+readable. Another map is lit as usual again. `flash` whites the screen out
+for a moment and goes on.
+
+```lisp
+(darken 6)
+(trigger appear)
+…
+(trigger strike)
+(flash)
+```
+
 ## `emote`
 
 ```

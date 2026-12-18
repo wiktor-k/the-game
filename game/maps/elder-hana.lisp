@@ -30,6 +30,7 @@
     (say "Elder: Hana, would you hold the Gold Cup for a moment?"
       "It was blessed at the lotus shrine long ago. Only a shrine maiden can wake it.")
     (sound revive)
+    (flash)
     (emote star hana)
     (say "The cup glows warm in Hana's hands.")
     (set gold-cup-awake)

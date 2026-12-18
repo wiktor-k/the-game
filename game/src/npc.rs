@@ -27,6 +27,8 @@ pub enum Stage {
 /// fast as the party runs.
 const SPEED: i32 = 8;
 const RUN_SPEED: i32 = 3 * SUBPX / 2;
+/// Ticks the screen stays white after `(flash)`.
+const FLASH_TICKS: u8 = 6;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 const MAX_OPS_PER_TICK: usize = 64;
 
@@ -290,6 +292,11 @@ pub enum Op {
     Heal,
     /// Opens the save screen; waits until it's closed.
     Save,
+    /// The screen fades to this many eighths of the light; waits until it
+    /// has.
+    Fade(u8),
+    /// The screen flashes white.
+    Flash,
     /// The leader sleeps in this bed; waits until they're up.
     Sleep,
     /// The leader wakes up in this bed, in the dark until the next words
@@ -598,6 +605,11 @@ pub struct World<'a> {
     pub pose: &'a mut Option<Pose>,
     /// The save screen a script opened, while it's open.
     pub saving: &'a mut bool,
+    /// A scene's light, in eighths, and the light it fades to, see
+    /// [`Op::Fade`].
+    pub light: &'a mut (u8, u8),
+    /// Ticks the screen stays white, see [`Op::Flash`].
+    pub flash: &'a mut u8,
     /// The leader asleep in a bed, while they are.
     pub sleep: &'a mut Option<Sleep>,
     /// An item a script asks the player to pick.
@@ -696,6 +708,8 @@ enum Wait {
     Sleep,
     /// Until the leader is where a script leads them.
     Lead,
+    /// Until the screen has faded.
+    Fade,
     /// Until the player picks an item, or doesn't; where to go then.
     Pick(Option<u16>),
     /// Until the battle is over.
@@ -915,6 +929,7 @@ impl Npc {
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Lead if world.lead.is_some() => break,
+                Wait::Fade if world.light.0 != world.light.1 => break,
                 Wait::Pick(otherwise) => match *world.pick {
                     Pick::Asking { .. } | Pick::Casting { .. } => break,
                     Pick::Picked(picked) => {
@@ -1391,6 +1406,11 @@ impl Npc {
                 Op::Clouds(n) => world.weather.set_clouds(n),
                 Op::Rain(on) => world.weather.set_rain(on),
                 Op::Leaves(n) => world.leaves.set(n),
+                Op::Fade(light) => {
+                    world.light.1 = light;
+                    thread.wait = Wait::Fade;
+                }
+                Op::Flash => *world.flash = FLASH_TICKS,
                 Op::Save => {
                     if world.dialogue.is_some() || *world.saving {
                         thread.pc -= 1;

@@ -50,6 +50,7 @@
             (if (cursed)
               (do (take ginseng)
                   (sound revive)
+                  (flash)
                   (lift-curse)
                   (say "The frog gulps the ginseng. The dark blade slips free!")
                   (if (not got-lotus-charm)
@@ -63,9 +64,13 @@
             (gold-cup
               (say "The cup glows in the frog's eyes...")
               (sound revive)
+              (flash)
+              (wait 20)
               (warp grod entrance)))
           (silver-cup
             (say "The cup shimmers like the village pond...")
             (sound revive)
+            (flash)
+            (wait 20)
             (warp village entrance))))
       ("Nothing" (break)))))
