@@ -253,14 +253,25 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
             }
         }
     }
-    // Steps to the side, switching level on a zone as the player does.
+    // Steps to the side, or jumps over a gap to the first spot past it,
+    // switching level on a zone as the player does.
     let (classes, map) = (&classes, &map);
-    let steps = |x: i32, y: i32, level: usize| {
+    let inside = move |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h;
+    let over =
+        |x: i32, y: i32| (data.gaps.iter()).any(|gap| crate::actor::overlaps(gap, &hitbox(x, y)));
+    let steps = move |x: i32, y: i32, level: usize| {
         [(0, -1), (1, 0), (0, 1), (-1, 0)]
             .into_iter()
             .filter_map(move |(dx, dy)| {
-                let (x, y) = (x + dx, y + dy);
-                if x < 0 || y < 0 || x >= w || y >= h || classes[at(x, y, level)] == Class::Wall {
+                let wall =
+                    |x: i32, y: i32| !inside(x, y) || classes[at(x, y, level)] == Class::Wall;
+                let (x, y) = match wall(x + dx, y + dy) && over(x + dx, y + dy) {
+                    true => (1..=crate::MAX_JUMP / STEP)
+                        .map(|k| (x + dx * k, y + dy * k))
+                        .find(|&(x, y)| !inside(x, y) || !over(x, y) && !wall(x, y))?,
+                    false => (x + dx, y + dy),
+                };
+                if wall(x, y) {
                     return None;
                 }
                 let feet = hitbox(x, y).center();

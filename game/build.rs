@@ -181,12 +181,12 @@ fn main() {
                 Err(_) => panic!("party.lisp: {e}, nor in {MONSTERS}"),
             },
         };
-        // Battle poses: attacking (four directions), down, cheering.
-        let [attack, down, cheer] = match posed {
+        // Poses: attacking (four directions), down, cheering, jumping.
+        let [attack, down, cheer, jump] = match posed {
             true => ctx
                 .poses(&c.sprite)
                 .unwrap_or_else(|e| panic!("party.lisp: {e}")),
-            false => [sprite.clone(), sprite.clone(), sprite.clone()],
+            false => [(); 4].map(|_| sprite.clone()),
         };
         // What they start with on, a piece per slot.
         let mut gear = [const { None }; 3];
@@ -249,7 +249,7 @@ fn main() {
         writeln!(
             code,
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
-             poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}, hp: {}, max_hp: {}, \
+             poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}, hp: {}, max_hp: {}, \
              mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, luck: {}, gear: {gear:?}, favorite: {favorite:?}, \
              affinity: {:?}, scrolls: &{scrolls:?} }},",
             c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.affinity
@@ -1042,8 +1042,8 @@ impl Context {
     }
 
     /// The statics for character `character`'s poses: attacking (four
-    /// directions), down and cheering.
-    fn poses(&mut self, character: &str) -> Result<[String; 3], String> {
+    /// directions), down, cheering and jumping (four directions).
+    fn poses(&mut self, character: &str) -> Result<[String; 4], String> {
         let dir = folder(CHARACTERS, character)
             .ok_or_else(|| format!("no character \"{character}\" in {CHARACTERS}"))?;
         let upper = character.to_uppercase();
@@ -1060,6 +1060,7 @@ impl Context {
             pose("ATTACK", "Attack.png")?,
             pose("DOWN", "Dead.png")?,
             pose("CHEER", "Item.png")?,
+            pose("JUMP", "Jump.png")?,
         ])
     }
 
@@ -1121,6 +1122,8 @@ struct MapParts {
     flowing: Vec<(i32, i32, u32, u32)>,
     /// `plate` rectangles and the flag each sets while a block's on it.
     plates: Vec<(i32, i32, u32, u32, u16)>,
+    /// `gap` rectangles: jumped over.
+    gaps: Vec<(i32, i32, u32, u32)>,
     /// Water to fish in: x, y, width, height.
     /// Area and what's caught there, as code.
     fishing: Vec<(i32, i32, u32, u32, String)>,
@@ -1211,6 +1214,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         zones: Vec::new(),
         fishing: Vec::new(),
         flowing: Vec::new(),
+        gaps: Vec::new(),
         plates: Vec::new(),
         points: HashMap::new(),
         warps: Vec::new(),
@@ -1340,6 +1344,9 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     let flowing: Vec<String> = (parts.flowing.iter())
         .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
         .collect();
+    let gaps: Vec<String> = (parts.gaps.iter())
+        .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
+        .collect();
     let plates: Vec<String> = (parts.plates.iter())
         .map(|(x, y, w, h, flag)| {
             format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), {flag})")
@@ -1370,6 +1377,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     fishing: &[{}],
     flowing: &[{}],
     plates: &[{}],
+    gaps: &[{}],
     warps: &[{}],
     npcs: &[{}],
     birds: &[{}],
@@ -1391,6 +1399,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         fishing.join(", "),
         flowing.join(", "),
         plates.join(", "),
+        gaps.join(", "),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
@@ -1577,6 +1586,12 @@ fn add_layer(
                     let (x, y) = (object.x as i32, object.y as i32);
                     let flag = ctx.flags.id(flag);
                     parts.plates.push((x, y, width as u32, height as u32, flag));
+                } else if object.name == "gap" {
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("gap must be a rectangle".into());
+                    };
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    parts.gaps.push((x, y, width as u32, height as u32));
                 } else if object.name == "flowing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("flowing must be a rectangle".into());
@@ -1761,9 +1776,9 @@ fn convert_npc(
         .any(|op| matches!(op, script::Op::Stance(_)));
     let poses = match object.properties.get("sprite") {
         Some(StringValue(name)) if stance && sprite.starts_with("Sprite::Character") => {
-            let [attack, down, cheer] = ctx.poses(name)?;
+            let [attack, down, cheer, jump] = ctx.poses(name)?;
             Some(format!(
-                "Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer} }}"
+                "Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}"
             ))
         }
         _ if stance => return Err("(stance …) needs a character's sprite".into()),

@@ -102,6 +102,11 @@ impl Map {
         self.data.plates
     }
 
+    /// Gaps to jump over.
+    pub fn gaps(&self) -> &'static [Rectangle] {
+        self.data.gaps
+    }
+
     pub fn exit(&self) -> Option<&'static Warp> {
         self.data.exit.as_ref()
     }

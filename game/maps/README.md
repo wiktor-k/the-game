@@ -56,6 +56,11 @@ one, and a `script-file` is found next to its map.
   `here:` flag fits, as blocks go back where they were when the map is
   entered again. Gates (`when`/`unless`) and scripts read the flag. The
   world check takes plates as pressed once their map is reached.
+- Rectangle objects named `gap` mark what the party jumps over, like a
+  chasm between ledges or boulders: holding a direction into one a
+  moment jumps to the nearest spot past it with room, up to `MAX_JUMP`
+  pixels (three tiles, a gap two tiles across at most). Put collision
+  under the gap, so it's not walked into. The world check jumps them too.
 - Water on the ground freezes under Ice cast at it on the map (Y facing
   it), the 3×3 tiles around the one aimed at, to slide on until the map
   is left. Rectangle objects named `flowing` mark water that doesn't, a

@@ -166,6 +166,8 @@ pub struct MapData {
     pub flowing: &'static [Rectangle],
     /// Plates, and the flag each sets while a block pushed is on it.
     pub plates: &'static [(Rectangle, u16)],
+    /// Gaps the party jumps over, see [`crate::Game`]'s leaping.
+    pub gaps: &'static [Rectangle],
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],

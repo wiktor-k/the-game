@@ -401,6 +401,8 @@ pub struct Poses {
     pub down: &'static Sheet,
     /// Arms up after winning.
     pub cheer: &'static Sheet,
+    /// In the air, four directions like the walking sheet.
+    pub jump: &'static Sheet,
 }
 
 /// A character's stats.

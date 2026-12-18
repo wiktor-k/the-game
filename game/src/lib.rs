@@ -96,6 +96,13 @@ fn within(a: Point, b: Point, r: i32) -> bool {
 }
 /// Ticks leaning on a block before it moves.
 const PUSH_LEAN: u16 = 20;
+/// Ticks leaning over a gap before jumping it, see [`MapData::gaps`].
+const JUMP_LEAN: u16 = 16;
+/// The farthest a jump goes, in pixels, and how fast.
+const MAX_JUMP: i32 = 48;
+const JUMP_SPEED: u8 = 2;
+/// How high a jump goes over the middle of a gap, in pixels.
+const JUMP_HEIGHT: i32 = 10;
 /// Ticks music notes rise, see [`npc::Op::Notes`].
 const MUSIC_TICKS: u16 = 45;
 /// Ticks a script's `(emote …)` bubble shows.
@@ -366,6 +373,10 @@ pub struct Game {
     holding: Option<(usize, u16)>,
     /// Which way the leader slides on ice, see [`Game::slide_step`].
     slide: Option<Dir>,
+    /// Leaning over a gap: which way, and for how many ticks; and a jump
+    /// over one: which way, pixels to go. See [`Game::leap`].
+    brink: Option<(Dir, u16)>,
+    jump: Option<(Dir, u8)>,
     /// Where Scan★ revealed what's hidden around (the leader's feet then):
     /// it lasts till they step out of `REVEAL` pixels of it.
     reveal: Option<Point>,
@@ -695,6 +706,8 @@ impl Game {
             scene_light: (8, 8),
             holding: None,
             slide: None,
+            brink: None,
+            jump: None,
             reveal: None,
             flash: 0,
             emotes: heapless::Vec::new(),
@@ -1372,6 +1385,8 @@ impl Game {
             self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
         } else if choosing || locked || self.fishing.is_some() || self.holding.is_some() {
             self.player.walk = 0;
+        } else if let Some((dir, left)) = self.jump {
+            self.jump_step(dir, left);
         } else if let Some(dir) = self.slide {
             self.slide_step(dir);
         } else {
@@ -1410,7 +1425,9 @@ impl Game {
             self.npcs[i].touch();
         }
         self.bumped = bumped;
-        self.push_blocks(pushing && !walking && !locked && self.dialogue.is_none());
+        let leaning = pushing && !walking && !locked && self.dialogue.is_none();
+        self.push_blocks(leaning);
+        self.leap(leaning && self.leaning.is_none());
         self.update_followers(walking);
         // Out of what Scan★ revealed, it's hidden again.
         let feet = self.player.feet();
@@ -1637,6 +1654,21 @@ impl Game {
         {
             let poses = &assets::CHARACTERS[usize::from(self.party[0].character)].poses;
             return poses.cheer.draw_tile(d, (0, 0), actor.px());
+        }
+        // Jumping over a gap.
+        if let (None, Some(Fighter::Party(m))) = (&self.battle, fighter)
+            && let Some(lift) = self.airborne(actor)
+        {
+            let poses = &assets::CHARACTERS[usize::from(self.party[m].character)].poses;
+            let column = match actor.dir {
+                Dir::Down => 0,
+                Dir::Up => 1,
+                Dir::Left => 2,
+                Dir::Right => 3,
+            };
+            return poses
+                .jump
+                .draw_tile(d, (column, 0), actor.px() - Point::new(0, lift));
         }
         // Striking a pose a script asked for.
         if let (None, Some(pose), Some(Fighter::Party(m))) = (&self.battle, self.pose, fighter) {
@@ -2210,6 +2242,7 @@ impl Game {
         self.scene_light = (8, 8);
         (self.slide, self.reveal) = (None, None);
         (self.leaning, self.pushing) = (None, None);
+        (self.brink, self.jump) = (None, None);
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -2288,6 +2321,73 @@ impl Game {
             }
             self.record_step();
         }
+    }
+
+    /// Leaning over the edge of a gap (`leaning`, the way the leader
+    /// faces) for a moment jumps it, to the nearest spot past it with
+    /// room, within `MAX_JUMP` pixels.
+    fn leap(&mut self, leaning: bool) {
+        let (dir, level) = (self.player.dir, self.player.level);
+        let hitbox = self.player.hitbox();
+        let gaps = self.map.gaps();
+        let over = |area: &Rectangle| gaps.iter().any(|gap| overlaps(gap, area));
+        let brink = leaning && self.jump.is_none() && over(&hitbox.translate(dir.delta()));
+        self.brink = match (brink, self.brink) {
+            (true, Some((d, t))) if d == dir => Some((dir, t + 1)),
+            (true, _) => Some((dir, 1)),
+            (false, _) => None,
+        };
+        if self.brink.is_none_or(|(_, t)| t < JUMP_LEAN) {
+            return;
+        }
+        self.brink = None;
+        let room = |area: &Rectangle| {
+            !over(area)
+                && !self.map.is_blocked(area, level)
+                && !(self.npcs.iter()).any(|npc| {
+                    npc.solid() && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
+                })
+        };
+        if let Some(d) = (1..=MAX_JUMP).find(|&d| room(&hitbox.translate(dir.delta() * d))) {
+            self.jump = Some((dir, d as u8));
+            self.play(Sfx::Jump);
+        }
+    }
+
+    /// A tick of jumping over a gap, `left` pixels to go: up and over
+    /// whatever's in the way.
+    fn jump_step(&mut self, dir: Dir, left: u8) {
+        let step = left.min(JUMP_SPEED);
+        for _ in 0..step {
+            self.player.pos += dir.delta() * SPEED;
+            self.record_step();
+        }
+        (self.player.dir, self.player.walk) = (dir, 0);
+        self.jump = (left > step).then_some((dir, left - step));
+    }
+
+    /// How high `actor` is over a gap it's jumping (its hitbox over it,
+    /// where no one walks), by how far across, from touching the gap's
+    /// near edge to clearing the far one. `None` on the ground.
+    fn airborne(&self, actor: &Actor) -> Option<i32> {
+        let hitbox = actor.hitbox();
+        let gap = (self.map.gaps().iter()).find(|gap| overlaps(gap, &hitbox))?;
+        let (gap_at, at, gap_size, size) = match actor.dir.delta().x {
+            0 => (
+                gap.top_left.y,
+                hitbox.top_left.y,
+                gap.size.height,
+                hitbox.size.height,
+            ),
+            _ => (
+                gap.top_left.x,
+                hitbox.top_left.x,
+                gap.size.width,
+                hitbox.size.width,
+            ),
+        };
+        let (t, span) = (at - gap_at + size as i32, (gap_size + size) as i32);
+        Some(4 * JUMP_HEIGHT * t * (span - t) / (span * span))
     }
 
     /// Walks the player `delta` sub-pixels, as far as they can.
@@ -2578,6 +2678,7 @@ impl Game {
             || self.battle.is_some()
             || self.fishing.is_some()
             || self.slide.is_some()
+            || self.jump.is_some()
             || self.npcs.iter().any(Npc::locks);
         let i = self.npc_in_front().filter(|_| !busy)?;
         let npc = &self.npcs[i];
@@ -6633,6 +6734,7 @@ mod battle_tests {
             fishing: &[],
             flowing: &[],
             plates: &[],
+            gaps: &[],
             warps: &[],
             music: None,
             exit: None,
@@ -7270,6 +7372,72 @@ mod battle_tests {
         );
         press(&mut game, right, 100);
         assert_eq!(at(&game), end);
+    }
+
+    /// Leaning over a gap a moment jumps it, up in the air on the way,
+    /// to the spot past it; a tap doesn't, nor does a wall that's no gap.
+    #[test]
+    fn gaps_jumped() {
+        #[rustfmt::skip]
+        static CHASM: [u8; 64] = [
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 0, 0, 0,
+        ];
+        static LEVELS: [Level; 1] = [Level {
+            layers: &[],
+            collision: &CHASM,
+            ground: 0,
+        }];
+        let gap = Rectangle::new(Point::new(48, 0), Size::new(32, 64));
+        let gaps: &'static [Rectangle] = Box::leak(Box::new([gap]));
+        let base = arena(0);
+        let walled = Box::leak(Box::new(MapData {
+            levels: &LEVELS,
+            npcs: &[],
+            ..*base
+        }));
+        let gapped = Box::leak(Box::new(MapData { gaps, ..*walled }));
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        let feet = Point::new(20, 46);
+        // Up to the edge, and a tap: still there.
+        let mut game = Game::with_map(Map::new(gapped), feet);
+        let mut edge = feet;
+        while {
+            game.update(right);
+            game.player.feet() != core::mem::replace(&mut edge, game.player.feet())
+        } {}
+        assert!(edge.x < 48, "{edge:?}");
+        game.update(Buttons::default());
+        for _ in 0..8 {
+            game.update(right);
+        }
+        assert_eq!(game.player.feet(), edge, "jumped on a tap");
+        // Held: over, up in the air halfway.
+        let mut highest = 0;
+        for _ in 0..60 {
+            game.update(right);
+            highest = highest.max(game.airborne(&game.player).unwrap_or(0));
+        }
+        let landed = game.player.feet();
+        assert!(landed.x > 80, "not over: {landed:?}");
+        assert!(!game.map.is_blocked(&game.player.hitbox(), 0));
+        assert!(highest >= JUMP_HEIGHT - 1, "{highest}");
+        assert_eq!(game.airborne(&game.player), None);
+        // No gap marked: a wall.
+        let mut game = Game::with_map(Map::new(walled), feet);
+        for _ in 0..100 {
+            game.update(right);
+        }
+        assert_eq!(game.player.feet(), edge);
     }
 
     /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
@@ -10477,6 +10645,7 @@ mod level_tests {
         fishing: &[],
         flowing: &[],
         plates: &[],
+        gaps: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -10570,6 +10739,7 @@ mod npc_tests {
         fishing: &[],
         flowing: &[],
         plates: &[],
+        gaps: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -10790,6 +10960,7 @@ mod item_tests {
         fishing: &[],
         flowing: &[],
         plates: &[],
+        gaps: &[],
         warps: &[],
         music: None,
         exit: None,

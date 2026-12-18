@@ -2228,6 +2228,7 @@ pub const SFX: &[(&str, &str)] = &[
     ("Thunder", "Sounds/Elemental/Explosion4.wav"),
     ("Rock", "Sounds/Hit & Impact/Impact3.wav"),
     ("Curse", "Jingles/GameOver4.wav"),
+    ("Jump", "Sounds/Jump & Bounce/Jump.wav"),
 ];
 
 /// The names [`SFX`] gives scripts.

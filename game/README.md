@@ -489,6 +489,15 @@ slides the leader `SLIDE` pixels a tick that way, into the middle of the
 tiles across: it stops when something's in the way, then any direction
 slides again, or off the ice once square on a tile.
 
+## Jumping gaps
+
+Holding a direction into a `gap` rectangle (`MapData::gaps`) for
+`JUMP_LEAN` ticks jumps it (`Game::leap`): `JUMP_SPEED` pixels a tick, to
+the nearest spot past it with room, at most `MAX_JUMP` pixels away. Anyone
+in the party whose hitbox is over a gap is drawn in their `Jump.png` pose,
+lifted up to `JUMP_HEIGHT` pixels by how far across they are
+(`Game::airborne`), so followers jump it too, on the leader's trail.
+
 ## Fishing
 
 With the `fishing-rod` item, facing a `fishing` rectangle, A casts, using
