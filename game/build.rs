@@ -410,6 +410,7 @@ fn main() {
         ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
         ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
         ("FX_SPARK", "Magic/Circle/SpriteSheetSpark.png"),
+        ("FX_SHIELD", "Magic/Shield/SpriteSheetBlue.png"),
         ("FX_STAR", "Magic/Circle/SpriteSheetSpark2.png"),
         ("FX_SMOKE", "Smoke/Smoke/SpriteSheet.png"),
         ("FX_FIRE", "Elemental/Flam/SpriteSheet.png"),

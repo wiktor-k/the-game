@@ -13,8 +13,8 @@ use crate::{
     assets::{
         CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
         EMOTE_SLOW, EMOTE_STUN, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE, FX_PETAL,
-        FX_RING, FX_ROCK, FX_SHARD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR, FX_THUNDER,
-        GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILL_COUNT, SKILLS, Sfx, Sheet,
+        FX_RING, FX_ROCK, FX_SHARD, FX_SHIELD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR,
+        FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -249,6 +249,8 @@ fn spell_land(scroll: Option<usize>) -> u16 {
 }
 /// The fallen come back in a ring of light.
 const REVIVE_TICKS: u16 = 6 * FX_FRAME;
+/// A Mirror's shield rising, six frames, before a spell comes back.
+const SHIELD_TICKS: u16 = 6 * FX_FRAME;
 /// A blast's stars over every monster, five frames, landing on the third.
 const BLAST_TICKS: u16 = 5 * FX_FRAME;
 const BLAST_LAND: u16 = 2 * FX_FRAME;
@@ -527,6 +529,14 @@ enum Act {
         damage: u16,
         scroll: Option<usize>,
         sap: bool,
+    },
+    /// A Mirror on `mirror` turns `caster`'s `spell` back: a shield rises
+    /// on it, then the spell plays on the caster, `damage` landing.
+    Reflect {
+        spell: Spell,
+        caster: Fighter,
+        mirror: Fighter,
+        damage: u16,
     },
     /// The monsters in the bit mask `revived` are back.
     Revive { revived: u8 },
@@ -886,6 +896,12 @@ impl Battle {
     #[cfg(test)]
     pub fn enemy_hp(&self, i: usize) -> u16 {
         self.enemies[i].hp
+    }
+
+    /// Puts a Mirror on monster `i` for so many of its turns.
+    #[cfg(test)]
+    pub fn set_enemy_mirror(&mut self, i: usize, turns: u8) {
+        self.enemies[i].mirror = turns;
     }
 
     #[cfg(test)]
@@ -2732,6 +2748,20 @@ impl Battle {
                                 }
                                 // Bounced back to a monster, it has none.
                                 (true, _, Fighter::Enemy(_)) => {}
+                                // A Mirror on it: back at the caster.
+                                (false, Fighter::Party(_), Fighter::Enemy(e))
+                                    if self.enemies[e].mirror > 0 =>
+                                {
+                                    self.say(format_args!("Reflected!"));
+                                    let reflect = Act::Reflect {
+                                        spell,
+                                        caster: who,
+                                        mirror: target,
+                                        damage: self.spread(damage),
+                                    };
+                                    self.phase = Phase::Act(reflect, 0);
+                                    return (Outcome::Fighting, Some(Sfx::Ice));
+                                }
                                 _ => self.spell_lands(spell, who, target, damage, party),
                             }
                             sound = Some(Sfx::Hit);
@@ -2739,6 +2769,26 @@ impl Battle {
                         if ticks >= lead + spell_look(spell).frames * frame {
                             let (phase, after) =
                                 self.after_hit(who, target, Blow::Spell(spell), party, npcs);
+                            self.phase = phase;
+                            sound = after;
+                        }
+                    }
+                    Act::Reflect {
+                        spell,
+                        caster,
+                        mirror,
+                        damage,
+                    } => {
+                        if ticks == SHIELD_TICKS {
+                            sound = Some(spell_look(spell).sound);
+                        }
+                        if ticks == SHIELD_TICKS + SPELL_LAND {
+                            self.land(mirror, caster, damage, party);
+                            sound = Some(Sfx::Hit);
+                        }
+                        if ticks >= SHIELD_TICKS + spell_look(spell).frames * FX_FRAME {
+                            let (phase, after) =
+                                self.after_hit(caster, mirror, Blow::Spell(spell), party, npcs);
                             self.phase = phase;
                             sound = after;
                         }
@@ -3926,6 +3976,14 @@ impl Battle {
                         look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
                     }
                 }
+                // The caster flinches as their own spell lands.
+                Act::Reflect { caster, .. } if caster == who => {
+                    let land = SHIELD_TICKS + SPELL_LAND;
+                    if (land..land + 8).contains(&t) {
+                        look.visible = (t / 2).is_multiple_of(2);
+                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+                    }
+                }
                 Act::Revive { revived } => {
                     if let Fighter::Enemy(e) = who
                         && revived & 1 << e != 0
@@ -4239,6 +4297,23 @@ impl Battle {
                     let at = self.body(target).center();
                     let _ = effects.push((look.sheet, look.width, at, t * FX_FRAME / frame));
                 }
+            }
+            Phase::Act(
+                Act::Reflect {
+                    spell,
+                    caster,
+                    mirror,
+                    ..
+                },
+                t,
+            ) => {
+                let _ = match t.checked_sub(SHIELD_TICKS) {
+                    None => effects.push((&FX_SHIELD, 24, self.body(mirror).center(), t)),
+                    Some(t) => {
+                        let look = spell_look(spell);
+                        effects.push((look.sheet, look.width, self.body(caster).center(), t))
+                    }
+                };
             }
             Phase::Act(Act::Revive { revived }, t) => {
                 for e in enemies.filter(|&e| revived & 1 << e != 0) {

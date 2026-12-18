@@ -6557,6 +6557,38 @@ mod battle_tests {
 
     /// Healing cast at one of the party behind a Mirror heals the caster;
     /// their own goes through.
+    /// A monster's Mirror turns the party's spell back: a shield rises on
+    /// it first, then the spell plays on the caster, who loses HP then.
+    #[test]
+    fn a_monsters_mirror_shows_the_spell_coming_back() {
+        let mut game = fight(0);
+        let fire = skill_index("fire");
+        let hero = &mut game.party[0];
+        hero.learnt[fire] = 1;
+        (hero.mp, hero.hp, hero.max_hp) = (99, 999, 999);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_enemy_hp(0, 999);
+        battle.set_enemy_mirror(0, 3);
+        battle.try_cast(&mut game.party, 0, fire, battle::Fighter::Enemy(0));
+        let (mut reflected, mut hit) = (None, None);
+        for t in 0..300 {
+            let battle = game.battle.as_ref().unwrap();
+            if reflected.is_none() && battle.message() == "Reflected!" {
+                reflected = Some(t);
+            }
+            if game.party[0].hp < 999 {
+                hit = Some(t);
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        let (Some(reflected), Some(hit)) = (reflected, hit) else {
+            panic!("{reflected:?} {hit:?}");
+        };
+        assert!(hit - reflected >= 6 * battle::FX_FRAME, "no shield first");
+        assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), 999);
+    }
+
     #[test]
     fn a_mirror_sends_healing_back() {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
