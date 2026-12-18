@@ -609,6 +609,38 @@ pub struct NpcDef {
     pub secret: bool,
 }
 
+impl NpcDef {
+    /// A test's own NPC, see [`crate::scripted`]: nothing drawn, nowhere,
+    /// its sections the test's script steps.
+    #[cfg(test)]
+    pub const PROBE: NpcDef = NpcDef {
+        name: ":test",
+        sprite: Sprite::Hidden(Size::zero()),
+        poses: None,
+        chest: None,
+        opened: None,
+        plot: None,
+        monster: None,
+        feet: Point::new(-64, -64),
+        level: 0,
+        dir: Dir::Down,
+        ops: &[],
+        start: None,
+        talk: None,
+        touch: None,
+        events: &[],
+        when: None,
+        unless: None,
+        away: None,
+        defeated: None,
+        reach: 0,
+        ambush: false,
+        random: false,
+        push: false,
+        secret: false,
+    };
+}
+
 /// The event an `(on cast …)` section is, named by the script compiler.
 pub const CAST_EVENT: &str = ":cast";
 

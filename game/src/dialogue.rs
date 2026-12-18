@@ -132,6 +132,17 @@ impl Dialogue {
         }
     }
 
+    /// For a question: the choices, and the one under the cursor.
+    #[cfg(test)]
+    pub fn choices(&self) -> &[&'static str] {
+        &self.choices
+    }
+
+    #[cfg(test)]
+    pub fn choice(&self) -> usize {
+        self.choice
+    }
+
     /// Whether the choices are up, waiting for the player: the question is
     /// fully shown and not answered yet.
     pub fn choosing(&self, width: u32) -> bool {

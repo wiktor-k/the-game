@@ -41,8 +41,11 @@ and plans: [`TODO.md`](TODO.md).
 - Saves: the format only grows at the end, so older saves still load.
   When what's saved changes, convert what older saves have.
 - Every change comes with tests; prefer ones that play the real maps and
-  scripts. Keep the READMEs in step with the code: they're technical
-  only, no story or advertising. Deferred work goes in `TODO.md`.
+  scripts. Tests of content go at the end of the NPC's script, `(test …)`
+  (see Tests in `script/README.md`), where the owner can adjust them;
+  Rust tests are for mechanics, on maps made in the test. Keep the
+  READMEs in step with the code: they're technical only, no story or
+  advertising. Deferred work goes in `TODO.md`.
 
 ## Before committing
 

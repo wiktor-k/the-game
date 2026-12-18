@@ -1257,6 +1257,12 @@ Battle:
   it's its nth turn like that.
 - `(hp-below n)`: under `n` in a hundred of its HP.
 
+A test's `expect`, besides the map's (see Tests):
+
+- `(said "text")`, `(thought "text")`: something said, or thought, since
+  the last step but an `expect`, has `text` in it.
+- `(on-map id)`: the party's on the map `id`.
+
 ```lisp
 (when (alone 3) (say "Two..."))
 ```
@@ -1275,4 +1281,57 @@ Where a number is compared or given:
 
 ```lisp
 (when (>= (money) (* 2 (count apple))) …)
+```
+
+## Tests: `test`, `map`, `at`, `walk-to`, `talk`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`
+
+```
+(test "name" step …)
+```
+
+At the end of an NPC's script, a test of it, run with the game's tests
+(`scripted.rs`): it starts on the NPC's map, the leader beside them facing
+them (or across a counter, not shut in behind one), and plays the steps
+in turn; a step that fails fails the test, its file, line and step
+named. A script on several maps is tested on the first, unless the test
+starts with `(map id)`. None of it is in the game. Steps:
+
+- Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
+  run as an NPC's would be, nowhere to be seen.
+- `(expect cond)`: `cond` holds, a script condition or one of the test's
+  (see Conditions).
+- `(at name)`, `(at x y)`: beside someone, facing them, or on a point or a
+  tile, at once.
+- `(walk-to name)`, `(walk-to x y)`: walked there, the way found around
+  what's in the way, off warps but one there; someone's beside them (or
+  across a counter), facing them.
+- `(talk)`: A to whoever's ahead, unless something's being said already,
+  then A through what's said, to the end or to a question; or till the
+  flute, a menu, a fight or a shop is up.
+- `(answer "choice")`: the choice with that in it, then on as `talk`.
+- `(press button)`, `(press button ticks)`: down, left, right, up, a, b, x
+  or y, held for a tick or so many.
+- `(push dir)`: walking into a block that way till it slides.
+- `(wait)`, `(wait ticks)`: a second, or so many ticks.
+- `(cast skill)`: Y, the skill picked and cast, then on as `talk`.
+- `(play song)`: the song on the Pan Flute (up from the bag, chosen if
+  there's a choice), then on as `talk`.
+- `(learn skill)`, `(master skill)`, `(learn skill character)`: learnt by
+  the leader, or by someone in the party; mastered.
+- `(learn-song song)`.
+- `(no-monsters)`: the map's monsters gone, for a test not about them.
+
+Before each step but an `expect`, the leader's let finish getting
+somewhere or holding something up, and the notes of what came in go.
+
+```lisp
+(test "teaches the Lullaby till it's played right"
+  (talk)
+  (press down) ; a wrong note
+  (wait 120)
+  (talk)
+  (expect (said "Not quite"))
+  (talk)
+  (play lullaby)
+  (expect (knows-song lullaby)))
 ```

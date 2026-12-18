@@ -894,7 +894,12 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     let props = complete::props_for(root, path);
     defs.monsters = &monsters;
     defs.props = &props;
-    script::compile(src, &mut flags, defs).map(|_| ())
+    script::compile(src, &mut flags, defs)?;
+    // Its tests, as far as they can be checked off the map.
+    for test in script::tests(src, path.parent())? {
+        test.compile(&mut flags, defs)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -968,6 +973,20 @@ mod tests {
             extra.canonicalize().unwrap()
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A test's errors land on its steps: a script command, a skill.
+    #[test]
+    fn test_errors_land_on_their_step() {
+        let path = game("maps/ambush.lisp");
+        let src = "(on touch (say \"Hi\"))\n(test \"t\"\n  (talk)\n  (give no-such-thing))\n";
+        let found = diagnostics(&path, src, &HashMap::new());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].range.start.line, 3, "{}", found[0].message);
+        let src = "(test \"t\"\n  (cast nope))\n";
+        let found = diagnostics(&path, src, &HashMap::new());
+        assert!(found[0].message.contains("no skill nope"), "{found:?}");
+        assert_eq!(found[0].range.start.line, 1);
     }
 
     /// An error lands on its line, in the file it's in; an error in a data

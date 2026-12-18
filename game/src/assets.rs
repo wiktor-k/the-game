@@ -6,6 +6,9 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
+#[cfg(test)]
+#[allow(unused_imports)] // used by the generated code
+use crate::scripted::{Does, Step, Target, TestDef};
 #[allow(unused_imports)] // used by the generated code
 use crate::{
     actor::{Dir, HITBOX, Sprite},

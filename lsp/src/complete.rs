@@ -370,6 +370,8 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             ("(tomorrow ", ""),
             ("name=\"defeated\" value=\"", ""),
             ("name=\"away\" value=\"", ""),
+            // A plate's, while a block's on it.
+            ("name=\"flag\" value=\"", ""),
             ("(teach-song ", script::SONG_FLAG),
         ];
         for (head, prefix) in heads {

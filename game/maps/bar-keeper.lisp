@@ -11,3 +11,10 @@
 ; Songs played nearby.
 (on song lullaby (emote sleepy))
 (on song joy (face player) (emote smile))
+
+(test "Scan★ shows the hatch down to the cellar"
+  (master scan)
+  (walk-to hatch)
+  (cast scan-star)
+  (press up 40)
+  (expect (on-map burrow-cellar)))

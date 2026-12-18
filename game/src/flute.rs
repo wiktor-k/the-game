@@ -143,6 +143,12 @@ impl Flute {
         }
     }
 
+    /// The song on top of the stack while choosing one.
+    #[cfg(test)]
+    pub fn choosing(&self) -> Option<usize> {
+        self.choosing.then_some(self.top)
+    }
+
     /// Up to play `song` after its notes, shown faintly.
     pub fn teaching(song: usize) -> Self {
         Self {

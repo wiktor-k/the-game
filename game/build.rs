@@ -784,6 +784,12 @@ fn main() {
         names.join(", ")
     )
     .unwrap();
+    writeln!(
+        code,
+        "/// Tests in NPCs' scripts, `(test …)`.\n#[cfg(test)]\npub static TESTS: &[TestDef] = &[{}];",
+        ctx.tests.join(", ")
+    )
+    .unwrap();
     let starts: Vec<(usize, &(i32, i32))> = maps
         .iter()
         .enumerate()
@@ -925,6 +931,24 @@ struct Context {
     /// The width of each collision tileset's image, and which of its
     /// pixels are drawn.
     solid: HashMap<PathBuf, (u32, Vec<bool>)>,
+    /// Tests in NPCs' scripts on the map being read, see [`Pending`];
+    /// `TestDef` expressions; and where those are written, so a script on
+    /// several maps is tested once.
+    pending: Vec<Pending>,
+    tests: Vec<String>,
+    tested: std::collections::HashSet<(String, usize)>,
+}
+
+/// A test in an NPC's script, `(test …)`, read with the NPC, made into a
+/// `TestDef` once the map's names are all known.
+struct Pending {
+    test: script::Test,
+    /// Where it's written, for errors and failures.
+    file: String,
+    /// The NPC, its script's directory and its properties.
+    me: String,
+    dir: PathBuf,
+    props: Vec<(String, String)>,
 }
 
 impl Context {
@@ -1015,6 +1039,28 @@ impl Context {
             props,
         };
         script::compile(src, &mut self.flags, defs)
+    }
+
+    /// A test's script steps, see `script::Test::compile`.
+    fn compile_test(
+        &mut self,
+        test: &script::Test,
+        dir: &Path,
+        props: &[(String, String)],
+    ) -> Result<script::Script, String> {
+        let defs = script::Defs {
+            items: &self.items,
+            skills: &self.skills,
+            cards: &self.cards,
+            characters: &self.characters,
+            sounds: &self.sounds,
+            songs: &self.songs,
+            monsters: &self.monsters,
+            consts: &self.consts,
+            dir: Some(dir),
+            props,
+        };
+        test.compile(&mut self.flags, defs)
     }
 
     /// Index of a music track in `TRACKS`.
@@ -1195,6 +1241,8 @@ struct MapParts {
     warps: Vec<WarpParts>,
     /// `NpcDef` expressions.
     npcs: Vec<String>,
+    /// The names of all objects, for tests to find NPCs by.
+    names: Vec<String>,
     /// `BirdDef` expressions.
     birds: Vec<String>,
     /// Directory of the map, for script files.
@@ -1284,6 +1332,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         lines: HashMap::new(),
         warps: Vec::new(),
         npcs: Vec::new(),
+        names: Vec::new(),
         birds: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
         name: path.file_stem().unwrap().to_string_lossy().into_owned(),
@@ -1344,6 +1393,10 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     ctx.map.clone_from(&parts.name);
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
+    }
+    for pending in std::mem::take(&mut ctx.pending) {
+        let test = test_code(&pending, &parts, ctx).unwrap_or_else(|e| fail(&e));
+        ctx.tests.push(test);
     }
     if parts.flipped {
         println!(
@@ -1592,6 +1645,7 @@ fn add_layer(
         }
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
+                parts.names.push(object.name.clone());
                 if [
                     "sprite",
                     "animal",
@@ -1850,12 +1904,31 @@ fn convert_npc(
         })
         .collect();
     // Errors in a file of its own name it, for editors to find.
+    let named = |e: String| match &file {
+        Some(path) => format!("{}: {e}", path.display()),
+        None => e,
+    };
     let script = ctx
         .compile_with(&source, Some(dir), &props)
-        .map_err(|e| match &file {
-            Some(path) => format!("{}: {e}", path.display()),
-            None => e,
-        })?;
+        .map_err(named)?;
+    // Its tests, each once, on its map if it names one, else the first.
+    for test in script::tests(&source, Some(dir)).map_err(named)? {
+        let file = match (&test.file, &file) {
+            (Some(included), _) => dir.join(included).display().to_string(),
+            (None, Some(path)) => path.display().to_string(),
+            (None, None) => format!("{}.tmx, {}'s script", ctx.map, object.name),
+        };
+        let here = test.map.as_ref().is_none_or(|map| *map == ctx.map);
+        if here && ctx.tested.insert((file.clone(), test.line.line)) {
+            ctx.pending.push(Pending {
+                test,
+                file,
+                me: object.name.clone(),
+                dir: dir.to_owned(),
+                props: props.clone(),
+            });
+        }
+    }
     // Tile objects' y is their bottom edge, feet are just above it.
     let feet = match object.get_tile() {
         Some(_) => (object.x as i32 + 8, object.y as i32 - 2),
@@ -2289,6 +2362,87 @@ fn convert_sign(object: &tiled::Object, level: u8, ctx: &mut Context) -> Result<
         "Down",
         &script,
     )
+}
+
+/// A test as a `TestDef` expression: its script steps (and expects of
+/// script conditions) an NPC of its own's `(on event step-n …)`, see
+/// `script::Test::compile`; the rest steps the game plays, the places,
+/// skills and songs they name found.
+fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<String, String> {
+    use script::{Place, TestDoes};
+    let Pending { test, file, .. } = pending;
+    let script = ctx
+        .compile_test(test, &pending.dir, &pending.props)
+        .map_err(|e| format!("{file}: {e}"))?;
+    let place = |place: &Place| match place {
+        Place::Tile(x, y) => Ok(format!(
+            "Target::Point(Point::new({}, {}))",
+            x * 16 + 8,
+            y * 16 + 14
+        )),
+        Place::Named(name) => match parts.points.get(name) {
+            Some(((x, y), _)) => Ok(format!("Target::Point(Point::new({x}, {y}))")),
+            None if parts.names.contains(name) => Ok(format!("Target::Npc({name:?})")),
+            None => Err(format!("{}: no one or point named {name}", parts.name)),
+        },
+    };
+    // Checked by compiling.
+    let skill = |id: &str| ctx.skills.iter().position(|s| s.id == id).unwrap();
+    let song = |id: &str| ctx.songs.iter().position(|s| s.id == id).unwrap();
+    let mut steps = Vec::new();
+    for (k, step) in test.steps.iter().enumerate() {
+        let does = match &step.does {
+            TestDoes::Script(_) | TestDoes::Expect(_) => Ok(format!("Does::Script(\"step-{k}\")")),
+            TestDoes::At(p) => place(p).map(|t| format!("Does::At({t})")),
+            TestDoes::WalkTo(p) => place(p).map(|t| format!("Does::WalkTo({t})")),
+            TestDoes::Talk => Ok("Does::Talk".into()),
+            TestDoes::Answer(choice) => Ok(format!("Does::Answer({choice:?})")),
+            TestDoes::Press(button, ticks) => Ok(format!("Does::Press({button}, {ticks})")),
+            TestDoes::Push(dir) => Ok(format!("Does::Push(Dir::{dir:?})")),
+            TestDoes::Wait(ticks) => Ok(format!("Does::Wait({ticks})")),
+            TestDoes::Cast(id) => Ok(format!("Does::Cast({})", skill(id))),
+            TestDoes::Play(id) => Ok(format!("Does::Play({})", song(id))),
+            TestDoes::Learn {
+                skill: id,
+                mastered,
+                who,
+            } => {
+                let who = who
+                    .as_ref()
+                    .map(|who| ctx.characters.iter().position(|c| c.id == *who).unwrap());
+                Ok(format!(
+                    "Does::Learn {{ skill: {}, mastered: {mastered}, who: {who:?} }}",
+                    skill(id)
+                ))
+            }
+            TestDoes::LearnSong(id) => Ok(format!("Does::LearnSong({})", song(id))),
+            TestDoes::NoMonsters => Ok("Does::NoMonsters".into()),
+            TestDoes::Said(text, want) => Ok(format!("Does::Said({text:?}, {want})")),
+            TestDoes::Thought(text, want) => Ok(format!("Does::Thought({text:?}, {want})")),
+            TestDoes::OnMap(id, want) => Ok(format!("Does::OnMap({id:?}, {want})")),
+        };
+        let does =
+            does.map_err(|e| format!("{file}: line {}: test {:?}: {e}", step.line, test.name))?;
+        steps.push(format!(
+            "Step {{ line: {}, source: {:?}, does: {does} }}",
+            step.line.line, step.source
+        ));
+    }
+    let ops = ops_code(&script, ctx).join(", ");
+    Ok(format!(
+        "TestDef {{ name: {:?}, file: {file:?}, line: {}, map: {:?}, me: {:?}, \
+         probe: NpcDef {{ ops: &[{ops}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, ..NpcDef::PROBE }}, \
+         steps: &[{}] }}",
+        test.name,
+        test.line.line,
+        parts.name,
+        pending.me,
+        script.start,
+        script.talk,
+        script.touch,
+        script.events,
+        steps.join(", ")
+    ))
 }
 
 /// A `NpcDef` expression. Also reads the object's optional `when` (a flag:

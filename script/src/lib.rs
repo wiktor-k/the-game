@@ -2606,6 +2606,252 @@ fn guarded_arms(
     Ok((arms, guards))
 }
 
+/// A test in an NPC's script, `(test "name" step …)`: it plays the game
+/// from beside the NPC, a step at a time. See the README's Tests.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Test {
+    pub name: String,
+    /// The file it's in, if it's one the script includes.
+    pub file: Option<String>,
+    pub line: Pos,
+    /// The map it plays on, `(map id)`, for a script on more than one.
+    pub map: Option<String>,
+    pub steps: Vec<TestStep>,
+}
+
+/// A step of a [`Test`], where it is and as written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestStep {
+    pub line: Pos,
+    pub source: String,
+    pub does: TestDoes,
+}
+
+/// Where a test step goes: someone on the map, a named point, or a tile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    Named(String),
+    Tile(i32, i32),
+}
+
+/// What a test step does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TestDoes {
+    /// Script commands as written: run by an NPC of the test's own,
+    /// nowhere to be seen.
+    Script(String),
+    /// A script condition as written, run so too: it holds.
+    Expect(String),
+    /// Standing beside someone, facing them, or on a point or a tile.
+    At(Place),
+    /// Walking there, the way found around what's in the way.
+    WalkTo(Place),
+    /// A to talk to whoever's ahead, then A through what's said, to the end
+    /// or to a question.
+    Talk,
+    /// The choice so named picked, then on as `Talk`.
+    Answer(String),
+    /// A button, by [`TEST_BUTTONS`], held for so many ticks.
+    Press(u8, u16),
+    /// Walking into a block that way, by [`Dir`], till it slides.
+    Push(Dir),
+    Wait(u16),
+    /// Y, and the skill so named picked, cast; then on as `Talk`.
+    Cast(String),
+    /// The song so named played on the Pan Flute; then on as `Talk`.
+    Play(String),
+    /// The skill learnt, mastered or not, by the leader or a party member.
+    Learn {
+        skill: String,
+        mastered: bool,
+        who: Option<String>,
+    },
+    LearnSong(String),
+    /// The monsters on the map gone, for a test that's not about them.
+    NoMonsters,
+    /// What was said, or thought, since the last step that wasn't an
+    /// `expect`, has this in it; or, `false`, doesn't.
+    Said(String, bool),
+    Thought(String, bool),
+    /// The map the party's on is this one, or isn't.
+    OnMap(String, bool),
+}
+
+/// The buttons `(press …)` names, in [`TestDoes::Press`]'s order.
+pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
+
+/// The tests in `src` and the files it includes (from `dir`), see
+/// [`Test`]; anything but `(test …)` and `(include …)` skipped.
+pub fn tests(src: &str, dir: Option<&std::path::Path>) -> Result<Vec<Test>, String> {
+    let mut tests = Vec::new();
+    for expr in read(src)? {
+        let Ok((head, args, line)) = form(&expr) else {
+            continue;
+        };
+        match (head, args) {
+            ("include", [file]) => {
+                let (file, Some(dir)) = (string(file)?, dir) else {
+                    continue;
+                };
+                let src = std::fs::read_to_string(dir.join(file))
+                    .map_err(|e| format!("line {line}: {file}: {e}"))?;
+                let included = self::tests(&src, Some(dir)).map_err(|e| format!("{file}: {e}"))?;
+                tests.extend(included.into_iter().map(|test| Test {
+                    file: test.file.clone().or_else(|| Some(file.to_owned())),
+                    ..test
+                }));
+            }
+            ("test", [name, steps @ ..]) => tests.push(test(string(name)?, line, steps)?),
+            ("test", _) => return Err(format!("line {line}: expected (test \"name\" step …)")),
+            _ => {}
+        }
+    }
+    Ok(tests)
+}
+
+impl Test {
+    /// Checks the skills, songs and characters it names, and compiles its
+    /// script steps and expects of script conditions: the script of the
+    /// test's own NPC, a section `(on event step-n …)` for step `n`. An
+    /// error names the test and the step's line.
+    pub fn compile(&self, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
+        use std::fmt::Write;
+        let at = |line: Pos, e: String| format!("line {line}: test {:?}: {e}", self.name);
+        let (mut probe, mut lines) = (String::new(), Vec::new());
+        for (k, step) in self.steps.iter().enumerate() {
+            let named = |list: Vec<&str>, what: &str, id: &str| match list.contains(&id) {
+                true => Ok(()),
+                false => Err(at(step.line, format!("no {what} {id}"))),
+            };
+            let skills = || defs.skills.iter().map(|s| s.id.as_str()).collect();
+            let songs = || defs.songs.iter().map(|s| s.id.as_str()).collect();
+            match &step.does {
+                TestDoes::Script(src) => writeln!(probe, "(on event step-{k} {src})").unwrap(),
+                // A trap saying what didn't hold, unless it does.
+                TestDoes::Expect(cond) => {
+                    let trap = format!("{:?}", format!("expected {cond}"));
+                    writeln!(probe, "(on event step-{k} (unless {cond} (trap {trap})))").unwrap();
+                }
+                TestDoes::Cast(id) => named(skills(), "skill", id)?,
+                TestDoes::Learn { skill, who, .. } => {
+                    named(skills(), "skill", skill)?;
+                    if let Some(who) = who {
+                        let characters = defs.characters.iter().map(|c| c.id.as_str()).collect();
+                        named(characters, "character", who)?;
+                    }
+                }
+                TestDoes::Play(id) | TestDoes::LearnSong(id) => named(songs(), "song", id)?,
+                _ => continue,
+            }
+            if matches!(step.does, TestDoes::Script(_) | TestDoes::Expect(_)) {
+                lines.push(step.line);
+            }
+        }
+        // An error's line in the probe is a step's.
+        compile(&probe, flags, defs).map_err(|e| {
+            let line = e
+                .strip_prefix("line ")
+                .and_then(|rest| rest.split([':', ' ']).next())
+                .and_then(|n| n.parse::<usize>().ok());
+            match line.and_then(|n| lines.get(n - 1)) {
+                Some(&line) => at(
+                    line,
+                    e.split_once(": ")
+                        .map_or(e.clone(), |(_, rest)| rest.to_owned()),
+                ),
+                None => at(self.line, e),
+            }
+        })
+    }
+}
+
+/// `(test "name" step …)`'s steps.
+fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
+    let mut test = Test {
+        name: name.to_owned(),
+        file: None,
+        line,
+        map: None,
+        steps: Vec::new(),
+    };
+    for step in steps {
+        let (head, args, at) = form(step)?;
+        let place = |args: &[Expr]| match args {
+            [name] => Ok(Place::Named(symbol(name)?.to_owned())),
+            [x, y] => Ok(Place::Tile(
+                int(x, 0..=999)? as i32,
+                int(y, 0..=999)? as i32,
+            )),
+            _ => Err(format!(
+                "line {at}: expected ({head} name) or ({head} x y), a tile"
+            )),
+        };
+        let usage = |what: &str| format!("line {at}: expected {what}");
+        let does = match (head, args) {
+            ("map", [id]) if test.steps.is_empty() && test.map.is_none() => {
+                test.map = Some(symbol(id)?.to_owned());
+                continue;
+            }
+            ("map", _) => return Err(usage("(map id), first")),
+            ("at", _) => TestDoes::At(place(args)?),
+            ("walk-to", _) => TestDoes::WalkTo(place(args)?),
+            ("talk", []) => TestDoes::Talk,
+            ("answer", [choice]) => TestDoes::Answer(string(choice)?.to_owned()),
+            ("press", [button, ticks @ ..]) if ticks.len() <= 1 => {
+                let name = symbol(button)?;
+                let Some(button) = TEST_BUTTONS.iter().position(|&b| b == name) else {
+                    return Err(usage(&format!("a button: {}", TEST_BUTTONS.join(", "))));
+                };
+                let ticks = ticks.first().map_or(Ok(1), |t| int(t, 1..=9999))?;
+                TestDoes::Press(button as u8, ticks as u16)
+            }
+            ("push", [way]) => TestDoes::Push(dir(way)?),
+            ("wait", ticks) if ticks.len() <= 1 => {
+                TestDoes::Wait(ticks.first().map_or(Ok(60), |t| int(t, 1..=9999))? as u16)
+            }
+            ("cast", [skill]) => TestDoes::Cast(symbol(skill)?.to_owned()),
+            ("play", [song]) => TestDoes::Play(symbol(song)?.to_owned()),
+            ("learn" | "master", [skill, who @ ..]) if who.len() <= 1 => TestDoes::Learn {
+                skill: symbol(skill)?.to_owned(),
+                mastered: head == "master",
+                who: who.first().map(symbol).transpose()?.map(str::to_owned),
+            },
+            ("learn-song", [song]) => TestDoes::LearnSong(symbol(song)?.to_owned()),
+            ("no-monsters", []) => TestDoes::NoMonsters,
+            ("expect", [cond]) => {
+                expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
+            }
+            (
+                "talk" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
+                | "master" | "learn-song" | "no-monsters" | "expect",
+                _,
+            ) => return Err(usage("other arguments, see the README's Tests")),
+            _ => TestDoes::Script(step.to_string()),
+        };
+        test.steps.push(TestStep {
+            line: at,
+            source: step.to_string(),
+            does,
+        });
+    }
+    Ok(test)
+}
+
+/// `(expect cond)` of what only a test sees: what was said or thought, the
+/// map; `want` false under `(not …)`. `None` for script conditions.
+fn expected(cond: &Expr, want: bool) -> Result<Option<TestDoes>, String> {
+    let Ok((head, args, _)) = form(cond) else {
+        return Ok(None);
+    };
+    Ok(Some(match (head, args) {
+        ("not", [cond]) => return expected(cond, !want),
+        ("said", [text]) => TestDoes::Said(string(text)?.to_owned(), want),
+        ("thought", [text]) => TestDoes::Thought(string(text)?.to_owned(), want),
+        ("on-map", [id]) => TestDoes::OnMap(symbol(id)?.to_owned(), want),
+        _ => return Ok(None),
+    }))
+}
+
 /// Compiles a script.
 pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
     compile_with(flags, defs, false, |c, script| {
@@ -2888,6 +3134,10 @@ impl<'a> Compiler<'a> {
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
                 self.sections(script, &src, Some(dir), depth + 1)
                     .map_err(|e| format!("{file}: {e}"))?;
+                continue;
+            }
+            // Tests, see [`tests`].
+            if head == "test" {
                 continue;
             }
             self.section(script, &expr)?;
@@ -4688,6 +4938,46 @@ mod tests {
 
     fn err(src: &str) -> String {
         compile(src, &mut Flags::default(), defs()).unwrap_err()
+    }
+
+    /// `(test …)`: skipped compiling; read by [`tests`], its steps the
+    /// game plays or a script's, an `(expect …)` of what was said one of
+    /// the game's.
+    #[test]
+    fn tests_beside_the_script() {
+        let src = r#"(on interact (say "Hi"))
+(test "says hi"
+  (map village)
+  (give potion)
+  (walk-to 3 4)
+  (talk)
+  (expect (not (said "Bye")))
+  (expect (has potion))
+  (press a 2))"#;
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        assert!(script.talk.is_some());
+        let test = &super::tests(src, None).unwrap()[0];
+        assert_eq!(
+            (test.name.as_str(), test.map.as_deref()),
+            ("says hi", Some("village"))
+        );
+        let does: Vec<&TestDoes> = test.steps.iter().map(|s| &s.does).collect();
+        assert_eq!(
+            does,
+            [
+                &TestDoes::Script("(give potion)".into()),
+                &TestDoes::WalkTo(Place::Tile(3, 4)),
+                &TestDoes::Talk,
+                &TestDoes::Said("Bye".into(), false),
+                &TestDoes::Expect("(has potion)".into()),
+                &TestDoes::Press(4, 2),
+            ]
+        );
+        assert_eq!(test.steps[1].line, Pos::new(5, 3));
+        let err = |src: &str| super::tests(src, None).unwrap_err();
+        assert!(err(r#"(test "t" (talk) (map village))"#).contains("first"));
+        assert!(err(r#"(test "t" (press z))"#).contains("a button"));
+        assert!(err(r#"(test "t" (talk 2))"#).contains("other arguments"));
     }
 
     /// `(expect cond)`: a trap naming the condition and its line, unless

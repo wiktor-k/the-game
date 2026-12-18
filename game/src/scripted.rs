@@ -1,0 +1,630 @@
+//! Tests written beside NPCs' scripts, `(test …)` (see the script README's
+//! Tests): the build makes them [`crate::assets::TESTS`], and
+//! [`tests_in_scripts`] plays each on its map from beside its NPC.
+
+use embedded_graphics::{prelude::*, primitives::Rectangle};
+
+use crate::{
+    Buttons, Game, actor::Actor, actor::Dir, assets, flute, map, map::Map, menu, npc::Npc,
+    npc::NpcDef,
+};
+
+/// A test from an NPC's script.
+pub struct TestDef {
+    pub name: &'static str,
+    /// Where it's written, and the line.
+    pub file: &'static str,
+    pub line: u16,
+    /// The map it plays on, by id, and the NPC it starts beside.
+    pub map: &'static str,
+    pub me: &'static str,
+    /// The test's own NPC, nowhere to be seen: its `(on event step-n …)`
+    /// run its script steps.
+    pub probe: NpcDef,
+    pub steps: &'static [Step],
+}
+
+/// A step of a test, its line and as written.
+pub struct Step {
+    pub line: u16,
+    pub source: &'static str,
+    pub does: Does,
+}
+
+/// Someone on the map, by name, or where the leader's feet go.
+#[allow(dead_code)] // made by the build, from what the tests say
+pub enum Target {
+    Npc(&'static str),
+    Point(Point),
+}
+
+/// What a step does, see `script::TestDoes`.
+#[allow(dead_code)] // made by the build, from what the tests say
+pub enum Does {
+    /// The probe's section for this event.
+    Script(&'static str),
+    At(Target),
+    WalkTo(Target),
+    Talk,
+    Answer(&'static str),
+    /// A button, by `script::TEST_BUTTONS`, held for so many ticks.
+    Press(u8, u16),
+    Push(Dir),
+    Wait(u16),
+    Cast(usize),
+    Play(usize),
+    Learn {
+        skill: usize,
+        mastered: bool,
+        who: Option<u16>,
+    },
+    LearnSong(usize),
+    NoMonsters,
+    Said(&'static str, bool),
+    Thought(&'static str, bool),
+    OnMap(&'static str, bool),
+}
+
+/// How long a step may take, in ticks, before the test fails.
+const PATIENCE: usize = 3000;
+/// Tiles to walk on from a place beside someone, for it not to be a
+/// corner shut in, see [`Play::at`].
+const ROOM: usize = 8;
+
+/// Every test in the scripts: all run, the failures listed.
+#[test]
+fn tests_in_scripts() {
+    let failures: Vec<String> = (assets::TESTS.iter())
+        .filter_map(|test| {
+            let (step, why) = run(test).err()?;
+            Some(match step {
+                Some(step) => format!(
+                    "{}: line {}: test {:?}, {}: {why}",
+                    test.file, step.line, test.name, step.source
+                ),
+                None => format!(
+                    "{}: line {}: test {:?}: {why}",
+                    test.file, test.line, test.name
+                ),
+            })
+        })
+        .collect();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// Plays `test`; the step that failed, if one did, and why.
+fn run(test: &'static TestDef) -> Result<(), (Option<&'static Step>, String)> {
+    let mut play = Play::new(test).map_err(|e| (None, e))?;
+    for step in test.steps {
+        play.step(step).map_err(|e| (Some(step), e))?;
+        let traps = play.game.take_traps();
+        if !traps.is_empty() {
+            return Err((Some(step), traps.join("; ")));
+        }
+    }
+    Ok(())
+}
+
+/// A test being played.
+struct Play {
+    game: Game,
+    /// What was said since the last step but an `expect`, and whether as
+    /// a thought.
+    heard: Vec<(&'static str, bool)>,
+}
+
+/// Buttons with those `set` pressed.
+fn buttons(set: impl FnOnce(&mut Buttons)) -> Buttons {
+    let mut b = Buttons::default();
+    set(&mut b);
+    b
+}
+
+/// The button `script::TEST_BUTTONS[n]`.
+fn button(n: u8) -> Buttons {
+    buttons(|b| {
+        *[
+            &mut b.down,
+            &mut b.left,
+            &mut b.right,
+            &mut b.up,
+            &mut b.a,
+            &mut b.b,
+            &mut b.x,
+            &mut b.y,
+        ][usize::from(n)] = true
+    })
+}
+
+/// Walking that way, B held.
+fn walk(dir: Dir) -> Buttons {
+    buttons(|b| {
+        b.b = true;
+        match dir {
+            Dir::Up => b.up = true,
+            Dir::Down => b.down = true,
+            Dir::Left => b.left = true,
+            Dir::Right => b.right = true,
+        }
+    })
+}
+
+const A: u8 = 4;
+
+impl Play {
+    /// On the test's map, beside its NPC, facing them; what's said on
+    /// coming in gone, and the probe there.
+    fn new(test: &'static TestDef) -> Result<Self, String> {
+        let data = (assets::MAPS.iter())
+            .find(|m| m.id == test.map)
+            .ok_or("no such map")?;
+        let me = (data.npcs.iter())
+            .find(|n| n.name == test.me)
+            .ok_or("its NPC isn't on the map")?;
+        let mut play = Play {
+            game: Game::with_map(Map::new(data), me.feet),
+            heard: Vec::new(),
+        };
+        let game = &mut play.game;
+        for _ in 0..4 {
+            (game.sleep, game.dialogue) = (None, None);
+            game.update_npcs();
+        }
+        (game.sleep, game.dialogue) = (None, None);
+        let mut probe = Npc::new(&test.probe, &game.map);
+        probe.hidden = true;
+        game.npcs
+            .push(probe)
+            .map_err(|_| "no room on the map for the test's NPC")?;
+        play.at(&Target::Npc(test.me))?;
+        Ok(play)
+    }
+
+    fn step(&mut self, step: &Step) -> Result<(), String> {
+        if !matches!(
+            step.does,
+            Does::Said(..) | Does::Thought(..) | Does::OnMap(..)
+        ) {
+            self.settle();
+            self.heard.clear();
+            self.hear();
+        }
+        match step.does {
+            Does::Script(event) => self.script(event),
+            Does::At(ref target) => self.at(target),
+            Does::WalkTo(ref target) => self.walk_to(target),
+            // On with what's being said, if anything, else A to talk.
+            Does::Talk => {
+                if self.game.dialogue.is_none() {
+                    self.tap(button(A));
+                }
+                self.read_on()
+            }
+            Does::Answer(choice) => self.answer(choice),
+            Does::Press(n, ticks) => {
+                for _ in 0..ticks {
+                    self.tick(button(n));
+                }
+                self.tick(Buttons::default());
+                Ok(())
+            }
+            Does::Push(dir) => self.push(dir),
+            Does::Wait(ticks) => {
+                for _ in 0..ticks {
+                    self.tick(Buttons::default());
+                }
+                Ok(())
+            }
+            Does::Cast(skill) => self.cast(skill),
+            Does::Play(song) => self.play(song),
+            Does::Learn {
+                skill,
+                mastered,
+                who,
+            } => {
+                let party = &mut self.game.party;
+                let m = match who {
+                    Some(c) => (party.iter().position(|s| s.character == c))
+                        .ok_or("they're not in the party")?,
+                    None => 0,
+                };
+                party[m].learnt[skill] = if mastered { 2 } else { 1 };
+                Ok(())
+            }
+            Does::LearnSong(song) => {
+                self.game.flags[usize::from(assets::SONGS[song].flag)] = true;
+                Ok(())
+            }
+            Does::NoMonsters => {
+                self.game.npcs.retain(|n| n.monster.is_none());
+                Ok(())
+            }
+            Does::Said(text, want) | Does::Thought(text, want) => {
+                let thought = matches!(step.does, Does::Thought(..));
+                let found = (self.heard.iter()).any(|&(t, th)| th == thought && t.contains(text));
+                match found == want {
+                    true => Ok(()),
+                    false => Err(format!("heard {:?}", self.heard)),
+                }
+            }
+            Does::OnMap(id, want) => {
+                for _ in 0..PATIENCE {
+                    if self.game.transition.is_none() {
+                        break;
+                    }
+                    self.tick(Buttons::default());
+                }
+                let here = assets::MAPS[self.game.map.index()].id;
+                match (here == id) == want {
+                    true => Ok(()),
+                    false => Err(format!("on {here}")),
+                }
+            }
+        }
+    }
+
+    /// Till the leader's free to act: on a map, holding nothing up, the
+    /// notes of what came in put away.
+    fn settle(&mut self) {
+        for _ in 0..PATIENCE {
+            let game = &mut self.game;
+            game.notes.clear();
+            if game.transition.is_none() && game.holding.is_none() {
+                return;
+            }
+            self.tick(Buttons::default());
+        }
+    }
+
+    /// A tick, and what's said heard.
+    fn tick(&mut self, input: Buttons) {
+        self.game.update(input);
+        self.hear();
+    }
+
+    /// What's being said now, if it's new.
+    fn hear(&mut self) {
+        if let Some(d) = &self.game.dialogue {
+            let said = (d.text, d.thinking());
+            if self.heard.last() != Some(&said) {
+                self.heard.push(said);
+            }
+        }
+    }
+
+    /// Pressed for a tick, then let go.
+    fn tap(&mut self, input: Buttons) {
+        self.tick(input);
+        self.tick(Buttons::default());
+    }
+
+    /// A through what's said, to its end or a question; or till something
+    /// else wants the buttons: the flute, a menu, a fight, a shop.
+    fn read_on(&mut self) -> Result<(), String> {
+        let mut idle = 0;
+        for _ in 0..PATIENCE {
+            let width = self.game.view.get().width;
+            match &self.game.dialogue {
+                Some(d) if d.choosing(width) => return Ok(()),
+                Some(_) => {
+                    idle = 0;
+                    self.tap(button(A));
+                }
+                None => {
+                    let game = &self.game;
+                    let busy = game.flute.is_some()
+                        || game.menu.is_some()
+                        || game.battle.is_some()
+                        || game.duel.is_some()
+                        || game.shop.is_some();
+                    if busy || idle > 30 {
+                        return Ok(());
+                    }
+                    idle += 1;
+                    self.tick(Buttons::default());
+                }
+            }
+        }
+        Err("still talking".into())
+    }
+
+    /// The probe's section `event` run to its end.
+    fn script(&mut self, event: &str) -> Result<(), String> {
+        let probe = (self.game.npcs.iter())
+            .position(|n| n.def.name == NpcDef::PROBE.name)
+            .ok_or("the test's NPC is gone")?;
+        self.game.npcs[probe].trigger(event);
+        for _ in 0..PATIENCE {
+            if !self.game.npcs[probe].busy() {
+                return Ok(());
+            }
+            match self.game.dialogue.is_some() {
+                true => self.tap(button(A)),
+                false => self.tick(Buttons::default()),
+            }
+        }
+        match self.game.flute.is_some() || self.game.menu.is_some() {
+            true => Err("never run: the flute or a menu is up".into()),
+            false => Err("never done".into()),
+        }
+    }
+
+    /// Where `target` is, its index if it's someone.
+    fn find(&self, target: &Target) -> Result<(Point, Option<usize>), String> {
+        match *target {
+            Target::Point(at) => Ok((at, None)),
+            Target::Npc(name) => {
+                let i = (self.game.npcs.iter())
+                    .position(|n| n.def.name == name && n.present())
+                    .ok_or_else(|| format!("{name} isn't there"))?;
+                Ok((self.game.npcs[i].actor.feet(), Some(i)))
+            }
+        }
+    }
+
+    /// Whether the leader could stand with their feet at `feet`: the map,
+    /// and anyone in the way but `but`.
+    fn free(&self, feet: Point, but: Option<usize>) -> bool {
+        let game = &self.game;
+        let mut leader = game.player;
+        leader.pos = Actor::pos_for(feet);
+        let area = leader.hitbox();
+        let level = leader.level;
+        let someone = (game.npcs.iter().enumerate())
+            .filter(|&(i, n)| Some(i) != but && n.present() && n.solid() && n.actor.level == level)
+            .any(|(_, n)| area.intersection(&n.actor.hitbox()).size != Size::zero());
+        let inside = Rectangle::new(Point::zero(), game.map.size_px()).contains(feet);
+        inside && !someone && !game.map.is_blocked(&area, level)
+    }
+
+    /// Beside someone, facing them, or across a counter from them: where
+    /// there's room, and the most room to walk on from; or on a point.
+    fn at(&mut self, target: &Target) -> Result<(), String> {
+        let (feet, who) = self.find(target)?;
+        let Some(who) = who else {
+            self.game.player.pos = Actor::pos_for(feet);
+            return Ok(());
+        };
+        let room = |at: Point| {
+            let mut seen = std::collections::HashSet::from([map::tile_of(at)]);
+            let mut todo = vec![map::tile_of(at)];
+            while let Some(t) = todo.pop().filter(|_| seen.len() < 1000) {
+                for d in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
+                    let next = t + d.delta();
+                    let middle = next * map::TILE + Point::new(8, 14);
+                    if self.free(middle, Some(who)) && seen.insert(next) {
+                        todo.push(next);
+                    }
+                }
+            }
+            seen.len()
+        };
+        // Nearest first, but not shut in a corner, like behind a counter.
+        let sides: Vec<Point> = (1..=2)
+            .flat_map(|n| {
+                [Dir::Down, Dir::Right, Dir::Left, Dir::Up].map(|d| d.delta() * n * map::TILE)
+            })
+            .map(|off| feet + off)
+            .filter(|&at| self.free(at, Some(who)))
+            .collect();
+        let beside = (sides.iter().copied())
+            .find(|&at| room(at) >= ROOM)
+            .or_else(|| sides.iter().copied().max_by_key(|&at| room(at)))
+            .ok_or("no room beside them")?;
+        self.game.player.pos = Actor::pos_for(beside);
+        self.game.player.dir = Dir::towards(beside, feet);
+        Ok(())
+    }
+
+    /// Walking there, tile by tile, the way found around what's in the
+    /// way and off warps but the one there; beside someone, facing them.
+    fn walk_to(&mut self, target: &Target) -> Result<(), String> {
+        let (feet, who) = self.find(target)?;
+        let tile = |p: Point| map::tile_of(p);
+        let middle = |t: Point| t * map::TILE + Point::new(8, 14);
+        // Beside them, or else across a counter.
+        let around = |n: i32| {
+            [Dir::Down, Dir::Right, Dir::Left, Dir::Up].map(|d| tile(feet) + d.delta() * n)
+        };
+        let goals: Vec<Vec<Point>> = match who {
+            Some(_) => vec![around(1).to_vec(), around(2).to_vec()],
+            None => vec![vec![tile(feet)]],
+        };
+        let open = |goals: &[Point], t: Point| {
+            let goal = goals.contains(&t);
+            self.free(middle(t), who) && (goal || self.game.map.warp_at(middle(t)).is_none())
+        };
+        let from = tile(self.game.player.feet());
+        let path = (goals.iter())
+            .find_map(|goals| path(from, goals, |t| open(goals, t)))
+            .ok_or("no way there")?;
+        for t in path {
+            self.go(middle(t))?;
+        }
+        if who.is_some() {
+            self.up_to(feet);
+        }
+        Ok(())
+    }
+
+    /// Facing `feet`, someone's, and a step or two on, till they're in the
+    /// way: close enough to talk to across a counter, not leaning so long
+    /// as to push.
+    fn up_to(&mut self, feet: Point) {
+        let dir = Dir::towards(self.game.player.feet(), feet);
+        for _ in 0..6 {
+            let was = self.game.player.pos;
+            self.tick(walk(dir));
+            if self.game.player.pos == was {
+                break;
+            }
+        }
+        self.game.player.dir = dir;
+    }
+
+    /// Walking straight to `feet`, across, then along.
+    fn go(&mut self, feet: Point) -> Result<(), String> {
+        let to = Actor::pos_for(feet);
+        let mut last = (self.game.player.pos, 0);
+        for _ in 0..PATIENCE {
+            let d = (to - self.game.player.pos) / crate::SPEED;
+            let dir = match (d.x.signum(), d.y.signum()) {
+                (1, _) => Dir::Right,
+                (-1, _) => Dir::Left,
+                (_, 1) => Dir::Down,
+                (_, -1) => Dir::Up,
+                _ => return Ok(()),
+            };
+            self.tick(walk(dir));
+            last = match self.game.player.pos == last.0 {
+                true if last.1 > 20 => {
+                    return Err(format!("stuck at {:?}", self.game.player.feet()));
+                }
+                true => (last.0, last.1 + 1),
+                false => (self.game.player.pos, 0),
+            };
+        }
+        Err("never got there".into())
+    }
+
+    /// Into a block that way till it slides, and on till it's still.
+    fn push(&mut self, dir: Dir) -> Result<(), String> {
+        for _ in 0..80 {
+            if self.game.pushing.is_some() {
+                break;
+            }
+            self.tick(walk(dir));
+        }
+        if self.game.pushing.is_none() {
+            return Err("nothing pushed".into());
+        }
+        while self.game.pushing.is_some() {
+            self.tick(Buttons::default());
+        }
+        Ok(())
+    }
+
+    /// The choice so named in the question up, then on.
+    fn answer(&mut self, choice: &str) -> Result<(), String> {
+        let d = self.game.dialogue.as_ref().ok_or("nothing asked")?;
+        let to = (d.choices().iter())
+            .position(|c| c.contains(choice))
+            .ok_or_else(|| format!("no choice {choice:?}: {:?}", d.choices()))?;
+        let from = d.choice();
+        for _ in 0..from.abs_diff(to) {
+            self.tap(buttons(|b| {
+                if to > from {
+                    b.down = true
+                } else {
+                    b.up = true
+                }
+            }));
+        }
+        self.tap(button(A));
+        self.read_on()
+    }
+
+    /// Y, the skill picked and cast, then on.
+    fn cast(&mut self, skill: usize) -> Result<(), String> {
+        self.tap(buttons(|b| b.y = true));
+        for _ in 0..PATIENCE {
+            if self.game.menu.is_some() {
+                break;
+            }
+            match self.game.dialogue.is_some() {
+                true => self.tap(button(A)),
+                false => self.tick(Buttons::default()),
+            }
+        }
+        let menu = self
+            .game
+            .menu
+            .as_ref()
+            .ok_or("Y brought up nothing to cast")?;
+        let casts = menu::casts(&self.game.party, false);
+        let to = (casts.iter())
+            .position(|&(_, s)| s == skill)
+            .ok_or("nobody knows it")?;
+        let from = menu.cursor();
+        for _ in 0..from.abs_diff(to) {
+            self.tap(buttons(|b| {
+                if to > from {
+                    b.down = true
+                } else {
+                    b.up = true
+                }
+            }));
+        }
+        self.tap(button(A));
+        for _ in 0..PATIENCE {
+            if self.game.spell_fx.is_none() && self.game.menu.is_none() {
+                break;
+            }
+            self.tick(Buttons::default());
+        }
+        self.read_on()
+    }
+
+    /// The song played on the Pan Flute, up from the bag if it isn't;
+    /// chosen if it's to be; till it's put away, then on.
+    fn play(&mut self, song: usize) -> Result<(), String> {
+        if self.game.flute.is_none() {
+            self.game.flute_up(flute::Flute::new());
+        }
+        self.tick(Buttons::default());
+        let flags = &self.game.flags;
+        let learnt = |s: usize| flags[usize::from(assets::SONGS[s].flag)];
+        let known: Vec<usize> = (0..assets::SONGS.len()).filter(|&s| learnt(s)).collect();
+        if let Some(top) = self.game.flute.as_ref().and_then(flute::Flute::choosing) {
+            let to = (known.iter())
+                .position(|&s| s == song)
+                .ok_or("not learnt")?;
+            for _ in 0..top.abs_diff(to) {
+                self.tap(buttons(
+                    |b| if to > top { b.down = true } else { b.up = true },
+                ));
+            }
+            self.tap(button(A));
+        }
+        for &n in assets::SONGS[song].notes {
+            // The notes are on the buttons in TEST_BUTTONS's order, but B.
+            self.tap(button(if n < 5 { n } else { n + 1 }));
+        }
+        for _ in 0..PATIENCE {
+            if self.game.flute.is_none() {
+                return self.read_on();
+            }
+            self.tick(Buttons::default());
+        }
+        Err("the flute's still up".into())
+    }
+}
+
+/// The shortest way from tile `from` to one of `goals`, over tiles `open`,
+/// not counting `from`: a breadth-first search.
+fn path(from: Point, goals: &[Point], open: impl Fn(Point) -> bool) -> Option<Vec<Point>> {
+    use std::collections::{HashMap, VecDeque};
+    let mut came: HashMap<Point, Point> = HashMap::new();
+    let mut queue = VecDeque::from([from]);
+    while let Some(t) = queue.pop_front() {
+        if goals.contains(&t) {
+            let mut way = vec![t];
+            while let Some(&back) = came.get(way.last()?) {
+                if back == from {
+                    break;
+                }
+                way.push(back);
+            }
+            way.reverse();
+            return Some(way);
+        }
+        for d in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
+            let next = t + d.delta();
+            if next != from && !came.contains_key(&next) && open(next) {
+                came.insert(next, t);
+                queue.push_back(next);
+            }
+        }
+    }
+    None
+}

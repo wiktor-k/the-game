@@ -409,22 +409,7 @@
   </object>
   <object id="29" name="orb" gid="2314" x="832" y="96" width="16" height="16">
    <properties>
-    <property name="script">(on interact
-  (say &quot;A dull glass orb on an iron post.&quot;)
-  (unless (can-cast bolt)
-    (say &quot;The glass is cold. It looks like it wants a spark.&quot;))
-  (take-spell))
-
-; The spark runs down the pipe, as far as it's whole.
-(on cast bolt
-  (sound thunder)
-  (flash)
-  (spark wire)
-  (when (and here:pipe-west here:pipe-east)
-    (set mine-power)
-    (sound rock)))
-(on cast else
-  (say &quot;Nothing. It wants a spark.&quot;))</property>
+    <property name="script-file" type="file" value="cave-orb.lisp"/>
     <property name="unless" value="mine-power"/>
    </properties>
   </object>
