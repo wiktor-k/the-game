@@ -25,6 +25,7 @@ examples: [`README.md`](README.md).
 | `init` | string | Script commands run `on start`, before any NPC's |
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
 | `rain` | bool | Rain |
+| `overworld` | bool | Drawn a scale smaller, the leader alone; no monsters |
 
 ## Tile layers
 

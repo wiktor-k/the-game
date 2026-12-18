@@ -94,6 +94,14 @@ one, and a `script-file` is found next to its map.
   than starting over.
 - A map property `name` is what save slots call the place, e.g. `Hinoki
   Village` (default: the file name).
+- A map property `overworld`, a bool, makes it an overworld, the world
+  seen from further away: the map is drawn one scale step smaller (2× is
+  drawn at 1×; 1× stays), text and menus at the scale chosen, and the
+  leader walks alone, the others gathering on them again on the next
+  map. It has no battles, since they spread the party out and lay their
+  windows out in the map's pixels: the build rejects monsters there.
+  `overworld.tmx`, an island with Grod, the village and a port town, is
+  one; Grod's south edge leads out to it.
 - Not supported: infinite maps, flipped or rotated tiles, image collection
   tilesets.
 

@@ -1214,6 +1214,8 @@ struct MapParts {
     /// on rainy days.
     clouds: u8,
     rain: bool,
+    /// Whether it's an overworld: the world from further away, no battles.
+    overworld: bool,
 }
 
 impl MapParts {
@@ -1331,6 +1333,11 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             None => false,
             _ => fail("rain must be a bool"),
         },
+        overworld: match map.properties.get("overworld") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("overworld must be a bool"),
+        },
     };
     parts.level(0);
     ctx.map.clone_from(&parts.name);
@@ -1446,6 +1453,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     leaves: {},
     clouds: {},
     rain: {},
+    overworld: {},
     music: {:?},
     exit: {},
     id: {:?},
@@ -1468,6 +1476,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.leaves,
         parts.clouds,
         parts.rain,
+        parts.overworld,
         parts.music,
         exit,
         parts.name,
@@ -1595,6 +1604,14 @@ fn add_layer(
                 .iter()
                 .any(|key| object.properties.contains_key(*key))
                 {
+                    // Battles need the party spread out, and their windows
+                    // and the world at one scale.
+                    if parts.overworld && object.properties.contains_key("monster") {
+                        return Err(format!(
+                            "NPC \"{}\": no monsters on an overworld, it has no battles",
+                            object.name
+                        ));
+                    }
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);

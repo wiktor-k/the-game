@@ -416,6 +416,9 @@ pub struct Game {
     label_until: u32,
     /// Size of the last frame in game pixels, to lay out text.
     view: Cell<Size>,
+    /// How much of the map the last frame showed, in its pixels: more than
+    /// `view` on an overworld, drawn a scale smaller.
+    world_view: Cell<Size>,
     /// How far the camera is off the player, in pixels, e.g. to show a
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
@@ -697,7 +700,7 @@ impl Game {
     /// Whether the dialogue box goes at the top: where Y put it, or out of
     /// the player's way.
     fn dialogue_top(&self) -> bool {
-        let view = self.view.get();
+        let view = self.world_view.get();
         let player_y = self.player.px().y + 8 - self.camera(view).y;
         self.dialogue_top
             .unwrap_or(player_y > view.height as i32 / 2)
@@ -760,6 +763,7 @@ impl Game {
             tick: 0,
             label_until: 0,
             view: Cell::new(Size::new(120, 120)),
+            world_view: Cell::new(Size::new(120, 120)),
             shift: Point::zero(),
             shift_to: Point::zero(),
             camera_on: None,
@@ -866,7 +870,12 @@ impl Game {
             let sheet = assets::CHARACTERS[usize::from(leader.character)].sprite;
             self.player.sprite = Sprite::Character(sheet);
         }
-        let members = self.party.len().saturating_sub(1);
+        // On an overworld the leader walks alone; the others come back,
+        // gathered on the leader, with the next map.
+        let members = match self.map.overworld() {
+            true => 0,
+            false => self.party.len().saturating_sub(1),
+        };
         self.followers.truncate(members);
         // Staged for a scene till the player walks.
         if walking {
@@ -1029,7 +1038,7 @@ impl Game {
             let _ = self.traps.push("cards: no room for another, it's lost");
         }
         // The weather and falling leaves go on, battles, menus and all.
-        let view = self.view.get();
+        let view = self.world_view.get();
         let view = Rectangle::new(self.camera(view), view);
         let map = &self.map;
         let bare = |p| !map.is_under_above(&Rectangle::new(p, Size::new(1, 1)));
@@ -2070,7 +2079,7 @@ impl Game {
         let party_from = self.spread_out(foe, &monsters);
         // Everyone in view: the camera moves to show the party clear of
         // the windows, the monsters walk to the nearest spot in view.
-        let view = self.view.get();
+        let view = self.world_view.get();
         let party: heapless::Vec<Rectangle, MAX_PARTY> = core::iter::once(&self.player)
             .chain(&self.followers)
             .map(|a| Rectangle::new(a.px(), SPRITE))
@@ -2919,6 +2928,11 @@ impl Game {
             return duel.draw(&mut screen.translated(middle), &self.cards);
         }
         let scale = SCALES[self.scale];
+        // An overworld is seen from further away, the text staying as big.
+        let world_scale = match self.map.overworld() {
+            true => SCALES[self.scale.saturating_sub(1)],
+            false => scale,
+        };
         let mut dim = Dim {
             inner: target,
             // Darker under the menu, or the Cards.
@@ -2927,9 +2941,9 @@ impl Game {
                 false => self.light(),
             },
         };
-        let mut screen = Scaled::new(&mut dim, scale);
+        let mut screen = Scaled::new(&mut dim, world_scale);
         let size = screen.size();
-        self.view.set(size);
+        self.world_view.set(size);
         let view = Rectangle::new(self.camera(size), size);
         let time_ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
         let map_size = self.map.size_px();
@@ -3135,6 +3149,12 @@ impl Game {
         if let Some(battle) = &self.battle {
             battle.draw_world(&mut world, &self.party)?;
         }
+
+        // Everything else at the scale chosen. Battles mix the two, but
+        // there are none on an overworld.
+        let mut screen = Scaled::new(&mut dim, scale);
+        let size = screen.size();
+        self.view.set(size);
 
         if let Some((_, ticks)) = self.transition {
             // Black bars close from the top and bottom, then open again.
@@ -5669,6 +5689,68 @@ mod tests {
         assert_eq!(game.inventory[cup], 1, "the cup is gone");
     }
 
+    /// A 240×240 screen, like the console's, that keeps nothing drawn.
+    struct Blank;
+
+    impl OriginDimensions for Blank {
+        fn size(&self) -> Size {
+            Size::new(240, 240)
+        }
+    }
+
+    impl DrawTarget for Blank {
+        type Color = Rgb565;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I>(&mut self, _: I) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = Pixel<Self::Color>>,
+        {
+            Ok(())
+        }
+    }
+
+    /// Off Grod's south edge is the overworld: the leader walks alone
+    /// there, the world drawn a scale smaller, the text not. Grod's gate
+    /// leads back in, the others following again.
+    #[test]
+    fn out_of_grod_onto_the_overworld_and_back() {
+        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
+        let back = (assets::OVERWORLD.warps.iter())
+            .find(|w| assets::MAPS[usize::from(w.map)].id == "grod")
+            .expect("no way into Grod");
+        let mut game = Game::with_map(Map::new(&assets::OVERWORLD), Point::zero());
+        let _ = game.party.push(Stats::new(1));
+        game.enter(back);
+        assert_eq!(map_id(&game), "grod");
+        assert_eq!(game.followers.len(), 1);
+        game.draw(&mut Blank).unwrap();
+        assert_eq!(game.world_view.get(), game.view.get());
+
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        press(&mut game, down, 40);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "overworld");
+        game.update(Buttons::default());
+        assert!(game.followers.is_empty(), "followed onto the overworld");
+        game.draw(&mut Blank).unwrap();
+        assert_eq!(game.view.get(), Size::new(120, 120), "text got smaller");
+        assert_eq!(game.world_view.get(), Size::new(240, 240));
+
+        let up = Buttons {
+            up: true,
+            ..Buttons::default()
+        };
+        press(&mut game, up, 40);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(map_id(&game), "grod");
+        game.update(Buttons::default());
+        assert_eq!(game.followers.len(), 1, "left behind");
+    }
+
     /// Until a spell cast on the map has played out.
     pub(crate) fn until_cast(game: &mut Game) {
         for _ in 0..120 {
@@ -7217,6 +7299,7 @@ mod battle_tests {
             leaves: 0,
             clouds: 0,
             rain: false,
+            overworld: false,
         }))
     }
 
@@ -11187,6 +11270,7 @@ mod level_tests {
         leaves: 0,
         clouds: 0,
         rain: false,
+        overworld: false,
     };
 
     fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
@@ -11258,6 +11342,7 @@ mod npc_tests {
         leaves: 0,
         clouds: 0,
         rain: false,
+        overworld: false,
         width: 8,
         height: 8,
         levels: &[Level {
@@ -11479,6 +11564,7 @@ mod item_tests {
         leaves: 0,
         clouds: 0,
         rain: false,
+        overworld: false,
         width: 8,
         height: 8,
         levels: &[Level {
@@ -11812,6 +11898,7 @@ mod item_tests {
         leaves: 0,
         clouds: 0,
         rain: false,
+        overworld: false,
         npcs: &[NpcDef {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
@@ -11835,6 +11922,7 @@ mod item_tests {
         leaves: 0,
         clouds: 0,
         rain: false,
+        overworld: false,
         npcs: &[NpcDef {
             name: "door",
             sprite: Sprite::Tile(1),

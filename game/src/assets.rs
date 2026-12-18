@@ -181,6 +181,9 @@ pub struct MapData {
     pub clouds: u8,
     /// Whether it rains there on rainy days, from `rain`.
     pub rain: bool,
+    /// Whether it's an overworld, from `overworld`: drawn a scale smaller,
+    /// the leader walking alone.
+    pub overworld: bool,
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
     /// Where a smoke bomb takes the party out of it, for dungeons.

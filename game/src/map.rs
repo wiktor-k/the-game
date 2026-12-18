@@ -144,6 +144,10 @@ impl Map {
         self.data.rain
     }
 
+    pub fn overworld(&self) -> bool {
+        self.data.overworld
+    }
+
     pub fn level_count(&self) -> usize {
         self.data.levels.len()
     }
