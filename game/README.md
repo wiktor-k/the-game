@@ -569,14 +569,30 @@ that isn't `friendly`, among fishing `catches`, or in an item's `(random
 …)`. The Cards show those not found yet as silhouettes. A game started
 with `(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
 
+Each card the player has is one of its own (`cards::Card`, kept in a
+`cards::Collection`): its kind, its arrows and its experience. A new
+one, found, dropped, caught or given, has its kind's arrows, one time in
+two with one moved to a way it doesn't point (`Card::new`). A game earns
+each card played a point, and one more for each card it turns over; at
+`LEVELS` (4, 12 and 24 points) it goes up a level, a point more
+strength each (to 15), drawn as gold pips beside its strength.
+Opponents play their own of each card in their deck, better the higher
+their skill (`Card::theirs`): a level for each skill past the first,
+maybe one more, and from skill 2 maybe an arrow more, at 3 maybe two.
+Cards change hands as they are. Picking a hand, A on a kind whose cards
+differ asks which, best first (by level, then arrows); the Cards and
+the picker show the best of each kind. Giving cards to the snake, and
+Card★, take the worst of a kind. A board has two rocks or three.
+
 ## Saving
 
 `(save)` opens the save slots; where there are no monsters on the map the
 menu has a Save tab too.
 
-A save holds the flags, items, cards (and the last hand played, and the
-cards opponents won), gold, party (and who left it) and where the player
-stands, naming things by hashes of their names, so it still loads after
+A save holds the flags, items, cards (each with its arrows and
+experience; older saves' come as their kind has them), the last hand
+played and the cards opponents won, gold, party (and who left it) and
+where the player stands, naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K
 sectors of the flash (`memory.x` keeps the program out of them), the web

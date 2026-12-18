@@ -16,7 +16,10 @@ use embedded_graphics::{
 use crate::{
     Buttons,
     assets::{CARDS, ROCK, Sfx},
-    cards::{self, Board, Event, Events, HAND, Placed, SIDE, SQUARES, Side, Skill, Square},
+    cards::{
+        self, Board, Card, Collection, Event, Events, HAND, MAX_CARDS, Placed, SIDE, SQUARES, Side,
+        Skill, Square,
+    },
     case::{self, Grid},
     menu::divider,
     npc::roll,
@@ -70,7 +73,7 @@ const MAT_LINE: Rgb565 = Rgb565::new(20, 39, 11);
 /// still has one of goes.
 pub const TAKEN: usize = 32;
 /// Cards opponents won, to win back: by a hash of who (`save::hash`).
-pub type Taken = heapless::Vec<(u32, u8), TAKEN>;
+pub type Taken = heapless::Vec<(u32, Card), TAKEN>;
 
 /// How it went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,9 +82,10 @@ pub enum Outcome {
     /// Backed out while picking a hand.
     Quit,
     /// With the card taken from them, if any.
-    Won(Option<usize>),
-    /// With the card they took, if any.
-    Lost(Option<usize>),
+    Won(Option<Placed>),
+    /// With the card they took, if any: one of the player's, see
+    /// [`Placed::id`].
+    Lost(Option<Placed>),
     /// A perfect game: every card on the board the player's, all of theirs
     /// taken ([`Duel::all_taken`]).
     WonAll,
@@ -123,12 +127,19 @@ pub struct Duel {
     friendly: bool,
     phase: Phase,
     grid: Grid,
+    /// Choosing which of a kind to play, those with arrows or levels of
+    /// their own: the kind, and the one with the cursor, as
+    /// [`Duel::unused`] has them.
+    which: Option<(usize, usize)>,
     /// A question while picking, and whether Yes has the arrow.
     asking: Option<(Ask, bool)>,
     yours: heapless::Vec<Placed, HAND>,
     /// The hand picked, to start with next time.
     picked: heapless::Vec<u8, HAND>,
     theirs: heapless::Vec<Placed, HAND>,
+    /// The experience each of the player's cards played gains, by its
+    /// [`Placed::id`]: a point for playing, one for each card it turned.
+    gains: heapless::Vec<(u8, u8), HAND>,
     board: Board,
     /// What's drawn: catching up with `board` an event at a time.
     shown: Board,
@@ -156,14 +167,16 @@ pub struct Duel {
 impl Duel {
     /// A game against someone whose hand is the cards they `won` from the
     /// player, newest first, so they can be won back, then cards from
-    /// `deck` (by index into `CARDS`), but for one of a kind the player has. The player's starts as `last`, the
-    /// hand played last time, as far as `owned` still has those cards.
+    /// `deck` (by index into `CARDS`), but for one of a kind the player
+    /// has: their own of each, the better the higher their `skill` (see
+    /// [`Card::theirs`]). The player's starts as `last`, the kinds played
+    /// last time, the best of each `owned` still has.
     pub fn new(
         deck: &[u16],
-        won: &[u16],
+        won: &[Card],
         skill: Skill,
         friendly: bool,
-        owned: &[u8],
+        owned: &Collection,
         last: &[u8],
         mut rng: u32,
     ) -> Self {
@@ -171,14 +184,14 @@ impl Duel {
             .iter()
             .rev()
             .take(HAND)
-            .map(|&card| Placed::of(usize::from(card), Side::Them))
+            .map(|card| card.placed(Side::Them, Placed::NONE))
             .collect();
         // Each card of the deck at most once, unless it's too small. One of
         // a kind the player has is left out, so there's never two; unless
         // it's all there is.
         let mut deck: heapless::Vec<u16, 64> = deck.iter().copied().collect();
         let other =
-            |&card: &u16| !(CARDS[usize::from(card)].unique && owned[usize::from(card)] > 0);
+            |&card: &u16| !(CARDS[usize::from(card)].unique && owned.count(usize::from(card)) > 0);
         if deck.iter().any(other) {
             deck.retain(|card| other(card));
         }
@@ -188,7 +201,8 @@ impl Duel {
                 pool = deck.clone();
             }
             let card = pool.swap_remove(roll(&mut rng) as usize % pool.len());
-            let _ = theirs.push(Placed::of(usize::from(card), Side::Them));
+            let card = Card::theirs(usize::from(card), skill, &mut rng);
+            let _ = theirs.push(card.placed(Side::Them, Placed::NONE));
         }
         // Not where the won ones would be every time.
         for i in (1..theirs.len()).rev() {
@@ -200,10 +214,12 @@ impl Duel {
             friendly,
             phase: Phase::Pick,
             grid: Grid::default(),
+            which: None,
             asking: None,
             yours: heapless::Vec::new(),
             picked: heapless::Vec::new(),
             theirs,
+            gains: heapless::Vec::new(),
             board: Board::new(&[]),
             shown: Board::new(&[]),
             events: Events::new(),
@@ -220,21 +236,32 @@ impl Duel {
             done: false,
         };
         for &card in last {
-            if duel.left(owned, usize::from(card)) > 0 {
-                let _ = duel.yours.push(Placed::of(usize::from(card), Side::You));
+            if let Some(&i) = duel.unused(owned, usize::from(card)).first() {
+                let _ = duel
+                    .yours
+                    .push(owned.0[usize::from(i)].placed(Side::You, i));
             }
         }
         duel
     }
 
+    /// The player's cards of `card` not in the hand, best first, by their
+    /// places in `owned`.
+    fn unused(&self, owned: &Collection, card: usize) -> heapless::Vec<u8, MAX_CARDS> {
+        let mut unused = owned.of(card);
+        unused.retain(|i| !self.yours.iter().any(|p| p.id == *i));
+        unused
+    }
+
     /// How many of `card` the player has that aren't in the hand.
-    fn left(&self, owned: &[u8], card: usize) -> u8 {
-        let used = self
-            .yours
-            .iter()
-            .filter(|p| usize::from(p.card) == card)
-            .count();
-        owned[card].saturating_sub(used as u8)
+    fn left(&self, owned: &Collection, card: usize) -> u8 {
+        self.unused(owned, card).len() as u8
+    }
+
+    /// The experience each of the player's cards gains: by its place in
+    /// their cards, see [`Placed::id`].
+    pub fn gains(&self) -> &[(u8, u8)] {
+        &self.gains
     }
 
     /// The hand the player picked, once the game started.
@@ -249,7 +276,7 @@ impl Duel {
 
     /// Handles a tick with the buttons newly `pressed`, `owned` being the
     /// player's cards.
-    pub fn update(&mut self, pressed: Buttons, owned: &[u8]) -> (Outcome, Option<Sfx>) {
+    pub fn update(&mut self, pressed: Buttons, owned: &Collection) -> (Outcome, Option<Sfx>) {
         self.tick = self.tick.wrapping_add(1);
         let sound = match self.phase {
             Phase::Pick => self.pick(pressed, owned),
@@ -293,8 +320,12 @@ impl Duel {
 
     /// Picking a hand: A adds the card with the cursor, and with five
     /// asks whether to play them; B takes the last one back, or with none
-    /// asks whether to quit, as X does any time.
-    fn pick(&mut self, pressed: Buttons, owned: &[u8]) -> Option<Sfx> {
+    /// asks whether to quit, as X does any time. With cards of the kind
+    /// that differ, A first chooses which, see [`Duel::pick_which`].
+    fn pick(&mut self, pressed: Buttons, owned: &Collection) -> Option<Sfx> {
+        if let Some((card, at)) = self.which {
+            return self.pick_which(pressed, owned, card, at);
+        }
         if let Some((ask, yes)) = &mut self.asking {
             let ask = *ask;
             return match ui::answer(pressed, yes) {
@@ -324,14 +355,19 @@ impl Duel {
         }
         if pressed.a {
             let card = self.grid.cursor;
-            if self.left(owned, card) == 0 {
+            let unused = self.unused(owned, card);
+            let Some(&best) = unused.first() else {
                 return Some(Sfx::Denied);
+            };
+            let looks = |&i: &u8| {
+                let c = &owned.0[usize::from(i)];
+                (c.arrows, c.level())
+            };
+            if unused.iter().any(|i| looks(i) != looks(&best)) {
+                self.which = Some((card, 0));
+                return Some(Sfx::Open);
             }
-            let _ = self.yours.push(Placed::of(card, Side::You));
-            if self.yours.is_full() {
-                self.asking = Some((Ask::Play, true));
-            }
-            return Some(Sfx::Cursor);
+            return self.add(owned, best);
         }
         if pressed.b {
             if self.yours.pop().is_none() {
@@ -343,8 +379,48 @@ impl Duel {
         self.grid.update(pressed).then_some(Sfx::Cursor)
     }
 
+    /// Choosing which of `card` to play: left and right go along them, the
+    /// one at `at` with the cursor; A plays it, B goes back to the kinds.
+    fn pick_which(
+        &mut self,
+        pressed: Buttons,
+        owned: &Collection,
+        card: usize,
+        at: usize,
+    ) -> Option<Sfx> {
+        let unused = self.unused(owned, card);
+        if pressed.b {
+            self.which = None;
+            return Some(Sfx::Close);
+        }
+        if pressed.a {
+            self.which = None;
+            return self.add(owned, unused[at.min(unused.len() - 1)]);
+        }
+        let to = match () {
+            _ if pressed.left => at.saturating_sub(1),
+            _ if pressed.right => (at + 1).min(unused.len() - 1),
+            _ => return None,
+        };
+        self.which = Some((card, to));
+        (to != at).then_some(Sfx::Cursor)
+    }
+
+    /// The player's card at `i` in `owned` into the hand; with five, asks
+    /// whether to play them.
+    fn add(&mut self, owned: &Collection, i: u8) -> Option<Sfx> {
+        let _ = self
+            .yours
+            .push(owned.0[usize::from(i)].placed(Side::You, i));
+        if self.yours.is_full() {
+            self.asking = Some((Ask::Play, true));
+        }
+        Some(Sfx::Cursor)
+    }
+
     fn start(&mut self) {
         self.picked = self.yours.iter().map(|p| p.card).collect();
+        self.gains = self.yours.iter().map(|p| (p.id, 1)).collect();
         let strength = |hand: &[Placed]| hand.iter().map(|p| u32::from(p.strength)).sum::<u32>();
         self.wary = strength(&self.yours) > strength(&self.theirs);
         self.board = Board::random(&mut self.rng);
@@ -412,11 +488,20 @@ impl Duel {
         (self.square != before).then_some(Sfx::Cursor)
     }
 
-    /// Puts `card` down at `at`, to show what it does.
+    /// Puts `card` down at `at`, to show what it does; one of the player's
+    /// gains a point for each card it turns.
     fn play(&mut self, card: Placed, at: usize) -> Option<Sfx> {
         self.shown = self.board.clone();
         self.shown.0[at] = Square::Card(card);
         self.events = self.board.place(card, at);
+        let flips = self
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Flip(_)))
+            .count();
+        if let Some((_, exp)) = self.gains.iter_mut().find(|(id, _)| *id == card.id) {
+            *exp = exp.saturating_add(flips as u8);
+        }
         self.last = at;
         self.next = 0;
         self.message.clear();
@@ -502,9 +587,8 @@ impl Duel {
 
     /// In a perfect game, the cards the winner takes: all the loser's,
     /// blockers too.
-    pub fn all_taken(&self) -> impl Iterator<Item = usize> + '_ {
-        let card = |at| self.board.card(at).map(|p| usize::from(p.card));
-        self.all_taken_at().filter_map(card)
+    pub fn all_taken(&self) -> impl Iterator<Item = Placed> + '_ {
+        self.all_taken_at().filter_map(|at| self.board.card(at))
     }
 
     /// Where the cards [`Duel::all_taken`] takes lie: the ones shown
@@ -551,9 +635,8 @@ impl Duel {
                 if let Some(&at) = spoils.get(roll(&mut self.rng) as usize % spoils.len().max(1))
                     && let Some(card) = self.board.card(at)
                 {
-                    let card = usize::from(card.card);
                     self.result = Outcome::Lost(Some(card));
-                    self.say(format_args!("Lost {}.", CARDS[card].name));
+                    self.say(format_args!("Lost {}.", CARDS[usize::from(card.card)].name));
                     self.square = at;
                 }
                 self.phase = Phase::Taken;
@@ -568,7 +651,7 @@ impl Duel {
     /// takes it.
     fn take(&mut self, pressed: Buttons) -> Option<Sfx> {
         if pressed.a {
-            let card = self.board.card(self.square).map(|p| usize::from(p.card));
+            let card = self.board.card(self.square);
             (self.result, self.done) = (Outcome::Won(card), true);
             return Some(Sfx::Item);
         }
@@ -588,7 +671,7 @@ impl Duel {
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
-        owned: &[u8],
+        owned: &Collection,
     ) -> Result<(), D::Error> {
         let screen = Rectangle::new(Point::zero(), Size::new(120, 120));
         if self.phase == Phase::Pick {
@@ -707,8 +790,9 @@ impl Duel {
     fn draw_spoils<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
-        owned: &[u8],
+        owned: &Collection,
     ) -> Result<(), D::Error> {
+        let owned = &owned.counts();
         for at in self.spoils(Side::You) {
             self.draw_square(d, at)?;
         }
@@ -801,8 +885,9 @@ impl Duel {
     fn draw_pick<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
-        owned: &[u8],
+        collection: &Collection,
     ) -> Result<(), D::Error> {
+        let owned = &collection.counts();
         let area = Rectangle::new(Point::zero(), Size::new(120, 101));
         ui::window(d, &area)?;
         let (left, right, top) = (6, 114, 4);
@@ -813,12 +898,12 @@ impl Duel {
         divider(d, &area, top + 11)?;
         let mut counts = [0; crate::assets::CARD_COUNT];
         for (card, count) in counts.iter_mut().enumerate() {
-            *count = self.left(owned, card);
+            *count = self.left(collection, card);
         }
         // The text goes clear of the more triangle on the grid's bottom.
         let bottom = self
             .grid
-            .draw(d, &area, top + 14, top + 11, owned, &counts)?
+            .draw(d, &area, top + 14, top + 11, collection, &counts)?
             + 4;
         let card = self.grid.cursor;
         let enough = owned.iter().map(|&n| usize::from(n)).sum::<usize>() >= HAND;
@@ -851,6 +936,9 @@ impl Duel {
                 }
             }
         }
+        if let Some((card, at)) = self.which {
+            self.draw_which(d, collection, card, at)?;
+        }
         // Over the grid, clear of the hand.
         if let Some((ask, yes)) = self.asking {
             let question = match ask {
@@ -858,6 +946,51 @@ impl Duel {
                 Ask::Quit => "Quit?",
             };
             ui::question(d, question, area.center(), yes)?;
+        }
+        Ok(())
+    }
+}
+
+impl Duel {
+    /// Which of a kind to play: those left side by side over the grid,
+    /// best first, five at most, the one with the cursor framed and its
+    /// level on top.
+    fn draw_which<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        owned: &Collection,
+        card: usize,
+        at: usize,
+    ) -> Result<(), D::Error> {
+        const SHOWN: usize = 5;
+        let unused = self.unused(owned, card);
+        let first = at.saturating_sub(SHOWN - 1);
+        let area = Rectangle::new(Point::new(4, 22), Size::new(112, 46));
+        ui::window(d, &area)?;
+        let top = area.top_left.y + 4;
+        ui::text(d, CARDS[card].name, Point::new(10, top), WHITE)?;
+        let shown = unused.len().min(SHOWN);
+        for (k, &i) in unused.iter().enumerate().skip(first).take(SHOWN) {
+            let spot = hand_spot(shown, k - first, top + 15);
+            let face = owned.0[usize::from(i)].placed(Side::You, i);
+            cards::draw_face(d, face, spot, HELD)?;
+            if k == at {
+                let frame = Rectangle::new(spot - Point::new(2, 2), Size::new(HELD + 4, HELD + 4));
+                frame
+                    .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+                    .draw(d)?;
+                let mut level = heapless::String::<8>::new();
+                let _ = write!(level, "Lv {}", face.level());
+                ui::text_right(d, &level, Point::new(110, top), GREY)?;
+            }
+        }
+        // More on either side.
+        let middle = top + 15 + HELD as i32 / 2;
+        if first > 0 {
+            ui::left_arrow(d, Point::new(7, middle))?;
+        }
+        if first + SHOWN < unused.len() {
+            ui::arrow(d, Point::new(112, middle), false)?;
         }
         Ok(())
     }
@@ -910,7 +1043,6 @@ fn hand_spot(n: usize, i: usize, y: i32) -> Point {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::CARD_COUNT;
 
     const NONE: Buttons = Buttons {
         up: false,
@@ -933,14 +1065,29 @@ mod tests {
     const DOWN: Buttons = Buttons { down: true, ..NONE };
     const X: Buttons = Buttons { x: true, ..NONE };
 
+    /// Cards as they come: `n` of each of `kinds`.
+    fn plain(kinds: &[usize], n: usize) -> Collection {
+        Collection(
+            kinds
+                .iter()
+                .flat_map(|&c| [Card::plain(c)].repeat(n))
+                .collect(),
+        )
+    }
+
     /// Two of each of the first cards.
-    fn owned() -> [u8; CARD_COUNT] {
-        core::array::from_fn(|c| if c < 5 { 2 } else { 0 })
+    fn owned() -> Collection {
+        plain(&[0, 1, 2, 3, 4], 2)
+    }
+
+    /// One of each of the first cards, but the second.
+    fn plain_cards() -> Collection {
+        plain(&[0, 2, 3, 4, 5], 1)
     }
 
     /// Plays to the end pressing A, which picks whatever comes first, and
     /// right when there's none left of a card.
-    fn play_out(duel: &mut Duel, owned: &[u8]) -> Outcome {
+    fn play_out(duel: &mut Duel, owned: &Collection) -> Outcome {
         for _ in 0..10_000 {
             let (outcome, sound) = duel.update(A, owned);
             if outcome != Outcome::Playing {
@@ -954,6 +1101,56 @@ mod tests {
             duel.update(next, owned);
         }
         panic!("never ended, in {:?}", duel.phase);
+    }
+
+    /// Cards of a kind that differ: A first asks which, best first; left and
+    /// right choose, A plays it, B goes back. The same ones don't ask. Each
+    /// played gains a point, and one for each card it turned over.
+    #[test]
+    fn which_of_a_kind() {
+        let (plain, best) = (
+            Card::plain(1),
+            Card {
+                exp: 24,
+                ..Card::plain(1)
+            },
+        );
+        let mut owned = plain_cards();
+        owned.add(plain);
+        owned.add(best);
+        let mut duel = Duel::new(&[5], &[], 0, true, &owned, &[], 1);
+        duel.update(RIGHT, &owned);
+        assert_eq!(duel.update(A, &owned).1, Some(Sfx::Open));
+        assert_eq!(duel.which, Some((1, 0)));
+        duel.update(B, &owned);
+        assert_eq!((duel.which, duel.yours.len()), (None, 0));
+        duel.update(A, &owned);
+        duel.update(RIGHT, &owned);
+        duel.update(A, &owned);
+        assert_eq!(duel.yours[0].kept(), plain, "the one chosen");
+        duel.update(A, &owned);
+        assert_eq!(duel.yours[1].kept(), best, "the one left: no asking");
+        // A game played: a point each, more for what they turned.
+        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], 0, true, &owned, &[], 4);
+        play_out(&mut duel, &owned);
+        assert_eq!(duel.gains().len(), HAND);
+        assert!(duel.gains().iter().all(|&(_, exp)| exp >= 1));
+        let yours = |side| {
+            (0..SQUARES)
+                .filter(|&at| {
+                    duel.board
+                        .card(at)
+                        .is_some_and(|p| p.owner == side && p.side != side)
+                })
+                .count()
+        };
+        let flipped = yours(Side::Them);
+        let gained: usize = duel
+            .gains()
+            .iter()
+            .map(|&(_, exp)| usize::from(exp) - 1)
+            .sum();
+        assert!(gained >= flipped, "{gained} for {flipped} turned");
     }
 
     #[test]
@@ -1014,7 +1211,8 @@ mod tests {
         assert!(theirs.windows(2).all(|w| w[0] != w[1]), "{theirs:?}");
         // What they won is always in it, to be won back.
         for seed in 1..20 {
-            let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &[1, 2], 0, true, &owned, &[], seed);
+            let won = [Card::plain(1), Card::plain(2)];
+            let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &won, 0, true, &owned, &[], seed);
             theirs = duel.theirs.iter().map(|p| p.card).collect();
             assert!(theirs.contains(&1) && theirs.contains(&2), "{theirs:?}");
         }
@@ -1022,7 +1220,7 @@ mod tests {
         // from the player, or when it's all there is.
         let unique = CARDS.iter().position(|c| c.unique).unwrap() as u8;
         let mut owned = owned;
-        owned[usize::from(unique)] = 1;
+        owned.add(Card::plain(usize::from(unique)));
         let deck = [u16::from(unique), 5, 6];
         for seed in 1..20 {
             let duel = Duel::new(&deck, &[], 0, true, &owned, &[], seed);
@@ -1031,7 +1229,8 @@ mod tests {
                 "played the one of a kind"
             );
         }
-        let duel = Duel::new(&deck, &[u16::from(unique)], 0, true, &owned, &[], 1);
+        let won = [Card::plain(usize::from(unique))];
+        let duel = Duel::new(&deck, &won, 0, true, &owned, &[], 1);
         assert!(
             duel.theirs.iter().any(|p| p.card == unique),
             "can't be won back"
@@ -1041,7 +1240,7 @@ mod tests {
             duel.theirs.iter().all(|p| p.card == unique),
             "nothing to play"
         );
-        owned[usize::from(unique)] = 0;
+        owned.0.retain(|c| c.card != unique);
         let played = (1..20).any(|seed| {
             let duel = Duel::new(&deck, &[], 0, true, &owned, &[], seed);
             duel.theirs.iter().any(|p| p.card == unique)
@@ -1073,8 +1272,7 @@ mod tests {
     #[test]
     fn wary_of_a_stronger_hand() {
         // The player has five skulls, strength 4.
-        let mut owned = [0; CARD_COUNT];
-        owned[9] = 5;
+        let owned = plain(&[9], 5);
         let wary = |deck: &[u16]| {
             let mut duel = Duel::new(deck, &[], 2, false, &owned, &[], 1);
             for _ in 0..100 {
@@ -1125,17 +1323,19 @@ mod tests {
         assert_eq!(duel.square, 5);
         duel.update(RIGHT, &owned);
         assert_eq!(duel.square, 1, "round again");
-        assert_eq!(duel.update(A, &owned).0, Outcome::Won(Some(1)));
+        let Outcome::Won(Some(won)) = duel.update(A, &owned).0 else {
+            panic!("took nothing");
+        };
+        assert_eq!(won.card, 1);
         // Losing: they take one of the player's they flipped, at 4, 6 or 8.
         let mut duel = over(4);
         duel.update(A, &owned);
         let Outcome::Lost(Some(card)) = duel.result else {
             panic!("took nothing: {:?}", duel.result);
         };
-        assert!([4, 1, 3].contains(&card), "the cards at 4, 6 and 8");
+        assert!([4, 1, 3].contains(&card.card), "the cards at 4, 6 and 8");
         assert_eq!(duel.phase, Phase::Taken, "says which");
-        let shown = duel.board.card(duel.square).map(|p| usize::from(p.card));
-        assert_eq!(shown, Some(card), "and shows it");
+        assert_eq!(duel.board.card(duel.square), Some(card), "and shows it");
         assert_eq!(duel.update(A, &owned).0, Outcome::Lost(Some(card)));
         // A draw: nothing.
         let mut duel = over(5);
@@ -1149,7 +1349,7 @@ mod tests {
         let mut duel = over(10);
         duel.update(A, &owned);
         assert_eq!(duel.phase, Phase::Taken, "nothing to choose");
-        let taken: Vec<usize> = duel.all_taken().collect();
+        let taken: Vec<u8> = duel.all_taken().map(|p| p.card).collect();
         assert_eq!(taken, [1, 3, 0, 2, 4], "theirs at 1, 3, 5, 7 and 9");
         assert_eq!(duel.update(A, &owned).0, Outcome::WonAll);
         let mut duel = over(0);
@@ -1169,11 +1369,11 @@ mod tests {
         let mut duel = over(4);
         duel.board.0[10] = blocker;
         duel.update(A, &owned);
-        assert!(matches!(duel.result, Outcome::Lost(Some(card)) if card != zero));
+        assert!(matches!(duel.result, Outcome::Lost(Some(card)) if usize::from(card.card) != zero));
         let mut duel = over(0);
         duel.board.0[10] = blocker;
         duel.update(A, &owned);
-        assert!(duel.all_taken().any(|card| card == zero));
+        assert!(duel.all_taken().any(|card| usize::from(card.card) == zero));
         assert!(duel.all_taken_at().any(|at| at == 10), "not shown taken");
         assert_eq!(duel.all_taken_at().count(), duel.all_taken().count());
     }

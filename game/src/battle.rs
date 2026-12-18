@@ -2288,7 +2288,7 @@ impl Battle {
         pressed: Buttons,
         party: &mut Party,
         inventory: &mut [u8],
-        cards: &mut [u8],
+        cards: &mut cards::Collection,
         gold: &mut u32,
         npcs: &mut [Npc],
     ) -> (Outcome, Option<Sfx>) {
@@ -2385,7 +2385,7 @@ impl Battle {
         member: usize,
         party: &mut Party,
         inventory: &mut [u8],
-        cards: &mut [u8],
+        cards: &mut cards::Collection,
         gold: &mut u32,
         npcs: &mut [Npc],
     ) -> (Outcome, Option<Sfx>) {
@@ -3090,7 +3090,7 @@ impl Battle {
 
     /// Puts what fallen monsters left behind in the bag, and in
     /// [`Battle::drops`]: whether there was anything.
-    fn collect(&mut self, inventory: &mut [u8], cards: &mut [u8]) -> bool {
+    fn collect(&mut self, inventory: &mut [u8], cards: &mut cards::Collection) -> bool {
         let items = core::mem::replace(&mut self.dropped, [0; ITEM_COUNT]);
         let cards_left = core::mem::replace(&mut self.dropped_cards, [0; CARD_COUNT]);
         let mut any = false;
@@ -3101,7 +3101,11 @@ impl Battle {
         for (gain, n) in gains {
             match gain {
                 Gain::Item(item) => items::add(&mut inventory[item], n),
-                Gain::Card(card) => items::add(&mut cards[card], n),
+                Gain::Card(card) => {
+                    for _ in 0..n {
+                        cards.add(cards::Card::new(card, &mut self.rng));
+                    }
+                }
                 Gain::Cards => {}
             }
             // The same from two monsters: once, how many in all.
@@ -4721,7 +4725,7 @@ impl Battle {
         d: &mut D,
         party: &Party,
         inventory: &[u8],
-        cards: &[u8],
+        cards: &cards::Collection,
     ) -> Result<(), D::Error> {
         let size = d.bounding_box().size;
         let line = CHAR.height as i32;
@@ -4879,7 +4883,8 @@ impl Battle {
             Phase::Item => {
                 if let Some(items) = &self.items {
                     let no_saves = core::array::from_fn(|_| None);
-                    items.draw(d, inventory, &[], party, 0, &no_saves)?;
+                    let no_cards = cards::Collection::default();
+                    items.draw(d, inventory, &no_cards, party, 0, &no_saves)?;
                 }
             }
             // Over everything, as from the menu.

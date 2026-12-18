@@ -1241,7 +1241,7 @@ impl Menu {
         &self,
         d: &mut D,
         inventory: &[u8],
-        cards: &[u8],
+        cards: &crate::cards::Collection,
         party: &[Stats],
         gold: u32,
         saves: &[Option<Save>; save::SLOTS],
@@ -3826,7 +3826,8 @@ mod tests {
         d.set_allow_out_of_bounds_drawing(true);
         d.set_allow_overdraw(true);
         let saves = core::array::from_fn(|_| None);
-        menu.draw(&mut d, &inventory, &[], &party, 0, &saves)
+        let cards = crate::cards::Collection::default();
+        menu.draw(&mut d, &inventory, &cards, &party, 0, &saves)
             .unwrap();
         let most = menu.details_most.get();
         assert!(most > 0);

@@ -611,7 +611,7 @@ pub struct World<'a> {
     /// How many of each item the player has.
     pub inventory: &'a mut [u8],
     /// How many of each card the player has.
-    pub cards: &'a mut [u8],
+    pub cards: &'a mut crate::cards::Collection,
     pub gold: &'a mut u32,
     pub dialogue: &'a mut Option<Dialogue>,
     pub party: &'a mut Party,
@@ -1043,7 +1043,10 @@ impl Npc {
                 Op::Clear(flag) => world.flags[usize::from(flag)] = false,
                 Op::Give(item, count) => items::add(&mut world.inventory[usize::from(item)], count),
                 Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
-                    items::add(&mut world.cards[usize::from(card)], count);
+                    for _ in 0..count {
+                        let new = crate::cards::Card::new(usize::from(card), world.rng);
+                        world.cards.add(new);
+                    }
                 }
                 Op::GiveCard(..) => {}
                 Op::Take(item, count) => {
@@ -1088,14 +1091,14 @@ impl Npc {
                     }
                 }
                 Op::JumpIfCards { value, target } => {
-                    let cards: usize = world.cards.iter().map(|&n| usize::from(n)).sum();
+                    let cards = world.cards.total();
                     let enough = world.inventory[CARD_CASE] > 0 && cards >= crate::cards::HAND;
                     if enough == value {
                         thread.pc = target;
                     }
                 }
                 Op::JumpIfAllCards { value, target } => {
-                    if world.cards.iter().all(|&n| n > 0) == value {
+                    if world.cards.counts().iter().all(|&n| n > 0) == value {
                         thread.pc = target;
                     }
                 }
@@ -1365,7 +1368,7 @@ impl Npc {
                         thread.pc -= 1;
                         break;
                     }
-                    let cards: usize = world.cards.iter().map(|&n| usize::from(n)).sum();
+                    let cards = world.cards.total();
                     if world.inventory[CARD_CASE] == 0 || cards < crate::cards::HAND {
                         let _ = world.traps.push("cards: not enough cards to play");
                     }

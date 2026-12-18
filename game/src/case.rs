@@ -13,7 +13,7 @@ use embedded_graphics::{
 use crate::{
     Buttons,
     assets::{CARD_COUNT, CARDS, ITEMS, SCALE, Sfx},
-    cards::{self, Placed, Side},
+    cards::{self, Card, Collection, Placed, Side},
     items,
     menu::divider,
     scaled::Dim,
@@ -67,18 +67,26 @@ impl Grid {
         moved
     }
 
-    /// The rows that fit, centred in `area` from `top`: `left` of each card
-    /// to use, those with none left of the `owned` dimmed. The more
-    /// triangles go on `above` and on the bottom edge, returned.
+    /// The rows that fit, centred in `area` from `top`, each kind the
+    /// best of it `owned`: `left` of each card to use, those with none left
+    /// dimmed. The more triangles go on `above` and on the bottom edge,
+    /// returned.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         area: &Rectangle,
         top: i32,
         above: i32,
-        owned: &[u8],
+        owned: &Collection,
         left: &[u8],
     ) -> Result<i32, D::Error> {
+        let counts = owned.counts();
+        let face = |i: usize| {
+            owned
+                .best(i)
+                .unwrap_or(Card::plain(i))
+                .placed(Side::You, Placed::NONE)
+        };
         let width = COLUMNS as i32 * CELL - 1;
         let grid_left = area.top_left.x + (area.size.width as i32 - width) / 2;
         let row = self.cursor / COLUMNS;
@@ -88,7 +96,7 @@ impl Grid {
             Point::new(grid_left + column * CELL, top + row * CELL)
         };
         for i in (first * COLUMNS..CARD_COUNT).take(ROWS * COLUMNS) {
-            draw_cell(d, i, owned[i], left[i], at(i), 8)?;
+            draw_cell(d, face(i), counts[i], left[i], at(i), 8)?;
         }
         // What fits of the next row, faded.
         let below = Rectangle::new(
@@ -96,7 +104,14 @@ impl Grid {
             Size::new(area.size.width, PEEK as u32),
         );
         for i in ((first + ROWS) * COLUMNS..CARD_COUNT).take(COLUMNS) {
-            draw_cell(&mut d.clipped(&below), i, owned[i], left[i], at(i), 4)?;
+            draw_cell(
+                &mut d.clipped(&below),
+                face(i),
+                counts[i],
+                left[i],
+                at(i),
+                4,
+            )?;
         }
         let at = Point::new(
             grid_left + (self.cursor % COLUMNS) as i32 * CELL,
@@ -168,13 +183,14 @@ impl Case {
     }
 
     /// Fills `area`, a window, with how many of each card there are in
-    /// `cards`.
+    /// `owned`, the best of each.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         area: &Rectangle,
-        cards: &[u8],
+        owned: &Collection,
     ) -> Result<(), D::Error> {
+        let cards = &owned.counts();
         ui::window(d, area)?;
         let left = area.top_left.x + 6;
         let right = area.top_left.x + area.size.width as i32 - 6;
@@ -186,7 +202,7 @@ impl Case {
         ui::text_right(d, &s, Point::new(right, top), GREY)?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, owned, cards)?;
         let card = self.grid.cursor;
         draw_name(
             d,
@@ -220,10 +236,15 @@ impl Giving {
     pub fn update(
         &mut self,
         pressed: Buttons,
-        cards: &mut [u8],
+        cards: &mut Collection,
         scales: &mut u8,
     ) -> (bool, Option<Sfx>) {
         let card = self.grid.cursor;
+        // The worst of a kind goes, for its strength.
+        let worth = cards
+            .of(card)
+            .last()
+            .map_or(0, |&i| cards.0[usize::from(i)].strength());
         if let Some(yes) = &mut self.asking {
             return match ui::answer(pressed, yes) {
                 ui::Answer::Moved => (false, Some(Sfx::Cursor)),
@@ -233,11 +254,10 @@ impl Giving {
                 }
                 ui::Answer::Yes => {
                     self.asking = None;
-                    let strength = CARDS[card].strength;
-                    cards[card] -= 1;
-                    items::add(scales, strength);
+                    cards.take_worst(card);
+                    items::add(scales, worth);
                     self.said.clear();
-                    let _ = write!(self.said, "Got {strength} Scales.");
+                    let _ = write!(self.said, "Got {worth} Scales.");
                     (false, Some(Sfx::Coin))
                 }
                 ui::Answer::Waiting => (false, None),
@@ -248,11 +268,11 @@ impl Giving {
         }
         if pressed.a {
             // The last one, or worth nothing, or more Scales than fit.
-            let why = match cards[card] {
+            let why = match cards.count(card) {
                 0 => "",
                 1 => "Keep the last one.",
-                _ if CARDS[card].strength == 0 => "",
-                _ if *scales + CARDS[card].strength > items::MAX_COUNT => "No room for more.",
+                _ if worth == 0 => "",
+                _ if *scales + worth > items::MAX_COUNT => "No room for more.",
                 _ => {
                     self.asking = Some(false);
                     return (false, Some(Sfx::Open));
@@ -275,9 +295,10 @@ impl Giving {
         &self,
         d: &mut D,
         area: &Rectangle,
-        cards: &[u8],
+        owned: &Collection,
         scales: u8,
     ) -> Result<(), D::Error> {
+        let cards = &owned.counts();
         ui::window(d, area)?;
         let left = area.top_left.x + 6;
         let right = area.top_left.x + area.size.width as i32 - 6;
@@ -293,7 +314,7 @@ impl Giving {
         divider(d, area, top + 16 + HEIGHT + 1)?;
         // The last of a kind is kept: dimmed.
         let spare: [u8; CARD_COUNT] = core::array::from_fn(|c| cards[c].saturating_sub(1));
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, &spare)?;
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, owned, &spare)?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
@@ -304,7 +325,11 @@ impl Giving {
             ui::text(d, "The last one", at, GREY)?;
         } else if found {
             s.clear();
-            let _ = write!(s, "Worth {}", CARDS[card].strength);
+            let worth = owned
+                .of(card)
+                .last()
+                .map_or(0, |&i| owned.0[usize::from(i)].strength());
+            let _ = write!(s, "Worth {worth}");
             ui::text(d, &s, at, GREY)?;
         }
         if let Some(yes) = self.asking {
@@ -344,7 +369,7 @@ impl Redeeming {
     pub fn update(
         &mut self,
         pressed: Buttons,
-        cards: &mut [u8],
+        cards: &mut Collection,
         inventory: &mut [u8],
         affords: bool,
     ) -> (Step, Option<Sfx>) {
@@ -358,7 +383,7 @@ impl Redeeming {
                 }
                 ui::Answer::Yes => {
                     self.asking = None;
-                    cards[card] -= 1;
+                    cards.take_worst(card);
                     for item in CARDS[card].becomes {
                         items::add(&mut inventory[usize::from(item)], 1);
                     }
@@ -380,7 +405,7 @@ impl Redeeming {
                 inventory[usize::from(item)] + n <= items::MAX_COUNT
             };
             let why = match () {
-                _ if cards[card] == 0 => "",
+                _ if cards.count(card) == 0 => "",
                 _ if !affords => "Not enough MP.",
                 _ if !becomes.iter().all(fits) => "No room for more.",
                 _ => {
@@ -406,9 +431,10 @@ impl Redeeming {
         &self,
         d: &mut D,
         area: &Rectangle,
-        cards: &[u8],
+        owned: &Collection,
         mp: u16,
     ) -> Result<(), D::Error> {
+        let cards = &owned.counts();
         ui::window(d, area)?;
         let left = area.top_left.x + 6;
         let right = area.top_left.x + area.size.width as i32 - 6;
@@ -419,7 +445,7 @@ impl Redeeming {
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, cards, cards)?;
+        let bottom = self.grid.draw(d, area, top + 16, top + 12, owned, cards)?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
@@ -474,11 +500,11 @@ pub fn yields(card: usize) -> heapless::String<40> {
     s
 }
 
-/// Card `card` in the grid at `at`, `light` eighths bright: `left` of the
+/// A card, `face`, in the grid at `at`, `light` eighths bright: `left` of the
 /// `owned`, dimmed with none left.
 fn draw_cell<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    card: usize,
+    face: Placed,
     owned: u8,
     left: u8,
     at: Point,
@@ -489,20 +515,19 @@ fn draw_cell<D: DrawTarget<Color = Rgb565>>(
         (_, 0) => (1, light.min(ui::POPUP_LIGHT)),
         (_, n) => (n, light),
     };
-    draw_pile(&mut Dim { inner: d, light }, card, count, at)
+    draw_pile(&mut Dim { inner: d, light }, face, count, at)
 }
 
-/// `count` of card `card` at `at`: one, a pile with the edge of another
+/// `count` of a card, `face`, at `at`: one, a pile with the edge of another
 /// behind, or its silhouette for none.
 fn draw_pile<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
-    card: usize,
+    face: Placed,
     count: u8,
     at: Point,
 ) -> Result<(), D::Error> {
-    let face = Placed::of(card, Side::You);
     match count {
-        0 => cards::draw_unknown(d, card, at, CARD),
+        0 => cards::draw_unknown(d, usize::from(face.card), at, CARD),
         1 => cards::draw_face(d, face, at, CARD),
         _ => {
             let behind = Rectangle::new(at + Point::new(2, 2), Size::new(CARD - 1, CARD - 1));
@@ -553,11 +578,12 @@ mod tests {
     /// room in the bag.
     #[test]
     fn redeeming() {
-        let (mut cards, mut inventory) = ([0; CARD_COUNT], [0; ITEM_COUNT]);
+        let (mut cards, mut inventory) = (Collection::default(), [0; ITEM_COUNT]);
         let (slime, rin) = (card("slime"), card("rin"));
-        (cards[slime], cards[rin]) = (1, 1);
+        cards.add(Card::plain(slime));
+        cards.add(Card::plain(rin));
         let mut redeeming = Redeeming::default();
-        let mut press = |r: &mut Redeeming, pressed, cards: &mut [u8], affords| {
+        let mut press = |r: &mut Redeeming, pressed, cards: &mut Collection, affords| {
             r.update(pressed, cards, &mut inventory, affords).0
         };
         redeeming.grid.cursor = slime;
@@ -569,14 +595,14 @@ mod tests {
             press(&mut redeeming, A, &mut cards, true),
             Step::Redeemed(slime)
         );
-        assert_eq!(cards[slime], 0);
+        assert_eq!(cards.count(slime), 0);
         assert_eq!(redeeming.said, "Got Onigiri and Apple.");
         // Rin: A twice only says No.
         redeeming.grid.cursor = rin;
         press(&mut redeeming, A, &mut cards, true);
         assert_eq!(redeeming.asking, Some(false));
         assert_eq!(press(&mut redeeming, A, &mut cards, true), Step::Open);
-        assert_eq!(cards[rin], 1);
+        assert_eq!(cards.count(rin), 1);
         press(&mut redeeming, A, &mut cards, true);
         press(&mut redeeming, DOWN, &mut cards, true);
         assert_eq!(
@@ -587,7 +613,7 @@ mod tests {
         let (onigiri, fang) = (item("onigiri"), item("night-fang"));
         assert_eq!((inventory[onigiri], inventory[fang]), (1, 1));
         // A full bag.
-        cards[slime] = 1;
+        cards.add(Card::plain(slime));
         inventory[onigiri] = items::MAX_COUNT;
         redeeming.grid.cursor = slime;
         redeeming.update(A, &mut cards, &mut inventory, true);

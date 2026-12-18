@@ -364,8 +364,8 @@ pub struct Game {
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
-    /// How many of each card, once there are the Cards to keep them in.
-    cards: [u8; assets::CARD_COUNT],
+    /// The player's cards, once there are the Cards to keep them in.
+    cards: cards::Collection,
     /// A game of cards going on, if any; the world waits meanwhile.
     duel: Option<Duel>,
     /// Fishing, while the player does.
@@ -562,7 +562,7 @@ impl Game {
             gold: self.gold,
             flags: self.flags,
             inventory: self.inventory,
-            cards: self.cards,
+            cards: self.cards.clone(),
             hand: self.hand.clone(),
             taken: self.taken.clone(),
             bench: self.bench.clone(),
@@ -733,7 +733,7 @@ impl Game {
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
-            cards: [0; assets::CARD_COUNT],
+            cards: cards::Collection::default(),
             duel: None,
             fishing: None,
             hand: heapless::Vec::new(),
@@ -1447,7 +1447,7 @@ impl Game {
             pressed.a = false;
         }
         let page = self.dialogue.as_ref().map(Dialogue::page_id);
-        let (had, had_cards) = (self.inventory, self.cards);
+        let (had, had_cards) = (self.inventory, self.cards.counts());
         // While a question waits for an answer, the joystick picks one.
         let width = self.view.get().width;
         let choosing = self.dialogue.as_ref().is_some_and(|d| d.choosing(width));
@@ -1620,11 +1620,11 @@ impl Game {
             && self.duel.is_none()
         {
             let key = save::hash(who.as_bytes());
-            let won: heapless::Vec<u16, { duel::TAKEN }> = self
+            let won: heapless::Vec<cards::Card, { duel::TAKEN }> = self
                 .taken
                 .iter()
                 .filter(|t| t.0 == key)
-                .map(|&(_, card)| u16::from(card))
+                .map(|&(_, card)| card)
                 .collect();
             let (cards, hand) = (&self.cards, &self.hand);
             let duel = Duel::new(deck, &won, skill, friendly, cards, hand, self.rng);
@@ -1660,11 +1660,7 @@ impl Game {
             .iter()
             .zip(&had)
             .map(|(&now, &was)| (now, was));
-        let cards = self
-            .cards
-            .iter()
-            .zip(&had_cards)
-            .map(|(&now, &was)| (now, was));
+        let cards = self.cards.counts().into_iter().zip(had_cards);
         let mut gains: heapless::Vec<(Gain, u8), { assets::ITEM_COUNT + assets::CARD_COUNT }> =
             (items.enumerate().map(|(i, n)| (Gain::Item(i), n)))
                 .chain(cards.enumerate().map(|(c, n)| (Gain::Card(c), n)))
@@ -2190,7 +2186,7 @@ impl Game {
             Gain::Item(got) => {
                 items::add(&mut self.inventory[got], 1);
             }
-            Gain::Card(card) => items::add(&mut self.cards[card], 1),
+            Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
             Gain::Cards => return,
         }
         let _ = self.notes.push_back(Note::Got(gain, 1));
@@ -2253,7 +2249,7 @@ impl Game {
                         let n = &mut self.inventory[item];
                         items::add(n, 1);
                     }
-                    Gain::Card(card) => items::add(&mut self.cards[card], 1),
+                    Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
                     Gain::Cards => {}
                 }
                 if let Some(fishing) = &mut self.fishing {
@@ -2296,10 +2292,16 @@ impl Game {
             Fight::Cards { who, .. } => save::hash(who.as_bytes()),
             _ => 0,
         };
-        // The cards won and lost: one, or all after a perfect game.
-        let (won, lost): (
-            heapless::Vec<usize, { cards::HAND }>,
-            heapless::Vec<usize, { cards::HAND }>,
+        // Experience for the cards played, then the cards won and lost:
+        // one, or all after a perfect game, as they are.
+        for &(id, exp) in duel.gains() {
+            if let Some(card) = self.cards.0.get_mut(usize::from(id)) {
+                card.exp = card.exp.saturating_add(exp);
+            }
+        }
+        let (won, mut lost): (
+            heapless::Vec<cards::Placed, { cards::HAND }>,
+            heapless::Vec<cards::Placed, { cards::HAND }>,
         ) = match outcome {
             duel::Outcome::Won(Some(card)) => {
                 (heapless::Vec::from_iter([card]), heapless::Vec::new())
@@ -2311,24 +2313,32 @@ impl Game {
             duel::Outcome::LostAll => (heapless::Vec::new(), duel.all_taken().collect()),
             _ => Default::default(),
         };
-        for card in won {
-            items::add(&mut self.cards[card], 1);
-            let theirs = self.taken.iter().position(|&t| t == (who, card as u8));
-            if let Some(i) = theirs {
-                self.taken.remove(i);
+        // Theirs as they were, their arrows and experience; the player's
+        // by their places among the player's cards, the last first.
+        lost.sort_unstable_by_key(|p| core::cmp::Reverse(p.id));
+        for card in &lost {
+            if usize::from(card.id) >= self.cards.total() {
+                continue;
             }
-            let _ = self.notes.push_back(Note::Got(Gain::Card(card), 1));
-        }
-        for card in lost {
-            self.cards[card] = self.cards[card].saturating_sub(1);
+            let card = self.cards.remove(usize::from(card.id));
             // Full: the oldest the player still has one of goes, so a card
             // there's only one of can be won back.
             if self.taken.is_full() {
-                let owned = |t: &(u32, u8)| self.cards[usize::from(t.1)] > 0;
+                let owned = |t: &(u32, cards::Card)| self.cards.count(usize::from(t.1.card)) > 0;
                 let oldest = self.taken.iter().position(owned).unwrap_or(0);
                 self.taken.remove(oldest);
             }
-            let _ = self.taken.push((who, card as u8));
+            let _ = self.taken.push((who, card));
+        }
+        for card in won {
+            let card = card.kept();
+            self.cards.add(card);
+            if let Some(i) = self.taken.iter().position(|&t| t == (who, card)) {
+                self.taken.remove(i);
+            }
+            let _ = self
+                .notes
+                .push_back(Note::Got(Gain::Card(usize::from(card.card)), 1));
         }
         self.fight = Fight::Fought(match outcome {
             duel::Outcome::Won(_) | duel::Outcome::WonAll => Some(true),
@@ -3801,7 +3811,7 @@ mod tests {
                 tap(&mut game, PRESS_A);
             }
         }
-        assert_eq!(game.cards.iter().sum::<u8>(), 5);
+        assert_eq!((game.cards.total() as u8), 5);
         let notes: Vec<_> = (game.notes.iter())
             .filter_map(|n| match n {
                 Note::Got(gain, _) => Some(*gain),
@@ -3840,7 +3850,7 @@ mod tests {
 
         let mut game = next_to(&assets::FOREST, "hunter", Dir::Right, Dir::Left);
         game.inventory[assets::CARD_CASE] = 1;
-        game.cards[0] = 5;
+        game.cards.set(0, 5);
         tap(&mut game, PRESS_A);
         until_choosing(&mut game, 10);
         // Down to Cards, A.
@@ -4348,11 +4358,11 @@ mod tests {
         };
         // One card short: nothing.
         game.cards.fill(1);
-        game.cards[0] = 0;
+        game.cards.set(0, 0);
         assert!(!give(&mut game).contains("Star Qube"));
         assert_eq!(game.inventory[qube], 0);
         // The full set: the prize, once.
-        game.cards[0] = 1;
+        game.cards.set(0, 1);
         assert!(give(&mut game).contains("Star Qube"));
         assert_eq!(game.inventory[qube], 1);
         game.notes.clear();
@@ -4374,7 +4384,7 @@ mod tests {
             .iter()
             .position(|&c| c == "bear-card")
             .unwrap();
-        game.cards[bear] = 5;
+        game.cards.set(bear, 5);
         let down = Buttons {
             down: true,
             ..Buttons::default()
@@ -4412,7 +4422,7 @@ mod tests {
             .iter()
             .position(|&c| c == "bear-card")
             .unwrap();
-        game.cards[bear] = 2;
+        game.cards.set(bear, 2);
         let down = Buttons {
             down: true,
             ..Buttons::default()
@@ -4426,15 +4436,15 @@ mod tests {
         game.give.as_mut().unwrap().grid.cursor = bear;
         tap(&mut game, PRESS_A);
         tap(&mut game, PRESS_A);
-        assert_eq!(game.cards[bear], 2, "given on no");
+        assert_eq!(game.cards.count(bear), 2, "given on no");
         tap(&mut game, PRESS_A);
         tap(&mut game, down);
         tap(&mut game, PRESS_A);
         let scales = |game: &Game| game.inventory[assets::SCALE];
-        assert_eq!((game.cards[bear], scales(&game)), (1, 7));
+        assert_eq!((game.cards.count(bear), scales(&game)), (1, 7));
         // The last one is kept.
         tap(&mut game, PRESS_A);
-        assert_eq!(game.cards[bear], 1, "gave the last one");
+        assert_eq!(game.cards.count(bear), 1, "gave the last one");
         let b = Buttons {
             b: true,
             ..Buttons::default()
@@ -4659,7 +4669,7 @@ mod tests {
             let reward = match who {
                 "Ben's wife" => game.inventory[item_index("question-seed")] == 1,
                 "fisher" => game.gold == gold + 150,
-                _ => game.cards[fish] == 1,
+                _ => game.cards.count(fish) == 1,
             };
             assert!(reward, "{who}: no reward");
             // Done: not asked again.
@@ -4695,11 +4705,11 @@ mod tests {
         assert!(said(&mut game, 4).contains("don't play anymore"));
         tap(&mut game, Buttons::default());
         assert_eq!(game.npcs[at].actor.dir, Dir::Down, "didn't turn back");
-        assert_eq!(game.cards[mom], 1);
+        assert_eq!(game.cards.count(mom), 1);
         game.notes.clear();
         tap(&mut game, PRESS_A);
         said(&mut game, 4);
-        assert_eq!(game.cards[mom], 1, "found twice");
+        assert_eq!(game.cards.count(mom), 1, "found twice");
     }
 
     /// Once the elder has the Gold Cup, Mom cooks two things into one;
@@ -4884,17 +4894,17 @@ mod tests {
             game.open(turnip);
         }
         assert_eq!(game.inventory[turnip], 100);
-        assert_eq!(game.cards[card], 0, "a card without the Cards");
+        assert_eq!(game.cards.count(card), 0, "a card without the Cards");
         game.inventory[assets::CARD_CASE] = 1;
         for _ in 0..100 {
             game.open(turnip);
         }
-        assert!(game.cards[card] > 0, "never the card");
+        assert!(game.cards.count(card) > 0, "never the card");
         let got: u32 = (0..assets::ITEM_COUNT)
             .filter(|&i| i != turnip && i != assets::CARD_CASE)
             .map(|i| u32::from(game.inventory[i]))
             .sum();
-        assert_eq!(got + u32::from(game.cards[card]), 200);
+        assert_eq!(got + u32::from(game.cards.count(card)), 200);
         assert!(what.contains(&Gain::Item(item_index("honey"))));
         // From the menu: A on it.
         game.inventory[turnip] = 2;
@@ -5167,14 +5177,14 @@ mod tests {
         assert!(said(&mut game, 5).contains("no Silver Cup"));
         tap(&mut game, Buttons::default());
         assert!(!open(&game), "left open");
-        assert!(game.cards.iter().all(|&n| n == 0));
+        assert!((game.cards.total() == 0));
         // With them, the card is taken and the chest stays open.
         game.inventory[assets::CARD_CASE] = 1;
         tap(&mut game, PRESS_A);
         said(&mut game, 5);
         tap(&mut game, Buttons::default());
         assert!(open(&game), "closed again");
-        assert_eq!(game.cards.iter().sum::<u8>(), 1);
+        assert_eq!((game.cards.total() as u8), 1);
     }
 
     /// On the river bank, facing the water, with some worms.
@@ -5312,13 +5322,13 @@ mod tests {
         game.inventory[assets::CARD_CASE] = 1;
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 5).contains("Rin's own card"));
-        assert_eq!(game.cards[rin], 1);
+        assert_eq!(game.cards.count(rin), 1);
         assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Card(rin), 1)));
         tap(&mut game, PRESS_A);
         assert!(game.notes.is_empty(), "A puts the note away first");
         tap(&mut game, PRESS_A);
         assert!(said(&mut game, 5).contains("empty"));
-        assert_eq!(game.cards[rin], 1);
+        assert_eq!(game.cards.count(rin), 1);
     }
 
     /// The elder asks for help, then for the Silver Cup, then for Rin
@@ -8388,7 +8398,7 @@ mod battle_tests {
     fn card_takes_a_monster() {
         let mut game = card_fight(1);
         let gold = game.gold;
-        game.cards[slime_card()] = 0;
+        game.cards.set(slime_card(), 0);
         game.battle.as_mut().unwrap().set_capture_chance(100);
         press_all(&mut game, &[DOWN, A, A, A]);
         assert_eq!(game.party[0].mp, 20 - 4);
@@ -8400,7 +8410,7 @@ mod battle_tests {
             press_all(&mut game, &[A]);
         }
         assert!(game.battle.is_none());
-        assert_eq!(game.cards[slime_card()], 1);
+        assert_eq!(game.cards.count(slime_card()), 1);
         assert_eq!(game.gold, gold);
         assert!(game.npcs.iter().any(|npc| npc.beaten));
     }
@@ -8444,7 +8454,7 @@ mod battle_tests {
             .unwrap();
         let slime = slime_card();
         let (onigiri, apple) = (item_index("onigiri"), item_index("apple"));
-        game.cards[slime] = 1;
+        game.cards.set(slime, 1);
         game.inventory[onigiri] = 0;
         let apples = game.inventory[apple];
         let to_star: Vec<Buttons> = [DOWN, A].into_iter().chain([DOWN].repeat(row)).collect();
@@ -8457,7 +8467,7 @@ mod battle_tests {
             ..PRESS_NONE
         };
         press_all(&mut game, &[A, right, A, A]);
-        assert_eq!(game.cards[slime], 0);
+        assert_eq!(game.cards.count(slime), 0);
         assert_eq!(
             (game.inventory[onigiri], game.inventory[apple]),
             (1, apples + 1)
@@ -8477,12 +8487,12 @@ mod battle_tests {
         game.party[0].mp = 5;
         let star = skill_index("card-star");
         let slime = slime_card();
-        game.cards[slime] = 2;
+        game.cards.set(slime, 2);
         game.menu = Some(Menu::new(None));
         game.redeem = Some((0, star, case::Redeeming::default()));
         game.redeem.as_mut().unwrap().2.grid.cursor = slime;
         press_all(&mut game, &[A, A, A, A]);
-        assert_eq!((game.cards[slime], game.party[0].mp), (0, 3));
+        assert_eq!((game.cards.count(slime), game.party[0].mp), (0, 3));
         press_all(&mut game, &[B]);
         assert!(game.redeem.is_none() && game.menu.is_some());
     }
@@ -10059,7 +10069,7 @@ mod battle_tests {
         let mut game = Game::with_map(Map::new(&assets::FOREST), from);
         let honey = item_index("honey");
         (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (2, 1);
-        game.cards[0] = cards;
+        game.cards.set(0, cards);
         game.party[0].hp = game.party[0].max_hp / 2;
         for _ in 0..100 {
             if game.battle.is_some() {
@@ -10982,7 +10992,7 @@ mod battle_tests {
                 game.update(Buttons::default());
             }
             assert!(game.battle.is_none(), "still fighting");
-            assert_eq!(game.cards[0], case, "with {case} cases");
+            assert_eq!(game.cards.count(0), case, "with {case} cases");
         }
     }
 
@@ -11534,11 +11544,11 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(&CARD_GIVER), Point::new(40, 38));
         game.player.dir = Dir::Up;
         tap(&mut game, A);
-        assert_eq!(game.cards[0], 0, "got a card without the case");
+        assert_eq!(game.cards.count(0), 0, "got a card without the case");
         assert!(game.notes.is_empty());
         game.inventory[assets::CARD_CASE] = 1;
         tap(&mut game, A);
-        assert_eq!(game.cards[0], 2);
+        assert_eq!(game.cards.count(0), 2);
         assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Card(0), 2)));
     }
 
@@ -11571,7 +11581,7 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
         game.player.dir = Dir::Up;
         game.inventory[assets::CARD_CASE] = 1;
-        game.cards[0] = 5;
+        game.cards.set(0, 5);
         tap(&mut game, A);
         assert!(game.duel.is_some());
         assert!(
@@ -11589,12 +11599,19 @@ mod item_tests {
         assert_eq!(game.fight, Fight::None, "the script went on");
         assert_eq!(&game.hand[..], &[0; 5]);
         let mira = save::hash(b"mira");
-        let total: u8 = game.cards.iter().sum();
+        let total = game.cards.total();
         match total {
-            4 => assert_eq!(&game.taken[..], &[(mira, 0)]),
-            6 => assert!(game.taken.is_empty() && game.cards[1..4].iter().sum::<u8>() == 1),
+            4 => assert!(
+                game.taken.len() == 1 && game.taken[0].0 == mira && game.taken[0].1.card == 0
+            ),
+            6 => {
+                assert!(game.taken.is_empty() && game.cards.counts()[1..4].iter().sum::<u8>() == 1)
+            }
             _ => assert_eq!(total, 5, "a draw"),
         }
+        // Each played a game: a point each, more for each card it turned.
+        let played = game.cards.0.iter().chain(game.taken.iter().map(|t| &t.1));
+        assert!(played.filter(|c| c.card == 0).all(|c| c.exp >= 1));
     }
 
     /// Cards they win go on a list, oldest dropped when it's full, and
@@ -11613,31 +11630,59 @@ mod item_tests {
             };
             game.end_duel(outcome);
         };
-        game.cards[0] = 3;
-        end(&mut game, duel::Outcome::Lost(Some(0)));
-        assert_eq!((game.cards[0], &game.taken[..]), (2, &[(mira, 0)][..]));
+        use cards::{Card, Side};
+        // The player's at `i`, lost; theirs, `card`, won.
+        let lost = |game: &Game, i: usize| {
+            let p = game.cards.0[i].placed(Side::You, i as u8);
+            duel::Outcome::Lost(Some(p))
+        };
+        let won =
+            |card: Card| duel::Outcome::Won(Some(card.placed(Side::Them, cards::Placed::NONE)));
+        let (plain, levelled) = (
+            Card::plain(0),
+            Card {
+                exp: 13,
+                arrows: 0x11,
+                card: 0,
+            },
+        );
+        game.cards.set(0, 2);
+        game.cards.add(levelled);
+        let outcome = lost(&game, 2);
+        end(&mut game, outcome);
+        assert_eq!(
+            (game.cards.count(0), &game.taken[..]),
+            (2, &[(mira, levelled)][..])
+        );
         assert_eq!(game.fight, Fight::Fought(Some(false)));
-        end(&mut game, duel::Outcome::Won(Some(0)));
-        assert_eq!(game.cards[0], 3);
+        // Won back as it was; one of the same kind but not that one isn't.
+        end(&mut game, won(plain));
+        assert_eq!(game.taken.len(), 1, "won back what wasn't theirs");
+        end(&mut game, won(levelled));
+        assert_eq!(game.cards.0.last(), Some(&levelled));
         assert!(game.taken.is_empty(), "won back");
         assert_eq!(game.notes.back(), Some(&Note::Got(Gain::Card(0), 1)));
         // Full: the oldest one the player still has goes, not the oldest.
-        game.taken = core::iter::repeat_n((7, 1), duel::TAKEN).collect();
-        game.taken[0] = (7, 2);
-        (game.cards[1], game.cards[2]) = (1, 0);
-        end(&mut game, duel::Outcome::Lost(Some(0)));
+        let (one, two) = (Card::plain(1), Card::plain(2));
+        game.taken = core::iter::repeat_n((7, one), duel::TAKEN).collect();
+        game.taken[0] = (7, two);
+        game.cards.set(1, 1);
+        game.cards.set(2, 0);
+        let outcome = lost(&game, 0);
+        end(&mut game, outcome);
         assert_eq!(game.taken.len(), duel::TAKEN);
-        assert_eq!(game.taken[..2], [(7, 2), (7, 1)], "the only 2 stays");
-        assert_eq!(game.taken.last(), Some(&(mira, 0)));
+        assert_eq!(game.taken[..2], [(7, two), (7, one)], "the only 2 stays");
+        assert_eq!(game.taken.last(), Some(&(mira, plain)));
         // None the player has: the oldest.
-        game.cards[1] = 0;
-        game.cards[0] = 2;
-        game.taken = core::iter::repeat_n((7, 1), duel::TAKEN).collect();
-        game.taken[0] = (7, 2);
-        end(&mut game, duel::Outcome::Lost(Some(0)));
-        assert_eq!(game.taken[0], (7, 1));
+        game.cards.set(1, 0);
+        game.cards.set(0, 2);
+        game.taken = core::iter::repeat_n((7, one), duel::TAKEN).collect();
+        game.taken[0] = (7, two);
+        let outcome = lost(&game, 0);
+        end(&mut game, outcome);
+        assert_eq!(game.taken[0], (7, one));
         // Backing out isn't losing.
-        let cards = game.cards;
+        let cards = game.cards.clone();
         end(&mut game, duel::Outcome::Quit);
         assert_eq!((game.fight, game.cards), (Fight::Fought(None), cards));
     }

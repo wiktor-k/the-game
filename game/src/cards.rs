@@ -2,7 +2,11 @@
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::{assets::Sheet, ui};
+use crate::{
+    assets::{CARD_COUNT, CARDS, Sheet},
+    npc::roll,
+    ui,
+};
 
 /// A card, from `cards.lisp`.
 pub struct CardDef {
@@ -56,7 +60,7 @@ const DIGITS: [[u8; 5]; 16] = [
 
 /// A card's face, `size` square with its top left at `at`: the picture on
 /// its side's colour, an arrow on the edge or corner for each way it
-/// points, its strength bottom right.
+/// points, its strength bottom right, and a pip for each level beside it.
 pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     card: Placed,
@@ -111,12 +115,22 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
             }
         }
     }
-    // Clear of the arrows on the right and bottom.
+    // Clear of the arrows on the right and bottom; its level a gold pip
+    // each, left of it, from the bottom up.
     let digit = at + Point::new(last - 7, last - 9);
+    let level = card.level() as i32;
+    let pips = if level > 0 { 2 } else { 0 };
     d.fill_solid(
-        &Rectangle::new(digit - Point::new(1, 1), Size::new(5, 7)),
+        &Rectangle::new(
+            digit - Point::new(1 + pips, 1),
+            Size::new(5 + pips as u32, 7),
+        ),
         INK,
     )?;
+    for k in 0..level {
+        let pip = digit + Point::new(-2, 4 - 2 * k);
+        d.draw_iter([Pixel(pip, GOLD)])?;
+    }
     let rows = DIGITS[usize::from(card.strength & 15)];
     for (y, bits) in rows.into_iter().enumerate() {
         for x in (0..3).filter(|x| bits & 4 >> x != 0) {
@@ -196,6 +210,205 @@ impl Side {
     }
 }
 
+/// Experience a card needs for each level: a game it's in, and each card
+/// it turns over, a point. A level is a point more strength, to 15.
+pub const LEVELS: [u8; 3] = [4, 12, 24];
+/// The most cards the player keeps.
+pub const MAX_CARDS: usize = 250;
+
+/// A card of the player's, or an opponent's: which, the ways it points,
+/// its own (see [`Card::new`]), and its experience.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Card {
+    /// Index into `CARDS`.
+    pub card: u8,
+    pub arrows: u8,
+    pub exp: u8,
+}
+
+impl Card {
+    /// As `cards.lisp` has it.
+    pub fn plain(card: usize) -> Card {
+        Card {
+            card: card as u8,
+            arrows: CARDS[card].arrows,
+            exp: 0,
+        }
+    }
+
+    /// A new one, found or won: one time in two an arrow is moved to a way
+    /// it doesn't point.
+    pub fn new(card: usize, rng: &mut u32) -> Card {
+        let mut new = Card::plain(card);
+        if roll(rng).is_multiple_of(2) {
+            new.arrows = moved(new.arrows, rng);
+        }
+        new
+    }
+
+    /// One an opponent at `skill` plays, the better they are the better it
+    /// is: a level for each skill past the first, maybe one more, and from
+    /// skill 2 maybe an arrow more, at 3 maybe two.
+    pub fn theirs(card: usize, skill: Skill, rng: &mut u32) -> Card {
+        let mut theirs = Card::new(card, rng);
+        if theirs.blocks() || skill == 0 {
+            return theirs;
+        }
+        let level = usize::from(skill - 1) + roll(rng) as usize % 2;
+        theirs.exp = match level.min(LEVELS.len()) {
+            0 => 0,
+            level => LEVELS[level - 1],
+        };
+        for _ in 1..skill {
+            if roll(rng).is_multiple_of(2) {
+                theirs.arrows = added(theirs.arrows, rng);
+            }
+        }
+        theirs
+    }
+
+    /// A blocker: its kind has strength 0 and no arrows.
+    pub fn blocks(&self) -> bool {
+        let def = &CARDS[usize::from(self.card)];
+        def.strength == 0 && def.arrows == 0
+    }
+
+    pub fn level(&self) -> u8 {
+        LEVELS.iter().filter(|&&exp| self.exp >= exp).count() as u8
+    }
+
+    /// Its kind's, a point more a level, to 15; a blocker's stays 0.
+    pub fn strength(&self) -> u8 {
+        match self.blocks() {
+            true => 0,
+            false => (CARDS[usize::from(self.card)].strength + self.level()).min(15),
+        }
+    }
+
+    /// How it ranks among its kind: by level, then by arrows.
+    pub fn rank(&self) -> (u8, u32) {
+        (self.level(), self.arrows.count_ones())
+    }
+
+    /// In a hand, `side`'s; `id` its place among the player's cards, see
+    /// [`Placed::id`].
+    pub fn placed(&self, side: Side, id: u8) -> Placed {
+        Placed {
+            card: self.card,
+            side,
+            owner: side,
+            strength: self.strength(),
+            arrows: self.arrows,
+            exp: self.exp,
+            id,
+        }
+    }
+}
+
+/// `arrows` with one moved to a way it doesn't point, at random; as they
+/// are if all or none point.
+fn moved(arrows: u8, rng: &mut u32) -> u8 {
+    match arrows {
+        0 | 0xff => arrows,
+        _ => added(arrows & !nth_bit(arrows, roll(rng)), rng),
+    }
+}
+
+/// `arrows` and one more, a way it doesn't point, at random.
+fn added(arrows: u8, rng: &mut u32) -> u8 {
+    match arrows {
+        0xff => arrows,
+        _ => arrows | nth_bit(!arrows, roll(rng)),
+    }
+}
+
+/// Of the bits set in `bits`, the `n`th, counting round: as a mask.
+fn nth_bit(bits: u8, n: u32) -> u8 {
+    let set = (0..8).filter(|b| bits & 1 << b != 0);
+    let count = set.clone().count().max(1);
+    set.map(|b| 1u8 << b).nth(n as usize % count).unwrap_or(0)
+}
+
+/// The player's cards, each its own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Collection(pub heapless::Vec<Card, MAX_CARDS>);
+
+impl Collection {
+    /// How many of `card` there are.
+    pub fn count(&self, card: usize) -> u8 {
+        let n = self
+            .0
+            .iter()
+            .filter(|c| usize::from(c.card) == card)
+            .count();
+        n.min(usize::from(u8::MAX)) as u8
+    }
+
+    /// How many of each kind there are.
+    pub fn counts(&self) -> [u8; CARD_COUNT] {
+        let mut counts = [0u8; CARD_COUNT];
+        for c in &self.0 {
+            let n = &mut counts[usize::from(c.card)];
+            *n = n.saturating_add(1);
+        }
+        counts
+    }
+
+    pub fn total(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Adds `card`, unless there's no room for more.
+    pub fn add(&mut self, card: Card) {
+        let _ = self.0.push(card);
+    }
+
+    /// Takes away the one at `i`, the others keeping their order.
+    pub fn remove(&mut self, i: usize) -> Card {
+        self.0.remove(i)
+    }
+
+    /// Where the ones of `card` are, best first: by level, then arrows.
+    pub fn of(&self, card: usize) -> heapless::Vec<u8, MAX_CARDS> {
+        let mut found: heapless::Vec<u8, MAX_CARDS> = (0..self.0.len())
+            .filter(|&i| usize::from(self.0[i].card) == card)
+            .map(|i| i as u8)
+            .collect();
+        found.sort_unstable_by_key(|&i| (core::cmp::Reverse(self.0[usize::from(i)].rank()), i));
+        found
+    }
+
+    /// The best of `card`, as [`Collection::of`] has them, if any.
+    pub fn best(&self, card: usize) -> Option<Card> {
+        self.of(card).first().map(|&i| self.0[usize::from(i)])
+    }
+
+    /// Takes away the worst of `card`, when giving one: the last as
+    /// [`Collection::of`] has them.
+    pub fn take_worst(&mut self, card: usize) -> Option<Card> {
+        let worst = *self.of(card).last()?;
+        Some(self.remove(usize::from(worst)))
+    }
+}
+
+#[cfg(test)]
+impl Collection {
+    /// `n` of `card`, as they come, and no others of it.
+    pub fn set(&mut self, card: usize, n: u8) {
+        self.0.retain(|c| usize::from(c.card) != card);
+        for _ in 0..n {
+            self.add(Card::plain(card));
+        }
+    }
+
+    /// `n` of every card, as they come.
+    pub fn fill(&mut self, n: u8) {
+        for card in 0..CARD_COUNT {
+            self.set(card, n);
+        }
+    }
+}
+
 /// A card on the board, or in a hand: whose, and what it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placed {
@@ -206,18 +419,33 @@ pub struct Placed {
     pub owner: Side,
     pub strength: u8,
     pub arrows: u8,
+    /// Its experience, kept when it changes hands.
+    pub exp: u8,
+    /// One of the player's: its place in their [`Collection`], else
+    /// [`Placed::NONE`].
+    pub id: u8,
 }
 
 impl Placed {
+    /// Not one of the player's cards.
+    pub const NONE: u8 = u8::MAX;
+
+    /// As `cards.lisp` has it.
     pub fn of(card: usize, side: Side) -> Placed {
-        let def = &crate::assets::CARDS[card];
-        Placed {
-            card: card as u8,
-            side,
-            owner: side,
-            strength: def.strength,
-            arrows: def.arrows,
+        Card::plain(card).placed(side, Placed::NONE)
+    }
+
+    /// The card itself, its arrows and experience, to keep.
+    pub fn kept(&self) -> Card {
+        Card {
+            card: self.card,
+            arrows: self.arrows,
+            exp: self.exp,
         }
+    }
+
+    pub fn level(&self) -> u8 {
+        self.kept().level()
     }
 
     fn points(&self, dir: usize) -> bool {
@@ -496,6 +724,8 @@ mod tests {
             owner: side,
             strength,
             arrows,
+            exp: 0,
+            id: Placed::NONE,
         }
     }
 
@@ -619,6 +849,87 @@ mod tests {
             .collect();
         assert!(rocks.iter().all(|n| ROCKS.contains(n)), "{rocks:?}");
         assert!(rocks.contains(ROCKS.start()) && rocks.contains(ROCKS.end()));
+    }
+
+    /// New cards: the kind's arrows, some with one moved, as many as
+    /// ever. An opponent's: the better they are, the higher its level and
+    /// the more arrows; a blocker stays one. Levels by experience add
+    /// strength, to 15.
+    #[test]
+    fn cards_of_their_own() {
+        let slime = crate::assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "slime-card")
+            .unwrap();
+        let plain = Card::plain(slime);
+        let mut rng = 3;
+        let new: std::vec::Vec<Card> = (0..40).map(|_| Card::new(slime, &mut rng)).collect();
+        assert!(
+            new.iter()
+                .all(|c| c.arrows.count_ones() == plain.arrows.count_ones() && c.exp == 0)
+        );
+        assert!(new.contains(&plain) && new.iter().any(|c| c.arrows != plain.arrows));
+        for skill in 0..=3u8 {
+            let theirs: std::vec::Vec<Card> = (0..40)
+                .map(|_| Card::theirs(slime, skill, &mut rng))
+                .collect();
+            let levels = theirs.iter().map(Card::level);
+            let (low, high) = (levels.clone().min().unwrap(), levels.max().unwrap());
+            assert_eq!(
+                (low, high),
+                (skill.saturating_sub(1), skill),
+                "skill {skill}"
+            );
+            let most = theirs.iter().map(|c| c.arrows.count_ones()).max().unwrap();
+            let extra = u32::from(skill.saturating_sub(1));
+            assert_eq!(most, plain.arrows.count_ones() + extra, "skill {skill}");
+        }
+        let zero = crate::assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "zero-card")
+            .unwrap();
+        assert!(Card::theirs(zero, 3, &mut rng).blocks());
+        let at = |exp| Card { exp, ..plain };
+        let levels: std::vec::Vec<u8> = [0, 3, 4, 11, 12, 24, 255].map(|e| at(e).level()).to_vec();
+        assert_eq!(levels, [0, 0, 1, 1, 2, 3, 3]);
+        assert_eq!(at(24).strength(), CARDS[slime].strength + 3);
+        let strongest = (0..CARD_COUNT).max_by_key(|&c| CARDS[c].strength).unwrap();
+        assert!(
+            Card {
+                exp: 24,
+                ..Card::plain(strongest)
+            }
+            .strength()
+                <= 15
+        );
+    }
+
+    /// The player's cards of a kind, best first: by level, then arrows;
+    /// the worst is what goes when one's given.
+    #[test]
+    fn best_first() {
+        let plain = Card::plain(1);
+        let (two, more, best) = (
+            Card { exp: 12, ..plain },
+            Card {
+                arrows: 0xff,
+                ..plain
+            },
+            Card { exp: 24, ..plain },
+        );
+        let mut cards = Collection::default();
+        for card in [plain, two, Card::plain(2), more, best] {
+            cards.add(card);
+        }
+        let order: std::vec::Vec<Card> = cards
+            .of(1)
+            .iter()
+            .map(|&i| cards.0[usize::from(i)])
+            .collect();
+        assert_eq!(order, [best, two, more, plain]);
+        assert_eq!(cards.best(1), Some(best));
+        assert_eq!(cards.take_worst(1), Some(plain));
+        assert_eq!((cards.count(1), cards.count(2), cards.total()), (3, 1, 4));
     }
 
     #[test]

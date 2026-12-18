@@ -16,7 +16,7 @@ use crate::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, GOLD, ITEM_COUNT,
         ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
     },
-    cards::HAND,
+    cards::{Card, Collection, HAND},
     duel::Taken,
     items::{self, Party, Stats},
     scaled::Dim,
@@ -44,7 +44,7 @@ pub struct Save {
     pub gold: u32,
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
-    pub cards: [u8; CARD_COUNT],
+    pub cards: Collection,
     /// The hand last played at cards, by index into `CARDS`.
     pub hand: heapless::Vec<u8, HAND>,
     /// Cards opponents won, to win back: by a hash of who, see [`hash`].
@@ -219,6 +219,34 @@ impl Reader<'_> {
         Some(())
     }
 
+    /// The player's cards, each with its arrows and experience, and those
+    /// opponents won; see [`Save::encode`].
+    fn cards(&mut self) -> Option<(Collection, Taken)> {
+        let mut cards = Collection::default();
+        for _ in 0..self.u8()? {
+            let card = find(CARD_IDS, self.u32()?);
+            for _ in 0..self.u8()? {
+                let [arrows, exp] = self.take()?;
+                if let Some(c) = card {
+                    cards.add(Card {
+                        card: c as u8,
+                        arrows,
+                        exp,
+                    });
+                }
+            }
+        }
+        let mut taken = Taken::new();
+        for _ in 0..self.u8()? {
+            let (who, card, [arrows, exp]) = (self.u32()?, self.u32()?, self.take()?);
+            if let Some(c) = find(CARD_IDS, card) {
+                let card = c as u8;
+                let _ = taken.push((who, Card { card, arrows, exp }));
+            }
+        }
+        Some((cards, taken))
+    }
+
     /// See [`Writer::leaf`].
     fn leaf(&mut self, party: &mut Party) -> Option<()> {
         for s in party.iter_mut() {
@@ -284,11 +312,14 @@ impl Save {
         }
         w.party(&self.party);
         w.put(&self.order.to_le_bytes());
-        let cards = || (0..CARD_COUNT).filter(|&c| self.cards[c] > 0);
+        // How many of each, as before cards had arrows of their own; those
+        // and their experience after it all.
+        let counts = self.cards.counts();
+        let cards = || (0..CARD_COUNT).filter(|&c| counts[c] > 0);
         w.put(&[cards().count() as u8]);
         for c in cards() {
             w.name(CARD_IDS[c]);
-            w.put(&[self.cards[c]]);
+            w.put(&[counts[c]]);
         }
         w.put(&[self.hand.len() as u8]);
         for &c in &self.hand {
@@ -297,7 +328,7 @@ impl Save {
         w.put(&[self.taken.len() as u8]);
         for &(who, c) in &self.taken {
             w.put(&who.to_le_bytes());
-            w.name(CARD_IDS[usize::from(c)]);
+            w.name(CARD_IDS[usize::from(c.card)]);
         }
         w.party(&self.bench);
         // Where the snake's Scales were before they were an item.
@@ -308,6 +339,24 @@ impl Save {
         w.leaf(&self.bench);
         w.charms(&self.party);
         w.charms(&self.bench);
+        // Each card's own arrows and experience, by kind; those opponents
+        // won, with who.
+        w.put(&[cards().count() as u8]);
+        for c in cards() {
+            w.name(CARD_IDS[c]);
+            let of = self.cards.of(c);
+            w.put(&[of.len() as u8]);
+            for &i in &of {
+                let card = &self.cards.0[usize::from(i)];
+                w.put(&[card.arrows, card.exp]);
+            }
+        }
+        w.put(&[self.taken.len() as u8]);
+        for &(who, c) in &self.taken {
+            w.put(&who.to_le_bytes());
+            w.name(CARD_IDS[usize::from(c.card)]);
+            w.put(&[c.arrows, c.exp]);
+        }
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -347,11 +396,14 @@ impl Save {
         let party = r.party()?;
         // Last, so older saves without them still load.
         let order = r.u32().unwrap_or(0);
-        let mut cards = [0; CARD_COUNT];
+        // As they come, until their own arrows and experience are read.
+        let mut cards = Collection::default();
         for _ in 0..r.u8().unwrap_or(0) {
             let (card, count) = (r.u32()?, r.u8()?);
             if let Some(c) = find(CARD_IDS, card) {
-                cards[c] = count.min(items::MAX_COUNT);
+                for _ in 0..count {
+                    cards.add(Card::plain(c));
+                }
             }
         }
         let mut hand = heapless::Vec::new();
@@ -364,7 +416,7 @@ impl Save {
         for _ in 0..r.u8().unwrap_or(0) {
             let (who, card) = (r.u32()?, r.u32()?);
             if let Some(c) = find(CARD_IDS, card) {
-                let _ = taken.push((who, c as u8));
+                let _ = taken.push((who, Card::plain(c)));
             }
         }
         let mut bench = r.party().unwrap_or_default();
@@ -378,6 +430,11 @@ impl Save {
         let _ = r.leaf(&mut party).and_then(|()| r.leaf(&mut bench));
         // Charms after that.
         let _ = r.charms(&mut party).and_then(|()| r.charms(&mut bench));
+        // Cards' own arrows and experience after that, in older saves as
+        // they come.
+        if let Some((own, won)) = r.cards() {
+            (cards, taken) = (own, won);
+        }
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -719,9 +776,28 @@ mod tests {
             gold: 99,
             flags,
             inventory,
-            cards: core::array::from_fn(|c| (c % 3) as u8),
+            cards: Collection(
+                (0..CARD_COUNT)
+                    .flat_map(|c| (0..c % 3).map(move |k| (c, k)))
+                    .map(|(c, k)| Card {
+                        exp: (5 * k) as u8,
+                        arrows: Card::plain(c).arrows ^ k as u8,
+                        ..Card::plain(c)
+                    })
+                    .collect(),
+            ),
             hand: heapless::Vec::from_slice(&[1, 2, 1, 4, 5]).unwrap(),
-            taken: Taken::from_slice(&[(hash(b"mira"), 3), (hash(b"guard"), 0)]).unwrap(),
+            taken: Taken::from_slice(&[
+                (
+                    hash(b"mira"),
+                    Card {
+                        exp: 9,
+                        ..Card::plain(3)
+                    },
+                ),
+                (hash(b"guard"), Card::plain(0)),
+            ])
+            .unwrap(),
             party,
             bench: Party::from_slice(&[Stats {
                 attack: 5,
@@ -756,13 +832,45 @@ mod tests {
         assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
         assert_eq!(back.party[0].gear, save.party[0].gear);
         assert_eq!(back.order, 7);
-        assert_eq!(back.cards, save.cards);
+        // In an order of their own: best first in each kind.
+        let own = |cards: &Collection| {
+            let mut own: std::vec::Vec<Card> = cards.0.to_vec();
+            own.sort_unstable_by_key(|c| (c.card, c.arrows, c.exp));
+            own
+        };
+        assert_eq!(own(&back.cards), own(&save.cards));
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
         assert_eq!(back.bench[0].attack, 5);
     }
 
-    /// A charm's bad scroll and AP, last.
+    /// A charm's bad scroll and AP.
     const CHARM: usize = 6;
+
+    /// The bytes the cards' own arrows and experience take, last.
+    fn tail(save: &Save) -> usize {
+        let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
+        1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len()
+    }
+
+    /// Saves from before cards had arrows of their own load them as they
+    /// come, those opponents won too.
+    #[test]
+    fn older_cards_come_plain() {
+        let save = save();
+        let bytes = save.encode();
+        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
+        let mut old: heapless::Vec<u8, SAVE_SIZE> =
+            heapless::Vec::from_slice(&bytes[..len - 4 - tail(&save)]).unwrap();
+        let new_len = (old.len() + 4) as u16;
+        old[3..5].copy_from_slice(&new_len.to_le_bytes());
+        let sum = hash(&old);
+        let _ = old.extend_from_slice(&sum.to_le_bytes());
+        let back = Save::decode(&old).expect("didn't load");
+        assert_eq!(back.cards.counts(), save.cards.counts());
+        let plain = |c: &Card| *c == Card::plain(usize::from(c.card));
+        assert!(back.cards.0.iter().all(plain));
+        assert!(back.taken.iter().all(|(_, c)| plain(c)) && back.taken.len() == 2);
+    }
 
     /// Saves from before leaf affinity (and charms) load, with what the
     /// characters start with.
@@ -771,7 +879,7 @@ mod tests {
         let save = save();
         let bytes = save.encode();
         let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM);
+        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM) + tail(&save);
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - leaf]).unwrap();
         let new_len = (old.len() + 4) as u16;
@@ -794,7 +902,7 @@ mod tests {
         let skills: usize = (save.party.iter().chain(&save.bench))
             .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
             .sum();
-        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM);
+        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM) + tail(&save);
         let at = len - 4 - leaf - skills - 4;
         bytes[at..at + 4].copy_from_slice(&21u32.to_le_bytes());
         let sum = hash(&bytes[..len - 4]);
@@ -815,12 +923,12 @@ mod tests {
         // Cut off after the order: the cards, the hand, the cards taken and
         // the bench go, each a count and entries (none on the bench), and
         // the Scales.
-        let cards = (0..CARD_COUNT).filter(|&c| save.cards[c] > 0).count();
+        let cards = save.cards.counts().iter().filter(|&&n| n > 0).count();
         let skills: usize = (save.party.iter())
             .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
             .sum();
         let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
-        let after = after + skills + save.party.len() * (1 + CHARM);
+        let after = after + skills + save.party.len() * (1 + CHARM) + tail(&save);
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
             heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
         let new_len = (old.len() + 4) as u16;
@@ -828,7 +936,7 @@ mod tests {
         let sum = hash(&old);
         let _ = old.extend_from_slice(&sum.to_le_bytes());
         let back = Save::decode(&old).expect("didn't load");
-        assert_eq!(back.cards, [0; CARD_COUNT]);
+        assert_eq!(back.cards.total(), 0);
         assert!(back.hand.is_empty() && back.taken.is_empty() && back.bench.is_empty());
         assert_eq!((back.order, back.inventory[SCALE]), (7, 0));
     }
@@ -894,9 +1002,18 @@ mod tests {
         let mut save = save();
         save.flags = [true; FLAG_COUNT];
         save.inventory = [99; ITEM_COUNT];
-        save.cards = [99; CARD_COUNT];
+        // As many cards as there's room for, each of its own.
+        save.cards = Collection(
+            (0..crate::cards::MAX_CARDS)
+                .map(|i| Card {
+                    exp: i as u8,
+                    ..Card::plain(i % CARD_COUNT)
+                })
+                .collect(),
+        );
         save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
-        save.taken = core::iter::repeat_n((0, 0), crate::duel::TAKEN).collect();
+        let won = (0, Card::plain(0));
+        save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more flags than there are now.
