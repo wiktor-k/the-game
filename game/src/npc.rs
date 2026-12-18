@@ -456,15 +456,24 @@ pub enum Pick {
         pairs: &'static [(u16, u16)],
     },
     /// Waiting for the player to cast one of these spells, or use one of
-    /// these scrolls, at NPC `npc`, see [`Op::AskCast`].
+    /// these scrolls, at an NPC, see [`Op::AskCast`], or at water.
     Casting {
         spells: &'static [u16],
         scrolls: &'static [u16],
-        npc: usize,
+        at: CastAt,
     },
     /// The one they picked, if they did: an item, or after `Casting` a
     /// spell.
     Picked(Option<u16>),
+}
+
+/// What a spell on the map is cast at, see [`Pick::Casting`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastAt {
+    /// The NPC with this index, whose script asked.
+    Npc(usize),
+    /// The water around this tile, to freeze, see `Map::freeze`.
+    Water(Point),
 }
 
 /// A garden square, a `plot` object in Tiled; its script plants and
@@ -1367,7 +1376,7 @@ impl Npc {
                     *world.pick = Pick::Casting {
                         spells,
                         scrolls,
-                        npc: me,
+                        at: CastAt::Npc(me),
                     };
                     thread.wait = Wait::Pick(otherwise);
                 }

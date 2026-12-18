@@ -161,6 +161,8 @@ pub struct MapData {
     pub zones: &'static [Zone],
     /// Water to fish in.
     pub fishing: &'static [Water],
+    /// Where water flows, a river say: Ice doesn't freeze it.
+    pub flowing: &'static [Rectangle],
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],
@@ -219,6 +221,12 @@ pub struct Warp {
 pub struct Animation {
     pub tile: u16,
     pub frames: &'static [(u16, u32)],
+}
+
+/// Atlas tile `n` with its water frozen, if it has any water.
+pub fn frozen(n: u16) -> Option<u16> {
+    let at = FROZEN.binary_search_by_key(&n, |&(tile, _)| tile).ok()?;
+    Some(FROZEN[at].1)
 }
 
 /// Draws atlas tile `n` (0 draws nothing), picking the animation frame for `time_ms`.

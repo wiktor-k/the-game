@@ -67,6 +67,7 @@ An object's properties decide what it is, checked in this order:
 | `map` + `to` (rectangle) | Warp to point `to` in map `map` |
 | `when`, `unless` or `away` only | Tile there only sometimes (a herb) |
 | name `fishing` (rectangle) | Water to fish in |
+| name `flowing` (rectangle) | Water Ice doesn't freeze, a river's |
 | name `level N` (rectangle) | Level zone, see above |
 | a name, as a point | Named point: warp target, `facing` optional; `spawn` is the start |
 

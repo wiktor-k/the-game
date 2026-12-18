@@ -46,6 +46,11 @@ one, and a `script-file` is found next to its map.
   says what bites there and how often, out of the sum: items or cards,
   e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). See
   Fishing in [`game/README.md`](../README.md).
+- Water on the ground freezes under Ice cast at it on the map (Y facing
+  it), the 3×3 tiles around the one aimed at, to slide on until the map
+  is left. Rectangle objects named `flowing` mark water that doesn't, a
+  river's say. Water is a tile with the pack's water colour in it, on
+  level 0, with collision.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below

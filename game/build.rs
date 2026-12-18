@@ -49,6 +49,8 @@ const CARD_CASE: &str = "card-case";
 /// and what's said on landing it. The rest of what's caught is each
 /// `fishing` rectangle's `catches`.
 const FISHING_ROD: &str = "fishing-rod";
+/// The spell that freezes water on the map.
+const ICE_SPELL: &str = "ice";
 const BAIT: &str = "worms";
 const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 const FIRST_CATCH: &str = "silver-cup";
@@ -617,6 +619,19 @@ fn main() {
     // Saves name things, so they still load after the lists change.
     let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
     writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
+    // What freezes water on the map: the Ice spell, or a scroll of it.
+    let ice: Vec<usize> = (ctx.skills.iter().position(|s| s.id == ICE_SPELL))
+        .into_iter()
+        .collect();
+    let scrolls: Vec<usize> = (ctx.items.iter().enumerate())
+        .filter(|(_, item)| item.teaches.as_deref() == Some(ICE_SPELL))
+        .map(|(i, _)| i)
+        .collect();
+    writeln!(
+        code,
+        "/// What freezes water on the map, see `Map::freeze`: spells, scrolls.\npub static ICE_SPELLS: &[u16] = &{ice:?};\npub static ICE_SCROLLS: &[u16] = &{scrolls:?};"
+    )
+    .unwrap();
     // What can be used in battle: food, scrolls' spells and smoke bombs,
     // and whatever a monster does something with.
     let given = |id: &str| {
@@ -660,6 +675,12 @@ fn main() {
     for map in &maps {
         code += &map_code(map, &maps);
     }
+    let cells = maps.iter().map(|m| m.width * m.height).max().unwrap_or(0);
+    writeln!(
+        code,
+        "/// Tiles of the biggest map.\npub const MAX_CELLS: usize = {cells};"
+    )
+    .unwrap();
     // Where scripts' `(warp map point)` go, numbered as the ops have them.
     let warps: Vec<String> = ctx
         .warps
@@ -774,6 +795,13 @@ fn main() {
     writeln!(
         code,
         "pub static TILES: Sheet = Sheet::new({TILE}, include_bytes!({bin:?}));"
+    )
+    .unwrap();
+    let mut frozen = atlas.frozen.clone();
+    frozen.sort();
+    writeln!(
+        code,
+        "/// Tiles with water, by tile, and theirs with it frozen.\npub static FROZEN: &[(u16, u16)] = &{frozen:?};"
     )
     .unwrap();
     writeln!(code, "pub static ANIMATIONS: &[Animation] = &[").unwrap();
@@ -1078,6 +1106,8 @@ struct MapParts {
     above: Vec<Vec<u16>>,
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
+    /// `flowing` rectangles: water there doesn't freeze.
+    flowing: Vec<(i32, i32, u32, u32)>,
     /// Water to fish in: x, y, width, height.
     /// Area and what's caught there, as code.
     fishing: Vec<(i32, i32, u32, u32, String)>,
@@ -1167,6 +1197,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         above: Vec::new(),
         zones: Vec::new(),
         fishing: Vec::new(),
+        flowing: Vec::new(),
         points: HashMap::new(),
         warps: Vec::new(),
         npcs: Vec::new(),
@@ -1292,6 +1323,9 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
             )
         })
         .collect();
+    let flowing: Vec<String> = (parts.flowing.iter())
+        .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
+        .collect();
     let warps: Vec<String> = parts
         .warps
         .iter()
@@ -1314,6 +1348,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     above: {},
     zones: &[{}],
     fishing: &[{}],
+    flowing: &[{}],
     warps: &[{}],
     npcs: &[{}],
     birds: &[{}],
@@ -1333,6 +1368,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         layers(&parts.above),
         zones.join(", "),
         fishing.join(", "),
+        flowing.join(", "),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
@@ -1504,6 +1540,12 @@ fn add_layer(
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("object \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
+                } else if object.name == "flowing" {
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("flowing must be a rectangle".into());
+                    };
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    parts.flowing.push((x, y, width as u32, height as u32));
                 } else if object.name == "fishing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());
@@ -2205,6 +2247,8 @@ struct Atlas {
     pixels: Vec<u16>,
     /// Animated tile and its frames: tile and duration in ms.
     animations: Vec<(u16, Vec<(u16, u32)>)>,
+    /// Each tile with water in it, and the tile with that water frozen.
+    frozen: Vec<(u16, u16)>,
 }
 
 /// Water's colour in the tilesets, and the light streaks ice has over it,
@@ -2254,9 +2298,11 @@ impl Atlas {
         let step = TILE + tileset.spacing;
         let x0 = tileset.margin + id % tileset.columns * step;
         let y0 = tileset.margin + id / tileset.columns * step;
+        let mut water = false;
         for y in y0..y0 + TILE {
             for x in x0..x0 + TILE {
                 let pixel = sheet.pixels[(y * sheet.width + x) as usize];
+                water |= pixel == WATER;
                 let streak = ICE_STREAKS.contains(&((x - x0 + y - y0) % TILE));
                 self.pixels.push(match frozen && pixel == WATER && streak {
                     true => ICE,
@@ -2266,6 +2312,11 @@ impl Atlas {
         }
         let n = u16::try_from(self.pixels.len() / (TILE * TILE) as usize).expect("too many tiles");
         self.index.insert(key, n);
+        // Water an Ice spell can freeze where it lies.
+        if water && !frozen {
+            let ice = self.add_tile(tileset, id, images, true);
+            self.frozen.push((n, ice));
+        }
 
         let animation = tileset.get_tile(id).and_then(|tile| tile.animation.clone());
         if let Some(frames) = animation.filter(|_| !frozen) {

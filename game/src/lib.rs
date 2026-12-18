@@ -52,7 +52,7 @@ use fishing::Fishing;
 use items::{Gain, MAX_PARTY, Party, Slot, Stats};
 use map::Map;
 use menu::{Action, Menu};
-use npc::{Fight, Npc, Pick, Sleep, World};
+use npc::{CastAt, Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
 pub use scaled::Scaled;
@@ -84,6 +84,8 @@ const FIRST_STRIKE: u32 = 16;
 /// does unless B is held to walk, as in the newer Chrono Trigger: each a
 /// step of the trail, so those following keep their distance.
 const RUN: [usize; 2] = [1, 2];
+/// Pixels a tick on ice.
+const SLIDE: usize = 2;
 /// Ticks a script's `(emote …)` bubble shows.
 const EMOTE_TICKS: u16 = 90;
 /// Gear got is held up this many ticks, rising half a pixel a tick for
@@ -350,6 +352,8 @@ pub struct Game {
     /// Gear just got held up over the leader's head, as in Lufia II:
     /// which, and ticks since.
     holding: Option<(usize, u16)>,
+    /// Which way the leader slides on ice, see [`Game::slide_step`].
+    slide: Option<Dir>,
     /// An item a script asks the player to pick, like a key for a door.
     pick: Pick,
     /// The NPC the player is walking into, to run its `touch` section once
@@ -666,6 +670,7 @@ impl Game {
             puffs: heapless::Vec::new(),
             scene_light: (8, 8),
             holding: None,
+            slide: None,
             flash: 0,
             emotes: heapless::Vec::new(),
             spell_fx: None,
@@ -1204,7 +1209,14 @@ impl Game {
                 }
                 Action::Picked(picked) => {
                     self.menu = None;
-                    self.pick = Pick::Picked(picked.map(|item| item as u16));
+                    // Nobody waits for one at water.
+                    self.pick = match self.pick {
+                        Pick::Casting {
+                            at: CastAt::Water(_),
+                            ..
+                        } => Pick::None,
+                        _ => Pick::Picked(picked.map(|item| item as u16)),
+                    };
                     if picked.is_none() {
                         self.play(Sfx::Close);
                     }
@@ -1330,6 +1342,8 @@ impl Game {
             self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
         } else if choosing || locked || self.fishing.is_some() || self.holding.is_some() {
             self.player.walk = 0;
+        } else if let Some(dir) = self.slide {
+            self.slide_step(dir);
         } else {
             self.repeat = None;
             let steps = if input.b {
@@ -1343,6 +1357,10 @@ impl Game {
                 if self.player.pos != from {
                     self.record_step();
                 }
+            }
+            // Onto ice, or off again from where it stopped: sliding.
+            if self.player.pos != before && self.on_ice() {
+                self.slide = Some(self.player.dir);
             }
         }
         let walking = self.player.pos != before;
@@ -2154,6 +2172,7 @@ impl Game {
         self.puffs.clear();
         self.emotes.clear();
         self.scene_light = (8, 8);
+        self.slide = None;
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -2198,6 +2217,40 @@ impl Game {
         self.player.walk = 0;
         self.player.dir = to.facing.unwrap_or(self.player.dir);
         true
+    }
+
+    /// Whether the leader stands on ice.
+    fn on_ice(&self) -> bool {
+        let tile = map::tile_of(self.player.feet());
+        self.player.level == 0 && self.map.iced(tile.x, tile.y)
+    }
+
+    /// A tick of sliding on ice, `dir` as it started, down the middle of
+    /// its tiles: until something's in the way, or off the ice and square
+    /// on a tile. Then the leader may walk, or slide another way.
+    fn slide_step(&mut self, dir: Dir) {
+        let d = dir.delta();
+        let along = |at: Point| at.x * d.x.abs() + at.y * d.y.abs();
+        for _ in 0..SLIDE {
+            let px = self.player.px();
+            let square = map::tile_of(self.player.feet()) * map::TILE;
+            if !self.on_ice() && along(px) == along(square) {
+                self.slide = None;
+                return;
+            }
+            let across = Point::new(
+                (square.x - px.x).signum() * d.y.abs(),
+                (square.y - px.y).signum() * d.x.abs(),
+            );
+            let from = self.player.pos;
+            self.walk_player((d + across) * SPEED);
+            (self.player.dir, self.player.walk) = (dir, 0);
+            if along(self.player.pos) == along(from) {
+                self.slide = None;
+                return;
+            }
+            self.record_step();
+        }
     }
 
     /// Walks the player `delta` sub-pixels, as far as they can.
@@ -2391,10 +2444,28 @@ impl Game {
                     && npc.actor.hitbox().offset(4).contains(at)
             })
         });
-        if let Some(npc) = target
-            && !self.npcs[npc].busy()
+        if let Some(npc) = target {
+            if !self.npcs[npc].busy() {
+                self.npcs[npc].trigger(npc::CAST_EVENT);
+            }
+            return;
+        }
+        // Else water ahead not yet frozen, for Ice, if anyone can cast it.
+        let ice = |&s: &u16| self.party.iter().any(|m| m.learnt[usize::from(s)] > 0);
+        let scroll = |&i: &u16| self.inventory[usize::from(i)] > 0;
+        let can = assets::ICE_SPELLS.iter().any(ice) || assets::ICE_SCROLLS.iter().any(scroll);
+        let water = (1..=CAST_REACH / map::TILE)
+            .map(|k| map::tile_of(p.feet() + p.dir.delta() * (k * map::TILE)))
+            .find(|t| self.map.freezable(t.x, t.y) && !self.map.iced(t.x, t.y));
+        if let Some(tile) = water
+            && can
+            && p.level == 0
         {
-            self.npcs[npc].trigger(npc::CAST_EVENT);
+            self.pick = Pick::Casting {
+                spells: assets::ICE_SPELLS,
+                scrolls: assets::ICE_SCROLLS,
+                at: CastAt::Water(tile),
+            };
         }
     }
 
@@ -2803,10 +2874,13 @@ impl Game {
     /// Casts `skill` at the NPC that asked for it, see [`Pick::Casting`]:
     /// its look plays there, then the script goes on.
     fn cast_spell(&mut self, skill: usize) {
-        let Pick::Casting { npc, .. } = self.pick else {
+        let Pick::Casting { at, .. } = self.pick else {
             return;
         };
-        let at = self.npcs[npc].actor.px() + Point::new(8, 8);
+        let at = match at {
+            CastAt::Npc(npc) => self.npcs[npc].actor.px(),
+            CastAt::Water(tile) => tile * map::TILE,
+        } + Point::new(8, 8);
         self.spell_fx = Some((skill, at, 0));
         self.play(spell_fx(skill).2);
     }
@@ -2823,7 +2897,16 @@ impl Game {
             self.spell_fx = Some((skill, at, t + 1));
         } else {
             self.spell_fx = None;
-            self.pick = Pick::Picked(Some(skill as u16));
+            self.pick = match self.pick {
+                Pick::Casting {
+                    at: CastAt::Water(tile),
+                    ..
+                } => {
+                    self.map.freeze(tile.x, tile.y);
+                    Pick::None
+                }
+                _ => Pick::Picked(Some(skill as u16)),
+            };
         }
     }
 
@@ -3504,6 +3587,63 @@ mod tests {
         until_cast(&mut game);
         assert!(said(&mut game, 10).contains("freezes"));
         assert_eq!(game.party[0].mp, mp - assets::SKILLS[ice].mp);
+    }
+
+    /// Ice at the water off the bridge freezes the 3×3 tiles around the
+    /// one ahead; on it the leader slides till something's in the way,
+    /// then may turn, and slides off it square on a tile.
+    #[test]
+    fn ice_freezes_water_to_slide_on() {
+        let go = |dir: fn(&mut Buttons)| {
+            let mut b = Buttons::default();
+            dir(&mut b);
+            b
+        };
+        let (up, down, y) = (
+            go(|b| b.up = true),
+            go(|b| b.down = true),
+            go(|b| b.y = true),
+        );
+        let mut game = Game::with_map(Map::new(&assets::BRIDGE), Point::new(296, 94));
+        game.player.dir = Dir::Up;
+        let water = map::tile_of(game.player.feet()) - Point::new(0, 1);
+        assert!(game.map.freezable(water.x, water.y), "no water at {water}");
+        tap(&mut game, y);
+        assert!(game.menu.is_none(), "cast without Ice");
+        let ice = assets::SKILL_IDS.iter().position(|&s| s == "ice").unwrap();
+        game.party[0].learnt[ice] = 1;
+        tap(&mut game, y);
+        assert!(game.menu.is_some(), "no picker");
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        assert!(game.pick == Pick::None);
+        let iced = |game: &Game| {
+            (water.y - 2..=water.y + 2)
+                .flat_map(|y| (water.x - 2..=water.x + 2).map(move |x| (x, y)))
+                .filter(|&(x, y)| game.map.iced(x, y))
+                .count()
+        };
+        // Two rows of water; the deck's row doesn't freeze.
+        assert_eq!(iced(&game), 6);
+        assert!(
+            !game
+                .map
+                .is_blocked(&game.player.hitbox().translate(Point::new(0, -16)), 0)
+        );
+        // Up it slides, to the water still open, up held or not.
+        press(&mut game, up, 11);
+        assert!(game.slide.is_some(), "not sliding");
+        press(&mut game, Buttons::default(), 30);
+        assert!(game.slide.is_none() && game.on_ice());
+        assert_eq!(map::tile_of(game.player.feet()), water - Point::new(0, 1));
+        // Down, off it, square on the deck.
+        tap(&mut game, down);
+        press(&mut game, Buttons::default(), 30);
+        assert!(game.slide.is_none() && !game.on_ice());
+        assert_eq!(game.player.px(), (water + Point::new(0, 1)) * map::TILE);
+        // A new map, no ice.
+        game.map = Map::new(&assets::BRIDGE);
+        assert_eq!(iced(&game), 0);
     }
 
     /// Care grows the bamboo shoot by the mine into bamboo up the cliff,
@@ -6273,6 +6413,7 @@ mod battle_tests {
             above,
             zones: &[],
             fishing: &[],
+            flowing: &[],
             warps: &[],
             music: None,
             exit: None,
@@ -9860,6 +10001,7 @@ mod level_tests {
         above: &[],
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
         fishing: &[],
+        flowing: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -9951,6 +10093,7 @@ mod npc_tests {
         above: &[],
         zones: &[],
         fishing: &[],
+        flowing: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -10165,6 +10308,7 @@ mod item_tests {
         above: &[],
         zones: &[],
         fishing: &[],
+        flowing: &[],
         warps: &[],
         music: None,
         exit: None,

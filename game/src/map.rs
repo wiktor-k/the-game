@@ -10,13 +10,69 @@ use crate::{
 /// Tile size in pixels.
 pub const TILE: i32 = 16;
 
+/// The tile pixel `at` is on.
+pub fn tile_of(at: Point) -> Point {
+    Point::new(at.x.div_euclid(TILE), at.y.div_euclid(TILE))
+}
+
 pub struct Map {
     data: &'static MapData,
+    /// Ground tiles whose water Ice froze, a bit each, see [`Map::freeze`];
+    /// gone with the map.
+    ice: [u32; ICE_WORDS],
 }
+
+const ICE_WORDS: usize = assets::MAX_CELLS.div_ceil(32);
 
 impl Map {
     pub const fn new(data: &'static MapData) -> Self {
-        Self { data }
+        Self {
+            data,
+            ice: [0; ICE_WORDS],
+        }
+    }
+
+    /// Tile (tx, ty)'s place in the layers, if it's on the map.
+    fn cell(&self, tx: i32, ty: i32) -> Option<usize> {
+        let (w, h) = (self.data.width as i32, self.data.height as i32);
+        ((0..w).contains(&tx) && (0..h).contains(&ty)).then_some((ty * w + tx) as usize)
+    }
+
+    /// Whether tile (tx, ty) is ice: water on the ground Ice froze.
+    pub fn iced(&self, tx: i32, ty: i32) -> bool {
+        (self.cell(tx, ty)).is_some_and(|i| self.ice[i / 32] & 1 << (i % 32) != 0)
+    }
+
+    /// Whether the ground's water at tile (tx, ty) can freeze: in the way,
+    /// and not where it flows.
+    pub fn freezable(&self, tx: i32, ty: i32) -> bool {
+        let Some(i) = self.cell(tx, ty) else {
+            return false;
+        };
+        let ground = self.level(0);
+        let middle = Point::new(tx, ty) * TILE + Point::new(TILE / 2, TILE / 2);
+        ground.collision[i] != 0
+            && ground
+                .layers
+                .iter()
+                .any(|layer| assets::frozen(layer[i]).is_some())
+            && !self.data.flowing.iter().any(|area| area.contains(middle))
+    }
+
+    /// Freezes the water in the 3×3 tiles around (tx, ty), to walk on
+    /// until the map is left; whether any froze.
+    pub fn freeze(&mut self, tx: i32, ty: i32) -> bool {
+        let mut froze = false;
+        for (x, y) in (ty - 1..=ty + 1).flat_map(|y| (tx - 1..=tx + 1).map(move |x| (x, y))) {
+            if let Some(i) = self
+                .cell(x, y)
+                .filter(|_| self.freezable(x, y) && !self.iced(x, y))
+            {
+                self.ice[i / 32] |= 1 << (i % 32);
+                froze = true;
+            }
+        }
+        froze
     }
 
     pub fn size_px(&self) -> Size {
@@ -101,6 +157,9 @@ impl Map {
     /// What the tile blocks on `level`: 0 nothing, 1 all of it (also
     /// outside the map), n the part drawn in `SHAPES[n - 2]`.
     fn collision(&self, tx: i32, ty: i32, level: u8) -> u8 {
+        if level == 0 && self.iced(tx, ty) {
+            return 0;
+        }
         let (Ok(x), Ok(y)) = (u32::try_from(tx), u32::try_from(ty)) else {
             return 1;
         };
@@ -223,7 +282,10 @@ impl Map {
         for layer in layers {
             for ty in y0..=y1 {
                 for tx in x0..=x1 {
-                    let tile = layer[(ty * w + tx) as usize];
+                    let mut tile = layer[(ty * w + tx) as usize];
+                    if self.iced(tx, ty) {
+                        tile = assets::frozen(tile).unwrap_or(tile);
+                    }
                     assets::draw_tile(d, tile, Point::new(tx, ty) * TILE, time_ms)?;
                 }
             }

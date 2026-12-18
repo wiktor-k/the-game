@@ -452,6 +452,18 @@ scroll used in battle is a quarter stronger than its spell's base, so
 more than one cast with no affinity, less than one at home in the
 element. The status screen shows what they're most at home in.
 
+## Ice on water
+
+Y facing water on the ground (level 0, a tile with the pack's water colour
+in it and collision there, not in a `flowing` rectangle) with Ice known or
+an Ice Scroll in the bag opens the Cast picker for it; cast, the 3×3 tiles
+around the first unfrozen water tile ahead (up to `CAST_REACH`) freeze
+(`Map::freeze`, a bit per tile, gone with the map). The build makes each
+water tile's frozen twin (`FROZEN`), drawn in its place. Stepping onto ice
+slides the leader `SLIDE` pixels a tick that way, into the middle of the
+tiles across: it stops when something's in the way, then any direction
+slides again, or off the ice once square on a tile.
+
 ## Fishing
 
 With the `fishing-rod` item, facing a `fishing` rectangle, A casts, using
