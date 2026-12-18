@@ -619,7 +619,8 @@ two with one moved to a way it doesn't point (`Card::new`). A game, but
 a friendly one, earns each card played a point, and one more for each card it turns over; at
 `LEVELS` (16, 48 and 96 points) it goes up a level, its kind's strength
 and the level its strength (to 15), a gold pip beside it for each
-level; a note after the game says so. The player keeps `MAX_CARDS`;
+level: once the game's over, a card that went up one sparkles on the
+board, its new pip there, and a note after the game says so. The player keeps `MAX_CARDS`;
 one more is lost, and traps.
 Opponents play their own of each card in their deck, better the higher
 their skill (`Card::theirs`): a level for each skill past the first,

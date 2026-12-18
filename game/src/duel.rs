@@ -65,6 +65,8 @@ const GOLD: Rgb565 = Rgb565::new(31, 52, 8);
 const STAR_EDGE: Rgb565 = Rgb565::new(31, 43, 11);
 
 const FRAME: Rgb565 = Rgb565::new(7, 10, 3);
+/// A sparkle's arms round a card that went up a level.
+const SPARKLE: Rgb565 = Rgb565::new(31, 56, 8);
 const MAT: Rgb565 = Rgb565::new(22, 42, 13);
 const MAT_EDGE: Rgb565 = Rgb565::new(15, 26, 7);
 const MAT_LINE: Rgb565 = Rgb565::new(20, 39, 11);
@@ -158,6 +160,9 @@ pub struct Duel {
     ticks: u16,
     /// For what blinks.
     tick: u32,
+    /// The player's cards that went up a level with the game, by square,
+    /// sparkling on the board, their new pip there, once it's over.
+    sparkles: heapless::Vec<usize, HAND>,
     rng: u32,
     /// How it went, once it's over.
     result: Outcome,
@@ -231,6 +236,7 @@ impl Duel {
             message: heapless::String::new(),
             ticks: 0,
             tick: 0,
+            sparkles: heapless::Vec::new(),
             rng,
             result: Outcome::Playing,
             done: false,
@@ -561,6 +567,22 @@ impl Duel {
     fn finish(&mut self) -> Option<Sfx> {
         let (you, them) = (self.board.count(Side::You), self.board.count(Side::Them));
         self.phase = Phase::Over;
+        // What the game taught the player's cards, on the board: a level
+        // up sparkles.
+        let gains: heapless::Vec<(u8, u8), HAND> = self.gains().iter().copied().collect();
+        for (id, gain) in gains {
+            let at =
+                (0..SQUARES).find(|&at| matches!(self.shown.0[at], Square::Card(p) if p.id == id));
+            if let Some(at) = at
+                && let Square::Card(card) = &mut self.shown.0[at]
+            {
+                let before = card.level();
+                card.exp = card.exp.saturating_add(gain);
+                if card.level() > before {
+                    let _ = self.sparkles.push(at);
+                }
+            }
+        }
         let (outcome, sound) = match you.cmp(&them) {
             core::cmp::Ordering::Greater => {
                 self.say(format_args!("You win! {you} to {them}"));
@@ -857,6 +879,27 @@ impl Duel {
         for at in 0..SQUARES {
             self.draw_square(d, at)?;
         }
+        // Sparkles at a levelled card's corners, twinkling in turn.
+        for &at in &self.sparkles {
+            let area = square(at);
+            let corners = [
+                area.top_left,
+                area.top_left + Point::new(CELL - 1, 0),
+                area.top_left + Point::new(CELL - 1, CELL - 1),
+                area.top_left + Point::new(0, CELL - 1),
+            ];
+            for (k, middle) in corners.into_iter().enumerate() {
+                if (self.tick / 6 + k as u32).is_multiple_of(3) {
+                    continue;
+                }
+                let plus = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)];
+                let color = |(x, y): (i32, i32)| match x == 0 && y == 0 {
+                    true => WHITE,
+                    false => SPARKLE,
+                };
+                d.draw_iter(plus.map(|p| Pixel(middle + Point::new(p.0, p.1), color(p))))?;
+            }
+        }
         Ok(())
     }
 
@@ -1098,9 +1141,17 @@ mod tests {
         duel.update(A, &owned);
         assert_eq!(duel.yours[1].kept(), best, "the one left: no asking");
         // A game played, not friendly: a point each, more for what they
-        // turned.
+        // turned; the one a point short of a level up sparkles with it.
+        let mut owned = owned;
+        owned.0[1].exp = cards::LEVELS[0] - 1;
         let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], 0, false, &owned, &[], 4);
         play_out(&mut duel, &owned);
+        let levelled = |&at: &usize| matches!(duel.shown.0[at], Square::Card(p) if p.id == 1 && p.level() == 1);
+        assert!(
+            duel.sparkles.len() == 1 && duel.sparkles.iter().all(levelled),
+            "{:?}",
+            duel.sparkles
+        );
         assert_eq!(duel.gains().len(), HAND);
         assert!(duel.gains().iter().all(|&(_, exp)| exp >= 1));
         let yours = |side| {
