@@ -74,3 +74,6 @@
             (wait 20)
             (warp village entrance))))
       ("Nothing" (break)))))
+
+(on cast scan
+  (think "All these apples and cookies... Not once a fly."))

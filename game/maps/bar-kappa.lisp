@@ -17,3 +17,6 @@
     ("Nothing"
       (music)
       (say "Kappa: My own tune, then."))))
+
+(on cast scan
+  (think "Seven notes would do for any tune. Nobody ever asks for the lullaby, though."))

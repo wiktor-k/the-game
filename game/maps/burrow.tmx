@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="9">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="12">
  <properties>
   <property name="music" value="13 - Mystical"/>
   <property name="name" value="Snake's Burrow"/>
@@ -49,8 +49,8 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,1664,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,1325,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,1664,0,0,0,0,0,0,0,0,0,0,0,0,1325,0,
+0,0,1325,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1353,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
@@ -86,6 +86,19 @@
     <property name="facing" value="right"/>
    </properties>
    <point/>
+  </object>
+  <object id="9" name="hatch" x="328" y="110">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="10" name="to cellar" x="320" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="burrow-cellar"/>
+    <property name="secret" type="bool" value="true"/>
+    <property name="to" value="ladder"/>
+   </properties>
   </object>
  </objectgroup>
  <objectgroup id="6" name="npcs">
@@ -190,6 +203,12 @@
     <property name="facing" value="left"/>
    </properties>
    <point/>
+  </object>
+  <object id="11" name="hole" gid="1326" x="320" y="128" width="16" height="16">
+   <properties>
+    <property name="flat" type="bool" value="true"/>
+    <property name="secret" type="bool" value="true"/>
+   </properties>
   </object>
  </objectgroup>
 </map>

@@ -86,8 +86,7 @@ What the game can do that no map or list uses yet, to use where it fits:
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
 - Items: the Glass Scroll (Mirror), the Night Fang and the Thorn Blade,
-  not placed; `(kill n)` on a weapon; accessories raising LUK; the Study
-  Tome (AP x2) and the AP x3 Scroll; the Dew Ring.
+  not placed; `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.
 

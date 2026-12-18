@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="10" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="8" nextobjectid="8">
+ <properties>
+  <property name="music" value="13 - Mystical"/>
+  <property name="name" value="Old Cellar"/>
+ </properties>
+ <tileset firstgid="1" source="tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="tilesets/relief.tsx"/>
+ <tileset firstgid="1289" source="tilesets/relief-detail.tsx"/>
+ <tileset firstgid="1433" source="tilesets/nature.tsx"/>
+ <tileset firstgid="1937" source="tilesets/element.tsx"/>
+ <tileset firstgid="2177" source="tilesets/wall-simple.tsx"/>
+ <tileset firstgid="2287" source="tilesets/dungeon.tsx"/>
+ <tileset firstgid="2335" source="tilesets/collision.tsx"/>
+ <tileset firstgid="2336" source="tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="2360" source="tilesets/house.tsx"/>
+ <layer id="1" name="ground" width="10" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,430,430,431,430,430,430,430,430,0,
+0,430,430,430,430,430,432,430,430,0,
+0,431,434,430,430,434,430,432,430,0,
+0,430,430,430,432,430,430,431,430,0,
+0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="2" name="walls" width="10" height="8">
+  <data encoding="csv">
+2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,
+2227,1153,1154,1158,1159,1154,1158,1159,1155,2227,
+2227,1193,1194,1198,1199,1194,1198,1199,1195,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,0,0,0,0,0,0,0,0,2227,
+2227,2227,2227,2227,2227,2227,2227,2227,2227,2227
+</data>
+ </layer>
+ <layer id="3" name="furniture" width="10" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,2057,2058,0,0,0,
+0,0,0,0,0,2073,2074,0,0,0,
+0,0,0,0,0,0,0,0,2871,0,
+0,0,0,0,2099,2100,2101,0,2872,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="decor" width="10" height="8">
+  <data encoding="csv">
+0,0,1328,0,0,0,0,0,0,0,
+0,0,1340,0,0,0,0,0,0,0,
+0,0,1352,0,0,0,0,0,0,0,
+0,1353,0,0,0,0,0,0,0,0,
+0,0,0,0,0,1953,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,1325,0,
+0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="collision" width="10" height="8" opacity="0.5">
+  <data encoding="csv">
+2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
+2335,2335,0,2335,2335,2335,2335,2335,2335,2335,
+2335,0,0,0,0,0,0,0,2335,2335,
+2335,0,0,0,2335,2335,2335,0,2335,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,0,0,0,0,0,0,0,0,2335,
+2335,2335,2335,2335,2335,2335,2335,2335,2335,2335
+</data>
+ </layer>
+ <objectgroup id="6" name="markers">
+  <object id="1" name="ladder" x="40" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to burrow" x="32" y="32" width="16" height="16">
+   <properties>
+    <property name="map" value="burrow"/>
+    <property name="to" value="hatch"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="7" name="npcs">
+  <object id="3" name="chest" x="120" y="62">
+   <properties>
+    <property name="chest" value="study-tome"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="chest" x="24" y="110">
+   <properties>
+    <property name="chest" value="triple-scroll"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="5" name="bookcase" x="88" y="46">
+   <properties>
+    <property name="script">(on interact
+  (say &quot;Books on digging, tunnels and roots, every page dog-eared and scribbled over.&quot;))</property>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="desk" x="88" y="78">
+   <properties>
+    <property name="script">(on interact
+  (say &quot;An open book, its ink long dry: plans for a burrow under the whole village.&quot;))</property>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>

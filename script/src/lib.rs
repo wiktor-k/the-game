@@ -2686,14 +2686,15 @@ impl<'a> Compiler<'a> {
             .collect())
     }
 
-    /// Number of the spell named by `expr`, from skills.lisp.
+    /// Number of the spell named by `expr`, from skills.lisp: one cast on
+    /// the map, Scan too.
     fn spell(&self, expr: &Expr) -> Result<u16, String> {
         let id = symbol(expr)?;
         match self.skills.iter().position(|s| s.id == id) {
             Some(n)
                 if matches!(
                     self.skills[n].kind,
-                    SkillKind::Spell(..) | SkillKind::Heal(_)
+                    SkillKind::Spell(..) | SkillKind::Heal(_) | SkillKind::Scan
                 ) =>
             {
                 Ok(n as u16)

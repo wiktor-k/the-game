@@ -6253,6 +6253,58 @@ mod tests {
         );
     }
 
+    /// Scan cast on the map at someone with an `(on cast scan …)`: their
+    /// thought, in a bubble.
+    #[test]
+    fn scan_reads_minds() {
+        let mut game = Game::with_map(
+            Map::new(&assets::BURROW),
+            Point::new(20 * 16 + 8, 4 * 16 + 14),
+        );
+        let scan = assets::SKILL_IDS
+            .iter()
+            .position(|&id| id == "scan")
+            .unwrap();
+        game.party[0].learnt[scan] = 1;
+        game.party[0].mp = 50;
+        // The kappa alone, the snake's greeting gone with the snake.
+        game.npcs.retain(|npc| npc.def.name == "kappa");
+        (game.dialogue, game.pose) = (None, None);
+        press(
+            &mut game,
+            Buttons {
+                left: true,
+                ..Buttons::default()
+            },
+            3,
+        );
+        tap(
+            &mut game,
+            Buttons {
+                y: true,
+                ..Buttons::default()
+            },
+        );
+        for _ in 0..10 {
+            if game.menu.is_some() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.menu.is_some(), "no picker");
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        for _ in 0..5 {
+            game.update(Buttons::default());
+        }
+        let dialogue = game.dialogue.as_ref().expect("no thought");
+        assert!(
+            dialogue.thinking() && dialogue.text.contains("lullaby"),
+            "{}",
+            dialogue.text
+        );
+    }
+
     /// The mine's power: with blocks pushed into both breaks in the pipe,
     /// Bolt at the orb sends a spark all along it, and the spikes before
     /// the chest sink; with a break left, the spark dies there.

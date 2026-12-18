@@ -13,3 +13,6 @@
           ; Once in a while, a golden one.
           (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid)))
         ("No.")))))
+
+(on cast scan
+  (think "Worm. Worm worm. Worm?"))

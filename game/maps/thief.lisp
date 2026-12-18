@@ -20,3 +20,6 @@
                  (say "Go and see the world first. Return when you've grown a bit.")))
              (say "I need to test you. Go and steal some apples from the store.")))
     ("No" (say "Then beat it!"))))
+
+(on cast scan
+  (think "Don't look at the apples. Don't look at the apples."))

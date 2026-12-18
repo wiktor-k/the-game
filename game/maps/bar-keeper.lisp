@@ -3,3 +3,7 @@
   (face player)
   (say "Mole: Welcome to the Burrow. Dirt-cheap, all of it.")
   (shop spring-water cookie onigiri yakitori))
+
+; Scanned: the hatch to Grandpa's cellar, hidden in the far corner.
+(on cast scan
+  (think "Grandpa's old study is still down there. The hatch was in the far corner, past the owl."))

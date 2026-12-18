@@ -101,8 +101,8 @@ A passive scroll, `(passive (hp n))` or `(passive (mp n))`, burns into an
 accessory only: at each of the wearer's turns in battle, alive, n% of
 their most HP or MP comes back (`Stats::passive`, popups as healing
 does), never on the map. The Regen and Dew Scrolls give 10%, in the
-Sprout Band (behind the mine's spikes) and the Dew Ring (nothing gives
-that yet).
+Sprout Band (behind the mine's spikes) and the Dew Ring (a secret chest
+in Ben's house, Scan★ shows it).
 
 An accessory with `(catches)` (the Ink Charm) has a slot for the Empty
 Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker
@@ -473,10 +473,14 @@ absorbing), what it has to steal or else may drop, and its `(about …)`
 from `monsters.lisp`; A or B closes it. Mastered by uses, as Steal, it
 shows every foe in turn. The Scan Scroll teaches it, sold by the
 Burrow's snake. On the map, Scan at someone runs their `(on cast
-scan …)`, which may `(think …)`. Mastered, Y with nothing else ahead
-casts it around the leader (`CastAt::Reveal`): until they step `REVEAL`
-pixels from there, the map is grey (`scaled::Gray`) but for `secret` NPCs and warps, there
-in colour, and a ring shows how far it goes.
+scan …)`, which may `(think …)`: the Kappa, the Mole, Ben, the miner,
+the hen, the frog and the thief do, two of them about what Scan★ shows.
+Mastered, Y with nothing else ahead casts it around the leader
+(`CastAt::Reveal`): until they step `REVEAL` pixels from there, the map
+is grey (`scaled::Gray`) but for `secret` NPCs and warps, there in
+colour, and a ring shows how far it goes. Revealed so far: a hatch in
+the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
+Study Tome and the AP x3 Scroll), and a chest in Ben's house.
 
 ## Ice on water
 

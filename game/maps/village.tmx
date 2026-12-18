@@ -563,7 +563,11 @@
         (set ben-seeds))
       (do
         (say &quot;Still here? The river won't cross itself. Seeds?&quot;)
-        (shop turnip-seeds carrot-seeds cabbage-seeds)))))</property>
+        (shop turnip-seeds carrot-seeds cabbage-seeds)))))
+
+; Scanned: his ring, hidden at home (a secret chest there).
+(on cast scan
+  (think &quot;My Dew Ring's tucked away beside the dresser at home. Safe from the cabbages.&quot;))</property>
     <property name="sprite" value="OldMan"/>
    </properties>
    <point/>
