@@ -274,6 +274,10 @@ pub enum Op {
     /// The leader walks to the point with this name on the NPC's map, the
     /// party following; waits until they're there.
     Lead(String),
+    /// A spark runs along the line (a polyline) with this name on the
+    /// NPC's map, as far as a plate that's not pressed; waits until it's
+    /// done.
+    Spark(String),
     /// Takes one of the item picked by the last `Use`.
     TakePicked,
     /// A battle against the NPC with this name on the map, as this monster;
@@ -566,7 +570,7 @@ impl Op {
             }
             Op::Open => "Op::Open".into(),
             Op::Lock => "Op::Lock".into(),
-            Op::Warp { .. } | Op::Lead(_) => {
+            Op::Warp { .. } | Op::Lead(_) | Op::Spark(_) => {
                 unreachable!("the build numbers warps once it knows the maps")
             }
         }
@@ -3811,6 +3815,10 @@ impl<'a> Compiler<'a> {
             "lead" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Lead(symbol(&args[0])?.to_owned()));
+            }
+            "spark" if !self.monster => {
+                arity(1..=1)?;
+                self.ops.push(Op::Spark(symbol(&args[0])?.to_owned()));
             }
             "warp" => {
                 arity(2..=2)?;

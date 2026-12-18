@@ -103,6 +103,84 @@ const MAX_JUMP: i32 = 48;
 const JUMP_SPEED: u8 = 2;
 /// How high a jump goes over the middle of a gap, in pixels.
 const JUMP_HEIGHT: i32 = 10;
+/// How fast a spark runs, in pixels a tick, how far apart the glints it
+/// leaves are, in ticks, and how long they last.
+const SPARK_SPEED: i32 = 2;
+const SPARK_GLINTS: u16 = 2;
+const SPARK_FADE: u16 = 7 * SPARK_GLINTS;
+/// How long the arc behind a spark is, in ticks of its run, and the
+/// colour it glows.
+const SPARK_ARC: u16 = 14;
+const SPARK_GLOW: Rgb565 = Rgb565::new(31, 56, 6);
+
+/// A spark running along a line on the map ([`npc::Op::Spark`]), leaving
+/// glints behind it: its points, ticks since it set off and when it
+/// stopped, at a plate with nothing on it or the end.
+pub struct Spark {
+    line: &'static [Point],
+    ticks: u16,
+    stopped: Option<u16>,
+}
+
+impl Spark {
+    pub fn new(line: &'static [Point]) -> Self {
+        Self {
+            line,
+            ticks: 0,
+            stopped: None,
+        }
+    }
+
+    /// Where it is `ticks` after setting off; `None` past the end.
+    fn at(&self, ticks: u16) -> Option<Point> {
+        let mut left = i32::from(ticks) * SPARK_SPEED;
+        for pair in self.line.windows(2) {
+            let d = pair[1] - pair[0];
+            let len = d.x.abs().max(d.y.abs());
+            if left <= len {
+                return Some(pair[0] + d * left / len.max(1));
+            }
+            left -= len;
+        }
+        None
+    }
+
+    /// A crackling arc along the line just behind it, while it runs, and
+    /// glints where it's been lately, each through its frames.
+    fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        use embedded_graphics::primitives::{Line, PrimitiveStyle};
+        let head = self.stopped.unwrap_or(self.ticks);
+        if self.stopped.is_none() {
+            // Kinks every couple of pixels, jumping about every other tick.
+            let jitter = |t: u16| {
+                let h =
+                    u32::from(t).wrapping_mul(2_654_435_761) ^ (u32::from(self.ticks / 2) * 40_503);
+                let h = h ^ (h >> 13);
+                Point::new((h % 7) as i32 - 3, ((h >> 8) % 7) as i32 - 3)
+            };
+            let kinks = (head.saturating_sub(SPARK_ARC)..=head).rev();
+            let kinks = kinks.filter_map(|t| Some(self.at(t)? + jitter(t) * i32::from(t != head)));
+            let mut last = None;
+            for at in kinks {
+                if let Some(from) = last {
+                    for (color, width) in [(SPARK_GLOW, 3), (ui::WHITE, 1)] {
+                        let style = PrimitiveStyle::with_stroke(color, width);
+                        Line::new(from, at).into_styled(style).draw(d)?;
+                    }
+                }
+                last = Some(at);
+            }
+        }
+        let since = self.ticks.saturating_sub(SPARK_FADE - 1);
+        for t in (since..=head).filter(|t| t % SPARK_GLINTS == 0) {
+            if let Some(at) = self.at(t) {
+                let age = (self.ticks - t) / SPARK_GLINTS * battle::FX_FRAME;
+                battle::draw_effect(d, &assets::FX_GLINT, 10, at, age)?;
+            }
+        }
+        Ok(())
+    }
+}
 /// Ticks music notes rise, see [`npc::Op::Notes`].
 const MUSIC_TICKS: u16 = 45;
 /// Ticks a script's `(emote …)` bubble shows.
@@ -414,6 +492,8 @@ pub struct Game {
     spell_fx: Option<(usize, Point, u16)>,
     /// Puffs of smoke where NPCs vanished, and ticks since.
     puffs: heapless::Vec<(Point, u16), 4>,
+    /// A spark running along a line, see [`Spark`].
+    spark: Option<Spark>,
     /// A scene's light in eighths, and what it fades to, see
     /// [`npc::Op::Fade`]; as usual again on another map.
     scene_light: (u8, u8),
@@ -703,6 +783,7 @@ impl Game {
             sleep: None,
             healing: None,
             puffs: heapless::Vec::new(),
+            spark: None,
             scene_light: (8, 8),
             holding: None,
             slide: None,
@@ -1448,6 +1529,7 @@ impl Game {
             return;
         }
         let members = self.party.len();
+        self.update_spark();
         self.update_npcs();
         let feet = self.player.feet();
         let defs = self.map.birds();
@@ -2237,6 +2319,7 @@ impl Game {
         self.arrived = self.map.warp_at(self.player.feet());
         self.scatter_monsters();
         self.puffs.clear();
+        self.spark = None;
         self.emotes.clear();
         self.notes_up.clear();
         self.scene_light = (8, 8);
@@ -2320,6 +2403,32 @@ impl Game {
                 return;
             }
             self.record_step();
+        }
+    }
+
+    /// A tick of a spark's run: on along its line, out at a plate with
+    /// nothing on it (in a puff), or at the line's end; gone once its
+    /// glints have faded.
+    fn update_spark(&mut self) {
+        let Some(spark) = &mut self.spark else {
+            return;
+        };
+        spark.ticks += 1;
+        if let Some(end) = spark.stopped {
+            if spark.ticks > end + SPARK_FADE {
+                self.spark = None;
+            }
+            return;
+        }
+        let Some(at) = spark.at(spark.ticks) else {
+            spark.stopped = Some(spark.ticks - 1);
+            return;
+        };
+        let (plates, flags) = (self.map.plates(), &self.flags);
+        if (plates.iter()).any(|&(area, flag)| area.contains(at) && !flags[usize::from(flag)]) {
+            spark.stopped = Some(spark.ticks);
+            let _ = self.puffs.push((at, 0));
+            self.play(Sfx::Denied);
         }
     }
 
@@ -2498,6 +2607,7 @@ impl Game {
                 joined_at: &mut self.joined_at,
                 stage: &mut stage,
                 lead: &mut lead,
+                spark: &mut self.spark,
                 player: &self.player,
                 actors: &actors,
             };
@@ -2873,6 +2983,9 @@ impl Game {
         self.weather.draw(&mut world)?;
         for &(at, t) in &self.puffs {
             battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
+        }
+        if let Some(spark) = &self.spark {
+            spark.draw(&mut world)?;
         }
         // Gear held up: rising out of the hands, then blinking.
         if let Some((item, t)) = self.holding
@@ -6141,8 +6254,8 @@ mod tests {
     }
 
     /// The mine's power: with blocks pushed into both breaks in the pipe,
-    /// Bolt at the orb powers it, and the spikes before the chest sink;
-    /// with a break left, the spark dies.
+    /// Bolt at the orb sends a spark all along it, and the spikes before
+    /// the chest sink; with a break left, the spark dies there.
     #[test]
     fn bolt_powers_the_mine() {
         let walk = |dir: Dir| {
@@ -6198,7 +6311,16 @@ mod tests {
             assert!(game.menu.is_some(), "no picker");
             tap(game, PRESS_A);
             until_cast(game);
-            said(game, 10)
+            // How far the spark got.
+            let mut reached = None;
+            for _ in 0..300 {
+                game.update(Buttons::default());
+                if let Some(spark) = &game.spark {
+                    reached = spark.at(spark.stopped.unwrap_or(spark.ticks));
+                }
+            }
+            assert!(game.spark.is_none());
+            reached.expect("no spark")
         };
         let mut game = Game::with_map(
             Map::new(&assets::CAVE),
@@ -6219,7 +6341,10 @@ mod tests {
             push(&mut game, Dir::Up);
         }
         assert!(flag(&game, "here:pipe-east"));
-        assert!(cast(&mut game).contains("dies at a break"));
+        // Through the east one, out at the west.
+        let west = Rectangle::new(Point::new(44, 5) * 16, Size::new(16, 16));
+        let reached = cast(&mut game);
+        assert!(west.contains(reached), "{reached:?}");
         assert!(!flag(&game, "mine-power"));
         // The west one.
         go(&mut game, 46, 6);
@@ -6231,7 +6356,11 @@ mod tests {
             push(&mut game, Dir::Up);
         }
         assert!(flag(&game, "here:pipe-west"));
-        assert!(cast(&mut game).contains("spikes sink"));
+        let reached = cast(&mut game);
+        assert!(
+            reached.x < 42 * 16 + 9 && reached.y < 4 * 16,
+            "short: {reached:?}"
+        );
         assert!(flag(&game, "mine-power"));
         // Through to the chest.
         go(&mut game, 40, 6);

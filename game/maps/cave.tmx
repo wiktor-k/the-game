@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="48">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="49">
  <properties>
   <property name="exit" value="village cave-door"/>
   <property name="music" value="2 - The Cave"/>
@@ -231,6 +231,9 @@
   <object id="24" name="gap" x="768" y="208" width="16" height="32"/>
   <object id="25" name="gap" x="816" y="208" width="16" height="32"/>
   <object id="26" name="gap" x="688" y="304" width="32" height="16"/>
+  <object id="48" name="wire" x="832" y="88">
+   <polyline points="0,0 -152,0 -152,-38"/>
+  </object>
   <object id="27" name="plate" x="704" y="80" width="16" height="16">
    <properties>
     <property name="flag" value="here:pipe-west"/>
@@ -404,19 +407,19 @@
   <object id="29" name="orb" gid="2314" x="832" y="96" width="16" height="16">
    <properties>
     <property name="script">(on interact
-  (say &quot;A dull glass orb sits on an iron post. A pipe runs from it along the wall, broken in two places.&quot;)
+  (say &quot;A dull glass orb on an iron post.&quot;)
   (unless (can-cast bolt)
     (say &quot;The glass is cold. It looks like it wants a spark.&quot;))
   (take-spell))
 
+; The spark runs down the pipe, as far as it's whole.
 (on cast bolt
   (sound thunder)
   (flash)
-  (if (and here:pipe-west here:pipe-east)
-    (do (set mine-power)
-      (sound boom)
-      (say &quot;The orb flares blue! Power hums down the pipe, and the spikes sink into the floor.&quot;))
-    (say &quot;The orb flickers. The spark runs down the pipe and dies at a break.&quot;)))
+  (spark wire)
+  (when (and here:pipe-west here:pipe-east)
+    (set mine-power)
+    (sound rock)))
 (on cast else
   (say &quot;Nothing. It wants a spark.&quot;))</property>
     <property name="unless" value="mine-power"/>

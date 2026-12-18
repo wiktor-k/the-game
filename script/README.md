@@ -738,6 +738,24 @@ script waits until they're there (or stuck).
 (lead ambush-spot)
 ```
 
+## `spark`
+
+```
+(spark line)
+```
+
+Map. A spark runs along the polyline named `line` on this map, from its
+first point, and fizzles out at the first `plate` on the way that has no
+block on it; the script waits until it's done. Check the plates' flags
+after it for what it reached.
+
+```lisp
+(on cast bolt
+  (spark wire)
+  (when (and here:pipe-west here:pipe-east)
+    (set mine-power)))
+```
+
 ## `camera`
 
 ```

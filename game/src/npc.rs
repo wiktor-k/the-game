@@ -371,6 +371,9 @@ pub enum Op {
     /// The leader walks to `SCRIPT_WARPS[n]`'s point on this map; waits
     /// until they're there.
     Lead(u16),
+    /// A spark runs along `SCRIPT_LINES[n]`, see [`crate::Spark`]; waits
+    /// until it's done.
+    Spark(u16),
     /// Takes one of what was picked, see [`Op::Use`].
     TakePicked,
     /// A battle against the NPC named `npc` as monster `monster`; waits
@@ -654,6 +657,8 @@ pub struct World<'a> {
     pub stage: &'a mut Option<Stage>,
     /// Where a script leads the party, see [`Op::Lead`].
     pub lead: &'a mut Option<&'static Warp>,
+    /// A spark on its way, see [`Op::Spark`].
+    pub spark: &'a mut Option<crate::Spark>,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
@@ -731,6 +736,8 @@ enum Wait {
     Sleep,
     /// Until the leader is where a script leads them.
     Lead,
+    /// Until a spark has run its course.
+    Spark,
     /// Until the screen has faded.
     Fade,
     /// Until the player picks an item, or doesn't; where to go then.
@@ -955,6 +962,7 @@ impl Npc {
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Lead if world.lead.is_some() => break,
+                Wait::Spark if world.spark.is_some() => break,
                 Wait::Fade if world.light.0 != world.light.1 => break,
                 Wait::Pick(otherwise) => match *world.pick {
                     Pick::Asking { .. } | Pick::Casting { .. } => break,
@@ -1282,6 +1290,12 @@ impl Npc {
                 Op::Lead(n) => {
                     *world.lead = Some(&SCRIPT_WARPS[usize::from(n)]);
                     thread.wait = Wait::Lead;
+                }
+                Op::Spark(n) => {
+                    *world.spark = Some(crate::Spark::new(
+                        crate::assets::SCRIPT_LINES[usize::from(n)],
+                    ));
+                    thread.wait = Wait::Spark;
                 }
                 Op::GiveGold(gold) => {
                     let gold = world.num(gold);

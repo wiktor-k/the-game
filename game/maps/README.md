@@ -58,7 +58,10 @@ one, and a `script-file` is found next to its map.
   world check takes plates as pressed once their map is reached. In
   `cave.tmx`, blocks go into the two breaks in a pipe (plates with
   `here:pipe-west` and `here:pipe-east`); the orb's `(on cast bolt …)`
+  sends a `(spark wire)` along the pipe, which stops at a break, and
   sets `mine-power` only with both pressed, and the spikes go.
+- A polyline object with a name is a line for a script's `(spark name)`
+  to run along, from its first point.
 - Rectangle objects named `gap` mark what the party jumps over, like a
   chasm between ledges or boulders: holding a direction into one a
   moment jumps to the nearest spot past it with room, up to `MAX_JUMP`

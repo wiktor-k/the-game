@@ -707,6 +707,25 @@ fn main() {
         warps.join(", ")
     )
     .unwrap();
+    // Where scripts' `(spark line)` run, numbered as the ops have them.
+    let lines: Vec<String> = (ctx.lines.iter())
+        .map(|(map, name)| {
+            let parts = maps.iter().find(|m| m.name == *map).unwrap();
+            let Some(line) = parts.lines.get(name) else {
+                panic!("{map}: a script's (spark {name}): no polyline named \"{name}\"");
+            };
+            let points: Vec<String> = (line.iter())
+                .map(|(x, y)| format!("Point::new({x}, {y})"))
+                .collect();
+            format!("&[{}]", points.join(", "))
+        })
+        .collect();
+    writeln!(
+        code,
+        "pub static SCRIPT_LINES: &[&[Point]] = &[{}];",
+        lines.join(", ")
+    )
+    .unwrap();
     for (n, plot) in ctx.plots.iter().enumerate() {
         writeln!(code, "static PLOT_{n}: Plot = {plot};").unwrap();
     }
@@ -855,6 +874,9 @@ struct Context {
     /// Map and point of each script's `(warp …)` and `(lead …)`, see
     /// `SCRIPT_WARPS`.
     warps: Vec<(String, String)>,
+    /// The lines scripts' `(spark …)` run along, by map and name, numbered
+    /// as in `SCRIPT_LINES`.
+    lines: Vec<(String, String)>,
     /// The map whose scripts are compiled, for `(lead …)`.
     map: String,
     /// Garden squares, `Plot` expressions, see `PLOTS`.
@@ -1129,6 +1151,8 @@ struct MapParts {
     fishing: Vec<(i32, i32, u32, u32, String)>,
     /// Named point objects: position and facing, if given.
     points: HashMap<String, ((i32, i32), Option<String>)>,
+    /// Named polylines, for `(spark …)`: their points.
+    lines: HashMap<String, Vec<(i32, i32)>>,
     /// x, y, width, height, target map and point.
     warps: Vec<WarpParts>,
     /// `NpcDef` expressions.
@@ -1217,6 +1241,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         gaps: Vec::new(),
         plates: Vec::new(),
         points: HashMap::new(),
+        lines: HashMap::new(),
         warps: Vec::new(),
         npcs: Vec::new(),
         birds: Vec::new(),
@@ -1620,6 +1645,19 @@ fn add_layer(
                         height as u32,
                         to,
                     ));
+                } else if let tiled::ObjectShape::Polyline { points } = &object.shape
+                    && !object.name.is_empty()
+                {
+                    let (x, y) = (object.x, object.y);
+                    let line = points
+                        .iter()
+                        .map(|&(px, py)| ((x + px) as i32, (y + py) as i32));
+                    if (parts.lines)
+                        .insert(object.name.clone(), line.collect())
+                        .is_some()
+                    {
+                        return Err(format!("two lines named \"{}\"", object.name));
+                    }
                 } else if matches!(object.shape, tiled::ObjectShape::Point(..))
                     && !object.name.is_empty()
                 {
@@ -2302,6 +2340,14 @@ fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
         .map(|op| match op {
             script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
             script::Op::Lead(point) => format!("Op::Lead({})", warp(&ctx.map.clone(), point, ctx)),
+            script::Op::Spark(line) => {
+                let key = (ctx.map.clone(), line.clone());
+                let n = (ctx.lines.iter().position(|l| *l == key)).unwrap_or_else(|| {
+                    ctx.lines.push(key);
+                    ctx.lines.len() - 1
+                });
+                format!("Op::Spark({n})")
+            }
             script::Op::Music(Some(name)) => {
                 let track = ctx
                     .track(name)

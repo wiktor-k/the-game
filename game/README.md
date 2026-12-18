@@ -490,6 +490,15 @@ slides the leader `SLIDE` pixels a tick that way, into the middle of the
 tiles across: it stops when something's in the way, then any direction
 slides again, or off the ice once square on a tile.
 
+## Sparks
+
+`(spark line)` sets a `Spark` off along a named polyline
+(`SCRIPT_LINES`, numbered by the build as `SCRIPT_WARPS` are):
+`SPARK_SPEED` pixels a tick, a crackling arc `SPARK_ARC` ticks long
+behind it and glints left along the way. At a plate with no block on
+it, it goes out in a puff; the script waits until it's done and reads
+the plates' flags.
+
 ## Jumping gaps
 
 Holding a direction into a `gap` rectangle (`MapData::gaps`) for
