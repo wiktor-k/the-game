@@ -574,33 +574,7 @@
   </object>
   <object id="20" name="villager" x="184" y="206">
    <properties>
-    <property name="script">(on start
-  (loop
-    (wander 3)
-    (one-of
-      (wait 40)
-      (wait 90)
-      (do (wander 3) (wait 30))
-      (do (face left) (wait 50) (face right) (wait 50))
-      (do (face down) (wait 120)))))
-
-(on interact
-  (face player)
-  ; A rock scroll for the rubble, only while it's there and the party has
-  ; none: one to read at the rubble, not to use up in battles.
-  (if rubble-cleared
-    (say &quot;Was that a boom from the mine? Be careful down there.&quot;)
-    (if (has rock-scroll)
-      (say &quot;Read that rock scroll at the rubble, and stand well back!&quot;)
-      (if seen-rubble
-        (do
-          (say &quot;Rubble in the old mine? My husband works down there.&quot;
-               &quot;He keeps a rock scroll for that in our shed. Take it, and stand well back!&quot;)
-          (give rock-scroll))
-        (do
-          (say &quot;Lovely day for a walk!&quot;)
-          (when met-old-man
-            (say &quot;Old Ben told you about the bridge? He tells everyone.&quot;)))))))</property>
+    <property name="script-file" type="file" value="miners-wife.lisp"/>
     <property name="sprite" value="Villager2"/>
    </properties>
    <point/>

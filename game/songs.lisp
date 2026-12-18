@@ -23,3 +23,18 @@
   (notes right right up a a up right left down down left right)
   (beats 4 4 4 4 4 4 4 4 4 4 4 6)
   "A happy tune.")
+; Twinkle, Twinkle, Little Star, its first line.
+(song twinkle "Twinkle"
+  (notes down down a a x x a)
+  (beats 4 4 4 4 4 4 8)
+  "A nursery tune, for falling asleep.")
+; Frere Jacques, Are You Sleeping?
+(song frere "Frere Jacques"
+  (notes down left right down down left right down right up a)
+  (beats 4 4 4 4 4 4 4 4 4 4 8)
+  "A round for waking up.")
+; Wagner's Bridal Chorus.
+(song bridal "Bridal Chorus"
+  (notes down up up up down a right up)
+  (beats 5 4 1 10 5 4 1 10)
+  "Here comes the bride.")

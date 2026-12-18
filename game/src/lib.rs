@@ -111,6 +111,9 @@ const JUMP_HEIGHT: i32 = 10;
 const SPARK_SPEED: i32 = 2;
 /// How far a song on the Pan Flute is heard, in pixels.
 const SONG_REACH: i32 = 64;
+/// The event of `(on song else …)`: a song heard without a section of its
+/// own.
+const SONG_ELSE: &str = "song:else";
 const SPARK_GLINTS: u16 = 2;
 const SPARK_FADE: u16 = 7 * SPARK_GLINTS;
 /// How long the arc behind a spark is, in ticks of its run, and the
@@ -2537,7 +2540,8 @@ impl Game {
     }
 
     /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
-    /// their `(on song …)`; the Lullaby puts monsters there to sleep, and
+    /// their `(on song …)`, or `(on song else …)` for a song without one;
+    /// the Lullaby puts monsters there to sleep, and
     /// the Sun Song clears the rain away, for the day.
     fn sing(&mut self, song: usize) {
         let feet = self.player.feet();
@@ -2546,7 +2550,9 @@ impl Game {
             if song == assets::LULLABY && npc.monster.is_some() {
                 npc.asleep = true;
             }
-            npc.trigger(assets::SONGS[song].event);
+            let event = assets::SONGS[song].event;
+            let own = npc.def.events.iter().any(|&(e, _)| e == event);
+            npc.trigger(if own { event } else { SONG_ELSE });
         }
         let raining = &mut self.flags[usize::from(assets::RAINING)];
         if song == assets::SUN_SONG && *raining {

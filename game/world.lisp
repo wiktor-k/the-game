@@ -21,9 +21,3 @@
 (allow start-hide grod-system-domow at-328-300)
 
 ; To fix: we need ice on the water to reach that chest
-
-; To fix: nothing gives the Iron Anklet, nor so its Sloth Scroll, nor what
-; that purifies into.
-(allow unused iron-anklet)
-(allow unused sloth-scroll)
-(allow unused haste-scroll)

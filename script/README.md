@@ -96,7 +96,8 @@ Sections:
 - `(on event name …)`: when a script triggers `name`, see `trigger`; it
   runs instead of what was running, as talking does.
 - `(on song id …)`: when a song from `songs.lisp` is played on the Pan
-  Flute nearby, see `teach-song`; as an event.
+  Flute nearby, see `teach-song`; as an event. `(on song else …)`: any
+  song without a section of its own.
 
 Scripts run alongside the game: a text box doesn't stop anything, and
 walking away closes it (further than `TALK_RANGE`, or a little further than

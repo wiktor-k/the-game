@@ -3172,10 +3172,11 @@ impl<'a> Compiler<'a> {
                 named(&mut script.items, "item")?
             }
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
-            // The Pan Flute playing a song nearby.
+            // The Pan Flute playing a song nearby; `else`, any song without
+            // a section of its own.
             ("on", Some("song"), false) => {
                 let song = args.get(1).map(symbol).transpose()?.unwrap_or_default();
-                if !self.songs.iter().any(|s| s.id == song) {
+                if song != "else" && !self.songs.iter().any(|s| s.id == song) {
                     let at = args.get(1).map_or(line, Expr::pos);
                     return Err(format!("line {at}: no song {song}"));
                 }

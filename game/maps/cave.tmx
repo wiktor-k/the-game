@@ -361,15 +361,7 @@
   <object id="13" name="miner" x="296" y="318">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script">(on interact
-  (face player)
-  (say &quot;Careful! Something hisses in the dark further in.&quot;
-       &quot;I saw a chest up on that ledge, but how do you get up there?&quot;)
-  (unless rubble-cleared
-    (say &quot;The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.&quot;)))
-
-(on cast scan
-  (think &quot;Up east there's an orb that lit the whole mine once. A spark would do it, if the pipe were whole.&quot;))</property>
+    <property name="script-file" type="file" value="miner.lisp"/>
     <property name="sprite" value="Caveman"/>
    </properties>
    <point/>

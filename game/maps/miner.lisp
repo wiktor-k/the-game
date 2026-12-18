@@ -1,0 +1,29 @@
+; The miner by the mine's entrance.
+(on interact
+  (face player)
+  (say "Careful! Something hisses in the dark further in."
+       "I saw a chest up on that ledge, but how do you get up there?")
+  (unless rubble-cleared
+    (say "The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.")))
+
+(on cast scan
+  (think "Up east there's an orb that lit the whole mine once. A spark would do it, if the pipe were whole."))
+
+; His waking song, the first time: the Iron Anklet he can't wear any more.
+(on song frere
+  (face player)
+  (emote love)
+  (unless miner-anklet
+    (set miner-anklet)
+    (say "Miner: Ha! My old waking song. Here, too heavy for me these days.")
+    (give iron-anklet)))
+(on song else (emote content))
+
+(test "his waking song: the Iron Anklet, once"
+  (no-monsters)
+  (give pan-flute)
+  (learn-song frere)
+  (play frere)
+  (expect (has iron-anklet))
+  (play frere)
+  (expect (not (has iron-anklet 2))))
