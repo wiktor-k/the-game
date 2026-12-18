@@ -510,6 +510,10 @@ fn symbols(
                 symbol(parts.get(1)).unwrap_or(head).to_owned(),
                 SymbolKind::CONSTANT,
             ),
+            "test" => match parts.get(1) {
+                Some(script::Expr::Str(name, _)) => (name.clone(), SymbolKind::METHOD),
+                _ => (head.to_owned(), SymbolKind::METHOD),
+            },
             _ => (
                 symbol(parts.get(1)).unwrap_or(head).to_owned(),
                 SymbolKind::FUNCTION,
@@ -517,15 +521,17 @@ fn symbols(
         };
         let detail = match (head, parts.get(2)) {
             ("on", _) => None,
+            ("test", _) => Some(head.to_owned()),
             (_, Some(script::Expr::Str(text, _))) => Some(format!("{head} \"{text}\"")),
             _ => Some(head.to_owned()),
         };
         let start = at(pos);
         let range = Range::new(start, lists.get(k + 1).map_or(until, |&(_, p)| at(p)));
-        let children = match head == "on" {
-            true => tree(&parts[1..], lines),
-            false if inner => Vec::new(),
-            false => symbols(&parts[1..], range.end, lines, true),
+        let children = match head {
+            "on" => tree(&parts[1..], lines, false),
+            "test" => tree(parts.get(2..).unwrap_or_default(), lines, false),
+            _ if inner => Vec::new(),
+            _ => symbols(&parts[1..], range.end, lines, true),
         };
         #[allow(deprecated)]
         found.push(DocumentSymbol {
@@ -545,11 +551,30 @@ fn symbols(
 /// A symbol for each list among `exprs`, and each list in those: a
 /// script's commands, named by their first word, with the plain words
 /// after it as the detail.
-fn tree(exprs: &[script::Expr], lines: &[&str]) -> Vec<DocumentSymbol> {
+fn tree(exprs: &[script::Expr], lines: &[&str], cond: bool) -> Vec<DocumentSymbol> {
     let mut found = Vec::new();
     for e in exprs {
         let script::Expr::List(parts, pos) = e else {
             continue;
+        };
+        // What it is shows in its icon: a condition, what branches or
+        // loops, a question and its answers, what's said, the rest.
+        let head = symbol(parts.first());
+        let kind = match head {
+            _ if cond => SymbolKind::BOOLEAN,
+            Some("if" | "when" | "unless" | "loop" | "break" | "end" | "do" | "one-of") => {
+                SymbolKind::OPERATOR
+            }
+            Some("ask") => SymbolKind::ENUM,
+            Some("say" | "think") => SymbolKind::STRING,
+            Some("expect") => SymbolKind::KEY,
+            None if matches!(parts.first(), Some(script::Expr::Str(..))) => SymbolKind::ENUM_MEMBER,
+            _ => SymbolKind::FUNCTION,
+        };
+        // An answer by its text.
+        let name = match parts.first() {
+            Some(script::Expr::Str(text, _)) => format!("{text:?}"),
+            _ => head.unwrap_or("(…)").to_owned(),
         };
         let words: Vec<String> = (parts.iter().skip(1))
             .filter_map(|p| match p {
@@ -565,12 +590,21 @@ fn tree(exprs: &[script::Expr], lines: &[&str]) -> Vec<DocumentSymbol> {
             detail.push('…');
         }
         let start = line_column(lines, *pos);
-        let children = tree(parts, lines);
+        // A branch's or an expect's condition, and what's in it.
+        let children = match head {
+            _ if cond => tree(parts, lines, true),
+            Some("if" | "when" | "unless" | "expect") if parts.len() > 1 => {
+                let mut children = tree(&parts[1..2], lines, true);
+                children.extend(tree(&parts[2..], lines, false));
+                children
+            }
+            _ => tree(parts, lines, false),
+        };
         #[allow(deprecated)]
         found.push(DocumentSymbol {
-            name: symbol(parts.first()).unwrap_or("(…)").to_owned(),
+            name,
             detail: (!detail.is_empty()).then_some(detail),
-            kind: SymbolKind::FUNCTION,
+            kind,
             tags: None,
             deprecated: None,
             range: Range::new(start, close(lines, *pos)),
@@ -1210,6 +1244,32 @@ mod tests {
             .map(|s| (s.name.as_str(), s.detail.as_deref()))
             .collect();
         assert_eq!(inside, [("say", Some("\"a ) b\"")), ("heal", Some("3"))]);
+        // A question's answers by their text; a branch's condition apart.
+        let src = "(on interact (ask \"Go?\" (\"Yes\" (when (has key) (say \"Ok\"))) (\"No\")))";
+        let found = outline(src);
+        let ask = &found[0].children.as_deref().unwrap()[0];
+        assert_eq!(ask.kind, SymbolKind::ENUM);
+        let answers = ask.children.as_deref().unwrap();
+        assert_eq!(names(answers), ["\"Yes\"", "\"No\""]);
+        let when = &answers[0].children.as_deref().unwrap()[0];
+        let kinds: Vec<_> = when
+            .children
+            .iter()
+            .flatten()
+            .map(|s| (s.name.as_str(), s.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            [("has", SymbolKind::BOOLEAN), ("say", SymbolKind::STRING)]
+        );
+        assert_eq!(when.kind, SymbolKind::OPERATOR);
+        // A test by its name, its steps in it.
+        let found = outline("(test \"walks\" (walk-to orb) (talk))");
+        let test = &found[0];
+        assert_eq!(
+            (test.name.as_str(), names(test.children.as_deref().unwrap())),
+            ("walks", vec!["walk-to".to_owned(), "talk".to_owned()])
+        );
         let monsters = std::fs::read_to_string(game("monsters.lisp")).unwrap();
         let found = outline(&monsters);
         let kagemaru = found.iter().find(|s| s.name == "kagemaru").unwrap();

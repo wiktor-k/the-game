@@ -33,7 +33,10 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   character in `party.lisp`, as the compiler looks), what they say on
   hover, their uses as references, and completion after a `{`.
 - Outline: a file's forms, `on start`, `on event chase`, or the id each
-  defines (`apple`, `kagemaru`), a monster's `on` sections inside it.
+  defines (`apple`, `kagemaru`), a monster's `on` sections inside it,
+  tests by name; down to every command, its icon saying what it is: a
+  branch or loop, its condition, a question and its answers by their
+  text, what's said, an `expect`.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.
