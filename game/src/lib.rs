@@ -1324,6 +1324,7 @@ impl Game {
             match flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]) {
                 flute::Step::Nothing => {}
                 flute::Step::Note(n) => self.play(assets::NOTE_SFX[usize::from(n)]),
+                flute::Step::Next => self.play(Sfx::Cursor),
                 flute::Step::Away(song) => {
                     self.flute = None;
                     let loud = AudioEvent::MusicVolume {
@@ -4166,8 +4167,8 @@ mod tests {
 
     /// The Burrow's bar: Kappa plays, notes rising; the first time he
     /// gives his flute; he teaches the Lullaby till it's played right
-    /// after him; asked then, a sad song or a happy one, then its own
-    /// again.
+    /// after him, then the Sun Song and Ode to Joy; asked then, a sad
+    /// song or a happy one, then its own again.
     #[test]
     fn kappa_plays_on_request() {
         let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
@@ -4190,7 +4191,17 @@ mod tests {
             b
         };
         let wrong = [(lullaby.notes[0] + 1) % 7];
-        for (notes, then) in [(&wrong[..], "Not quite"), (lullaby.notes, "nod off")] {
+        let songs = &assets::SONGS;
+        let taught = [
+            (&wrong[..], "Not quite"),
+            (lullaby.notes, "nod off"),
+            (songs[assets::SUN_SONG].notes, "rain"),
+            (
+                songs.iter().find(|s| s.name == "Ode to Joy").unwrap().notes,
+                "",
+            ),
+        ];
+        for (notes, then) in taught {
             tap(&mut game, PRESS_A);
             for _ in 0..60 {
                 if game.flute.is_some() {
@@ -4217,7 +4228,7 @@ mod tests {
                 tap(&mut game, PRESS_A);
             }
         }
-        assert!(game.flags[usize::from(lullaby.flag)]);
+        assert!(songs.iter().all(|s| game.flags[usize::from(s.flag)]));
         assert_eq!(game.inventory[assets::PAN_FLUTE], 1);
         game.update(Buttons::default());
         assert!(game.dialogue.is_none(), "more said");

@@ -1,6 +1,9 @@
-//! The Pan Flute: a note on each button but B, low to high ↓ ← → ↑ A X Y,
+//! The Pan Flute: a note on each button but B, low to high ↓ ← → ↑ A X Y
+//! (G A B C D E F),
 //! and the songs from `songs.lisp` once learnt, played by their notes in
 //! a row; learnt by playing them after their notes shown.
+
+use core::fmt::Write;
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -29,19 +32,22 @@ const MAX_NOTES: usize = 12;
 const LEAD: u16 = 24;
 const BEAT: u16 = 14;
 const AFTER: u16 = 40;
+/// Between the staff's lines, in pixels: a note a half of it.
+const LINES: i32 = 6;
 /// Lit, a note in a song played.
 const LIT: Rgb565 = Rgb565::new(31, 58, 8);
 /// A song's notes to play after, before they're played; one played wrong.
 const FAINT: Rgb565 = Rgb565::new(10, 22, 14);
 const WRONG: Rgb565 = Rgb565::new(31, 20, 10);
 
-/// A treble clef at the staff's start, its top six pixels over the top
+/// A treble clef at the staff's start, its top seven pixels over the top
 /// line, its curl around G.
-const CLEF: [&str; 31] = [
+const CLEF: [&str; 37] = [
     "......##..",
     ".....#..#.",
     ".....#..#.",
     ".....#..#.",
+    ".....#.#..",
     ".....#.#..",
     ".....##...",
     ".....#....",
@@ -49,8 +55,10 @@ const CLEF: [&str; 31] = [
     "....##....",
     "...#.#....",
     "...#.#....",
+    "...#.#....",
     "..#..#....",
     "..#..#....",
+    ".#...#....",
     ".#...#....",
     ".#...#....",
     "#....#....",
@@ -58,14 +66,17 @@ const CLEF: [&str; 31] = [
     "#..#.#.#..",
     "#.#..#..#.",
     "#.#..#..#.",
+    "#.#..#..#.",
     "#.#..#...#",
     "#..###...#",
     "#....#...#",
+    ".#...#...#",
     ".#...#...#",
     ".#...#..#.",
     "..#..#.#..",
     "...####...",
     "...#.#....",
+    "..#..#....",
     "..#..#....",
     "..#..#....",
     "...##.....",
@@ -83,6 +94,8 @@ pub struct Flute {
     /// Ticks since no more notes could come: the staff full, or the song
     /// taught played, right or not.
     over: Option<u16>,
+    /// Which of the songs learnt is shown, with its notes.
+    shown: usize,
 }
 
 /// What a tick of the flute does.
@@ -95,6 +108,8 @@ pub enum Step {
     Away(Option<usize>),
     /// It's put away after the song taught: played right, or not.
     Taught(bool),
+    /// The next song learnt shown.
+    Next,
 }
 
 impl Flute {
@@ -108,7 +123,8 @@ impl Flute {
 
     /// A tick: a button `pressed` plays its note, and the last notes being
     /// a song `learnt` plays it back, a note at a time, then puts the
-    /// flute away; B puts it away, as does a full staff a moment later.
+    /// flute away; B puts it away, as does a full staff a moment later;
+    /// the joystick pressed shows the next song learnt.
     /// Taught a song, a wrong note or its last puts it away a moment
     /// later.
     pub fn update(&mut self, pressed: Buttons, learnt: impl Fn(usize) -> bool) -> Step {
@@ -139,6 +155,10 @@ impl Flute {
                 None => Step::Away(None),
             };
         }
+        if pressed.center && self.taught.is_none() {
+            self.shown += 1;
+            return Step::Next;
+        }
         let Some(n) = note(pressed) else {
             return Step::Nothing;
         };
@@ -166,43 +186,48 @@ impl Flute {
         view: Size,
         learnt: impl Fn(usize) -> bool,
     ) -> Result<(), D::Error> {
-        let width = view.width - 8;
-        // The songs known, each with its notes; or the one taught.
+        let width = view.width - 4;
+        // A song known, its name and notes, the joystick pressed for the
+        // next (how many there are on the right); or the one taught.
         let known: heapless::Vec<usize, 16> = match self.taught {
             Some(song) => [song].into_iter().collect(),
             None => (0..SONGS.len()).filter(|&s| learnt(s)).collect(),
         };
-        let rows = known.len().max(1) as u32;
-        let list = Rectangle::new(Point::new(4, 4), Size::new(width, 8 + rows * 12));
-        ui::window(d, &list)?;
+        let card = Rectangle::new(Point::new(2, 2), Size::new(width, 32));
+        ui::window(d, &card)?;
+        let at = card.top_left + Point::new(5, 5);
         if known.is_empty() {
-            ui::text(d, "No songs yet", list.top_left + Point::new(5, 5), GREY)?;
+            ui::text(d, "No songs yet", at, GREY)?;
         }
-        for (row, &s) in known.iter().enumerate() {
-            let at = list.top_left + Point::new(5, 5 + 12 * row as i32);
+        if let Some(&s) = known.get(self.shown % known.len().max(1)) {
             let playing = self.song.is_some_and(|(song, _)| song == s);
             ui::text(d, SONGS[s].name, at, if playing { LIT } else { WHITE })?;
-            let right = list.top_left.x + width as i32 - 6;
-            let notes = SONGS[s].notes;
-            for (k, &n) in notes.iter().enumerate() {
-                let x = right - 9 * (notes.len() - k) as i32;
-                glyph(d, n, Point::new(x, at.y), GREY)?;
+            if known.len() > 1 {
+                let mut of = heapless::String::<8>::new();
+                let _ = write!(of, "{}/{}", self.shown % known.len() + 1, known.len());
+                let right = Point::new(card.top_left.x + width as i32 - 5, at.y);
+                ui::text_right(d, &of, right, GREY)?;
+            }
+            for (k, &n) in SONGS[s].notes.iter().enumerate() {
+                glyph(d, n, at + Point::new(8 * k as i32, 14), GREY)?;
             }
         }
-        // The staff: five lines, the notes on it by pitch.
-        let staff = Rectangle::new(Point::new(4, view.height as i32 - 44), Size::new(width, 40));
+        // The staff: five lines `LINES` apart, the notes on lines and
+        // between by pitch, the lowest, G, on the second line up.
+        let staff = Rectangle::new(Point::new(2, view.height as i32 - 48), Size::new(width, 46));
         ui::window(d, &staff)?;
-        let (left, bottom) = (staff.top_left.x + 8, staff.top_left.y + 31);
+        let (left, top) = (staff.top_left.x + 4, staff.top_left.y + 10);
+        let right = staff.top_left.x + width as i32 - 4;
         for line in 0..5 {
-            let y = bottom - 1 - 5 * line;
+            let y = top + LINES * line;
             d.fill_solid(
-                &Rectangle::new(Point::new(left, y), Size::new(width - 16, 1)),
+                &Rectangle::with_corners(Point::new(left, y), Point::new(right - 1, y)),
                 Rgb565::new(7, 17, 20),
             )?;
         }
         let clef = (CLEF.iter().enumerate()).flat_map(|(y, row)| {
             let on = row.bytes().enumerate().filter(|&(_, c)| c == b'#');
-            on.map(move |(x, _)| Point::new(left + x as i32, bottom - 27 + y as i32))
+            on.map(move |(x, _)| Point::new(left + x as i32, top - 7 + y as i32))
         });
         d.draw_iter(clef.map(|at| Pixel(at, WHITE)))?;
         // A song's notes lit as they play back.
@@ -214,10 +239,14 @@ impl Flute {
             }
             None => 0..0,
         };
-        let step = ((width - 36) / MAX_NOTES as u32) as i32;
-        let at = |k: usize, n: u8| {
-            Point::new(left + 16 + step * k as i32, bottom - 9 - 3 * i32::from(n))
-        };
+        // After the clef, the notes spread out to the end.
+        let first = left + 13;
+        let step = (right - first) / MAX_NOTES as i32;
+        // A glyph's middle is 4 below where it's drawn; G on the second
+        // line up.
+        let g = top + 3 * LINES;
+        let at =
+            |k: usize, n: u8| Point::new(first + step * k as i32, g - LINES / 2 * i32::from(n) - 4);
         // A song taught: its notes faint, each lit when played after it,
         // or the wrong one played.
         if let Some(song) = self.taught {
@@ -304,20 +333,18 @@ mod tests {
         b
     }
 
-    /// Notes by button; a learnt song's notes last played play it back and
-    /// put the flute away with it; an unlearnt one's don't; B puts it away.
+    /// Notes by button; a learnt song's notes played play it back and put
+    /// the flute away with it; an unlearnt one's don't; B puts it away.
     #[test]
     fn songs_played_by_their_notes() {
         let lullaby = crate::assets::LULLABY;
         let notes = SONGS[lullaby].notes;
         let mut flute = Flute::default();
-        assert_eq!(flute.update(press(3), |_| false), Step::Note(3));
         for &n in notes {
             assert_eq!(flute.update(press(n), |_| false), Step::Note(n));
         }
         assert!(flute.song.is_none(), "not learnt");
         let mut flute = Flute::default();
-        flute.update(press(3), |_| false);
         for &n in notes {
             flute.update(press(n), |s| s == lullaby);
         }

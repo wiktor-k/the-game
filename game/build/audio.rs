@@ -52,9 +52,9 @@ pub fn sfx_code(out_dir: &Path) -> String {
          Sfx::Note4, Sfx::Note5, Sfx::Note6];\n"
 }
 
-/// The Pan Flute's pitches, in Hz: C, D, E, G and A, then C and D an
-/// octave up, a pentatonic scale, so any tune sounds well.
-const FLUTE: [f32; 7] = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+/// The Pan Flute's pitches, in Hz: G A B C D E F, from the G under the
+/// middle of the treble staff, as many tunes as can go on seven notes.
+const FLUTE: [f32; 7] = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 698.46];
 
 /// A note on the Pan Flute: breathy, a quick swell, a slight vibrato
 /// once it's held, dying away over half a second.

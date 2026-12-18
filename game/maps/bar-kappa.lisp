@@ -5,7 +5,8 @@
     (wait 40)))
 (on interact
   (face player)
-  ; His old flute, once, and the Lullaby on it, till it's played right.
+  ; His old flute, once; then his songs, one a visit, each till it's
+  ; played right.
   (unless (knows-song lullaby)
     (unless (has pan-flute)
       (say "Kappa: You've got a listening face. Here, my old flute.")
@@ -14,6 +15,19 @@
     (teach-song lullaby)
     (if (knows-song lullaby)
       (say "Kappa: Play it near something mean, and watch it nod off.")
+      (say "Kappa: Not quite. Again whenever you like."))
+    (end))
+  (unless (knows-song sun)
+    (say "Kappa: Another? The Sun Song, for rainy days.")
+    (teach-song sun)
+    (if (knows-song sun)
+      (say "Kappa: Play it out in the rain.")
+      (say "Kappa: Not quite. Again whenever you like."))
+    (end))
+  (unless (knows-song joy)
+    (say "Kappa: One more, just for joy.")
+    (teach-song joy)
+    (unless (knows-song joy)
       (say "Kappa: Not quite. Again whenever you like."))
     (end))
   (ask "Kappa: A song for you? Something sad, or something happy?"

@@ -504,10 +504,12 @@ slides again, or off the ice once square on a tile.
 
 The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
 plays (`flute.rs`, the music turned down): ↓ ← → ↑ A X Y each sound a note,
-low to high, C D E G A and C D an octave up, synthesized by the build
+low to high, G A B C D E F (as many tunes as fit on seven notes),
+synthesized by the build
 (`NOTE_SFX`); B puts it away, as do `MAX_NOTES` (12) notes of no song. A
-staff along the bottom, a treble clef at its start, shows the notes by
-pitch, and over it the songs learnt with their notes. `(teach-song id)`
+staff along the bottom, a treble clef at its start, shows the notes on
+its lines and between them by pitch, G on the second line up; over it,
+a song learnt with its notes, the joystick pressed for the next. `(teach-song id)`
 brings it up with the song's notes faint on the staff: each played
 after them lights up, a wrong one shows in red, and played right to the
 end, the song's learnt (its flag `song:id`, `(knows-song id)`), to the
@@ -519,7 +521,8 @@ pixels run their `(on song id …)` (`Game::sing`). Two do more: the
 Lullaby (`LULLABY`) puts monsters there to sleep (`Npc::asleep`: still,
 a sleepy bubble over them, no fight unless struck first, until the map
 is left), and the Sun Song (`SUN_SONG`) clears the day's rain. The
-Burrow's Kappa gives the flute and teaches the Lullaby.
+Burrow's Kappa gives the flute and teaches the Lullaby, the Sun Song
+and Ode to Joy, one a visit.
 
 ## Sparks
 
