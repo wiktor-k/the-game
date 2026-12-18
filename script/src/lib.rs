@@ -3560,6 +3560,15 @@ impl<'a> Compiler<'a> {
                 let text = ascii(string(&args[0])?, line)?;
                 self.ops.push(Op::Trap(text.to_owned()));
             }
+            // A trap naming the condition, unless it holds.
+            "expect" => {
+                arity(1..=1)?;
+                let end = self.label();
+                self.cond(&args[0], true, end)?;
+                self.ops
+                    .push(Op::Trap(format!("line {line}: expected {}", args[0])));
+                self.place(end);
+            }
             "hide" | "show" => {
                 arity(0..=0)?;
                 self.ops
@@ -4679,6 +4688,20 @@ mod tests {
 
     fn err(src: &str) -> String {
         compile(src, &mut Flags::default(), defs()).unwrap_err()
+    }
+
+    /// `(expect cond)`: a trap naming the condition and its line, unless
+    /// it holds.
+    #[test]
+    fn expect_traps_unless() {
+        let src = "(on interact\n  (expect (has potion 2)) (say \"Ok\"))";
+        let mut state = State::default();
+        assert_eq!(
+            talk(src, &mut state),
+            ["trap: line 2:3: expected (has potion 2)", "Ok"]
+        );
+        state.items[0] = 2;
+        assert_eq!(talk(src, &mut state), ["Ok"]);
     }
 
     /// A thought, as said, names in it; not in a battle.

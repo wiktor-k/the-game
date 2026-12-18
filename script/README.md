@@ -921,6 +921,16 @@ the simulator, the browser's console), nothing on the console hardware.
 Joining a full party, `cards` without enough cards, taking more money than
 there is and dividing by 0 trap too.
 
+## `expect`
+
+```
+(expect cond)
+```
+
+Both. Unless `cond` holds, a trap naming it and its line, `line 4:3:
+expected (has small-key)`: what a script takes for granted, said. In a
+test, a step that fails the test (see Tests).
+
 ## `if`, `when`, `unless`
 
 ```

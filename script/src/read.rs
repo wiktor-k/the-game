@@ -30,6 +30,33 @@ pub enum Expr {
     List(Vec<Expr>, Pos),
 }
 
+/// As written, give or take spaces and comments.
+impl std::fmt::Display for Expr {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Expr::Symbol(s, _) => f.write_str(s),
+            Expr::Int(n, _) => write!(f, "{n}"),
+            Expr::Str(s, _) => {
+                let escaped = s
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace('\n', "\\n");
+                write!(f, "\"{escaped}\"")
+            }
+            Expr::List(items, _) => {
+                f.write_str("(")?;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(" ")?;
+                    }
+                    write!(f, "{item}")?;
+                }
+                f.write_str(")")
+            }
+        }
+    }
+}
+
 impl Expr {
     /// Where the expression starts.
     pub fn pos(&self) -> Pos {
@@ -178,6 +205,14 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// Printed, as written: read back the same.
+    #[test]
+    fn printed_as_written() {
+        let src = "(when (has worms 2) (say \"a \\\"b\\\"\\nc\"))";
+        let expr = &read(src).unwrap()[0];
+        assert_eq!(expr.to_string(), src);
     }
 
     #[test]
