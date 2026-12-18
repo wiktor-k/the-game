@@ -680,6 +680,8 @@ enum Src {
     Fishing(usize),
     /// Nights, rain.
     Engine,
+    /// A plate on this map, a block pushed on to it: as if one always can.
+    Plate(usize),
 }
 
 impl Have {
@@ -834,6 +836,9 @@ fn walk(world: &World) -> Have {
             }
         }
         for &m in &reached_maps {
+            for &(_, flag) in assets::MAPS[m].plates {
+                have.got(Need::Flag(flag), round, Src::Plate(m));
+            }
             for def in assets::MAPS[m].npcs {
                 if let Some(plot) = def.plot {
                     have.got(Need::Flag(plot.weeds), round, Src::Engine);
@@ -1063,6 +1068,7 @@ fn describe(world: &World, src: Src) -> String {
         Src::Start => "start".into(),
         Src::Engine => "nights".into(),
         Src::Fishing(m) => format!("fishing, {}", assets::MAPS[m].id),
+        Src::Plate(m) => format!("plate, {}", assets::MAPS[m].id),
         Src::Drop(r, m) => format!(
             "{}, {}",
             assets::MONSTERS[usize::from(m)].name,
@@ -1095,7 +1101,7 @@ fn src_comp(world: &World, have: &Have, src: Src) -> Option<usize> {
     let r = match src {
         Src::Rule(r) | Src::Drop(r, _) => r,
         Src::Fishing(m) => return anywhere(m),
-        Src::Start | Src::Engine => return None,
+        Src::Start | Src::Engine | Src::Plate(_) => return None,
     };
     let rule = &world.rules[r];
     let def = &assets::MAPS[rule.map].npcs[rule.npc];

@@ -164,6 +164,8 @@ pub struct MapData {
     pub fishing: &'static [Water],
     /// Where water flows, a river say: Ice doesn't freeze it.
     pub flowing: &'static [Rectangle],
+    /// Plates, and the flag each sets while a block pushed is on it.
+    pub plates: &'static [(Rectangle, u16)],
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],

@@ -584,6 +584,10 @@ pub struct NpcDef {
     pub ambush: bool,
     /// For monsters: somewhere else on the map each time it's entered.
     pub random: bool,
+    /// A block the player pushes a tile at a time, by leaning on it, on to
+    /// plates (see `MapData::plates`); back where it was when the map's
+    /// entered again.
+    pub push: bool,
 }
 
 /// The event an `(on cast …)` section is, named by the script compiler.

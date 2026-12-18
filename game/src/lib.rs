@@ -86,6 +86,8 @@ const FIRST_STRIKE: u32 = 16;
 const RUN: [usize; 2] = [1, 2];
 /// Pixels a tick on ice.
 const SLIDE: usize = 2;
+/// Ticks leaning on a block before it moves.
+const PUSH_LEAN: u16 = 20;
 /// Ticks a script's `(emote …)` bubble shows.
 const EMOTE_TICKS: u16 = 90;
 /// Gear got is held up this many ticks, rising half a pixel a tick for
@@ -359,6 +361,10 @@ pub struct Game {
     /// The NPC the player is walking into, to run its `touch` section once
     /// per bump.
     bumped: Option<usize>,
+    /// A block the leader leans on, see [`NpcDef::push`], and for how many
+    /// ticks; and one sliding: which, which way, pixels to go.
+    leaning: Option<(usize, u16)>,
+    pushing: Option<(usize, Dir, u8)>,
     /// The exit the player arrived standing on, like stairs that lead both
     /// ways: it waits until they step off it.
     arrived: Option<&'static Warp>,
@@ -659,6 +665,8 @@ impl Game {
             pose: None,
             pick: Pick::None,
             bumped: None,
+            leaning: None,
+            pushing: None,
             arrived: None,
             saves: Default::default(),
             to_store: None,
@@ -1380,6 +1388,7 @@ impl Game {
             self.npcs[i].touch();
         }
         self.bumped = bumped;
+        self.push_blocks(pushing && !walking && !locked && self.dialogue.is_none());
         self.update_followers(walking);
         let warp = self.map.warp_at(self.player.feet());
         let same = |a: Option<&Warp>, b: Option<&Warp>| match (a, b) {
@@ -2173,6 +2182,7 @@ impl Game {
         self.emotes.clear();
         self.scene_light = (8, 8);
         self.slide = None;
+        (self.leaning, self.pushing) = (None, None);
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -2466,6 +2476,52 @@ impl Game {
                 scrolls: assets::ICE_SCROLLS,
                 at: CastAt::Water(tile),
             };
+        }
+    }
+
+    /// Leaning on a block (`leaning`) for a moment slides it a tile away,
+    /// a pixel a tick, if there's room there; and plates under blocks
+    /// have their flags set, the others cleared.
+    fn push_blocks(&mut self, leaning: bool) {
+        let level = self.player.level;
+        let block = leaning
+            .then(|| self.npc_in_front())
+            .flatten()
+            .filter(|&i| self.npcs[i].def.push && self.pushing.is_none());
+        self.leaning = match (block, self.leaning) {
+            (Some(i), Some((j, t))) if i == j => Some((i, t + 1)),
+            (Some(i), _) => Some((i, 1)),
+            (None, _) => None,
+        };
+        if let Some((i, t)) = self.leaning
+            && t >= PUSH_LEAN
+        {
+            let dir = self.player.dir;
+            let to = self.npcs[i]
+                .actor
+                .hitbox()
+                .translate(dir.delta() * map::TILE);
+            let others = (self.npcs.iter().enumerate()).any(|(j, npc)| {
+                j != i
+                    && npc.solid()
+                    && npc.actor.level == level
+                    && overlaps(&npc.actor.hitbox(), &to)
+            });
+            if !self.map.is_blocked(&to, level) && !others {
+                self.pushing = Some((i, dir, map::TILE as u8));
+            }
+            self.leaning = None;
+        }
+        if let Some((i, dir, left)) = self.pushing {
+            self.npcs[i].actor.pos += dir.delta() * SPEED;
+            self.pushing = (left > 1).then_some((i, dir, left - 1));
+            if left == 1 {
+                self.play(Sfx::Rock);
+            }
+        }
+        for &(area, flag) in self.map.plates() {
+            let on = |npc: &Npc| npc.def.push && npc.present() && area.contains(npc.actor.feet());
+            self.flags[usize::from(flag)] = self.npcs.iter().any(on);
         }
     }
 
@@ -6442,6 +6498,7 @@ mod battle_tests {
             reach,
             ambush,
             random: false,
+            push: false,
             events: &[],
             away: None,
         }]));
@@ -6453,6 +6510,7 @@ mod battle_tests {
             zones: &[],
             fishing: &[],
             flowing: &[],
+            plates: &[],
             warps: &[],
             music: None,
             exit: None,
@@ -6929,6 +6987,57 @@ mod battle_tests {
         battle.try_cast(party, 1, mirror, battle::Fighter::Party(1));
         battle.try_cast(party, 0, haste, them);
         assert_eq!(battle.boost(0), Some(items::Boost::Haste), "bounced");
+    }
+
+    /// Leaning on a block a moment pushes it a tile, not into a wall; on a
+    /// plate, the plate's flag is set, and cleared once it's off.
+    #[test]
+    fn blocks_pushed_on_to_plates() {
+        let base = arena(0);
+        let flag = assets::HERE[0];
+        let block: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
+            name: "block",
+            sprite: Sprite::Tile(1),
+            monster: None,
+            feet: Point::new(40, 46),
+            push: true,
+            ..base.npcs[0]
+        }]));
+        let plate = Rectangle::new(Point::new(48, 32), Size::new(16, 16));
+        let plates: &'static [(Rectangle, u16)] = Box::leak(Box::new([(plate, flag)]));
+        let data: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: block,
+            plates,
+            ..*base
+        }));
+        let mut game = Game::with_map(Map::new(data), Point::new(20, 46));
+        let at = |game: &Game| game.npcs[0].actor.feet();
+        let start = at(&game);
+        let press = |game: &mut Game, input: Buttons, ticks: u32| {
+            for _ in 0..ticks {
+                game.update(input);
+            }
+        };
+        let right = Buttons {
+            right: true,
+            ..Buttons::default()
+        };
+        // A tap isn't a push.
+        press(&mut game, right, 8);
+        assert_eq!(at(&game), start, "moved on a tap");
+        press(&mut game, right, 40);
+        assert_eq!(at(&game), start + Point::new(16, 0));
+        assert!(game.flags[usize::from(flag)], "plate not pressed");
+        // On, to the wall at the far side, and no further.
+        press(&mut game, right, 400);
+        let end = at(&game);
+        assert!(!game.flags[usize::from(flag)], "plate still pressed");
+        assert!(
+            !game.map.is_blocked(&game.npcs[0].actor.hitbox(), 0),
+            "into the wall"
+        );
+        press(&mut game, right, 100);
+        assert_eq!(at(&game), end);
     }
 
     /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
@@ -7645,6 +7754,7 @@ mod battle_tests {
             reach: 0,
             ambush: false,
             random: false,
+            push: false,
             events: &[],
             away: None,
         }]));
@@ -7694,6 +7804,7 @@ mod battle_tests {
             reach: 0,
             ambush: false,
             random: false,
+            push: false,
             events: &[],
             away: None,
         }]));
@@ -10130,6 +10241,7 @@ mod level_tests {
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
         fishing: &[],
         flowing: &[],
+        plates: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -10222,6 +10334,7 @@ mod npc_tests {
         zones: &[],
         fishing: &[],
         flowing: &[],
+        plates: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -10249,6 +10362,7 @@ mod npc_tests {
                 reach: 0,
                 ambush: false,
                 random: false,
+                push: false,
                 events: &[],
                 away: None,
             },
@@ -10273,6 +10387,7 @@ mod npc_tests {
                 reach: 0,
                 ambush: false,
                 random: false,
+                push: false,
                 events: &[],
                 away: None,
             },
@@ -10437,6 +10552,7 @@ mod item_tests {
         zones: &[],
         fishing: &[],
         flowing: &[],
+        plates: &[],
         warps: &[],
         music: None,
         exit: None,
@@ -10475,6 +10591,7 @@ mod item_tests {
             reach: 0,
             ambush: false,
             random: false,
+            push: false,
             events: &[],
             away: None,
         }],

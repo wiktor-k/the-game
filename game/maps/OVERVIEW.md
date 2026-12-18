@@ -68,6 +68,7 @@ An object's properties decide what it is, checked in this order:
 | `when`, `unless` or `away` only | Tile there only sometimes (a herb) |
 | name `fishing` (rectangle) | Water to fish in |
 | name `flowing` (rectangle) | Water Ice doesn't freeze, a river's |
+| name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |
 | name `level N` (rectangle) | Level zone, see above |
 | a name, as a point | Named point: warp target, `facing` optional; `spawn` is the start |
 
@@ -91,6 +92,7 @@ An object's properties decide what it is, checked in this order:
   until a night's sleep).
 - Monsters only: `defeated` (a flag), `reach` (tiles, default 1),
   `ambush`, `random`.
+- Tile objects only: `push`, a block pushed a tile at a time on to plates.
 - At most 40 NPCs per map; `init` counts as one.
 
 ## Checks on maps

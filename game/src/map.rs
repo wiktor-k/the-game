@@ -97,6 +97,11 @@ impl Map {
     }
 
     /// Where a smoke bomb takes the party, out of a dungeon.
+    /// Plates, and the flag each sets while a block's on it.
+    pub fn plates(&self) -> &'static [(Rectangle, u16)] {
+        self.data.plates
+    }
+
     pub fn exit(&self) -> Option<&'static Warp> {
         self.data.exit.as_ref()
     }

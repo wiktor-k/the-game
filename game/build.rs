@@ -1113,6 +1113,8 @@ struct MapParts {
     zones: Vec<(i32, i32, u32, u32, u8)>,
     /// `flowing` rectangles: water there doesn't freeze.
     flowing: Vec<(i32, i32, u32, u32)>,
+    /// `plate` rectangles and the flag each sets while a block's on it.
+    plates: Vec<(i32, i32, u32, u32, u16)>,
     /// Water to fish in: x, y, width, height.
     /// Area and what's caught there, as code.
     fishing: Vec<(i32, i32, u32, u32, String)>,
@@ -1203,6 +1205,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         zones: Vec::new(),
         fishing: Vec::new(),
         flowing: Vec::new(),
+        plates: Vec::new(),
         points: HashMap::new(),
         warps: Vec::new(),
         npcs: Vec::new(),
@@ -1331,6 +1334,11 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     let flowing: Vec<String> = (parts.flowing.iter())
         .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
         .collect();
+    let plates: Vec<String> = (parts.plates.iter())
+        .map(|(x, y, w, h, flag)| {
+            format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), {flag})")
+        })
+        .collect();
     let warps: Vec<String> = parts
         .warps
         .iter()
@@ -1354,6 +1362,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     zones: &[{}],
     fishing: &[{}],
     flowing: &[{}],
+    plates: &[{}],
     warps: &[{}],
     npcs: &[{}],
     birds: &[{}],
@@ -1374,6 +1383,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         zones.join(", "),
         fishing.join(", "),
         flowing.join(", "),
+        plates.join(", "),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
@@ -1502,6 +1512,7 @@ fn add_layer(
                     "script-file",
                     "flat",
                     "frozen",
+                    "push",
                 ]
                 .iter()
                 .any(|key| object.properties.contains_key(*key))
@@ -1545,6 +1556,20 @@ fn add_layer(
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("object \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
+                } else if object.name == "plate" {
+                    let tiled::ObjectShape::Rect { width, height } = object.shape else {
+                        return Err("plate must be a rectangle".into());
+                    };
+                    let Some(tiled::PropertyValue::StringValue(flag)) =
+                        object.properties.get("flag")
+                    else {
+                        return Err(
+                            "plate needs flag, a string: the flag a block on it sets".into()
+                        );
+                    };
+                    let (x, y) = (object.x as i32, object.y as i32);
+                    let flag = ctx.flags.id(flag);
+                    parts.plates.push((x, y, width as u32, height as u32, flag));
                 } else if object.name == "flowing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("flowing must be a rectangle".into());
@@ -2196,6 +2221,12 @@ fn npc_def(
         None => false,
         _ => return Err("random must be a bool".into()),
     };
+    // A block to push, on to plates.
+    let push = match object.properties.get("push") {
+        Some(tiled::PropertyValue::BoolValue(b)) if object.get_tile().is_some() => *b,
+        None => false,
+        _ => return Err("push must be a bool, on a tile object".into()),
+    };
     let plot = plot.map_or("None".into(), |n| format!("Some(&PLOT_{n})"));
     if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random) {
         return Err("only monsters can have defeated, reach, ambush or random".into());
@@ -2205,7 +2236,8 @@ fn npc_def(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
-         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random} }}",
+         when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
+         push: {push} }}",
         ops.join(", "),
         script.start,
         script.talk,

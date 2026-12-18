@@ -46,6 +46,13 @@ one, and a `script-file` is found next to its map.
   says what bites there and how often, out of the sum: items or cards,
   e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). See
   Fishing in [`game/README.md`](../README.md).
+- A tile object with `push` (a bool) is a block: leaning on it a moment
+  (`PUSH_LEAN` ticks) slides it a tile away, if there's room. Rectangle
+  objects named `plate` with a `flag` (a string) set that flag while a
+  block stands on them (its feet inside), and clear it once none does; a
+  `here:` flag fits, as blocks go back where they were when the map is
+  entered again. Gates (`when`/`unless`) and scripts read the flag. The
+  world check takes plates as pressed once their map is reached.
 - Water on the ground freezes under Ice cast at it on the map (Y facing
   it), the 3×3 tiles around the one aimed at, to slide on until the map
   is left. Rectangle objects named `flowing` mark water that doesn't, a
