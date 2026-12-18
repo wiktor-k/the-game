@@ -313,7 +313,8 @@ chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
 | ice | slow | 3 turns, which come half as often |
 | thunder | shock | 3 turns, its defense halved |
 
-A new status replaces the one before. Monsters' spells at the party do
+The Lullaby on the flute puts them to sleep: their next turn is lost
+(see The Pan Flute). A new status replaces the one before. Monsters' spells at the party do
 plain damage.
 
 A battle starts when the party touches a monster, or steps into its sight
@@ -552,6 +553,22 @@ Kappa gives the flute and teaches the Lullaby, the Sun Song and Ode to
 Joy, one a visit; the miner's wife, in the village, once the mine's
 rubble is gone and the party has a flute, Twinkle, Frere Jacques and the
 Bridal Chorus.
+
+In battle the flute is first among the items (`Battle::flute`, set when
+the battle starts) once a song's learnt, for anyone's turn, battle time
+stopped while it's up (`Phase::Flute`; the game plays it,
+`Flute::battle`). The stack shows what each song does there, its
+`(battle …)` in `songs.lisp`: a boost's icon, or a sleepy bubble. A
+note that begins no song learnt shows in red, the song chosen still
+faint, and after `MISSED` the turn is lost (`Step::Missed`); B goes back
+as on the map, and with nothing chosen, back to the items. Played right,
+the song plays back and then (`Battle::played`): a boost goes on everyone
+standing, half as strong as a dish's (a quarter more attack or defense,
+a twentieth of max HP back, two thirds the wait, half the added
+critical chance; `Battle::sung`), not over a dish's; `sleep` puts every
+monster but a boss to sleep for its next turn (`Status::Sleep`, a sleepy
+bubble). The Lullaby lulls, the Sun Song regenerates, Ode to Joy gives
+power, Twinkle focus, Frere Jacques haste, the Bridal Chorus guard.
 
 ## Sparks
 

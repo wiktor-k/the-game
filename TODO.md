@@ -85,12 +85,11 @@ What the game can do that no map or list uses yet, to use where it fits:
   in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
-- Songs: Ode to Joy does nothing yet; more songs, taught by others.
+- Songs: Ode to Joy, Twinkle and the Bridal Chorus do something only in
+  battle; on the map, only what NPCs make of them.
 - Cards: a card past `MAX_CARDS` (250) is lost, with a trap; a better
   way, like offering to give one away.
-- Items: `(kill n)` on a weapon; accessories raising LUK. Nothing gives
-  the Iron Anklet (and its Sloth Scroll, purified into Haste): the world
-  check says so, allowed in `world.lisp` for now.
+- Items: `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.
 

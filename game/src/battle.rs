@@ -12,12 +12,14 @@ use crate::{
     actor::{Dir, Sprite},
     assets::{
         CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
-        EMOTE_SLOW, EMOTE_STUN, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE, FX_PETAL,
-        FX_RING, FX_ROCK, FX_SHARD, FX_SHIELD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK, FX_STAR,
-        FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, SKILL_COUNT, SKILLS, Sfx, Sheet,
+        EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE,
+        FX_PETAL, FX_RING, FX_ROCK, FX_SHARD, FX_SHIELD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK,
+        FX_STAR, FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SKILL_COUNT, SKILLS,
+        SLEEPY, SONGS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
+    flute::{self, SongEffect},
     items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Op},
@@ -81,13 +83,15 @@ pub enum Affinity {
 
 /// What a scroll leaves on a monster it hurt, for some of its turns: it
 /// loses its turn, burns away at the start of them, they come half as
-/// often, or its defense is halved.
+/// often, or its defense is halved. Or the Lullaby: asleep, it loses its
+/// turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Stun,
     Burn,
     Slow,
     Shock,
+    Sleep,
 }
 
 impl Status {
@@ -108,6 +112,7 @@ impl Status {
             Status::Burn => (Rgb565::new(31, 28, 5), &EMOTE_BURN),
             Status::Slow => (Rgb565::new(12, 51, 31), &EMOTE_SLOW),
             Status::Shock => (Rgb565::new(31, 56, 6), &EMOTE_SHOCK),
+            Status::Sleep => (Rgb565::new(20, 40, 31), EMOTES[SLEEPY]),
         }
     }
 }
@@ -622,6 +627,9 @@ enum Phase {
     },
     /// Choosing an item, with `Battle::items`.
     Item,
+    /// The Pan Flute up, picked from the items: the game plays it, then
+    /// [`Battle::played`].
+    Flute,
     /// Redeeming a card with Card★, this skill, with `Battle::redeeming`.
     Redeem(usize),
     /// Who gets the item: one of the party, or a monster that does
@@ -767,6 +775,8 @@ pub struct Battle {
     /// A dish's boost on each party member, and for how many more of their
     /// turns.
     boosts: [Option<(Boost, u8)>; MAX_PARTY],
+    /// Party members, a bit each, whose boost is a song's: half as strong.
+    sung: u8,
     /// Turns each of the party has left behind a Mirror.
     mirrors: [u8; MAX_PARTY],
     /// Those beside a monster's zone technique's target, hit with it, and
@@ -800,6 +810,9 @@ pub struct Battle {
     /// Whether the party has the Cards to keep cards in; no cards drop
     /// otherwise.
     pub cards: bool,
+    /// Whether the party has the Pan Flute and a song learnt: then it's
+    /// first among the items.
+    pub flute: bool,
     /// The party sneaked up on the first monster: a strike at it, before
     /// the first turn, out of turn; until it's over, no turns shown.
     pub first_strike: Option<Strike>,
@@ -857,6 +870,7 @@ impl Battle {
             tick: 0,
             guarding: 0,
             boosts: [None; MAX_PARTY],
+            sung: 0,
             mirrors: [0; MAX_PARTY],
             splash: heapless::Vec::new(),
             hearts: [0; MAX_PARTY],
@@ -873,6 +887,7 @@ impl Battle {
             missed: false,
             sparring: false,
             cards: false,
+            flute: false,
             first_strike: None,
             music: None,
             items: None,
@@ -957,6 +972,18 @@ impl Battle {
     #[cfg(test)]
     pub fn choosing_skill(&self) -> bool {
         matches!(self.phase, Phase::Skill(_))
+    }
+
+    /// Whether someone is choosing an item.
+    #[cfg(test)]
+    pub fn in_items(&self) -> bool {
+        self.phase == Phase::Item
+    }
+
+    /// Party member `m`'s attack now, a boost counted.
+    #[cfg(test)]
+    pub fn attack_now(&self, m: usize, party: &Party) -> u16 {
+        self.attack(m, party)
     }
 
     /// Whether someone is choosing who gets an item, or confirming one
@@ -1386,14 +1413,35 @@ impl Battle {
     }
 
     /// Battle time between `fighter`'s turns: twice as long slowed, half
-    /// as long with Haste.
+    /// as long with Haste, two thirds with a song's.
     fn delay(&self, fighter: Fighter, party: &Party) -> u32 {
         let delay = TURN / u32::from(self.speed(fighter, party).max(1));
         match fighter {
             Fighter::Enemy(e) if self.status(e) == Some(Status::Slow) => delay * 2,
-            Fighter::Party(m) if self.boost(m) == Some(Boost::Haste) => delay / 2,
+            Fighter::Party(m) if self.boost(m) == Some(Boost::Haste) => self.hasted(m, delay),
             _ => delay,
         }
+    }
+
+    /// `wait` with party member `m`'s Haste: half of it, two thirds with a
+    /// song's.
+    fn hasted(&self, m: usize, wait: u32) -> u32 {
+        match self.sung(m) {
+            true => wait * 2 / 3,
+            false => wait / 2,
+        }
+    }
+
+    /// Whether party member `m`'s boost is a song's, half as strong: what
+    /// it adds is divided by this.
+    fn sung(&self, m: usize) -> bool {
+        self.sung & 1 << m != 0
+    }
+
+    /// What party member `m`'s boost adds to `n`, a half of it: a quarter
+    /// with a song's.
+    fn boosted(&self, m: usize, n: u16) -> u16 {
+        n.saturating_add(n / if self.sung(m) { 4 } else { 2 })
     }
 
     /// The boost party member `m` has from a dish.
@@ -1401,29 +1449,39 @@ impl Battle {
         self.boosts[m].map(|(boost, _)| boost)
     }
 
-    /// Party member `m` gets a dish's `boost`, for their next few turns.
-    fn give_boost(&mut self, m: usize, boost: Boost) {
-        // Hasted now: what's left of the wait halves too.
-        if boost == Boost::Haste && self.boost(m) != Some(Boost::Haste) {
-            self.wait[m] /= 2;
+    /// Party member `m` gets a dish's `boost`, for their next few turns;
+    /// or a song's, half as strong, unless they have a dish's: whether
+    /// they got it.
+    fn give_boost(&mut self, m: usize, boost: Boost, song: bool) -> bool {
+        if song && self.boosts[m].is_some() && !self.sung(m) {
+            return false;
+        }
+        // Hasted now: what's left of the wait shortens too.
+        let was = self.boost(m);
+        self.sung = (self.sung & !(1 << m)) | u8::from(song) << m;
+        if boost == Boost::Haste && was != Some(Boost::Haste) {
+            self.wait[m] = self.hasted(m, self.wait[m]);
         }
         self.boosts[m] = Some((boost, BOOST_TURNS));
+        true
     }
 
-    /// Party member `m`'s attack: half as much again with Power.
+    /// Party member `m`'s attack: half as much again with Power, a quarter
+    /// with a song's.
     fn attack(&self, m: usize, party: &Party) -> u16 {
         let attack = party[m].get(Stat::Attack);
         match self.boost(m) {
-            Some(Boost::Power) => attack.saturating_add(attack / 2),
+            Some(Boost::Power) => self.boosted(m, attack),
             _ => attack,
         }
     }
 
-    /// Party member `m`'s defense: half as much again with Guard.
+    /// Party member `m`'s defense: half as much again with Guard, a
+    /// quarter with a song's.
     fn party_defense(&self, m: usize, party: &Party) -> u16 {
         let defense = party[m].get(Stat::Defense);
         match self.boost(m) {
-            Some(Boost::Guard) => defense.saturating_add(defense / 2),
+            Some(Boost::Guard) => self.boosted(m, defense),
             _ => defense,
         }
     }
@@ -1714,7 +1772,8 @@ impl Battle {
             // As RPGs do, the number is what it gives, not what fits.
             let stats = &mut party[m];
             if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp > 0 {
-                let regen = (stats.max_hp / 10).max(1);
+                let tenth = if self.sung(m) { 20 } else { 10 };
+                let regen = (stats.max_hp / tenth).max(1);
                 stats.hp = stats.hp.saturating_add(regen).min(stats.max_hp);
                 self.popup(self.spots[m], regen, Number::Hp);
             }
@@ -1771,6 +1830,7 @@ impl Battle {
         let damage = self.damage(attack, self.defense(target));
         let weapon = party[member].worn(Slot::Weapon);
         let focus = match self.boost(member) {
+            Some(Boost::Focus) if self.sung(member) => FOCUS_CRITICAL / 2,
             Some(Boost::Focus) => FOCUS_CRITICAL,
             _ => 0,
         };
@@ -2014,7 +2074,7 @@ impl Battle {
                 let Fighter::Party(m) = self.bounce(m, Fighter::Party(member)) else {
                     return None;
                 };
-                self.give_boost(m, boost);
+                self.give_boost(m, boost, false);
                 let heal = Act::Heal {
                     party: 1 << m,
                     enemies: 0,
@@ -2431,7 +2491,7 @@ impl Battle {
                         Command::Skill => Phase::Skill(0),
                         Command::Defend => Phase::Defend,
                         Command::Use => {
-                            self.items = Some(Menu::pick(CONSUMABLES, None, &[]));
+                            self.items = Some(self.item_menu());
                             Phase::Item
                         }
                     };
@@ -2601,11 +2661,13 @@ impl Battle {
                 }
             }
             Phase::Item => {
-                let menu = self
-                    .items
-                    .get_or_insert_with(|| Menu::pick(CONSUMABLES, None, &[]));
+                if self.items.is_none() {
+                    self.items = Some(self.item_menu());
+                }
+                let menu = self.items.as_mut().unwrap();
                 let no_saves = core::array::from_fn(|_| None);
                 match menu.update(pressed, inventory, party, gold, &no_saves) {
+                    Action::Picked(Some(PAN_FLUTE)) => self.phase = Phase::Flute,
                     Action::Picked(Some(item)) => {
                         sound = Some(Sfx::Cursor);
                         self.phase = if let Effect::Spell(..) = ITEMS[item].effect {
@@ -2638,6 +2700,8 @@ impl Battle {
                     _ => {}
                 }
             }
+            // The game plays the flute meanwhile.
+            Phase::Flute => {}
             // Who gets it, or everyone, to confirm. The party first, then
             // any monster that likes it, left and right too: they're over
             // there.
@@ -2697,7 +2761,7 @@ impl Battle {
                         if healed == 0 {
                             inventory[item] -= 1;
                         }
-                        self.give_boost(who, boost);
+                        self.give_boost(who, boost, false);
                         self.say(format_args!("{}: {}!", party[who].name, boost.name()));
                     }
                     if party[who].loves(item) && (healed > 0 || boost.is_some()) {
@@ -3077,7 +3141,7 @@ impl Battle {
             enemy.status = (turns > 1).then_some((what, turns - 1));
         }
         match status.map(|(what, _)| what) {
-            Some(Status::Stun) => {
+            Some(Status::Stun | Status::Sleep) => {
                 self.phase = self.after_act();
                 return None;
             }
@@ -3646,6 +3710,68 @@ impl Battle {
     /// Uses `item`, one for the whole party, and the sound of it: a smoke
     /// bomb gets everyone away, but not from a boss; food for everyone
     /// heals those it can.
+    /// The items to choose from: what's of use in battle, the Pan Flute
+    /// first if a song's learnt.
+    fn item_menu(&self) -> Menu {
+        let mut menu = Menu::pick(CONSUMABLES, None, &[]);
+        menu.also = self.flute.then_some(PAN_FLUTE);
+        menu
+    }
+
+    /// Whether the Pan Flute is up, picked from the items: the game plays
+    /// it, then [`Battle::played`].
+    pub fn fluting(&self) -> bool {
+        self.phase == Phase::Flute
+    }
+
+    /// The Pan Flute put away, after `step`: a song played, or a note
+    /// missed, which loses the turn; or unplayed, back to the items. A
+    /// song's boost goes on everyone standing, half as strong as a dish's;
+    /// a sleep, on every monster but a boss, for its next turn.
+    pub(crate) fn played(&mut self, step: &flute::Step, party: &Party) -> Option<Sfx> {
+        let song = match *step {
+            flute::Step::Away(Some(song)) => song,
+            flute::Step::Missed => {
+                self.items = None;
+                self.phase = Phase::Show(SHOW_TICKS / 4);
+                return Some(Sfx::Denied);
+            }
+            _ => {
+                self.phase = Phase::Item;
+                return Some(Sfx::Close);
+            }
+        };
+        self.items = None;
+        self.phase = Phase::Show(SHOW_TICKS / 4);
+        match SONGS[song].battle {
+            Some(SongEffect::Boost(boost)) => {
+                let standing = (0..party.len()).filter(|&m| party[m].hp > 0);
+                let boosted = standing
+                    .filter(|&m| self.give_boost(m, boost, true))
+                    .fold(0, |mask, m| mask | 1 << m);
+                if boosted == 0 {
+                    return None;
+                }
+                self.say(format_args!("All: {}!", boost.name()));
+                let heal = Act::Heal {
+                    party: boosted,
+                    enemies: 0,
+                };
+                self.phase = Phase::Act(heal, 0);
+                Some(Sfx::Heal)
+            }
+            Some(SongEffect::Sleep) => {
+                let lulled = |enemy: &&mut Enemy| enemy.hp > 0 && !enemy.def.boss;
+                for enemy in self.enemies.iter_mut().filter(lulled) {
+                    (enemy.status, enemy.bubble) = (Some((Status::Sleep, 1)), BUBBLE_TICKS);
+                }
+                self.phase = Phase::Show(SHOW_TICKS / 2);
+                None
+            }
+            None => None,
+        }
+    }
+
     fn use_on_all(&mut self, item: usize, party: &mut Party, inventory: &mut [u8]) -> Sfx {
         if ITEMS[item].effect == Effect::Flee {
             if self.enemies.iter().any(|e| e.def.boss) {
@@ -3675,7 +3801,7 @@ impl Battle {
                 self.popup(self.spots[m], heal, Number::Hp);
             }
             if let Some(boost) = boost {
-                self.give_boost(m, boost);
+                self.give_boost(m, boost, false);
             }
             if party[m].loves(item) {
                 self.hearts[m] = BUBBLE_TICKS;

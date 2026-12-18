@@ -1953,6 +1953,17 @@ pub struct Song {
     /// How long each note lasts, in tenths of a second.
     pub beats: Vec<u8>,
     pub about: String,
+    /// What it does played in battle, if anything.
+    pub battle: Option<SongEffect>,
+}
+
+/// What a song does played in battle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SongEffect {
+    /// A dish's boost on everyone standing, half as strong.
+    Boost(Boost),
+    /// The monsters lose their next turn, but not a boss.
+    Sleep,
 }
 
 /// The Pan Flute's notes, low to high, by the button that plays each.
@@ -1964,16 +1975,32 @@ pub const SONG_FLAG: &str = "song:";
 
 /// The songs in `src`: `(song id "Name" (notes …) (beats …) "About
 /// it.")`, each note a button, see [`NOTES`], and how long it lasts, in
-/// tenths of a second. No song may end the way a shorter one goes, or it
-/// would never be played.
+/// tenths of a second; then, if it does something in battle, `(battle
+/// sleep)` or a boost, see [`SongEffect`]. No song may end the way a
+/// shorter one goes, or it would never be played.
 pub fn songs(src: &str) -> Result<Vec<Song>, String> {
     let mut songs: Vec<Song> = Vec::new();
     for expr in read(src)? {
         let (head, args, line) = form(&expr)?;
-        let ("song", [id, name, notes, beats, about]) = (head, args) else {
-            return Err(format!(
-                "line {line}: expected (song id \"Name\" (notes …) (beats …) \"About it.\")"
-            ));
+        let usage = || {
+            format!(
+                "line {line}: expected (song id \"Name\" (notes …) (beats …) \"About it.\" \
+                 [(battle sleep|haste|guard|power|regen|focus)])"
+            )
+        };
+        let ("song", [id, name, notes, beats, about, extra @ ..]) = (head, args) else {
+            return Err(usage());
+        };
+        let battle = match extra {
+            [] => None,
+            [battle] => match form(battle)? {
+                ("battle", [effect], _) => match symbol(effect)? {
+                    "sleep" => Some(SongEffect::Sleep),
+                    name => Some(SongEffect::Boost(Boost::named(name).ok_or_else(usage)?)),
+                },
+                _ => return Err(usage()),
+            },
+            _ => return Err(usage()),
         };
         let id = symbol(id)?;
         if songs.iter().any(|song| song.id == id) {
@@ -2021,6 +2048,7 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
             notes,
             beats,
             about: ascii(string(about)?, line)?.to_owned(),
+            battle,
         });
     }
     Ok(songs)
@@ -5026,6 +5054,20 @@ mod tests {
         assert!(songs(r#"(song s "S" (notes a b) (beats 1 1) "Two.")"#).is_err());
         let beats = r#"(song s "S" (notes a up x) (beats 1 1) "Short.")"#;
         assert!(songs(beats).unwrap_err().contains("a beat for each"));
+        // In battle: a boost, or sleep.
+        let song = |battle: &str| {
+            songs(&format!(
+                "(song s \"S\" (notes a up x) (beats 1 1 1) \"S.\" {battle})"
+            ))
+        };
+        assert_eq!(song("").unwrap()[0].battle, None);
+        let power = Some(SongEffect::Boost(Boost::Power));
+        assert_eq!(song("(battle power)").unwrap()[0].battle, power);
+        assert_eq!(
+            song("(battle sleep)").unwrap()[0].battle,
+            Some(SongEffect::Sleep)
+        );
+        assert!(song("(battle zoom)").is_err());
         let mut flags = Flags::default();
         let script = compile(
             "(on interact (teach-song lullaby) (when (knows-song lullaby) (say \"Yes\")))

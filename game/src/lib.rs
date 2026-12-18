@@ -1196,6 +1196,11 @@ impl Game {
         let d = self.shift_to - self.shift;
         self.shift += Point::new(ease(d.x), ease(d.y));
 
+        // The Pan Flute up, in a battle too: nothing else meanwhile.
+        if self.flute.is_some() {
+            self.update_flute(pressed);
+            return;
+        }
         if let Some(battle) = &mut self.battle {
             // Any button cuts the cheer short, so holding a way walks off.
             if input.any() {
@@ -1226,6 +1231,7 @@ impl Game {
                 self.npcs.truncate(first);
             }
             let fleeing = battle.fleeing();
+            let fluting = battle.fluting();
             // What fallen monsters left, in the bag already: a note each,
             // unless it was won, when the "Got" line named it all.
             if outcome != Outcome::Fighting {
@@ -1250,6 +1256,9 @@ impl Game {
             }
             if fleeing {
                 self.retreat();
+            }
+            if fluting {
+                self.flute_up(flute::Flute::battle());
             }
             if outcome != Outcome::Fighting {
                 self.battle = None;
@@ -1346,45 +1355,6 @@ impl Game {
         // A song to teach: the flute up, its notes shown.
         if let (Some(song), None) = (self.teach, &self.flute) {
             self.flute_up(flute::Flute::teaching(song.into()));
-        }
-        // The Pan Flute up: its notes, and a song played back then heard;
-        // or one taught, learnt if played right.
-        if let Some(flute) = &mut self.flute {
-            let flags = &self.flags;
-            match flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]) {
-                flute::Step::Nothing => {}
-                flute::Step::Note(n) => self.play(assets::NOTE_SFX[usize::from(n)]),
-                flute::Step::Cursor => self.play(Sfx::Cursor),
-                flute::Step::Away(song) => {
-                    self.flute = None;
-                    let loud = AudioEvent::MusicVolume {
-                        volume: 255,
-                        ms: 600,
-                    };
-                    let _ = self.audio.push(loud);
-                    match song {
-                        Some(song) => self.sing(song),
-                        None => self.play(Sfx::Close),
-                    }
-                }
-                flute::Step::Taught(right) => {
-                    self.flute = None;
-                    let loud = AudioEvent::MusicVolume {
-                        volume: 255,
-                        ms: 600,
-                    };
-                    let _ = self.audio.push(loud);
-                    let song = self.teach.take().map(usize::from);
-                    match song.filter(|_| right) {
-                        Some(song) => {
-                            self.flags[usize::from(assets::SONGS[song].flag)] = true;
-                            self.play(Sfx::Item);
-                        }
-                        None => self.play(Sfx::Denied),
-                    }
-                }
-            }
-            return;
         }
         // A spell cast on the map plays out; nothing else meanwhile.
         if self.spell_fx.is_some() {
@@ -2292,6 +2262,8 @@ impl Game {
         battle.panel_top = panel_top;
         battle.sparring = matches!(self.fight, Fight::Asking { .. });
         battle.cards = self.inventory[assets::CARD_CASE] > 0;
+        let learnt = |s: &flute::SongDef| self.flags[usize::from(s.flag)];
+        battle.flute = self.inventory[assets::PAN_FLUTE] > 0 && assets::SONGS.iter().any(learnt);
         // A boss brings its own music; it starts with the turns shown.
         let music = foes
             .iter()
@@ -2615,6 +2587,50 @@ impl Game {
             .iter()
             .filter(near)
             .any(|n| listens(n) || sleepy(n))
+    }
+
+    /// A tick of the Pan Flute, up: its notes, and a song played back then
+    /// heard, or in a battle doing what it does there; or one taught,
+    /// learnt if played right.
+    fn update_flute(&mut self, pressed: Buttons) {
+        let Some(flute) = &mut self.flute else {
+            return;
+        };
+        let flags = &self.flags;
+        let step = flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]);
+        match step {
+            flute::Step::Nothing => return,
+            flute::Step::Note(n) => return self.play(assets::NOTE_SFX[usize::from(n)]),
+            flute::Step::Cursor => return self.play(Sfx::Cursor),
+            _ => {}
+        }
+        // Put away: the music back up.
+        self.flute = None;
+        let loud = AudioEvent::MusicVolume {
+            volume: 255,
+            ms: 600,
+        };
+        let _ = self.audio.push(loud);
+        if let Some(battle) = &mut self.battle {
+            if let Some(sfx) = battle.played(&step, &self.party) {
+                self.play(sfx);
+            }
+            return;
+        }
+        match step {
+            flute::Step::Away(Some(song)) => self.sing(song),
+            flute::Step::Taught(right) => {
+                let song = self.teach.take().map(usize::from);
+                match song.filter(|_| right) {
+                    Some(song) => {
+                        self.flags[usize::from(assets::SONGS[song].flag)] = true;
+                        self.play(Sfx::Item);
+                    }
+                    None => self.play(Sfx::Denied),
+                }
+            }
+            _ => self.play(Sfx::Close),
+        }
     }
 
     /// The Pan Flute up, played with the music down.
@@ -10500,6 +10516,97 @@ mod battle_tests {
 
     fn skill_index(id: &str) -> usize {
         assets::SKILL_IDS.iter().position(|&s| s == id).unwrap()
+    }
+
+    /// The Pan Flute in battle, first of the items once a song's learnt.
+    /// A song played right boosts everyone standing, half as much as a
+    /// dish: a quarter more attack. B puts it away, back to the items. A
+    /// note that begins no song loses the turn. The Lullaby puts the
+    /// monster to sleep for its next turn.
+    #[test]
+    fn songs_in_battle() {
+        let mut game = fight(monster_index("Slime"));
+        let hero = &mut game.party[0];
+        (hero.max_hp, hero.hp, hero.defense) = (9999, 9999, 999);
+        game.inventory[assets::PAN_FLUTE] = 1;
+        let song = |id: &str| (assets::SONGS.iter().position(|s| s.event.ends_with(id))).unwrap();
+        let (joy, lullaby) = (song(":joy"), song(":lullaby"));
+        game.flags[usize::from(assets::SONGS[joy].flag)] = true;
+        let battle = game.battle.as_mut().unwrap();
+        battle.flute = true;
+        battle.set_enemy_hp(0, 9999);
+        let up = Buttons {
+            up: true,
+            ..PRESS_NONE
+        };
+        // Use, the last command; the flute, first of the items.
+        let flute = |game: &mut Game| {
+            fight_until(game, &[], |game| game.battle.as_ref().unwrap().commanding());
+            press_all(game, &[up]);
+            press_all(game, &[A]);
+            press_all(game, &[A]);
+            assert!(game.flute.is_some(), "no flute");
+        };
+        let note = |n: u8| {
+            let mut b = PRESS_NONE;
+            *[
+                &mut b.down,
+                &mut b.left,
+                &mut b.right,
+                &mut b.up,
+                &mut b.a,
+                &mut b.x,
+                &mut b.y,
+            ][usize::from(n)] = true;
+            b
+        };
+        let play = |game: &mut Game, notes: &[u8]| {
+            for &n in notes {
+                press_all(game, &[note(n)]);
+            }
+            for _ in 0..2000 {
+                if game.flute.is_none() {
+                    return;
+                }
+                game.update(PRESS_NONE);
+            }
+            panic!("the flute's still up");
+        };
+        let attack = game.battle.as_ref().unwrap().attack_now(0, &game.party);
+        flute(&mut game);
+        play(&mut game, assets::SONGS[joy].notes);
+        let battle = game.battle.as_ref().unwrap();
+        assert_eq!(battle.boost(0), Some(items::Boost::Power));
+        assert_eq!(battle.attack_now(0, &game.party), attack + attack / 4);
+        // Put away unplayed: back to the items, the turn still theirs.
+        flute(&mut game);
+        press_all(&mut game, &[B]);
+        assert!(game.flute.is_none() && game.battle.as_ref().unwrap().in_items());
+        // A wrong note: the turn's gone.
+        press_all(&mut game, &[A]);
+        assert!(game.flute.is_some(), "no flute");
+        play(&mut game, &[0]);
+        let battle = game.battle.as_ref().unwrap();
+        assert!(
+            !battle.in_items() && !battle.commanding(),
+            "the turn's still theirs"
+        );
+        // The Lullaby, first of the two songs: the slime asleep, its turn
+        // lost.
+        game.flags[usize::from(assets::SONGS[lullaby].flag)] = true;
+        flute(&mut game);
+        press_all(&mut game, &[A]);
+        play(&mut game, assets::SONGS[lullaby].notes);
+        let asleep = Some(battle::Status::Sleep);
+        assert_eq!(game.battle.as_ref().unwrap().status_of(0), asleep);
+        let hp = game.party[0].hp;
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().status_of(0).is_none()
+        });
+        fight_until(&mut game, &[], |game| {
+            game.battle.as_ref().unwrap().commanding()
+        });
+        assert_eq!(game.party[0].hp, hp, "struck in its sleep");
     }
 
     /// A learnt spell from the Skill command, second of four: its MP, its

@@ -7,7 +7,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
-    assets::SONGS,
+    assets::{EMOTES, SLEEPY, SONGS},
+    items::Boost,
     scaled::Dim,
     ui::{self, GREY, WHITE},
 };
@@ -23,6 +24,17 @@ pub struct SongDef {
     pub flag: u16,
     /// What it is to NPCs nearby: their `(on song …)` section.
     pub event: &'static str,
+    /// What it does played in battle, if anything.
+    pub battle: Option<SongEffect>,
+}
+
+/// What a song does played in battle, see [`crate::battle`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SongEffect {
+    /// A dish's boost on everyone standing, half as strong.
+    Boost(Boost),
+    /// The monsters lose their next turn, but not a boss.
+    Sleep,
 }
 
 /// The most notes played before the flute's put away, the longest song's
@@ -105,8 +117,11 @@ pub struct Flute {
     /// The song being taught, its notes shown to play after.
     taught: Option<usize>,
     /// Ticks since no more notes could come: the staff full, or the song
-    /// taught played, right or not.
+    /// taught played, right or not; in battle, a note missed.
     over: Option<u16>,
+    /// In battle: a note that begins no song learnt misses, and the turn
+    /// with it; the songs show what they do.
+    battle: bool,
 }
 
 /// What a tick of the flute does.
@@ -119,6 +134,8 @@ pub enum Step {
     Away(Option<usize>),
     /// It's put away after the song taught: played right, or not.
     Taught(bool),
+    /// In battle, put away after a note missed.
+    Missed,
     /// Another song on top of the stack, one chosen, or back to choosing.
     Cursor,
 }
@@ -149,6 +166,14 @@ impl Flute {
         self.choosing.then_some(self.top)
     }
 
+    /// Up in battle, see [`Flute::battle`].
+    pub fn battle() -> Self {
+        Self {
+            battle: true,
+            ..Self::new()
+        }
+    }
+
     /// Up to play `song` after its notes, shown faintly.
     pub fn teaching(song: usize) -> Self {
         Self {
@@ -172,18 +197,21 @@ impl Flute {
     /// rhythm and the flute's put away; the notes shown are of the song
     /// they begin, if any; B, or a full staff a moment later, goes back to
     /// choosing. Taught a song, its last note puts it away a moment later,
-    /// a wrong one a longer moment later, to see it, and B at once.
+    /// a wrong one a longer moment later, to see it, and B at once. In
+    /// battle, so does a note that begins no song: it misses.
     pub fn update(&mut self, pressed: Buttons, learnt: impl Fn(usize) -> bool) -> Step {
         let known = known(learnt);
         if let Some(t) = &mut self.over {
             *t += 1;
             let wait = match self.taught {
                 Some(song) if self.played != SONGS[song].notes => MISSED,
+                None if self.battle => MISSED,
                 _ => AFTER,
             };
             return match (*t >= wait, self.taught) {
                 (false, _) => Step::Nothing,
                 (true, Some(song)) => Step::Taught(self.played == SONGS[song].notes),
+                (true, None) if self.battle => Step::Missed,
                 (true, None) => {
                     self.choose();
                     Step::Cursor
@@ -246,9 +274,11 @@ impl Flute {
             return Step::Note(n);
         }
         // The song chosen while the notes are its; else whichever's they
-        // are, on top then.
+        // are, on top then. In battle, notes no song's miss, the song
+        // chosen still shown.
         let begun = |s: &usize| SONGS[*s].notes.starts_with(&self.played);
-        if !self.hint.as_ref().is_some_and(begun) {
+        let missed = self.battle && !known.iter().any(begun);
+        if !self.hint.as_ref().is_some_and(begun) && !missed {
             self.hint = known.iter().copied().find(begun);
             if let Some(top) = known.iter().position(|&s| Some(s) == self.hint) {
                 self.top = top;
@@ -256,7 +286,7 @@ impl Flute {
         }
         let song = (known.iter()).find(|&&s| self.played.ends_with(SONGS[s].notes));
         self.song = song.map(|&s| (s, 0));
-        if song.is_none() && self.played.is_full() {
+        if missed || song.is_none() && self.played.is_full() {
             self.over = Some(0);
         }
         Step::Note(n)
@@ -300,6 +330,17 @@ impl Flute {
         if let Some(s) = shown {
             let playing = self.song.is_some_and(|(song, _)| song == s);
             ui::text(d, SONGS[s].name, at, if playing { LIT } else { WHITE })?;
+            // In battle, what it does, at the right.
+            let icon = match SONGS[s].battle.filter(|_| self.battle) {
+                Some(SongEffect::Boost(boost)) => Some(boost.icon()),
+                Some(SongEffect::Sleep) => Some(EMOTES[SLEEPY]),
+                None => None,
+            };
+            if let Some(icon) = icon {
+                let right = card.top_left.x + width as i32 - 4;
+                let at = Point::new(right - icon.size().width as i32, card.top_left.y + 4);
+                icon.draw_all(d, at)?;
+            }
             for (k, &n) in SONGS[s].notes.iter().enumerate() {
                 glyph(d, n, at + Point::new(8 * k as i32, 14), GREY)?;
             }
@@ -370,8 +411,11 @@ impl Flute {
                 glyph(d, n, at(k, n), FAINT)?;
             }
         }
+        // In battle, the note that missed.
+        let missed = self.battle && self.over.is_some();
         for (k, &n) in self.played.iter().enumerate() {
             let taught = self.taught.map(|s| SONGS[s].notes.get(k) == Some(&n));
+            let taught = taught.or((missed && k + 1 == self.played.len()).then_some(false));
             let color = match taught {
                 Some(true) => LIT,
                 Some(false) => WRONG,

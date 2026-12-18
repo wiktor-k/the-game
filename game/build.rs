@@ -508,9 +508,16 @@ fn main() {
     for song in ctx.songs.clone() {
         let event = format!("{}{}", script::SONG_FLAG, song.id);
         let flag = ctx.flags.id(&event);
+        let battle = match song.battle {
+            None => "None".into(),
+            Some(script::SongEffect::Sleep) => "Some(SongEffect::Sleep)".into(),
+            Some(script::SongEffect::Boost(boost)) => {
+                format!("Some(SongEffect::Boost(Boost::{boost:?}))")
+            }
+        };
         writeln!(
             code,
-            "    SongDef {{ name: {:?}, notes: &{:?}, beats: &{:?}, flag: {flag}, event: {event:?} }},",
+            "    SongDef {{ name: {:?}, notes: &{:?}, beats: &{:?}, flag: {flag}, event: {event:?}, battle: {battle} }},",
             song.name, song.notes, song.beats
         )
         .unwrap();
