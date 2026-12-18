@@ -150,14 +150,16 @@ impl Flute {
         }
     }
 
-    /// Back to choosing a song, the notes played gone.
+    /// Back to choosing a song, the notes played gone (with a song or
+    /// none learnt, back to playing).
     fn choose(&mut self) {
         (self.choosing, self.hint, self.over) = (true, None, None);
         self.played.clear();
     }
 
     /// A tick. Choosing, up and down bring another song `learnt` on top, A
-    /// plays it, B puts the flute away. Playing, a button `pressed` plays
+    /// plays it, B puts the flute away; with one or none learnt, there's
+    /// no choosing, and B there puts it away. Playing, a button `pressed` plays
     /// its note; the notes being any song learnt, it plays back in its
     /// rhythm and the flute's put away; the notes shown are of the song
     /// they begin, if any; B, or a full staff a moment later, goes back to
@@ -187,8 +189,9 @@ impl Flute {
                 None => Step::Nothing,
             };
         }
-        if self.choosing && known.is_empty() {
-            self.choosing = false;
+        // Nothing to choose from: the one song learnt, if any, at once.
+        if self.choosing && known.len() <= 1 {
+            (self.choosing, self.hint) = (false, known.first().copied());
         }
         if self.choosing {
             let top = self.top.min(known.len() - 1);
@@ -210,10 +213,10 @@ impl Flute {
             };
         }
         if pressed.b {
-            return match (self.taught, known.is_empty()) {
+            return match (self.taught, known.len()) {
                 (Some(_), _) => Step::Taught(false),
-                (None, true) => Step::Away(None),
-                (None, false) => {
+                (None, 0 | 1) => Step::Away(None),
+                (None, _) => {
                     self.choose();
                     Step::Cursor
                 }
@@ -444,7 +447,8 @@ mod tests {
 
     /// Notes by button; a learnt song's notes played play it back in its
     /// rhythm and put the flute away with it; an unlearnt one's don't.
-    /// With no song learnt there's nothing to choose: B puts it away.
+    /// With one song learnt or none there's nothing to choose: B puts it
+    /// away.
     #[test]
     fn songs_played_by_their_notes() {
         let lullaby = crate::assets::LULLABY;
@@ -454,11 +458,12 @@ mod tests {
             assert_eq!(flute.update(press(n), |_| false), Step::Note(n));
         }
         assert!(flute.song.is_none(), "not learnt");
+        // The one song learnt: on top at once, no choosing.
         let mut flute = Flute::new();
-        flute.update(only(|b| b.a = true), |s| s == lullaby);
         for &n in notes {
             flute.update(press(n), |s| s == lullaby);
         }
+        assert_eq!(flute.hint, Some(lullaby));
         let (mut heard, mut at) = (Vec::new(), Vec::new());
         let away = (1..).find_map(
             |t| match flute.update(Buttons::default(), |s| s == lullaby) {
@@ -482,9 +487,10 @@ mod tests {
         assert_eq!(gaps, beats);
         let b = only(|b| b.b = true);
         assert_eq!(Flute::new().update(b, |_| false), Step::Away(None));
+        assert_eq!(Flute::new().update(b, |s| s == lullaby), Step::Away(None));
     }
 
-    /// Up, a song learnt to choose: up and down bring another on top, B
+    /// Up, songs learnt to choose from: up and down bring another on top, B
     /// puts the flute away, A plays the one on top, its notes shown; B
     /// then goes back to choosing. Notes of another song learnt show that
     /// one instead, and play it.
@@ -564,11 +570,12 @@ mod tests {
     /// later.
     #[test]
     fn a_full_staff_goes_back_to_choosing() {
-        let lullaby = crate::assets::LULLABY;
+        let (lullaby, sun) = (crate::assets::LULLABY, crate::assets::SUN_SONG);
+        let learnt = |s| s == lullaby || s == sun;
         let mut flute = Flute::new();
-        flute.update(only(|b| b.a = true), |s| s == lullaby);
+        flute.update(only(|b| b.a = true), learnt);
         for _ in 0..MAX_NOTES {
-            assert_eq!(flute.update(press(0), |s| s == lullaby), Step::Note(0));
+            assert_eq!(flute.update(press(0), learnt), Step::Note(0));
         }
         assert_eq!(away(&mut flute), Step::Cursor);
         assert!(flute.choosing && flute.played.is_empty());

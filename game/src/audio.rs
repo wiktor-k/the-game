@@ -7,7 +7,7 @@
 
 use crate::adpcm;
 pub use crate::assets::Sfx;
-use crate::assets::{SFX, TRACKS};
+use crate::assets::{NOTE_SFX, SFX, TRACKS};
 
 /// Rate the sounds are stored at, in samples per second.
 pub const SAMPLE_RATE: u32 = 16_000;
@@ -50,12 +50,16 @@ const SFX_VOLUME: i32 = 256;
 const FULL: i32 = 1 << 16;
 /// Sound effects that can play at once.
 const VOICES: usize = 4;
+/// Samples a sound cut short fades out over, not to click.
+const FADE: u16 = 160;
 
 struct Voice {
     sound: &'static Sound,
     pos: u32,
     state: adpcm::State,
     looping: bool,
+    /// Cut short: samples left of fading out.
+    fade: Option<u16>,
 }
 
 impl Voice {
@@ -65,10 +69,14 @@ impl Voice {
             pos: 0,
             state: adpcm::State::default(),
             looping,
+            fade: None,
         }
     }
 
     fn next(&mut self) -> Option<i16> {
+        if self.fade == Some(0) {
+            return None;
+        }
         if self.pos >= self.sound.samples {
             if !self.looping || self.sound.samples == 0 {
                 return None;
@@ -83,7 +91,14 @@ impl Voice {
             byte >> 4
         };
         self.pos += 1;
-        Some(self.state.decode(code))
+        let sample = self.state.decode(code);
+        Some(match &mut self.fade {
+            Some(left) => {
+                *left -= 1;
+                (i32::from(sample) * i32::from(*left) / i32::from(FADE)) as i16
+            }
+            None => sample,
+        })
     }
 }
 
@@ -137,6 +152,20 @@ impl Mixer {
                 self.target = FULL * i32::from(volume) / 255;
                 let samples = (u32::from(ms) * SAMPLE_RATE / 1000).max(1) as i32;
                 self.step = ((self.target - self.gain).abs() / samples).max(1);
+            }
+            // The flute plays a note at a time: a new one fades the one
+            // before out, which would ring on, in a voice of its own.
+            AudioEvent::Sfx(sfx) if NOTE_SFX.contains(&sfx) => {
+                let note = |v: &Voice| {
+                    NOTE_SFX
+                        .iter()
+                        .any(|&n| core::ptr::eq(v.sound, &SFX[n as usize]))
+                };
+                for voice in self.sfx.iter_mut().flatten().filter(|v| note(v)) {
+                    voice.fade = Some(voice.fade.unwrap_or(FADE));
+                }
+                let slot = (self.sfx.iter().position(Option::is_none)).unwrap_or(0);
+                self.sfx[slot] = Some(Voice::new(&SFX[sfx as usize], false));
             }
             AudioEvent::Sfx(sfx) => {
                 // Restart the same sound if it's playing, else take a free
@@ -243,6 +272,22 @@ mod tests {
         assert!(at > Some(0));
         mixer.handle(AudioEvent::Music(0));
         assert_eq!(mixer.music.as_ref().map(|v| v.pos), at, "started over");
+    }
+
+    /// A flute note rings on till the next, which fades it out in a few
+    /// milliseconds; the next has a voice of its own, even the same note.
+    #[test]
+    fn a_note_till_the_next() {
+        let mut mixer = Mixer::new();
+        mixer.handle(AudioEvent::Sfx(NOTE_SFX[0]));
+        let notes = |mixer: &Mixer| mixer.sfx.iter().flatten().count();
+        assert!(loudness(&mut mixer, 16_000) > 0);
+        assert_eq!(notes(&mixer), 1, "over in 250 ms");
+        mixer.handle(AudioEvent::Sfx(NOTE_SFX[0]));
+        assert_eq!(notes(&mixer), 2);
+        let mut out = [0; FADE as usize + 1];
+        mixer.render(&mut out, SAMPLE_RATE);
+        assert_eq!(notes(&mixer), 1, "the first not faded out");
     }
 
     #[test]

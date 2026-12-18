@@ -4277,9 +4277,10 @@ mod tests {
         assert_eq!(songs[2], own, "its own tune again");
     }
 
-    /// The Pan Flute from the bag: the menu closed, the Lullaby, learnt,
-    /// chosen, then its notes on the buttons; played to the end it puts
-    /// the monster nearby to sleep: still, and no fight on touching it.
+    /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
+    /// song learnt, there to play at once, its notes on the buttons; played
+    /// to the end it puts the monster nearby to sleep: still, and no fight
+    /// on touching it.
     #[test]
     fn lullaby_puts_monsters_to_sleep() {
         // Beside the first slime, out of its way.
@@ -4307,7 +4308,6 @@ mod tests {
         }
         tap(&mut game, PRESS_A);
         assert!(game.menu.is_none() && game.flute.is_some(), "no flute");
-        tap(&mut game, PRESS_A); // the Lullaby, the one song learnt
         for &n in assets::SONGS[assets::LULLABY].notes {
             let mut b = Buttons::default();
             *[

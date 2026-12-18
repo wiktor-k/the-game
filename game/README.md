@@ -508,10 +508,12 @@ plays (`flute.rs`, the music turned down). First a song learnt is chosen
 (from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
 the one on top with its name and notes and an edge of the next few
 showing under it, arrows for more above or below, the staff dark; up and
-down bring another on top, A plays it, B puts the flute away. With none
-learnt, it plays at once. Then ↓ ← → ↑ A X Y each sound a note, low to
-high, G A B C D E F (as many tunes as fit on seven notes), synthesized
-by the build (`NOTE_SFX`). A staff along the bottom, a treble clef at
+down bring another on top, A plays it, B puts the flute away. With one
+learnt or none, it plays at once, and B puts it away. Then ↓ ← → ↑ A X Y
+each sound a note, low to high, G A B C D E F (as many tunes as fit on
+seven notes), synthesized by the build (`NOTE_SFX`): held up to a second
+and a half, the next note fading it out (`audio::Mixer`), so a note
+lasts as long as a song's beat for it. A staff along the bottom, a treble clef at
 its start, shows them on its lines and between by pitch, G on the second
 line up, over the song chosen's faint ones; notes that begin another
 song learnt bring that one on top instead. B, or `MAX_NOTES` (12) notes

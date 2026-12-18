@@ -57,16 +57,20 @@ pub fn sfx_code(out_dir: &Path) -> String {
 const FLUTE: [f32; 7] = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 698.46];
 
 /// A note on the Pan Flute: breathy, a quick swell, a slight vibrato
-/// once it's held, dying away over half a second.
+/// once it's held; held long enough for a song's longest (the next note
+/// cuts it, see `Mixer`), softening, then dying away over half a second.
 fn flute(pitch: f32) -> Vec<f32> {
     use std::f32::consts::TAU;
     let rate = RATE as f32;
-    let length = 0.5;
+    let length = 1.6;
     let (mut phase, mut noise) = (0.0f32, 0x2545_f491u32);
     (0..(length * rate) as usize)
         .map(|i| {
             let t = i as f32 / rate;
-            let swell = (t / 0.04).min(1.0) * (1.0 - t / length).max(0.0).powf(0.8);
+            let attack = (t / 0.04).min(1.0);
+            let soften = 1.0 - 0.25 * (t / 1.1).min(1.0);
+            let release = ((length - t) / 0.5).clamp(0.0, 1.0);
+            let swell = attack * soften * release;
             let vibrato = 1.0 + 0.004 * (TAU * 5.5 * t).sin() * (t / 0.2).min(1.0);
             phase += TAU * pitch * vibrato / rate;
             noise ^= noise << 13;
