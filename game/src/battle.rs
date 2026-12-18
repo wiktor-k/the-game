@@ -1666,6 +1666,23 @@ impl Battle {
                 self.popup(self.spots[m], regen, Number::Hp);
             }
         }
+        // Passive scrolls worn: HP and MP back.
+        if let Fighter::Party(m) = next
+            && party[m].hp > 0
+        {
+            let (hp, mp) = party[m].passive();
+            let stats = &mut party[m];
+            let hp = (u32::from(stats.max_hp) * u32::from(hp) / 100) as u16;
+            let mp = (u32::from(stats.max_mp) * u32::from(mp) / 100) as u16;
+            if hp > 0 {
+                stats.hp = stats.hp.saturating_add(hp).min(stats.max_hp);
+                self.popup(self.spots[m], hp, Number::Hp);
+            }
+            if mp > 0 {
+                stats.mp = stats.mp.saturating_add(mp).min(stats.max_mp);
+                self.popup(self.spots[m], mp, Number::Mp);
+            }
+        }
         // A Leak Scroll worn: now and then, a drop of MP.
         if let Fighter::Party(m) = next
             && let Some(n) = party[m].leak()

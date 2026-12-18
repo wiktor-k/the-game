@@ -39,6 +39,8 @@ pub struct ItemDef {
     /// Burned into a weapon, so many times the battles' AP for its other
     /// slot; 1 for all but an AP x2 or x3 Scroll.
     pub ap_times: u8,
+    /// Burned into an accessory, what it gives back in battle.
+    pub passive: Option<Passive>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into.
     pub bad: Option<Bad>,
@@ -59,6 +61,16 @@ pub enum Curse {
     Blood(u8),
     /// One in this many of the HP their blows take comes back at them.
     Recoil(u8),
+}
+
+/// What a passive scroll gives whoever wears it, burned into an
+/// accessory: at each of their turns in battle, so much in a hundred of
+/// their most HP or MP.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on items.lisp
+pub enum Passive {
+    Hp(u8),
+    Mp(u8),
 }
 
 /// What a bad scroll does to whoever wears it, burned into an accessory.
@@ -305,6 +317,12 @@ impl ItemDef {
             Effect::Scroll if self.ap_times > 1 => {
                 write!(w, "{}x AP for the other slot", self.ap_times)
             }
+            Effect::Scroll if let Some(Passive::Hp(n)) = self.passive => {
+                write!(w, "HP +{n}% a turn in battle")
+            }
+            Effect::Scroll if let Some(Passive::Mp(n)) = self.passive => {
+                write!(w, "MP +{n}% a turn in battle")
+            }
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),
@@ -471,6 +489,18 @@ impl Stats {
     /// The item worn in `slot`.
     pub fn worn(&self, slot: Slot) -> Option<usize> {
         self.gear[slot as usize].map(usize::from)
+    }
+
+    /// What their accessories' passive scrolls give back at each of their
+    /// turns in battle, in a hundred of their most: HP, MP.
+    pub fn passive(&self) -> (u16, u16) {
+        let worn = self.gear.iter().flatten();
+        let burned = worn.flat_map(|&item| ITEMS[usize::from(item)].burned);
+        let passives = burned.filter_map(|&scroll| ITEMS[usize::from(scroll)].passive);
+        passives.fold((0, 0), |(hp, mp), passive| match passive {
+            Passive::Hp(n) => (hp + u16::from(n), mp),
+            Passive::Mp(n) => (hp, mp + u16::from(n)),
+        })
     }
 
     /// With a Leak Scroll in what they wear, burned in or being purified,

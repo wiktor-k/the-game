@@ -97,6 +97,12 @@ into a weapon only, teaching nothing: the scroll in the other slot gets
 battle's own. Y on it says what it does and "Burned in". The Study Tome
 has AP x2; nothing gives it yet.
 
+A passive scroll, `(passive (hp n))` or `(passive (mp n))`, burns into an
+accessory only: at each of the wearer's turns in battle, alive, n% of
+their most HP or MP comes back (`Stats::passive`, popups as healing
+does), never on the map. The Regen and Dew Scrolls give 10%, in the
+Sprout Band and the Dew Ring; nothing gives those yet.
+
 An accessory may have one or two scrolls burned in too, of a gain to
 attack, defense or speed (`script::burn_in`): their gains are its own
 stats while it's worn, lent and never learnt, so the item list, the

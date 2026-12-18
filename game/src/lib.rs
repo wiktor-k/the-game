@@ -6878,6 +6878,47 @@ mod battle_tests {
         assert_eq!(game.party[0].mp, 0);
     }
 
+    /// The Sprout Band's Regen Scroll and the Dew Ring's Dew Scroll: a
+    /// tenth of the most HP or MP back at each turn in battle; never more
+    /// than the most, nor on the map.
+    #[test]
+    fn passive_scrolls_give_back_in_battle() {
+        for (gear, mp) in [("sprout-band", false), ("dew-ring", true)] {
+            let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+            let worn = item_index(gear);
+            game.inventory[worn] = 1;
+            game.party[0].use_item(&mut game.inventory, worn);
+            let hero = &mut game.party[0];
+            (hero.max_hp, hero.hp, hero.defense) = (500, 300, 999);
+            (hero.max_mp, hero.mp) = (50, 10);
+            let left = |game: &Game| match mp {
+                false => game.party[0].hp,
+                true => game.party[0].mp,
+            };
+            game.update(Buttons::default());
+            assert_eq!(left(&game), if mp { 10 } else { 300 }, "{gear} on the map");
+            let right = Buttons {
+                right: true,
+                ..Buttons::default()
+            };
+            while game.battle.is_none() {
+                game.update(right);
+            }
+            game.battle.as_mut().unwrap().set_enemy_hp(0, 999);
+            let commanding = |game: &Game| game.battle.as_ref().unwrap().commanding();
+            fight_until(&mut game, &[], commanding);
+            let before = left(&game);
+            fight_until(&mut game, &DEFEND, |game| !commanding(game));
+            fight_until(&mut game, &[], commanding);
+            assert_eq!(left(&game) - before, if mp { 5 } else { 50 }, "{gear}");
+            for _ in 0..10 {
+                fight_until(&mut game, &DEFEND, |game| !commanding(game));
+                fight_until(&mut game, &[], commanding);
+            }
+            assert_eq!(left(&game), if mp { 50 } else { 500 }, "{gear}");
+        }
+    }
+
     /// A golem: on its first turn it gathers its strength, its own flag
     /// set, doing nothing; next, a rock spell; ice in between breaks it.
     /// Struck, it says so; anything else falls to `(on attacked …)`.

@@ -1424,6 +1424,9 @@ pub struct Item {
     /// A scroll burned into a weapon for so many times the AP its other
     /// slots get, instead of teaching anything.
     pub ap_times: Option<u8>,
+    /// A scroll burned into an accessory for HP or MP back in battle,
+    /// instead of teaching anything.
+    pub passive: Option<Passive>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into, by id.
     pub bad: Option<Bad>,
@@ -1460,9 +1463,11 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                     .and_then(|scroll| scroll.teaches.as_deref())
                     .and_then(|t| skills.iter().find(|s| s.id == t))
                     .map(|s| s.kind);
-                // Dark, or more AP: into a weapon, teaching nothing.
+                // Dark, or more AP: into a weapon, teaching nothing; or a
+                // passive one, into an accessory.
                 let dark = scroll.is_some_and(|s| s.curse.is_some() || s.ap_times.is_some());
-                (id.clone(), dark, kind, scroll.and_then(|s| s.bad))
+                let passive = scroll.is_some_and(|s| s.passive.is_some());
+                (id.clone(), dark, passive, kind, scroll.and_then(|s| s.bad))
             })
             .collect();
         burned.sort_by_key(|(.., bad)| bad.is_some());
@@ -1472,7 +1477,7 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
             also,
             ..
         } = &mut items[i];
-        for (id, dark, kind, bad) in &burned {
+        for (id, dark, passive, kind, bad) in &burned {
             let Effect::Equip(slot, raised, n) = effect else {
                 return Err(format!("{gear}: only gear has scrolls burned in"));
             };
@@ -1487,6 +1492,7 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
             let more = || format!("{gear}: more than two stats");
             match (*slot, kind, bad) {
                 (Slot::Weapon, ..) if *dark => {}
+                (Slot::Accessory, ..) if *passive => {}
                 // Lent while it's held, see the game's `Stats::lent`.
                 (Slot::Weapon, Some(kind), None) if !matches!(kind, SkillKind::Gain(..)) => {}
                 (Slot::Accessory, Some(SkillKind::Gain(Growth::Stat(stat), gain)), _) => match also
@@ -1511,7 +1517,8 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
         }
         // Bad gear: something good about it too, its own stat or a scroll's.
         let bad = burned.iter().any(|(.., bad)| bad.is_some());
-        if bad && matches!(effect, Effect::Equip(_, _, 0)) {
+        let passive = burned.iter().any(|&(_, _, passive, ..)| passive);
+        if bad && !passive && matches!(effect, Effect::Equip(_, _, 0)) {
             return Err(format!("{gear}: a bad scroll needs a good one beside it"));
         }
     }
@@ -1526,6 +1533,15 @@ pub enum Bad {
     Leak(u8),
     /// So much off a stat: attack, defense or speed.
     Stat(Stat, i8),
+}
+
+/// What a passive scroll gives whoever wears it, burned into an
+/// accessory: at each of their turns in battle, so much in a hundred of
+/// their most HP or MP; the names match the game's `items::Passive`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passive {
+    Hp(u8),
+    Mp(u8),
 }
 
 /// What a dark scroll does to whoever wears it, burned into their weapon;
@@ -1556,15 +1572,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  optionally followed by (price n), (teaches skill) or, for a dark scroll, \
                  (curse (blood n)) or (curse (recoil n)), for a bad one, \
                  (bad (leak n)) or (bad (speed -n)) (or attack, defense) and \
-                 (purifies scroll), for one giving more AP, (ap-times n), and, for what \
-                 heals, (boost haste|guard|power|regen|focus)"
+                 (purifies scroll), for one giving more AP, (ap-times n), for a passive \
+                 one, (passive (hp n)) or (passive (mp n)), and, for what heals, \
+                 (boost haste|guard|power|regen|focus)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
-        let (mut bad, mut purifies, mut ap_times) = (None, None, None);
+        let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         for option in rest {
             match form(option)? {
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
@@ -1600,6 +1617,13 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     purifies = Some(symbol(scroll)?.to_owned());
                 }
                 ("ap-times", [n], _) if ap_times.is_none() => ap_times = Some(int(n, 2..=9)? as u8),
+                ("passive", [what], _) if passive.is_none() => {
+                    passive = Some(match form(what)? {
+                        ("hp", [n], _) => Passive::Hp(int(n, 1..=50)? as u8),
+                        ("mp", [n], _) => Passive::Mp(int(n, 1..=50)? as u8),
+                        _ => return Err(usage()),
+                    });
+                }
                 _ => return Err(usage()),
             }
         }
@@ -1755,15 +1779,23 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             cursed.is_some(),
             bad.is_some(),
             ap_times.is_some(),
+            passive.is_some(),
         ];
         let one = kinds.iter().filter(|&&k| k).count() == 1;
         if effect == Effect::Scroll && (!one || price.is_some()) {
             return Err(format!(
                 "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
-                 a bad one, (bad …), or one giving more AP, (ap-times n); and isn't sold"
+                 a bad one, (bad …), one giving more AP, (ap-times n), or a passive one, \
+                 (passive (hp n)) or (passive (mp n)); and isn't sold"
             ));
         }
-        if effect != Effect::Scroll && (cursed.is_some() || bad.is_some() || ap_times.is_some()) {
+        let scrolls_only = [
+            cursed.is_some(),
+            bad.is_some(),
+            ap_times.is_some(),
+            passive.is_some(),
+        ];
+        if effect != Effect::Scroll && scrolls_only.contains(&true) {
             return Err(format!(
                 "line {line}: only a scroll is dark, bad or gives more AP"
             ));
@@ -1795,6 +1827,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             teaches,
             curse: cursed,
             ap_times,
+            passive,
             bad,
             purifies,
             burned,
@@ -4594,6 +4627,7 @@ mod tests {
             (item rock-scroll "R" "r.png" scroll "" (teaches rock))
             (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
             (item twice-scroll "T" "t.png" scroll "" (ap-times 2))
+            (item sprout-scroll "S" "s.png" scroll "" (passive (hp 10)))
             (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
             (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
         let gear = |gear: &str| {
@@ -4638,6 +4672,13 @@ mod tests {
         assert!(err("(accessory (burned twice-scroll))").contains("can't be burned in"));
         let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (ap-times 2))"#).unwrap_err();
         assert!(wrong.contains("only a scroll"), "{wrong}");
+        // Passive: accessories only, even beside a bad one.
+        assert!(gear("(accessory (burned sprout-scroll))").is_ok());
+        assert!(gear("(accessory (burned sprout-scroll leak-scroll))").is_ok());
+        assert!(
+            err("(weapon (attack 1) (slots 1) (burned sprout-scroll))")
+                .contains("can't be burned in")
+        );
         // Bad gear: the good scroll's gain, a bad one's penalty besides,
         // whichever is first; a Leak is the game's.
         let anklet = (

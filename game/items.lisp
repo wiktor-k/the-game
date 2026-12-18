@@ -53,7 +53,10 @@
 ;   the scroll it purifies into: (bad (leak n)), one in n of the wearer's
 ;   turns in battle, 1 MP lost; or (bad (speed -n)), attack or defense
 ;   too, so much less of it; and (purifies scroll), one that teaches. A
-;   scroll giving more AP has (ap-times n) instead, only burned in.
+;   scroll giving more AP has (ap-times n) instead, only burned in; a
+;   passive one, (passive (hp n)) or (passive (mp n)), burned into an
+;   accessory, gives n% of the wearer's most HP or MP back at each of their
+;   turns in battle.
 ;   Shops don't sell or buy items without one, like key items.
 
 ; Food heals, and brings back the fallen: healing items are always food,
@@ -324,6 +327,16 @@
   "Three hands copied it."
   (ap-times 3))
 
+; Burned into an accessory: at each of the wearer's turns in battle, a
+; tenth of their most HP or MP back.
+(item regen-scroll "Regen Scroll" "Scroll/ScrollEmpty.png" scroll
+  "Smells of spring."
+  (passive (hp 10)))
+
+(item dew-scroll "Dew Scroll" "Scroll/ScrollIce.png" scroll
+  "Cool to the touch."
+  (passive (mp 10)))
+
 ; Smoke bombs are the way out of a battle.
 
 (item smoke-bomb "Smoke Bomb" "Projectile/Bomb.png" flee
@@ -429,6 +442,14 @@
 (item iron-anklet "Iron Anklet" "Gear/Boot.png" (accessory (burned wall-scroll sloth-scroll))
   "Sturdy, and so heavy."
   (price 120))
+
+(item sprout-band "Sprout Band" "Gear/Ring.png" (accessory (burned regen-scroll))
+  "Wounds close as you fight."
+  (price 150))
+
+(item dew-ring "Dew Ring" "Gear/Ring.png" (accessory (burned dew-scroll))
+  "The mind clears as you fight."
+  (price 150))
 
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3) (defense -1))
   "Light and quick."
