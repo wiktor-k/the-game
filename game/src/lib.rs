@@ -6529,10 +6529,29 @@ mod tests {
     /// thought, in a bubble.
     #[test]
     fn scan_reads_minds() {
-        let mut game = Game::with_map(
-            Map::new(&assets::BURROW),
-            Point::new(20 * 16 + 8, 4 * 16 + 14),
-        );
+        // Beside the kappa, wherever it sits, facing it.
+        let kappa = (assets::BURROW.npcs.iter())
+            .find(|n| n.name == "kappa")
+            .expect("the kappa")
+            .feet;
+        let toward = |left, right, up, down| Buttons {
+            left,
+            right,
+            up,
+            down,
+            ..Buttons::default()
+        };
+        let sides = [
+            (Point::new(16, 0), toward(true, false, false, false)),
+            (Point::new(-16, 0), toward(false, true, false, false)),
+            (Point::new(0, 16), toward(false, false, true, false)),
+            (Point::new(0, -16), toward(false, false, false, true)),
+        ];
+        let beside =
+            sides.map(|(off, way)| (Game::with_map(Map::new(&assets::BURROW), kappa + off), way));
+        let (mut game, way) = (beside.into_iter())
+            .find(|(game, _)| !game.map.is_blocked(&game.player.hitbox(), 0))
+            .expect("no room beside the kappa");
         let scan = assets::SKILL_IDS
             .iter()
             .position(|&id| id == "scan")
@@ -6542,14 +6561,7 @@ mod tests {
         // The kappa alone, the snake's greeting gone with the snake.
         game.npcs.retain(|npc| npc.def.name == "kappa");
         (game.dialogue, game.pose) = (None, None);
-        press(
-            &mut game,
-            Buttons {
-                left: true,
-                ..Buttons::default()
-            },
-            3,
-        );
+        press(&mut game, way, 3);
         tap(
             &mut game,
             Buttons {
