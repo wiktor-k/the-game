@@ -189,6 +189,20 @@ and an included file is checked as part of what includes it.
 (include "monsters/cave.lisp")
 ```
 
+## `think`
+
+```
+(think "text" …)
+```
+
+Map. As `say`, in a thought bubble: what Scan reads in a mind, in an
+`(on cast scan …)` section.
+
+```lisp
+(on cast scan
+  (think "If they find the cup before me..."))
+```
+
 ## `say`
 
 ```

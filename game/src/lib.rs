@@ -7016,6 +7016,32 @@ mod battle_tests {
         assert_eq!(battle.boost(0), Some(items::Boost::Haste), "bounced");
     }
 
+    /// `(think …)`: said, in a thought bubble.
+    #[test]
+    fn thoughts_in_a_bubble() {
+        let base = arena(0);
+        let ops: &'static [crate::npc::Op] = Box::leak(Box::new([
+            crate::npc::Op::Think("Hm."),
+            crate::npc::Op::End,
+        ]));
+        let thinker: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
+            name: "thinker",
+            monster: None,
+            ops,
+            talk: Some(0),
+            ..base.npcs[0]
+        }]));
+        let data: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: thinker,
+            ..*base
+        }));
+        let mut game = Game::with_map(Map::new(data), Point::new(40, 24));
+        game.npcs[0].talk();
+        game.update(Buttons::default());
+        let dialogue = game.dialogue.as_ref().expect("nothing said");
+        assert!(dialogue.thinking() && dialogue.text == "Hm.");
+    }
+
     /// Leaning on a block a moment pushes it a tile, not into a wall; on a
     /// plate, the plate's flag is set, and cleared once it's off.
     #[test]

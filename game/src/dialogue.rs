@@ -2,7 +2,11 @@
 //! open, and walking away closes it. A question shows its choices in a small
 //! window next to it once its text is shown; then the joystick picks one.
 
-use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+use embedded_graphics::{
+    pixelcolor::Rgb565,
+    prelude::*,
+    primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
+};
 
 use crate::ui::{self, CHAR};
 
@@ -28,10 +32,46 @@ pub struct Dialogue {
     /// Ticks until the last choice, the one that backs out, is picked
     /// after B; 0 when B wasn't pressed.
     cancelling: u8,
+    /// A thought read by Scan, `(think …)`: in a bubble, not a box.
+    thought: bool,
 }
+
+/// A thought bubble's paper and ink.
+const PAPER: Rgb565 = Rgb565::new(30, 61, 29);
+const INK: Rgb565 = Rgb565::new(4, 8, 10);
 
 /// How long B shows the cursor on the last choice before picking it.
 const CANCEL_TICKS: u8 = 12;
+
+/// A thought's bubble over `area`: round, pale, with two little ones
+/// trailing off towards whoever thinks it (above it at the bottom of the
+/// screen, below it at the top).
+fn thought_bubble<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    area: &Rectangle,
+    top: bool,
+) -> Result<(), D::Error> {
+    let style = PrimitiveStyleBuilder::new()
+        .fill_color(PAPER)
+        .stroke_color(INK)
+        .stroke_width(1)
+        .build();
+    RoundedRectangle::with_equal_corners(*area, Size::new(8, 8))
+        .into_styled(style)
+        .draw(d)?;
+    let x = area.top_left.x + area.size.width as i32 / 3;
+    let (near, far) = match top {
+        true => {
+            let below = area.top_left.y + area.size.height as i32;
+            (below + 1, below + 10)
+        }
+        false => (area.top_left.y - 8, area.top_left.y - 14),
+    };
+    for (at, size) in [(Point::new(x, near), 7), (Point::new(x - 8, far), 4)] {
+        Circle::new(at, size).into_styled(style).draw(d)?;
+    }
+    Ok(())
+}
 
 impl Dialogue {
     pub fn new(text: &'static str, speaker: Option<usize>) -> Self {
@@ -53,6 +93,21 @@ impl Dialogue {
             choice: 0,
             answer: None,
             cancelling: 0,
+            thought: false,
+        }
+    }
+
+    /// Whether it's a thought, in a bubble.
+    #[cfg(test)]
+    pub fn thinking(&self) -> bool {
+        self.thought
+    }
+
+    /// The same, a thought: in a bubble.
+    pub fn thought(self) -> Self {
+        Self {
+            thought: true,
+            ..self
         }
     }
 
@@ -170,7 +225,16 @@ impl Dialogue {
             Point::new(MARGIN as i32, y as i32),
             Size::new(width, HEIGHT),
         );
-        ui::window(screen, &area)?;
+        let ink = match self.thought {
+            true => {
+                thought_bubble(screen, &area, top)?;
+                INK
+            }
+            false => {
+                ui::window(screen, &area)?;
+                ui::WHITE
+            }
+        };
 
         let columns = columns(size.width);
         let mut left = self.shown;
@@ -178,7 +242,7 @@ impl Dialogue {
         for line in self.page(columns) {
             let visible = &line[..line.len().min(left)];
             left -= visible.len();
-            ui::text(screen, visible, origin, ui::WHITE)?;
+            ui::text(screen, visible, origin, ink)?;
             origin.y += CHAR.height as i32;
         }
 
@@ -186,10 +250,11 @@ impl Dialogue {
             self.draw_choices(screen, &area, top)?;
         } else if left > 0 && (tick / 20).is_multiple_of(2) {
             // Blinking arrow once the page is fully shown.
-            ui::arrow(
+            ui::arrow_in(
                 screen,
                 area.top_left + Point::new(width as i32 - 7, HEIGHT as i32 - 4),
                 true,
+                ink,
             )?;
         }
         Ok(())

@@ -288,7 +288,7 @@ pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     arrow_in(d, tip, down, WHITE)
 }
 
-fn arrow_in<D: DrawTarget<Color = Rgb565>>(
+pub fn arrow_in<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     tip: Point,
     down: bool,

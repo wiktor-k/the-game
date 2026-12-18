@@ -120,6 +120,8 @@ impl Cmp {
 #[allow(dead_code)] // which ops are created depends on the scripts
 pub enum Op {
     Say(&'static str),
+    /// Said in a thought bubble, read by Scan.
+    Think(&'static str),
     Walk(Dir, u8),
     Run(Dir, u8),
     Face(Dir),
@@ -987,13 +989,17 @@ impl Npc {
             let op = self.def.ops[usize::from(thread.pc)];
             thread.pc += 1;
             match op {
-                Op::Say(text) => {
+                Op::Say(text) | Op::Think(text) => {
                     if world.dialogue.is_some() {
                         // Someone else is talking: try again next tick.
                         thread.pc -= 1;
                         break;
                     }
-                    *world.dialogue = Some(Dialogue::new(text, Some(me)));
+                    let said = Dialogue::new(text, Some(me));
+                    *world.dialogue = Some(match op {
+                        Op::Think(_) => said.thought(),
+                        _ => said,
+                    });
                     thread.wait = Wait::Say;
                 }
                 Op::Walk(dir, tiles) | Op::Run(dir, tiles) => {

@@ -36,6 +36,8 @@ pub enum Dir {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
     Say(String),
+    /// What Scan reads in a mind: said in a thought bubble.
+    Think(String),
     /// Direction and number of tiles.
     Walk(Dir, u8),
     /// The same, running, as fast as the party runs.
@@ -358,6 +360,7 @@ impl Op {
     pub fn to_rust(&self) -> String {
         match self {
             Op::Say(text) => format!("Op::Say({text:?})"),
+            Op::Think(text) => format!("Op::Think({text:?})"),
             Op::Walk(dir, tiles) => format!("Op::Walk(Dir::{dir:?}, {tiles})"),
             Op::Run(dir, tiles) => format!("Op::Run(Dir::{dir:?}, {tiles})"),
             Op::Face(dir) => format!("Op::Face(Dir::{dir:?})"),
@@ -3256,6 +3259,13 @@ impl<'a> Compiler<'a> {
                     },
                 });
             }
+            "think" if !self.monster => {
+                arity(1..=usize::MAX)?;
+                for arg in args {
+                    let text = ascii(string(arg)?, arg.pos())?;
+                    self.ops.push(Op::Think(text.to_owned()));
+                }
+            }
             "say" => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
@@ -4353,7 +4363,7 @@ mod tests {
         let mut pc = entry;
         for _ in 0..1000 {
             let jump = match &script.ops[pc] {
-                Op::Say(text) => {
+                Op::Say(text) | Op::Think(text) => {
                     said.push(text.clone());
                     None
                 }
@@ -4486,6 +4496,22 @@ mod tests {
 
     fn err(src: &str) -> String {
         compile(src, &mut Flags::default(), defs()).unwrap_err()
+    }
+
+    /// A thought, as said, names in it; not in a battle.
+    #[test]
+    fn thoughts() {
+        let script = compile(
+            r#"(on cast rock (think "Heavy, in {town}."))"#,
+            &mut Flags::default(),
+            defs(),
+        )
+        .unwrap();
+        assert!(script.ops.contains(&Op::Think("Heavy, in Ashby.".into())));
+        let wrong = monsters_of(
+            r#"(monster m "M" "Slime" (hp 1) (attack 1) (defense 1) (speed 1) (ap 1) (gold 1) (on turn (think "Hm")))"#,
+        );
+        assert!(wrong.is_err());
     }
 
     /// What `arg` says goes where is what the compiler takes there: an
