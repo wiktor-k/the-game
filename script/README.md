@@ -639,6 +639,27 @@ the leader (after a `spread`, as they'll stand).
 (say "Hana: Thank you...")
 ```
 
+## `emote`
+
+```
+(emote name)
+(emote name character)
+```
+
+Map. A bubble over the NPC's head for a moment and a half, or over a party
+member's; the script goes on. Names, in the order of the pack's
+`Ui/Emote/emote1.png` to `emote30.png`: `gasp`, `nervous`, `dizzy`,
+`angry`, `blank`, `grin`, `suspicious`, `wink`, `smug`, `annoyed`, `smile`,
+`worried`, `sad`, `bored`, `scared`, `crying`, `upset`, `content`,
+`frustrated`, `dots`, `alert`, `alarm`, `question`, `figure`, `puzzled`,
+`heartbreak`, `love`, `sleepy`, `star`, `cross`.
+
+```lisp
+(emote alert rin)
+(wait 30)
+(say "Rin: Wait... footsteps!")
+```
+
 ## `lead`
 
 ```

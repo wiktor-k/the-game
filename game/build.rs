@@ -388,6 +388,21 @@ fn main() {
         let path = format!("assets/ninja-adventure/Ui/Emote/{file}.png");
         ctx.sheets.insert(name.into(), path.into());
     }
+    // A script's `(emote …)`, numbered as the pack's.
+    let emotes: Vec<String> = (1..=script::EMOTES.len())
+        .map(|n| {
+            let path = format!("assets/ninja-adventure/Ui/Emote/emote{n}.png");
+            ctx.sheets.insert(format!("EMOTE{n}"), path.into());
+            format!("&EMOTE{n}")
+        })
+        .collect();
+    writeln!(
+        code,
+        "/// Bubbles for `(emote …)`, as `script::EMOTES` names them.\npub static EMOTES: [&Sheet; {}] = [{}];",
+        emotes.len(),
+        emotes.join(", ")
+    )
+    .unwrap();
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30,
     // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23,
     // petal 12×7, ember 8×12, glint 10×8 and ice shard 18×10.

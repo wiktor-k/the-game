@@ -182,6 +182,9 @@ pub enum Op {
     Hide,
     /// The same, in a puff of smoke.
     Vanish,
+    /// A bubble over the NPC's head for a moment, `EMOTES[n]`, or over a
+    /// party member's, this character.
+    Emote(u8, Option<u16>),
     /// Something that shouldn't happen: told on the console where there's
     /// one, for finding script mistakes.
     Trap(String),
@@ -486,6 +489,7 @@ impl Op {
             Op::Leave(member) => format!("Op::Leave({member})"),
             Op::Hide => "Op::Hide".into(),
             Op::Vanish => "Op::Vanish".into(),
+            Op::Emote(n, who) => format!("Op::Emote({n}, {who:?})"),
             Op::Trap(text) => format!("Op::Trap({text:?})"),
             Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
@@ -2141,6 +2145,7 @@ pub fn sounds() -> Vec<String> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Arg {
     Command,
+    Emote,
     Item,
     Flag,
     Character,
@@ -2169,7 +2174,8 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag",
             _,
         ) => Arg::Flag,
-        ("join" | "leave" | "in-party" | "turn-to", 0) => Arg::Character,
+        ("join" | "leave" | "in-party" | "turn-to", 0) | ("emote", 1) => Arg::Character,
+        ("emote", 0) => Arg::Emote,
         ("fight", 1) | ("summon" | "become", 0) => Arg::Monster,
         ("cast" | "can-cast" | "tech", 0) => Arg::Skill,
         ("sound", 0) => Arg::Sound,
@@ -2301,6 +2307,41 @@ impl Cmp {
 
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
+
+/// The bubbles of `(emote …)`, in the order of the asset pack's
+/// `Ui/Emote/emote1.png` to `emote30.png`.
+pub const EMOTES: [&str; 30] = [
+    "gasp",
+    "nervous",
+    "dizzy",
+    "angry",
+    "blank",
+    "grin",
+    "suspicious",
+    "wink",
+    "smug",
+    "annoyed",
+    "smile",
+    "worried",
+    "sad",
+    "bored",
+    "scared",
+    "crying",
+    "upset",
+    "content",
+    "frustrated",
+    "dots",
+    "alert",
+    "alarm",
+    "question",
+    "figure",
+    "puzzled",
+    "heartbreak",
+    "love",
+    "sleepy",
+    "star",
+    "cross",
+];
 /// What `(tomorrow flag)` sets instead, `flag` with this before it; a
 /// night's sleep sets `flag` then.
 pub const TOMORROW: &str = "tomorrow:";
@@ -3246,6 +3287,19 @@ impl<'a> Compiler<'a> {
             "spread" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Spread);
+            }
+            "emote" => {
+                arity(1..=2)?;
+                let name = symbol(&args[0])?;
+                let Some(n) = EMOTES.iter().position(|&e| e == name) else {
+                    return Err(format!(
+                        "line {}: unknown emote {name} (emotes: {})",
+                        args[0].pos(),
+                        EMOTES.join(", ")
+                    ));
+                };
+                let who = args.get(1).map(|c| self.character(c)).transpose()?;
+                self.ops.push(Op::Emote(n as u8, who));
             }
             "vanish" => {
                 arity(0..=0)?;
@@ -4357,6 +4411,13 @@ mod tests {
                 "slime",
             ),
             ((Some("sound"), 0, None), Arg::Sound, "(sound {})", "boom"),
+            ((Some("emote"), 0, None), Arg::Emote, "(emote {})", "alert"),
+            (
+                (Some("emote"), 1, None),
+                Arg::Character,
+                "(emote love {})",
+                "rin",
+            ),
             (
                 (Some("can-cast"), 0, None),
                 Arg::Skill,

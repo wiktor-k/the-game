@@ -614,6 +614,9 @@ pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
         script::Arg::Card => (data.cards.iter())
             .map(|c| item(&c.id, &c.name, "", K::CONSTANT))
             .collect(),
+        script::Arg::Emote => (script::EMOTES.iter())
+            .map(|e| item(e, "emote", "", K::ENUM_MEMBER))
+            .collect(),
         script::Arg::Sound => (data.sounds.iter())
             .map(|s| item(s, "sound", "", K::EVENT))
             .collect(),

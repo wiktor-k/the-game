@@ -13,18 +13,24 @@
     "Please, lend me your best people to protect it.")
   (say "Elder: My best people? Ho ho!"
     "My most ambitious ones are standing right beside you.")
+  (emote gasp hana)
   (say "Hana: Them? They saved my life, yes... but they're so young!")
+  (emote alarm rin)
   (say "Rin: Wait, us? Elder, we're no shrine guards!")
   (say "Elder: There's more to you two than meets the eye. Far more than you know."
     "Rin, haven't you always wanted to train beyond the dojo? You'll find no better chance.")
+  (emote dots rin)
+  (wait 40)
   (say "Rin: ...Well. When you put it like that.")
   (when amulet-stolen
+    (emote sad hiro)
     (say "Elder: And you, my boy. Your family's amulet, in that ninja's hands?"
       "Then you have your own reason to go."))
   (when (has gold-cup)
     (say "Elder: Hana, would you hold the Gold Cup for a moment?"
       "It was blessed at the lotus shrine long ago. Only a shrine maiden can wake it.")
     (sound revive)
+    (emote star hana)
     (say "The cup glows warm in Hana's hands.")
     (set gold-cup-awake)
     (say "Elder: Offer it to the stone frog, and it will carry you over the mountains to Grod."))

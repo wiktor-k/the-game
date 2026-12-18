@@ -84,6 +84,8 @@ const FIRST_STRIKE: u32 = 16;
 /// does unless B is held to walk, as in the newer Chrono Trigger: each a
 /// step of the trail, so those following keep their distance.
 const RUN: [usize; 2] = [1, 2];
+/// Ticks a script's `(emote …)` bubble shows.
+const EMOTE_TICKS: u16 = 90;
 /// Ticks a script's `(lead …)` walks the party at most, in case they
 /// never get there.
 const LEAD_TICKS: u16 = 10 * TICKS_PER_SECOND as u16;
@@ -370,6 +372,9 @@ pub struct Game {
     spell_fx: Option<(usize, Point, u16)>,
     /// Puffs of smoke where NPCs vanished, and ticks since.
     puffs: heapless::Vec<(Point, u16), 4>,
+    /// Bubbles over heads, see [`npc::Op::Emote`]: whose, which, and ticks
+    /// since.
+    emotes: heapless::Vec<(npc::Bubbler, u8, u16), 4>,
     /// A battle a script asked for, while it's on, and how it went.
     fight: Fight,
     /// Where Y put the dialogue box: at the top, or not; out of the
@@ -646,6 +651,7 @@ impl Game {
             sleep: None,
             healing: None,
             puffs: heapless::Vec::new(),
+            emotes: heapless::Vec::new(),
             spell_fx: None,
             talk_range: None,
             fight: Fight::None,
@@ -926,6 +932,10 @@ impl Game {
         }
         self.puffs
             .retain(|&(_, t)| t < battle::SMOKE_FRAMES * battle::FX_FRAME);
+        for (_, _, t) in &mut self.emotes {
+            *t += 1;
+        }
+        self.emotes.retain(|&(_, _, t)| t < EMOTE_TICKS);
 
         // The load or save screen stops everything else.
         if let Some(slots) = &mut self.slots {
@@ -2105,6 +2115,7 @@ impl Game {
         self.arrived = self.map.warp_at(self.player.feet());
         self.scatter_monsters();
         self.puffs.clear();
+        self.emotes.clear();
         self.pose = None;
         // A new game's morning in bed doesn't come along to a save.
         (self.dialogue, self.sleep) = (None, None);
@@ -2222,6 +2233,7 @@ impl Game {
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
+        let mut emotes = heapless::Vec::new();
         let mut lead = self.lead.map(|(to, _)| to);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
@@ -2248,6 +2260,7 @@ impl Game {
                 weather: &mut self.weather,
                 leaves: &mut self.leaves,
                 puffs: &mut self.puffs,
+                emotes: &mut emotes,
                 camera: &mut camera,
                 music: &mut music,
                 events: &mut events,
@@ -2265,6 +2278,11 @@ impl Game {
         }
         if let Some(stage) = stage {
             self.stage_party(stage);
+        }
+        // A new bubble over a head takes the place of the one there.
+        for (who, emote) in emotes {
+            self.emotes.retain(|&(w, _, _)| w != who);
+            let _ = self.emotes.push((who, emote, 0));
         }
         if let (Some(to), None) = (lead, self.lead) {
             self.lead = Some((to, 0));
@@ -2504,6 +2522,20 @@ impl Game {
         self.weather.draw(&mut world)?;
         for &(at, t) in &self.puffs {
             battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
+        }
+        for &(who, emote, _) in &self.emotes {
+            let actor = match who {
+                npc::Bubbler::Npc(i) => self.npcs.get(i).filter(|n| n.present()).map(|n| &n.actor),
+                npc::Bubbler::Member(c) => (self.party.iter())
+                    .position(|s| s.character == c)
+                    .and_then(|k| core::iter::once(&self.player).chain(&self.followers).nth(k)),
+            };
+            if let Some(actor) = actor {
+                let sheet = assets::EMOTES[usize::from(emote)];
+                let size = sheet.size();
+                let at = actor.px() + Point::new(8 - size.width as i32 / 2, -(size.height as i32));
+                sheet.draw_all(&mut world, at)?;
+            }
         }
         if let Some((skill, at, t)) = self.spell_fx {
             let (sheet, width, _) = spell_fx(skill);
@@ -5064,6 +5096,13 @@ mod tests {
             let spot = Actor::pos_for(Point::new(536, 126));
             assert_eq!(game.player.pos, spot, "from y {y}");
             assert_eq!(game.player.dir, Dir::Left);
+            // Rin, alert: `alert` is the 21st bubble.
+            let alert = (npc::Bubbler::Member(1), 20);
+            assert!(
+                game.emotes.iter().any(|&(w, e, _)| (w, e) == alert),
+                "{:?}",
+                game.emotes
+            );
         }
     }
 

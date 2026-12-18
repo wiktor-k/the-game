@@ -281,6 +281,9 @@ pub enum Op {
     Hide,
     /// Hides in a puff of smoke.
     Vanish,
+    /// A bubble, `EMOTES[n]`, over the NPC's head for a moment, or over
+    /// this character's in the party.
+    Emote(u8, Option<u16>),
     /// Something that shouldn't happen: told on the console, if any.
     Trap(&'static str),
     Show,
@@ -610,6 +613,8 @@ pub struct World<'a> {
     /// Puffs of smoke on the map, see [`Op::Vanish`]: where, and ticks
     /// since.
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
+    /// Bubbles scripts put up this tick, see [`Op::Emote`].
+    pub emotes: &'a mut heapless::Vec<(Bubbler, u8), 4>,
     /// How a scene stands the party, see [`Stage`].
     pub stage: &'a mut Option<Stage>,
     /// Where a script leads the party, see [`Op::Lead`].
@@ -645,6 +650,14 @@ impl World<'_> {
             0
         })
     }
+}
+
+/// Whose head a bubble is over, see [`Op::Emote`]: an NPC's, by its
+/// index on the map, or a party member's, by their character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bubbler {
+    Npc(usize),
+    Member(u16),
 }
 
 /// A script's `(sleep)`: the leader lies down in the bed, the screen fades
@@ -1203,6 +1216,10 @@ impl Npc {
                     let _ = world.puffs.push((at, 0));
                 }
                 Op::Show => self.hidden = false,
+                Op::Emote(emote, who) => {
+                    let who = who.map_or(Bubbler::Npc(me), Bubbler::Member);
+                    let _ = world.emotes.push((who, emote));
+                }
                 Op::Heal => {
                     for stats in world.party.iter_mut() {
                         (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);
