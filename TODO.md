@@ -86,7 +86,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
 - Items: the Glass Scroll (Mirror), the Night Fang and the Thorn Blade,
-  not placed; `(kill n)` on a weapon; accessories raising LUK.
+  not placed; `(kill n)` on a weapon; accessories raising LUK; the Study
+  Tome (AP x2) and the AP x3 Scroll.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.
 
@@ -105,6 +106,8 @@ What the game can do that no map or list uses yet, to use where it fits:
     with crits and overkill; a small word and a sound.
   - Mimic chests; weak roaming monsters fleeing from a strong party.
 - Map:
+  - Sounds louder near their source, for a waterfall location: an ambient
+    loop whose volume follows the player's distance to a marked area.
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
 
