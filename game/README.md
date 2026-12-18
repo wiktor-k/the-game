@@ -91,6 +91,12 @@ without enough), the HP lost rising over them. The Thorn Blade has the
 Bane Scroll, `(curse (recoil 8))`: an eighth of every blow its wearer
 lands on a monster, rounded up, comes back at them, never the last HP.
 
+An AP x2 or x3 Scroll, `(ap-times n)` instead of `(teaches …)`, burns
+into a weapon only, teaching nothing: the scroll in the other slot gets
+`n` times a battle's AP (`Stats::ap_times`); the note still says the
+battle's own. Y on it says what it does and "Burned in". The Study Tome
+has AP x2; nothing gives it yet.
+
 An accessory may have one or two scrolls burned in too, of a gain to
 attack, defense or speed (`script::burn_in`): their gains are its own
 stats while it's worn, lent and never learnt, so the item list, the
@@ -99,8 +105,8 @@ Its own stat is optional, `(accessory (burned wall-scroll))`, and two
 stats are the most it may change. Its rings show filled after its name,
 and the Equip tab lists the scrolls under it, greyed, as a weapon's
 burned ones; Y on one shows the same as in a weapon's slot, but what it
-does says "DEF +6" where a slot's says "Learn DEF +6". Only dark scrolls
-burn into weapons for now. The Guard Ring has Wall.
+does says "DEF +6" where a slot's says "Learn DEF +6". The Guard Ring has
+Wall.
 
 A bad scroll, `(bad …)` and `(purifies scroll)` instead of `(teaches …)`,
 never goes in a weapon's slot (the scroll picker lists only scrolls that

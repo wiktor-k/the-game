@@ -465,7 +465,7 @@ impl Stats {
             };
             // Spells learn faster in what they're at home in.
             let lean = home(skill).map_or(0, |h| i32::from(self.affinity[h]));
-            let gained = ap * share / 100 * (100 + lean).max(0) as u32 / 100;
+            let gained = ap * self.ap_times() * share / 100 * (100 + lean).max(0) as u32 / 100;
             let own = self.scrolls[n].map_or(0, |s| u32::from(s.ap));
             self.set_ap(n, (own + gained).min(u32::from(u16::MAX)) as u16);
         }
@@ -527,6 +527,16 @@ impl Stats {
 
     /// Whether the scroll in slot `n` is burned into their weapon: it
     /// never comes out.
+    /// How many times a battle's AP their weapon's scrolls get: an AP x2
+    /// or x3 Scroll burned into it.
+    pub fn ap_times(&self) -> u32 {
+        let burned = self.worn(Slot::Weapon).map_or(&[][..], |w| ITEMS[w].burned);
+        burned
+            .iter()
+            .map(|&b| u32::from(ITEMS[usize::from(b)].ap_times))
+            .product()
+    }
+
     pub fn burned(&self, n: usize) -> bool {
         let burned = self.worn(Slot::Weapon).and_then(|w| ITEMS[w].burned.get(n));
         burned.is_some_and(|&b| self.scrolls[n].is_some_and(|s| s.scroll == b))
@@ -1067,6 +1077,34 @@ mod tests {
     /// it won't come off, nor the scroll out; leaf scrolls stay out of the
     /// other slot; it gets no AP; techniques cost twice their MP in HP,
     /// never the last of it. Lifted, it goes in the bag, still cursed.
+    #[test]
+    fn the_study_tome_learns_twice_as_fast() {
+        let mut inventory = [0; ITEM_COUNT];
+        let (tome, sword, fire) = (item("study-tome"), item("sword"), item("fire-scroll"));
+        let learnt = |weapon: usize, inventory: &mut [u8; ITEM_COUNT]| {
+            let mut stats = Stats::new(0);
+            (inventory[weapon], inventory[fire]) = (1, 1);
+            stats.use_item(inventory, weapon);
+            let slot = usize::from(stats.burned(0));
+            stats.socket(inventory, slot, Some(fire));
+            stats.teach(10);
+            stats.scrolls[slot].map(|s| s.ap)
+        };
+        let plain = learnt(sword, &mut inventory).unwrap();
+        assert!(plain > 0);
+        assert_eq!(learnt(tome, &mut inventory), Some(2 * plain));
+        // Burned in, teaching nothing, getting nothing.
+        let mut stats = Stats::new(0);
+        inventory[tome] = 1;
+        stats.use_item(&mut inventory, tome);
+        assert_eq!(stats.scrolls[0].map(|s| s.ap), Some(0));
+        // Nothing to learn: never in a slot's picker.
+        assert!(stats.learning(0).is_none() && taught(item("double-scroll")).is_none());
+        let mut effect = heapless::String::<32>::new();
+        ITEMS[item("double-scroll")].write_effect(&mut effect);
+        assert_eq!(effect, "2x AP for the other slot");
+    }
+
     #[test]
     fn the_night_fang() {
         let mut stats = Stats::new(0);

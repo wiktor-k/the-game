@@ -1419,6 +1419,9 @@ pub struct Item {
     pub teaches: Option<String>,
     /// A dark scroll's curse, instead of teaching anything.
     pub curse: Option<Curse>,
+    /// A scroll burned into a weapon for so many times the AP its other
+    /// slots get, instead of teaching anything.
+    pub ap_times: Option<u8>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into, by id.
     pub bad: Option<Bad>,
@@ -1455,7 +1458,8 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                     .and_then(|scroll| scroll.teaches.as_deref())
                     .and_then(|t| skills.iter().find(|s| s.id == t))
                     .map(|s| s.kind);
-                let dark = scroll.is_some_and(|s| s.curse.is_some());
+                // Dark, or more AP: into a weapon, teaching nothing.
+                let dark = scroll.is_some_and(|s| s.curse.is_some() || s.ap_times.is_some());
                 (id.clone(), dark, kind, scroll.and_then(|s| s.bad))
             })
             .collect();
@@ -1472,9 +1476,10 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
             };
             let wrong = || {
                 format!(
-                    "{gear}: {id} can't be burned in: only dark scrolls, and those that \
-                     teach a spell or technique, go into a weapon, and scrolls raising \
-                     attack, defense or speed, or bad ones, into an accessory"
+                    "{gear}: {id} can't be burned in: only dark scrolls, those giving \
+                     more AP, and those that teach a spell or technique, go into a weapon, \
+                     and scrolls raising attack, defense or speed, or bad ones, into an \
+                     accessory"
                 )
             };
             let more = || format!("{gear}: more than two stats");
@@ -1549,14 +1554,15 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  optionally followed by (price n), (teaches skill) or, for a dark scroll, \
                  (curse (blood n)) or (curse (recoil n)), for a bad one, \
                  (bad (leak n)) or (bad (speed -n)) (or attack, defense) and \
-                 (purifies scroll), and, for what heals, (boost haste|guard|power|regen|focus)"
+                 (purifies scroll), for one giving more AP, (ap-times n), and, for what \
+                 heals, (boost haste|guard|power|regen|focus)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
-        let (mut bad, mut purifies) = (None, None);
+        let (mut bad, mut purifies, mut ap_times) = (None, None, None);
         for option in rest {
             match form(option)? {
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
@@ -1591,6 +1597,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 ("purifies", [scroll], _) if purifies.is_none() => {
                     purifies = Some(symbol(scroll)?.to_owned());
                 }
+                ("ap-times", [n], _) if ap_times.is_none() => ap_times = Some(int(n, 2..=9)? as u8),
                 _ => return Err(usage()),
             }
         }
@@ -1741,16 +1748,23 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if boost.is_some() && !matches!(effect, Effect::Heal(_) | Effect::HealAll(_)) {
             return Err(format!("line {line}: only what heals can boost"));
         }
-        let kinds = [teaches.is_some(), cursed.is_some(), bad.is_some()];
+        let kinds = [
+            teaches.is_some(),
+            cursed.is_some(),
+            bad.is_some(),
+            ap_times.is_some(),
+        ];
         let one = kinds.iter().filter(|&&k| k).count() == 1;
         if effect == Effect::Scroll && (!one || price.is_some()) {
             return Err(format!(
                 "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
-                 or, a bad one, (bad …); and isn't sold"
+                 a bad one, (bad …), or one giving more AP, (ap-times n); and isn't sold"
             ));
         }
-        if effect != Effect::Scroll && (cursed.is_some() || bad.is_some()) {
-            return Err(format!("line {line}: only a scroll is dark or bad"));
+        if effect != Effect::Scroll && (cursed.is_some() || bad.is_some() || ap_times.is_some()) {
+            return Err(format!(
+                "line {line}: only a scroll is dark, bad or gives more AP"
+            ));
         }
         if bad.is_some() != purifies.is_some() {
             return Err(format!(
@@ -1778,6 +1792,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             slots,
             teaches,
             curse: cursed,
+            ap_times,
             bad,
             purifies,
             burned,
@@ -4576,6 +4591,7 @@ mod tests {
             (item life-scroll "L" "l.png" scroll "" (teaches life))
             (item rock-scroll "R" "r.png" scroll "" (teaches rock))
             (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
+            (item twice-scroll "T" "t.png" scroll "" (ap-times 2))
             (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
             (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
         let gear = |gear: &str| {
@@ -4615,6 +4631,11 @@ mod tests {
         assert!(err("(armor (burned fury-scroll))").contains("expected"));
         assert!(err("(weapon (attack 1) (slots 1) (burned fury-scroll))").contains("can't be"));
         assert!(gear("(weapon (attack 1) (slots 1) (burned dark-scroll))").is_ok());
+        // More AP: weapons only, and only scrolls.
+        assert!(gear("(weapon (attack 1) (slots 2) (burned twice-scroll))").is_ok());
+        assert!(err("(accessory (burned twice-scroll))").contains("can't be burned in"));
+        let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (ap-times 2))"#).unwrap_err();
+        assert!(wrong.contains("only a scroll"), "{wrong}");
         // Bad gear: the good scroll's gain, a bad one's penalty besides,
         // whichever is first; a Leak is the game's.
         let anklet = (

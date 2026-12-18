@@ -28,6 +28,8 @@
 ;   keeps leaf scrolls (those with Care's look, like Life's) out of the
 ;   other slot, and it gets no AP. One teaching a spell or technique lends
 ;   it while the weapon's held: cast at its full MP, never learnt from it.
+;   An AP x2 or x3 Scroll, (ap-times n), gives the other slot n times
+;   the battles' AP.
 ;   An accessory may have one or two scrolls raising attack, defense or
 ;   speed (like Wall) burned in, with or without a stat of its own: their
 ;   gains are its stats, lent while it's worn: (accessory (burned wall-scroll))
@@ -50,7 +52,8 @@
 ;   back at them (never the last). A bad scroll has a penalty instead, and
 ;   the scroll it purifies into: (bad (leak n)), one in n of the wearer's
 ;   turns in battle, 1 MP lost; or (bad (speed -n)), attack or defense
-;   too, so much less of it; and (purifies scroll), one that teaches.
+;   too, so much less of it; and (purifies scroll), one that teaches. A
+;   scroll giving more AP has (ap-times n) instead, only burned in.
 ;   Shops don't sell or buy items without one, like key items.
 
 ; Food heals, and brings back the fallen: healing items are always food,
@@ -311,6 +314,16 @@
   "Pressed petals between the lines."
   (teaches falling-petals))
 
+; Burned into a weapon: its other slot gets twice or three times the
+; battles' AP.
+(item double-scroll "AP x2 Scroll" "Scroll/Scroll.png" scroll
+  "Two hands copied it."
+  (ap-times 2))
+
+(item triple-scroll "AP x3 Scroll" "Scroll/Scroll.png" scroll
+  "Three hands copied it."
+  (ap-times 3))
+
 ; Smoke bombs are the way out of a battle.
 
 (item smoke-bomb "Smoke Bomb" "Projectile/Bomb.png" flee
@@ -375,6 +388,11 @@
 ; Mom's, the first time the Hero leaves home: no shop takes it.
 (item amulet "Amulet" "Gear/Charm.png" (accessory (defense 1))
   "A family heirloom. It wards off status effects.")
+
+; A scholar's: what's in its other slot is learnt twice as fast.
+(item study-tome "Study Tome" "Weapons/Book/Sprite.png"
+  (weapon (attack 1) (slots 2) (burned double-scroll))
+  "Margins full of notes.")
 
 ; Hana's, from the lotus shrine.
 (item prayer-wand "Prayer Wand" "Weapons/MagicWand/Sprite.png"

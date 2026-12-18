@@ -36,6 +36,9 @@ pub struct ItemDef {
     pub teaches: Option<u8>,
     /// A dark scroll's curse, instead of teaching anything.
     pub curse: Option<Curse>,
+    /// Burned into a weapon, so many times the battles' AP for its other
+    /// slot; 1 for all but an AP x2 or x3 Scroll.
+    pub ap_times: u8,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into.
     pub bad: Option<Bad>,
@@ -299,6 +302,9 @@ impl ItemDef {
                 Bad::Leak(n) => write!(w, "1/{n} turns: -1 MP"),
                 Bad::Stat(stat, n) => write!(w, "{} {n}", stat.label()),
             },
+            Effect::Scroll if self.ap_times > 1 => {
+                write!(w, "{}x AP for the other slot", self.ap_times)
+            }
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),

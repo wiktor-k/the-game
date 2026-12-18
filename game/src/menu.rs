@@ -2718,9 +2718,13 @@ fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
             let _ = write!(status, "{verb} into {}", ITEMS[usize::from(clean)].name);
             WHITE
         }
-        None => {
+        None if def.curse.is_some() => {
             let _ = status.push_str("Cursed");
             ui::VIOLET
+        }
+        None => {
+            let _ = status.push_str("Burned in");
+            WHITE
         }
     };
     let lines = || {

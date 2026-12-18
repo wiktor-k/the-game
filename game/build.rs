@@ -553,7 +553,7 @@ fn main() {
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
+             curse: {}, ap_times: {}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
             item.description,
@@ -566,6 +566,7 @@ fn main() {
             item.slots,
             item.curse
                 .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
+            item.ap_times.unwrap_or(1),
             item.bad.map_or("None".into(), |bad| match bad {
                 script::Bad::Leak(n) => format!("Some(Bad::Leak({n}))"),
                 script::Bad::Stat(stat, n) => format!("Some(Bad::Stat(Stat::{stat:?}, {n}))"),
