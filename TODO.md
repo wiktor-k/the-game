@@ -7,6 +7,25 @@
 
 ## Next
 
+- Tests to Lisp (agreed 2026-12-18, partly done): 72 Rust tests in
+  `game/src/lib.rs` still play the real maps. Content ones go to the NPC's
+  `.lisp` file as `(test …)`, its script moved out of the map
+  (`script-file`); mechanics ones (bridges, railings, doorways, followers,
+  wanderers, music on load, saving, battle rules) onto maps made in the
+  test, like `arena`. Notes from the first ones: `walk-to`, not `at`, for
+  scripts drawn with tiles (`at` stands a tile off, out of reach); `said`
+  sees nothing after another `expect`, so put it first; names with spaces
+  can't be targeted, use tiles; there's no condition yet for a shop, a menu
+  or a game of cards being up, nor for cards in the Cards.
+- Shows (agreed 2026-12-18, not started): `shows.lisp`, top-level
+  `(show name step …)` shared by skills and monsters, which name theirs,
+  e.g. `(show slash)`; the build checks the names. Steps: run-to/walk-to a
+  target, lunge, pose, an effect at a target, `(hit)` (where the result the
+  engine worked out lands; two split it), shake, flash, sound, wait, back.
+  This round: plain attacks (the party's and monsters'), spells, scroll
+  spells, techniques, their Rust animations removed. Steal and Card,
+  healing, Mirror, revives, vanishing, the ambush's smoke and doubles stay
+  built in; doubles later, maybe composed of other shows.
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'
