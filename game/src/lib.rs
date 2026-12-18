@@ -12789,19 +12789,3 @@ mod item_tests {
         assert!(game.menu.is_none());
     }
 }
-
-impl Game {
-    pub fn shot_map(map: u8, ticks: u32) -> Game {
-        let (m, x, y): (&'static assets::MapData, i32, i32) = match map {
-            0 => (&assets::CAVE3, 184, 250),
-            _ => (&assets::CAVE, 440, 280),
-        };
-        let mut g = Game::with_map(Map::new(m), Point::new(x, y));
-        g.encounter_cooldown = u16::MAX;
-        let _ = assets::FLAG_NAMES;
-        for _ in 0..ticks {
-            g.update(Buttons::default());
-        }
-        g
-    }
-}
