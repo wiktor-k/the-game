@@ -27,7 +27,7 @@ pub struct SongDef {
 
 /// The most notes played before the flute's put away, the longest song's
 /// (`script::SONG_NOTES`).
-const MAX_NOTES: usize = 12;
+const MAX_NOTES: usize = 13;
 /// A song played: ticks before it plays back, and after it before the
 /// flute's put away; a tenth of a second, what a song's beats count.
 const LEAD: u16 = 24;

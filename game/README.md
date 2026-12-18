@@ -516,7 +516,7 @@ and a half, the next note fading it out (`audio::Mixer`), so a note
 lasts as long as a song's beat for it. A staff along the bottom, a treble clef at
 its start, shows them on its lines and between by pitch, G on the second
 line up, over the song chosen's faint ones; notes that begin another
-song learnt bring that one on top instead. B, or `MAX_NOTES` (12) notes
+song learnt bring that one on top instead. B, or `MAX_NOTES` (13) notes
 of no song, goes back to choosing. Once the notes played end as any
 song learnt's, it plays back in its rhythm (its `(beats …)`, tenths of
 a second each), lit on the staff, and the flute's put away: NPCs within

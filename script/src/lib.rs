@@ -1958,7 +1958,7 @@ pub struct Song {
 /// The Pan Flute's notes, low to high, by the button that plays each.
 pub const NOTES: [&str; 7] = ["down", "left", "right", "up", "a", "x", "y"];
 /// The most notes a song has, and the fewest.
-pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=12;
+pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=13;
 /// The flag a song learnt sets, this before its id.
 pub const SONG_FLAG: &str = "song:";
 
