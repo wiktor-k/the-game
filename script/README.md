@@ -639,6 +639,21 @@ the leader (after a `spread`, as they'll stand).
 (say "Hana: Thank you...")
 ```
 
+## `lead`
+
+```
+(lead point)
+```
+
+Map. For a scene: the leader walks to the point named `point` on this map,
+the party following, and turns the point's `facing` way if it has one; the
+script waits until they're there (or stuck).
+
+```lisp
+(lock)
+(lead ambush-spot)
+```
+
 ## `camera`
 
 ```

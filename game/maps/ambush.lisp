@@ -5,6 +5,7 @@
 (on touch
   (lock)
   (hide)
+  (lead ambush-spot)
   (music "28 - Tension")
   (say "Rin: Wait... footsteps! Someone's running this way!")
   (trigger appear)

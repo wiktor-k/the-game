@@ -354,6 +354,9 @@ pub enum Op {
     Lock,
     /// Takes the player to `SCRIPT_WARPS[n]`.
     Warp(u16),
+    /// The leader walks to `SCRIPT_WARPS[n]`'s point on this map; waits
+    /// until they're there.
+    Lead(u16),
     /// Takes one of what was picked, see [`Op::Use`].
     TakePicked,
     /// A battle against the NPC named `npc` as monster `monster`; waits
@@ -609,6 +612,8 @@ pub struct World<'a> {
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
     /// How a scene stands the party, see [`Stage`].
     pub stage: &'a mut Option<Stage>,
+    /// Where a script leads the party, see [`Op::Lead`].
+    pub lead: &'a mut Option<&'static Warp>,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
@@ -676,6 +681,8 @@ enum Wait {
     Save,
     /// Until the leader is up again.
     Sleep,
+    /// Until the leader is where a script leads them.
+    Lead,
     /// Until the player picks an item, or doesn't; where to go then.
     Pick(Option<u16>),
     /// Until the battle is over.
@@ -894,6 +901,7 @@ impl Npc {
                 Wait::Giving if *world.giving => break,
                 Wait::Save if *world.saving => break,
                 Wait::Sleep if world.sleep.is_some() => break,
+                Wait::Lead if world.lead.is_some() => break,
                 Wait::Pick(otherwise) => match *world.pick {
                     Pick::Asking { .. } | Pick::Casting { .. } => break,
                     Pick::Picked(picked) => {
@@ -1205,6 +1213,10 @@ impl Npc {
                 Op::Warp(n) => {
                     *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]);
                     thread.wait = Wait::Done;
+                }
+                Op::Lead(n) => {
+                    *world.lead = Some(&SCRIPT_WARPS[usize::from(n)]);
+                    thread.wait = Wait::Lead;
                 }
                 Op::GiveGold(gold) => {
                     let gold = world.num(gold);

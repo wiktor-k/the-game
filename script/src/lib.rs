@@ -257,6 +257,9 @@ pub enum Op {
         map: String,
         point: String,
     },
+    /// The leader walks to the point with this name on the NPC's map, the
+    /// party following; waits until they're there.
+    Lead(String),
     /// Takes one of the item picked by the last `Use`.
     TakePicked,
     /// A battle against the NPC with this name on the map, as this monster;
@@ -544,7 +547,9 @@ impl Op {
             }
             Op::Open => "Op::Open".into(),
             Op::Lock => "Op::Lock".into(),
-            Op::Warp { .. } => unreachable!("the build numbers warps once it knows the maps"),
+            Op::Warp { .. } | Op::Lead(_) => {
+                unreachable!("the build numbers warps once it knows the maps")
+            }
         }
     }
 }
@@ -3620,6 +3625,10 @@ impl<'a> Compiler<'a> {
                     self.ops.push(Op::Jump(end));
                 }
                 self.place(end);
+            }
+            "lead" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Lead(symbol(&args[0])?.to_owned()));
             }
             "warp" => {
                 arity(2..=2)?;

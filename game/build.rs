@@ -792,8 +792,11 @@ struct Context {
     sounds: Vec<String>,
     /// Music tracks used by maps, indices into `TRACKS`.
     music: Vec<String>,
-    /// Map and point of each script's `(warp …)`, see `SCRIPT_WARPS`.
+    /// Map and point of each script's `(warp …)` and `(lead …)`, see
+    /// `SCRIPT_WARPS`.
     warps: Vec<(String, String)>,
+    /// The map whose scripts are compiled, for `(lead …)`.
+    map: String,
     /// Garden squares, `Plot` expressions, see `PLOTS`.
     plots: Vec<String>,
     /// NPCs' `away` flags, see `AWAY`.
@@ -1171,6 +1174,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         },
     };
     parts.level(0);
+    ctx.map.clone_from(&parts.name);
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
     }
@@ -2132,6 +2136,7 @@ fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
         .iter()
         .map(|op| match op {
             script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
+            script::Op::Lead(point) => format!("Op::Lead({})", warp(&ctx.map.clone(), point, ctx)),
             script::Op::Music(Some(name)) => {
                 let track = ctx
                     .track(name)

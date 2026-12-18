@@ -84,6 +84,9 @@ const FIRST_STRIKE: u32 = 16;
 /// does unless B is held to walk, as in the newer Chrono Trigger: each a
 /// step of the trail, so those following keep their distance.
 const RUN: [usize; 2] = [1, 2];
+/// Ticks a script's `(lead …)` walks the party at most, in case they
+/// never get there.
+const LEAD_TICKS: u16 = 10 * TICKS_PER_SECOND as u16;
 /// How many pixels off a wall in the way can be to still slip past it.
 const SLIP: i32 = 4;
 /// Most NPCs on a map, `build.rs` checks it.
@@ -317,6 +320,9 @@ pub struct Game {
     /// Where each follower stands for a scene, and which way they face,
     /// instead of in line, till the player walks: see [`npc::Stage`].
     staged: heapless::Vec<Step, MAX_PARTY>,
+    /// Where a script leads the party, see [`npc::Op::Lead`], and ticks
+    /// so far.
+    lead: Option<(&'static assets::Warp, u16)>,
     /// Notes like "Got Big Sword", shown one after another, and how long
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
@@ -620,6 +626,7 @@ impl Game {
             panning: false,
             joined_at: None,
             staged: heapless::Vec::new(),
+            lead: None,
             notes: heapless::Deque::new(),
             note_ticks: 0,
             shop: None,
@@ -1284,7 +1291,9 @@ impl Game {
         }
 
         let before = self.player.pos;
-        if choosing || locked || self.fishing.is_some() {
+        if let Some((to, ticks)) = self.lead {
+            self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
+        } else if choosing || locked || self.fishing.is_some() {
             self.player.walk = 0;
         } else {
             self.repeat = None;
@@ -2120,6 +2129,30 @@ impl Game {
             input.right as i32 - input.left as i32,
             input.down as i32 - input.up as i32,
         ) * SPEED;
+        self.walk_player(delta);
+    }
+
+    /// A step towards where a script leads the party, see
+    /// [`npc::Op::Lead`]; whether the leader is there, facing the point's
+    /// way, or can't get closer.
+    fn lead_step(&mut self, to: &assets::Warp) -> bool {
+        let from = self.player.pos;
+        let d = Actor::pos_for(to.to) - from;
+        self.walk_player(Point::new(
+            d.x.clamp(-SPEED, SPEED),
+            d.y.clamp(-SPEED, SPEED),
+        ));
+        if self.player.pos != from {
+            self.record_step();
+            return false;
+        }
+        self.player.walk = 0;
+        self.player.dir = to.facing.unwrap_or(self.player.dir);
+        true
+    }
+
+    /// Walks the player `delta` sub-pixels, as far as they can.
+    fn walk_player(&mut self, delta: Point) {
         let p = &mut self.player;
         p.dir = match (delta.x.signum(), delta.y.signum()) {
             (-1, _) => Dir::Left,
@@ -2189,6 +2222,7 @@ impl Game {
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
+        let mut lead = self.lead.map(|(to, _)| to);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -2219,6 +2253,7 @@ impl Game {
                 events: &mut events,
                 joined_at: &mut self.joined_at,
                 stage: &mut stage,
+                lead: &mut lead,
                 player: &self.player,
                 actors: &actors,
             };
@@ -2230,6 +2265,9 @@ impl Game {
         }
         if let Some(stage) = stage {
             self.stage_party(stage);
+        }
+        if let (Some(to), None) = (lead, self.lead) {
+            self.lead = Some((to, 0));
         }
         if let Some(track) = music {
             self.play_music(track.or(self.map.music()));
@@ -5003,6 +5041,30 @@ mod tests {
         assert!(flag(&game, "gold-cup-awake") && flag(&game, "met-hana"));
         game.enter(&elder);
         assert_eq!(sit_through(&mut game, Dir::Up), "", "again");
+    }
+
+    /// Walking onto the bridge high up or low down, the ambush leads the
+    /// party to its middle first, facing the way Hana comes from.
+    #[test]
+    fn the_ambush_leads_to_the_middle_of_the_bridge() {
+        let left = Buttons {
+            left: true,
+            ..Buttons::default()
+        };
+        for y in [94, 126, 140] {
+            let mut game = Game::with_map(Map::new(&assets::BRIDGE), Point::new(600, y));
+            let _ = game.party.push(Stats::new(1));
+            for _ in 0..300 {
+                if game.dialogue.is_some() {
+                    break;
+                }
+                game.update(left);
+            }
+            assert!(game.dialogue.is_some(), "no scene from y {y}");
+            let spot = Actor::pos_for(Point::new(536, 126));
+            assert_eq!(game.player.pos, spot, "from y {y}");
+            assert_eq!(game.player.dir, Dir::Left);
+        }
     }
 
     /// On the bridge, the ambush plays once: Rin hears someone, the camera

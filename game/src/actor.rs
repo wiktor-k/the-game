@@ -108,7 +108,7 @@ impl Actor {
     /// it stands in or `level`.
     pub fn new(sprite: Sprite, map: &Map, feet: Point, level: u8, dir: Dir) -> Self {
         let mut actor = Actor {
-            pos: (feet - Point::new(8, 14)) * SUBPX,
+            pos: Self::pos_for(feet),
             level,
             dir,
             walk: 0,
@@ -116,6 +116,11 @@ impl Actor {
         };
         actor.level = map.zone_level(actor.feet()).unwrap_or(level);
         actor
+    }
+
+    /// Where an actor stands, in sub-pixels, with its feet at `feet`.
+    pub fn pos_for(feet: Point) -> Point {
+        (feet - Point::new(8, 14)) * SUBPX
     }
 
     pub fn px(&self) -> Point {
