@@ -86,6 +86,11 @@ const FIRST_STRIKE: u32 = 16;
 const RUN: [usize; 2] = [1, 2];
 /// Ticks a script's `(emote …)` bubble shows.
 const EMOTE_TICKS: u16 = 90;
+/// Gear got is held up this many ticks, rising half a pixel a tick for
+/// the first of them, blinking for the last.
+const HOLD_TICKS: u16 = 72;
+const HOLD_RISE: u16 = 12;
+const HOLD_BLINK: u16 = 24;
 /// Ticks a script's `(lead …)` walks the party at most, in case they
 /// never get there.
 const LEAD_TICKS: u16 = 10 * TICKS_PER_SECOND as u16;
@@ -342,6 +347,9 @@ pub struct Game {
     sneaking: Option<(usize, u16)>,
     /// How the party stands on the map, a script's `(pose …)`.
     pose: Option<Pose>,
+    /// Gear just got held up over the leader's head, as in Lufia II:
+    /// which, and ticks since.
+    holding: Option<(usize, u16)>,
     /// An item a script asks the player to pick, like a key for a door.
     pick: Pick,
     /// The NPC the player is walking into, to run its `touch` section once
@@ -657,6 +665,7 @@ impl Game {
             healing: None,
             puffs: heapless::Vec::new(),
             scene_light: (8, 8),
+            holding: None,
             flash: 0,
             emotes: heapless::Vec::new(),
             spell_fx: None,
@@ -948,6 +957,9 @@ impl Game {
             *light = if *light < *to { *light + 1 } else { *light - 1 };
         }
         self.flash = self.flash.saturating_sub(1);
+        self.holding = (self.holding)
+            .map(|(item, t)| (item, t + 1))
+            .filter(|&(_, t)| t < HOLD_TICKS);
         self.emotes.retain(|&(_, _, t)| t < EMOTE_TICKS);
 
         // The load or save screen stops everything else.
@@ -1316,7 +1328,7 @@ impl Game {
         let before = self.player.pos;
         if let Some((to, ticks)) = self.lead {
             self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
-        } else if choosing || locked || self.fishing.is_some() {
+        } else if choosing || locked || self.fishing.is_some() || self.holding.is_some() {
             self.player.walk = 0;
         } else {
             self.repeat = None;
@@ -1481,6 +1493,18 @@ impl Game {
             gains.retain(|g| !is_card(g));
             let _ = gains.push((Gain::Cards, count));
         }
+        // Gear, the first of it, held up for all to see.
+        let gear = gains.iter().find_map(|&(gain, _)| match gain {
+            Gain::Item(i) if matches!(assets::ITEMS[i].effect, items::Effect::Equip(..)) => Some(i),
+            _ => None,
+        });
+        if let Some(item) = gear
+            && self.battle.is_none()
+            && self.fishing.is_none()
+        {
+            self.holding = Some((item, 0));
+            self.player.dir = Dir::Down;
+        }
         for (gain, n) in gains {
             let _ = self.notes.push_back(Note::Got(gain, n));
             gained = true;
@@ -1554,9 +1578,9 @@ impl Game {
             let head = Rectangle::new(Point::zero(), Size::new(16, HEAD));
             return sheet.draw(d, head, actor.px());
         }
-        // Holding up a catch.
+        // Holding up a catch, or gear.
         if fighter == Some(Fighter::Party(0))
-            && self.fishing.as_ref().is_some_and(Fishing::holding_up)
+            && (self.fishing.as_ref().is_some_and(Fishing::holding_up) || self.holding.is_some())
         {
             let poses = &assets::CHARACTERS[usize::from(self.party[0].character)].poses;
             return poses.cheer.draw_tile(d, (0, 0), actor.px());
@@ -2539,6 +2563,17 @@ impl Game {
         for &(at, t) in &self.puffs {
             battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
         }
+        // Gear held up: rising out of the hands, then blinking.
+        if let Some((item, t)) = self.holding
+            && (t < HOLD_TICKS - HOLD_BLINK || (t / 4).is_multiple_of(2))
+        {
+            let icon = assets::ITEMS[item].icon;
+            let size = icon.size();
+            let rise = i32::from(t.min(HOLD_RISE) / 2);
+            let at = self.player.px()
+                + Point::new(8 - size.width as i32 / 2, 2 - size.height as i32 - rise);
+            icon.draw_all(&mut world, at)?;
+        }
         for &(who, emote, _) in &self.emotes {
             let actor = match who {
                 npc::Bubbler::Npc(i) => self.npcs.get(i).filter(|n| n.present()).map(|n| &n.actor),
@@ -3390,7 +3425,10 @@ mod tests {
         tap(&mut game, PRESS_A);
         said(&mut game, 10);
         assert_eq!(game.inventory[sword], 1, "no sword from the chest");
-        press(&mut game, Buttons::default(), 4);
+        // Held up a moment, as gear is; no walking off meanwhile.
+        assert_eq!(game.holding.map(|(item, _)| item), Some(sword));
+        press(&mut game, Buttons::default(), HOLD_TICKS.into());
+        assert!(game.holding.is_none());
         let left = Buttons {
             left: true,
             b: true,
