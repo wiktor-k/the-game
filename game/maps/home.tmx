@@ -105,15 +105,7 @@
  <objectgroup id="8" name="npcs">
   <object id="6" name="bookshelf" x="71.5046" y="30.3137">
    <properties>
-    <property name="script">(on interact
-  (if mom-card-found
-    (say &quot;Mom's old books.&quot;)
-    (if (has card-case)
-      (do
-        (say &quot;Between the books, a card... with Mom on it!&quot;)
-        (set mom-card-found)
-        (set mom-saw-card))
-      (say &quot;Between the books, a little picture of Mom.&quot;))))</property>
+    <property name="script-file" type="file" value="bookshelf.lisp"/>
    </properties>
    <point/>
   </object>
@@ -153,80 +145,7 @@
   <object id="5" name="Mom" x="104" y="46">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script">(on start
-  (loop
-    (when mom-saw-card
-      (clear mom-saw-card)
-      (face player)
-      (say &quot;Oh, my old card! I don't play anymore, dear. Take it, if you like.&quot;)
-      (give mom-card)
-      (face down))
-    (wait 1)))
-
-(on event mom-calls
-  (face player)
-  (walk down 1)
-  (face player)
-  (say &quot;Wait, dear! Before you go...&quot;
-       &quot;Take this. It's been in our family for generations.&quot;
-       &quot;It keeps whoever wears it safe.&quot;)
-  (give amulet)
-  (say &quot;Now off you go. The elder is waiting!&quot;)
-  (set got-amulet)
-  (walk up 1)
-  (face down))
-
-(on interact
-  (face player)
-  (unless got-allowance
-    (say &quot;Here's your allowance. Don't spend it all at once!&quot;)
-    (give-money 200)
-    (set got-allowance))
-  ; Cooking, once the Gold Cup is found: two things to put together.
-  (if (has gold-cup)
-    (ask &quot;Hungry? What shall we make?&quot;
-      (&quot;I have an idea&quot;
-        (pick-item &quot;Cook with what?&quot;
-          ((onigiri fish) (take onigiri) (take fish) (give sushi)
-            (say &quot;Sushi, rolled just right!&quot; &quot;Eat it in a fight and you'll be quick as a fish.&quot;))
-          ((onigiri shrimp) (take onigiri) (take shrimp) (give sushi)
-            (say &quot;Sushi, rolled just right!&quot; &quot;Eat it in a fight and you'll be quick as a fish.&quot;))
-          ((onigiri calamari) (take onigiri) (take calamari) (give sushi)
-            (say &quot;Sushi, rolled just right!&quot; &quot;Eat it in a fight and you'll be quick as a fish.&quot;))
-          ((onigiri egg) (take onigiri) (take egg) (give tamago-sushi)
-            (say &quot;Tamago sushi, sweet and fluffy.&quot; &quot;Eaten in a fight, it sharpens your eye for weak spots.&quot;))
-          ((onigiri honey) (take onigiri) (take honey) (give mochi)
-            (say &quot;Sweet mochi. It puts anyone back on their feet!&quot;))
-          ((egg octopus) (take egg) (take octopus) (give takoyaki)
-            (say &quot;Takoyaki! Enough for the whole party.&quot; &quot;Share it in a fight and everyone hits harder. Octopus power!&quot;))
-          ((egg cabbage) (take egg) (take cabbage) (give okonomiyaki)
-            (say &quot;Okonomiyaki, sizzling hot! Enough for the whole party.&quot; &quot;Share it in a fight. Nothing gets through a full stomach!&quot;))
-          ((raw-meat carrot) (take raw-meat) (take carrot) (give meat-stew)
-            (say &quot;Meat stew, thick and hearty!&quot; &quot;Eat it in a fight and you'll hit like a bear.&quot;))
-          ((turnip carrot) (take turnip) (take carrot) (give veggie-stew)
-            (say &quot;Veggie stew, warm and hearty.&quot; &quot;Eat it in a fight and it keeps you going, turn after turn.&quot;))
-          ((gold-turnip carrot) (take gold-turnip) (take carrot) (give gold-stew)
-            (say &quot;Gold stew!&quot; &quot;Eat it and you'll be hardier for good, dear.&quot;))
-          ((gold-turnip fish) (take gold-turnip) (take fish) (give gold-sushi)
-            (say &quot;Gold sushi!&quot; &quot;This one makes you stronger, and it stays.&quot;))
-          ((gold-turnip honey) (take gold-turnip) (take honey) (give gold-mochi)
-            (say &quot;Gold mochi, sticky and sweet.&quot; &quot;Nothing knocks you over after this one.&quot;))
-          ((golden-egg onigiri) (take golden-egg) (take onigiri) (give gold-tamago)
-            (say &quot;Golden tamago...&quot; &quot;Eat it and your feet will never forget it.&quot;))
-          (worms (say &quot;Not in my kitchen!&quot;))
-          (cookie (say &quot;Sweets after the main dish, dear!&quot;))
-          (else (say &quot;Nothing? Then come back when you have an idea.&quot;))))
-      (&quot;Not now&quot;))
-    (if (not asked-for-help)
-      (say &quot;The elder is still waiting for you, dear. Off you go!&quot;)
-      (do
-        (if (in-party rin)
-          (say &quot;Oh, Rin! Keep an eye on my little hero for me, will you?&quot;
-               &quot;Rin: Don't worry, I'll bring him back in one piece!&quot;)
-          (one-of
-            (say &quot;Be careful out there, dear.&quot;)
-            (say &quot;Did you eat your breakfast?&quot;)))
-        (say &quot;Come home once the elder's errand is done. We'll cook something nice.&quot;)))))</property>
+    <property name="script-file" type="file" value="mom.lisp"/>
     <property name="sprite" value="Woman"/>
    </properties>
    <point/>

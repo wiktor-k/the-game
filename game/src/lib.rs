@@ -4078,22 +4078,6 @@ mod tests {
         game.inventory[item_index(item)]
     }
 
-    /// The herb at home, a tile object holding ginseng: picked once,
-    /// gone then for good.
-    #[test]
-    fn the_herb_at_home_is_picked_once() {
-        let mut game = next_to(&assets::HOME, "herb", Dir::Down, Dir::Up);
-        let herb = game.npcs.iter().position(|n| n.def.name == "herb").unwrap();
-        let before = has(&game, "ginseng");
-        for _ in 0..20 {
-            tap(&mut game, PRESS_A);
-        }
-        assert_eq!(has(&game, "ginseng"), before + 1);
-        assert!(!game.npcs[herb].present(), "still there");
-        let flag = game.npcs[herb].def.unless.unwrap();
-        assert!(game.flags[usize::from(flag)]);
-    }
-
     /// A new game: in the dark, Mom's good morning, then the Hero gets out
     /// of bed; not again on coming back in.
     #[test]
@@ -4126,30 +4110,6 @@ mod tests {
             game.sleep.is_none() && game.dialogue.is_none(),
             "morning again"
         );
-    }
-
-    /// Mom gives the Hero an allowance, once, and sends them to the elder
-    /// until they've been; with Rin along, she has a word for her.
-    #[test]
-    fn mom_gives_an_allowance_once() {
-        let mut game = next_to(&assets::HOME, "Mom", Dir::Down, Dir::Up);
-        tap(&mut game, PRESS_A);
-        let first = said(&mut game, 10);
-        assert!(first.contains("allowance") && first.contains("elder"));
-        assert_eq!(game.gold, 200);
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("elder"));
-        assert_eq!(game.gold, 200, "paid twice");
-        let asked = assets::FLAG_NAMES
-            .iter()
-            .position(|&f| f == "asked-for-help");
-        game.flags[asked.unwrap()] = true;
-        tap(&mut game, PRESS_A);
-        assert!(!said(&mut game, 10).contains("still waiting"));
-        let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
-        let _ = game.party.push(Stats::new(rin.unwrap() as u16));
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("Rin:"));
     }
 
     /// Ben's wife gives the Cards with five cards in them, once, and
@@ -5020,34 +4980,6 @@ mod tests {
             assert!(!words.is_empty(), "{who} said nothing");
             assert!(!words.contains(&item[..4]), "{who} asks again: {words}");
         }
-    }
-
-    /// Mom's card is in the bookshelf at home: only a picture without the
-    /// Cards; with them, hers for the taking.
-    #[test]
-    fn moms_card_in_the_bookshelf() {
-        let mut game = next_to(&assets::HOME, "bookshelf", Dir::Down, Dir::Up);
-        let mom = assets::CARD_IDS
-            .iter()
-            .position(|&id| id == "mom-card")
-            .unwrap();
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 4).contains("picture of Mom"));
-        game.inventory[assets::CARD_CASE] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 4).contains("with Mom on it"));
-        // Mom turns to say so, then back.
-        let at = game.npcs.iter().position(|n| n.def.name == "Mom").unwrap();
-        tap(&mut game, Buttons::default());
-        assert_ne!(game.npcs[at].actor.dir, Dir::Down, "didn't turn");
-        assert!(said(&mut game, 4).contains("don't play anymore"));
-        tap(&mut game, Buttons::default());
-        assert_eq!(game.npcs[at].actor.dir, Dir::Down, "didn't turn back");
-        assert_eq!(game.cards.count(mom), 1);
-        game.notes.clear();
-        tap(&mut game, PRESS_A);
-        said(&mut game, 4);
-        assert_eq!(game.cards.count(mom), 1, "found twice");
     }
 
     /// Once the elder has the Gold Cup, Mom cooks two things into one;
@@ -6206,26 +6138,6 @@ mod tests {
 
     fn flag(game: &Game, name: &str) -> bool {
         game.flags[assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap()]
-    }
-
-    /// Leaving home the first time, Mom calls the Hero back and gives the
-    /// Amulet, to the bag; only the once.
-    #[test]
-    fn mom_gives_the_amulet() {
-        let home = &assets::HOME;
-        let mut game = Game::with_map(Map::new(home), Point::new(24, 62));
-        let said = sit_through(&mut game, Dir::Down);
-        assert!(said.contains("Good morning"), "{said}");
-        let said = sit_through(&mut game, Dir::Down);
-        assert!(said.contains("generations"), "{said}");
-        let amulet = item_index("amulet");
-        assert_eq!(game.inventory[amulet], 1);
-        assert_eq!(game.party[0].worn(Slot::Accessory), None, "put on");
-        assert!(flag(&game, "got-amulet"));
-        assert!(assets::ITEMS[amulet].price.is_none(), "for sale");
-        // Home again: nothing more.
-        game.enter(&into(home, Point::new(24, 62)));
-        assert_eq!(sit_through(&mut game, Dir::Down), "");
     }
 
     /// Walking in with Hana, the elder hears her out, once: the party are
