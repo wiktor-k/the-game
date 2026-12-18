@@ -3,13 +3,12 @@
 //! and the songs from `songs.lisp` once learnt, played by their notes in
 //! a row; learnt by playing them after their notes shown.
 
-use core::fmt::Write;
-
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
     assets::SONGS,
+    scaled::Dim,
     ui::{self, GREY, WHITE},
 };
 
@@ -18,6 +17,8 @@ pub struct SongDef {
     pub name: &'static str,
     /// Low to high, as the buttons go: see [`note`].
     pub notes: &'static [u8],
+    /// How long each note lasts, played back, in tenths of a second.
+    pub beats: &'static [u8],
     /// Set once it's learnt, played after `(teach-song …)`.
     pub flag: u16,
     /// What it is to NPCs nearby: their `(on song …)` section.
@@ -27,11 +28,13 @@ pub struct SongDef {
 /// The most notes played before the flute's put away, the longest song's
 /// (`script::SONG_NOTES`).
 const MAX_NOTES: usize = 12;
-/// A song played: ticks before it plays back, between its notes, and after
-/// them before the flute's put away.
+/// A song played: ticks before it plays back, and after it before the
+/// flute's put away; a tenth of a second, what a song's beats count.
 const LEAD: u16 = 24;
-const BEAT: u16 = 14;
 const AFTER: u16 = 40;
+const TENTH: u16 = (crate::TICKS_PER_SECOND / 10) as u16;
+/// How many songs under the one on top show an edge.
+const STACKED: usize = 3;
 /// Between the staff's lines, in pixels: a note a half of it.
 const LINES: i32 = 6;
 /// Lit, a note in a song played.
@@ -82,20 +85,26 @@ const CLEF: [&str; 37] = [
     "...##.....",
 ];
 
-/// The flute up, its notes played and a song.
+/// The flute up: a song learnt chosen first, then its notes played, as
+/// shown, or any other's; or one taught, played after its notes.
 #[derive(Default)]
 pub struct Flute {
+    /// Choosing a song, the stack of them on top of the staff.
+    choosing: bool,
+    /// Of the songs learnt, the one on top of the stack.
+    top: usize,
+    /// The song whose notes are shown faintly to play: the one chosen, or
+    /// the one the notes played so far begin.
+    hint: Option<usize>,
     /// The notes played, oldest first.
     played: heapless::Vec<u8, MAX_NOTES>,
-    /// A learnt song just played, and ticks since.
+    /// A learnt song just played, and ticks since, as it plays back.
     song: Option<(usize, u16)>,
     /// The song being taught, its notes shown to play after.
     taught: Option<usize>,
     /// Ticks since no more notes could come: the staff full, or the song
     /// taught played, right or not.
     over: Option<u16>,
-    /// Which of the songs learnt is shown, with its notes.
-    shown: usize,
 }
 
 /// What a tick of the flute does.
@@ -108,56 +117,107 @@ pub enum Step {
     Away(Option<usize>),
     /// It's put away after the song taught: played right, or not.
     Taught(bool),
-    /// The next song learnt shown.
-    Next,
+    /// Another song on top of the stack, one chosen, or back to choosing.
+    Cursor,
+}
+
+/// The songs `learnt`, in `songs.lisp`'s order.
+fn known(learnt: impl Fn(usize) -> bool) -> heapless::Vec<usize, 16> {
+    (0..SONGS.len()).filter(|&s| learnt(s)).collect()
+}
+
+/// When note `k` of `song` sounds, played back: ticks after the first.
+fn onset(song: usize, k: usize) -> u16 {
+    let tenths: u16 = SONGS[song].beats[..k].iter().map(|&b| u16::from(b)).sum();
+    tenths * TENTH
 }
 
 impl Flute {
-    /// Up to play `song` after its notes, shown faintly.
-    pub fn teaching(song: usize) -> Self {
+    /// Up from the bag: a song to choose first, if any's learnt.
+    pub fn new() -> Self {
         Self {
-            taught: Some(song),
+            choosing: true,
             ..Self::default()
         }
     }
 
-    /// A tick: a button `pressed` plays its note, and the last notes being
-    /// a song `learnt` plays it back, a note at a time, then puts the
-    /// flute away; B puts it away, as does a full staff a moment later;
-    /// the joystick pressed shows the next song learnt.
-    /// Taught a song, a wrong note or its last puts it away a moment
-    /// later.
+    /// Up to play `song` after its notes, shown faintly.
+    pub fn teaching(song: usize) -> Self {
+        Self {
+            taught: Some(song),
+            hint: Some(song),
+            ..Self::default()
+        }
+    }
+
+    /// Back to choosing a song, the notes played gone.
+    fn choose(&mut self) {
+        (self.choosing, self.hint, self.over) = (true, None, None);
+        self.played.clear();
+    }
+
+    /// A tick. Choosing, up and down bring another song `learnt` on top, A
+    /// plays it, B puts the flute away. Playing, a button `pressed` plays
+    /// its note; the notes being any song learnt, it plays back in its
+    /// rhythm and the flute's put away; the notes shown are of the song
+    /// they begin, if any; B, or a full staff a moment later, goes back to
+    /// choosing. Taught a song, a wrong note or its last puts it away a
+    /// moment later, as does B.
     pub fn update(&mut self, pressed: Buttons, learnt: impl Fn(usize) -> bool) -> Step {
+        let known = known(learnt);
         if let Some(t) = &mut self.over {
             *t += 1;
             return match (*t >= AFTER, self.taught) {
                 (false, _) => Step::Nothing,
                 (true, Some(song)) => Step::Taught(self.played == SONGS[song].notes),
-                (true, None) => Step::Away(None),
+                (true, None) => {
+                    self.choose();
+                    Step::Cursor
+                }
             };
         }
         if let Some((song, t)) = &mut self.song {
             *t += 1;
             let notes = SONGS[*song].notes;
-            let beat = t
-                .checked_sub(LEAD)
-                .filter(|b| b % BEAT == 0)
-                .map(|b| b / BEAT);
-            return match beat.and_then(|b| notes.get(usize::from(b))) {
-                Some(&n) => Step::Note(n),
-                None if *t >= LEAD + BEAT * notes.len() as u16 + AFTER => Step::Away(Some(*song)),
+            let at = t.checked_sub(LEAD);
+            let k = (0..notes.len()).find(|&k| at == Some(onset(*song, k)));
+            return match k {
+                Some(k) => Step::Note(notes[k]),
+                None if *t >= LEAD + onset(*song, notes.len()) + AFTER => Step::Away(Some(*song)),
                 None => Step::Nothing,
             };
         }
-        if pressed.b {
-            return match self.taught {
-                Some(_) => Step::Taught(false),
-                None => Step::Away(None),
+        if self.choosing && known.is_empty() {
+            self.choosing = false;
+        }
+        if self.choosing {
+            let top = self.top.min(known.len() - 1);
+            self.top = match () {
+                _ if pressed.up => top.saturating_sub(1),
+                _ if pressed.down => (top + 1).min(known.len() - 1),
+                _ => top,
+            };
+            if pressed.b {
+                return Step::Away(None);
+            }
+            if pressed.a {
+                (self.choosing, self.hint) = (false, Some(known[self.top]));
+                return Step::Cursor;
+            }
+            return match self.top != top {
+                true => Step::Cursor,
+                false => Step::Nothing,
             };
         }
-        if pressed.center && self.taught.is_none() {
-            self.shown += 1;
-            return Step::Next;
+        if pressed.b {
+            return match (self.taught, known.is_empty()) {
+                (Some(_), _) => Step::Taught(false),
+                (None, true) => Step::Away(None),
+                (None, false) => {
+                    self.choose();
+                    Step::Cursor
+                }
+            };
         }
         let Some(n) = note(pressed) else {
             return Step::Nothing;
@@ -170,16 +230,28 @@ impl Flute {
             }
             return Step::Note(n);
         }
-        let song = (0..SONGS.len()).find(|&s| learnt(s) && self.played.ends_with(SONGS[s].notes));
-        self.song = song.map(|s| (s, 0));
+        // The song chosen while the notes are its; else whichever's they
+        // are, on top then.
+        let begun = |s: &usize| SONGS[*s].notes.starts_with(&self.played);
+        if !self.hint.as_ref().is_some_and(begun) {
+            self.hint = known.iter().copied().find(begun);
+            if let Some(top) = known.iter().position(|&s| Some(s) == self.hint) {
+                self.top = top;
+            }
+        }
+        let song = (known.iter()).find(|&&s| self.played.ends_with(SONGS[s].notes));
+        self.song = song.map(|&s| (s, 0));
         if song.is_none() && self.played.is_full() {
             self.over = Some(0);
         }
         Step::Note(n)
     }
 
-    /// The staff along the bottom of a `view`, its last notes (a song's lit
-    /// as it plays back), and over it the songs `learnt`, for playing.
+    /// Along the top of a `view`, the songs `learnt` stacked, the one on
+    /// top with its notes; while choosing, arrows saying there are more
+    /// above or below, and the staff below dark. Playing, the song shown or
+    /// taught alone. Along the bottom, the staff: the notes played over
+    /// the song's, faint (a song's lit as it plays back).
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -187,33 +259,63 @@ impl Flute {
         learnt: impl Fn(usize) -> bool,
     ) -> Result<(), D::Error> {
         let width = view.width - 4;
-        // A song known, its name and notes, the joystick pressed for the
-        // next (how many there are on the right); or the one taught.
-        let known: heapless::Vec<usize, 16> = match self.taught {
-            Some(song) => [song].into_iter().collect(),
-            None => (0..SONGS.len()).filter(|&s| learnt(s)).collect(),
-        };
+        let known = known(learnt);
         let card = Rectangle::new(Point::new(2, 2), Size::new(width, 32));
-        ui::window(d, &card)?;
+        let (shown, below) = match (self.taught, self.choosing) {
+            (Some(song), _) => (Some(song), 0),
+            (None, true) => {
+                let top = self.top.min(known.len().saturating_sub(1));
+                (known.get(top).copied(), known.len().saturating_sub(top + 1))
+            }
+            (None, false) => (self.hint, 0),
+        };
+        // The songs under the top one, an edge of each showing.
+        for i in (1..=below.min(STACKED) as i32).rev() {
+            let at = Point::new(card.top_left.x + 2 * i, card.top_left.y + 3 * i);
+            let edge = Size::new(card.size.width - 4 * i as u32, card.size.height);
+            ui::window(d, &Rectangle::new(at, edge))?;
+        }
+        if shown.is_some() || known.is_empty() {
+            ui::window(d, &card)?;
+        }
         let at = card.top_left + Point::new(5, 5);
-        if known.is_empty() {
+        if known.is_empty() && self.taught.is_none() {
             ui::text(d, "No songs yet", at, GREY)?;
         }
-        if let Some(&s) = known.get(self.shown % known.len().max(1)) {
+        if let Some(s) = shown {
             let playing = self.song.is_some_and(|(song, _)| song == s);
             ui::text(d, SONGS[s].name, at, if playing { LIT } else { WHITE })?;
-            if known.len() > 1 {
-                let mut of = heapless::String::<8>::new();
-                let _ = write!(of, "{}/{}", self.shown % known.len() + 1, known.len());
-                let right = Point::new(card.top_left.x + width as i32 - 5, at.y);
-                ui::text_right(d, &of, right, GREY)?;
-            }
             for (k, &n) in SONGS[s].notes.iter().enumerate() {
                 glyph(d, n, at + Point::new(8 * k as i32, 14), GREY)?;
             }
         }
-        // The staff: five lines `LINES` apart, the notes on lines and
-        // between by pitch, the lowest, G, on the second line up.
+        if self.choosing {
+            let middle = card.top_left.x + width as i32 / 2;
+            if self.top > 0 {
+                ui::more(d, Point::new(middle, card.top_left.y + 1), true)?;
+            }
+            if below > 0 {
+                let under =
+                    card.top_left.y + card.size.height as i32 + 3 * below.min(STACKED) as i32;
+                ui::more(d, Point::new(middle, under + 2), false)?;
+            }
+        }
+        let mut staff = Dim {
+            inner: d,
+            light: if self.choosing { 3 } else { 8 },
+        };
+        self.draw_staff(&mut staff, view)
+    }
+
+    /// The staff along the bottom of a `view`: see [`Flute::draw`].
+    fn draw_staff<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        view: Size,
+    ) -> Result<(), D::Error> {
+        let width = view.width - 4;
+        // Five lines `LINES` apart, the notes on lines and between by
+        // pitch, the lowest, G, on the second line up.
         let staff = Rectangle::new(Point::new(2, view.height as i32 - 48), Size::new(width, 46));
         ui::window(d, &staff)?;
         let (left, top) = (staff.top_left.x + 4, staff.top_left.y + 10);
@@ -230,38 +332,38 @@ impl Flute {
             on.map(move |(x, _)| Point::new(left + x as i32, top - 7 + y as i32))
         });
         d.draw_iter(clef.map(|at| Pixel(at, WHITE)))?;
+        // After the clef, the notes spread out to the end. A glyph's
+        // middle is 4 below where it's drawn; G on the second line up.
+        let first = left + 13;
+        let step = (right - first) / MAX_NOTES as i32;
+        let g = top + 3 * LINES;
+        let at =
+            |k: usize, n: u8| Point::new(first + step * k as i32, g - LINES / 2 * i32::from(n) - 4);
         // A song's notes lit as they play back.
         let lit = match self.song {
             Some((song, t)) => {
                 let notes = SONGS[song].notes.len();
-                let heard = t.checked_sub(LEAD).map_or(0, |b| usize::from(b / BEAT) + 1);
-                self.played.len() - notes..self.played.len() - notes + heard.min(notes)
+                let heard = (0..notes).filter(|&k| t >= LEAD + onset(song, k)).count();
+                self.played.len() - notes..self.played.len() - notes + heard
             }
             None => 0..0,
         };
-        // After the clef, the notes spread out to the end.
-        let first = left + 13;
-        let step = (right - first) / MAX_NOTES as i32;
-        // A glyph's middle is 4 below where it's drawn; G on the second
-        // line up.
-        let g = top + 3 * LINES;
-        let at =
-            |k: usize, n: u8| Point::new(first + step * k as i32, g - LINES / 2 * i32::from(n) - 4);
-        // A song taught: its notes faint, each lit when played after it,
-        // or the wrong one played.
-        if let Some(song) = self.taught {
-            let notes = SONGS[song].notes;
-            for (k, &n) in notes.iter().enumerate() {
-                match self.played.get(k) {
-                    Some(&p) if p == n => glyph(d, n, at(k, n), LIT)?,
-                    Some(&p) => glyph(d, p, at(k, p), WRONG)?,
-                    None => glyph(d, n, at(k, n), FAINT)?,
-                }
+        // The song shown: its notes faint till played; taught, right ones
+        // lit and a wrong one red.
+        if let Some(song) = self.hint.filter(|_| !self.choosing) {
+            for (k, &n) in SONGS[song].notes.iter().enumerate().skip(self.played.len()) {
+                glyph(d, n, at(k, n), FAINT)?;
             }
-            return Ok(());
         }
         for (k, &n) in self.played.iter().enumerate() {
-            glyph(d, n, at(k, n), if lit.contains(&k) { LIT } else { WHITE })?;
+            let taught = self.taught.map(|s| SONGS[s].notes.get(k) == Some(&n));
+            let color = match taught {
+                Some(true) => LIT,
+                Some(false) => WRONG,
+                None if lit.contains(&k) => LIT,
+                None => WHITE,
+            };
+            glyph(d, n, at(k, n), color)?;
         }
         Ok(())
     }
@@ -333,36 +435,87 @@ mod tests {
         b
     }
 
-    /// Notes by button; a learnt song's notes played play it back and put
-    /// the flute away with it; an unlearnt one's don't; B puts it away.
+    /// Buttons with one pressed, as `b` sets.
+    fn only(b: impl FnOnce(&mut Buttons)) -> Buttons {
+        let mut buttons = Buttons::default();
+        b(&mut buttons);
+        buttons
+    }
+
+    /// Notes by button; a learnt song's notes played play it back in its
+    /// rhythm and put the flute away with it; an unlearnt one's don't.
+    /// With no song learnt there's nothing to choose: B puts it away.
     #[test]
     fn songs_played_by_their_notes() {
         let lullaby = crate::assets::LULLABY;
         let notes = SONGS[lullaby].notes;
-        let mut flute = Flute::default();
+        let mut flute = Flute::new();
         for &n in notes {
             assert_eq!(flute.update(press(n), |_| false), Step::Note(n));
         }
         assert!(flute.song.is_none(), "not learnt");
-        let mut flute = Flute::default();
+        let mut flute = Flute::new();
+        flute.update(only(|b| b.a = true), |s| s == lullaby);
         for &n in notes {
             flute.update(press(n), |s| s == lullaby);
         }
-        let mut heard = Vec::new();
-        let away = loop {
-            match flute.update(Buttons::default(), |s| s == lullaby) {
-                Step::Note(n) => heard.push(n),
-                Step::Away(song) => break song,
-                Step::Nothing => {}
+        let (mut heard, mut at) = (Vec::new(), Vec::new());
+        let away = (1..).find_map(
+            |t| match flute.update(Buttons::default(), |s| s == lullaby) {
+                Step::Note(n) => {
+                    heard.push(n);
+                    at.push(t);
+                    None
+                }
+                Step::Away(song) => Some(song),
+                Step::Nothing => None,
                 step => panic!("{step:?}"),
-            }
+            },
+        );
+        assert_eq!((heard.as_slice(), away.flatten()), (notes, Some(lullaby)));
+        // In its rhythm: each note as long as its beat says.
+        let gaps: Vec<u16> = at.windows(2).map(|w| w[1] - w[0]).collect();
+        let beats: Vec<u16> = SONGS[lullaby].beats[..notes.len() - 1]
+            .iter()
+            .map(|&b| u16::from(b) * TENTH)
+            .collect();
+        assert_eq!(gaps, beats);
+        let b = only(|b| b.b = true);
+        assert_eq!(Flute::new().update(b, |_| false), Step::Away(None));
+    }
+
+    /// Up, a song learnt to choose: up and down bring another on top, B
+    /// puts the flute away, A plays the one on top, its notes shown; B
+    /// then goes back to choosing. Notes of another song learnt show that
+    /// one instead, and play it.
+    #[test]
+    fn a_song_chosen_then_played() {
+        let (lullaby, sun) = (crate::assets::LULLABY, crate::assets::SUN_SONG);
+        let learnt = |s| s == lullaby || s == sun;
+        let (top, other) = match lullaby < sun {
+            true => (lullaby, sun),
+            false => (sun, lullaby),
         };
-        assert_eq!((heard.as_slice(), away), (notes, Some(lullaby)));
-        let b = Buttons {
-            b: true,
-            ..Buttons::default()
-        };
-        assert_eq!(Flute::default().update(b, |_| true), Step::Away(None));
+        let mut flute = Flute::new();
+        assert_eq!(flute.update(only(|b| b.up = true), learnt), Step::Nothing);
+        assert_eq!(flute.update(only(|b| b.down = true), learnt), Step::Cursor);
+        assert_eq!(flute.update(only(|b| b.down = true), learnt), Step::Nothing);
+        assert_eq!(flute.update(only(|b| b.up = true), learnt), Step::Cursor);
+        assert_eq!(flute.update(only(|b| b.a = true), learnt), Step::Cursor);
+        assert_eq!((flute.choosing, flute.hint), (false, Some(top)));
+        assert_eq!(flute.update(only(|b| b.b = true), learnt), Step::Cursor);
+        assert!(flute.choosing);
+        assert_eq!(flute.update(only(|b| b.b = true), learnt), Step::Away(None));
+        // The other's notes: shown on top instead, and played.
+        let mut flute = Flute::new();
+        flute.update(only(|b| b.a = true), learnt);
+        let notes = SONGS[other].notes;
+        flute.update(press(notes[0]), learnt);
+        assert_eq!(flute.hint, Some(other));
+        for &n in &notes[1..] {
+            flute.update(press(n), learnt);
+        }
+        assert_eq!(flute.song.map(|(s, _)| s), Some(other));
     }
 
     /// Ticks until it's put away, and how.
@@ -407,13 +560,17 @@ mod tests {
         );
     }
 
-    /// Played freely, the flute's put away after `MAX_NOTES` of no song.
+    /// Played freely, `MAX_NOTES` of no song go back to choosing a moment
+    /// later.
     #[test]
-    fn a_full_staff_puts_it_away() {
-        let mut flute = Flute::default();
+    fn a_full_staff_goes_back_to_choosing() {
+        let lullaby = crate::assets::LULLABY;
+        let mut flute = Flute::new();
+        flute.update(only(|b| b.a = true), |s| s == lullaby);
         for _ in 0..MAX_NOTES {
-            assert_eq!(flute.update(press(0), |_| false), Step::Note(0));
+            assert_eq!(flute.update(press(0), |s| s == lullaby), Step::Note(0));
         }
-        assert_eq!(away(&mut flute), Step::Away(None));
+        assert_eq!(away(&mut flute), Step::Cursor);
+        assert!(flute.choosing && flute.played.is_empty());
     }
 }

@@ -1950,6 +1950,8 @@ pub struct Song {
     pub name: String,
     /// Its notes, by [`NOTES`].
     pub notes: Vec<u8>,
+    /// How long each note lasts, in tenths of a second.
+    pub beats: Vec<u8>,
     pub about: String,
 }
 
@@ -1960,16 +1962,17 @@ pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=12;
 /// The flag a song learnt sets, this before its id.
 pub const SONG_FLAG: &str = "song:";
 
-/// The songs in `src`: `(song id "Name" (notes …) "About it.")`, each
-/// note a button, see [`NOTES`]. No song may end the way a shorter one
-/// goes, or it would never be played.
+/// The songs in `src`: `(song id "Name" (notes …) (beats …) "About
+/// it.")`, each note a button, see [`NOTES`], and how long it lasts, in
+/// tenths of a second. No song may end the way a shorter one goes, or it
+/// would never be played.
 pub fn songs(src: &str) -> Result<Vec<Song>, String> {
     let mut songs: Vec<Song> = Vec::new();
     for expr in read(src)? {
         let (head, args, line) = form(&expr)?;
-        let ("song", [id, name, notes, about]) = (head, args) else {
+        let ("song", [id, name, notes, beats, about]) = (head, args) else {
             return Err(format!(
-                "line {line}: expected (song id \"Name\" (notes …) \"About it.\")"
+                "line {line}: expected (song id \"Name\" (notes …) (beats …) \"About it.\")"
             ));
         };
         let id = symbol(id)?;
@@ -2000,10 +2003,23 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
         {
             return Err(format!("line {line}: {id} ends as {} goes", other.id));
         }
+        let ("beats", beats, at) = form(beats)? else {
+            return Err(format!("line {line}: expected (beats …)"));
+        };
+        let beats = (beats.iter())
+            .map(|b| int(b, 1..=20).map(|b| b as u8))
+            .collect::<Result<Vec<u8>, String>>()?;
+        if beats.len() != notes.len() {
+            return Err(format!(
+                "line {at}: a beat for each of the {} notes",
+                notes.len()
+            ));
+        }
         songs.push(Song {
             id: id.to_owned(),
             name: ascii(string(name)?, line)?.to_owned(),
             notes,
+            beats,
             about: ascii(string(about)?, line)?.to_owned(),
         });
     }
@@ -4460,7 +4476,7 @@ mod tests {
           unique (becomes potion potion))"#;
 
     const SONGS: &str = r#"
-        (song lullaby "Lullaby" (notes a up right a up right) "Sleepy.")"#;
+        (song lullaby "Lullaby" (notes a up right a up right) (beats 2 2 4 2 2 4) "Sleepy.")"#;
 
     /// The test lists, leaked: tests only.
     fn defs() -> Defs<'static> {
@@ -4688,10 +4704,14 @@ mod tests {
     fn songs_taught_and_heard() {
         let lullaby = &defs().songs[0];
         assert_eq!(lullaby.notes, [4, 3, 2, 4, 3, 2]);
-        let both =
-            format!("{SONGS} (song other \"Other\" (notes down a up right a up right) \"No.\")");
+        assert_eq!(lullaby.beats, [2, 2, 4, 2, 2, 4]);
+        let both = format!(
+            "{SONGS} (song other \"Other\" (notes down a up right a up right) (beats 1 1 1 1 1 1 1) \"No.\")"
+        );
         assert!(songs(&both).unwrap_err().contains("ends as lullaby"));
-        assert!(songs(r#"(song s "S" (notes a b) "Two.")"#).is_err());
+        assert!(songs(r#"(song s "S" (notes a b) (beats 1 1) "Two.")"#).is_err());
+        let beats = r#"(song s "S" (notes a up x) (beats 1 1) "Short.")"#;
+        assert!(songs(beats).unwrap_err().contains("a beat for each"));
         let mut flags = Flags::default();
         let script = compile(
             "(on interact (teach-song lullaby) (when (knows-song lullaby) (say \"Yes\")))

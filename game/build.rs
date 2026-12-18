@@ -510,8 +510,8 @@ fn main() {
         let flag = ctx.flags.id(&event);
         writeln!(
             code,
-            "    SongDef {{ name: {:?}, notes: &{:?}, flag: {flag}, event: {event:?} }},",
-            song.name, song.notes
+            "    SongDef {{ name: {:?}, notes: &{:?}, beats: &{:?}, flag: {flag}, event: {event:?} }},",
+            song.name, song.notes, song.beats
         )
         .unwrap();
     }

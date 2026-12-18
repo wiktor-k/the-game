@@ -504,26 +504,33 @@ slides again, or off the ice once square on a tile.
 ## The Pan Flute
 
 The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
-plays (`flute.rs`, the music turned down): ↓ ← → ↑ A X Y each sound a note,
-low to high, G A B C D E F (as many tunes as fit on seven notes),
-synthesized by the build
-(`NOTE_SFX`); B puts it away, as do `MAX_NOTES` (12) notes of no song. A
-staff along the bottom, a treble clef at its start, shows the notes on
-its lines and between them by pitch, G on the second line up; over it,
-a song learnt with its notes, the joystick pressed for the next. `(teach-song id)`
-brings it up with the song's notes faint on the staff: each played
-after them lights up, a wrong one shows in red, and played right to the
-end, the song's learnt (its flag `song:id`, `(knows-song id)`), to the
-sound of an item got; else it isn't, and the script goes on either way.
-Once the last notes played are a learnt song's (from `songs.lisp`), the
-song plays back note by note,
-lit on the staff, and the flute's put away: NPCs within `SONG_REACH`
-pixels run their `(on song id …)` (`Game::sing`). Two do more: the
-Lullaby (`LULLABY`) puts monsters there to sleep (`Npc::asleep`: still,
-a sleepy bubble over them, no fight unless struck first, until the map
-is left), and the Sun Song (`SUN_SONG`) clears the day's rain. The
-Burrow's Kappa gives the flute and teaches the Lullaby, the Sun Song
-and Ode to Joy, one a visit.
+plays (`flute.rs`, the music turned down). First a song learnt is chosen
+(from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
+the one on top with its name and notes and an edge of the next few
+showing under it, arrows for more above or below, the staff dark; up and
+down bring another on top, A plays it, B puts the flute away. With none
+learnt, it plays at once. Then ↓ ← → ↑ A X Y each sound a note, low to
+high, G A B C D E F (as many tunes as fit on seven notes), synthesized
+by the build (`NOTE_SFX`). A staff along the bottom, a treble clef at
+its start, shows them on its lines and between by pitch, G on the second
+line up, over the song chosen's faint ones; notes that begin another
+song learnt bring that one on top instead. B, or `MAX_NOTES` (12) notes
+of no song, goes back to choosing. Once the notes played end as any
+song learnt's, it plays back in its rhythm (its `(beats …)`, tenths of
+a second each), lit on the staff, and the flute's put away: NPCs within
+`SONG_REACH` pixels run their `(on song id …)` (`Game::sing`). Two do
+more: the Lullaby (`LULLABY`) puts monsters there to sleep
+(`Npc::asleep`: still, a sleepy bubble over them, no fight unless struck
+first, until the map is left), and the Sun Song (`SUN_SONG`) clears the
+day's rain.
+
+`(teach-song id)` brings the flute up with no choosing, the song's notes
+faint on the staff: each played after them lights up, a wrong one shows
+in red and ends the try, as does B; played right to the end, the song's
+learnt (its flag `song:id`, `(knows-song id)`), to the sound of an item
+got; else it isn't, and the script goes on either way. The Burrow's
+Kappa gives the flute and teaches the Lullaby, the Sun Song and Ode to
+Joy, one a visit.
 
 ## Sparks
 

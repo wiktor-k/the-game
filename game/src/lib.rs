@@ -1324,7 +1324,7 @@ impl Game {
             match flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]) {
                 flute::Step::Nothing => {}
                 flute::Step::Note(n) => self.play(assets::NOTE_SFX[usize::from(n)]),
-                flute::Step::Next => self.play(Sfx::Cursor),
+                flute::Step::Cursor => self.play(Sfx::Cursor),
                 flute::Step::Away(song) => {
                     self.flute = None;
                     let loud = AudioEvent::MusicVolume {
@@ -1434,7 +1434,7 @@ impl Game {
                 Action::Open(item) => self.open(item),
                 Action::Flute => {
                     self.menu = None;
-                    self.flute_up(flute::Flute::default());
+                    self.flute_up(flute::Flute::new());
                 }
                 // In a puff of smoke, out of the dungeon.
                 Action::Escape(item) => {
@@ -4277,9 +4277,9 @@ mod tests {
         assert_eq!(songs[2], own, "its own tune again");
     }
 
-    /// The Pan Flute from the bag: the menu closed, notes on the buttons;
-    /// the Lullaby, learnt, played to the end puts the monster nearby to
-    /// sleep: still, and no fight on touching it.
+    /// The Pan Flute from the bag: the menu closed, the Lullaby, learnt,
+    /// chosen, then its notes on the buttons; played to the end it puts
+    /// the monster nearby to sleep: still, and no fight on touching it.
     #[test]
     fn lullaby_puts_monsters_to_sleep() {
         // Beside the first slime, out of its way.
@@ -4307,6 +4307,7 @@ mod tests {
         }
         tap(&mut game, PRESS_A);
         assert!(game.menu.is_none() && game.flute.is_some(), "no flute");
+        tap(&mut game, PRESS_A); // the Lullaby, the one song learnt
         for &n in assets::SONGS[assets::LULLABY].notes {
             let mut b = Buttons::default();
             *[
@@ -4320,7 +4321,7 @@ mod tests {
             ][usize::from(n)] = true;
             tap(&mut game, b);
         }
-        for _ in 0..300 {
+        for _ in 0..1000 {
             if game.flute.is_none() {
                 break;
             }
