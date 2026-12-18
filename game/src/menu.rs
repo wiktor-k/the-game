@@ -937,7 +937,7 @@ impl Menu {
         let stats = party.get(self.member)?;
         match equip_rows(stats).get(self.equip_row?) {
             Some(&EquipRow::Scroll(n)) => Some(n),
-            Some(EquipRow::Charm) => Some(CHARM),
+            Some(EquipRow::Charm) => Some(charm_slot(stats)),
             _ => None,
         }
     }
@@ -1026,7 +1026,7 @@ impl Menu {
                 if stats.at_stake(Slot::Accessory).next().is_some() {
                     self.confirm = Some((Asking::Reset, false));
                 } else {
-                    let any = scrolls(inventory, CHARM).next().is_some();
+                    let any = scrolls(inventory, charm_slot(stats)).next().is_some();
                     self.scroll_pick = Some(usize::from(any));
                 }
                 Action::Play(Sfx::Open)
@@ -1075,7 +1075,7 @@ impl Menu {
                 return Action::Play(Sfx::Denied);
             }
             match party.get_mut(self.member) {
-                Some(stats) if slot == CHARM => stats.purify(inventory, scroll),
+                Some(stats) if slot >= CHARM => stats.purify(inventory, scroll),
                 Some(stats) => stats.socket(inventory, slot, scroll),
                 None => {}
             }
@@ -1976,8 +1976,8 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
             // The charm's, purifying: a bar draining as it goes.
             EquipRow::Charm => {
                 let x = branch(d, line, y, true)?;
-                match stats.purifying() {
-                    Some((scroll, left)) => {
+                match (stats.purifying(), stats.charm) {
+                    (Some((scroll, left)), _) => {
                         skills::crisp(d, ITEMS[scroll].icon, Point::new(x, y))?;
                         let at = Point::new(x + 14, y + 1);
                         ui::text(d, ITEMS[scroll].name, at, WHITE)?;
@@ -1985,7 +1985,13 @@ fn draw_equip<D: DrawTarget<Color = Rgb565>>(
                         let under = at + Point::new(0, CHAR.height as i32);
                         skills::bar(d, under, width, left)?;
                     }
-                    None => {
+                    // The Empty Scroll, waiting.
+                    (None, Some(charm)) => {
+                        let scroll = &ITEMS[usize::from(charm.scroll)];
+                        skills::crisp(d, scroll.icon, Point::new(x, y))?;
+                        ui::text(d, scroll.name, Point::new(x + 14, y + 1), WHITE)?;
+                    }
+                    (None, None) => {
                         skills::ring(d, Point::new(x, y))?;
                         ui::text(d, "Empty", Point::new(x + 14, y + 1), GREY)?;
                     }
@@ -2298,8 +2304,22 @@ enum EquipRow {
     Charm,
 }
 
-/// The charm's slot, in the scroll picker, after the weapon's.
+/// The charm's slot, in the scroll picker, after the weapon's; or one for
+/// the Empty Scroll.
 const CHARM: usize = skills::MAX_SLOTS;
+const CATCHER: usize = CHARM + 1;
+
+/// Their accessory's slot, in the scroll picker: [`CHARM`] or
+/// [`CATCHER`].
+fn charm_slot(stats: &Stats) -> usize {
+    match stats
+        .worn(Slot::Accessory)
+        .is_some_and(|item| ITEMS[item].catches)
+    {
+        true => CATCHER,
+        false => CHARM,
+    }
+}
 
 /// The rows of the Equip tab for one of the party: each piece of gear,
 /// the weapon's slots under it, and an accessory's burned scrolls, or its
@@ -2344,6 +2364,7 @@ fn skilled(party: &[Stats]) -> impl Iterator<Item = usize> + '_ {
 fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(move |&item| match slot {
         CHARM => ITEMS[item].bad.is_some(),
+        CATCHER => ITEMS[item].empty,
         _ => skills::taught(item).is_some(),
     })
 }
@@ -3048,7 +3069,7 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     let right = area.top_left.x + area.size.width as i32 - 5;
     let top = area.top_left.y + 4;
     let mut s = heapless::String::<16>::new();
-    let _ = match stats.worn(Slot::Accessory).filter(|_| slot == CHARM) {
+    let _ = match stats.worn(Slot::Accessory).filter(|_| slot >= CHARM) {
         Some(charm) => s.push_str(ITEMS[charm].name).map_err(|_| core::fmt::Error),
         None => write!(s, "Weapon slot #{}", slot + 1),
     };
@@ -3057,7 +3078,7 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
 
     let first = (pick + 1).saturating_sub(visible);
     let rows = core::iter::once(None).chain(scrolls(inventory, slot).map(Some));
-    let takes = |item| slot == CHARM || stats.takes(item);
+    let takes = |item| slot >= CHARM || stats.takes(item);
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {
@@ -3625,6 +3646,20 @@ mod tests {
             scrolls(&inventory, CHARM).collect::<Vec<_>>(),
             [leak, sloth]
         );
+        // The Ink Charm's slot: the Empty Scroll only.
+        let ink = item("ink-charm");
+        let empty = item("empty-scroll");
+        (inventory[ink], inventory[empty]) = (1, 1);
+        let mut other = Stats::new(0);
+        other.use_item(&mut inventory, ink);
+        assert_eq!(charm_slot(&other), CATCHER);
+        assert_eq!(charm_slot(&party[0]), CHARM);
+        assert_eq!(scrolls(&inventory, CATCHER).collect::<Vec<_>>(), [empty]);
+        assert!(!scrolls(&inventory, CHARM).any(|i| i == empty));
+        other.purify(&mut inventory, Some(empty));
+        assert!(other.catching() && other.purifying().is_none());
+        assert_eq!(other.cleanse(9999), None, "an Empty Scroll isn't purified");
+        assert!(other.catching());
         let mut menu = Menu::new(None);
         press(&mut menu, RIGHT, &mut inventory, &mut party);
         press(&mut menu, A, &mut inventory, &mut party);

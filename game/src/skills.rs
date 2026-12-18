@@ -609,8 +609,15 @@ impl Stats {
         });
     }
 
-    /// Whether their accessory has a slot to purify a bad scroll in: the
-    /// Lotus Charm's.
+    /// Whether the Empty Scroll is in their accessory's slot, to catch a
+    /// monster's skill with.
+    pub fn catching(&self) -> bool {
+        self.charm
+            .is_some_and(|c| ITEMS[usize::from(c.scroll)].empty)
+    }
+
+    /// Whether their accessory has a slot to purify a bad scroll in (the
+    /// Lotus Charm's), or for the Empty Scroll.
     pub fn purifies(&self) -> bool {
         let open = |item: usize| usize::from(ITEMS[item].slots) > ITEMS[item].burned.len();
         self.worn(Slot::Accessory).is_some_and(open)
@@ -637,6 +644,7 @@ impl Stats {
     pub fn purifying(&self) -> Option<(usize, Progress)> {
         let charm = self.charm?;
         let scroll = usize::from(charm.scroll);
+        ITEMS[scroll].bad?;
         let needed = purify_needed(scroll);
         let left = needed.saturating_sub(u32::from(charm.ap));
         Some((
@@ -653,7 +661,10 @@ impl Stats {
     /// scroll it purified into, the charm empty then, once it's had all
     /// it needs. Put it in the bag.
     pub fn cleanse(&mut self, ap: u32) -> Option<usize> {
-        let charm = self.charm.as_mut()?;
+        let charm = self
+            .charm
+            .as_mut()
+            .filter(|c| ITEMS[usize::from(c.scroll)].bad.is_some())?;
         charm.ap = (u32::from(charm.ap) + ap).min(u32::from(u16::MAX)) as u16;
         let scroll = usize::from(charm.scroll);
         if u32::from(charm.ap) < purify_needed(scroll) {

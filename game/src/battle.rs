@@ -732,6 +732,9 @@ pub struct Battle {
     /// What a monster falling left behind, until it's gone and it goes in
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
+    /// Party members whose Empty Scroll caught a monster's skill, and its
+    /// scroll, see [`Battle::catch`].
+    caught: heapless::Vec<(usize, usize), MAX_PARTY>,
     /// What went in the bag: named in the "Got" line when it's won, or
     /// "Got" notes otherwise, once the game takes them.
     pub drops: heapless::Vec<(Gain, u8), 8>,
@@ -869,6 +872,7 @@ impl Battle {
             party_from: from,
             results: heapless::Vec::new(),
             dropped: [0; ITEM_COUNT],
+            caught: heapless::Vec::new(),
             dropped_cards: [0; CARD_COUNT],
             events: heapless::Vec::new(),
             drops: heapless::Vec::new(),
@@ -2214,6 +2218,13 @@ impl Battle {
         self.popups.retain(|p| p.ticks > 0);
         self.flash = self.flash.saturating_sub(1);
         self.tick = self.tick.wrapping_add(1);
+        // Caught by an Empty Scroll: the scroll of it in the bag, noted
+        // after the battle; the slot empty.
+        for (m, scroll) in core::mem::take(&mut self.caught) {
+            party[m].charm = None;
+            self.dropped[scroll] = self.dropped[scroll].saturating_add(1);
+            self.collect(inventory, cards);
+        }
         // Y moves the menu and messages between the top and the bottom.
         if pressed.y {
             self.panel_top = !self.panel_top;
@@ -3187,6 +3198,74 @@ impl Battle {
         party: &Party,
         npcs: &mut [Npc],
     ) -> (Phase, Option<Sfx>) {
+        let (phase, sound) = self.do_deed(e, (deed, aim), target, party, npcs);
+        self.catch(deed, phase, party);
+        (phase, sound)
+    }
+
+    /// A monster's spell or technique at one of the party with the Empty
+    /// Scroll in their accessory's slot: the scroll of it, theirs now,
+    /// the slot empty (in [`Battle::update`]).
+    fn catch(&mut self, deed: Deed, phase: Phase, party: &Party) {
+        let teaching = |skill: usize| (0..ITEM_COUNT).find(|&i| skills::taught(i) == Some(skill));
+        let (m, scroll) = match (phase, deed) {
+            (
+                Phase::Act(
+                    Act::Spell {
+                        who: Fighter::Enemy(_),
+                        target: Fighter::Party(m),
+                        spell,
+                        scroll,
+                        sap,
+                        ..
+                    },
+                    _,
+                ),
+                _,
+            ) => {
+                let spell_scroll = |i: usize| {
+                    ITEMS[i].teaches.is_some()
+                        && matches!(ITEMS[i].effect, Effect::Spell(s, _) if s == spell)
+                };
+                let sap_scroll = |i: usize| {
+                    skills::taught(i).is_some_and(|s| matches!(SKILLS[s].kind, Kind::Sap(_)))
+                };
+                let found = match (scroll, sap) {
+                    (Some(item), _) if ITEMS[item].teaches.is_some() => Some(item),
+                    (_, true) => (0..ITEM_COUNT).find(|&i| sap_scroll(i)),
+                    _ => (0..ITEM_COUNT).find(|&i| spell_scroll(i)),
+                };
+                (m, found)
+            }
+            (
+                Phase::Act(
+                    Act::Strike {
+                        target: Fighter::Party(m),
+                        ..
+                    },
+                    _,
+                ),
+                Deed::Tech(skill),
+            ) => (m, teaching(usize::from(skill))),
+            _ => return,
+        };
+        let taken = self.caught.iter().any(|&(c, _)| c == m);
+        if let Some(scroll) = scroll
+            && party[m].catching()
+            && !taken
+        {
+            let _ = self.caught.push((m, scroll));
+        }
+    }
+
+    fn do_deed(
+        &mut self,
+        e: usize,
+        (deed, aim): (Deed, Option<Aimed>),
+        target: Option<usize>,
+        party: &Party,
+        npcs: &mut [Npc],
+    ) -> (Phase, Option<Sfx>) {
         // Whom its script aimed it at, if it did: `Some(None)` for anyone.
         let aimed = aim.map(|aim| match aim {
             Aimed::Last => self.enemies[e].last.map(usize::from),
@@ -3252,7 +3331,7 @@ impl Battle {
                 }
                 _ => return (self.after_act(), None),
             };
-            return self.deed(e, (deed, None), Some(0), party, npcs);
+            return self.do_deed(e, (deed, None), Some(0), party, npcs);
         }
         if deed == Deed::Revive {
             let revived = self.fallen_others(e);

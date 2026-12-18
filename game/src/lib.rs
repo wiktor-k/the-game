@@ -6696,6 +6696,54 @@ mod battle_tests {
 
     /// A Mirror, from the Skill command, sends a monster's spells back at
     /// it, for a few of its turns.
+    /// The Empty Scroll in the Ink Charm: a monster's spell, or its
+    /// technique, hitting the wearer turns it into that one's scroll, in
+    /// the bag, the slot empty; the blow lands all the same.
+    #[test]
+    fn the_empty_scroll_catches_what_hits() {
+        let (charm, empty) = (item_index("ink-charm"), item_index("empty-scroll"));
+        let dash = assets::SKILL_IDS
+            .iter()
+            .position(|&s| s == "passing-cut")
+            .unwrap();
+        let cases = [
+            (
+                crate::npc::Op::Spell(crate::items::Spell::Rock, 30),
+                item_index("rock-scroll"),
+            ),
+            (
+                crate::npc::Op::Tech(dash as u16),
+                (0..assets::ITEM_COUNT)
+                    .find(|&i| skills::taught(i) == Some(dash))
+                    .unwrap(),
+            ),
+        ];
+        for (op, scroll) in cases {
+            let mut game = fight(0);
+            (game.inventory[charm], game.inventory[empty]) = (1, 1);
+            let hero = &mut game.party[0];
+            hero.use_item(&mut game.inventory, charm);
+            hero.purify(&mut game.inventory, Some(empty));
+            (hero.hp, hero.max_hp, hero.defense) = (999, 999, 50);
+            assert!(hero.catching());
+            let ops: &'static [crate::npc::Op] = Box::leak(Box::new([op, crate::npc::Op::End]));
+            let caster = Box::leak(Box::new(crate::battle::MonsterDef {
+                ops,
+                turn: Some(0),
+                dead: None,
+                ..assets::MONSTERS[0]
+            }));
+            let fighting = game.battle.as_mut().unwrap();
+            fighting.set_def(0, caster);
+            fighting.set_enemy_hp(0, 999);
+            let had = game.inventory[scroll];
+            fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
+            assert_eq!(game.inventory[scroll], had + 1, "{op:?}");
+            assert_eq!(game.party[0].charm, None);
+            assert_eq!(game.inventory[empty], 0, "used up");
+        }
+    }
+
     #[test]
     fn a_mirror_sends_spells_back() {
         let mut game = fight(0);

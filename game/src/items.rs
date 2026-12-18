@@ -41,6 +41,11 @@ pub struct ItemDef {
     pub ap_times: u8,
     /// Burned into an accessory, what it gives back in battle.
     pub passive: Option<Passive>,
+    /// The Empty Scroll: in a catching accessory's slot, it turns into the
+    /// scroll of a monster's spell or technique that hits the wearer.
+    pub empty: bool,
+    /// An accessory whose slot takes only the Empty Scroll.
+    pub catches: bool,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into.
     pub bad: Option<Bad>,
@@ -317,6 +322,7 @@ impl ItemDef {
             Effect::Scroll if self.ap_times > 1 => {
                 write!(w, "{}x AP for the other slot", self.ap_times)
             }
+            Effect::Scroll if self.empty => w.write_str("Takes in a foe's skill"),
             Effect::Scroll if let Some(Passive::Hp(n)) = self.passive => {
                 write!(w, "HP +{n}% a turn in battle")
             }
@@ -333,6 +339,9 @@ impl ItemDef {
             Effect::Seed(..) => w.write_str("Plant it in soil"),
             Effect::Random(_) => w.write_str("Open it and see"),
             // Nothing of its own: a slot to purify in.
+            Effect::Equip(Slot::Accessory, _, 0) if self.catches => {
+                w.write_str("Catches a foe's skill")
+            }
             Effect::Equip(Slot::Accessory, _, 0) => w.write_str("Purifies bad scrolls"),
             // With another stat, no room for the slot.
             Effect::Equip(_, stat, n) if let Some((other, m)) = self.also => {

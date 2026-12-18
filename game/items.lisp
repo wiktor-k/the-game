@@ -56,7 +56,8 @@
 ;   scroll giving more AP has (ap-times n) instead, only burned in; a
 ;   passive one, (passive (hp n)) or (passive (mp n)), burned into an
 ;   accessory, gives n% of the wearer's most HP or MP back at each of their
-;   turns in battle.
+;   turns in battle. The Empty Scroll, (empty), goes in the slot of an
+;   accessory that catches, (accessory (catches)), and nowhere else.
 ;   Shops don't sell or buy items without one, like key items.
 
 ; Food heals, and brings back the fallen: healing items are always food,
@@ -337,6 +338,13 @@
   "Cool to the touch."
   (passive (mp 10)))
 
+; In an accessory that catches, (accessory (catches)): a monster's spell
+; or technique hitting its wearer turns it into the scroll of that, in
+; the bag after the battle, the slot empty again.
+(item empty-scroll "Empty Scroll" "Scroll/ScrollEmpty.png" scroll
+  "Waiting for words."
+  (empty))
+
 ; Smoke bombs are the way out of a battle.
 
 (item smoke-bomb "Smoke Bomb" "Projectile/Bomb.png" flee
@@ -442,6 +450,10 @@
 (item iron-anklet "Iron Anklet" "Gear/Boot.png" (accessory (burned wall-scroll sloth-scroll))
   "Sturdy, and so heavy."
   (price 120))
+
+(item ink-charm "Ink Charm" "Gear/Charm.png" (accessory (catches))
+  "Drinks in what hits you."
+  (price 200))
 
 (item sprout-band "Sprout Band" "Gear/Ring.png" (accessory (burned regen-scroll))
   "Wounds close as you fight."

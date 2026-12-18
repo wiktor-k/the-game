@@ -103,6 +103,14 @@ their most HP or MP comes back (`Stats::passive`, popups as healing
 does), never on the map. The Regen and Dew Scrolls give 10%, in the
 Sprout Band and the Dew Ring; nothing gives those yet.
 
+An accessory with `(catches)` (the Ink Charm) has a slot for the Empty
+Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker
+slot `CATCHER`). A monster's spell, Sap, scroll or technique hitting the
+wearer (`Battle::catch`, after a Mirror's bounce) turns it into the first
+item teaching that skill: in the bag, noted after the battle, the slot
+empty; the blow lands all the same. Nothing gives the Ink Charm or the
+Empty Scroll yet.
+
 An accessory may have one or two scrolls burned in too, of a gain to
 attack, defense or speed (`script::burn_in`): their gains are its own
 stats while it's worn, lent and never learnt, so the item list, the

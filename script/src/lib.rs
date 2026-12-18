@@ -1427,6 +1427,12 @@ pub struct Item {
     /// A scroll burned into an accessory for HP or MP back in battle,
     /// instead of teaching anything.
     pub passive: Option<Passive>,
+    /// The Empty Scroll, `(empty)`: in a catching accessory's slot, it
+    /// turns into the scroll of a foe's skill that hits the wearer.
+    pub empty: bool,
+    /// An accessory whose slot takes only the Empty Scroll, `(accessory
+    /// (catches))`.
+    pub catches: bool,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into, by id.
     pub bad: Option<Bad>,
@@ -1582,6 +1588,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
+        let mut empty = false;
         for option in rest {
             match form(option)? {
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
@@ -1617,6 +1624,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     purifies = Some(symbol(scroll)?.to_owned());
                 }
                 ("ap-times", [n], _) if ap_times.is_none() => ap_times = Some(int(n, 2..=9)? as u8),
+                ("empty", [], _) if !empty => empty = true,
                 ("passive", [what], _) if passive.is_none() => {
                     passive = Some(match form(what)? {
                         ("hp", [n], _) => Passive::Hp(int(n, 1..=50)? as u8),
@@ -1647,6 +1655,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             )
         };
         let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
+        let mut catches = false;
         let mut burned = Vec::new();
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
@@ -1701,7 +1710,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     // An accessory may have no stat of its own, its burned
                     // scrolls' gains its stats: see `burn_in`; or a slot.
                     let (raised, own, extra) = match form(first)? {
-                        ("burned" | "slots", _, _) if slot == Slot::Accessory => (
+                        ("burned" | "slots" | "catches", _, _) if slot == Slot::Accessory => (
                             Stat::Defense,
                             0,
                             core::slice::from_ref(first).iter().chain(extra),
@@ -1726,6 +1735,10 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             // burned.
                             (Slot::Accessory, ("slots", [n], _)) if slots == 0 => {
                                 slots = int(n, 1..=1)? as u8;
+                            }
+                            // A slot for the Empty Scroll only.
+                            (Slot::Accessory, ("catches", [], _)) if slots == 0 => {
+                                (slots, catches) = (1, true);
                             }
                             (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
                                 if !scrolls.is_empty() && burned.is_empty() =>
@@ -1780,13 +1793,15 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             bad.is_some(),
             ap_times.is_some(),
             passive.is_some(),
+            empty,
         ];
         let one = kinds.iter().filter(|&&k| k).count() == 1;
         if effect == Effect::Scroll && (!one || price.is_some()) {
             return Err(format!(
                 "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
-                 a bad one, (bad …), one giving more AP, (ap-times n), or a passive one, \
-                 (passive (hp n)) or (passive (mp n)); and isn't sold"
+                 a bad one, (bad …), one giving more AP, (ap-times n), a passive one, \
+                 (passive (hp n)) or (passive (mp n)), or the Empty Scroll, (empty); and \
+                 isn't sold"
             ));
         }
         let scrolls_only = [
@@ -1794,6 +1809,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             bad.is_some(),
             ap_times.is_some(),
             passive.is_some(),
+            empty,
         ];
         if effect != Effect::Scroll && scrolls_only.contains(&true) {
             return Err(format!(
@@ -1828,6 +1844,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             curse: cursed,
             ap_times,
             passive,
+            empty,
+            catches,
             bad,
             purifies,
             burned,
