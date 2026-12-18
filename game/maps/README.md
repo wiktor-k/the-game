@@ -55,7 +55,10 @@ one, and a `script-file` is found next to its map.
   block stands on them (its feet inside), and clear it once none does; a
   `here:` flag fits, as blocks go back where they were when the map is
   entered again. Gates (`when`/`unless`) and scripts read the flag. The
-  world check takes plates as pressed once their map is reached.
+  world check takes plates as pressed once their map is reached. In
+  `cave.tmx`, blocks go into the two breaks in a pipe (plates with
+  `here:pipe-west` and `here:pipe-east`); the orb's `(on cast bolt …)`
+  sets `mine-power` only with both pressed, and the spikes go.
 - Rectangle objects named `gap` mark what the party jumps over, like a
   chasm between ledges or boulders: holding a direction into one a
   moment jumps to the nearest spot past it with room, up to `MAX_JUMP`

@@ -6040,11 +6040,10 @@ mod tests {
         said(&mut game, 5);
         assert_eq!(has(&game, "ore"), 1);
         game.update_npcs();
-        let left = game
-            .npcs
-            .iter()
-            .filter(|n| n.def.name == "ore" && !n.hidden);
-        assert_eq!(left.count(), 2, "the one picked up still there");
+        let ore = |n: &&Npc| n.def.name == "ore";
+        let all = game.npcs.iter().filter(ore).count();
+        let left = game.npcs.iter().filter(ore).filter(|n| !n.hidden);
+        assert_eq!(left.count(), all - 1, "the one picked up still there");
     }
 
     /// The miner's wife has a rock scroll for the rubble: once it's been
@@ -6139,6 +6138,108 @@ mod tests {
             Map::new(&assets::CAVE2).size_px(),
             "not in the lower cave"
         );
+    }
+
+    /// The mine's power: with blocks pushed into both breaks in the pipe,
+    /// Bolt at the orb powers it, and the spikes before the chest sink;
+    /// with a break left, the spark dies.
+    #[test]
+    fn bolt_powers_the_mine() {
+        let walk = |dir: Dir| {
+            let mut b = Buttons {
+                b: true,
+                ..Default::default()
+            };
+            match dir {
+                Dir::Up => b.up = true,
+                Dir::Down => b.down = true,
+                Dir::Left => b.left = true,
+                Dir::Right => b.right = true,
+            }
+            b
+        };
+        // Square on to tile (x, y), across first.
+        let go = |game: &mut Game, x: i32, y: i32| {
+            let to = Point::new(x, y) * map::TILE * SUBPX;
+            for _ in 0..400 {
+                let d = (to - game.player.pos) / SPEED;
+                let dir = match (d.x.signum(), d.y.signum()) {
+                    (1, _) => Dir::Right,
+                    (-1, _) => Dir::Left,
+                    (_, 1) => Dir::Down,
+                    (_, -1) => Dir::Up,
+                    _ => return,
+                };
+                game.update(walk(dir));
+            }
+            panic!("stuck going to ({x}, {y}) at {:?}", game.player.feet());
+        };
+        let push = |game: &mut Game, dir: Dir| {
+            for _ in 0..80 {
+                if game.pushing.is_some() {
+                    break;
+                }
+                game.update(walk(dir));
+            }
+            assert!(
+                game.pushing.is_some(),
+                "no push at {:?}",
+                game.player.feet()
+            );
+            while game.pushing.is_some() {
+                game.update(Buttons::default());
+            }
+        };
+        let cast = |game: &mut Game| {
+            go(game, 52, 6);
+            press(game, walk(Dir::Up), 4);
+            tap(game, PRESS_A);
+            said(game, 10);
+            assert!(game.menu.is_some(), "no picker");
+            tap(game, PRESS_A);
+            until_cast(game);
+            said(game, 10)
+        };
+        let mut game = Game::with_map(
+            Map::new(&assets::CAVE),
+            Point::new(54 * 16 + 8, 9 * 16 + 14),
+        );
+        game.npcs.retain(|npc| npc.monster.is_none());
+        game.inventory[item_index("thunder-scroll")] = 2;
+        let flag = |game: &Game, name: &str| {
+            let i = assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
+            game.flags[i]
+        };
+        // The east break.
+        go(&mut game, 46, 8);
+        push(&mut game, Dir::Right);
+        go(&mut game, 46, 9);
+        go(&mut game, 48, 9);
+        for _ in 0..3 {
+            push(&mut game, Dir::Up);
+        }
+        assert!(flag(&game, "here:pipe-east"));
+        assert!(cast(&mut game).contains("dies at a break"));
+        assert!(!flag(&game, "mine-power"));
+        // The west one.
+        go(&mut game, 46, 6);
+        go(&mut game, 46, 7);
+        push(&mut game, Dir::Left);
+        go(&mut game, 46, 8);
+        go(&mut game, 44, 8);
+        for _ in 0..2 {
+            push(&mut game, Dir::Up);
+        }
+        assert!(flag(&game, "here:pipe-west"));
+        assert!(cast(&mut game).contains("spikes sink"));
+        assert!(flag(&game, "mine-power"));
+        // Through to the chest.
+        go(&mut game, 40, 6);
+        go(&mut game, 40, 3);
+        press(&mut game, walk(Dir::Up), 8);
+        tap(&mut game, PRESS_A);
+        said(&mut game, 10);
+        assert_eq!(has(&game, "sprout-band"), 1);
     }
 
     /// The rubble blocks its whole tile: no slipping past along the top of

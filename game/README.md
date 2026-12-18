@@ -101,7 +101,8 @@ A passive scroll, `(passive (hp n))` or `(passive (mp n))`, burns into an
 accessory only: at each of the wearer's turns in battle, alive, n% of
 their most HP or MP comes back (`Stats::passive`, popups as healing
 does), never on the map. The Regen and Dew Scrolls give 10%, in the
-Sprout Band and the Dew Ring; nothing gives those yet.
+Sprout Band (behind the mine's spikes) and the Dew Ring (nothing gives
+that yet).
 
 An accessory with `(catches)` (the Ink Charm) has a slot for the Empty
 Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker
@@ -470,11 +471,11 @@ Scan, `(scan …)` in `skills.lisp`, cast at a foe opens a window over the
 battle (`Phase::Scan`): its name and HP, its element (immune or
 absorbing), what it has to steal or else may drop, and its `(about …)`
 from `monsters.lisp`; A or B closes it. Mastered by uses, as Steal, it
-shows every foe in turn. The Scan Scroll teaches it; nothing gives that
-yet. On the map, Scan at someone runs their `(on cast scan …)`, which may
-`(think …)`. Mastered, Y with nothing else ahead casts it around the
-leader (`CastAt::Reveal`): until they step `REVEAL` pixels from there,
-the map is grey (`scaled::Gray`) but for `secret` NPCs and warps, there
+shows every foe in turn. The Scan Scroll teaches it, in a chest on a
+pillar in the mine. On the map, Scan at someone runs their `(on cast
+scan …)`, which may `(think …)`. Mastered, Y with nothing else ahead
+casts it around the leader (`CastAt::Reveal`): until they step `REVEAL`
+pixels from there, the map is grey (`scaled::Gray`) but for `secret` NPCs and warps, there
 in colour, and a ring shows how far it goes.
 
 ## Ice on water
