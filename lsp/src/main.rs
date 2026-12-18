@@ -767,7 +767,10 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     if data.contains(&name) {
         return Ok(());
     }
+    // Its prop:names from a map object that uses it.
+    let props = complete::props_for(root, path);
     defs.monsters = &monsters;
+    defs.props = &props;
     script::compile(src, &mut flags, defs).map(|_| ())
 }
 

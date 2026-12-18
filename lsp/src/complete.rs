@@ -375,10 +375,10 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
 }
 
 /// Whether the game sets `flag` itself: on rainy days, chests', the
-/// garden's; or it's a monster's own.
+/// garden's; or it's a monster's own, or a map object's property.
 fn engine_flag(flag: &str) -> bool {
     flag == "raining"
-        || ["chest:", "plot:", "self:"]
+        || ["chest:", "plot:", "self:", "prop:"]
             .iter()
             .any(|p| flag.starts_with(p))
 }
@@ -498,6 +498,44 @@ pub fn meant<'a>(message: &str, data: &'a Data, set: &'a BTreeSet<String>) -> Ve
     } else {
         Vec::new()
     }
+}
+
+/// The properties of the first map object whose `script-file` is the file
+/// at `path`, for its `prop:name`s, as the build gives them.
+pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let value = |tag: &str, key: &str| {
+        let rest = tag.split(&format!(" {key}=\"")).nth(1)?;
+        Some(
+            rest.split('"')
+                .next()?
+                .replace("&quot;", "\"")
+                .replace("&amp;", "&"),
+        )
+    };
+    for map in scripts(root)
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "tmx"))
+    {
+        let Ok(src) = std::fs::read_to_string(&map) else {
+            continue;
+        };
+        let dir = map.parent().unwrap_or(root);
+        for object in src.split("<object ").skip(1) {
+            let object = object.split("</object>").next().unwrap_or("");
+            let props: Vec<(String, String)> = (object.split("<property ").skip(1))
+                .map(|tag| format!(" {tag}"))
+                .filter_map(|tag| Some((value(&tag, "name")?, value(&tag, "value")?)))
+                .collect();
+            let ours = props.iter().any(|(name, file)| {
+                name == "script-file" && dir.join(file).canonicalize().is_ok_and(|f| f == path)
+            });
+            if ours {
+                return props;
+            }
+        }
+    }
+    Vec::new()
 }
 
 /// The flags the game's scripts and maps use, found by how they're written.
