@@ -41,6 +41,60 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Dim<'_, D> {
     }
 }
 
+/// Draw target that sways everything outside a circle sideways, a row at
+/// a time, as if seen through water: around Scan★, while what's inside
+/// stays sharp.
+pub struct Wave<'a, D> {
+    pub inner: &'a mut D,
+    /// The circle that stays still: its centre and radius; none, no wave.
+    pub still: &'a core::cell::Cell<Option<(Point, i32)>>,
+    /// Ticks, for the wave to roll on.
+    pub tick: u32,
+}
+
+/// How far a row moves, along the wave.
+const SWAY: [i8; 12] = [0, 1, 1, 2, 1, 1, 0, -1, -1, -2, -1, -1];
+
+/// Where `p` goes on the wave at `tick`, outside the circle `still`.
+fn swayed(p: Point, still: Option<(Point, i32)>, tick: u32) -> Point {
+    let Some((centre, radius)) = still else {
+        return p;
+    };
+    let d = p - centre;
+    if d.x * d.x + d.y * d.y <= radius * radius {
+        return p;
+    }
+    let row = (p.y / 3 + (tick / 4) as i32).rem_euclid(SWAY.len() as i32);
+    p + Point::new(SWAY[row as usize].into(), 0)
+}
+
+impl<D: DrawTarget<Color = Rgb565>> Dimensions for Wave<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
+    }
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Wave<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let (still, tick) = (self.still.get(), self.tick);
+        let pixels = (pixels.into_iter()).map(|Pixel(p, c)| Pixel(swayed(p, still, tick), c));
+        self.inner.draw_iter(pixels)
+    }
+
+    fn fill_solid(&mut self, area: &Rectangle, color: Self::Color) -> Result<(), Self::Error> {
+        match self.still.get() {
+            None => self.inner.fill_solid(area, color),
+            Some(_) => self.draw_iter(area.points().map(|p| Pixel(p, color))),
+        }
+    }
+}
+
 /// Draw target that turns everything grey while `on` is, as when Scan★
 /// reveals: what's revealed is drawn with it off meanwhile, in colour.
 pub struct Gray<'a, D> {
@@ -234,4 +288,27 @@ pub fn ring<D: DrawTarget<Color = Rgb565>>(
             .map(move |x| Pixel(area.top_left + Point::new(x, y as i32), color))
     });
     d.draw_iter(pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Inside the circle nothing moves; outside, rows sway, by the row and
+    /// the time.
+    #[test]
+    fn sways_outside_the_circle() {
+        let still = Some((Point::new(50, 50), 10));
+        let inside = (0..60u32).map(|t| swayed(Point::new(50, 45 + (t % 10) as i32), still, t));
+        assert!(inside.into_iter().all(|p| p.x == 50));
+        let rows: std::vec::Vec<i32> = (0..36)
+            .map(|y| swayed(Point::new(0, y), still, 0).x)
+            .collect();
+        assert!(rows.contains(&2) && rows.contains(&-2), "{rows:?}");
+        assert_ne!(
+            swayed(Point::new(0, 0), still, 0),
+            swayed(Point::new(0, 0), still, 4)
+        );
+        assert_eq!(swayed(Point::new(0, 0), None, 4), Point::new(0, 0));
+    }
 }

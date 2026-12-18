@@ -482,7 +482,9 @@ the hen, the frog and the thief do, two of them about what Scan★ shows.
 Mastered, Y with nothing else ahead casts it around the leader
 (`CastAt::Reveal`): until they step `REVEAL` pixels from there, the map
 is grey (`scaled::Gray`) but for `secret` NPCs and warps, there in
-colour, and a ring shows how far it goes. Revealed so far: a hatch in
+colour, everything outside the ring that shows how far it goes sways
+(`scaled::Wave`), and Y with nothing else ahead lets it go, for nothing
+(something revealed might be in the way). Revealed so far: a hatch in
 the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
 Study Tome and the AP x3 Scroll), and a chest in Ben's house.
 

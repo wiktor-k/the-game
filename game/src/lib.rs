@@ -57,7 +57,7 @@ use npc::{CastAt, Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
 pub use scaled::Scaled;
-use scaled::{Dim, Gray, SHADOW_SIZE, Shade};
+use scaled::{Dim, Gray, SHADOW_SIZE, Shade, Wave};
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
@@ -2830,9 +2830,14 @@ impl Game {
             };
             return;
         }
-        // Else, with Scan mastered, a look around for what's hidden.
+        // Else, with Scan mastered, a look around for what's hidden; once
+        // revealed, Y lets it go, for nothing, in case it's in the way.
         let mastered = |&s: &u16| self.party.iter().any(|m| m.mastered(usize::from(s)));
-        if assets::REVEAL_SPELLS.iter().any(mastered) && self.reveal.is_none() {
+        if self.reveal.is_some() {
+            self.reveal = None;
+            self.hide_by_flags();
+            self.play(Sfx::Close);
+        } else if assets::REVEAL_SPELLS.iter().any(mastered) {
             self.pick = Pick::Casting {
                 spells: assets::REVEAL_SPELLS,
                 scrolls: &[],
@@ -3009,10 +3014,17 @@ impl Game {
             .collect();
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
+        // Swaying outside what Scan★ reveals.
+        let still = core::cell::Cell::new(self.reveal.map(|at| (at, REVEAL)));
+        let mut waved = Wave {
+            inner: &mut moved,
+            still: &still,
+            tick: self.tick,
+        };
         // Grey while Scan★ reveals, but for what it reveals.
         let grey = core::cell::Cell::new(self.reveal.is_some());
         let mut greyed = Gray {
-            inner: &mut moved,
+            inner: &mut waved,
             on: &grey,
         };
         let secret = |actor: &Actor| {
@@ -3076,13 +3088,20 @@ impl Game {
             self.draw_actor(&mut world, actor, fighter)?;
         }
         grey.set(self.reveal.is_some());
-        // How far Scan★ reveals: a ring.
+        // How far Scan★ reveals: a ring, still, wide enough to cover
+        // the gap the swaying rows leave around it.
         if let Some(at) = self.reveal {
-            use embedded_graphics::primitives::{Circle, PrimitiveStyle};
-            let ring = PrimitiveStyle::with_stroke(ui::WHITE, 1);
+            use embedded_graphics::primitives::{Circle, PrimitiveStyleBuilder, StrokeAlignment};
+            let ring = PrimitiveStyleBuilder::new()
+                .stroke_color(ui::WHITE)
+                .stroke_width(3)
+                .stroke_alignment(StrokeAlignment::Outside)
+                .build();
+            still.set(None);
             Circle::with_center(at, 2 * REVEAL as u32)
                 .into_styled(ring)
                 .draw(&mut world)?;
+            still.set(Some((at, REVEAL)));
         }
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
@@ -7867,6 +7886,16 @@ mod battle_tests {
         assert!(game.reveal.is_some(), "nothing revealed");
         game.update(Buttons::default());
         assert!(game.npcs[0].present(), "not revealed");
+        // Y again lets it go, for nothing.
+        let mp = game.party[0].mp;
+        game.update(y);
+        game.update(Buttons::default());
+        assert!(
+            game.reveal.is_none() && !game.npcs[0].present(),
+            "still revealed"
+        );
+        assert!(game.menu.is_none() && game.party[0].mp == mp);
+        game.reveal = Some(game.player.feet());
         // Out of it, hidden again.
         let right = Buttons {
             right: true,
