@@ -256,6 +256,42 @@ mod tests {
         assert!(map.is_blocked(&pixel(0, 1000 * TILE), 0));
     }
 
+    /// Every cell of every map is painted: some layer has a tile there.
+    /// Nothing is drawn under an empty one, so whatever was on the screen
+    /// before (the menu, say) would show through.
+    #[test]
+    fn every_cell_is_painted() {
+        // Known gaps, (map, tile x, tile y), until they are painted.
+        const UNPAINTED: &[(&str, u32, u32)] = &[
+            ("cave2", 5, 25),
+            ("well", 0, 0),
+            ("well", 0, 8),
+            ("well", 1, 8),
+            ("well", 2, 8),
+            ("well-2", 0, 0),
+        ];
+        let mut wrong = std::vec::Vec::new();
+        for data in assets::MAPS {
+            let layers =
+                || (data.levels.iter().flat_map(|l| l.layers.iter())).chain(data.above.iter());
+            for y in 0..data.height {
+                for x in 0..data.width {
+                    let bare = layers().all(|layer| layer[(y * data.width + x) as usize] == 0);
+                    let known = UNPAINTED.contains(&(data.id, x, y));
+                    if bare && !known {
+                        wrong.push(format!("{} ({x}, {y}) has no tile on any layer", data.id));
+                    } else if known && !bare {
+                        wrong.push(format!(
+                            "{} ({x}, {y}) is painted now, drop it from UNPAINTED",
+                            data.id
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     #[test]
     fn layers_match_map_size() {
         for data in assets::MAPS {
