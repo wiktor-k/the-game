@@ -913,6 +913,30 @@ impl Battle {
         self.enemies[i].hp
     }
 
+    /// Whether a monster's Mirror is turning a spell back now.
+    #[cfg(test)]
+    pub fn reflecting(&self) -> bool {
+        matches!(self.phase, Phase::Act(Act::Reflect { .. }, _))
+    }
+
+    /// Whether one of the party strikes back on a monster's turn.
+    #[cfg(test)]
+    pub fn countering(&self) -> bool {
+        matches!(
+            (self.turn, self.phase),
+            (
+                Fighter::Enemy(_),
+                Phase::Act(
+                    Act::Strike {
+                        who: Fighter::Party(_),
+                        ..
+                    },
+                    _
+                )
+            )
+        )
+    }
+
     /// The monster Scan shows now, if it does.
     #[cfg(test)]
     pub fn scanning(&self) -> Option<usize> {
@@ -1574,7 +1598,6 @@ impl Battle {
         if self.mirrors[m] == 0 || caster == Fighter::Party(m) {
             return Fighter::Party(m);
         }
-        self.say(format_args!("Reflected!"));
         caster
     }
 
@@ -2850,10 +2873,7 @@ impl Battle {
                                 }
                                 // A Mirror on it: nothing.
                                 (true, Fighter::Party(_), Fighter::Enemy(e))
-                                    if self.enemies[e].mirror > 0 =>
-                                {
-                                    self.say(format_args!("Reflected!"));
-                                }
+                                    if self.enemies[e].mirror > 0 => {}
                                 // The party's Sap: the caster gets it.
                                 (true, Fighter::Party(m), Fighter::Enemy(_)) => {
                                     let had = party[m].mp;
@@ -2868,7 +2888,6 @@ impl Battle {
                                 (false, Fighter::Party(_), Fighter::Enemy(e))
                                     if self.enemies[e].mirror > 0 =>
                                 {
-                                    self.say(format_args!("Reflected!"));
                                     let reflect = Act::Reflect {
                                         spell,
                                         caster: who,
@@ -3633,7 +3652,6 @@ impl Battle {
                 return Sfx::Denied;
             }
             inventory[item] -= 1;
-            self.say(format_args!("Got away!"));
             self.phase = Phase::Fled(FLEE_TICKS);
             return Sfx::Door;
         }
@@ -3717,7 +3735,6 @@ impl Battle {
                     && self.enemies[e].hp > 0
                     && self.roll() % 100 < u32::from(party[m].counter()) =>
             {
-                self.say(format_args!("Counter!"));
                 let attack = self.attack(m, party);
                 let damage = self.damage(attack, self.defense(e));
                 let strike = Act::Strike {
@@ -3801,7 +3818,6 @@ impl Battle {
         if self.enemies[e].mirror > 0
             && let Fighter::Party(_) = who
         {
-            self.say(format_args!("Reflected!"));
             self.land(target, who, damage, party);
             return;
         }

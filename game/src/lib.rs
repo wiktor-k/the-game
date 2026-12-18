@@ -7726,7 +7726,7 @@ mod battle_tests {
         let defend = [down, down, A, A];
         fight_until(&mut game, &defend, |game| battle(game).enemy_hp(0) < 999);
         assert_eq!(game.party[0].hp, 999, "not reflected");
-        assert_eq!(battle(&game).message(), "Reflected!");
+        assert_eq!(battle(&game).message(), "", "said");
         fight_until(&mut game, &defend, |game| battle(game).mirror(0) == 0);
         fight_until(&mut game, &defend, |game| game.party[0].hp < 999);
     }
@@ -7749,7 +7749,7 @@ mod battle_tests {
         let (mut reflected, mut hit) = (None, None);
         for t in 0..300 {
             let battle = game.battle.as_ref().unwrap();
-            if reflected.is_none() && battle.message() == "Reflected!" {
+            if reflected.is_none() && battle.reflecting() {
                 reflected = Some(t);
             }
             if game.party[0].hp < 999 {
@@ -7787,7 +7787,6 @@ mod battle_tests {
         battle.try_cast(party, 0, mirror, them);
         battle.try_cast(party, 0, care, them);
         assert_eq!((party[0].hp > 1, party[1].hp), (true, 1));
-        assert_eq!(battle.message(), "Reflected!");
         battle.try_cast(party, 1, care, them);
         assert!(party[1].hp > 1);
     }
@@ -9419,7 +9418,7 @@ mod battle_tests {
         let said = core::cell::RefCell::new(Vec::new());
         let turns = play(&mut game, &[down, A, A], |game| {
             let message = battle(game).message();
-            countered.set(countered.get() || message == "Counter!");
+            countered.set(countered.get() || battle(game).countering());
             let mut said = said.borrow_mut();
             if !message.is_empty() && said.last().is_none_or(|last: &String| last != message) {
                 said.push(message.into());
@@ -9438,9 +9437,7 @@ mod battle_tests {
         assert!(turns >= 2, "back after {turns} turns");
         // A chance in four each time: if not yet, then soon.
         if !countered.get() {
-            play(&mut game, &[down, A, A], |game| {
-                battle(game).message() == "Counter!"
-            });
+            play(&mut game, &[down, A, A], |game| battle(game).countering());
         }
         // Nobody vanished but what waits for the Cyclops to be beaten.
         assert!(game.npcs.iter().all(|n| !n.hidden || n.def.when.is_some()));
