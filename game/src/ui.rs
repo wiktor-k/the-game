@@ -279,6 +279,21 @@ pub fn cursor_in<D: DrawTarget<Color = Rgb565>>(
     arrow_in(d, tip, down, color)
 }
 
+/// A music note, its stem's top at `top`: white, a shadow to its right.
+pub fn note<D: DrawTarget<Color = Rgb565>>(d: &mut D, top: Point) -> Result<(), D::Error> {
+    // Head, stem, flag; rows of pixels from the stem's top.
+    const NOTE: [&str; 7] = ["..#.", "..##", "..#.", "..#.", "###.", "###.", ".#.."];
+    for (shadow, color) in [(Point::new(1, 1), Rgb565::BLACK), (Point::zero(), WHITE)] {
+        let pixels = NOTE.iter().enumerate().flat_map(|(y, row)| {
+            (row.bytes().enumerate())
+                .filter(|&(_, c)| c == b'#')
+                .map(move |(x, _)| Pixel(top + shadow + Point::new(x as i32 - 2, y as i32), color))
+        });
+        d.draw_iter(pixels)?;
+    }
+    Ok(())
+}
+
 /// A small triangle pointing right (`down` false) or down, `tip` at its point.
 pub fn arrow<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,

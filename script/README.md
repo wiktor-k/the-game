@@ -707,6 +707,22 @@ member's; the script goes on. Names, in the order of the pack's
 (say "Rin: Wait... footsteps!")
 ```
 
+## `notes`
+
+```
+(notes)
+```
+
+Map. Music notes rise over the NPC's head for a moment, as it plays; the
+script goes on. The Burrow's Kappa, in a loop:
+
+```lisp
+(on start
+  (loop
+    (notes)
+    (wait 40)))
+```
+
 ## `lead`
 
 ```

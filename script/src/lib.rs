@@ -189,6 +189,8 @@ pub enum Op {
     /// A bubble over the NPC's head for a moment, `EMOTES[n]`, or over a
     /// party member's, this character.
     Emote(u8, Option<u16>),
+    /// Notes rising over the NPC's head, as it plays.
+    Notes,
     /// Something that shouldn't happen: told on the console where there's
     /// one, for finding script mistakes.
     Trap(String),
@@ -500,6 +502,7 @@ impl Op {
             Op::Hide => "Op::Hide".into(),
             Op::Vanish => "Op::Vanish".into(),
             Op::Emote(n, who) => format!("Op::Emote({n}, {who:?})"),
+            Op::Notes => "Op::Notes".into(),
             Op::Trap(text) => format!("Op::Trap({text:?})"),
             Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
@@ -3386,6 +3389,10 @@ impl<'a> Compiler<'a> {
             "spread" => {
                 arity(0..=0)?;
                 self.ops.push(Op::Spread);
+            }
+            "notes" if !self.monster => {
+                arity(0..=0)?;
+                self.ops.push(Op::Notes);
             }
             "emote" => {
                 arity(1..=2)?;

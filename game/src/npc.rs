@@ -288,6 +288,8 @@ pub enum Op {
     /// A bubble, `EMOTES[n]`, over the NPC's head for a moment, or over
     /// this character's in the party.
     Emote(u8, Option<u16>),
+    /// Notes rising over the NPC's head, as it plays.
+    Notes,
     /// Something that shouldn't happen: told on the console, if any.
     Trap(&'static str),
     Show,
@@ -646,6 +648,8 @@ pub struct World<'a> {
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
     /// Bubbles scripts put up this tick, see [`Op::Emote`].
     pub emotes: &'a mut heapless::Vec<(Bubbler, u8), 4>,
+    /// Where notes start rising this tick, see [`Op::Notes`].
+    pub notes: &'a mut heapless::Vec<Point, 4>,
     /// How a scene stands the party, see [`Stage`].
     pub stage: &'a mut Option<Stage>,
     /// Where a script leads the party, see [`Op::Lead`].
@@ -1257,6 +1261,9 @@ impl Npc {
                     let _ = world.puffs.push((at, 0));
                 }
                 Op::Show => self.hidden = false,
+                Op::Notes => {
+                    let _ = world.notes.push(self.actor.px() + Point::new(8, 0));
+                }
                 Op::Emote(emote, who) => {
                     let who = who.map_or(Bubbler::Npc(me), Bubbler::Member);
                     let _ = world.emotes.push((who, emote));

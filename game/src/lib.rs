@@ -96,6 +96,8 @@ fn within(a: Point, b: Point, r: i32) -> bool {
 }
 /// Ticks leaning on a block before it moves.
 const PUSH_LEAN: u16 = 20;
+/// Ticks music notes rise, see [`npc::Op::Notes`].
+const MUSIC_TICKS: u16 = 45;
 /// Ticks a script's `(emote …)` bubble shows.
 const EMOTE_TICKS: u16 = 90;
 /// Gear got is held up this many ticks, rising half a pixel a tick for
@@ -409,6 +411,8 @@ pub struct Game {
     /// Bubbles over heads, see [`npc::Op::Emote`]: whose, which, and ticks
     /// since.
     emotes: heapless::Vec<(npc::Bubbler, u8, u16), 4>,
+    /// Notes rising, see [`npc::Op::Notes`]: from where, and ticks since.
+    notes_up: heapless::Vec<(Point, u16), 8>,
     /// A battle a script asked for, while it's on, and how it went.
     fight: Fight,
     /// Where Y put the dialogue box: at the top, or not; out of the
@@ -694,6 +698,7 @@ impl Game {
             reveal: None,
             flash: 0,
             emotes: heapless::Vec::new(),
+            notes_up: heapless::Vec::new(),
             spell_fx: None,
             talk_range: None,
             fight: Fight::None,
@@ -987,6 +992,10 @@ impl Game {
             .map(|(item, t)| (item, t + 1))
             .filter(|&(_, t)| t < HOLD_TICKS);
         self.emotes.retain(|&(_, _, t)| t < EMOTE_TICKS);
+        for (_, t) in &mut self.notes_up {
+            *t += 1;
+        }
+        self.notes_up.retain(|&(_, t)| t < MUSIC_TICKS);
 
         // The load or save screen stops everything else.
         if let Some(slots) = &mut self.slots {
@@ -2197,6 +2206,7 @@ impl Game {
         self.scatter_monsters();
         self.puffs.clear();
         self.emotes.clear();
+        self.notes_up.clear();
         self.scene_light = (8, 8);
         (self.slide, self.reveal) = (None, None);
         (self.leaning, self.pushing) = (None, None);
@@ -2351,7 +2361,7 @@ impl Game {
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
-        let mut emotes = heapless::Vec::new();
+        let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
         let mut lead = self.lead.map(|(to, _)| to);
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
@@ -2381,6 +2391,7 @@ impl Game {
                 leaves: &mut self.leaves,
                 puffs: &mut self.puffs,
                 emotes: &mut emotes,
+                notes: &mut notes,
                 camera: &mut camera,
                 music: &mut music,
                 events: &mut events,
@@ -2398,6 +2409,9 @@ impl Game {
         }
         if let Some(stage) = stage {
             self.stage_party(stage);
+        }
+        for at in notes {
+            let _ = self.notes_up.push((at, 0));
         }
         // A new bubble over a head takes the place of the one there.
         for (who, emote) in emotes {
@@ -2769,6 +2783,14 @@ impl Game {
             let at = self.player.px()
                 + Point::new(8 - size.width as i32 / 2, 2 - size.height as i32 - rise);
             icon.draw_all(&mut world, at)?;
+        }
+        // Notes rising and swaying, two a time.
+        for &(at, t) in &self.notes_up {
+            let t = i32::from(t);
+            let sway = [0, 1, 1, 0, 0, -1, -1, 0][(t / 6 % 8) as usize];
+            for (dx, dy) in [(-4, 0), (3, -5)] {
+                ui::note(&mut world, at + Point::new(dx + sway, dy - 4 - t / 3))?;
+            }
         }
         // What A would start, as in Sea of Stars: a small triangle over
         // it, bobbing.
@@ -3747,6 +3769,38 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(game.dialogue.is_some());
         assert_eq!(game.actionable(), None, "while talking");
+    }
+
+    /// The Burrow's bar: Kappa plays, notes rising; asked, a sad song or a
+    /// happy one, then its own again.
+    #[test]
+    fn kappa_plays_on_request() {
+        let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
+        for _ in 0..60 {
+            game.update(Buttons::default());
+        }
+        assert!(!game.notes_up.is_empty(), "no notes");
+        let own = game.music;
+        let down = Buttons {
+            down: true,
+            ..Buttons::default()
+        };
+        let mut songs = std::vec::Vec::new();
+        for choice in 0..3 {
+            tap(&mut game, PRESS_A);
+            until_choosing(&mut game, 10);
+            for _ in 0..choice {
+                tap(&mut game, down);
+            }
+            tap(&mut game, PRESS_A);
+            said(&mut game, 5);
+            songs.push(game.music);
+        }
+        assert!(
+            songs[0] != own && songs[1] != own && songs[0] != songs[1],
+            "{songs:?}"
+        );
+        assert_eq!(songs[2], own, "its own tune again");
     }
 
     /// Ice at the water off the bridge freezes the 3×3 tiles around the
