@@ -1024,6 +1024,10 @@ impl Game {
 
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
+        // A card that came with no room for it: lost. To think about.
+        if core::mem::take(&mut self.cards.1) {
+            let _ = self.traps.push("cards: no room for another, it's lost");
+        }
         // The weather and falling leaves go on, battles, menus and all.
         let view = self.view.get();
         let view = Rectangle::new(self.camera(view), view);
@@ -2294,9 +2298,19 @@ impl Game {
         };
         // Experience for the cards played, then the cards won and lost:
         // one, or all after a perfect game, as they are.
+        // A note for each that went up a level, and how strong it is now.
         for &(id, exp) in duel.gains() {
-            if let Some(card) = self.cards.0.get_mut(usize::from(id)) {
-                card.exp = card.exp.saturating_add(exp);
+            let Some(card) = self.cards.0.get_mut(usize::from(id)) else {
+                continue;
+            };
+            let was = card.level();
+            card.exp = card.exp.saturating_add(exp);
+            if card.level() > was {
+                let mut line = battle::Line::new();
+                let name = assets::CARDS[usize::from(card.card)].name;
+                let (level, strength) = (card.level(), card.strength());
+                let _ = write!(line, "{name} card: level {level}, strength {strength}!");
+                let _ = self.notes.push_back(Note::Line(line, false));
             }
         }
         let (won, mut lost): (
@@ -11582,6 +11596,10 @@ mod item_tests {
         game.player.dir = Dir::Up;
         game.inventory[assets::CARD_CASE] = 1;
         game.cards.set(0, 5);
+        // A point short of a level each.
+        for card in &mut game.cards.0 {
+            card.exp = cards::LEVELS[0] - 1;
+        }
         tap(&mut game, A);
         assert!(game.duel.is_some());
         assert!(
@@ -11609,9 +11627,31 @@ mod item_tests {
             }
             _ => assert_eq!(total, 5, "a draw"),
         }
-        // Each played a game: a point each, more for each card it turned.
+        // Each played a game: a point each, more for each card it turned;
+        // up a level, each with a note.
         let played = game.cards.0.iter().chain(game.taken.iter().map(|t| &t.1));
-        assert!(played.filter(|c| c.card == 0).all(|c| c.exp >= 1));
+        assert!(played.filter(|c| c.card == 0).all(|c| c.level() == 1));
+        let level =
+            |n: &Note| matches!(n, Note::Line(text, _) if text.contains("level 1, strength"));
+        assert!(game.notes.iter().any(level), "{:?}", game.notes);
+    }
+
+    /// A card with no room for it is lost: a trap says so.
+    #[test]
+    fn no_room_for_a_card_traps() {
+        let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
+        for _ in 0..cards::MAX_CARDS {
+            game.cards.add(cards::Card::plain(0));
+        }
+        game.update(Buttons::default());
+        assert!(game.take_traps().is_empty());
+        game.cards.add(cards::Card::plain(1));
+        game.update(Buttons::default());
+        assert_eq!(
+            game.take_traps()[..],
+            ["cards: no room for another, it's lost"]
+        );
+        assert_eq!(game.cards.count(1), 0);
     }
 
     /// Cards they win go on a list, oldest dropped when it's full, and

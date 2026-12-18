@@ -329,9 +329,10 @@ fn nth_bit(bits: u8, n: u32) -> u8 {
     set.map(|b| 1u8 << b).nth(n as usize % count).unwrap_or(0)
 }
 
-/// The player's cards, each its own.
+/// The player's cards, each its own; and whether one came with no room
+/// left for it, to trap (see [`Collection::add`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Collection(pub heapless::Vec<Card, MAX_CARDS>);
+pub struct Collection(pub heapless::Vec<Card, MAX_CARDS>, pub bool);
 
 impl Collection {
     /// How many of `card` there are.
@@ -358,9 +359,12 @@ impl Collection {
         self.0.len()
     }
 
-    /// Adds `card`, unless there's no room for more.
+    /// Adds `card`; with no room for more, it's lost, noted in `.1` for
+    /// the game to trap.
     pub fn add(&mut self, card: Card) {
-        let _ = self.0.push(card);
+        if self.0.push(card).is_err() {
+            self.1 = true;
+        }
     }
 
     /// Takes away the one at `i`, the others keeping their order.

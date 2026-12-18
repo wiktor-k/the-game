@@ -1067,12 +1067,8 @@ mod tests {
 
     /// Cards as they come: `n` of each of `kinds`.
     fn plain(kinds: &[usize], n: usize) -> Collection {
-        Collection(
-            kinds
-                .iter()
-                .flat_map(|&c| [Card::plain(c)].repeat(n))
-                .collect(),
-        )
+        let cards = kinds.iter().flat_map(|&c| [Card::plain(c)].repeat(n));
+        Collection(cards.collect(), false)
     }
 
     /// Two of each of the first cards.

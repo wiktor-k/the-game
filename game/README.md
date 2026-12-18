@@ -574,8 +574,10 @@ Each card the player has is one of its own (`cards::Card`, kept in a
 one, found, dropped, caught or given, has its kind's arrows, one time in
 two with one moved to a way it doesn't point (`Card::new`). A game earns
 each card played a point, and one more for each card it turns over; at
-`LEVELS` (4, 12 and 24 points) it goes up a level, a point more
-strength each (to 15), drawn as gold pips beside its strength.
+`LEVELS` (4, 12 and 24 points) it goes up a level, its kind's strength
+and the level its strength (to 15), a gold pip beside it for each
+level; a note after the game says so. The player keeps `MAX_CARDS`;
+one more is lost, and traps.
 Opponents play their own of each card in their deck, better the higher
 their skill (`Card::theirs`): a level for each skill past the first,
 maybe one more, and from skill 2 maybe an arrow more, at 3 maybe two.

@@ -86,6 +86,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
 - Songs: nobody teaches the Sun Song yet.
+- Cards: a card past `MAX_CARDS` (250) is lost, with a trap; a better
+  way, like offering to give one away.
 - Items: `(kill n)` on a weapon; accessories raising LUK. Nothing gives
   the Iron Anklet (and its Sloth Scroll, purified into Haste): the world
   check says so, allowed in `world.lisp` for now.

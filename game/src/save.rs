@@ -785,6 +785,7 @@ mod tests {
                         ..Card::plain(c)
                     })
                     .collect(),
+                false,
             ),
             hand: heapless::Vec::from_slice(&[1, 2, 1, 4, 5]).unwrap(),
             taken: Taken::from_slice(&[
@@ -1010,6 +1011,7 @@ mod tests {
                     ..Card::plain(i % CARD_COUNT)
                 })
                 .collect(),
+            false,
         );
         save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
         let won = (0, Card::plain(0));
