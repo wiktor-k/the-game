@@ -326,14 +326,19 @@ then. The hen lays an egg by the next morning:
 (teach-song id)
 ```
 
-Map. The song `id` from `songs.lisp` learnt, for the Pan Flute: its flag,
-`song:id`, set (a script may read it), to the sound of an item got. Once
-played on the flute, NPCs within `SONG_REACH` run their `(on song id …)`.
+Map. The Pan Flute comes up with the notes of the song `id` from
+`songs.lisp` shown, for the player to play after them; the script waits
+till it's put away. Played right, the song's learnt: its flag, `song:id`,
+set, `(knows-song id)`, to the sound of an item got. Once played on the
+flute, NPCs within `SONG_REACH` run their `(on song id …)`.
 
 ```lisp
-(unless song:lullaby
+(unless (knows-song lullaby)
+  (say "Kappa: The Lullaby. Play it after me.")
   (teach-song lullaby)
-  (say "Kappa: Play it near something mean."))
+  (if (knows-song lullaby)
+    (say "Kappa: Play it near something mean.")
+    (say "Kappa: Not quite. Again whenever you like.")))
 ```
 
 ## `give`, `take`
@@ -1227,6 +1232,7 @@ Map:
 - `(has item n)`: at least `n` (1 if left out) in the bag.
 - `(in-party character)`.
 - `(party-full)`.
+- `(knows-song id)`: the song's learnt, see `teach-song`.
 - `(cursed)`: someone in the party wears something cursed.
 - `(picked item)`: what the last `pick-item` got.
 - `(can-cast spell)`: someone has learnt it, or a scroll teaching it is in

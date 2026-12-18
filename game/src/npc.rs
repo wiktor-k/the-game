@@ -318,6 +318,12 @@ pub enum Op {
         target: u16,
     },
     Sound(u16),
+    /// The Pan Flute up to play `SONGS[song]` after its notes shown;
+    /// played right, its `flag` is set. Waits till it's put away.
+    Teach {
+        song: u16,
+        flag: u16,
+    },
     /// Opens a shop selling these items for gold, at these prices.
     Shop(&'static [(u16, u16)]),
     /// Opens a shop selling these items for Scales, at these prices.
@@ -659,6 +665,8 @@ pub struct World<'a> {
     pub lead: &'a mut Option<&'static Warp>,
     /// A spark on its way, see [`Op::Spark`].
     pub spark: &'a mut Option<crate::Spark>,
+    /// A song being taught, see [`Op::Teach`].
+    pub teach: &'a mut Option<u16>,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
@@ -738,6 +746,8 @@ enum Wait {
     Lead,
     /// Until a spark has run its course.
     Spark,
+    /// Until the song's been played after its notes, or not.
+    Teach,
     /// Until the screen has faded.
     Fade,
     /// Until the player picks an item, or doesn't; where to go then.
@@ -967,6 +977,7 @@ impl Npc {
                 Wait::Sleep if world.sleep.is_some() => break,
                 Wait::Lead if world.lead.is_some() => break,
                 Wait::Spark if world.spark.is_some() => break,
+                Wait::Teach if world.teach.is_some() => break,
                 Wait::Fade if world.light.0 != world.light.1 => break,
                 Wait::Pick(otherwise) => match *world.pick {
                     Pick::Asking { .. } | Pick::Casting { .. } => break,
@@ -1382,6 +1393,10 @@ impl Npc {
                 }
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
+                }
+                Op::Teach { song, .. } => {
+                    *world.teach = Some(song);
+                    thread.wait = Wait::Teach;
                 }
                 Op::Use {
                     items,

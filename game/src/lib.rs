@@ -502,6 +502,8 @@ pub struct Game {
     spark: Option<Spark>,
     /// The Pan Flute up, see [`flute`].
     flute: Option<flute::Flute>,
+    /// A song a script is teaching, `SONGS[n]`, till the flute's put away.
+    teach: Option<u16>,
     /// A scene's light in eighths, and what it fades to, see
     /// [`npc::Op::Fade`]; as usual again on another map.
     scene_light: (u8, u8),
@@ -794,6 +796,7 @@ impl Game {
             puffs: heapless::Vec::new(),
             spark: None,
             flute: None,
+            teach: None,
             scene_light: (8, 8),
             holding: None,
             slide: None,
@@ -1310,7 +1313,12 @@ impl Game {
             }
             return;
         }
-        // The Pan Flute up: its notes, and a song played back then heard.
+        // A song to teach: the flute up, its notes shown.
+        if let (Some(song), None) = (self.teach, &self.flute) {
+            self.flute_up(flute::Flute::teaching(song.into()));
+        }
+        // The Pan Flute up: its notes, and a song played back then heard;
+        // or one taught, learnt if played right.
         if let Some(flute) = &mut self.flute {
             let flags = &self.flags;
             match flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]) {
@@ -1326,6 +1334,22 @@ impl Game {
                     match song {
                         Some(song) => self.sing(song),
                         None => self.play(Sfx::Close),
+                    }
+                }
+                flute::Step::Taught(right) => {
+                    self.flute = None;
+                    let loud = AudioEvent::MusicVolume {
+                        volume: 255,
+                        ms: 600,
+                    };
+                    let _ = self.audio.push(loud);
+                    let song = self.teach.take().map(usize::from);
+                    match song.filter(|_| right) {
+                        Some(song) => {
+                            self.flags[usize::from(assets::SONGS[song].flag)] = true;
+                            self.play(Sfx::Item);
+                        }
+                        None => self.play(Sfx::Denied),
                     }
                 }
             }
@@ -1400,15 +1424,9 @@ impl Game {
                 Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
                 Action::Open(item) => self.open(item),
-                // Played with the music down.
                 Action::Flute => {
-                    (self.menu, self.flute) = (None, Some(flute::Flute::default()));
-                    let quiet = AudioEvent::MusicVolume {
-                        volume: 64,
-                        ms: 400,
-                    };
-                    let _ = self.audio.push(quiet);
-                    self.play(Sfx::Open);
+                    self.menu = None;
+                    self.flute_up(flute::Flute::default());
                 }
                 // In a puff of smoke, out of the dungeon.
                 Action::Escape(item) => {
@@ -2491,6 +2509,17 @@ impl Game {
         }
     }
 
+    /// The Pan Flute up, played with the music down.
+    fn flute_up(&mut self, flute: flute::Flute) {
+        self.flute = Some(flute);
+        let quiet = AudioEvent::MusicVolume {
+            volume: 64,
+            ms: 400,
+        };
+        let _ = self.audio.push(quiet);
+        self.play(Sfx::Open);
+    }
+
     /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
     /// their `(on song …)`; the Lullaby puts monsters there to sleep, and
     /// the Sun Song clears the rain away, for the day.
@@ -2713,6 +2742,7 @@ impl Game {
                 stage: &mut stage,
                 lead: &mut lead,
                 spark: &mut self.spark,
+                teach: &mut self.teach,
                 player: &self.player,
                 actors: &actors,
             };
@@ -4135,8 +4165,9 @@ mod tests {
     }
 
     /// The Burrow's bar: Kappa plays, notes rising; the first time he
-    /// gives his flute and teaches the Lullaby; asked, a sad song or a
-    /// happy one, then its own again.
+    /// gives his flute; he teaches the Lullaby till it's played right
+    /// after him; asked then, a sad song or a happy one, then its own
+    /// again.
     #[test]
     fn kappa_plays_on_request() {
         let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
@@ -4144,16 +4175,50 @@ mod tests {
             game.update(Buttons::default());
         }
         assert!(!game.notes_up.is_empty(), "no notes");
-        let lullaby = usize::from(assets::SONGS[assets::LULLABY].flag);
-        tap(&mut game, PRESS_A);
-        for _ in 0..60 {
-            match &game.dialogue {
-                Some(_) => tap(&mut game, PRESS_A),
-                None if game.flags[lullaby] => break,
-                None => game.update(Buttons::default()),
+        let lullaby = &assets::SONGS[assets::LULLABY];
+        let note = |n: u8| {
+            let mut b = Buttons::default();
+            *[
+                &mut b.down,
+                &mut b.left,
+                &mut b.right,
+                &mut b.up,
+                &mut b.a,
+                &mut b.x,
+                &mut b.y,
+            ][usize::from(n)] = true;
+            b
+        };
+        let wrong = [(lullaby.notes[0] + 1) % 7];
+        for (notes, then) in [(&wrong[..], "Not quite"), (lullaby.notes, "nod off")] {
+            tap(&mut game, PRESS_A);
+            for _ in 0..60 {
+                if game.flute.is_some() {
+                    break;
+                }
+                match &game.dialogue {
+                    Some(_) => tap(&mut game, PRESS_A),
+                    None => game.update(Buttons::default()),
+                }
+            }
+            assert!(game.flute.is_some(), "no flute up");
+            for &n in notes {
+                tap(&mut game, note(n));
+            }
+            for _ in 0..100 {
+                if game.dialogue.is_some() {
+                    break;
+                }
+                game.update(Buttons::default());
+            }
+            let said = game.dialogue.as_ref().map(|d| d.text).unwrap_or_default();
+            assert!(said.contains(then), "{said}");
+            while game.dialogue.is_some() {
+                tap(&mut game, PRESS_A);
             }
         }
-        assert!(game.flags[lullaby] && game.inventory[assets::PAN_FLUTE] == 1);
+        assert!(game.flags[usize::from(lullaby.flag)]);
+        assert_eq!(game.inventory[assets::PAN_FLUTE], 1);
         game.update(Buttons::default());
         assert!(game.dialogue.is_none(), "more said");
         let own = game.music;

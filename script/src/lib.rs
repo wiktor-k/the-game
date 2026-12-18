@@ -216,6 +216,12 @@ pub enum Op {
     TakeGold(Num),
     /// Plays a sound effect.
     Sound(u16),
+    /// Opens the Pan Flute to play song `song` after its notes shown;
+    /// played right, its `flag` is set. Waits till it's put away.
+    Teach {
+        song: u16,
+        flag: u16,
+    },
     /// Opens a shop selling these items for gold, at these prices.
     Shop(Vec<(u16, u16)>),
     /// Opens a shop selling these items for Scales, at these prices.
@@ -529,6 +535,7 @@ impl Op {
                 right.to_rust()
             ),
             Op::Sound(sound) => format!("Op::Sound({sound})"),
+            Op::Teach { song, flag } => format!("Op::Teach {{ song: {song}, flag: {flag} }}"),
             Op::Shop(wares) => format!("Op::Shop(&{wares:?})"),
             Op::ScaleShop(wares) => format!("Op::ScaleShop(&{wares:?})"),
             Op::GiveCards => "Op::GiveCards".into(),
@@ -1930,7 +1937,7 @@ pub struct Song {
 /// The Pan Flute's notes, low to high, by the button that plays each.
 pub const NOTES: [&str; 7] = ["down", "left", "right", "up", "a", "x", "y"];
 /// The most notes a song has, and the fewest.
-pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=8;
+pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=12;
 /// The flag a song learnt sets, this before its id.
 pub const SONG_FLAG: &str = "song:";
 
@@ -2357,7 +2364,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         ("cast" | "can-cast" | "tech", 0) => Arg::Skill,
         ("sound", 0) => Arg::Sound,
         ("music", 0) => Arg::Music,
-        ("teach-song", 0) => Arg::Song,
+        ("teach-song" | "knows-song", 0) => Arg::Song,
         ("deck", _) => Arg::Card,
         _ => return None,
     })
@@ -3966,18 +3973,11 @@ impl<'a> Compiler<'a> {
                 }
                 self.ops.push(Op::ScaleShop(wares));
             }
-            // Learnt: the song's flag set, to the sound of getting an item.
+            // Its notes shown, played after them: learnt if right.
             "teach-song" if !self.monster => {
                 arity(1..=1)?;
-                let song = symbol(&args[0])?;
-                if !self.songs.iter().any(|s| s.id == song) {
-                    return Err(format!("line {}: no song {song}", args[0].pos()));
-                }
-                let flag = self.flags.id(&format!("{SONG_FLAG}{song}"));
-                self.ops.push(Op::Set(flag));
-                if let Some(n) = self.sounds.iter().position(|s| s == "item") {
-                    self.ops.push(Op::Sound(n as u16));
-                }
+                let (song, flag) = self.song(&args[0])?;
+                self.ops.push(Op::Teach { song, flag });
             }
             "sound" => {
                 arity(1..=1)?;
@@ -4171,6 +4171,15 @@ impl<'a> Compiler<'a> {
     }
 
     /// Emits jumps to `target`, taken when `cond` evaluates to `when`.
+    /// Song `id`, by its place in `songs.lisp`, and its flag.
+    fn song(&mut self, id: &Expr) -> Result<(u16, u16), String> {
+        let name = symbol(id)?;
+        let Some(song) = self.songs.iter().position(|s| s.id == name) else {
+            return Err(format!("line {}: no song {name}", id.pos()));
+        };
+        Ok((song as u16, self.flags.id(&format!("{SONG_FLAG}{name}"))))
+    }
+
     fn cond(&mut self, cond: &Expr, when: bool, target: usize) -> Result<(), String> {
         if let Expr::Symbol(..) = cond {
             let flag = self.flag(cond)?;
@@ -4251,6 +4260,15 @@ impl<'a> Compiler<'a> {
             ("hp-below", [n]) if self.monster => {
                 self.ops.push(Op::JumpIfHpBelow {
                     percent: int(n, 1..=100)? as u8,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("knows-song", [song]) if !self.monster => {
+                let (_, flag) = self.song(song)?;
+                self.ops.push(Op::JumpIf {
+                    flag,
                     value: when,
                     target,
                 });
@@ -4644,8 +4662,9 @@ mod tests {
         assert!(wrong.is_err());
     }
 
-    /// Songs: their notes by button; taught, the song's flag is set to the
-    /// sound of an item got; `(on song …)` an event of its own.
+    /// Songs: their notes by button; taught, played after their notes,
+    /// `(knows-song …)` reads the song's flag; `(on song …)` an event of
+    /// its own.
     #[test]
     fn songs_taught_and_heard() {
         let lullaby = &defs().songs[0];
@@ -4656,13 +4675,15 @@ mod tests {
         assert!(songs(r#"(song s "S" (notes a b) "Two.")"#).is_err());
         let mut flags = Flags::default();
         let script = compile(
-            "(on interact (teach-song lullaby)) (on song lullaby (say \"Zzz\"))",
+            "(on interact (teach-song lullaby) (when (knows-song lullaby) (say \"Yes\")))
+             (on song lullaby (say \"Zzz\"))",
             &mut flags,
             defs(),
         )
         .unwrap();
         let flag = flags.id("song:lullaby");
-        assert_eq!(script.ops[..2], [Op::Set(flag), Op::Sound(1)]);
+        assert_eq!(script.ops[0], Op::Teach { song: 0, flag });
+        assert!(matches!(script.ops[1], Op::JumpIf { flag: f, value: false, .. } if f == flag));
         assert_eq!(script.events[0].0, "song:lullaby");
         assert!(err("(on song nope (say \"a\"))").contains("no song nope"));
     }

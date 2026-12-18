@@ -5,15 +5,16 @@
     (wait 40)))
 (on interact
   (face player)
-  ; Once: his old flute, and the Lullaby on it.
-  (unless song:lullaby
-    (say "Kappa: You've got a listening face. Ever played?")
+  ; His old flute, once, and the Lullaby on it, till it's played right.
+  (unless (knows-song lullaby)
     (unless (has pan-flute)
-      (give pan-flute)
-      (say "Kappa: Here, my old flute. Seven reeds, a note on each button but B."))
-    (say "Kappa: Now, the Lullaby. Slow, like this: A, up, right. A, up, right.")
+      (say "Kappa: You've got a listening face. Here, my old flute.")
+      (give pan-flute))
+    (say "Kappa: The Lullaby. Play it after me.")
     (teach-song lullaby)
-    (say "Kappa: Play it near something mean, and watch it nod off.")
+    (if (knows-song lullaby)
+      (say "Kappa: Play it near something mean, and watch it nod off.")
+      (say "Kappa: Not quite. Again whenever you like."))
     (end))
   (ask "Kappa: A song for you? Something sad, or something happy?"
     ("Sad"

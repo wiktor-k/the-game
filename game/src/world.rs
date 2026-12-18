@@ -450,7 +450,8 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 stack.push((usize::from(target), path, picked, been.clone()));
             };
             match ops[pc] {
-                Op::Set(f) => {
+                // A song taught: as if played right.
+                Op::Set(f) | Op::Teach { flag: f, .. } => {
                     path.gains.push(Gain::Flag(f));
                     path.sets.insert(f);
                 }

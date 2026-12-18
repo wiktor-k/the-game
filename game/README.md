@@ -505,10 +505,15 @@ slides again, or off the ice once square on a tile.
 The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
 plays (`flute.rs`, the music turned down): ↓ ← → ↑ A X Y each sound a note,
 low to high, C D E G A and C D an octave up, synthesized by the build
-(`NOTE_SFX`); B puts it away. A staff along the bottom shows the last
-notes by pitch, and over it the songs learnt with their notes. Once the
-last notes played are a learnt song's (from `songs.lisp`, learnt with
-`(teach-song id)`, its flag `song:id`), the song plays back note by note,
+(`NOTE_SFX`); B puts it away, as do `MAX_NOTES` (12) notes of no song. A
+staff along the bottom, a treble clef at its start, shows the notes by
+pitch, and over it the songs learnt with their notes. `(teach-song id)`
+brings it up with the song's notes faint on the staff: each played
+after them lights up, a wrong one shows in red, and played right to the
+end, the song's learnt (its flag `song:id`, `(knows-song id)`), to the
+sound of an item got; else it isn't, and the script goes on either way.
+Once the last notes played are a learnt song's (from `songs.lisp`), the
+song plays back note by note,
 lit on the staff, and the flute's put away: NPCs within `SONG_REACH`
 pixels run their `(on song id …)` (`Game::sing`). Two do more: the
 Lullaby (`LULLABY`) puts monsters there to sleep (`Npc::asleep`: still,
