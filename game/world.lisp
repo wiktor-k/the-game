@@ -5,7 +5,7 @@
 ;
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
 ; way-around map flag, repeatable map npc, start-hide map npc (an NPC
-; without a name: at-x-y), unreachable-warp map at-x-y.
+; without a name: at-x-y), unreachable-warp map at-x-y, unused item.
 
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)
@@ -21,3 +21,9 @@
 (allow start-hide grod-system-domow at-328-300)
 
 ; To fix: we need ice on the water to reach that chest
+
+; To fix: nothing gives the Iron Anklet, nor so its Sloth Scroll, nor what
+; that purifies into.
+(allow unused iron-anklet)
+(allow unused sloth-scroll)
+(allow unused haste-scroll)

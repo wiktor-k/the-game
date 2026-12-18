@@ -894,6 +894,70 @@ fn flag(f: u16) -> &'static str {
     assets::FLAG_NAMES[usize::from(f)]
 }
 
+/// Items nothing anywhere gives, reached or not: no script, chest or
+/// shop, no monster's drop or steal, no catch; not in a box opened, nor a
+/// card's Card★, nor what a bad scroll purifies into, nor burned into
+/// one of those or worn from the start.
+fn unused(world: &World) -> Vec<u16> {
+    use crate::items::{Effect, Gain as Got};
+    let mut given: BTreeSet<u16> = (world.rules.iter())
+        .flat_map(|r| r.path.gains.iter())
+        .filter_map(|g| match g {
+            Gain::Item(i) => Some(*i),
+            _ => None,
+        })
+        .collect();
+    for def in assets::MONSTERS {
+        given.extend(def.steals.iter().map(|&(i, _)| i));
+        given.extend(def.ops.iter().filter_map(|op| match *op {
+            Op::Drop { item, .. } => Some(item),
+            _ => None,
+        }));
+    }
+    for map in assets::MAPS {
+        for water in map.fishing {
+            given.insert(assets::FIRST_CATCH as u16);
+            given.extend(water.catches.iter().filter_map(|(catch, _)| match *catch {
+                Got::Item(i) => Some(i as u16),
+                _ => None,
+            }));
+        }
+    }
+    given.extend(assets::CARDS.iter().flat_map(|c| c.becomes));
+    for c in assets::CHARACTERS {
+        given.extend(c.gear.iter().flatten());
+    }
+    // And what those hold, and what that holds, …
+    loop {
+        let more: Vec<u16> = (given.iter())
+            .flat_map(|&i| {
+                let def = &assets::ITEMS[usize::from(i)];
+                let inside: Vec<u16> = match def.effect {
+                    Effect::Random(list) => (list.iter())
+                        .filter_map(|(g, _)| match *g {
+                            Got::Item(i) => Some(i as u16),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                inside
+                    .into_iter()
+                    .chain(def.purifies)
+                    .chain(def.burned.iter().copied())
+            })
+            .filter(|i| !given.contains(i))
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        given.extend(more);
+    }
+    (0..assets::ITEMS.len() as u16)
+        .filter(|i| !given.contains(i))
+        .collect()
+}
+
 fn item(i: u16) -> &'static str {
     assets::ITEM_IDS[usize::from(i)]
 }
@@ -1274,6 +1338,12 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
                 format!("{what} {}: never runs, {why}", place(m, n)),
             );
         }
+    }
+    for i in unused(world) {
+        find(
+            format!("unused {}", item(i)),
+            format!("item {}: nothing gives it", item(i)),
+        );
     }
     // Needed somewhere, got nowhere: things; flags no script sets.
     let mut needed = BTreeSet::new();
