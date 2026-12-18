@@ -1916,6 +1916,74 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
     Ok(items)
 }
 
+/// A song for the Pan Flute, from `songs.lisp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Song {
+    /// Name used in scripts, e.g. `(teach-song lullaby)`.
+    pub id: String,
+    pub name: String,
+    /// Its notes, by [`NOTES`].
+    pub notes: Vec<u8>,
+    pub about: String,
+}
+
+/// The Pan Flute's notes, low to high, by the button that plays each.
+pub const NOTES: [&str; 7] = ["down", "left", "right", "up", "a", "x", "y"];
+/// The most notes a song has, and the fewest.
+pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=8;
+/// The flag a song learnt sets, this before its id.
+pub const SONG_FLAG: &str = "song:";
+
+/// The songs in `src`: `(song id "Name" (notes …) "About it.")`, each
+/// note a button, see [`NOTES`]. No song may end the way a shorter one
+/// goes, or it would never be played.
+pub fn songs(src: &str) -> Result<Vec<Song>, String> {
+    let mut songs: Vec<Song> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let ("song", [id, name, notes, about]) = (head, args) else {
+            return Err(format!(
+                "line {line}: expected (song id \"Name\" (notes …) \"About it.\")"
+            ));
+        };
+        let id = symbol(id)?;
+        if songs.iter().any(|song| song.id == id) {
+            return Err(format!("line {line}: song {id} defined twice"));
+        }
+        let ("notes", notes, at) = form(notes)? else {
+            return Err(format!("line {line}: expected (notes …)"));
+        };
+        let notes = (notes.iter())
+            .map(|note| {
+                let name = symbol(note)?;
+                let n = NOTES.iter().position(|&n| n == name);
+                n.map(|n| n as u8).ok_or_else(|| {
+                    format!("line {}: no note {name} ({})", note.pos(), NOTES.join(", "))
+                })
+            })
+            .collect::<Result<Vec<u8>, String>>()?;
+        if !SONG_NOTES.contains(&notes.len()) {
+            return Err(format!(
+                "line {at}: a song has {} to {} notes",
+                SONG_NOTES.start(),
+                SONG_NOTES.end()
+            ));
+        }
+        if let Some(other) =
+            (songs.iter()).find(|o| o.notes.ends_with(&notes) || notes.ends_with(&o.notes))
+        {
+            return Err(format!("line {line}: {id} ends as {} goes", other.id));
+        }
+        songs.push(Song {
+            id: id.to_owned(),
+            name: ascii(string(name)?, line)?.to_owned(),
+            notes,
+            about: ascii(string(about)?, line)?.to_owned(),
+        });
+    }
+    Ok(songs)
+}
+
 /// A character who can be in the party.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Character {
@@ -2262,6 +2330,7 @@ pub enum Arg {
     Sound,
     Music,
     Card,
+    Song,
 }
 
 /// What argument `n` (from 0) of command `head` is; with no head yet, what
@@ -2288,6 +2357,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         ("cast" | "can-cast" | "tech", 0) => Arg::Skill,
         ("sound", 0) => Arg::Sound,
         ("music", 0) => Arg::Music,
+        ("teach-song", 0) => Arg::Song,
         ("deck", _) => Arg::Card,
         _ => return None,
     })
@@ -2303,6 +2373,8 @@ pub struct Defs<'a> {
     pub characters: &'a [Character],
     /// Sound effects, as `(sound name)` names them.
     pub sounds: &'a [String],
+    /// For `(teach-song …)` and `(on song …)`.
+    pub songs: &'a [Song],
     pub monsters: &'a [Monster],
     /// Names for `{id}` in text, from `consts.lisp`.
     pub consts: &'a [(String, String)],
@@ -2525,6 +2597,7 @@ fn compile_with(
         consts: defs.consts,
         props: defs.props,
         sounds: defs.sounds,
+        songs: defs.songs,
         monsters: defs.monsters,
         monster,
         loops: Vec::new(),
@@ -2590,6 +2663,7 @@ struct Compiler<'a> {
     /// The object's properties, for `prop:name`.
     props: &'a [(String, String)],
     sounds: &'a [String],
+    songs: &'a [Song],
     monsters: &'a [Monster],
     /// Compiling a monster's script: battle commands only.
     monster: bool,
@@ -2806,6 +2880,20 @@ impl<'a> Compiler<'a> {
                 named(&mut script.items, "item")?
             }
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
+            // The Pan Flute playing a song nearby.
+            ("on", Some("song"), false) => {
+                let song = args.get(1).map(symbol).transpose()?.unwrap_or_default();
+                if !self.songs.iter().any(|s| s.id == song) {
+                    let at = args.get(1).map_or(line, Expr::pos);
+                    return Err(format!("line {at}: no song {song}"));
+                }
+                let event = format!("{SONG_FLAG}{song}");
+                if script.events.iter().any(|(e, _)| *e == event) {
+                    return Err(format!("line {line}: (on song {song} …) defined twice"));
+                }
+                script.events.push((event, start));
+                2
+            }
             // A monster's, when the party's spell of an element hits it.
             ("on", Some("cast"), true) => {
                 let element = args
@@ -3878,6 +3966,19 @@ impl<'a> Compiler<'a> {
                 }
                 self.ops.push(Op::ScaleShop(wares));
             }
+            // Learnt: the song's flag set, to the sound of getting an item.
+            "teach-song" if !self.monster => {
+                arity(1..=1)?;
+                let song = symbol(&args[0])?;
+                if !self.songs.iter().any(|s| s.id == song) {
+                    return Err(format!("line {}: no song {song}", args[0].pos()));
+                }
+                let flag = self.flags.id(&format!("{SONG_FLAG}{song}"));
+                self.ops.push(Op::Set(flag));
+                if let Some(n) = self.sounds.iter().position(|s| s == "item") {
+                    self.ops.push(Op::Sound(n as u16));
+                }
+            }
             "sound" => {
                 arity(1..=1)?;
                 let name = symbol(&args[0])?;
@@ -4321,6 +4422,9 @@ mod tests {
         (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card."
           unique (becomes potion potion))"#;
 
+    const SONGS: &str = r#"
+        (song lullaby "Lullaby" (notes a up right a up right) "Sleepy.")"#;
+
     /// The test lists, leaked: tests only.
     fn defs() -> Defs<'static> {
         let defs = Defs {
@@ -4328,7 +4432,8 @@ mod tests {
             skills: Box::leak(skills(SKILLS).unwrap().into_boxed_slice()),
             cards: Box::leak(cards(CARDS).unwrap().into_boxed_slice()),
             characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
-            sounds: Box::leak(vec!["boom".to_string()].into_boxed_slice()),
+            sounds: Box::leak(vec!["boom".to_string(), "item".to_string()].into_boxed_slice()),
+            songs: Box::leak(songs(SONGS).unwrap().into_boxed_slice()),
             monsters: &[],
             consts: Box::leak(
                 consts(r#"(const town "Ashby")"#)
@@ -4539,6 +4644,29 @@ mod tests {
         assert!(wrong.is_err());
     }
 
+    /// Songs: their notes by button; taught, the song's flag is set to the
+    /// sound of an item got; `(on song …)` an event of its own.
+    #[test]
+    fn songs_taught_and_heard() {
+        let lullaby = &defs().songs[0];
+        assert_eq!(lullaby.notes, [4, 3, 2, 4, 3, 2]);
+        let both =
+            format!("{SONGS} (song other \"Other\" (notes down a up right a up right) \"No.\")");
+        assert!(songs(&both).unwrap_err().contains("ends as lullaby"));
+        assert!(songs(r#"(song s "S" (notes a b) "Two.")"#).is_err());
+        let mut flags = Flags::default();
+        let script = compile(
+            "(on interact (teach-song lullaby)) (on song lullaby (say \"Zzz\"))",
+            &mut flags,
+            defs(),
+        )
+        .unwrap();
+        let flag = flags.id("song:lullaby");
+        assert_eq!(script.ops[..2], [Op::Set(flag), Op::Sound(1)]);
+        assert_eq!(script.events[0].0, "song:lullaby");
+        assert!(err("(on song nope (say \"a\"))").contains("no song nope"));
+    }
+
     /// What `arg` says goes where is what the compiler takes there: an
     /// unknown one's an error naming it, a known one isn't.
     #[test]
@@ -4584,6 +4712,12 @@ mod tests {
                 Arg::Skill,
                 "(when (can-cast {}) (say \"a\"))",
                 "rock",
+            ),
+            (
+                (Some("teach-song"), 0, None),
+                Arg::Song,
+                "(teach-song {})",
+                "lullaby",
             ),
         ];
         for ((head, n, parent), kind, form, good) in cases {
@@ -5129,7 +5263,9 @@ mod tests {
                 .contains("unknown character kai (characters: hiro, rin)")
         );
         assert!(err(r#"(on interact (ask "Q?" ("Only one")))"#).contains("wrong number"));
-        assert!(err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom)"));
+        assert!(
+            err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom, item)")
+        );
         let geared =
             &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
         assert_eq!(geared.gear, ["sai", "gi"]);

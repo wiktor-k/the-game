@@ -28,7 +28,7 @@ pub enum Stage {
 const SPEED: i32 = 8;
 const RUN_SPEED: i32 = 3 * SUBPX / 2;
 /// Ticks the screen stays white after `(flash)`.
-const FLASH_TICKS: u8 = 6;
+pub const FLASH_TICKS: u8 = 6;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 const MAX_OPS_PER_TICK: usize = 64;
 
@@ -791,6 +791,9 @@ pub struct Npc {
     pub lurking: bool,
     /// Secret and not revealed by Scan★ now: not there.
     pub veiled: bool,
+    /// A monster sung to sleep with the Lullaby: still, and no fight
+    /// unless struck, until the map's left.
+    pub asleep: bool,
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
@@ -814,6 +817,7 @@ impl Npc {
             beaten: false,
             lurking: def.ambush,
             veiled: def.secret,
+            asleep: false,
             monster: def.monster,
             start: Thread::new(def.start),
             talk: None,

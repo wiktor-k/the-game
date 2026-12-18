@@ -44,6 +44,8 @@ const CLOUD: &str = "assets/ninja-adventure/FX/Particle/Clouds.png";
 const RAINING: &str = "raining";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
+/// Plays songs, see `src/flute.rs`.
+const PAN_FLUTE: &str = "pan-flute";
 /// Fishing: the rod that lets the player fish, the bait one cast uses up
 /// and what's said without it, and the catch while the player hasn't got it
 /// and what's said on landing it. The rest of what's caught is each
@@ -124,6 +126,7 @@ fn main() {
     println!("cargo:rerun-if-changed=monsters.lisp");
     println!("cargo:rerun-if-changed=cards.lisp");
     println!("cargo:rerun-if-changed=skills.lisp");
+    println!("cargo:rerun-if-changed=songs.lisp");
     let mut ctx = Context {
         sounds: script::sounds(),
         ..Context::default()
@@ -155,12 +158,14 @@ fn main() {
     let case = case.unwrap_or_else(|| panic!("items.lisp needs the {CARD_CASE}"));
     ctx.characters = data("party.lisp", script::characters);
     ctx.consts = data("consts.lisp", script::consts);
+    ctx.songs = data("songs.lisp", script::songs);
     let defs = script::Defs {
         items: &ctx.items,
         skills: &ctx.skills,
         cards: &ctx.cards,
         characters: &ctx.characters,
         sounds: &ctx.sounds,
+        songs: &ctx.songs,
         monsters: &[],
         consts: &ctx.consts,
         dir: None,
@@ -401,6 +406,12 @@ fn main() {
         emotes.join(", ")
     )
     .unwrap();
+    let sleepy = script::EMOTES.iter().position(|&e| e == "sleepy").unwrap();
+    writeln!(
+        code,
+        "/// Over monsters a Lullaby put to sleep.\npub const SLEEPY: usize = {sleepy};"
+    )
+    .unwrap();
     // Battle effects: frames side by side, 32×32 but for the fire's 25×30,
     // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23,
     // petal 12×7, ember 8×12, glint 10×8 and ice shard 18×10.
@@ -486,6 +497,30 @@ fn main() {
         item("scale")
     )
     .unwrap();
+    // The Pan Flute's songs, each with the flag learning it sets and the
+    // event it is to those nearby; two do something of their own.
+    writeln!(
+        code,
+        "pub const PAN_FLUTE: usize = {};\npub static SONGS: &[SongDef] = &[",
+        item(PAN_FLUTE)
+    )
+    .unwrap();
+    for song in ctx.songs.clone() {
+        let event = format!("{}{}", script::SONG_FLAG, song.id);
+        let flag = ctx.flags.id(&event);
+        writeln!(
+            code,
+            "    SongDef {{ name: {:?}, notes: &{:?}, flag: {flag}, event: {event:?} }},",
+            song.name, song.notes
+        )
+        .unwrap();
+    }
+    writeln!(code, "];").unwrap();
+    for (name, id) in [("SUN_SONG", "sun"), ("LULLABY", "lullaby")] {
+        let n = ctx.songs.iter().position(|s| s.id == id);
+        let n = n.unwrap_or_else(|| panic!("songs.lisp needs the song {id}"));
+        writeln!(code, "pub const {name}: usize = {n};").unwrap();
+    }
     writeln!(
         code,
         "pub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};",
@@ -867,6 +902,7 @@ struct Context {
     /// Names for `{id}` in text.
     consts: Vec<(String, String)>,
     monsters: Vec<script::Monster>,
+    songs: Vec<script::Song>,
     /// Sound effect names for scripts.
     sounds: Vec<String>,
     /// Music tracks used by maps, indices into `TRACKS`.
@@ -971,6 +1007,7 @@ impl Context {
             cards: &self.cards,
             characters: &self.characters,
             sounds: &self.sounds,
+            songs: &self.songs,
             monsters: &self.monsters,
             consts: &self.consts,
             dir,

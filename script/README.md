@@ -95,6 +95,8 @@ Sections:
 - `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
 - `(on event name …)`: when a script triggers `name`, see `trigger`; it
   runs instead of what was running, as talking does.
+- `(on song id …)`: when a song from `songs.lisp` is played on the Pan
+  Flute nearby, see `teach-song`; as an event.
 
 Scripts run alongside the game: a text box doesn't stop anything, and
 walking away closes it (further than `TALK_RANGE`, or a little further than
@@ -316,6 +318,22 @@ then. The hen lays an egg by the next morning:
 
 ```lisp
 (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid))
+```
+
+## `teach-song`
+
+```
+(teach-song id)
+```
+
+Map. The song `id` from `songs.lisp` learnt, for the Pan Flute: its flag,
+`song:id`, set (a script may read it), to the sound of an item got. Once
+played on the flute, NPCs within `SONG_REACH` run their `(on song id …)`.
+
+```lisp
+(unless song:lullaby
+  (teach-song lullaby)
+  (say "Kappa: Play it near something mean."))
 ```
 
 ## `give`, `take`

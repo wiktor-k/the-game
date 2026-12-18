@@ -176,6 +176,7 @@ pub struct Data {
     pub flags: BTreeSet<String>,
     /// Names for `{id}` in text, from `consts.lisp`.
     pub consts: Vec<(String, String)>,
+    pub songs: Vec<script::Song>,
 }
 
 /// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
@@ -363,20 +364,22 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
         else {
             continue;
         };
+        // A song taught sets its flag, `song:` and its id.
         let heads = [
-            "(set ",
-            "(tomorrow ",
-            "name=\"defeated\" value=\"",
-            "name=\"away\" value=\"",
+            ("(set ", ""),
+            ("(tomorrow ", ""),
+            ("name=\"defeated\" value=\"", ""),
+            ("name=\"away\" value=\"", ""),
+            ("(teach-song ", script::SONG_FLAG),
         ];
-        for head in heads {
+        for (head, prefix) in heads {
             for rest in src.split(head).skip(1) {
                 let name: String = rest
                     .chars()
                     .take_while(|&c| id_char(c) || c == ':')
                     .collect();
                 if !name.is_empty() {
-                    found.insert(name);
+                    found.insert(format!("{prefix}{name}"));
                 }
             }
         }
@@ -623,6 +626,9 @@ pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
             .collect(),
         script::Arg::Card => (data.cards.iter())
             .map(|c| item(&c.id, &c.name, "", K::CONSTANT))
+            .collect(),
+        script::Arg::Song => (data.songs.iter())
+            .map(|s| item(&s.id, &s.name, &s.about, K::CONSTANT))
             .collect(),
         script::Arg::Emote => (script::EMOTES.iter())
             .map(|e| item(e, "emote", "", K::ENUM_MEMBER))

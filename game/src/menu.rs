@@ -16,7 +16,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     assets::{
-        CARD_CASE, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, SCALE, SKILL_COUNT, SKILLS, Sfx, Sheet,
+        CARD_CASE, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx,
+        Sheet,
     },
     case::Case,
     dialogue,
@@ -113,6 +114,8 @@ pub enum Action {
     Cast(usize, usize),
     /// Use up a smoke bomb, this item, to get out of the dungeon.
     Escape(usize),
+    /// Play the Pan Flute.
+    Flute,
     /// Open this item, one that turns into something, see
     /// [`Effect::Random`].
     Open(usize),
@@ -592,6 +595,10 @@ impl Menu {
             && let Some(item) = self.row(inventory, self.cursor)
         {
             // Something to open: asked first, like everything used.
+            // The Pan Flute: up to play, the menu closed.
+            if self.tab == Tab::Items && item == PAN_FLUTE {
+                return Action::Flute;
+            }
             if self.tab == Tab::Items && matches!(ITEMS[item].effect, Effect::Random(_)) {
                 self.confirm = Some((Asking::Open, false));
                 return Action::Play(Sfx::Open);
@@ -1691,6 +1698,7 @@ impl Menu {
             Tab::Use => n >= usable,
             Tab::Items => {
                 let opens = item == CARD_CASE
+                    || item == PAN_FLUTE
                     || (self.escape && def.effect == Effect::Flee)
                     || matches!(def.effect, Effect::Random(_));
                 !def.usable() && !opens

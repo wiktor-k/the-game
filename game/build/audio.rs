@@ -26,6 +26,10 @@ pub fn sfx_code(out_dir: &Path) -> String {
     for (name, _) in SFX {
         writeln!(code, "    {name},").unwrap();
     }
+    // The Pan Flute's notes after them, no script's.
+    for n in 0..FLUTE.len() {
+        writeln!(code, "    Note{n},").unwrap();
+    }
     code +=
         "}\n/// Every `Sfx`, in order, for scripts' `(sound …)`.\npub const SFX_ALL: &[Sfx] = &[";
     for (name, _) in SFX {
@@ -39,7 +43,40 @@ pub fn sfx_code(out_dir: &Path) -> String {
         );
         writeln!(code, "    {sound},").unwrap();
     }
-    code + "];\n"
+    for (n, &pitch) in FLUTE.iter().enumerate() {
+        let sound = encode(&flute(pitch), &out_dir.join(format!("note-{n}.adpcm")));
+        writeln!(code, "    {sound},").unwrap();
+    }
+    code + "];\n/// The Pan Flute's notes, low to high, as `script::NOTES` names them.\n\
+         pub const NOTE_SFX: [Sfx; 7] = [Sfx::Note0, Sfx::Note1, Sfx::Note2, Sfx::Note3, \
+         Sfx::Note4, Sfx::Note5, Sfx::Note6];\n"
+}
+
+/// The Pan Flute's pitches, in Hz: C, D, E, G and A, then C and D an
+/// octave up, a pentatonic scale, so any tune sounds well.
+const FLUTE: [f32; 7] = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+
+/// A note on the Pan Flute: breathy, a quick swell, a slight vibrato
+/// once it's held, dying away over half a second.
+fn flute(pitch: f32) -> Vec<f32> {
+    use std::f32::consts::TAU;
+    let rate = RATE as f32;
+    let length = 0.5;
+    let (mut phase, mut noise) = (0.0f32, 0x2545_f491u32);
+    (0..(length * rate) as usize)
+        .map(|i| {
+            let t = i as f32 / rate;
+            let swell = (t / 0.04).min(1.0) * (1.0 - t / length).max(0.0).powf(0.8);
+            let vibrato = 1.0 + 0.004 * (TAU * 5.5 * t).sin() * (t / 0.2).min(1.0);
+            phase += TAU * pitch * vibrato / rate;
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            let breath = (noise as f32 / u32::MAX as f32 - 0.5) * (0.25 - t).max(0.05);
+            let tone = phase.sin() + 0.2 * (2.0 * phase).sin() + 0.06 * (3.0 * phase).sin();
+            0.3 * swell * (tone + breath)
+        })
+        .collect()
 }
 
 /// Path of a track named in a map's `music` property.
@@ -76,6 +113,12 @@ fn convert(path: &Path, out: &Path) -> String {
     }
     .unwrap_or_else(|e| fail(e));
     let samples = resample(&samples, rate, RATE);
+    encode(&samples, out)
+}
+
+/// Encodes mono samples at `RATE` to `out`, returns a `Sound` expression.
+fn encode(samples: &[f32], out: &Path) -> String {
+    let fail = |e: String| -> ! { panic!("{}: {e}", out.display()) };
     let mut state = adpcm::State::default();
     let codes: Vec<u8> = samples
         .iter()

@@ -658,6 +658,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
     let cards = script::cards(&text("cards.lisp")).unwrap_or_default();
     let characters = script::characters(&text("party.lisp")).unwrap_or_default();
     let consts = script::consts(&text("consts.lisp")).unwrap_or_default();
+    let songs = script::songs(&text("songs.lisp")).unwrap_or_default();
     let sounds = script::sounds();
     let defs = script::Defs {
         items: &items,
@@ -665,6 +666,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
         cards: &cards,
         characters: &characters,
         sounds: &sounds,
+        songs: &songs,
         consts: &consts,
         ..script::Defs::default()
     };
@@ -680,6 +682,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
         cards,
         characters,
         sounds,
+        songs,
     }
 }
 
@@ -791,13 +794,14 @@ fn error(src: &str, message: String) -> Diagnostic {
 }
 
 /// The game's data files, read by `game/build.rs`.
-const DATA: [&str; 6] = [
+const DATA: [&str; 7] = [
     "items.lisp",
     "skills.lisp",
     "cards.lisp",
     "party.lisp",
     "consts.lisp",
     "monsters.lisp",
+    "songs.lisp",
 ];
 
 /// Data file `file` under `root`, its `(include "file")`s in place: open
@@ -866,6 +870,7 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     let cards = script::cards(&text("cards.lisp")).map_err(at("cards.lisp"))?;
     let characters = script::characters(&text("party.lisp")).map_err(at("party.lisp"))?;
     let consts = script::consts(&text("consts.lisp")).map_err(at("consts.lisp"))?;
+    let songs = script::songs(&text("songs.lisp")).map_err(at("songs.lisp"))?;
     let sounds = script::sounds();
     let mut flags = script::Flags::default();
     let mut defs = script::Defs {
@@ -874,6 +879,7 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
         cards: &cards,
         characters: &characters,
         sounds: &sounds,
+        songs: &songs,
         monsters: &[],
         consts: &consts,
         dir: path.parent(),

@@ -383,6 +383,9 @@
 (item fishing-rod "Fishing Rod" "Weapons/Fishing Rod/Sprite.png" key
   "The fisher's. Face the water and press A.")
 
+(item pan-flute "Pan Flute" "Object/PanFlute.png" key
+  "Seven reeds, a note on each button. Use it to play.")
+
 (item worms "Worms" "Food/Worms.png" (heal 1)
   "Fishing bait, one a cast. Edible, just about."
   (price 8))

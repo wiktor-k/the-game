@@ -85,6 +85,7 @@ What the game can do that no map or list uses yet, to use where it fits:
   in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
   a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
   `(steal item n)` lists; `(luck n)`.
+- Songs: nobody teaches the Sun Song yet.
 - Items: the Glass Scroll (Mirror), the Night Fang and the Thorn Blade,
   not placed; `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`

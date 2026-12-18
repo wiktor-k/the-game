@@ -13,6 +13,7 @@ use crate::{
     battle::{Affinity, MonsterDef, Pose},
     birds::BirdDef,
     cards::CardDef,
+    flute::SongDef,
     items::{
         Bad, Boost, CharacterDef, Curse, Effect, Gain, Growth, ItemDef, Passive, Poses, Slot,
         Spell, Stat,

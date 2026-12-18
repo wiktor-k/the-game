@@ -1,0 +1,239 @@
+//! The Pan Flute: a note on each button but B, low to high ↓ ← → ↑ A X Y,
+//! and the songs from `songs.lisp` once learnt, played by their notes in
+//! a row.
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{
+    Buttons,
+    assets::SONGS,
+    ui::{self, GREY, WHITE},
+};
+
+/// A song for the Pan Flute, from `songs.lisp`.
+pub struct SongDef {
+    pub name: &'static str,
+    /// Low to high, as the buttons go: see [`note`].
+    pub notes: &'static [u8],
+    /// Set once it's learnt, `(teach-song …)`.
+    pub flag: u16,
+    /// What it is to NPCs nearby: their `(on song …)` section.
+    pub event: &'static str,
+}
+
+/// How many of the last notes played the staff shows: a long song's.
+const SHOWN: usize = 8;
+/// A song played: ticks before it plays back, between its notes, and after
+/// them before the flute's put away.
+const LEAD: u16 = 24;
+const BEAT: u16 = 14;
+const AFTER: u16 = 40;
+/// Lit, a note in a song played.
+const LIT: Rgb565 = Rgb565::new(31, 58, 8);
+
+/// The flute up, its notes played and a song.
+#[derive(Default)]
+pub struct Flute {
+    /// The last notes played, oldest first.
+    played: heapless::Vec<u8, SHOWN>,
+    /// A learnt song just played, and ticks since.
+    song: Option<(usize, u16)>,
+}
+
+/// What a tick of the flute does.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    Nothing,
+    /// A note sounds, low to high.
+    Note(u8),
+    /// It's put away: after playing a song (its effect now), or not.
+    Away(Option<usize>),
+}
+
+impl Flute {
+    /// A tick: a button `pressed` plays its note, and the last notes being
+    /// a song `learnt` plays it back, a note at a time, then puts the
+    /// flute away; B puts it away.
+    pub fn update(&mut self, pressed: Buttons, learnt: impl Fn(usize) -> bool) -> Step {
+        if let Some((song, t)) = &mut self.song {
+            *t += 1;
+            let notes = SONGS[*song].notes;
+            let beat = t
+                .checked_sub(LEAD)
+                .filter(|b| b % BEAT == 0)
+                .map(|b| b / BEAT);
+            return match beat.and_then(|b| notes.get(usize::from(b))) {
+                Some(&n) => Step::Note(n),
+                None if *t >= LEAD + BEAT * notes.len() as u16 + AFTER => Step::Away(Some(*song)),
+                None => Step::Nothing,
+            };
+        }
+        if pressed.b {
+            return Step::Away(None);
+        }
+        let Some(n) = note(pressed) else {
+            return Step::Nothing;
+        };
+        if self.played.is_full() {
+            self.played.remove(0);
+        }
+        let _ = self.played.push(n);
+        let song = (0..SONGS.len()).find(|&s| learnt(s) && self.played.ends_with(SONGS[s].notes));
+        self.song = song.map(|s| (s, 0));
+        Step::Note(n)
+    }
+
+    /// The staff along the bottom of a `view`, its last notes (a song's lit
+    /// as it plays back), and over it the songs `learnt`, for playing.
+    pub fn draw<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        view: Size,
+        learnt: impl Fn(usize) -> bool,
+    ) -> Result<(), D::Error> {
+        let width = view.width - 8;
+        // The songs known, each with its notes.
+        let known: heapless::Vec<usize, 16> = (0..SONGS.len()).filter(|&s| learnt(s)).collect();
+        let rows = known.len().max(1) as u32;
+        let list = Rectangle::new(Point::new(4, 4), Size::new(width, 8 + rows * 12));
+        ui::window(d, &list)?;
+        if known.is_empty() {
+            ui::text(d, "No songs yet", list.top_left + Point::new(5, 5), GREY)?;
+        }
+        for (row, &s) in known.iter().enumerate() {
+            let at = list.top_left + Point::new(5, 5 + 12 * row as i32);
+            let playing = self.song.is_some_and(|(song, _)| song == s);
+            ui::text(d, SONGS[s].name, at, if playing { LIT } else { WHITE })?;
+            let right = list.top_left.x + width as i32 - 6;
+            let notes = SONGS[s].notes;
+            for (k, &n) in notes.iter().enumerate() {
+                let x = right - 9 * (notes.len() - k) as i32;
+                glyph(d, n, Point::new(x, at.y), GREY)?;
+            }
+        }
+        // The staff: five lines, the notes on it by pitch.
+        let staff = Rectangle::new(Point::new(4, view.height as i32 - 44), Size::new(width, 40));
+        ui::window(d, &staff)?;
+        let (left, bottom) = (staff.top_left.x + 8, staff.top_left.y + 31);
+        for line in 0..5 {
+            let y = bottom - 1 - 5 * line;
+            d.fill_solid(
+                &Rectangle::new(Point::new(left, y), Size::new(width - 16, 1)),
+                Rgb565::new(7, 17, 20),
+            )?;
+        }
+        // A song's notes lit as they play back.
+        let lit = match self.song {
+            Some((song, t)) => {
+                let notes = SONGS[song].notes.len();
+                let heard = t.checked_sub(LEAD).map_or(0, |b| usize::from(b / BEAT) + 1);
+                self.played.len() - notes..self.played.len() - notes + heard.min(notes)
+            }
+            None => 0..0,
+        };
+        let step = ((width - 24) / SHOWN as u32) as i32;
+        for (k, &n) in self.played.iter().enumerate() {
+            let at = Point::new(left + 4 + step * k as i32, bottom - 9 - 3 * i32::from(n));
+            glyph(d, n, at, if lit.contains(&k) { LIT } else { WHITE })?;
+        }
+        Ok(())
+    }
+}
+
+/// The note a button plays, low to high: ↓ ← → ↑ A X Y.
+fn note(pressed: Buttons) -> Option<u8> {
+    let buttons = [
+        pressed.down,
+        pressed.left,
+        pressed.right,
+        pressed.up,
+        pressed.a,
+        pressed.x,
+        pressed.y,
+    ];
+    let held = pressed.repeat;
+    (!held)
+        .then(|| buttons.iter().position(|&b| b))?
+        .map(|n| n as u8)
+}
+
+/// Note `n`'s button, an arrow or a letter, in the space of a character
+/// at text position `at`.
+fn glyph<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    n: u8,
+    at: Point,
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    let middle = at + Point::new(2, 4);
+    // A triangle pointing `dir` (a unit step), its tip at `tip`.
+    let mut triangle = |tip: Point, dir: Point| -> Result<(), D::Error> {
+        let across = Point::new(dir.y.abs(), dir.x.abs());
+        for i in 0..4 {
+            let row = tip - dir * i;
+            let line = Rectangle::with_corners(row - across * i, row + across * i);
+            d.fill_solid(&line, color)?;
+        }
+        Ok(())
+    };
+    match n {
+        0 => triangle(middle + Point::new(0, 2), Point::new(0, 1)),
+        1 => triangle(middle - Point::new(1, 0), Point::new(-1, 0)),
+        2 => triangle(middle + Point::new(2, 0), Point::new(1, 0)),
+        3 => triangle(middle - Point::new(0, 1), Point::new(0, -1)),
+        _ => {
+            let letter = ["A", "X", "Y"][usize::from(n - 4).min(2)];
+            ui::text(d, letter, at - Point::new(0, 1), color)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(n: u8) -> Buttons {
+        let mut b = Buttons::default();
+        *[
+            &mut b.down,
+            &mut b.left,
+            &mut b.right,
+            &mut b.up,
+            &mut b.a,
+            &mut b.x,
+            &mut b.y,
+        ][usize::from(n)] = true;
+        b
+    }
+
+    /// Notes by button; a learnt song's notes last played play it back and
+    /// put the flute away with it; an unlearnt one's don't; B puts it away.
+    #[test]
+    fn songs_played_by_their_notes() {
+        let lullaby = crate::assets::LULLABY;
+        let notes = SONGS[lullaby].notes;
+        let mut flute = Flute::default();
+        assert_eq!(flute.update(press(3), |_| false), Step::Note(3));
+        for &n in notes {
+            assert_eq!(flute.update(press(n), |_| false), Step::Note(n));
+        }
+        assert!(flute.song.is_none(), "not learnt");
+        for &n in notes {
+            flute.update(press(n), |s| s == lullaby);
+        }
+        let mut heard = Vec::new();
+        let away = loop {
+            match flute.update(Buttons::default(), |s| s == lullaby) {
+                Step::Note(n) => heard.push(n),
+                Step::Away(song) => break song,
+                Step::Nothing => {}
+            }
+        };
+        assert_eq!((heard.as_slice(), away), (notes, Some(lullaby)));
+        let b = Buttons {
+            b: true,
+            ..Buttons::default()
+        };
+        assert_eq!(Flute::default().update(b, |_| true), Step::Away(None));
+    }
+}

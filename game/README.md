@@ -494,6 +494,22 @@ slides the leader `SLIDE` pixels a tick that way, into the middle of the
 tiles across: it stops when something's in the way, then any direction
 slides again, or off the ice once square on a tile.
 
+## The Pan Flute
+
+The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
+plays (`flute.rs`, the music turned down): ↓ ← → ↑ A X Y each sound a note,
+low to high, C D E G A and C D an octave up, synthesized by the build
+(`NOTE_SFX`); B puts it away. A staff along the bottom shows the last
+notes by pitch, and over it the songs learnt with their notes. Once the
+last notes played are a learnt song's (from `songs.lisp`, learnt with
+`(teach-song id)`, its flag `song:id`), the song plays back note by note,
+lit on the staff, and the flute's put away: NPCs within `SONG_REACH`
+pixels run their `(on song id …)` (`Game::sing`). Two do more: the
+Lullaby (`LULLABY`) puts monsters there to sleep (`Npc::asleep`: still,
+a sleepy bubble over them, no fight unless struck first, until the map
+is left), and the Sun Song (`SUN_SONG`) clears the day's rain. The
+Burrow's Kappa gives the flute and teaches the Lullaby.
+
 ## Sparks
 
 `(spark line)` sets a `Spark` off along a named polyline

@@ -18,6 +18,7 @@ mod case;
 mod dialogue;
 mod duel;
 mod fishing;
+mod flute;
 mod items;
 mod leaves;
 mod map;
@@ -106,6 +107,8 @@ const JUMP_HEIGHT: i32 = 10;
 /// How fast a spark runs, in pixels a tick, how far apart the glints it
 /// leaves are, in ticks, and how long they last.
 const SPARK_SPEED: i32 = 2;
+/// How far a song on the Pan Flute is heard, in pixels.
+const SONG_REACH: i32 = 64;
 const SPARK_GLINTS: u16 = 2;
 const SPARK_FADE: u16 = 7 * SPARK_GLINTS;
 /// How long the arc behind a spark is, in ticks of its run, and the
@@ -494,6 +497,8 @@ pub struct Game {
     puffs: heapless::Vec<(Point, u16), 4>,
     /// A spark running along a line, see [`Spark`].
     spark: Option<Spark>,
+    /// The Pan Flute up, see [`flute`].
+    flute: Option<flute::Flute>,
     /// A scene's light in eighths, and what it fades to, see
     /// [`npc::Op::Fade`]; as usual again on another map.
     scene_light: (u8, u8),
@@ -784,6 +789,7 @@ impl Game {
             healing: None,
             puffs: heapless::Vec::new(),
             spark: None,
+            flute: None,
             scene_light: (8, 8),
             holding: None,
             slide: None,
@@ -1291,6 +1297,27 @@ impl Game {
             }
             return;
         }
+        // The Pan Flute up: its notes, and a song played back then heard.
+        if let Some(flute) = &mut self.flute {
+            let flags = &self.flags;
+            match flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]) {
+                flute::Step::Nothing => {}
+                flute::Step::Note(n) => self.play(assets::NOTE_SFX[usize::from(n)]),
+                flute::Step::Away(song) => {
+                    self.flute = None;
+                    let loud = AudioEvent::MusicVolume {
+                        volume: 255,
+                        ms: 600,
+                    };
+                    let _ = self.audio.push(loud);
+                    match song {
+                        Some(song) => self.sing(song),
+                        None => self.play(Sfx::Close),
+                    }
+                }
+            }
+            return;
+        }
         // A spell cast on the map plays out; nothing else meanwhile.
         if self.spell_fx.is_some() {
             self.update_spell_fx();
@@ -1360,6 +1387,16 @@ impl Game {
                 Action::Save(slot) => self.save_to(slot),
                 Action::Delete(slot) => self.delete_save(slot),
                 Action::Open(item) => self.open(item),
+                // Played with the music down.
+                Action::Flute => {
+                    (self.menu, self.flute) = (None, Some(flute::Flute::default()));
+                    let quiet = AudioEvent::MusicVolume {
+                        volume: 64,
+                        ms: 400,
+                    };
+                    let _ = self.audio.push(quiet);
+                    self.play(Sfx::Open);
+                }
                 // In a puff of smoke, out of the dungeon.
                 Action::Escape(item) => {
                     if let Some(exit) = self.map.exit() {
@@ -1962,9 +1999,10 @@ impl Game {
             let side = (d.x * ahead.y + d.y * ahead.x).abs();
             let r = reach + (body.size.width + player.size.width) as i32 / 2;
             let seen = along > 0 && side <= along && along * along + side * side <= r * r;
-            // Not while busy, like with an event.
+            // Not while busy, like with an event, or asleep.
             let near = !npc.hidden
                 && !npc.busy()
+                && !npc.asleep
                 && npc.actor.level == self.player.level
                 && (touching || around || seen);
             npc.monster.filter(|_| near).map(|m| (i, m))
@@ -2406,6 +2444,26 @@ impl Game {
         }
     }
 
+    /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
+    /// their `(on song …)`; the Lullaby puts monsters there to sleep, and
+    /// the Sun Song clears the rain away, for the day.
+    fn sing(&mut self, song: usize) {
+        let feet = self.player.feet();
+        let heard = |npc: &&mut Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
+        for npc in self.npcs.iter_mut().filter(heard) {
+            if song == assets::LULLABY && npc.monster.is_some() {
+                npc.asleep = true;
+            }
+            npc.trigger(assets::SONGS[song].event);
+        }
+        let raining = &mut self.flags[usize::from(assets::RAINING)];
+        if song == assets::SUN_SONG && *raining {
+            *raining = false;
+            self.weather = self.weather_here();
+            self.flash = npc::FLASH_TICKS;
+        }
+    }
+
     /// A tick of a spark's run: on along its line, out at a plate with
     /// nothing on it (in a puff), or at the line's end; gone once its
     /// glints have faded.
@@ -2611,7 +2669,9 @@ impl Game {
                 player: &self.player,
                 actors: &actors,
             };
-            npc.update(i, &mut world);
+            if !npc.asleep {
+                npc.update(i, &mut world);
+            }
             actors[i + 1] = presence(npc);
         }
         if camera != self.camera_on {
@@ -3016,6 +3076,13 @@ impl Game {
                 true,
             )?;
         }
+        // Monsters asleep, a sleepy bubble over each.
+        for npc in self.npcs.iter().filter(|n| n.asleep && n.present()) {
+            let sheet = assets::EMOTES[assets::SLEEPY];
+            let size = sheet.size();
+            let at = npc.actor.px() + Point::new(8 - size.width as i32 / 2, -(size.height as i32));
+            sheet.draw_all(&mut world, at)?;
+        }
         for &(who, emote, _) in &self.emotes {
             let actor = match who {
                 npc::Bubbler::Npc(i) => self.npcs.get(i).filter(|n| n.present()).map(|n| &n.actor),
@@ -3076,6 +3143,11 @@ impl Game {
             }
         }
 
+        if let Some(flute) = &self.flute {
+            screen.inner().light = 8;
+            let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];
+            flute.draw(&mut screen, size, learnt)?;
+        }
         if let Some(menu) = &self.menu {
             screen.inner().light = 8;
             let gold = match self.shop {
@@ -3985,7 +4057,8 @@ mod tests {
         assert_eq!(game.actionable(), None, "while talking");
     }
 
-    /// The Burrow's bar: Kappa plays, notes rising; asked, a sad song or a
+    /// The Burrow's bar: Kappa plays, notes rising; the first time he
+    /// gives his flute and teaches the Lullaby; asked, a sad song or a
     /// happy one, then its own again.
     #[test]
     fn kappa_plays_on_request() {
@@ -3994,6 +4067,18 @@ mod tests {
             game.update(Buttons::default());
         }
         assert!(!game.notes_up.is_empty(), "no notes");
+        let lullaby = usize::from(assets::SONGS[assets::LULLABY].flag);
+        tap(&mut game, PRESS_A);
+        for _ in 0..60 {
+            match &game.dialogue {
+                Some(_) => tap(&mut game, PRESS_A),
+                None if game.flags[lullaby] => break,
+                None => game.update(Buttons::default()),
+            }
+        }
+        assert!(game.flags[lullaby] && game.inventory[assets::PAN_FLUTE] == 1);
+        game.update(Buttons::default());
+        assert!(game.dialogue.is_none(), "more said");
         let own = game.music;
         let down = Buttons {
             down: true,
@@ -4015,6 +4100,87 @@ mod tests {
             "{songs:?}"
         );
         assert_eq!(songs[2], own, "its own tune again");
+    }
+
+    /// The Pan Flute from the bag: the menu closed, notes on the buttons;
+    /// the Lullaby, learnt, played to the end puts the monster nearby to
+    /// sleep: still, and no fight on touching it.
+    #[test]
+    fn lullaby_puts_monsters_to_sleep() {
+        // Beside the first slime, out of its way.
+        let cave = &assets::CAVE;
+        let first = cave.npcs.iter().find(|n| n.name == "slime").unwrap();
+        let mut game = Game::with_map(Map::new(cave), first.feet + Point::new(56, 0));
+        let slime = game
+            .npcs
+            .iter()
+            .position(|n| n.def.name == "slime")
+            .unwrap();
+        game.inventory[assets::PAN_FLUTE] = 1;
+        game.flags[usize::from(assets::SONGS[assets::LULLABY].flag)] = true;
+        game.menu = Some(Menu::new(None));
+        let at = (0..assets::ITEM_COUNT).filter(|&i| game.inventory[i] > 0);
+        let flute = at.clone().position(|i| i == assets::PAN_FLUTE).unwrap();
+        for _ in 0..flute {
+            tap(
+                &mut game,
+                Buttons {
+                    down: true,
+                    ..Buttons::default()
+                },
+            );
+        }
+        tap(&mut game, PRESS_A);
+        assert!(game.menu.is_none() && game.flute.is_some(), "no flute");
+        for &n in assets::SONGS[assets::LULLABY].notes {
+            let mut b = Buttons::default();
+            *[
+                &mut b.down,
+                &mut b.left,
+                &mut b.right,
+                &mut b.up,
+                &mut b.a,
+                &mut b.x,
+                &mut b.y,
+            ][usize::from(n)] = true;
+            tap(&mut game, b);
+        }
+        for _ in 0..300 {
+            if game.flute.is_none() {
+                break;
+            }
+            game.update(Buttons::default());
+        }
+        assert!(game.flute.is_none(), "still playing");
+        assert!(game.npcs[slime].asleep, "awake");
+        let at = game.npcs[slime].actor.pos;
+        press(
+            &mut game,
+            Buttons {
+                left: true,
+                ..Buttons::default()
+            },
+            60,
+        );
+        assert_eq!(game.npcs[slime].actor.pos, at, "moved in its sleep");
+        assert!(game.battle.is_none(), "a fight with a sleeping one");
+    }
+
+    /// The Sun Song on a rainy day, where it rains: dry for the day.
+    #[test]
+    fn sun_song_clears_the_rain() {
+        let wet = assets::MAPS
+            .iter()
+            .find(|m| m.rain)
+            .expect("a map with rain");
+        let mut game = Game::with_map(Map::new(wet), wet.npcs[0].feet);
+        let raining = usize::from(assets::RAINING);
+        game.flags[raining] = true;
+        game.weather = game.weather_here();
+        game.sing(assets::LULLABY);
+        assert!(game.flags[raining], "the Lullaby's no Sun Song");
+        game.sing(assets::SUN_SONG);
+        assert!(!game.flags[raining] && game.flash > 0);
     }
 
     /// Ice at the water off the bridge freezes the 3×3 tiles around the
@@ -6299,7 +6465,7 @@ mod tests {
         }
         let dialogue = game.dialogue.as_ref().expect("no thought");
         assert!(
-            dialogue.thinking() && dialogue.text.contains("lullaby"),
+            dialogue.thinking() && dialogue.text.contains("seven reeds"),
             "{}",
             dialogue.text
         );
