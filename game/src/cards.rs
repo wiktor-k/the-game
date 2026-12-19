@@ -119,14 +119,18 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
     // each, left of it, from the bottom up.
     let digit = at + Point::new(last - 7, last - 9);
     let level = card.level() as i32;
-    let pips = if level > 0 { 2 } else { 0 };
     d.fill_solid(
-        &Rectangle::new(
-            digit - Point::new(1 + pips, 1),
-            Size::new(5 + pips as u32, 7),
-        ),
+        &Rectangle::new(digit - Point::new(1, 1), Size::new(5, 7)),
         INK,
     )?;
+    // Behind the pips, as high as they go.
+    if level > 0 {
+        let top = digit + Point::new(-3, 5 - 2 * level);
+        d.fill_solid(
+            &Rectangle::new(top, Size::new(2, 2 * level as u32 + 1)),
+            INK,
+        )?;
+    }
     for k in 0..level {
         let pip = digit + Point::new(-2, 4 - 2 * k);
         d.draw_iter([Pixel(pip, GOLD)])?;
