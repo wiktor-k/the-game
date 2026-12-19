@@ -93,8 +93,10 @@ pub enum Op {
         value: bool,
         target: usize,
     },
-    /// Jump to `target` if having every card there is equals `value`.
+    /// Jump to `target` if having every card there is, or `card` if given,
+    /// equals `value`.
     JumpIfAllCards {
+        card: Option<u16>,
         value: bool,
         target: usize,
     },
@@ -414,8 +416,12 @@ impl Op {
                 value,
                 target,
             } => format!("Op::JumpIfPicked {{ item: {item}, value: {value}, target: {target} }}"),
-            Op::JumpIfAllCards { value, target } => {
-                format!("Op::JumpIfAllCards {{ value: {value}, target: {target} }}")
+            Op::JumpIfAllCards {
+                card,
+                value,
+                target,
+            } => {
+                format!("Op::JumpIfAllCards {{ card: {card:?}, value: {value}, target: {target} }}")
             }
             Op::JumpIfCards { value, target } => {
                 format!("Op::JumpIfCards {{ value: {value}, target: {target} }}")
@@ -4734,6 +4740,19 @@ impl<'a> Compiler<'a> {
             }
             ("all-cards", []) => {
                 self.ops.push(Op::JumpIfAllCards {
+                    card: None,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("has-card", [card]) => {
+                let Some(card) = self.card(card) else {
+                    let name = symbol(card).unwrap_or_default();
+                    return Err(format!("line {}: unknown card {name}", card.pos()));
+                };
+                self.ops.push(Op::JumpIfAllCards {
+                    card: Some(card),
                     value: when,
                     target,
                 });
@@ -5952,7 +5971,24 @@ mod tests {
         let all = compile("(on interact (when (all-cards) (end)))", &mut flags, defs()).unwrap();
         assert!(matches!(
             all.ops[0],
-            Op::JumpIfAllCards { value: false, .. }
+            Op::JumpIfAllCards {
+                card: None,
+                value: false,
+                ..
+            }
+        ));
+        let one = compile(
+            "(on interact (when (has-card slime-card) (end)))",
+            &mut flags,
+            defs(),
+        );
+        assert!(matches!(
+            one.unwrap().ops[0],
+            Op::JumpIfAllCards {
+                card: Some(_),
+                value: false,
+                ..
+            }
         ));
         let twice = compile("(on event a) (on event a)", &mut flags, defs());
         assert!(twice.unwrap_err().contains("defined twice"));

@@ -163,8 +163,9 @@ pub enum Op {
         value: bool,
         target: u16,
     },
-    /// Whether the player has every card there is.
+    /// Whether the player has every card there is, or `card` if given.
     JumpIfAllCards {
+        card: Option<u16>,
         value: bool,
         target: u16,
     },
@@ -1235,8 +1236,17 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
-                Op::JumpIfAllCards { value, target } => {
-                    if world.cards.counts().iter().all(|&n| n > 0) == value {
+                Op::JumpIfAllCards {
+                    card,
+                    value,
+                    target,
+                } => {
+                    let counts = world.cards.counts();
+                    let has = match card {
+                        Some(c) => counts[usize::from(c)] > 0,
+                        None => counts.iter().all(|&n| n > 0),
+                    };
+                    if has == value {
                         thread.pc = target;
                     }
                 }

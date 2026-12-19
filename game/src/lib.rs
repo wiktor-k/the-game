@@ -4634,8 +4634,17 @@ mod tests {
     #[test]
     fn a_full_set_of_cards_wins_the_star_qube() {
         let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
-        let met = assets::FLAG_NAMES.iter().position(|&f| f == "met-snake");
-        game.flags[met.unwrap()] = true;
+        // Met, and paid for the rows already.
+        for flag in [
+            "met-snake",
+            "snake-row-1",
+            "snake-row-2",
+            "snake-row-3",
+            "snake-row-4",
+        ] {
+            let at = assets::FLAG_NAMES.iter().position(|&f| f == flag);
+            game.flags[at.unwrap()] = true;
+        }
         game.update_npcs();
         game.dialogue = None;
         game.inventory[assets::CARD_CASE] = 1;

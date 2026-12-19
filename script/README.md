@@ -1275,6 +1275,7 @@ Map:
 - `(won)`, `(lost)`: the last `fight` or `cards`; running away is neither.
 - `(enough-cards)`: the Cards and a hand's worth to play.
 - `(all-cards)`: every card there is.
+- `(has-card card)`: at least one of `card` in the Cards.
 
 Battle:
 
