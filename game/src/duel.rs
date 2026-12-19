@@ -882,15 +882,26 @@ impl Duel {
         Ok(())
     }
 
+    /// Whether the card on the board `at` would be new to the player's
+    /// `owned`: none of its kind, or none at its level.
+    fn new_to(&self, owned: &Collection, at: usize) -> bool {
+        let Some(p) = self.board.card(at) else {
+            return false;
+        };
+        let theirs = |&i: &u8| owned.0[usize::from(i)].level() == p.level();
+        !owned.of(usize::from(p.card)).iter().any(theirs)
+    }
+
     /// The cards that can be taken, bright; the one with the cursor in a
-    /// slowly blinking frame; those the player has none of yet twinkling;
+    /// slowly blinking frame; those the player has none of yet, or none at
+    /// that level, twinkling (see [`Duel::new_to`]);
     /// and below, where the hand was, a line about the one with the cursor.
     fn draw_spoils<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
-        owned: &Collection,
+        collection: &Collection,
     ) -> Result<(), D::Error> {
-        let owned = &owned.counts();
+        let owned = &collection.counts();
         for at in self.spoils(Side::You) {
             self.draw_square(d, at)?;
         }
@@ -908,7 +919,7 @@ impl Duel {
         };
         for at in self
             .spoils(Side::You)
-            .filter(|&at| card(at).is_some_and(|c| owned[c] == 0))
+            .filter(|&at| self.new_to(collection, at))
         {
             draw_pixels(
                 d,
@@ -1348,6 +1359,29 @@ mod tests {
             duel.theirs.iter().any(|p| p.card == unique)
         });
         assert!(played, "not played even before the player has it");
+    }
+
+    /// Taking a card, one twinkles if it's new: no card of its kind, or
+    /// none at its level.
+    #[test]
+    fn a_new_level_twinkles() {
+        let mut owned = Collection::default();
+        owned.add(Card::plain(3));
+        let mut duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[3], 1);
+        let card = |exp: u8, kind: usize| {
+            Card {
+                exp,
+                ..Card::plain(kind)
+            }
+            .placed(Side::You, Placed::NONE)
+        };
+        let _ = duel.board.place(card(0, 3), 0);
+        let _ = duel.board.place(card(crate::cards::LEVELS[0], 3), 1);
+        let _ = duel.board.place(card(0, 4), 2);
+        assert_eq!(
+            [0, 1, 2].map(|at| duel.new_to(&owned, at)),
+            [false, true, true]
+        );
     }
 
     /// While picking, a kind shows its best not in the hand yet.
