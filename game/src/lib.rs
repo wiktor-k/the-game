@@ -3095,8 +3095,9 @@ impl Game {
             light: self.hints.fade,
         };
         let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
-        // As on a pad: X up, Y left, A right, B down. Y and A with their
-        // letters, three pixels by five, a row a number.
+        // As on a pad: X up, Y left, A right, B down: empty rings, but Y
+        // and A when lit, with their letters, three pixels by five, a row
+        // a number.
         let buttons = [
             (0, -7, false, None),
             (-7, 0, self.hints.y, Some([5, 5, 2, 2, 2])),
@@ -3105,23 +3106,21 @@ impl Game {
         ];
         for (x, y, lit, letter) in buttons {
             let centre = middle + Point::new(x, y);
-            let Some(letter) = letter else {
+            let Some(letter) = letter.filter(|_| lit) else {
                 Circle::with_center(centre, 7)
                     .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
                     .draw(&mut d)?;
                 continue;
             };
-            let (style, ink) = match lit {
-                true => (PrimitiveStyle::with_fill(ui::WHITE), Rgb565::BLACK),
-                false => (PrimitiveStyle::with_fill(Rgb565::new(4, 8, 6)), ui::GREY),
-            };
             Circle::with_center(centre, 7)
-                .into_styled(style)
+                .into_styled(PrimitiveStyle::with_fill(ui::WHITE))
                 .draw(&mut d)?;
             let pixels = (0..5).flat_map(|row| {
                 (0..3)
                     .filter(move |col| letter[row] & (4 >> col) != 0)
-                    .map(move |col| Pixel(centre + Point::new(col - 1, row as i32 - 2), ink))
+                    .map(move |col| {
+                        Pixel(centre + Point::new(col - 1, row as i32 - 2), Rgb565::BLACK)
+                    })
             });
             d.draw_iter(pixels)?;
         }

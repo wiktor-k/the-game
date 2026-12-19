@@ -513,8 +513,7 @@ Study Tome and the AP x3 Scroll), and a chest in Ben's house.
 ## Action hints
 
 In the bottom right corner, the buttons as on a pad (X up, Y left, A
-right, B down), X and B empty rings, Y and A small dark discs with their
-letters: A lit while it'd do something here (`Game::a_does`: a
+right, B down), empty grey rings: A lit, white with its letter, while it'd do something here (`Game::a_does`: a
 monster ahead to strike first, someone ahead to talk to, water ahead to
 fish in with the rod), Y while it would (`Game::y_does`: someone ahead
 who takes spells, water to freeze, Scan★ or the flute around). They
