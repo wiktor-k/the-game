@@ -678,8 +678,10 @@ level for each step past the first, maybe one more, and from step 2
 maybe an arrow more, at 3 maybe two) a step every `WINS_A_STEP` (5)
 wins, up to their skill (`duel::bonus`). Only wins count, friendly ones
 too, so losing never makes it harder; first games are against their
-weakest, plain. How well they play is their skill all along. The wins
-are saved, by opponent.
+weakest, plain. How well they play is their skill, or with `(skill n
+most)`, from it a skill better every `WINS_A_SKILL` (10) wins up to the
+most (`duel::grown`), the cards' bonus capped by the most. The wins are
+saved, by opponent.
 Cards change hands as they are. Picking a hand, A on a kind whose cards
 differ asks which, best first (by level, then arrows); the Cards and
 the picker show the best of each kind, and in the Cards, A on a kind

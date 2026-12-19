@@ -297,12 +297,13 @@ pub enum Op {
         deadly: bool,
     },
     /// A game of cards against `who`, with a hand from `deck` (cards) and
-    /// as well as `skill` (0 to 3) allows; the winner takes a card unless
+    /// as well as `skill` (0 to 3) allows: from the first, growing with
+    /// wins against them up to the second; the winner takes a card unless
     /// it's `friendly`. Waits until it's over.
     Cards {
         who: String,
         deck: Vec<u16>,
-        skill: u8,
+        skill: (u8, u8),
         friendly: bool,
     },
     /// A monster's actions, each ending its script: a strike at someone in
@@ -503,7 +504,7 @@ impl Op {
                 skill,
                 friendly,
             } => format!(
-                "Op::Cards {{ who: {who:?}, deck: &{deck:?}, skill: {skill}, friendly: {friendly} }}"
+                "Op::Cards {{ who: {who:?}, deck: &{deck:?}, skill: {skill:?}, friendly: {friendly} }}"
             ),
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
@@ -4257,7 +4258,7 @@ impl<'a> Compiler<'a> {
             "cards" => {
                 arity(2..=4)?;
                 let who = symbol(&args[0])?.to_owned();
-                let (mut deck, mut skill, mut friendly) = (Vec::new(), 0, false);
+                let (mut deck, mut skill, mut friendly) = (Vec::new(), (0, 0), false);
                 for arg in &args[1..] {
                     match arg {
                         Expr::Symbol(s, _) if s == "friendly" => friendly = true,
@@ -4276,10 +4277,18 @@ impl<'a> Compiler<'a> {
                                 }
                             }
                             Some((head, [n])) if symbol(head) == Ok("skill") => {
-                                skill = int(n, 0..=3)? as u8;
+                                let n = int(n, 0..=3)? as u8;
+                                skill = (n, n);
+                            }
+                            // Growing with wins, up to the most.
+                            Some((head, [n, most])) if symbol(head) == Ok("skill") => {
+                                let n = int(n, 0..=3)? as u8;
+                                skill = (n, int(most, i64::from(n)..=3)? as u8);
                             }
                             _ => {
-                                return Err(format!("line {line}: expected (deck …) or (skill n)"));
+                                return Err(format!(
+                                    "line {line}: expected (deck …) or (skill n [most])"
+                                ));
                             }
                         },
                         other => {
@@ -6281,13 +6290,13 @@ mod tests {
         let game = Op::Cards {
             who: "mira".into(),
             deck: vec![0, 1, 0],
-            skill: 2,
+            skill: (2, 2),
             friendly: true,
         };
         assert_eq!(script.ops[0], game);
         assert_eq!(
             game.to_rust(),
-            r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: 2, friendly: true }"#
+            r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: (2, 2), friendly: true }"#
         );
         let script = compile(
             "(on interact (cards ben (deck slime-card)))",
@@ -6297,7 +6306,7 @@ mod tests {
         assert!(matches!(
             &script.unwrap().ops[0],
             Op::Cards {
-                skill: 0,
+                skill: (0, 0),
                 friendly: false,
                 ..
             }

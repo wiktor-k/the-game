@@ -598,7 +598,7 @@
   (when (has card-case)
     (ask &quot;I'm better at cards. Master even lent me his! A game?&quot;
       (&quot;Yes&quot;
-        (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0))
+        (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0 1))
         (if (won)
           (say &quot;Oh no. Please don't tell Master.&quot;)
           (if (lost)

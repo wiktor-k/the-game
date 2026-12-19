@@ -395,7 +395,9 @@ pub enum Op {
     Cards {
         who: &'static str,
         deck: &'static [u16],
-        skill: u8,
+        /// How well they play at first, and at most, as they grow with
+        /// wins against them.
+        skill: (u8, u8),
         friendly: bool,
     },
 }
@@ -433,7 +435,9 @@ pub enum Fight {
     Cards {
         who: &'static str,
         deck: &'static [u16],
-        skill: u8,
+        /// How well they play at first, and at most, as they grow with
+        /// wins against them.
+        skill: (u8, u8),
         friendly: bool,
     },
     /// Whether the party won (`Some(true)`) or lost: neither if it ran

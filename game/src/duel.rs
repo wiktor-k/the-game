@@ -88,12 +88,23 @@ pub const WINS_A_CARD: u8 = 3;
 /// How many cards of their deck they draw a hand from at once.
 pub const WINDOW: usize = 6;
 
+/// Wins against an opponent before they play a skill better, up to the
+/// most they can.
+pub const WINS_A_SKILL: u8 = 10;
+
 /// How much better an opponent's own cards are, as a skill for
 /// [`Card::theirs`]: a step every `WINS_A_STEP` of the party's `wins`
-/// against them, up to their `skill`. Their skill itself, how well they
-/// play, stays.
-pub fn bonus(skill: Skill, wins: u8) -> Skill {
-    (wins / WINS_A_STEP).min(skill)
+/// against them, up to the `most` skill they grow to.
+pub fn bonus(most: Skill, wins: u8) -> Skill {
+    (wins / WINS_A_STEP).min(most)
+}
+
+/// How well an opponent plays: from `skill`, a skill better every
+/// `WINS_A_SKILL` of the party's `wins` against them, up to `most`.
+pub fn grown(skill: Skill, most: Skill, wins: u8) -> Skill {
+    skill
+        .saturating_add(wins / WINS_A_SKILL)
+        .min(most.max(skill))
 }
 
 /// Where in `deck`, sorted weakest first, the `WINDOW` cards an opponent
@@ -203,13 +214,14 @@ impl Duel {
     /// `deck` (by index into `CARDS`), but for one of a kind the player
     /// has: their own of each, from a window of the deck, weakest first,
     /// moving up and getting better with the party's `wins` against them
-    /// (see [`window`], [`bonus`], [`Card::theirs`]). They play at `skill`.
-    /// The player's starts as `last`, the kinds played last time, the best
-    /// of each `owned` still has.
+    /// (see [`window`], [`bonus`], [`Card::theirs`]); they play from
+    /// `skill`, growing with them up to `most` ([`grown`]). The player's
+    /// starts as `last`, the kinds played last time, the best of each
+    /// `owned` still has.
     pub fn new(
         deck: &[u16],
         won: &[Card],
-        (skill, wins): (Skill, u8),
+        (skill, most, wins): (Skill, Skill, u8),
         friendly: bool,
         owned: &Collection,
         last: &[u8],
@@ -236,7 +248,8 @@ impl Duel {
             .take(WINDOW)
             .map(|s| s.2)
             .collect();
-        let bonus = bonus(skill, wins);
+        let bonus = bonus(most.max(skill), wins);
+        let skill = grown(skill, most, wins);
         let other =
             |&card: &u16| !(CARDS[usize::from(card)].unique && owned.count(usize::from(card)) > 0);
         if deck.iter().any(other) {
@@ -1170,7 +1183,7 @@ mod tests {
         let mut owned = plain_cards();
         owned.add(plain);
         owned.add(best);
-        let mut duel = Duel::new(&[5], &[], (0, 0), true, &owned, &[], 1);
+        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[], 1);
         duel.update(RIGHT, &owned);
         assert_eq!(duel.update(A, &owned).1, Some(Sfx::Open));
         assert_eq!(duel.which, Some((1, 0)));
@@ -1186,7 +1199,7 @@ mod tests {
         // turned; the one a point short of a level up sparkles with it.
         let mut owned = owned;
         owned.0[1].exp = cards::LEVELS[0] - 1;
-        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], (0, 0), false, &owned, &[], 4);
+        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], (0, 0, 0), false, &owned, &[], 4);
         play_out(&mut duel, &owned);
         let levelled = |&at: &usize| matches!(duel.shown.0[at], Square::Card(p) if p.id == 1 && p.level() == 1);
         assert!(
@@ -1217,7 +1230,7 @@ mod tests {
     #[test]
     fn picking_a_hand() {
         let owned = owned();
-        let mut duel = Duel::new(&[5, 6], &[], (0, 0), true, &owned, &[], 1);
+        let mut duel = Duel::new(&[5, 6], &[], (0, 0, 0), true, &owned, &[], 1);
         duel.update(A, &owned);
         duel.update(A, &owned);
         assert_eq!(
@@ -1238,7 +1251,7 @@ mod tests {
         assert_eq!(duel.update(A, &owned).0, Outcome::Quit);
         // Five asks whether to play them, Yes by default; No goes back to
         // picking, and A asks again.
-        let mut duel = Duel::new(&[5], &[], (0, 0), true, &owned, &[0, 0, 1, 1], 1);
+        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 1, 1], 1);
         assert_eq!(duel.asking, None);
         duel.update(RIGHT, &owned);
         duel.update(RIGHT, &owned);
@@ -1250,23 +1263,23 @@ mod tests {
         duel.update(A, &owned);
         assert_eq!(duel.phase, Phase::Show, "started");
         // X asks any time.
-        let mut duel = Duel::new(&[5], &[], (0, 0), true, &owned, &[0, 0, 1], 1);
+        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 1], 1);
         duel.update(X, &owned);
         assert_eq!(duel.asking, Some((Ask::Quit, false)));
         // A whole hand from last time is ready: A asks.
-        let mut duel = Duel::new(&[5], &[], (0, 0), true, &owned, &[0, 0, 1, 1, 2], 1);
+        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 1, 1, 2], 1);
         assert_eq!(duel.asking, None, "asked before anything's pressed");
         duel.update(A, &owned);
         assert_eq!(duel.asking, Some((Ask::Play, true)));
         // The last hand comes back, as far as the cards are still there.
-        let duel = Duel::new(&[5], &[], (0, 0), true, &owned, &[0, 0, 0, 1, 7], 1);
+        let duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 0, 1, 7], 1);
         let hand: heapless::Vec<u8, HAND> = duel.yours.iter().map(|p| p.card).collect();
         assert_eq!(&hand[..], &[0, 0, 1]);
         // Their hand, from their deck: each card once while there are
         // enough.
         let mut theirs: heapless::Vec<u8, HAND> = duel.theirs.iter().map(|p| p.card).collect();
         assert_eq!(&theirs[..], &[5; HAND], "too small a deck repeats");
-        let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &[], (0, 0), true, &owned, &[], 1);
+        let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &[], (0, 0, 0), true, &owned, &[], 1);
         theirs = duel.theirs.iter().map(|p| p.card).collect();
         theirs.sort_unstable();
         assert!(theirs.windows(2).all(|w| w[0] != w[1]), "{theirs:?}");
@@ -1276,7 +1289,7 @@ mod tests {
             let duel = Duel::new(
                 &[5, 6, 7, 8, 9, 3, 4],
                 &won,
-                (0, 0),
+                (0, 0, 0),
                 true,
                 &owned,
                 &[],
@@ -1292,26 +1305,26 @@ mod tests {
         owned.add(Card::plain(usize::from(unique)));
         let deck = [u16::from(unique), 5, 6];
         for seed in 1..20 {
-            let duel = Duel::new(&deck, &[], (0, 0), true, &owned, &[], seed);
+            let duel = Duel::new(&deck, &[], (0, 0, 0), true, &owned, &[], seed);
             assert!(
                 duel.theirs.iter().all(|p| p.card != unique),
                 "played the one of a kind"
             );
         }
         let won = [Card::plain(usize::from(unique))];
-        let duel = Duel::new(&deck, &won, (0, 0), true, &owned, &[], 1);
+        let duel = Duel::new(&deck, &won, (0, 0, 0), true, &owned, &[], 1);
         assert!(
             duel.theirs.iter().any(|p| p.card == unique),
             "can't be won back"
         );
-        let duel = Duel::new(&deck[..1], &[], (0, 0), true, &owned, &[], 1);
+        let duel = Duel::new(&deck[..1], &[], (0, 0, 0), true, &owned, &[], 1);
         assert!(
             duel.theirs.iter().all(|p| p.card == unique),
             "nothing to play"
         );
         owned.0.retain(|c| c.card != unique);
         let played = (1..20).any(|seed| {
-            let duel = Duel::new(&deck, &[], (0, 0), true, &owned, &[], seed);
+            let duel = Duel::new(&deck, &[], (0, 0, 0), true, &owned, &[], seed);
             duel.theirs.iter().any(|p| p.card == unique)
         });
         assert!(played, "not played even before the player has it");
@@ -1334,6 +1347,8 @@ mod tests {
             [0, 0, 1, 3, 4, 4]
         );
         assert_eq!(window(5, 30), 0);
+        assert_eq!([0, 9, 10, 25, 99].map(|n| grown(0, 2, n)), [0, 0, 1, 2, 2]);
+        assert_eq!(grown(2, 2, 99), 2);
         // Listed strongest first, they're drawn weakest first.
         let owned = Collection::default();
         let mut deck: std::vec::Vec<u16> = (0..crate::assets::CARD_COUNT as u16)
@@ -1342,7 +1357,7 @@ mod tests {
             .collect();
         deck.sort_by_key(|&c| core::cmp::Reverse(CARDS[usize::from(c)].strength));
         let strongest = |wins: u8| {
-            let duel = Duel::new(&deck, &[], (0, wins), true, &owned, &[], 1);
+            let duel = Duel::new(&deck, &[], (0, 0, wins), true, &owned, &[], 1);
             (duel.theirs.iter())
                 .map(|p| CARDS[usize::from(p.card)].strength)
                 .max()
@@ -1363,7 +1378,7 @@ mod tests {
             let mut duel = Duel::new(
                 &[5, 6, 7, 8, 9],
                 &[],
-                (skill, skill),
+                (skill, skill, skill),
                 true,
                 &owned,
                 &[],
@@ -1391,7 +1406,7 @@ mod tests {
         // The player has five skulls, strength 4.
         let owned = plain(&[9], 5);
         let wary = |deck: &[u16]| {
-            let mut duel = Duel::new(deck, &[], (2, 2), false, &owned, &[], 1);
+            let mut duel = Duel::new(deck, &[], (2, 2, 2), false, &owned, &[], 1);
             for _ in 0..100 {
                 if duel.phase != Phase::Pick {
                     break;
@@ -1414,7 +1429,7 @@ mod tests {
     /// A finished game, `you` of the board's cards the player's.
     fn over(you: usize) -> Duel {
         let owned = owned();
-        let mut duel = Duel::new(&[5], &[], (2, 2), false, &owned, &[], 9);
+        let mut duel = Duel::new(&[5], &[], (2, 2, 2), false, &owned, &[], 9);
         duel.board = Board::new(&[]);
         for (at, square) in duel.board.0.iter_mut().enumerate().take(2 * HAND) {
             let owner = if at % 2 == 0 { Side::You } else { Side::Them };

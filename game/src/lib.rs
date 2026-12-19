@@ -1723,7 +1723,16 @@ impl Game {
                 .collect();
             let (cards, hand) = (&self.cards, &self.hand);
             let wins = self.wins.iter().find(|p| p.0 == key).map_or(0, |p| p.1);
-            let duel = Duel::new(deck, &won, (skill, wins), friendly, cards, hand, self.rng);
+            let (skill, most) = skill;
+            let duel = Duel::new(
+                deck,
+                &won,
+                (skill, most, wins),
+                friendly,
+                cards,
+                hand,
+                self.rng,
+            );
             self.duel = Some(duel);
             self.play(Sfx::Open);
             let _ = self.audio.push(AudioEvent::Music(assets::CARD_MUSIC));
@@ -4176,7 +4185,7 @@ mod tests {
             game.fight,
             Fight::Cards {
                 friendly: true,
-                skill: 0,
+                skill: (0, 0),
                 ..
             }
         ));
@@ -5639,7 +5648,7 @@ mod tests {
             game.fight,
             Fight::Cards {
                 friendly: false,
-                skill: 3,
+                skill: (3, 3),
                 ..
             }
         ));
@@ -11797,7 +11806,7 @@ mod item_tests {
                 Op::Cards {
                     who: "mira",
                     deck: &[1, 2, 3],
-                    skill: 0,
+                    skill: (0, 0),
                     friendly: false,
                 },
                 Op::End,
@@ -11884,11 +11893,11 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
         let mira = save::hash(b"mira");
         let end = |game: &mut Game, outcome| {
-            game.duel = Some(Duel::new(&[1], &[], (0, 0), false, &game.cards, &[], 1));
+            game.duel = Some(Duel::new(&[1], &[], (0, 0, 0), false, &game.cards, &[], 1));
             game.fight = Fight::Cards {
                 who: "mira",
                 deck: &[1],
-                skill: 0,
+                skill: (0, 0),
                 friendly: false,
             };
             game.end_duel(outcome);

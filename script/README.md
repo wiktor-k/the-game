@@ -906,7 +906,7 @@ deadly)`.
 ## `cards`
 
 ```
-(cards who (deck card …) (skill n) friendly)
+(cards who (deck card …) (skill n [most]) friendly)
 ```
 
 Map. A game of cards against `who`, a name that remembers the cards they
@@ -917,8 +917,11 @@ lost: neither if they backed out or drew. Without enough cards it does
 nothing and traps: check `(enough-cards)` first.
 
 - `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3
-  also keeping its cards covered (0 if left out). Their cards are better
-  too: from skill 1 levelled, from 2 with arrows more than the kind's. Against a hand stronger
+  also keeping its cards covered (0 if left out); with a `most`, a skill
+  better every 10 wins against them (`WINS_A_SKILL`), up to it. Their
+  cards are better too, with wins against them, up to their most: from
+  skill 1 levelled, from 2 with arrows more than the kind's; and they draw
+  from six of their deck, weakest first, moving up (see `game/README.md`). Against a hand stronger
   than theirs (in all) they're wary: from 1 up a card of a kind in their
   hand is guarded, played when the player has one card left to answer
   with, put where it's hard to take, and taken back first, and at 3 they
