@@ -90,7 +90,7 @@ pub const WINDOW: usize = 6;
 
 /// Wins against an opponent before they play a skill better, up to the
 /// most they can.
-pub const WINS_A_SKILL: u8 = 10;
+pub const WINS_A_SKILL: u8 = 15;
 
 /// How much better an opponent's own cards are, as a skill for
 /// [`Card::theirs`]: a step every `WINS_A_STEP` of the party's `wins`
