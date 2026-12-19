@@ -3095,20 +3095,26 @@ impl Game {
             light: self.hints.fade,
         };
         let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
-        // As on a pad: X up, Y left, A right, B down, each with its
-        // letter, three pixels by five, a row a number.
+        // As on a pad: X up, Y left, A right, B down. Y and A with their
+        // letters, three pixels by five, a row a number.
         let buttons = [
-            (0, -7, false, [5, 5, 2, 5, 5]),
-            (-7, 0, self.hints.y, [5, 5, 2, 2, 2]),
-            (7, 0, self.hints.a, [2, 5, 7, 5, 5]),
-            (0, 7, false, [6, 5, 6, 5, 6]),
+            (0, -7, false, None),
+            (-7, 0, self.hints.y, Some([5, 5, 2, 2, 2])),
+            (7, 0, self.hints.a, Some([2, 5, 7, 5, 5])),
+            (0, 7, false, None),
         ];
         for (x, y, lit, letter) in buttons {
+            let centre = middle + Point::new(x, y);
+            let Some(letter) = letter else {
+                Circle::with_center(centre, 7)
+                    .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
+                    .draw(&mut d)?;
+                continue;
+            };
             let (style, ink) = match lit {
                 true => (PrimitiveStyle::with_fill(ui::WHITE), Rgb565::BLACK),
                 false => (PrimitiveStyle::with_fill(Rgb565::new(4, 8, 6)), ui::GREY),
             };
-            let centre = middle + Point::new(x, y);
             Circle::with_center(centre, 7)
                 .into_styled(style)
                 .draw(&mut d)?;
