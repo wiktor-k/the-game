@@ -921,8 +921,9 @@ nothing and traps: check `(enough-cards)` first.
   better every 10 wins against them (`WINS_A_SKILL`), up to it. Their
   cards are better too, with wins against them, up to their most: from
   skill 1 levelled, from 2 with arrows more than the kind's; and they draw
-  from six of their deck, weakest first, moving up (see `game/README.md`). Against a hand stronger
-  than theirs (in all) they're wary: from 1 up a card of a kind in their
+  from six of their deck, weakest first, moving up (see `game/README.md`). Only in an
+  open game, the hands shown (none yet, so for now never), against a hand
+  stronger than theirs (in all) they're wary: from 1 up a card of a kind in their
   hand is guarded, played when the player has one card left to answer
   with, put where it's hard to take, and taken back first, and at 3 they
   weigh the player's best answer too.

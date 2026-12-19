@@ -183,8 +183,11 @@ enum Ask {
 
 pub struct Duel {
     skill: Skill,
-    /// Against a hand stronger than its own: see [`Skill`].
+    /// Against a hand stronger than its own: see [`Skill`]. Only in an
+    /// open game, where they see the player's cards.
     wary: bool,
+    /// An open game: the hands are shown (none are yet).
+    open: bool,
     friendly: bool,
     phase: Phase,
     grid: Grid,
@@ -295,6 +298,7 @@ impl Duel {
         let mut duel = Duel {
             skill,
             wary: false,
+            open: false,
             friendly,
             phase: Phase::Pick,
             grid: Grid::default(),
@@ -523,7 +527,7 @@ impl Duel {
         self.picked = self.yours.iter().map(|p| (p.card, p.level())).collect();
         self.gains = self.yours.iter().map(|p| (p.id, 1)).collect();
         let strength = |hand: &[Placed]| hand.iter().map(|p| u32::from(p.strength)).sum::<u32>();
-        self.wary = strength(&self.yours) > strength(&self.theirs);
+        self.wary = self.open && strength(&self.yours) > strength(&self.theirs);
         self.board = Board::random(&mut self.rng);
         self.shown = self.board.clone();
         self.turn = if roll(&mut self.rng).is_multiple_of(2) {
@@ -1604,13 +1608,15 @@ mod tests {
         }
     }
 
-    /// Against a stronger hand than their own they're wary, else not.
+    /// In an open game, against a stronger hand than their own they're
+    /// wary, else not; not seeing the player's cards, never.
     #[test]
     fn wary_of_a_stronger_hand() {
         // The player has five skulls, strength 4.
         let owned = plain(&[9], 5);
-        let wary = |deck: &[u16]| {
+        let wary = |deck: &[u16], open: bool| {
             let mut duel = Duel::new(deck, &[], (2, 2, 2), false, &owned, &[], 1);
+            duel.open = open;
             for _ in 0..100 {
                 if duel.phase != Phase::Pick {
                     break;
@@ -1626,8 +1632,9 @@ mod tests {
             assert_ne!(duel.phase, Phase::Pick, "still picking");
             duel.wary
         };
-        assert!(wary(&[0, 1, 2]), "against mice and slimes");
-        assert!(!wary(&[9, 10]), "against skulls and flams");
+        assert!(wary(&[0, 1, 2], true), "against mice and slimes");
+        assert!(!wary(&[9, 10], true), "against skulls and flams");
+        assert!(!wary(&[0, 1, 2], false), "seeing the player's cards");
     }
 
     /// A finished game, `you` of the board's cards the player's.
