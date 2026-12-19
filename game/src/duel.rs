@@ -183,8 +183,9 @@ pub struct Duel {
     /// A question while picking, and whether Yes has the arrow.
     asking: Option<(Ask, bool)>,
     yours: heapless::Vec<Placed, HAND>,
-    /// The hand picked, to start with next time.
-    picked: heapless::Vec<u8, HAND>,
+    /// The hand picked, to start with next time: each card's kind and
+    /// level, see [`Duel::new`].
+    picked: heapless::Vec<(u8, u8), HAND>,
     theirs: heapless::Vec<Placed, HAND>,
     /// The experience each of the player's cards played gains, by its
     /// [`Placed::id`]: a point for playing, one for each card it turned.
@@ -232,7 +233,7 @@ impl Duel {
         (skill, most, wins): (Skill, Skill, u8),
         friendly: bool,
         owned: &Collection,
-        last: &[u8],
+        last: &[(u8, u8)],
         mut rng: u32,
     ) -> Self {
         let mut theirs: heapless::Vec<Placed, HAND> = won
@@ -307,8 +308,13 @@ impl Duel {
             result: Outcome::Playing,
             done: false,
         };
-        for &card in last {
-            if let Some(&i) = duel.unused(owned, usize::from(card)).first() {
+        for &(card, level) in last {
+            // The one at that level, if there's one left; else the best.
+            let unused = duel.unused(owned, usize::from(card));
+            let at_level = unused
+                .iter()
+                .find(|&&i| owned.0[usize::from(i)].level() == level);
+            if let Some(&i) = at_level.or(unused.first()) {
                 let _ = duel
                     .yours
                     .push(owned.0[usize::from(i)].placed(Side::You, i));
@@ -346,8 +352,9 @@ impl Duel {
         }
     }
 
-    /// The hand the player picked, once the game started.
-    pub fn hand(&self) -> &[u8] {
+    /// The hand the player picked, once the game started: each card's
+    /// kind and level.
+    pub fn hand(&self) -> &[(u8, u8)] {
         &self.picked
     }
 
@@ -501,7 +508,7 @@ impl Duel {
     }
 
     fn start(&mut self) {
-        self.picked = self.yours.iter().map(|p| p.card).collect();
+        self.picked = self.yours.iter().map(|p| (p.card, p.level())).collect();
         self.gains = self.yours.iter().map(|p| (p.id, 1)).collect();
         let strength = |hand: &[Placed]| hand.iter().map(|p| u32::from(p.strength)).sum::<u32>();
         self.wary = strength(&self.yours) > strength(&self.theirs);
@@ -1143,6 +1150,7 @@ fn hand_spot(n: usize, i: usize, y: i32) -> Point {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::save::BEST;
 
     const NONE: Buttons = Buttons {
         up: false,
@@ -1282,7 +1290,15 @@ mod tests {
         assert_eq!(duel.update(A, &owned).0, Outcome::Quit);
         // Five asks whether to play them, Yes by default; No goes back to
         // picking, and A asks again.
-        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 1, 1], 1);
+        let mut duel = Duel::new(
+            &[5],
+            &[],
+            (0, 0, 0),
+            true,
+            &owned,
+            &[(0, BEST), (0, BEST), (1, BEST), (1, BEST)],
+            1,
+        );
         assert_eq!(duel.asking, None);
         duel.update(RIGHT, &owned);
         duel.update(RIGHT, &owned);
@@ -1294,16 +1310,40 @@ mod tests {
         duel.update(A, &owned);
         assert_eq!(duel.phase, Phase::Show, "started");
         // X asks any time.
-        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 1], 1);
+        let mut duel = Duel::new(
+            &[5],
+            &[],
+            (0, 0, 0),
+            true,
+            &owned,
+            &[(0, BEST), (0, BEST), (1, BEST)],
+            1,
+        );
         duel.update(X, &owned);
         assert_eq!(duel.asking, Some((Ask::Quit, false)));
         // A whole hand from last time is ready: A asks.
-        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 1, 1, 2], 1);
+        let mut duel = Duel::new(
+            &[5],
+            &[],
+            (0, 0, 0),
+            true,
+            &owned,
+            &[(0, BEST), (0, BEST), (1, BEST), (1, BEST), (2, BEST)],
+            1,
+        );
         assert_eq!(duel.asking, None, "asked before anything's pressed");
         duel.update(A, &owned);
         assert_eq!(duel.asking, Some((Ask::Play, true)));
         // The last hand comes back, as far as the cards are still there.
-        let duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[0, 0, 0, 1, 7], 1);
+        let duel = Duel::new(
+            &[5],
+            &[],
+            (0, 0, 0),
+            true,
+            &owned,
+            &[(0, BEST), (0, BEST), (0, BEST), (1, BEST), (7, BEST)],
+            1,
+        );
         let hand: heapless::Vec<u8, HAND> = duel.yours.iter().map(|p| p.card).collect();
         assert_eq!(&hand[..], &[0, 0, 1]);
         // Their hand, from their deck: each card once while there are
@@ -1367,7 +1407,7 @@ mod tests {
     fn a_new_level_twinkles() {
         let mut owned = Collection::default();
         owned.add(Card::plain(3));
-        let mut duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[3], 1);
+        let mut duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[(3, BEST)], 1);
         let card = |exp: u8, kind: usize| {
             Card {
                 exp,
@@ -1384,6 +1424,23 @@ mod tests {
         );
     }
 
+    /// The last hand comes back with each card at the level it was played
+    /// at, if there's one left at it, not just the best.
+    #[test]
+    fn the_last_hand_at_its_levels() {
+        let mut owned = Collection::default();
+        owned.add(Card::plain(3));
+        owned.add(Card {
+            exp: crate::cards::LEVELS[0],
+            ..Card::plain(3)
+        });
+        let level = |last: u8| {
+            let duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[(3, last)], 1);
+            duel.yours[0].level()
+        };
+        assert_eq!([0, 1, BEST, 2].map(level), [0, 1, 1, 1]);
+    }
+
     /// While picking, a kind shows its best not in the hand yet.
     #[test]
     fn the_grid_shows_the_best_not_in_the_hand() {
@@ -1394,7 +1451,7 @@ mod tests {
             ..Card::plain(3)
         });
         let best = owned.best(3).unwrap();
-        let duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[3], 1);
+        let duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[(3, BEST)], 1);
         assert_eq!(duel.yours[0].strength, best.strength());
         let shown = duel.best_left(&owned, 3).unwrap();
         assert!(
@@ -1477,7 +1534,13 @@ mod tests {
             assert_eq!(outcome, expected, "friendly: nothing taken");
             assert!(duel.gains().is_empty(), "friendly: nothing learnt");
             assert_eq!(duel.shown, duel.board, "everything shown");
-            assert_eq!(duel.hand(), &[0, 0, 1, 1, 2]);
+            assert_eq!(
+                duel.hand()
+                    .iter()
+                    .map(|h| h.0)
+                    .collect::<std::vec::Vec<_>>(),
+                [0, 0, 1, 1, 2]
+            );
         }
     }
 

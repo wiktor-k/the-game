@@ -698,8 +698,9 @@ menu has a Save tab too.
 
 A save holds the flags, items, cards (each with its arrows and
 experience; older saves' come as their kind has them), the last hand
-played, the cards opponents won and the games won against each (none in
-older saves), gold, party (and who left it) and
+played (each card's kind and level, picked again at that level if one's
+left, else the best; older saves' the best), the cards opponents won and
+the games won against each (none in older saves), gold, party (and who left it) and
 where the player stands, naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K

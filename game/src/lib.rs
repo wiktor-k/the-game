@@ -400,7 +400,7 @@ pub struct Game {
     /// Fishing, while the player does.
     fishing: Option<Fishing>,
     /// The hand last played, to start with next time.
-    hand: heapless::Vec<u8, { cards::HAND }>,
+    hand: heapless::Vec<(u8, u8), { cards::HAND }>,
     /// Cards opponents won, to win back.
     taken: Taken,
     /// Games the party has won against each opponent.
@@ -4180,7 +4180,7 @@ mod tests {
         let Some(duel) = &game.duel else {
             panic!("no game after saying yes");
         };
-        assert_eq!(duel.hand(), &[] as &[u8], "not picked yet");
+        assert_eq!(duel.hand(), &[] as &[(u8, u8)], "not picked yet");
         assert!(matches!(
             game.fight,
             Fight::Cards {
@@ -11844,7 +11844,7 @@ mod item_tests {
         assert!(game.duel.is_none(), "never ended");
         tap(&mut game, NONE);
         assert_eq!(game.fight, Fight::None, "the script went on");
-        assert_eq!(&game.hand[..], &[0; 5]);
+        assert!(game.hand.iter().all(|&(c, _)| c == 0));
         let mira = save::hash(b"mira");
         let total = game.cards.total();
         match total {

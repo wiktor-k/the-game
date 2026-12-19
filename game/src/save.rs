@@ -28,6 +28,10 @@ use crate::{
 pub const SLOTS: usize = 3;
 /// Most bytes a save takes: a flash sector.
 pub const SAVE_SIZE: usize = 4096;
+
+/// A hand's card at no level in particular: the best of its kind, see
+/// [`Save::hand`].
+pub const BEST: u8 = u8::MAX;
 /// "TG", then the version of the format.
 const HEADER: [u8; 3] = [b'T', b'G', 1];
 
@@ -45,8 +49,9 @@ pub struct Save {
     pub flags: [bool; FLAG_COUNT],
     pub inventory: [u8; ITEM_COUNT],
     pub cards: Collection,
-    /// The hand last played at cards, by index into `CARDS`.
-    pub hand: heapless::Vec<u8, HAND>,
+    /// The hand last played at cards, by index into `CARDS`, and each
+    /// card's level (`BEST` in older saves: the best of the kind).
+    pub hand: heapless::Vec<(u8, u8), HAND>,
     /// Cards opponents won, to win back: by a hash of who, see [`hash`].
     pub taken: Taken,
     /// Games won against each opponent, by a hash of who.
@@ -324,7 +329,7 @@ impl Save {
             w.put(&[counts[c]]);
         }
         w.put(&[self.hand.len() as u8]);
-        for &c in &self.hand {
+        for &(c, _) in &self.hand {
             w.name(CARD_IDS[usize::from(c)]);
         }
         w.put(&[self.taken.len() as u8]);
@@ -364,6 +369,11 @@ impl Save {
         for &(who, games) in &self.wins {
             w.put(&who.to_le_bytes());
             w.put(&[games]);
+        }
+        // The levels of the hand's cards.
+        w.put(&[self.hand.len() as u8]);
+        for &(_, level) in &self.hand {
+            w.put(&[level]);
         }
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
@@ -417,7 +427,7 @@ impl Save {
         let mut hand = heapless::Vec::new();
         for _ in 0..r.u8().unwrap_or(0) {
             if let Some(c) = find(CARD_IDS, r.u32()?) {
-                let _ = hand.push(c as u8);
+                let _ = hand.push((c as u8, BEST));
             }
         }
         let mut taken = Taken::new();
@@ -451,6 +461,14 @@ impl Save {
                     break;
                 };
                 let _ = wins.push((who, games));
+            }
+        }
+        // The levels of the hand's cards after that.
+        if let Some(n) = r.u8()
+            && usize::from(n) == hand.len()
+        {
+            for (_, level) in hand.iter_mut() {
+                *level = r.u8()?;
             }
         }
         (!party.is_empty()).then_some(Self {
@@ -806,7 +824,7 @@ mod tests {
                     .collect(),
                 false,
             ),
-            hand: heapless::Vec::from_slice(&[1, 2, 1, 4, 5]).unwrap(),
+            hand: heapless::Vec::from_slice(&[(1, 0), (2, 1), (1, 2), (4, 0), (5, 0)]).unwrap(),
             taken: Taken::from_slice(&[
                 (
                     hash(b"mira"),
@@ -873,9 +891,10 @@ mod tests {
         1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len() + wins(save)
     }
 
-    /// How long the games won against opponents are, at the end.
+    /// How long the games won against opponents are, at the end, and the
+    /// hand's levels after them.
     fn wins(save: &Save) -> usize {
-        1 + 5 * save.wins.len()
+        1 + 5 * save.wins.len() + 1 + save.hand.len()
     }
 
     /// Saves from before the games won against opponents were kept load
@@ -893,6 +912,7 @@ mod tests {
         let _ = old.extend_from_slice(&sum.to_le_bytes());
         let back = Save::decode(&old).expect("didn't load");
         assert!(back.wins.is_empty());
+        assert!(back.hand.iter().all(|&(_, level)| level == BEST));
         assert_eq!(back.taken.len(), 2);
     }
 
@@ -1056,7 +1076,7 @@ mod tests {
                 .collect(),
             false,
         );
-        save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
+        save.hand = heapless::Vec::from_slice(&[(0, 0); HAND]).unwrap();
         let won = (0, Card::plain(0));
         save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();
         save.wins = core::iter::repeat_n((0, 99), crate::duel::WINS).collect();
