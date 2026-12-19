@@ -403,6 +403,8 @@ pub struct Game {
     hand: heapless::Vec<u8, { cards::HAND }>,
     /// Cards opponents won, to win back.
     taken: Taken,
+    /// Games each opponent has played with the party.
+    played: duel::Played,
     /// Those who left the party, to come back as they were.
     bench: Party,
     party: Party,
@@ -600,6 +602,7 @@ impl Game {
             cards: self.cards.clone(),
             hand: self.hand.clone(),
             taken: self.taken.clone(),
+            played: self.played.clone(),
             bench: self.bench.clone(),
             party: self.party.clone(),
             order: save::latest(&self.saves)
@@ -628,6 +631,7 @@ impl Game {
         if let Some(save) = save {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
+            self.played = save.played;
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),
@@ -773,6 +777,7 @@ impl Game {
             fishing: None,
             hand: heapless::Vec::new(),
             taken: Taken::new(),
+            played: duel::Played::new(),
             bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
@@ -1717,7 +1722,9 @@ impl Game {
                 .map(|&(_, card)| card)
                 .collect();
             let (cards, hand) = (&self.cards, &self.hand);
-            let duel = Duel::new(deck, &won, skill, friendly, cards, hand, self.rng);
+            let played = self.played.iter().find(|p| p.0 == key).map_or(0, |p| p.1);
+            let bonus = duel::bonus(skill, played);
+            let duel = Duel::new(deck, &won, (skill, bonus), friendly, cards, hand, self.rng);
             self.duel = Some(duel);
             self.play(Sfx::Open);
             let _ = self.audio.push(AudioEvent::Music(assets::CARD_MUSIC));
@@ -2427,6 +2434,15 @@ impl Game {
             Fight::Cards { who, .. } => save::hash(who.as_bytes()),
             _ => 0,
         };
+        // One more game played with them, unless backed out of.
+        if outcome != duel::Outcome::Quit {
+            match self.played.iter_mut().find(|p| p.0 == who) {
+                Some(p) => p.1 = p.1.saturating_add(1),
+                None => {
+                    let _ = self.played.push((who, 1));
+                }
+            }
+        }
         // Experience for the cards played, then the cards won and lost:
         // one, or all after a perfect game, as they are.
         // A note for each that went up a level, and how strong it is now.
@@ -11794,7 +11810,7 @@ mod item_tests {
 
     /// A script deals: the music changes, the game plays out, a card
     /// changes hands, and the script goes on. A card they win they keep for
-    /// next time.
+    /// next time; the game is counted.
     #[test]
     fn a_game_of_cards_from_a_script() {
         let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
@@ -11839,6 +11855,8 @@ mod item_tests {
         let level =
             |n: &Note| matches!(n, Note::Line(text, _) if text.contains("level 1, strength"));
         assert!(game.notes.iter().any(level), "{:?}", game.notes);
+        // A game played with them, counted.
+        assert_eq!(&game.played[..], &[(mira, 1)]);
     }
 
     /// A card with no room for it is lost: a trap says so.
@@ -11866,7 +11884,7 @@ mod item_tests {
         let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
         let mira = save::hash(b"mira");
         let end = |game: &mut Game, outcome| {
-            game.duel = Some(Duel::new(&[1], &[], 0, false, &game.cards, &[], 1));
+            game.duel = Some(Duel::new(&[1], &[], (0, 0), false, &game.cards, &[], 1));
             game.fight = Fight::Cards {
                 who: "mira",
                 deck: &[1],

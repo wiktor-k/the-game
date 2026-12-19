@@ -670,9 +670,13 @@ and the level its strength (to 15), a gold pip beside it for each
 level: once the game's over, a card that went up one sparkles on the
 board, its new pip there, and a note after the game says so. The player keeps `MAX_CARDS`;
 one more is lost, and traps.
-Opponents play their own of each card in their deck, better the higher
-their skill (`Card::theirs`): a level for each skill past the first,
-maybe one more, and from skill 2 maybe an arrow more, at 3 maybe two.
+Opponents play their own of each card in their deck, better (`Card::theirs`:
+a level for each step past the first, maybe one more, and from step 2
+maybe an arrow more, at 3 maybe two) a step every `GAMES_A_STEP` (5)
+games they've played with the party, any outcome, friendly too, up to
+their skill (`duel::bonus`), so first games are against plain cards; how
+well they play is their skill all along. The games played are saved,
+by opponent.
 Cards change hands as they are. Picking a hand, A on a kind whose cards
 differ asks which, best first (by level, then arrows); the Cards and
 the picker show the best of each kind, and in the Cards, A on a kind
@@ -687,7 +691,8 @@ menu has a Save tab too.
 
 A save holds the flags, items, cards (each with its arrows and
 experience; older saves' come as their kind has them), the last hand
-played and the cards opponents won, gold, party (and who left it) and
+played, the cards opponents won and the games each played (none in older
+saves), gold, party (and who left it) and
 where the player stands, naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K

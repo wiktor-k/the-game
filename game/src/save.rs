@@ -17,7 +17,7 @@ use crate::{
         ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::{Card, Collection, HAND},
-    duel::Taken,
+    duel::{Played, Taken},
     items::{self, Party, Stats},
     scaled::Dim,
     skills::{self, Socketed},
@@ -49,6 +49,8 @@ pub struct Save {
     pub hand: heapless::Vec<u8, HAND>,
     /// Cards opponents won, to win back: by a hash of who, see [`hash`].
     pub taken: Taken,
+    /// Games each opponent has played, by a hash of who.
+    pub played: Played,
     pub party: Party,
     /// Those who left the party, as they were.
     pub bench: Party,
@@ -357,6 +359,12 @@ impl Save {
             w.name(CARD_IDS[usize::from(c.card)]);
             w.put(&[c.arrows, c.exp]);
         }
+        // Games played with each opponent.
+        w.put(&[self.played.len() as u8]);
+        for &(who, games) in &self.played {
+            w.put(&who.to_le_bytes());
+            w.put(&[games]);
+        }
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -435,6 +443,16 @@ impl Save {
         if let Some((own, won)) = r.cards() {
             (cards, taken) = (own, won);
         }
+        // Games played with each opponent after that; none in older saves.
+        let mut played = Played::new();
+        if let Some(n) = r.u8() {
+            for _ in 0..n {
+                let (Some(who), Some(games)) = (r.u32(), r.u8()) else {
+                    break;
+                };
+                let _ = played.push((who, games));
+            }
+        }
         (!party.is_empty()).then_some(Self {
             ticks,
             map,
@@ -447,6 +465,7 @@ impl Save {
             cards,
             hand,
             taken,
+            played,
             party,
             bench,
             order,
@@ -799,6 +818,7 @@ mod tests {
                 (hash(b"guard"), Card::plain(0)),
             ])
             .unwrap(),
+            played: Played::from_slice(&[(hash(b"mira"), 7), (hash(b"guard"), 1)]).unwrap(),
             party,
             bench: Party::from_slice(&[Stats {
                 attack: 5,
@@ -850,7 +870,30 @@ mod tests {
     /// The bytes the cards' own arrows and experience take, last.
     fn tail(save: &Save) -> usize {
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len()
+        1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len() + played(save)
+    }
+
+    /// How long the games played with opponents are, at the end.
+    fn played(save: &Save) -> usize {
+        1 + 5 * save.played.len()
+    }
+
+    /// Saves from before the games played with opponents were kept load
+    /// with none played.
+    #[test]
+    fn older_saves_have_no_games_played() {
+        let save = save();
+        let bytes = save.encode();
+        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
+        let mut old: heapless::Vec<u8, SAVE_SIZE> =
+            heapless::Vec::from_slice(&bytes[..len - 4 - played(&save)]).unwrap();
+        let new_len = (old.len() + 4) as u16;
+        old[3..5].copy_from_slice(&new_len.to_le_bytes());
+        let sum = hash(&old);
+        let _ = old.extend_from_slice(&sum.to_le_bytes());
+        let back = Save::decode(&old).expect("didn't load");
+        assert!(back.played.is_empty());
+        assert_eq!(back.taken.len(), 2);
     }
 
     /// Saves from before cards had arrows of their own load them as they
