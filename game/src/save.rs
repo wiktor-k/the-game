@@ -1059,6 +1059,7 @@ mod tests {
         save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
         let won = (0, Card::plain(0));
         save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();
+        save.played = core::iter::repeat_n((0, 99), crate::duel::PLAYED).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more flags than there are now.
