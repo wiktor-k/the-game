@@ -198,7 +198,7 @@
 ; scrolls teach; Sap now and then. Below 40% HP he takes the Hero's
 ; Amulet, for good (the bridge's villain sets amulet-stolen on
 ; took-amulet); beaten, he gets away in smoke, the battle won.
-(monster kagemaru "Kagemaru" "NinjaDark" (hp 1000) (attack 30) (defense 4) (speed 10) (ap 500) (gold 500)
+(monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
   (music "17 - Fight") (boss)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
