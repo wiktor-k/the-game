@@ -6,6 +6,8 @@
 //! BENCH_MONSTER=Kagemaru cargo test -q -p game --release bench -- --ignored --nocapture
 //! ```
 //!
+//! Journeys from the start to bosses: `just journeys Bear,Kagemaru 200`.
+//!
 //! - `BENCH_MONSTER`: a monster's name, or several: `Slime,Bat,Snake`.
 //! - `BENCH_SAVE=~/.the-game/save1.bin`: that save's party and bag; else
 //!   `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
@@ -180,6 +182,9 @@ struct Run {
     /// HP and MP left, in a hundred of the party's most.
     hp: u32,
     mp: u32,
+    /// The first monster's HP left at the end, in a hundred of its most:
+    /// how far a lost fight got.
+    foe: u32,
     /// What came out of the bag.
     used: [u8; ITEM_COUNT],
 }
@@ -291,12 +296,14 @@ fn fight(
         a: true,
         ..Buttons::default()
     };
-    let (mut turns, mut ticks) = (0, 0);
+    let (mut turns, mut ticks, mut foe) = (0, 0, 100);
+    let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
     while ticks < MAX_TICKS {
         let Some(battle) = game.battle.as_mut() else {
             break;
         };
+        foe = u32::from(battle.enemy_hp(0)) * 100 / most;
         // A choice when it's theirs; otherwise A now and then, to read on.
         let pressed = match battle.choosing() {
             Some(m) => {
@@ -343,6 +350,7 @@ fn fight(
         ticks,
         hp: sum(|s| s.hp) * 100 / sum(|s| s.max_hp),
         mp: sum(|s| s.mp) * 100 / sum(|s| s.max_mp),
+        foe: if won == Some(true) { 0 } else { foe },
         used,
     }
 }
@@ -792,6 +800,14 @@ fn journeys() {
                 "beaten on the way: {}; gold at the boss: {}",
                 median(results.iter().map(|(.., b, _)| *b).collect()),
                 median(results.iter().map(|(.., g)| *g).collect())
+            );
+            let timed_out = results.iter().filter(|(r, ..)| r.won.is_none()).count();
+            let _ = writeln!(
+                out,
+                "the boss: {} turns, party HP left {}%, its HP left {}%; timed out: {timed_out}",
+                median(results.iter().map(|(r, ..)| r.turns).collect()),
+                median(results.iter().map(|(r, ..)| r.hp).collect()),
+                median(results.iter().map(|(r, ..)| r.foe).collect())
             );
             // How each came, and what they'd learnt.
             for (m, stats) in results[0].1.iter().enumerate() {

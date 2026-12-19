@@ -15,6 +15,11 @@ check:
 world:
     cargo test -q -p game world -- --nocapture
 
+# Plays the bench's bot players from the start to each boss and fights it (see game/src/bench.rs)
+[group('check')]
+journeys bosses="Bear,Master,Cyclops,Kagemaru" runs="200":
+    BENCH_MONSTER={{bosses}} BENCH_RUNS={{runs}} cargo test -q -p game --release journeys -- --ignored --nocapture
+
 # Builds the web version into web/ (serve it with `python3 -m http.server -d web`)
 [group('build')]
 web *args:
