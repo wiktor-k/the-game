@@ -88,6 +88,11 @@ impl Map {
     }
 
     /// The warp whose area contains `feet`.
+    /// The map's warps.
+    pub fn warps(&self) -> &'static [Warp] {
+        self.data.warps
+    }
+
     pub fn warp_at(&self, feet: Point) -> Option<&'static Warp> {
         self.data.warps.iter().find(|warp| warp.area.contains(feet))
     }

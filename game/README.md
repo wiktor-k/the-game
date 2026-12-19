@@ -516,7 +516,9 @@ In the bottom right corner, the buttons as on a pad (X up, Y left, A
 right, B down), empty grey rings: A lit, white with its letter, while it'd do something here (`Game::a_does`: a
 monster ahead to strike first, someone ahead to talk to, water ahead to
 fish in with the rod), Y while it would (`Game::y_does`: someone ahead
-who takes spells, water to freeze, Scan★ or the flute around). They
+who takes spells, water to freeze, the flute around, or Scan★ with a
+secret thing or way within its reach: a hint, that, Scan★ working
+anywhere; `Game::y_lit`). They
 fade in over `HINT_FADE` ticks, and out while neither would, or while
 something else is up.
 

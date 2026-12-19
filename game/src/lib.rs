@@ -1600,7 +1600,7 @@ impl Game {
             && self.fishing.is_none()
             && self.holding.is_none();
         let (a, y) = match free {
-            true => (self.a_does(), self.y_does().is_some()),
+            true => (self.a_does(), self.y_lit()),
             false => (false, false),
         };
         let fade = self.hints.fade;
@@ -3065,6 +3065,23 @@ impl Game {
         };
         let reveal = assets::REVEAL_SPELLS.iter().any(knows);
         (reveal || flute).then_some(YDoes::Around { reveal })
+    }
+
+    /// Whether the Y hint is lit: Y would do something here, Scan★
+    /// around only with a secret thing or way within its reach. A hint,
+    /// that; Scan★ still works anywhere.
+    fn y_lit(&self) -> bool {
+        match self.y_does() {
+            Some(YDoes::Around { reveal }) => {
+                let feet = self.player.feet();
+                let near = |at: Point| within(at, feet, REVEAL);
+                let secret =
+                    (self.npcs.iter()).any(|n| n.def.secret && !n.hidden && near(n.actor.feet()));
+                let way = (self.map.warps().iter()).any(|w| w.secret && near(w.area.center()));
+                self.flute_useful() || reveal && (secret || way)
+            }
+            other => other.is_some(),
+        }
     }
 
     /// Whether A would do something here: strike a monster ahead first,
@@ -7651,7 +7668,8 @@ mod battle_tests {
 
     /// Scan★ with nothing ahead reveals what's hidden around: a secret
     /// thing there while the leader stays near, gone once they step away;
-    /// a secret warp only while revealed.
+    /// a secret warp only while revealed. Its Y hint is lit only with
+    /// something secret around.
     #[test]
     fn scan_star_reveals() {
         let base = arena(0);
@@ -7680,6 +7698,11 @@ mod battle_tests {
         game.update(Buttons::default());
         assert!(game.menu.is_none(), "unmastered, nothing to reveal");
         game.party[0].learnt[scan] = 2;
+        // Its Y hint only with something secret within reach.
+        assert!(game.y_lit(), "the hint's out by a secret");
+        game.npcs[0].hidden = true;
+        assert!(!game.y_lit(), "the hint's lit with no secret");
+        game.npcs[0].hidden = false;
         game.update(y);
         game.update(Buttons::default());
         assert!(game.menu.is_some(), "no picker");
