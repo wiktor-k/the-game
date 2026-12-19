@@ -67,10 +67,11 @@ impl Grid {
         moved
     }
 
-    /// The rows that fit, centred in `area` from `top`, each kind the
-    /// best of it `owned`: `left` of each card to use, those with none left
-    /// dimmed. The more triangles go on `above` and on the bottom edge,
-    /// returned.
+    /// The rows that fit, centred in `area` from `top`, each kind shown
+    /// as `best` has it, else the best `owned`: `left` of each card to
+    /// use, those with none left dimmed. The more triangles go on `above`
+    /// and on the bottom edge, returned.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -79,11 +80,11 @@ impl Grid {
         above: i32,
         owned: &Collection,
         left: &[u8],
+        best: impl Fn(usize) -> Option<Card>,
     ) -> Result<i32, D::Error> {
         let counts = owned.counts();
         let face = |i: usize| {
-            owned
-                .best(i)
+            (best(i).or(owned.best(i)))
                 .unwrap_or(Card::plain(i))
                 .placed(Side::You, Placed::NONE)
         };
@@ -231,7 +232,9 @@ impl Case {
         ui::text_right(d, &s, Point::new(right, top), GREY)?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, owned, cards)?;
+        let bottom = self
+            .grid
+            .draw(d, area, top + 16, top + 12, owned, cards, |_| None)?;
         let card = self.grid.cursor;
         draw_name(
             d,
@@ -432,7 +435,9 @@ impl Giving {
         divider(d, area, top + 16 + HEIGHT + 1)?;
         // The last of a kind is kept: dimmed.
         let spare: [u8; CARD_COUNT] = core::array::from_fn(|c| cards[c].saturating_sub(1));
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, owned, &spare)?;
+        let bottom = self
+            .grid
+            .draw(d, area, top + 16, top + 12, owned, &spare, |_| None)?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
@@ -569,7 +574,9 @@ impl Redeeming {
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self.grid.draw(d, area, top + 16, top + 12, owned, cards)?;
+        let bottom = self
+            .grid
+            .draw(d, area, top + 16, top + 12, owned, cards, |_| None)?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;

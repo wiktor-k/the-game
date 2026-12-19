@@ -314,6 +314,13 @@ impl Duel {
         unused
     }
 
+    /// The best of `card` the player has that isn't in the hand: what the
+    /// grid shows of it while picking.
+    fn best_left(&self, owned: &Collection, card: usize) -> Option<Card> {
+        let unused = self.unused(owned, card);
+        unused.first().map(|&i| owned.0[usize::from(i)])
+    }
+
     /// How many of `card` the player has that aren't in the hand.
     fn left(&self, owned: &Collection, card: usize) -> u8 {
         self.unused(owned, card).len() as u8
@@ -1001,10 +1008,12 @@ impl Duel {
         for (card, count) in counts.iter_mut().enumerate() {
             *count = self.left(collection, card);
         }
-        // The text goes clear of the more triangle on the grid's bottom.
+        // Each kind's best not in the hand yet; the text goes clear of the
+        // more triangle on the grid's bottom.
+        let best = |card: usize| self.best_left(collection, card);
         let bottom = self
             .grid
-            .draw(d, &area, top + 14, top + 11, collection, &counts)?
+            .draw(d, &area, top + 14, top + 11, collection, &counts, best)?
             + 4;
         let card = self.grid.cursor;
         let enough = owned.iter().map(|&n| usize::from(n)).sum::<usize>() >= HAND;
@@ -1330,6 +1339,25 @@ mod tests {
         assert!(played, "not played even before the player has it");
     }
 
+    /// While picking, a kind shows its best not in the hand yet.
+    #[test]
+    fn the_grid_shows_the_best_not_in_the_hand() {
+        let mut owned = Collection::default();
+        owned.add(Card::plain(3));
+        owned.add(Card {
+            exp: crate::cards::LEVELS[1],
+            ..Card::plain(3)
+        });
+        let best = owned.best(3).unwrap();
+        let duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[3], 1);
+        assert_eq!(duel.yours[0].strength, best.strength());
+        let shown = duel.best_left(&owned, 3).unwrap();
+        assert!(
+            shown.strength() < best.strength(),
+            "shows the one in the hand"
+        );
+    }
+
     /// Opponents' cards get better a step every five wins against them,
     /// up to their skill; and they draw from a window of their deck,
     /// weakest first, a card further up every three, till it holds their
@@ -1347,7 +1375,9 @@ mod tests {
             [0, 0, 1, 3, 4, 4]
         );
         assert_eq!(window(5, 30), 0);
-        assert_eq!([0, 9, 10, 25, 99].map(|n| grown(0, 2, n)), [0, 0, 1, 2, 2]);
+        let step = WINS_A_SKILL;
+        let wins = [0, step - 1, step, 2 * step + 5, 99];
+        assert_eq!(wins.map(|n| grown(0, 2, n)), [0, 0, 1, 2, 2]);
         assert_eq!(grown(2, 2, 99), 2);
         // Listed strongest first, they're drawn weakest first.
         let owned = Collection::default();
