@@ -4710,8 +4710,9 @@ mod tests {
         tap(&mut game, PRESS_A);
         tap(&mut game, Buttons::default());
         assert!(game.give.is_some(), "the Cards didn't open");
-        // To the bear, asked: no, then yes.
+        // To the bear, its copies, the worst chosen; asked: no, then yes.
         game.give.as_mut().unwrap().grid.cursor = bear;
+        tap(&mut game, PRESS_A);
         tap(&mut game, PRESS_A);
         tap(&mut game, PRESS_A);
         assert_eq!(game.cards.count(bear), 2, "given on no");
@@ -4723,6 +4724,14 @@ mod tests {
         // The last one is kept.
         tap(&mut game, PRESS_A);
         assert_eq!(game.cards.count(bear), 1, "gave the last one");
+        // A card's worth its strength for each level, and once more.
+        game.cards.add(cards::Card {
+            exp: cards::LEVELS[1],
+            ..cards::Card::plain(bear)
+        });
+        let best = game.cards.of(bear)[0];
+        let strength = game.cards.0[usize::from(best)].strength();
+        assert_eq!(case::worth(&game.cards, best), 3 * strength);
         let b = Buttons {
             b: true,
             ..Buttons::default()

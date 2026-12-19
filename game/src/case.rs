@@ -301,18 +301,28 @@ pub fn draw_copies<D: DrawTarget<Color = Rgb565>>(
 /// How big a card is drawn when held, picked or browsed.
 pub const HELD: u32 = 18;
 
-/// The Cards opened to give cards away for Scales, a card's strength each,
-/// one at a time, asked first; never the last of a kind, and only while
-/// the Scales fit in the bag.
+/// The Cards opened to give cards away for Scales, one at a time, asked
+/// first; never the last of a kind, and only while the Scales fit in the
+/// bag. A card is worth its strength for each level it has, and one more:
+/// A on a kind shows its copies, best first, to choose which goes.
 #[derive(Default)]
 pub struct Giving {
     pub(crate) grid: Grid,
-    /// Asking whether to give the card with the cursor, the arrow on Yes
-    /// if so.
+    /// Choosing which of the kind with the cursor to give: the copy, best
+    /// first.
+    which: Option<usize>,
+    /// Asking whether to give the copy chosen, the arrow on Yes if so.
     asking: Option<bool>,
     /// What was given last, or why not, under the grid until the cursor
     /// moves.
     said: heapless::String<24>,
+}
+
+/// What card `i` of `cards` is worth in Scales: its strength for each of
+/// its levels, and once more.
+pub fn worth(cards: &Collection, i: u8) -> u8 {
+    let card = &cards.0[usize::from(i)];
+    card.strength().saturating_mul(card.level() + 1)
 }
 
 impl Giving {
@@ -325,12 +335,9 @@ impl Giving {
         scales: &mut u8,
     ) -> (bool, Option<Sfx>) {
         let card = self.grid.cursor;
-        // The worst of a kind goes, for its strength.
-        let worth = cards
-            .of(card)
-            .last()
-            .map_or(0, |&i| cards.0[usize::from(i)].strength());
+        let copies = cards.of(card);
         if let Some(yes) = &mut self.asking {
+            let at = self.which.unwrap_or(0).min(copies.len().saturating_sub(1));
             return match ui::answer(pressed, yes) {
                 ui::Answer::Moved => (false, Some(Sfx::Cursor)),
                 ui::Answer::No => {
@@ -338,28 +345,55 @@ impl Giving {
                     (false, Some(Sfx::Close))
                 }
                 ui::Answer::Yes => {
-                    self.asking = None;
-                    cards.take_worst(card);
-                    items::add(scales, worth);
+                    let i = copies[at];
+                    let gain = worth(cards, i);
+                    cards.remove(usize::from(i));
+                    items::add(scales, gain);
+                    (self.asking, self.which) = (None, None);
                     self.said.clear();
-                    let _ = write!(self.said, "Got {worth} Scales.");
+                    let _ = write!(self.said, "Got {gain} Scales.");
                     (false, Some(Sfx::Coin))
                 }
                 ui::Answer::Waiting => (false, None),
             };
         }
+        if let Some(at) = self.which {
+            if pressed.b {
+                self.which = None;
+                return (false, Some(Sfx::Close));
+            }
+            if pressed.a {
+                let gain = worth(cards, copies[at]);
+                if *scales + gain > items::MAX_COUNT {
+                    self.said.clear();
+                    let _ = self.said.push_str("No room for more.");
+                    self.which = None;
+                    return (false, Some(Sfx::Denied));
+                }
+                self.asking = Some(false);
+                return (false, Some(Sfx::Open));
+            }
+            let to = match () {
+                _ if pressed.left => at.saturating_sub(1),
+                _ if pressed.right => (at + 1).min(copies.len() - 1),
+                _ => at,
+            };
+            self.which = Some(to);
+            return (false, (to != at).then_some(Sfx::Cursor));
+        }
         if pressed.b {
             return (true, Some(Sfx::Close));
         }
         if pressed.a {
-            // The last one, or worth nothing, or more Scales than fit.
-            let why = match cards.count(card) {
+            // The last one, or worth nothing.
+            let why = match copies.len() {
                 0 => "",
                 1 => "Keep the last one.",
-                _ if worth == 0 => "",
-                _ if *scales + worth > items::MAX_COUNT => "No room for more.",
-                _ => {
-                    self.asking = Some(false);
+                _ if worth(cards, copies[copies.len() - 1]) == 0 => "",
+                // The worst first: what's given most often.
+                n => {
+                    self.which = Some(n - 1);
+                    self.said.clear();
                     return (false, Some(Sfx::Open));
                 }
             };
@@ -375,7 +409,7 @@ impl Giving {
     }
 
     /// Fills `area`, a window: the Scales on top, the grid, the card with
-    /// the cursor, and the question.
+    /// the cursor, the copies to choose from, and the question.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -404,22 +438,28 @@ impl Giving {
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
+        let copies = owned.of(card);
+        let shown = self.which.unwrap_or(copies.len().saturating_sub(1));
         if !self.said.is_empty() {
             ui::text(d, &self.said, at, WHITE)?;
         } else if cards[card] == 1 {
             ui::text(d, "The last one", at, GREY)?;
-        } else if found {
+        } else if let Some(&i) = copies.get(shown) {
             s.clear();
-            let worth = owned
-                .of(card)
-                .last()
-                .map_or(0, |&i| owned.0[usize::from(i)].strength());
-            let _ = write!(s, "Worth {worth}");
+            let _ = write!(s, "Worth {}", worth(owned, i));
             ui::text(d, &s, at, GREY)?;
         }
+        if let Some(which) = self.which {
+            draw_copies(d, owned, card, &copies, which)?;
+        }
         if let Some(yes) = self.asking {
-            let mut question = heapless::String::<24>::new();
-            let _ = write!(question, "Give {}?", CARDS[card].name);
+            let mut question = heapless::String::<32>::new();
+            let _ = write!(
+                question,
+                "Give {} for {}?",
+                CARDS[card].name,
+                worth(owned, copies[shown])
+            );
             ui::question(d, &question, area.center(), yes)?;
         }
         Ok(())
