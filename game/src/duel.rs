@@ -92,9 +92,17 @@ pub const WINDOW: usize = 6;
 /// most they can.
 pub const WINS_A_SKILL: u8 = 15;
 
-/// How much better an opponent's own cards are, as a skill for
+/// After how many of the party's wins an opponent's card `k`th weakest in
+/// their deck joins the window they draw from: those of the first window
+/// from the start.
+pub fn joined(k: usize) -> u8 {
+    (k + 1).saturating_sub(WINDOW) as u8 * WINS_A_CARD
+}
+
+/// How much better an opponent's card is, as a skill for
 /// [`Card::theirs`]: a step every `WINS_A_STEP` of the party's `wins`
-/// against them, up to the `most` skill they grow to.
+/// against them since it joined their window ([`joined`]), as if levelled
+/// by playing, up to the `most` skill they grow to.
 pub fn bonus(most: Skill, wins: u8) -> Skill {
     (wins / WINS_A_STEP).min(most)
 }
@@ -242,16 +250,18 @@ impl Duel {
             .collect();
         sorted.sort_unstable();
         let start = window(sorted.len(), wins);
-        let mut deck: heapless::Vec<u16, 64> = sorted
-            .iter()
+        // Each with where it is in the sorted deck, for how long it's
+        // been played.
+        let mut deck: heapless::Vec<(u16, usize), 64> = (sorted.iter().enumerate())
             .skip(start)
             .take(WINDOW)
-            .map(|s| s.2)
+            .map(|(k, s)| (s.2, k))
             .collect();
-        let bonus = bonus(most.max(skill), wins);
+        let most = most.max(skill);
         let skill = grown(skill, most, wins);
-        let other =
-            |&card: &u16| !(CARDS[usize::from(card)].unique && owned.count(usize::from(card)) > 0);
+        let other = |&(card, _): &(u16, usize)| {
+            !(CARDS[usize::from(card)].unique && owned.count(usize::from(card)) > 0)
+        };
         if deck.iter().any(other) {
             deck.retain(|card| other(card));
         }
@@ -260,7 +270,8 @@ impl Duel {
             if pool.is_empty() {
                 pool = deck.clone();
             }
-            let card = pool.swap_remove(roll(&mut rng) as usize % pool.len());
+            let (card, k) = pool.swap_remove(roll(&mut rng) as usize % pool.len());
+            let bonus = bonus(most, wins.saturating_sub(joined(k)));
             let card = Card::theirs(usize::from(card), bonus, &mut rng);
             let _ = theirs.push(card.placed(Side::Them, Placed::NONE));
         }
@@ -1375,6 +1386,12 @@ mod tests {
             [0, 0, 1, 3, 4, 4]
         );
         assert_eq!(window(5, 30), 0);
+        // A card's bonus counts from when it joined the window: the first
+        // six from the start, the 7th after one step of it, and so on.
+        assert_eq!(
+            [0, 5, 6, 9].map(joined),
+            [0, 0, WINS_A_CARD, 4 * WINS_A_CARD]
+        );
         let step = WINS_A_SKILL;
         let wins = [0, step - 1, step, 2 * step + 5, 99];
         assert_eq!(wins.map(|n| grown(0, 2, n)), [0, 0, 1, 2, 2]);

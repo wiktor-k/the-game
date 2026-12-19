@@ -676,7 +676,9 @@ up every `WINS_A_CARD` (3) games the party has won against them till it
 holds their strongest (`duel::window`); and better (`Card::theirs`: a
 level for each step past the first, maybe one more, and from step 2
 maybe an arrow more, at 3 maybe two) a step every `WINS_A_STEP` (5)
-wins, up to their skill (`duel::bonus`). Only wins count, friendly ones
+wins since that card joined the window (`duel::joined`), as if levelled
+by playing, up to their skill (`duel::bonus`): a card new to their hand
+comes plain. Only wins count, friendly ones
 too, so losing never makes it harder; first games are against their
 weakest, plain. How well they play is their skill, or with `(skill n
 most)`, from it a skill better every `WINS_A_SKILL` (10) wins up to the
