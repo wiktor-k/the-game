@@ -694,6 +694,16 @@ impl Duel {
     }
 
     /// The loser's cards the winner turned over: what it can take.
+    /// Where the best card to take is, the cursor at first: the
+    /// strongest, then with the most arrows, then the first.
+    fn best_spoil(&self) -> Option<usize> {
+        let worth = |at: usize| {
+            let p = self.board.card(at)?;
+            Some((p.strength, p.arrows.count_ones(), core::cmp::Reverse(at)))
+        };
+        self.spoils(Side::You).max_by_key(|&at| worth(at))
+    }
+
     fn spoils(&self, winner: Side) -> impl Iterator<Item = usize> + '_ {
         (0..SQUARES).filter(move |&at| {
             self.board
@@ -741,8 +751,7 @@ impl Duel {
                 return Some(Sfx::Denied);
             }
             Outcome::Won(_) => {
-                let first = self.spoils(Side::You).next();
-                self.square = first.unwrap_or(0);
+                self.square = self.best_spoil().unwrap_or(0);
                 self.phase = Phase::Take;
                 self.say(format_args!("Take one!"));
                 return Some(Sfx::Open);
@@ -1465,6 +1474,33 @@ mod tests {
         assert_eq!(wins.map(Outcome::wins), [1, HAND as u8, 0, 0]);
     }
 
+    /// Taking one, the cursor starts on the strongest, then the one with
+    /// the most arrows.
+    #[test]
+    fn the_best_to_take_first() {
+        let owned = Collection::default();
+        let mut duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[], 1);
+        let card = |kind: usize, arrows: u8| Placed {
+            arrows,
+            ..Card::plain(kind).placed(Side::Them, Placed::NONE)
+        };
+        let weak = card(0, 0xff);
+        let few = card(15, 0b1);
+        let many = card(15, 0b111);
+        assert_eq!(few.strength, many.strength);
+        assert!(few.strength > weak.strength);
+        for (at, p) in [(0, weak), (1, few), (4, many)] {
+            let _ = duel.board.place(
+                Placed {
+                    side: Side::You,
+                    ..p
+                },
+                at,
+            );
+        }
+        assert_eq!(duel.best_spoil(), Some(4));
+    }
+
     /// While picking, a kind shows its best not in the hand yet.
     #[test]
     fn the_grid_shows_the_best_not_in_the_hand() {
@@ -1617,8 +1653,8 @@ mod tests {
         let mut duel = over(6);
         assert_eq!(duel.result, Outcome::Won(None));
         duel.update(A, &owned);
-        assert_eq!((duel.phase, duel.square), (Phase::Take, 1));
-        duel.update(RIGHT, &owned);
+        // On the best of them first: 3, the strongest.
+        assert_eq!((duel.phase, duel.square), (Phase::Take, 3));
         duel.update(RIGHT, &owned);
         assert_eq!(duel.square, 5);
         duel.update(RIGHT, &owned);
