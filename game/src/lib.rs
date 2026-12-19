@@ -3095,21 +3095,29 @@ impl Game {
             light: self.hints.fade,
         };
         let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
-        // As on a pad: X up, Y left, A right, B down.
+        // As on a pad: X up, Y left, A right, B down, each with its
+        // letter, three pixels by five, a row a number.
         let buttons = [
-            (0, -7, false),
-            (-7, 0, self.hints.y),
-            (7, 0, self.hints.a),
-            (0, 7, false),
+            (0, -7, false, [5, 5, 2, 5, 5]),
+            (-7, 0, self.hints.y, [5, 5, 2, 2, 2]),
+            (7, 0, self.hints.a, [2, 5, 7, 5, 5]),
+            (0, 7, false, [6, 5, 6, 5, 6]),
         ];
-        for (x, y, lit) in buttons {
-            let style = match lit {
-                true => PrimitiveStyle::with_fill(ui::WHITE),
-                false => PrimitiveStyle::with_stroke(ui::GREY, 1),
+        for (x, y, lit, letter) in buttons {
+            let (style, ink) = match lit {
+                true => (PrimitiveStyle::with_fill(ui::WHITE), Rgb565::BLACK),
+                false => (PrimitiveStyle::with_fill(Rgb565::new(4, 8, 6)), ui::GREY),
             };
-            Circle::with_center(middle + Point::new(x, y), 7)
+            let centre = middle + Point::new(x, y);
+            Circle::with_center(centre, 7)
                 .into_styled(style)
                 .draw(&mut d)?;
+            let pixels = (0..5).flat_map(|row| {
+                (0..3)
+                    .filter(move |col| letter[row] & (4 >> col) != 0)
+                    .map(move |col| Pixel(centre + Point::new(col - 1, row as i32 - 2), ink))
+            });
+            d.draw_iter(pixels)?;
         }
         Ok(())
     }
@@ -3356,21 +3364,6 @@ impl Game {
             self.draw_actor(&mut world, actor, fighter)?;
         }
         grey.set(self.reveal.is_some());
-        // How far Scan★ reveals: a ring, still, wide enough to cover
-        // the gap the swaying rows leave around it.
-        if let Some(at) = self.reveal {
-            use embedded_graphics::primitives::{Circle, PrimitiveStyleBuilder, StrokeAlignment};
-            let ring = PrimitiveStyleBuilder::new()
-                .stroke_color(ui::WHITE)
-                .stroke_width(3)
-                .stroke_alignment(StrokeAlignment::Outside)
-                .build();
-            still.set(None);
-            Circle::with_center(at, 2 * REVEAL as u32)
-                .into_styled(ring)
-                .draw(&mut world)?;
-            still.set(Some((at, REVEAL)));
-        }
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
         }

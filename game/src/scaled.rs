@@ -43,7 +43,8 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Dim<'_, D> {
 
 /// Draw target that sways everything outside a circle sideways, a row at
 /// a time, as if seen through water: around Scan★, while what's inside
-/// stays sharp.
+/// stays sharp. Where the rows leave gaps, by the circle and at the
+/// screen's sides, what's there still shows, under what swayed over it.
 pub struct Wave<'a, D> {
     pub inner: &'a mut D,
     /// The circle that stays still: its centre and radius; none, no wave.
@@ -52,8 +53,9 @@ pub struct Wave<'a, D> {
     pub tick: u32,
 }
 
-/// How far a row moves, along the wave.
+/// How far a row moves, along the wave; the most.
 const SWAY: [i8; 12] = [0, 1, 1, 2, 1, 1, 0, -1, -1, -2, -1, -1];
+const SWAY_MAX: i32 = 2;
 
 /// Where `p` goes on the wave at `tick`, outside the circle `still`.
 fn swayed(p: Point, still: Option<(Point, i32)>, tick: u32) -> Point {
@@ -83,7 +85,26 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Wave<'_, D> {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         let (still, tick) = (self.still.get(), self.tick);
-        let pixels = (pixels.into_iter()).map(|Pixel(p, c)| Pixel(swayed(p, still, tick), c));
+        let Some((centre, radius)) = still else {
+            return self.inner.draw_iter(pixels);
+        };
+        let screen = self.inner.bounding_box();
+        let (left, right) = (
+            screen.top_left.x,
+            screen.top_left.x + screen.size.width as i32,
+        );
+        let reach = radius + SWAY_MAX;
+        // Unmoved as well: by the circle, and at the sides.
+        let gap = move |p: Point| {
+            let d = p - centre;
+            let near = d.x * d.x + d.y * d.y <= reach * reach;
+            near || p.x < left + SWAY_MAX || p.x >= right - SWAY_MAX
+        };
+        let pixels = pixels.into_iter().flat_map(|Pixel(p, c)| {
+            let moved = swayed(p, still, tick);
+            let under = (moved != p && gap(p)).then_some(Pixel(p, c));
+            under.into_iter().chain(core::iter::once(Pixel(moved, c)))
+        });
         self.inner.draw_iter(pixels)
     }
 

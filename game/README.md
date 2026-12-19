@@ -503,8 +503,9 @@ Mastered by uses, as Steal, Scan has Scan★ beside it, `(reveal …)` in
 ahead casts it around the leader (`CastAt::Reveal`):
 until they step `REVEAL` pixels from there, the map is grey
 (`scaled::Gray`) but for `secret` NPCs and warps, there in colour, and
-everything outside the ring that shows how far it goes sways
-(`scaled::Wave`). Scan★ again, from Y with nothing else ahead, lets it
+everything outside a circle of `REVEAL` pixels sways (`scaled::Wave`),
+no ring around it: where the swaying rows leave gaps, by the circle and
+at the screen's sides, what's there unswayed shows through. Scan★ again, from Y with nothing else ahead, lets it
 go at 0 MP (`CastAt::Dispel`): something revealed might be in the way. Revealed so far: a hatch in
 the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
 Study Tome and the AP x3 Scroll), and a chest in Ben's house.
@@ -512,7 +513,7 @@ Study Tome and the AP x3 Scroll), and a chest in Ben's house.
 ## Action hints
 
 In the bottom right corner, the buttons as on a pad (X up, Y left, A
-right, B down): A lit while it'd do something here (`Game::a_does`: a
+right, B down), each a small dark disc with its letter: A lit while it'd do something here (`Game::a_does`: a
 monster ahead to strike first, someone ahead to talk to, water ahead to
 fish in with the rod), Y while it would (`Game::y_does`: someone ahead
 who takes spells, water to freeze, Scan★ or the flute around). They
