@@ -679,7 +679,7 @@ maybe an arrow more, at 3 maybe two) a step every `WINS_A_STEP` (5)
 wins since that card joined the window (`duel::joined`), as if levelled
 by playing, up to their skill (`duel::bonus`): a card new to their hand
 comes plain. Only wins count, friendly ones
-too, so losing never makes it harder; first games are against their
+too, a perfect game as many as the cards it takes (`Outcome::wins`), so losing never makes it harder; first games are against their
 weakest, plain. How well they play is their skill, or with `(skill n
 most)`, from it a skill better every `WINS_A_SKILL` (10) wins up to the
 most (`duel::grown`), the cards' bonus capped by the most. The wins are

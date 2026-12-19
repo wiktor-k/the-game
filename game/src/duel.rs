@@ -143,6 +143,18 @@ pub enum Outcome {
     Draw,
 }
 
+impl Outcome {
+    /// How many wins against the opponent it counts for, see [`Wins`]: as
+    /// many as cards a win takes, one, or a hand for a perfect game.
+    pub fn wins(self) -> u8 {
+        match self {
+            Outcome::Won(_) => 1,
+            Outcome::WonAll => HAND as u8,
+            _ => 0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// Picking a hand in the Cards' grid.
@@ -1439,6 +1451,18 @@ mod tests {
             duel.yours[0].level()
         };
         assert_eq!([0, 1, BEST, 2].map(level), [0, 1, 1, 1]);
+    }
+
+    /// A perfect game counts as many wins as cards it takes.
+    #[test]
+    fn a_perfect_game_counts_a_hand_of_wins() {
+        let wins = [
+            Outcome::Won(None),
+            Outcome::WonAll,
+            Outcome::Draw,
+            Outcome::LostAll,
+        ];
+        assert_eq!(wins.map(Outcome::wins), [1, HAND as u8, 0, 0]);
     }
 
     /// While picking, a kind shows its best not in the hand yet.

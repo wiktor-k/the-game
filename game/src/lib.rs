@@ -2442,12 +2442,14 @@ impl Game {
             Fight::Cards { who, .. } => save::hash(who.as_bytes()),
             _ => 0,
         };
-        // One more win against them, friendly too.
-        if matches!(outcome, duel::Outcome::Won(_) | duel::Outcome::WonAll) {
+        // Wins against them, friendly too, as many as cards a win takes:
+        // one, or a whole hand for a perfect game.
+        let won = outcome.wins();
+        if won > 0 {
             match self.wins.iter_mut().find(|p| p.0 == who) {
-                Some(p) => p.1 = p.1.saturating_add(1),
+                Some(p) => p.1 = p.1.saturating_add(won),
                 None => {
-                    let _ = self.wins.push((who, 1));
+                    let _ = self.wins.push((who, won));
                 }
             }
         }
@@ -11887,7 +11889,10 @@ mod item_tests {
         assert!(game.notes.iter().any(level), "{:?}", game.notes);
         // A win against them counted, and nothing else.
         let won = usize::from(total == 6);
-        assert_eq!(game.wins.len(), won);
+        assert_eq!(
+            game.wins.iter().map(|w| usize::from(w.1)).sum::<usize>(),
+            won
+        );
     }
 
     /// A card with no room for it is lost: a trap says so.
