@@ -2636,6 +2636,7 @@ impl Game {
             flute::Step::Nothing => return,
             flute::Step::Note(n) => return self.play(assets::NOTE_SFX[usize::from(n)]),
             flute::Step::Cursor => return self.play(Sfx::Cursor),
+            flute::Step::Turn => return self.play(Sfx::Page),
             _ => {}
         }
         // Put away: the music back up.

@@ -538,7 +538,7 @@ the Lullaby, or rain for the Sun Song. First a song learnt is chosen
 on parchment like the staff, set apart from the menus,
 the one on top with its name and notes and an edge of the next few
 showing under it, arrows for more above or below, the staff faded; up and
-down bring another on top, A plays it, B puts the flute away. With one
+down bring another on top with a rustle of paper (`Sfx::Page`), A plays it, B puts the flute away. With one
 learnt or none, it plays at once, and B puts it away. Then ↓ ← → ↑ A X Y
 each sound a note, low to high, G A B C D E F (as many tunes as fit on
 seven notes), synthesized by the build (`NOTE_SFX`): held up to a second

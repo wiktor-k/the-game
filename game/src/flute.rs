@@ -162,6 +162,8 @@ pub enum Step {
     Taught(bool),
     /// In battle, put away after a note missed.
     Missed,
+    /// The stack of songs moved on to another: its sheets rustle.
+    Turn,
     /// Another song on top of the stack, one chosen, or back to choosing.
     Cursor,
 }
@@ -274,7 +276,7 @@ impl Flute {
                 return Step::Cursor;
             }
             return match self.top != top {
-                true => Step::Cursor,
+                true => Step::Turn,
                 false => Step::Nothing,
             };
         }
@@ -628,9 +630,9 @@ mod tests {
         };
         let mut flute = Flute::new();
         assert_eq!(flute.update(only(|b| b.up = true), learnt), Step::Nothing);
-        assert_eq!(flute.update(only(|b| b.down = true), learnt), Step::Cursor);
+        assert_eq!(flute.update(only(|b| b.down = true), learnt), Step::Turn);
         assert_eq!(flute.update(only(|b| b.down = true), learnt), Step::Nothing);
-        assert_eq!(flute.update(only(|b| b.up = true), learnt), Step::Cursor);
+        assert_eq!(flute.update(only(|b| b.up = true), learnt), Step::Turn);
         assert_eq!(flute.update(only(|b| b.a = true), learnt), Step::Cursor);
         assert_eq!((flute.choosing, flute.hint), (false, Some(top)));
         assert_eq!(flute.update(only(|b| b.b = true), learnt), Step::Cursor);
