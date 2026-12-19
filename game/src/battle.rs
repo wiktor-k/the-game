@@ -700,31 +700,42 @@ fn commands(party: &Party, m: usize) -> &'static [Command] {
     }
 }
 
+/// A skill in party member's list: which, how far it's learnt, and for a
+/// double, who does it with them.
+pub(crate) type Listed = (usize, Option<Progress>, Option<usize>);
+
+/// How many more doubles there may be than skills: the same done with
+/// different partners.
+const MORE_DOUBLES: usize = 16;
+
 /// What party member `m` can do with Skill: their spells, then the double
-/// techniques they can do with someone, each cheapest first.
+/// techniques they can do with someone, each cheapest first, once for
+/// each partner.
 pub(crate) fn skill_list(
     party: &Party,
     m: usize,
-) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
+) -> heapless::Vec<Listed, { SKILL_COUNT + MAX_SLOTS + MORE_DOUBLES }> {
     // Scan★ is for the map.
-    let mut list = party[m].spells();
-    list.retain(|(s, _)| !matches!(SKILLS[*s].kind, Kind::Reveal { .. }));
-    let mut doubles: heapless::Vec<usize, SKILL_COUNT> = (0..SKILL_COUNT)
-        .filter(|&s| skills::pair(party, m, s).is_some())
+    let mut list: heapless::Vec<Listed, { SKILL_COUNT + MAX_SLOTS + MORE_DOUBLES }> =
+        (party[m].spells().into_iter())
+            .filter(|(s, _)| !matches!(SKILLS[*s].kind, Kind::Reveal { .. }))
+            .map(|(s, p)| (s, p, None))
+            .collect();
+    let mut doubles: heapless::Vec<(usize, usize), { SKILL_COUNT + MORE_DOUBLES }> = (0
+        ..SKILL_COUNT)
+        .flat_map(|s| skills::partners(party, m, s).map(move |p| (s, p)))
         .collect();
-    doubles.sort_unstable_by_key(|&s| skills::by_mp(s));
-    list.extend(doubles.into_iter().map(|double| (double, None)));
+    doubles.sort_unstable_by_key(|&(s, p)| (skills::by_mp(s), p));
+    for (double, partner) in doubles {
+        let _ = list.push((double, None, Some(partner)));
+    }
     list
 }
 
 /// Whether party member `m` can pay for `skill`, `progress` along; for a
-/// double, whoever does it with them too.
-pub(crate) fn affordable(
-    party: &Party,
-    m: usize,
-    (skill, progress): (usize, Option<Progress>),
-) -> bool {
-    match skills::shares(party, m, skill) {
+/// double, whoever does it with them (`with`) too.
+pub(crate) fn affordable(party: &Party, m: usize, (skill, progress, with): Listed) -> bool {
+    match skills::shares(party, m, skill, with) {
         Some((mine, p, theirs)) => party[m].affords(mine) && party[p].affords(theirs),
         None => party[m].affords(party[m].price(skill, progress)),
     }
@@ -775,6 +786,10 @@ pub struct Battle {
     /// A dish's boost on each party member, and for how many more of their
     /// turns.
     boosts: [Option<(Boost, u8)>; MAX_PARTY],
+    /// Who does the double technique being chosen or done with the one
+    /// whose turn it is, as picked from their list; none, the first who
+    /// can.
+    with: Option<usize>,
     /// Party members, a bit each, whose boost is a song's: half as strong.
     sung: u8,
     /// Turns each of the party has left behind a Mirror.
@@ -871,6 +886,7 @@ impl Battle {
             guarding: 0,
             boosts: [None; MAX_PARTY],
             sung: 0,
+            with: None,
             mirrors: [0; MAX_PARTY],
             splash: heapless::Vec::new(),
             hearts: [0; MAX_PARTY],
@@ -1159,16 +1175,16 @@ impl Battle {
         d.fill_solid(&divider, GREY)?;
         let list_top = y + line + 4;
         let first = cursor.saturating_sub(rows - 1);
-        for (row, &(skill, progress)) in spells.iter().enumerate().skip(first).take(rows) {
+        for (row, &(skill, progress, with)) in spells.iter().enumerate().skip(first).take(rows) {
             let y = list_top + (row - first) as i32 * SKILL_ROW;
             // A double's MP is theirs and their partner's.
             s.clear();
-            let _ = match skills::shares(party, member, skill) {
+            let _ = match skills::shares(party, member, skill, with) {
                 Some((mine, _, theirs)) => write!(s, "{mine}+{theirs}"),
                 None => write!(s, "{}", stats.price(skill, progress)),
             };
             // Grey without the MP for it.
-            let usable = affordable(party, member, (skill, progress)) && self.allows(skill);
+            let usable = affordable(party, member, (skill, progress, with)) && self.allows(skill);
             let color = if usable { WHITE } else { GREY };
             // No "MP" after it, as it's on top: room for the name.
             let after = [(s.as_str(), color), ("", GREY)];
@@ -1182,7 +1198,7 @@ impl Battle {
         ui::scrollbar(d, right + 4, list_top, shown, (first, rows, spells.len()))?;
         // What it does, in a note on the other side: the whole width at the
         // bottom, beside the turns at the top.
-        let Some(&(skill, progress)) = spells.get(cursor) else {
+        let Some(&(skill, progress, with)) = spells.get(cursor) else {
             return Ok(());
         };
         let note = message_window(size, 2, !top);
@@ -1192,8 +1208,8 @@ impl Battle {
         let ticks = u32::from(self.tick);
         ui::marquee(d, SKILLS[skill].about, at, width, ticks, WHITE)?;
         let mut second = heapless::String::<32>::new();
-        let partner = skills::shares(party, member, skill);
-        let color = match (affordable(party, member, (skill, progress)), progress) {
+        let partner = skills::shares(party, member, skill, with);
+        let color = match (affordable(party, member, (skill, progress, with)), progress) {
             _ if !self.allows(skill) => {
                 let _ = second.push_str("Needs the Cards");
                 GREY
@@ -1230,7 +1246,7 @@ impl Battle {
                         write!(second, "{} for {BOOST_TURNS} turns", boost.name())
                     }
                     (Kind::Double { .. }, Some((_, p, _))) if skills::mends(skill) => {
-                        let hp = skills::mend_hp(party, member, skill).unwrap_or(power);
+                        let hp = skills::mend_hp(party, member, skill, with).unwrap_or(power);
                         write!(second, "Heals {hp} each, with {}", party[p].name)
                     }
                     (Kind::Double { spell, .. }, Some((_, p, _))) => {
@@ -1348,6 +1364,7 @@ impl Battle {
         if !matches!(self.turn, Fighter::Party(_)) {
             return;
         }
+        self.with = None;
         self.phase = match choice {
             Choice::Attack(enemy) => Phase::Target {
                 enemy,
@@ -1923,7 +1940,8 @@ impl Battle {
     /// Where `skill` is among `member`'s spells, for the cursor.
     fn skill_cursor(&self, party: &Party, member: usize, skill: usize) -> usize {
         let spells = skill_list(party, member);
-        spells.iter().position(|&(s, _)| s == skill).unwrap_or(0)
+        let listed = |&(s, _, with): &Listed| s == skill && (with.is_none() || with == self.with);
+        spells.iter().position(listed).unwrap_or(0)
     }
 
     /// `member` casts `skill` at `target`: its MP used, and if it doesn't
@@ -2123,7 +2141,7 @@ impl Battle {
         else {
             return None;
         };
-        let (doer, giver) = skills::pair(party, member, skill)?;
+        let (doer, giver) = skills::pair(party, member, skill, self.with)?;
         let (theirs, own) = (
             party[doer].price(tech, None),
             party[giver].price(spell, None),
@@ -2146,8 +2164,8 @@ impl Battle {
         let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
             return None;
         };
-        let hp = skills::mend_hp(party, member, skill)?;
-        let (doer, giver) = skills::pair(party, member, skill)?;
+        let hp = skills::mend_hp(party, member, skill, self.with)?;
+        let (doer, giver) = skills::pair(party, member, skill, self.with)?;
         let (theirs, own) = (
             party[doer].price(tech, None),
             party[giver].price(spell, None),
@@ -2295,10 +2313,12 @@ impl Battle {
         };
         match SKILLS[s].kind {
             Kind::Tech(_, reach) => Aim::Reach(m, reach),
-            Kind::Double { tech, .. } => match (SKILLS[tech].kind, skills::pair(party, m, s)) {
-                (Kind::Tech(_, reach), Some((doer, _))) => Aim::Reach(doer, reach),
-                _ => Aim::One,
-            },
+            Kind::Double { tech, .. } => {
+                match (SKILLS[tech].kind, skills::pair(party, m, s, self.with)) {
+                    (Kind::Tech(_, reach), Some((doer, _))) => Aim::Reach(doer, reach),
+                    _ => Aim::One,
+                }
+            }
             Kind::Star { spread, .. } => match spread {
                 Spread::Zone => Aim::Reach(m, Reach::Spin),
                 Spread::Line => Aim::Reach(m, Reach::Dash),
@@ -2432,7 +2452,7 @@ impl Battle {
                 Command::Attack | Command::Skill => NORMAL_RANK,
                 Command::Defend | Command::Use => QUICK_RANK,
             }),
-            Phase::Skill(cursor) => skill_list(party, m).get(cursor).map(|&(s, _)| skill(s)),
+            Phase::Skill(cursor) => skill_list(party, m).get(cursor).map(|&(s, ..)| skill(s)),
             Phase::SkillTarget { skill: s, .. } | Phase::Target { skill: Some(s), .. } => {
                 Some(skill(s))
             }
@@ -2451,12 +2471,15 @@ impl Battle {
         let Fighter::Party(m) = self.turn else {
             return None;
         };
-        let skill = match self.phase {
-            Phase::Skill(cursor) => skill_list(party, m).get(cursor)?.0,
-            Phase::Target { skill: Some(s), .. } => s,
+        let (skill, with) = match self.phase {
+            Phase::Skill(cursor) => {
+                let &(s, _, with) = skill_list(party, m).get(cursor)?;
+                (s, with)
+            }
+            Phase::Target { skill: Some(s), .. } => (s, self.with),
             _ => return None,
         };
-        skills::shares(party, m, skill).map(|(_, p, _)| p)
+        skills::shares(party, m, skill, with).map(|(_, p, _)| p)
     }
 
     /// The phase's part of [`Battle::update`].
@@ -2507,10 +2530,11 @@ impl Battle {
                 if pressed.b {
                     self.phase = Phase::Command(1);
                 } else if pressed.a
-                    && let Some(&(skill, progress)) = spells.get(cursor)
+                    && let Some(&(skill, progress, with)) = spells.get(cursor)
                 {
                     sound = Some(Sfx::Cursor);
-                    if !affordable(party, member, (skill, progress)) || !self.allows(skill) {
+                    self.with = with;
+                    if !affordable(party, member, (skill, progress, with)) || !self.allows(skill) {
                         sound = Some(Sfx::Denied);
                     } else if let Kind::Redeem { .. } = SKILLS[skill].kind {
                         self.redeeming = Some(case::Redeeming::default());

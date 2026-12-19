@@ -7454,7 +7454,7 @@ mod battle_tests {
             hero.mp = 99;
             // Scan★, mastered, is for the map.
             let listed = battle::skill_list(&game.party, 0);
-            assert!(listed.iter().all(|&(s, _)| s != skill_index("scan-star")));
+            assert!(listed.iter().all(|&(s, ..)| s != skill_index("scan-star")));
             let battle = game.battle.as_mut().unwrap();
             battle.try_cast(&mut game.party, 0, scan, battle::Fighter::Enemy(0));
             let mut shown = std::vec::Vec::new();
@@ -8500,7 +8500,7 @@ mod battle_tests {
         let star = skill_index("card-star");
         let row = battle::skill_list(&game.party, 0)
             .iter()
-            .position(|&(s, _)| s == star)
+            .position(|&(s, ..)| s == star)
             .unwrap();
         let slime = slime_card();
         let (onigiri, apple) = (item_index("onigiri"), item_index("apple"));
@@ -9902,7 +9902,7 @@ mod battle_tests {
         let list = |game: &Game, m: usize| -> Vec<usize> {
             battle::skill_list(&game.party, m)
                 .iter()
-                .map(|&(s, _)| s)
+                .map(|&(s, ..)| s)
                 .collect()
         };
         game.party[0].learnt[skip] = 1;
@@ -9911,7 +9911,7 @@ mod battle_tests {
         assert!(list(&game, 0).contains(&frost) && list(&game, 1).contains(&frost));
         game.party[1].mp = 1;
         assert!(
-            !battle::affordable(&game.party, 0, (frost, None)),
+            !battle::affordable(&game.party, 0, (frost, None, None)),
             "Rin short"
         );
         game.party[1].mp = 50;
@@ -10022,10 +10022,10 @@ mod battle_tests {
         let Fighter::Party(m) = game.battle.as_ref().unwrap().turn_and_wait(0).0 else {
             panic!("a monster's turn");
         };
-        let hp = skills::mend_hp(&game.party, m, wheel).unwrap();
+        let hp = skills::mend_hp(&game.party, m, wheel, None).unwrap();
         assert!(hp > 30, "{hp}");
         let list = battle::skill_list(&game.party, m);
-        let at = list.iter().position(|&(s, _)| s == wheel).expect("listed");
+        let at = list.iter().position(|&(s, ..)| s == wheel).expect("listed");
         let press = |game: &mut Game, button: Buttons| {
             game.update(button);
             game.update(Buttons::default());
@@ -10754,7 +10754,7 @@ mod battle_tests {
             let star = skill_index(if m == 0 { "fire*" } else { "heal*" });
             let list: Vec<usize> = battle::skill_list(&game.party, m)
                 .iter()
-                .map(|&(s, _)| s)
+                .map(|&(s, ..)| s)
                 .collect();
             let at = list
                 .iter()

@@ -939,7 +939,7 @@ impl Menu {
         // Y: all about a spell, or a double.
         let lines = skill_lines(party, self.member);
         let about = match lines.iter().filter(|l| l.row()).nth(chosen) {
-            Some(SkillLine::Double(double)) => About::Double(*double),
+            Some(SkillLine::Double(double, with)) => About::Double(*double, *with),
             _ => About::Spell(chosen),
         };
         if pressed.y {
@@ -2602,7 +2602,8 @@ fn draw_name<D: DrawTarget<Color = Rgb565>>(
 enum SkillLine {
     Spell(usize, Option<Progress>),
     With(usize),
-    Double(usize),
+    /// A double, and who does it with them.
+    Double(usize, usize),
 }
 
 impl SkillLine {
@@ -2631,7 +2632,7 @@ fn skill_lines(
     let spells = stats.spells().into_iter();
     lines.extend(spells.map(|(skill, progress)| SkillLine::Spell(skill, progress)));
     for partner in (0..party.len()).filter(|&p| p != m) {
-        let with = |&d: &usize| skills::shares(party, m, d).is_some_and(|(_, p, _)| p == partner);
+        let with = |&d: &usize| skills::pair(party, m, d, Some(partner)).is_some();
         let mut doubles: heapless::Vec<usize, { crate::assets::SKILL_COUNT }> =
             (0..crate::assets::SKILL_COUNT).filter(with).collect();
         if doubles.is_empty() {
@@ -2639,7 +2640,7 @@ fn skill_lines(
         }
         doubles.sort_unstable_by_key(|&d| skills::by_mp(d));
         let _ = lines.push(SkillLine::With(partner));
-        lines.extend(doubles.into_iter().map(SkillLine::Double));
+        lines.extend(doubles.into_iter().map(|d| SkillLine::Double(d, partner)));
     }
     lines
 }
@@ -2720,8 +2721,9 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
                 }
             }
             // Both their MP, grey if either is short.
-            SkillLine::Double(double) => {
-                let Some((own, partner, theirs)) = skills::shares(party, m, double) else {
+            SkillLine::Double(double, with) => {
+                let Some((own, partner, theirs)) = skills::shares(party, m, double, Some(with))
+                else {
                     continue;
                 };
                 let _ = write!(s, "{own}+{theirs}");
@@ -2748,8 +2750,8 @@ enum About {
     Slot(usize),
     /// The nth of their spells.
     Spell(usize),
-    /// A double they'd do.
-    Double(usize),
+    /// A double they'd do, and with whom.
+    Double(usize, usize),
     /// What this scroll, burned into a piece that isn't a weapon, gives
     /// while it's worn: lent, never learnt.
     Lent(usize),
@@ -2870,26 +2872,26 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
     let Some(stats) = party.get(member) else {
         return Ok(());
     };
-    let (skill, progress) = match shown {
+    let (skill, progress, with) = match shown {
         About::Slot(n) => {
             let Some(skill) = stats.scrolls[n].and_then(|s| skills::taught(usize::from(s.scroll)))
             else {
                 return Ok(());
             };
-            (skill, stats.learning(n).or(stats.mastering(n)))
+            (skill, stats.learning(n).or(stats.mastering(n)), None)
         }
         // A skill: being learnt, or mastered by a scroll in a slot.
         About::Spell(n) => match stats.spells().get(n) {
             Some(&(skill, progress)) => {
                 let mastering = (0..stats.slots())
                     .find_map(|n| stats.mastering(n).filter(|&(s, _)| s == skill));
-                (skill, progress.map(|p| (skill, p)).or(mastering))
+                (skill, progress.map(|p| (skill, p)).or(mastering), None)
             }
             None => return Ok(()),
         },
-        About::Double(double) => (double, None),
+        About::Double(double, with) => (double, None, Some(with)),
         About::Lent(scroll) => match skills::taught(scroll) {
-            Some(skill) => (skill, None),
+            Some(skill) => (skill, None, None),
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
@@ -2902,7 +2904,7 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         }
     };
     // A double: with whom, and both their MP.
-    let shares = skills::shares(party, member, skill);
+    let shares = skills::shares(party, member, skill, with);
     let progress = progress.map(|(_, p)| p);
     let def = &SKILLS[skill];
     let line = CHAR.height as i32 + 1;
@@ -2954,7 +2956,7 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
         // Healing everyone: how much, as their partner heals.
         Kind::Double { .. } if skills::mends(skill) => match shares {
             Some((_, partner, _)) => {
-                let hp = skills::mend_hp(party, member, skill).unwrap_or(power);
+                let hp = skills::mend_hp(party, member, skill, with).unwrap_or(power);
                 write!(does, "Heals {hp} HP each, with {}", party[partner].name)
             }
             None => write!(does, "Heals each, rank {rank}"),
@@ -2989,13 +2991,10 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
 
     // The doubles they can do with it, and with whom.
     let doubles: heapless::Vec<(usize, usize), 8> = (0..crate::assets::SKILL_COUNT)
-        .filter_map(|double| {
-            let Kind::Double { tech, spell, .. } = SKILLS[double].kind else {
-                return None;
-            };
-            let (_, partner, _) = skills::shares(party, member, double)?;
-            (skill == tech || skill == spell).then_some((double, partner))
+        .filter(|&double| {
+            matches!(SKILLS[double].kind, Kind::Double { tech, spell, .. } if skill == tech || skill == spell)
         })
+        .flat_map(|double| skills::partners(party, member, double).map(move |p| (double, p)))
         .collect();
     // Under the name, a line at a time, to scroll through.
     let mut body: heapless::Vec<Detail, 48> = heapless::Vec::new();
@@ -3810,7 +3809,7 @@ mod tests {
         party[0].learnt[skill("fire")] = 1;
         party[1].learnt[skill("passing-cut")] = 1;
         let lines = skill_lines(&party, 0);
-        let double = |l: &SkillLine| matches!(l, SkillLine::Double(_));
+        let double = |l: &SkillLine| matches!(l, SkillLine::Double(..));
         let doubles = lines.iter().filter(|l| double(l)).count();
         assert!(doubles > 0);
         assert!(matches!(lines[1], SkillLine::With(1)), "{lines:?}");
@@ -3827,8 +3826,31 @@ mod tests {
         press(&mut menu, Y, &mut inventory, &mut party);
         assert!(menu.details);
         assert!(
-            matches!(menu.about, About::Double(d) if matches!(SKILLS[d].kind, Kind::Double { .. }))
+            matches!(menu.about, About::Double(d, _) if matches!(SKILLS[d].kind, Kind::Double { .. }))
         );
+    }
+
+    /// A double one can do with either of two others is listed with
+    /// each, in the Skills tab and in battle.
+    #[test]
+    fn a_double_with_each_partner() {
+        let mut party = crate::items::Party::new();
+        for c in 0..3 {
+            let _ = party.push(Stats::new(c));
+        }
+        party[0].learnt[skill("fire")] = 1;
+        party[1].learnt[skill("passing-cut")] = 1;
+        party[2].learnt[skill("passing-cut")] = 1;
+        let lines = skill_lines(&party, 0);
+        let with = |p: usize| {
+            lines
+                .iter()
+                .any(|l| matches!(l, SkillLine::Double(_, w) if *w == p))
+        };
+        assert!(with(1) && with(2), "{lines:?}");
+        let listed = crate::battle::skill_list(&party, 0);
+        let partners: std::vec::Vec<usize> = listed.iter().filter_map(|&(.., w)| w).collect();
+        assert!(partners.contains(&1) && partners.contains(&2), "{listed:?}");
     }
 
     /// In the Equip tab's list left and right go to the others in the

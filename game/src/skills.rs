@@ -875,9 +875,9 @@ pub fn mends(skill: usize) -> bool {
 /// What healing double `skill` heals each of the party by, done with
 /// party member `m`: its `(heal n)` in a hundred of what its healing
 /// heals as the one giving it casts it.
-pub fn mend_hp(party: &[Stats], m: usize, skill: usize) -> Option<u16> {
+pub fn mend_hp(party: &[Stats], m: usize, skill: usize, with: Option<usize>) -> Option<u16> {
     let (Kind::Double { hit, spell, .. }, Some((_, giver))) =
-        (SKILLS[skill].kind, pair(party, m, skill))
+        (SKILLS[skill].kind, pair(party, m, skill, with))
     else {
         return None;
     };
@@ -909,13 +909,20 @@ pub fn heals_all(skill: usize) -> bool {
 
 /// Who does double technique `skill` with party member `m`: the one doing
 /// its technique and the one giving its element, `m` and another standing,
-/// each knowing theirs.
-pub fn pair(party: &[Stats], m: usize, skill: usize) -> Option<(usize, usize)> {
+/// each knowing theirs; that other `with`, if given, else the first who
+/// can.
+pub fn pair(
+    party: &[Stats],
+    m: usize,
+    skill: usize,
+    with: Option<usize>,
+) -> Option<(usize, usize)> {
     let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
         return None;
     };
     let knows = |who: usize, s: usize| party[who].hp > 0 && party[who].learnt[s] > 0;
-    (0..party.len()).filter(|&p| p != m).find_map(|p| {
+    let others = (0..party.len()).filter(|&p| p != m && with.is_none_or(|w| w == p));
+    others.into_iter().find_map(|p| {
         if knows(m, tech) && knows(p, spell) {
             Some((m, p))
         } else if knows(p, tech) && knows(m, spell) {
@@ -926,11 +933,22 @@ pub fn pair(party: &[Stats], m: usize, skill: usize) -> Option<(usize, usize)> {
     })
 }
 
+/// Those who can do double technique `skill` with party member `m`, each
+/// a way of doing it.
+pub fn partners(party: &[Stats], m: usize, skill: usize) -> impl Iterator<Item = usize> + '_ {
+    (0..party.len()).filter(move |&p| p != m && pair(party, m, skill, Some(p)).is_some())
+}
+
 /// What double technique `skill` costs party member `m`, who does it with
-/// them and what it costs them: the price of what each does, see
-/// [`Stats::price`].
-pub fn shares(party: &[Stats], m: usize, skill: usize) -> Option<(Price, usize, Price)> {
-    let (doer, giver) = pair(party, m, skill)?;
+/// them (`with`, if given) and what it costs them: the price of what each
+/// does, see [`Stats::price`].
+pub fn shares(
+    party: &[Stats],
+    m: usize,
+    skill: usize,
+    with: Option<usize>,
+) -> Option<(Price, usize, Price)> {
+    let (doer, giver) = pair(party, m, skill, with)?;
     let Kind::Double { tech, spell, .. } = SKILLS[skill].kind else {
         return None;
     };

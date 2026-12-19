@@ -200,8 +200,8 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
         return Choice::Defend;
     };
     let skills: Vec<usize> = (battle::skill_list(party, m).into_iter())
-        .filter(|&(s, p)| battle::affordable(party, m, (s, p)))
-        .map(|(s, _)| s)
+        .filter(|&listed| battle::affordable(party, m, listed))
+        .map(|(s, ..)| s)
         .collect();
     let has = |effect: fn(&Effect) -> bool| {
         (0..ITEM_COUNT).find(|&i| inventory[i] > 0 && effect(&ITEMS[i].effect))
