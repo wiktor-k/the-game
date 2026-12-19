@@ -303,8 +303,8 @@ pub const HELD: u32 = 18;
 
 /// The Cards opened to give cards away for Scales, one at a time, asked
 /// first; never the last of a kind, and only while the Scales fit in the
-/// bag. A card is worth its strength for each level it has, and one more:
-/// A on a kind shows its copies, best first, to choose which goes.
+/// bag. A card is worth its strength, its kind's and a point for each
+/// level: A on a kind shows its copies, best first, to choose which goes.
 #[derive(Default)]
 pub struct Giving {
     pub(crate) grid: Grid,
@@ -318,11 +318,10 @@ pub struct Giving {
     said: heapless::String<24>,
 }
 
-/// What card `i` of `cards` is worth in Scales: its strength for each of
-/// its levels, and once more.
+/// What card `i` of `cards` is worth in Scales: its strength, its kind's
+/// and a point for each level.
 pub fn worth(cards: &Collection, i: u8) -> u8 {
-    let card = &cards.0[usize::from(i)];
-    card.strength().saturating_mul(card.level() + 1)
+    cards.0[usize::from(i)].strength()
 }
 
 impl Giving {

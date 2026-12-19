@@ -4724,14 +4724,13 @@ mod tests {
         // The last one is kept.
         tap(&mut game, PRESS_A);
         assert_eq!(game.cards.count(bear), 1, "gave the last one");
-        // A card's worth its strength for each level, and once more.
+        // A card's worth its kind's strength and a point for each level.
         game.cards.add(cards::Card {
             exp: cards::LEVELS[1],
             ..cards::Card::plain(bear)
         });
         let best = game.cards.of(bear)[0];
-        let strength = game.cards.0[usize::from(best)].strength();
-        assert_eq!(case::worth(&game.cards, best), 3 * strength);
+        assert_eq!(case::worth(&game.cards, best), 7 + 2);
         let b = Buttons {
             b: true,
             ..Buttons::default()

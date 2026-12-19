@@ -182,7 +182,7 @@ kind), or what there is to sell.
 The snake in its burrow under a bush in the forest's nook (casting Fire
 burns it away) collects cards: `(give-cards)` takes them for Scales, its
 own money, and `(shop-scales …)` sells for them. A card's worth its
-strength for each level it has, and once more (`case::worth`): A on a kind
+strength, its kind's and a point for each level (`case::worth`): A on a kind
 shows its copies, best first, the worst chosen, left and right for
 another, A asks. Scales are an item (`scale`), never sold. Only spare cards can be given:
 the last of a kind is dimmed and kept. Unique cards given away come back
