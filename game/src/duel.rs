@@ -75,20 +75,32 @@ const MAT_LINE: Rgb565 = Rgb565::new(20, 39, 11);
 /// still has one of goes.
 pub const TAKEN: usize = 32;
 
-/// Games each opponent has played with the party, by a hash of who: the
-/// more, the better their cards, see [`bonus`].
-pub type Played = heapless::Vec<(u32, u8), PLAYED>;
-pub const PLAYED: usize = 32;
+/// Games the party has won against each opponent, by a hash of who: the
+/// more, the better their cards, see [`bonus`] and [`window`]. Losses
+/// don't count, so losing doesn't make it harder.
+pub type Wins = heapless::Vec<(u32, u8), WINS>;
+pub const WINS: usize = 32;
 
-/// Games an opponent plays before their cards get better by a step.
-pub const GAMES_A_STEP: u8 = 5;
+/// Wins against an opponent before their own cards get better by a step.
+pub const WINS_A_STEP: u8 = 5;
+/// Wins before the cards they draw from move a card up their deck.
+pub const WINS_A_CARD: u8 = 3;
+/// How many cards of their deck they draw a hand from at once.
+pub const WINDOW: usize = 6;
 
 /// How much better an opponent's own cards are, as a skill for
-/// [`Card::theirs`]: a step every `GAMES_A_STEP` games they've `played`
-/// with the party, up to their `skill`. Their skill itself, how well they
+/// [`Card::theirs`]: a step every `WINS_A_STEP` of the party's `wins`
+/// against them, up to their `skill`. Their skill itself, how well they
 /// play, stays.
-pub fn bonus(skill: Skill, played: u8) -> Skill {
-    (played / GAMES_A_STEP).min(skill)
+pub fn bonus(skill: Skill, wins: u8) -> Skill {
+    (wins / WINS_A_STEP).min(skill)
+}
+
+/// Where in `deck`, sorted weakest first, the `WINDOW` cards an opponent
+/// draws from begin: a card further every `WINS_A_CARD` of the party's
+/// `wins` against them, till the window holds their strongest.
+pub fn window(deck: usize, wins: u8) -> usize {
+    usize::from(wins / WINS_A_CARD).min(deck.saturating_sub(WINDOW))
 }
 /// Cards opponents won, to win back: by a hash of who (`save::hash`).
 pub type Taken = heapless::Vec<(u32, Card), TAKEN>;
@@ -189,15 +201,15 @@ impl Duel {
     /// A game against someone whose hand is the cards they `won` from the
     /// player, newest first, so they can be won back, then cards from
     /// `deck` (by index into `CARDS`), but for one of a kind the player
-    /// has: their own of each, the better the higher `bonus` (see
-    /// [`Card::theirs`], [`bonus`]). They play at `skill`. The player's
-    /// starts as `last`, the kinds played last time, the best of each
-    /// `owned` still has.
-    #[allow(clippy::too_many_arguments)]
+    /// has: their own of each, from a window of the deck, weakest first,
+    /// moving up and getting better with the party's `wins` against them
+    /// (see [`window`], [`bonus`], [`Card::theirs`]). They play at `skill`.
+    /// The player's starts as `last`, the kinds played last time, the best
+    /// of each `owned` still has.
     pub fn new(
         deck: &[u16],
         won: &[Card],
-        (skill, bonus): (Skill, Skill),
+        (skill, wins): (Skill, u8),
         friendly: bool,
         owned: &Collection,
         last: &[u8],
@@ -212,7 +224,19 @@ impl Duel {
         // Each card of the deck at most once, unless it's too small. One of
         // a kind the player has is left out, so there's never two; unless
         // it's all there is.
-        let mut deck: heapless::Vec<u16, 64> = deck.iter().copied().collect();
+        // Weakest first, as listed among the same strength.
+        let mut sorted: heapless::Vec<(u8, usize, u16), 64> = (deck.iter().enumerate())
+            .map(|(i, &card)| (CARDS[usize::from(card)].strength, i, card))
+            .collect();
+        sorted.sort_unstable();
+        let start = window(sorted.len(), wins);
+        let mut deck: heapless::Vec<u16, 64> = sorted
+            .iter()
+            .skip(start)
+            .take(WINDOW)
+            .map(|s| s.2)
+            .collect();
+        let bonus = bonus(skill, wins);
         let other =
             |&card: &u16| !(CARDS[usize::from(card)].unique && owned.count(usize::from(card)) > 0);
         if deck.iter().any(other) {
@@ -1293,16 +1317,43 @@ mod tests {
         assert!(played, "not played even before the player has it");
     }
 
-    /// Opponents' cards get better a step every five games played, up to
-    /// their skill.
+    /// Opponents' cards get better a step every five wins against them,
+    /// up to their skill; and they draw from a window of their deck,
+    /// weakest first, a card further up every three, till it holds their
+    /// strongest.
     #[test]
-    fn better_cards_with_games_played() {
+    fn better_cards_with_wins() {
         assert_eq!(
             [0, 4, 5, 14, 15, 99].map(|n| bonus(3, n)),
             [0, 0, 1, 2, 3, 3]
         );
         assert_eq!(bonus(1, 50), 1);
         assert_eq!(bonus(0, 50), 0);
+        assert_eq!(
+            [0, 2, 3, 9, 12, 99].map(|n| window(10, n)),
+            [0, 0, 1, 3, 4, 4]
+        );
+        assert_eq!(window(5, 30), 0);
+        // Listed strongest first, they're drawn weakest first.
+        let owned = Collection::default();
+        let mut deck: std::vec::Vec<u16> = (0..crate::assets::CARD_COUNT as u16)
+            .filter(|&c| !CARDS[usize::from(c)].unique && CARDS[usize::from(c)].strength > 0)
+            .take(9)
+            .collect();
+        deck.sort_by_key(|&c| core::cmp::Reverse(CARDS[usize::from(c)].strength));
+        let strongest = |wins: u8| {
+            let duel = Duel::new(&deck, &[], (0, wins), true, &owned, &[], 1);
+            (duel.theirs.iter())
+                .map(|p| CARDS[usize::from(p.card)].strength)
+                .max()
+        };
+        let mut strengths: std::vec::Vec<u8> = deck
+            .iter()
+            .map(|&c| CARDS[usize::from(c)].strength)
+            .collect();
+        strengths.sort_unstable();
+        assert!(strongest(0) <= Some(strengths[WINDOW - 1]));
+        assert_eq!(strongest(99), strengths.last().copied());
     }
 
     #[test]

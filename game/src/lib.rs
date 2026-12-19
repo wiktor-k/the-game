@@ -403,8 +403,8 @@ pub struct Game {
     hand: heapless::Vec<u8, { cards::HAND }>,
     /// Cards opponents won, to win back.
     taken: Taken,
-    /// Games each opponent has played with the party.
-    played: duel::Played,
+    /// Games the party has won against each opponent.
+    wins: duel::Wins,
     /// Those who left the party, to come back as they were.
     bench: Party,
     party: Party,
@@ -602,7 +602,7 @@ impl Game {
             cards: self.cards.clone(),
             hand: self.hand.clone(),
             taken: self.taken.clone(),
-            played: self.played.clone(),
+            wins: self.wins.clone(),
             bench: self.bench.clone(),
             party: self.party.clone(),
             order: save::latest(&self.saves)
@@ -631,7 +631,7 @@ impl Game {
         if let Some(save) = save {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
-            self.played = save.played;
+            self.wins = save.wins;
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),
@@ -777,7 +777,7 @@ impl Game {
             fishing: None,
             hand: heapless::Vec::new(),
             taken: Taken::new(),
-            played: duel::Played::new(),
+            wins: duel::Wins::new(),
             bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
@@ -1722,9 +1722,8 @@ impl Game {
                 .map(|&(_, card)| card)
                 .collect();
             let (cards, hand) = (&self.cards, &self.hand);
-            let played = self.played.iter().find(|p| p.0 == key).map_or(0, |p| p.1);
-            let bonus = duel::bonus(skill, played);
-            let duel = Duel::new(deck, &won, (skill, bonus), friendly, cards, hand, self.rng);
+            let wins = self.wins.iter().find(|p| p.0 == key).map_or(0, |p| p.1);
+            let duel = Duel::new(deck, &won, (skill, wins), friendly, cards, hand, self.rng);
             self.duel = Some(duel);
             self.play(Sfx::Open);
             let _ = self.audio.push(AudioEvent::Music(assets::CARD_MUSIC));
@@ -2434,12 +2433,12 @@ impl Game {
             Fight::Cards { who, .. } => save::hash(who.as_bytes()),
             _ => 0,
         };
-        // One more game played with them, unless backed out of.
-        if outcome != duel::Outcome::Quit {
-            match self.played.iter_mut().find(|p| p.0 == who) {
+        // One more win against them, friendly too.
+        if matches!(outcome, duel::Outcome::Won(_) | duel::Outcome::WonAll) {
+            match self.wins.iter_mut().find(|p| p.0 == who) {
                 Some(p) => p.1 = p.1.saturating_add(1),
                 None => {
-                    let _ = self.played.push((who, 1));
+                    let _ = self.wins.push((who, 1));
                 }
             }
         }
@@ -11855,8 +11854,9 @@ mod item_tests {
         let level =
             |n: &Note| matches!(n, Note::Line(text, _) if text.contains("level 1, strength"));
         assert!(game.notes.iter().any(level), "{:?}", game.notes);
-        // A game played with them, counted.
-        assert_eq!(&game.played[..], &[(mira, 1)]);
+        // A win against them counted, and nothing else.
+        let won = usize::from(total == 6);
+        assert_eq!(game.wins.len(), won);
     }
 
     /// A card with no room for it is lost: a trap says so.

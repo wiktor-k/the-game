@@ -317,7 +317,7 @@
         (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat))
         (say "I sell what I catch. Come back now and then!"))
       ("Cards"
-        (cards hunter (deck hunter-card owl-card snake-card skull-card mushroom-card mouse-card) (skill 2))
+        (cards hunter (deck mouse-card slime-card mushroom-card bat-card snake-card owl-card skull-card hunter-card) (skill 2))
         (if (won)
           (say "Ha! You play like a fox. It's yours.")
           (if (lost)
@@ -351,7 +351,7 @@
   (if (enough-cards)
     (do
       (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")
-      (cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
+      (cards bear (deck slime-card larva-card mushroom-card bat-card spider-card racoon-card bear-card) (skill 1))
       (if (won)
         (say "The bear grunts and lumbers off into the trees.")
         (say "The bear hugs its cards and lumbers off into the trees.")))

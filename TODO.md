@@ -26,6 +26,9 @@
   spells, techniques, their Rust animations removed. Steal and Card,
   healing, Mirror, revives, vanishing, the ambush's smoke and doubles stay
   built in; doubles later, maybe composed of other shows.
+- A card game simulator (asked 2026-12-19): bots playing hands against
+  each opponent as their window and bonus grow with wins, to tune decks,
+  skills, `WINS_A_CARD` and `WINS_A_STEP`.
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'

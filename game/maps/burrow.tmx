@@ -183,7 +183,7 @@
         (&quot;Give cards&quot; (set here:snake-cards))
         (&quot;Wares&quot; (set here:snake-wares))
         (&quot;Play&quot;
-          (cards snake (deck zero-card snake-card spider-card owl-card eye-card) (skill 2))
+          (cards snake (deck zero-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 2))
           (if (won)
             (say &quot;Sss... you play like a snake yourself. Take it.&quot;)
             (if (lost)

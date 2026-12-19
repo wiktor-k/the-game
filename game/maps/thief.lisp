@@ -8,7 +8,7 @@
                (if (enough-cards)
                  (ask "We need to settle it like real men..."
                    ("Let's go!"
-                     (cards thief (deck racoon-card spider-card skull-card flam-card eye-card) (skill 2))
+                     (cards thief (deck larva-card bat-card spider-card racoon-card eye-card skull-card flam-card) (skill 2))
                      (if (won)
                        (do (say "Nice. Okay, I can let you on a little secret...")
                          (give thief-scroll)

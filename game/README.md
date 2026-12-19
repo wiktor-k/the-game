@@ -670,13 +670,16 @@ and the level its strength (to 15), a gold pip beside it for each
 level: once the game's over, a card that went up one sparkles on the
 board, its new pip there, and a note after the game says so. The player keeps `MAX_CARDS`;
 one more is lost, and traps.
-Opponents play their own of each card in their deck, better (`Card::theirs`:
-a level for each step past the first, maybe one more, and from step 2
-maybe an arrow more, at 3 maybe two) a step every `GAMES_A_STEP` (5)
-games they've played with the party, any outcome, friendly too, up to
-their skill (`duel::bonus`), so first games are against plain cards; how
-well they play is their skill all along. The games played are saved,
-by opponent.
+Opponents play their own of each card in their deck: from `WINDOW` (6)
+of it, weakest first whatever the order it's listed in, moving a card
+up every `WINS_A_CARD` (3) games the party has won against them till it
+holds their strongest (`duel::window`); and better (`Card::theirs`: a
+level for each step past the first, maybe one more, and from step 2
+maybe an arrow more, at 3 maybe two) a step every `WINS_A_STEP` (5)
+wins, up to their skill (`duel::bonus`). Only wins count, friendly ones
+too, so losing never makes it harder; first games are against their
+weakest, plain. How well they play is their skill all along. The wins
+are saved, by opponent.
 Cards change hands as they are. Picking a hand, A on a kind whose cards
 differ asks which, best first (by level, then arrows); the Cards and
 the picker show the best of each kind, and in the Cards, A on a kind
@@ -691,8 +694,8 @@ menu has a Save tab too.
 
 A save holds the flags, items, cards (each with its arrows and
 experience; older saves' come as their kind has them), the last hand
-played, the cards opponents won and the games each played (none in older
-saves), gold, party (and who left it) and
+played, the cards opponents won and the games won against each (none in
+older saves), gold, party (and who left it) and
 where the player stands, naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K

@@ -598,7 +598,7 @@
   (when (has card-case)
     (ask &quot;I'm better at cards. Master even lent me his! A game?&quot;
       (&quot;Yes&quot;
-        (cards student (deck master-card skull-card snake-card bat-card mushroom-card flam-card) (skill 2))
+        (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0))
         (if (won)
           (say &quot;Oh no. Please don't tell Master.&quot;)
           (if (lost)
@@ -651,10 +651,10 @@
           (say &quot;I'd trade my lucky card for some takoyaki...&quot;))))
     (ask &quot;You've got cards? Play me! For fun, or for real?&quot;
       (&quot;For fun&quot;
-        (cards kid (deck mushroom-card bat-card snake-card owl-card eye-card slime-card) (skill 3) friendly)
+        (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3) friendly)
         (if (won) (say &quot;Lucky! Again, again!&quot;) (when (lost) (say &quot;Too easy!&quot;))))
       (&quot;For real&quot;
-        (cards kid (deck mushroom-card bat-card snake-card owl-card eye-card slime-card) (skill 3))
+        (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3))
         (if (won)
           (say &quot;No fair! ...Fine, take it.&quot;)
           (if (lost)

@@ -17,7 +17,7 @@ use crate::{
         ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::{Card, Collection, HAND},
-    duel::{Played, Taken},
+    duel::{Taken, Wins},
     items::{self, Party, Stats},
     scaled::Dim,
     skills::{self, Socketed},
@@ -49,8 +49,8 @@ pub struct Save {
     pub hand: heapless::Vec<u8, HAND>,
     /// Cards opponents won, to win back: by a hash of who, see [`hash`].
     pub taken: Taken,
-    /// Games each opponent has played, by a hash of who.
-    pub played: Played,
+    /// Games won against each opponent, by a hash of who.
+    pub wins: Wins,
     pub party: Party,
     /// Those who left the party, as they were.
     pub bench: Party,
@@ -359,9 +359,9 @@ impl Save {
             w.name(CARD_IDS[usize::from(c.card)]);
             w.put(&[c.arrows, c.exp]);
         }
-        // Games played with each opponent.
-        w.put(&[self.played.len() as u8]);
-        for &(who, games) in &self.played {
+        // Games won against each opponent.
+        w.put(&[self.wins.len() as u8]);
+        for &(who, games) in &self.wins {
             w.put(&who.to_le_bytes());
             w.put(&[games]);
         }
@@ -443,14 +443,14 @@ impl Save {
         if let Some((own, won)) = r.cards() {
             (cards, taken) = (own, won);
         }
-        // Games played with each opponent after that; none in older saves.
-        let mut played = Played::new();
+        // Games won against each opponent after that; none in older saves.
+        let mut wins = Wins::new();
         if let Some(n) = r.u8() {
             for _ in 0..n {
                 let (Some(who), Some(games)) = (r.u32(), r.u8()) else {
                     break;
                 };
-                let _ = played.push((who, games));
+                let _ = wins.push((who, games));
             }
         }
         (!party.is_empty()).then_some(Self {
@@ -465,7 +465,7 @@ impl Save {
             cards,
             hand,
             taken,
-            played,
+            wins,
             party,
             bench,
             order,
@@ -818,7 +818,7 @@ mod tests {
                 (hash(b"guard"), Card::plain(0)),
             ])
             .unwrap(),
-            played: Played::from_slice(&[(hash(b"mira"), 7), (hash(b"guard"), 1)]).unwrap(),
+            wins: Wins::from_slice(&[(hash(b"mira"), 7), (hash(b"guard"), 1)]).unwrap(),
             party,
             bench: Party::from_slice(&[Stats {
                 attack: 5,
@@ -870,29 +870,29 @@ mod tests {
     /// The bytes the cards' own arrows and experience take, last.
     fn tail(save: &Save) -> usize {
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len() + played(save)
+        1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len() + wins(save)
     }
 
-    /// How long the games played with opponents are, at the end.
-    fn played(save: &Save) -> usize {
-        1 + 5 * save.played.len()
+    /// How long the games won against opponents are, at the end.
+    fn wins(save: &Save) -> usize {
+        1 + 5 * save.wins.len()
     }
 
-    /// Saves from before the games played with opponents were kept load
-    /// with none played.
+    /// Saves from before the games won against opponents were kept load
+    /// with none won.
     #[test]
-    fn older_saves_have_no_games_played() {
+    fn older_saves_have_no_wins() {
         let save = save();
         let bytes = save.encode();
         let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
         let mut old: heapless::Vec<u8, SAVE_SIZE> =
-            heapless::Vec::from_slice(&bytes[..len - 4 - played(&save)]).unwrap();
+            heapless::Vec::from_slice(&bytes[..len - 4 - wins(&save)]).unwrap();
         let new_len = (old.len() + 4) as u16;
         old[3..5].copy_from_slice(&new_len.to_le_bytes());
         let sum = hash(&old);
         let _ = old.extend_from_slice(&sum.to_le_bytes());
         let back = Save::decode(&old).expect("didn't load");
-        assert!(back.played.is_empty());
+        assert!(back.wins.is_empty());
         assert_eq!(back.taken.len(), 2);
     }
 
@@ -1059,7 +1059,7 @@ mod tests {
         save.hand = heapless::Vec::from_slice(&[0; HAND]).unwrap();
         let won = (0, Card::plain(0));
         save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();
-        save.played = core::iter::repeat_n((0, 99), crate::duel::PLAYED).collect();
+        save.wins = core::iter::repeat_n((0, 99), crate::duel::WINS).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more flags than there are now.
