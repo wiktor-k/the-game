@@ -9103,11 +9103,14 @@ mod battle_tests {
         fn battle(game: &Game) -> &crate::battle::Battle {
             game.battle.as_ref().expect("no battle")
         }
+        // Hurt, so a drain shows, but outlasting the fight however the
+        // rolls go: it's kept at 10 HP.
         for _ in 0..5000 {
             if battle(&game).message() == "Drain!" {
                 break;
             }
             if battle(&game).commanding() {
+                game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
                 // Attack the first monster, the bat.
                 game.update(A);
                 game.update(Buttons::default());

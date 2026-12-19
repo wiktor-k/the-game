@@ -19,8 +19,10 @@
 ;   the target's, from 25 to 95 times in a hundred.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
 ;   placed without a `reach`.
-; - (routine …): optional, what it does on the map, over and over, placed
-;   without a script or an ambush: map script steps, among them (doze
+; - (routine [name] …): optional, what it does on the map, over and over,
+;   placed without a script or an ambush, starting a random while in so
+;   two don't go in step; one unnamed, the default, and any named ones, for
+;   a placed monster's `routine` property to pick: map script steps, among them (doze
 ;   ticks), asleep, seeing nothing, woken by the leader within a tile unless
 ;   sneaking; (eat ticks) and (chat ticks), seeing half as far; (dance
 ;   ticks), hopping and turning about.
@@ -85,6 +87,8 @@
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (about "Splits when struck.")
   (routine (wander 2) (wait 40) (wander 2) (one-of (dance 150) (wait 60)) (wander 2) (wait 60))
+  (routine lazy (wait 120) (wander 1) (doze 400))
+  (routine dancer (dance 300) (wander 2) (wait 30))
   (rare gold-slime 5)
   (on hit (when (chance 25) (say "The slime splits!") (split)))
   (on dead (drop question-seed 1) (drop ice-scroll 4) (drop slime-card 5) (drop mind-scroll 6) (drop onigiri 30) (drop apple 50)))
@@ -97,6 +101,8 @@
   (about "Drinks blood to heal.")
   (sight 2)
   (routine (wander 3) (wait 20) (wander 3) (wait 20) (wander 3) (doze 360))
+  (routine restless (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (doze 60))
+  (routine sleepy (doze 900) (wander 1) (wait 60))
   (immune rock)
   (on turn
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))

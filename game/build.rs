@@ -1901,14 +1901,29 @@ fn convert_npc(
             let code = fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
             (code, Some(path))
         }
-        // A monster does what its kind does, unless it lies in ambush.
+        // A monster does what its kind does, the routine named if any,
+        // unless it lies in ambush.
         (None, None) => match monster {
             Some(m) if !matches!(props.get("ambush"), Some(BoolValue(true))) => {
-                let routine = &ctx.monsters[usize::from(m)].routine;
-                (routine.clone().unwrap_or_default(), None)
+                let name = match props.get("routine") {
+                    Some(StringValue(name)) => Some(name.clone()),
+                    _ => None,
+                };
+                let kind = &ctx.monsters[usize::from(m)];
+                match kind.routines.iter().find(|(n, _)| *n == name) {
+                    Some((_, source)) => (source.clone(), None),
+                    None if name.is_none() => (String::new(), None),
+                    None => return Err(format!("{} has no routine {name:?}", kind.id)),
+                }
+            }
+            _ if props.contains_key("routine") => {
+                return Err("a routine is for monsters not in ambush".into());
             }
             _ => (String::new(), None),
         },
+        _ if props.contains_key("routine") => {
+            return Err("a routine or a script, not both".into());
+        }
         _ => return Err("use either script or script-file".into()),
     };
     let level = match props.get("level") {

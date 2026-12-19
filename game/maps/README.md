@@ -137,6 +137,10 @@ object, placed where its feet are. Properties:
   day.
 - `defeated`: for monsters, a flag set when it's beaten. It stays gone, also
   after the map is entered again, unless it has `away`.
+- `routine`: for a monster, which of its kind's named routines it does
+  (`monsters.lisp`), instead of the unnamed one; not with a `script`, which
+  replaces the routine, nor in ambush. An empty `(on start)` script keeps it
+  standing still.
 - `reach`: for monsters, how far in tiles it sees the player coming and
   attacks (by default its kind's `(sight n)`, see `monsters.lisp`; 0 is
   touching it), less while it's busy (see `game/README.md`): only ahead of it, in the quarter

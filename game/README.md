@@ -256,7 +256,9 @@ The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
 (or a character's, for a monster that looks like a person). In a map, a
 point object with a `monster` property naming one places it; a `sprite`
 gives it other looks. It does its kind's `(routine …)` there, over and
-over, unless it has a `script` of its own or lies in ambush: wandering
+over, or the routine its `routine` property names, starting a random
+while in so two don't go in step, unless it has a `script` of its own or
+lies in ambush: wandering
 and waiting, and being busy for a while (`npc::Idle`), which changes what
 it sees (`Npc::sight`):
 

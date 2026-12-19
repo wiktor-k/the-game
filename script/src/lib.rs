@@ -2263,9 +2263,11 @@ pub struct Monster {
     /// How far ahead it sees, in tiles, placed without a `reach`:
     /// `(sight n)`, 1 if not given.
     pub sight: u8,
-    /// What it does on the map, placed without a script of its own: an NPC
-    /// script, `(on start (loop …))` of `(routine …)`'s steps.
-    pub routine: Option<String>,
+    /// What it does on the map, placed without a script of its own: NPC
+    /// scripts made of `(routine [name] …)`'s steps, the unnamed one by
+    /// default, a named one picked by a `routine` property. Each starts a
+    /// random while in, then loops, so two of a kind don't go in step.
+    pub routines: Vec<(Option<String>, String)>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -2315,7 +2317,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             rare: None,
             steals: Vec::new(),
             sight: 1,
-            routine: None,
+            routines: Vec::new(),
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -2345,13 +2347,24 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                     m.sight = int(n, 0..=8)? as u8;
                     continue;
                 }
-                ("routine", steps, line) => {
+                ("routine", args, line) => {
+                    let (name, steps) = match args {
+                        [Expr::Symbol(name, _), steps @ ..] => (Some(name.clone()), steps),
+                        steps => (None, steps),
+                    };
+                    if m.routines.iter().any(|(n, _)| *n == name) {
+                        return Err(format!("line {line}: {id} has that routine already"));
+                    }
                     let steps: Vec<String> = steps.iter().map(|s| s.to_string()).collect();
-                    let source = format!("(on start (loop {}))", steps.join(" "));
+                    let source = format!(
+                        "(on start (one-of (wait 1) (wait 30) (wait 60) (wait 90) (wait 120)) \
+                         (loop {}))",
+                        steps.join(" ")
+                    );
                     // Checked here, compiled for each one placed.
                     compile(&source, flags, defs)
                         .map_err(|e| format!("line {line}: {id}'s routine: {e}"))?;
-                    m.routine = Some(source);
+                    m.routines.push((name, source));
                     continue;
                 }
                 ("rare", [kind, n], _) => {
@@ -5297,6 +5310,23 @@ mod tests {
         assert_eq!(talk(src, &mut state), ["clean"]);
         let monster = r#"(monster g "G" "G" (hp 1) (speed 1) (on turn (lift-curse)))"#;
         assert!(monsters_of(monster).is_err());
+    }
+
+    /// A monster's routines: the unnamed one and named ones, each name
+    /// once, each starting a random while in.
+    #[test]
+    fn routines_by_name() {
+        let kind = |routines: &str| {
+            monsters_of(&format!(
+                r#"(monster g "G" "G" (hp 1) (speed 1) {routines})"#
+            ))
+        };
+        let g = kind("(routine (wander 2)) (routine sleepy (doze 600))").unwrap();
+        let names: Vec<_> = g[0].routines.iter().map(|(n, _)| n.as_deref()).collect();
+        assert_eq!(names, [None, Some("sleepy")]);
+        assert!(g[0].routines[1].1.contains("(one-of (wait 1)"));
+        assert!(kind("(routine a (wander 2)) (routine a (wait 1))").is_err());
+        assert!(kind("(routine a (fly 2))").is_err());
     }
 
     /// Arithmetic: from the left, never below 0; dividing by 0 is a
