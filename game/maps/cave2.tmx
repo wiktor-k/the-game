@@ -404,6 +404,7 @@
    <properties>
     <property name="level" type="int" value="1"/>
     <property name="monster" value="bat"/>
+    <property name="routine" value="restless"/>
    </properties>
    <point/>
   </object>
