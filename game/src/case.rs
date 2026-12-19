@@ -282,15 +282,17 @@ pub fn draw_copies<D: DrawTarget<Color = Rgb565>>(
         let face = owned.0[usize::from(i)].placed(Side::You, i);
         cards::draw_face(d, face, spot, HELD)?;
         if k == at {
-            let frame = Rectangle::new(spot - Point::new(2, 2), Size::new(HELD + 4, HELD + 4));
-            frame
-                .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
-                .draw(d)?;
             let mut level = heapless::String::<8>::new();
             let _ = write!(level, "Lv {}", face.level());
             ui::text_right(d, &level, Point::new(110, top), GREY)?;
         }
     }
+    // The frame round the one chosen, over its neighbours' edges.
+    let spot = spot(at - first);
+    let frame = Rectangle::new(spot - Point::new(2, 2), Size::new(HELD + 4, HELD + 4));
+    frame
+        .into_styled(PrimitiveStyle::with_stroke(WHITE, 1))
+        .draw(d)?;
     let middle = top + 15 + HELD as i32 / 2;
     if first > 0 {
         ui::left_arrow(d, Point::new(7, middle))?;
