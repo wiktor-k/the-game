@@ -703,6 +703,10 @@ fn journey(
     if player.gear == Gear::SlotsThenPower {
         outfit(&mut party, &mut bag, false);
     }
+    // Those joining just before it, as they come.
+    for &c in &way.late {
+        let _ = party.push(Stats::new(c));
+    }
     let came = party.clone();
     let (had, left) = (bag, gold);
     let ran = fight(&way.boss, &mut party, &mut bag, &mut gold, seed, player);

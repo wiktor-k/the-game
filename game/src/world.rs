@@ -998,6 +998,9 @@ pub(crate) struct Way {
     pub items: Vec<u16>,
     /// Who's in the party by then.
     pub members: Vec<u16>,
+    /// Who joins in the fight's own script, just before it, as they come
+    /// (Hana, hurt, at the ambush): no rest for them first.
+    pub late: Vec<u16>,
     /// The monsters met before, in the order they're reached, grouped as
     /// the game does: touching one, those near it join; no bosses. On which
     /// map each group is.
@@ -1030,10 +1033,34 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         .filter(|&(i, &got)| got < round && given(i))
         .map(|(&i, _)| i)
         .collect();
-    let members = (have.members.iter())
+    // Those joining by then, and those the fight's own script has join
+    // first, through events it triggers on the map (Hana, at the ambush).
+    let events: Vec<&str> = (met.path.gains.iter())
+        .take_while(|&g| *g != Gain::Fight(boss))
+        .filter_map(|g| match g {
+            Gain::Event(e) => Some(*e),
+            _ => None,
+        })
+        .collect();
+    let joining = (world.rules.iter())
+        .filter(|r| {
+            r.map == met.map && matches!(r.trigger, Trigger::Event(e) if events.contains(&e))
+        })
+        .flat_map(|r| &r.path.gains)
+        .filter_map(|g| match g {
+            Gain::Member(c) => Some(*c),
+            _ => None,
+        });
+    let members: Vec<u16> = (have.members.iter())
         .filter(|&(_, &got)| got <= round)
         .map(|(&c, _)| c)
         .collect();
+    let mut late: Vec<u16> = Vec::new();
+    for c in joining {
+        if !members.contains(&c) && !late.contains(&c) {
+            late.push(c);
+        }
+    }
     // Every monster standing where they go by then, as it's reached.
     let mut standing: Vec<(usize, usize, usize)> = (world.rules.iter().enumerate())
         .filter_map(|(r, rule)| {
@@ -1127,6 +1154,7 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         round,
         items,
         members,
+        late,
         foes,
         boss: boss_group,
         flags,
