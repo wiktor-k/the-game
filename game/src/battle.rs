@@ -771,6 +771,8 @@ pub struct Battle {
     /// "Got" notes otherwise, once the game takes them.
     pub drops: heapless::Vec<(Gain, u8), 8>,
     dropped_cards: [u8; CARD_COUNT],
+    /// Of those, how many an overkilled monster left: a level up.
+    levelled_cards: [u8; CARD_COUNT],
     /// Events monsters' scripts triggered, see [`Battle::events`].
     events: heapless::Vec<&'static str, 4>,
     /// A fallen monster doing one last thing, to vanish after.
@@ -918,6 +920,7 @@ impl Battle {
             dropped: [0; ITEM_COUNT],
             caught: heapless::Vec::new(),
             dropped_cards: [0; CARD_COUNT],
+            levelled_cards: [0; CARD_COUNT],
             events: heapless::Vec::new(),
             drops: heapless::Vec::new(),
             dying: None,
@@ -1124,10 +1127,17 @@ impl Battle {
         self.using
     }
 
+    /// What was left goes in the bag and the Cards.
+    #[cfg(test)]
+    pub fn take_drops(&mut self, inventory: &mut [u8], cards: &mut cards::Collection) {
+        self.collect(inventory, cards);
+    }
+
     /// What monster `e` leaves behind as it falls, alone: items, cards.
     #[cfg(test)]
     pub fn leaves(&mut self, e: usize) -> (u32, u32) {
         (self.dropped, self.dropped_cards) = ([0; ITEM_COUNT], [0; CARD_COUNT]);
+        self.levelled_cards = [0; CARD_COUNT];
         self.decide(e, self.enemies[e].def.dead);
         let sum = |counts: &[u8]| counts.iter().map(|&n| u32::from(n)).sum();
         (sum(&self.dropped), sum(&self.dropped_cards))
@@ -3195,6 +3205,7 @@ impl Battle {
     fn collect(&mut self, inventory: &mut [u8], cards: &mut cards::Collection) -> bool {
         let items = core::mem::replace(&mut self.dropped, [0; ITEM_COUNT]);
         let cards_left = core::mem::replace(&mut self.dropped_cards, [0; CARD_COUNT]);
+        let mut levelled = core::mem::replace(&mut self.levelled_cards, [0; CARD_COUNT]);
         let mut any = false;
         let gains = (items.into_iter().enumerate())
             .map(|(item, n)| (Gain::Item(item), n))
@@ -3205,7 +3216,12 @@ impl Battle {
                 Gain::Item(item) => items::add(&mut inventory[item], n),
                 Gain::Card(card) => {
                     for _ in 0..n {
-                        cards.add(cards::Card::new(card, &mut self.rng));
+                        let mut new = cards::Card::new(card, &mut self.rng);
+                        if levelled[card] > 0 {
+                            levelled[card] -= 1;
+                            new.exp = cards::LEVELS[0];
+                        }
+                        cards.add(new);
                     }
                 }
                 Gain::Cards => {}
@@ -3364,6 +3380,11 @@ impl Battle {
                 {
                     let n = &mut self.dropped_cards[usize::from(card)];
                     *n = n.saturating_add(1);
+                    // An overkill's comes a level up.
+                    if twice {
+                        let n = &mut self.levelled_cards[usize::from(card)];
+                        *n = n.saturating_add(1);
+                    }
                 }
                 Op::Jump(target) => pc = usize::from(target),
                 // One of the jumps after it, at random.

@@ -296,7 +296,7 @@ Overkill, as in Final Fantasy X: a blow that fells a monster and does at
 least its max HP shows a small orange "OVERKILL" over the number. Its AP
 count half again, as does the HP it took towards mastering the skill that
 did it, and each of its drops gets two goes, as if the rarer of two were
-left. Both numbers are constants in `game/src/battle.rs`: `OVERKILL`, the
+left; a card it leaves comes a level up (`Battle::levelled_cards`). Both numbers are constants in `game/src/battle.rs`: `OVERKILL`, the
 blow in a hundred of the max HP, and `OVERKILL_BONUS`, what AP and HP
 count, in a hundred.
 

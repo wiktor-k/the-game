@@ -8630,7 +8630,7 @@ mod battle_tests {
 
     /// A big enough blow that fells a monster is an overkill, as in Final
     /// Fantasy X: its AP count more, and its drop has two goes, so as if
-    /// the rarer of two were left.
+    /// the rarer of two were left; a card it leaves comes a level up.
     #[test]
     fn overkills() {
         let mut game = fight(0);
@@ -8658,6 +8658,19 @@ mod battle_tests {
         battle.set_overkilled(0);
         let items: u32 = (0..1000).map(|_| battle.leaves(0).0).sum();
         assert!((850..950).contains(&items), "{items} drops");
+        // A card it leaves comes a level up.
+        battle.cards = true;
+        while battle.leaves(0).1 == 0 {}
+        let (mut bag, mut cards) = ([0; assets::ITEM_COUNT], cards::Collection::default());
+        battle.take_drops(&mut bag, &mut cards);
+        assert_eq!(
+            cards
+                .0
+                .iter()
+                .map(|c| c.level())
+                .collect::<std::vec::Vec<_>>(),
+            [1]
+        );
     }
 
     /// In a locked scene, what's said stays up however far the player is
