@@ -2,7 +2,7 @@
 ; Cards, up for a game.
 (on interact
   (face player)
-  (when (has card-case)
+  (if (has card-case)
     (ask "Standing here is dull. A game of cards?"
       ("Yes"
         (cards guard (deck mouse-card slime-card larva-card snake-card owl-card eye-card skull-card flam-card guard-card) (skill 1))
