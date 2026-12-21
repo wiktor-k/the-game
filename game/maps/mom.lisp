@@ -15,8 +15,7 @@
   (walk down 1)
   (face player)
   (say "Wait, dear! Before you go..."
-       "Take this. It's been in our family for generations."
-       "It keeps whoever wears it safe.")
+       "Take your grandfather's amulet.")
   (give amulet)
   (say "Now off you go. The elder is waiting!")
   (set got-amulet)
