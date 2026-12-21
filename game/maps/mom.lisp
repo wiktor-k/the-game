@@ -1,15 +1,13 @@
 ; Mom, at home: an allowance, the Amulet as the Hero first leaves, her old
 ; card once it's found in the bookshelf, and cooking once the Gold Cup's
 ; found.
-(on start
-  (loop
-    (when mom-saw-card
-      (clear mom-saw-card)
-      (face player)
-      (say "Oh, my old card! I don't play anymore, dear. Take it, if you like.")
-      (give mom-card)
-      (face down))
-    (wait 1)))
+(on event mom-saw-card
+  (lock)
+  (face player)
+  (say "Oh, my old card! I don't play anymore, dear. Take it, if you like.")
+  (give mom-card)
+  (face down)
+  (wait 1))
 
 (on event mom-calls
   (lock)

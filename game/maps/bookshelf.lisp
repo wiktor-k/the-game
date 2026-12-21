@@ -7,7 +7,7 @@
       (do
         (say "Between the books, a card... with Mom on it!")
         (set mom-card-found)
-        (set mom-saw-card))
+        (trigger mom-saw-card))
       (say "Between the books, a little picture of Mom."))))
 
 (test "Mom's card, with the Cards"
