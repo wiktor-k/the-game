@@ -134,12 +134,8 @@
 ; Amulet (her (on event mom-calls …)); the way's shut until she has.
 (on start (when got-amulet (hide)))
 (on touch
-  (lock)
   (hide)
-  (trigger mom-calls)
-  (loop
-    (when got-amulet (break))
-    (wait 1)))</property>
+  (trigger mom-calls))</property>
    </properties>
   </object>
   <object id="5" name="Mom" x="104" y="46">

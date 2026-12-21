@@ -12,6 +12,7 @@
     (wait 1)))
 
 (on event mom-calls
+  (lock)
   (face player)
   (walk down 1)
   (face player)
