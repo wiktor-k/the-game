@@ -116,15 +116,14 @@
     (set woke-up)
     (wake)
     (say &quot;Good morning, Hero!&quot;
-         &quot;The elder is waiting for you. Don't keep him waiting!&quot;)))
+         &quot;The elder is waiting for you.&quot;)))
 
 (on interact
-  (ask &quot;Your own bed. Rest a while?&quot;
-    (&quot;Yes, please.&quot;
+  (ask &quot;Rest a while?&quot;
+    (&quot;Yes&quot;
       (sleep)
-      (heal)
-      (say &quot;You wake up rested. Everyone is in top shape.&quot;))
-    (&quot;Not now.&quot;)))</property>
+      (heal))
+    (&quot;No&quot;)))</property>
    </properties>
    <point/>
   </object>
