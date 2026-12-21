@@ -2,7 +2,6 @@
 ; Cards, up for a game.
 (on interact
   (face player)
-  (say "Your permit's in order. Be careful down there.")
   (when (has card-case)
     (ask "Standing here is dull. A game of cards?"
       ("Yes"
@@ -13,4 +12,6 @@
             (say "The guard wins! I'll keep that one."
                  "Win a rematch, and it's yours again.")
             (say "Another time, then."))))
-      ("Not now"))))
+      ("Not now"))
+      (say "Your permit's in order. Be careful down there.")
+))
