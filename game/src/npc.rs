@@ -409,9 +409,13 @@ const WANDER: [Dir; 4] = [Dir::Up, Dir::Right, Dir::Down, Dir::Left];
 /// Whether someone in the party knows `spell` or the bag holds a scroll
 /// of it.
 fn castable(world: &World, spell: usize) -> bool {
-    let scroll = (0..world.inventory.len())
-        .any(|i| world.inventory[i] > 0 && skills::taught(i) == Some(spell));
-    scroll || world.party.iter().any(|s| s.learnt[spell] > 0)
+    can_cast(world.party, world.inventory, spell)
+}
+
+/// Whether someone in `party` knows `spell` or a scroll of it is in the bag.
+pub fn can_cast(party: &Party, inventory: &[u8], spell: usize) -> bool {
+    let scroll = (0..inventory.len()).any(|i| inventory[i] > 0 && skills::taught(i) == Some(spell));
+    scroll || party.iter().any(|s| s.learnt[spell] > 0)
 }
 
 /// The next of `rng`'s numbers, xorshift.
@@ -985,9 +989,19 @@ impl Npc {
         }
     }
 
-    /// Whether it has an `(on cast …)` section, for Y on the field.
-    pub fn casts(&self) -> bool {
-        self.def.events.iter().any(|&(e, _)| e == CAST_EVENT)
+    /// Whether Y at it would do something: it has an `(on cast …)`
+    /// section, and one asking for a spell has an `(on cast else …)`, or
+    /// one of its spells is `castable`, or the `flute` is of use.
+    pub fn takes(&self, castable: impl Fn(usize) -> bool, flute: bool) -> bool {
+        let Some(&(_, start)) = self.def.events.iter().find(|&&(e, _)| e == CAST_EVENT) else {
+            return false;
+        };
+        match self.def.ops.get(usize::from(start)) {
+            Some(Op::AskCast {
+                spells, otherwise, ..
+            }) => otherwise.is_some() || flute || spells.iter().any(|&s| castable(usize::from(s))),
+            _ => true,
+        }
     }
 
     /// Runs its `(on event name …)` section if it has one, like talking.

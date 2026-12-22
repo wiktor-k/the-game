@@ -79,20 +79,23 @@ impl Map {
         Size::new(self.data.width, self.data.height) * TILE as u32
     }
 
-    /// The water to fish in at `at`, if any.
+    /// The water to fish in at `at`, if any and not frozen over.
     pub fn fishing_at(&self, at: Point) -> Option<&'static Water> {
+        if self.iced(at.x.div_euclid(TILE), at.y.div_euclid(TILE)) {
+            return None;
+        }
         self.data
             .fishing
             .iter()
             .find(|water| water.area.contains(at))
     }
 
-    /// The warp whose area contains `feet`.
     /// The map's warps.
     pub fn warps(&self) -> &'static [Warp] {
         self.data.warps
     }
 
+    /// The warp whose area contains `feet`.
     pub fn warp_at(&self, feet: Point) -> Option<&'static Warp> {
         self.data.warps.iter().find(|warp| warp.area.contains(feet))
     }

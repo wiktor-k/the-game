@@ -3063,9 +3063,10 @@ impl Game {
         let p = &self.player;
         let target = (2..=CAST_REACH / 4).find_map(|k| {
             let at = p.feet() + p.dir.delta() * (k * 4);
+            let castable = |s| npc::can_cast(&self.party, &self.inventory, s);
             self.npcs.iter().position(|npc| {
                 npc.present()
-                    && npc.casts()
+                    && npc.takes(castable, flute)
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(at)
             })
@@ -4604,8 +4605,13 @@ mod tests {
         let start = game.player.pos;
         press(&mut game, up, 40);
         assert!(game.player.hitbox().top_left.y >= 96, "through the shoot");
+        // Its Y hint only once someone can cast Care.
+        let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
+        game.party[0].learnt[fire] = 1;
+        assert!(!game.y_lit(), "lit without Care");
         let care = assets::SKILL_IDS.iter().position(|&s| s == "heal").unwrap();
         game.party[0].learnt[care] = 1;
+        assert!(game.y_lit(), "out with Care");
         tap(&mut game, PRESS_A);
         assert!(game.menu.is_some(), "no picker");
         tap(&mut game, PRESS_A);
@@ -5573,6 +5579,19 @@ mod tests {
         wait_for_a_bite(&mut game);
         tap(&mut game, PRESS_A);
         assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
+    }
+
+    /// No casting on ice: the water ahead frozen over, A doesn't cast.
+    #[test]
+    fn no_fishing_on_ice() {
+        let mut game = by_the_river();
+        game.inventory[assets::FISHING_ROD] = 1;
+        let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
+        let at = map::tile_of(float);
+        assert!(game.map.freeze(at.x, at.y), "no water to freeze at {at}");
+        assert!(Fishing::water(&game.map, game.player.feet(), Dir::Up).is_none());
+        tap(&mut game, PRESS_A);
+        assert!(game.fishing.is_none());
     }
 
     /// A bite left too long gets away, and says so.
