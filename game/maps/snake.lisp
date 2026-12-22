@@ -8,9 +8,7 @@
     (say "A snake! It rears up, hissing.")
     (say "Easy, easy! Put those away. If I wanted to bite, you'd know it.")
     (pose stand)
-    (say "I collect cards. Bring me yours and I pay in scales, my own:"
-         "each card's worth its strength. Scales buy my wares."
-         "Talk to me when you're ready.")))
+    (say "I collect cards. Bring me yours and we can strike a deal.")))
 (on interact
   (face player)
   ; A full row of the Cards, five kinds, its cards' strength twice in

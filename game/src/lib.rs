@@ -5615,7 +5615,7 @@ mod tests {
         assert_eq!(has(&game, "permit"), 0);
         let _ = game.party.push(Stats::new(1));
         tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 40).contains("Gold Cup"));
+        assert!(said(&mut game, 40).contains("Gold one"));
         assert_eq!(has(&game, "permit"), 1);
         assert_eq!(has(&game, "smoke-bomb"), 3);
         assert_eq!(has(&game, "silver-cup"), 1);

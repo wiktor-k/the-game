@@ -91,7 +91,7 @@
   (at Mom)
   (press down 40)
   (talk)
-  (expect (said "generations"))
+  (expect (said "amulet"))
   (expect (and (has amulet) got-amulet)))
 
 (test "the herb's picked"
