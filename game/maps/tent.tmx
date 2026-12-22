@@ -37,10 +37,10 @@
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,463,464,0,0,368,369,495,0,
+0,0,0,0,0,345,0,0,0,
+0,463,464,0,0,368,369,495,496,
 0,486,487,0,0,0,0,0,0,
-0,0,0,0,0,0,0,441,0,
+0,492,493,0,0,0,0,441,0,
 0,515,516,0,0,0,512,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0
@@ -78,7 +78,7 @@
    <properties>
     <property name="icon" value="apple"/>
     <property name="script">(on interact
-  (say "A basket of apples. Surely nobody will miss two.")
+  (say &quot;A basket of apples. Surely nobody will miss two.&quot;)
   (set tent-apples)
   (give apple 2))</property>
     <property name="unless" value="tent-apples"/>
@@ -88,20 +88,20 @@
   <object id="4" name="journal" x="96" y="96" width="16" height="16">
    <properties>
     <property name="script">(on interact
-  (say "A hunting journal: page after page of bear tracks."
-       "On the last one, a sketch of a very angry bear."))</property>
+  (say &quot;A hunting journal: page after page of bear tracks.&quot;
+       &quot;On the last one, a sketch of a very angry bear.&quot;))</property>
    </properties>
   </object>
   <object id="5" name="bedroll" x="80" y="48" width="32" height="16">
    <properties>
     <property name="script">(on interact
-  (say "A bedroll. It smells of smoke and pine needles."))</property>
+  (say &quot;A bedroll. It smells of smoke and pine needles.&quot;))</property>
    </properties>
   </object>
   <object id="6" name="barrel" x="16" y="64" width="32" height="16">
    <properties>
     <property name="script">(on interact
-  (say "A barrel of salt, for the meat. The lid is nailed shut."))</property>
+  (say &quot;A barrel of salt, for the meat. The lid is nailed shut.&quot;))</property>
    </properties>
   </object>
  </objectgroup>
