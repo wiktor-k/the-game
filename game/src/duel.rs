@@ -233,6 +233,11 @@ pub struct Duel {
 }
 
 impl Duel {
+    /// Whether the copies of a kind are up, to choose which to play.
+    pub fn choosing(&self) -> bool {
+        self.which.is_some()
+    }
+
     /// A game against someone whose hand is the cards they `won` from the
     /// player, newest first, so they can be won back, then cards from
     /// `deck` (by index into `CARDS`), but for one of a kind the player

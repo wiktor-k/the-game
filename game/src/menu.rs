@@ -415,7 +415,11 @@ impl Menu {
         self.message_ticks = MESSAGE_TICKS;
     }
 
-    /// Handles a tick with the buttons newly `pressed`.
+    /// Whether the Cards are open on the copies of a kind.
+    pub fn browsing_cards(&self) -> bool {
+        self.case.as_ref().is_some_and(Case::browsing)
+    }
+
     /// A tick of the Cards, if they're open: B closes them, unless a kind
     /// is being browsed; the player's `cards`. None if they're not open.
     pub fn case_update(
@@ -434,6 +438,7 @@ impl Menu {
         )
     }
 
+    /// Handles a tick with the buttons newly `pressed`.
     pub fn update(
         &mut self,
         pressed: Buttons,

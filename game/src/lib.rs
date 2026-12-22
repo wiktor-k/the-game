@@ -304,8 +304,8 @@ pub struct Buttons {
     pub b: bool,
     pub x: bool,
     pub y: bool,
-    /// Set by the game on an up or down it presses again while held:
-    /// lists don't go round from one end to the other on those.
+    /// Set by the game on a direction it presses again while held: lists
+    /// don't go round from one end to the other on those.
     pub repeat: bool,
 }
 
@@ -436,9 +436,9 @@ pub struct Game {
     scale: usize,
     /// Ticks the joystick press has been held alone.
     zoom_hold: u32,
-    /// Up or down pressed in a list and still held: down or up, and for
-    /// how many ticks.
-    repeat: Option<(bool, u16)>,
+    /// A direction pressed in a list and still held: which, and for how
+    /// many ticks.
+    repeat: Option<(Dir, u16)>,
     /// The save slot loaded or saved in last: saving starts on it.
     slot: Option<usize>,
     prev: Buttons,
@@ -1085,29 +1085,39 @@ impl Game {
         self.leaves.update(&view);
         let mut pressed = input.pressed_since(self.prev);
         self.prev = input;
-        // Up or down held in a list moves on by itself after a moment, until
-        // it's let go or another button is pressed. Walking stops it, so a
-        // menu opened while walking doesn't start off scrolling.
-        let others = pressed.left
-            || pressed.right
-            || pressed.center
-            || pressed.a
-            || pressed.b
-            || pressed.x
-            || pressed.y;
-        self.repeat = match self.repeat {
-            _ if pressed.up || pressed.down => Some((pressed.down, 0)),
-            Some((down, t)) if !others && (if down { input.down } else { input.up }) => {
-                Some((down, t.saturating_add(1)))
-            }
+        // A direction held in a list moves on by itself after a moment,
+        // until it's let go or another button is pressed. Walking stops it,
+        // so a menu opened while walking doesn't start off scrolling.
+        let dirs = [
+            (Dir::Up, pressed.up, input.up),
+            (Dir::Down, pressed.down, input.down),
+            (Dir::Left, pressed.left, input.left),
+            (Dir::Right, pressed.right, input.right),
+        ];
+        let others = pressed.center || pressed.a || pressed.b || pressed.x || pressed.y;
+        let new = dirs.iter().find(|&&(_, now, _)| now).map(|&(dir, ..)| dir);
+        let held = |dir: Dir| dirs.iter().any(|&(d, _, down)| d == dir && down);
+        // Left and right only along a kind's copies: elsewhere they go
+        // round, through tabs, members or targets.
+        let sideways = self.menu.as_ref().is_some_and(Menu::browsing_cards)
+            || self.give.as_ref().is_some_and(|g| g.which().is_some())
+            || self.duel.as_ref().is_some_and(Duel::choosing);
+        self.repeat = match (new, self.repeat) {
+            (Some(dir), _) if sideways || matches!(dir, Dir::Up | Dir::Down) => Some((dir, 0)),
+            (Some(_), _) => None,
+            (None, Some((dir, t))) if !others && held(dir) => Some((dir, t.saturating_add(1))),
             _ => None,
         };
-        if let Some((down, t)) = self.repeat
+        if let Some((dir, t)) = self.repeat
             && t >= REPEAT_DELAY
             && (t - REPEAT_DELAY).is_multiple_of(REPEAT_EVERY)
         {
-            pressed.down |= down;
-            pressed.up |= !down;
+            match dir {
+                Dir::Up => pressed.up = true,
+                Dir::Down => pressed.down = true,
+                Dir::Left => pressed.left = true,
+                Dir::Right => pressed.right = true,
+            }
             pressed.repeat = true;
         }
 
@@ -5579,6 +5589,31 @@ mod tests {
         wait_for_a_bite(&mut game);
         tap(&mut game, PRESS_A);
         assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
+    }
+
+    /// Left held along a kind's copies, given away, moves on by itself
+    /// after a moment, as up and down do in lists.
+    #[test]
+    fn left_held_along_the_copies() {
+        let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+        for exp in [0, 16, 48, 96, 0] {
+            game.cards.add(cards::Card {
+                exp,
+                ..cards::Card::plain(1)
+            });
+        }
+        game.giving = true;
+        tap(&mut game, Buttons::default());
+        game.give.as_mut().unwrap().grid.cursor = 1;
+        tap(&mut game, PRESS_A);
+        let which = |game: &Game| game.give.as_ref().unwrap().which();
+        assert_eq!(which(&game), Some(4), "the worst first");
+        let left = Buttons {
+            left: true,
+            ..Buttons::default()
+        };
+        press(&mut game, left, (REPEAT_DELAY + REPEAT_EVERY + 1).into());
+        assert_eq!(which(&game), Some(1), "pressed, then twice by itself");
     }
 
     /// No casting on ice: the water ahead frozen over, A doesn't cast.

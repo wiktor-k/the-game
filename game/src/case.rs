@@ -330,6 +330,12 @@ pub fn worth(cards: &Collection, i: u8) -> u8 {
 }
 
 impl Giving {
+    /// Which of a kind's copies has the cursor, while they're up to
+    /// choose which to give.
+    pub fn which(&self) -> Option<usize> {
+        self.which
+    }
+
     /// A tick with the buttons newly `pressed`, giving from `cards` for
     /// `scales`: whether it's closed now, and a sound.
     pub fn update(
