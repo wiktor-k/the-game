@@ -537,9 +537,9 @@ pub struct Game {
     /// How far the player can go from who's talking before it closes, see
     /// [`TALK_RANGE`], while someone is.
     talk_range: Option<i32>,
-    /// A spell cast on the map, see [`Pick::Casting`]: which, where, and
-    /// ticks since.
-    spell_fx: Option<(usize, Point, u16)>,
+    /// A spell cast on the map, see [`Pick::Casting`]: which, where,
+    /// ticks since, and by whom in the party, arms up till it's done.
+    spell_fx: Option<(usize, Point, u16, usize)>,
     /// Puffs of smoke where NPCs vanished, and ticks since.
     puffs: heapless::Vec<(Point, u16), 4>,
     /// A spark running along a line, see [`Spark`].
@@ -1446,7 +1446,7 @@ impl Game {
                     self.menu = None;
                     self.inventory[item] -= 1;
                     if let Some(skill) = skills::taught(item) {
-                        self.cast_spell(skill);
+                        self.cast_spell(skill, 0);
                     }
                 }
                 // Sneaking up on a monster: no skill after all, or one to
@@ -1486,7 +1486,7 @@ impl Game {
                     );
                     caster.mp -= if free { 0 } else { caster.cost(skill, None) };
                     caster.lean_with(skill, skills::CAST_STEP);
-                    self.cast_spell(skill);
+                    self.cast_spell(skill, member);
                 }
                 Action::Redeem(member, skill) => {
                     self.redeem = Some((member, skill, case::Redeeming::default()));
@@ -1923,11 +1923,15 @@ impl Game {
             let head = Rectangle::new(Point::zero(), Size::new(16, HEAD));
             return sheet.draw(d, head, actor.px());
         }
-        // Holding up a catch, or an item just got.
-        if fighter == Some(Fighter::Party(0))
-            && (self.fishing.as_ref().is_some_and(Fishing::holding_up) || self.holding.is_some())
+        // Holding up a catch, or an item just got; casting a spell.
+        let held = fighter == Some(Fighter::Party(0))
+            && (self.fishing.as_ref().is_some_and(Fishing::holding_up) || self.holding.is_some());
+        let casting = |m| matches!(self.spell_fx, Some((.., caster)) if caster == m);
+        if let Some(Fighter::Party(m)) = fighter
+            && self.battle.is_none()
+            && (held || casting(m))
         {
-            let poses = &assets::CHARACTERS[usize::from(self.party[0].character)].poses;
+            let poses = &assets::CHARACTERS[usize::from(self.party[m].character)].poses;
             return poses.cheer.draw_tile(d, (0, 0), actor.px());
         }
         // Jumping over a gap.
@@ -3523,7 +3527,7 @@ impl Game {
                 sheet.draw_all(&mut world, at)?;
             }
         }
-        if let Some((skill, at, t)) = self.spell_fx {
+        if let Some((skill, at, t, _)) = self.spell_fx {
             let (sheet, width, _) = spell_fx(skill);
             battle::draw_effect(&mut world, sheet, width, at, t)?;
         }
@@ -3756,9 +3760,10 @@ impl Game {
 }
 
 impl Game {
-    /// Casts `skill` at the NPC that asked for it, see [`Pick::Casting`]:
-    /// its look plays there, then the script goes on.
-    fn cast_spell(&mut self, skill: usize) {
+    /// Party member `caster` casts `skill` at the NPC that asked for it,
+    /// see [`Pick::Casting`]: its look plays there, then the script goes
+    /// on.
+    fn cast_spell(&mut self, skill: usize, caster: usize) {
         let Pick::Casting { at, .. } = self.pick else {
             return;
         };
@@ -3767,20 +3772,20 @@ impl Game {
             CastAt::Water(tile) => tile * map::TILE,
             CastAt::Reveal | CastAt::Dispel => self.player.px(),
         } + Point::new(8, 8);
-        self.spell_fx = Some((skill, at, 0));
+        self.spell_fx = Some((skill, at, 0, caster));
         self.play(spell_fx(skill).2);
     }
 
     /// A tick of a spell cast on the map; once it's played, the script
     /// that asked for it has it.
     fn update_spell_fx(&mut self) {
-        let Some((skill, at, t)) = self.spell_fx else {
+        let Some((skill, at, t, caster)) = self.spell_fx else {
             return;
         };
         let (sheet, width, _) = spell_fx(skill);
         let frames = (sheet.size().width / width) as u16;
         if t + 1 < frames * battle::FX_FRAME {
-            self.spell_fx = Some((skill, at, t + 1));
+            self.spell_fx = Some((skill, at, t + 1, caster));
         } else {
             self.spell_fx = None;
             self.pick = match self.pick {
@@ -4280,6 +4285,10 @@ mod tests {
         game.take_audio();
         tap(&mut game, PRESS_A);
         assert!(game.spell_fx.is_some(), "no flames");
+        assert!(
+            matches!(game.spell_fx, Some((.., 0))),
+            "not the caster's arms up"
+        );
         assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Fire)));
         until_cast(&mut game);
         assert!(said(&mut game, 10).contains("burns away"));
@@ -10579,7 +10588,8 @@ mod battle_tests {
     }
 
     /// A learnt spell from the Skill command, second of four: its MP, its
-    /// damage, no scroll used up; it leans them towards its element.
+    /// damage, no scroll used up, the caster's arms up till it's done; it
+    /// leans them towards its element.
     #[test]
     fn casting_a_learnt_spell() {
         let mut game = fight(0);
@@ -10593,9 +10603,17 @@ mod battle_tests {
         let hp = |game: &Game| game.battle.as_ref().map_or(0, |b| b.enemy_hp(0));
         let before = hp(&game);
         fight_until(&mut game, &[down, A, A, A], |game| game.party[0].mp < mp);
+        // Arms up till it's done.
+        let pose = |game: &Game| {
+            (game.battle.as_ref().unwrap())
+                .look(Fighter::Party(0), &game.party)
+                .pose
+        };
+        assert_eq!(pose(&game), Pose::Cheer);
         for _ in 0..60 {
             game.update(Buttons::default());
         }
+        assert_eq!(pose(&game), Pose::Stand, "still casting");
         assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
         assert!(hp(&game) < before, "the spell didn't land");
         // A little more at home in fire, a little less in ice.

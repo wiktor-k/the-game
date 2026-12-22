@@ -599,6 +599,7 @@ pub enum Pose {
     Stand,
     Attack,
     Down,
+    /// Arms up: cheering, casting, or holding something up.
     Cheer,
 }
 
@@ -4278,8 +4279,8 @@ impl Battle {
         self.enemies.iter().position(|e| e.npc == npc)
     }
 
-    /// How to draw a fighter now: stepping in to strike, blinking from a
-    /// hit, down, cheering.
+    /// How to draw a fighter now: stepping in to strike, arms up casting,
+    /// blinking from a hit, down, cheering.
     pub fn look(&self, who: Fighter, party: &Party) -> Look {
         let mut look = Look {
             offset: Point::zero(),
@@ -4371,10 +4372,10 @@ impl Battle {
                     scroll,
                     ..
                 } => {
-                    // The party's casters strike a pose; the target flinches.
-                    if caster == who && matches!(who, Fighter::Party(_)) && t < SPELL_LAND {
-                        look.pose = Pose::Attack;
-                        look.face = Some(Dir::towards(self.at(caster), self.at(target)));
+                    // The party's casters hold their arms up till it's
+                    // done; the target flinches.
+                    if caster == who && matches!(who, Fighter::Party(_)) {
+                        look.pose = Pose::Cheer;
                     }
                     let land = spell_land(scroll);
                     if target == who && (land..land + 8).contains(&t) {
@@ -4382,8 +4383,12 @@ impl Battle {
                         look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
                     }
                 }
-                // The caster flinches as their own spell lands.
+                // The caster flinches as their own spell lands, arms up
+                // still.
                 Act::Reflect { caster, .. } if caster == who => {
+                    if matches!(who, Fighter::Party(_)) {
+                        look.pose = Pose::Cheer;
+                    }
                     let land = SHIELD_TICKS + SPELL_LAND;
                     if (land..land + 8).contains(&t) {
                         look.visible = (t / 2).is_multiple_of(2);
@@ -4411,8 +4416,7 @@ impl Battle {
                         && who == Fighter::Party(giver)
                         && t < lead
                     {
-                        look.pose = Pose::Attack;
-                        look.face = Some(Dir::towards(self.at(who), self.at(Fighter::Party(user))));
+                        look.pose = Pose::Cheer;
                     }
                     if who == Fighter::Party(user)
                         && let Some(t) = t.checked_sub(lead)
@@ -4432,6 +4436,14 @@ impl Battle {
                         look.visible = (t / 2).is_multiple_of(2);
                         look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
                     }
+                }
+                // A mastered spell's blast, arms up till it's done.
+                Act::Blast {
+                    who: caster,
+                    spell: Some(_),
+                    ..
+                } if caster == who && matches!(who, Fighter::Party(_)) => {
+                    look.pose = Pose::Cheer;
                 }
                 _ => {}
             }
