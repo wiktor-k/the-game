@@ -91,14 +91,14 @@
   <object id="10" gid="1691" x="80" y="32" width="16" height="16">
    <properties>
     <property name="other" value="here:water-evaporated-2"/>
-    <property name="script-file" type="file" value="bucket.lisp"/>
+    <property name="script" type="file" value="bucket.lisp"/>
     <property name="unless" value="here:water-evaporated-1"/>
    </properties>
   </object>
   <object id="11" gid="1691" x="112" y="32" width="16" height="16">
    <properties>
     <property name="other" value="here:water-evaporated-1"/>
-    <property name="script-file" type="file" value="bucket.lisp"/>
+    <property name="script" type="file" value="bucket.lisp"/>
     <property name="unless" value="here:water-evaporated-2"/>
    </properties>
   </object>

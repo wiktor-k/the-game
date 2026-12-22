@@ -446,24 +446,7 @@
   <object id="53" name="MIXEN" x="216.654" y="185.026">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script">(on start
-  (when (in-party MIKSEN) (hide)))
-
-(on interact
-  (face player)
-  (if met-MIKSEN
-    (say &quot;Back again?NOW YOU GOING TO DEFEAT KING OF THE SLIMES?&quot;)
-    (do
-      (say &quot;I am a jus a traveler who want to defeat KING OF THE SLIMES&quot;
-           &quot;You going to defeat KING OF THE SLIMES?&quot;)
-      (set met-MIKSEN)))
-  (ask &quot;Want me to come along?&quot;
-    (&quot;Yes, join me!&quot;
-      (say &quot;We defeat king of the slimes&quot;)
-      (join MIKSEN)
-      (hide))
-    (&quot;Not now.&quot;
-      (say &quot;I will be waiting here&quot;))))</property>
+    <property name="script" type="file" value="grod-mixen.lisp"/>
     <property name="sprite" value="NinjaBlue"/>
    </properties>
    <point/>
@@ -477,91 +460,29 @@
   </object>
   <object id="55" name="Slime-y" x="379.54" y="403.262">
    <properties>
-    <property name="script">(on start
-  (when (in-party Knight) (hide)))
-
-(on interact
-  (face player)
-  (if met-Slime-y
-    (say &quot;Back again?NOW YOU GET ME TO THE SQUAD!?I am bored....&quot;)
-    (do
-      (say &quot;hello&quot;
-           &quot;You going to fun place?&quot;)
-      (set met-Slime-y)))
-  (ask &quot;Want me to come along?&quot;
-    (&quot;Yes, join me!&quot;
-      (say &quot;Yahoo!!!&quot;)
-      (join Knight)
-      (hide))
-    (&quot;Not now.&quot;
-      (say &quot;okay...&quot;))))</property>
+    <property name="script" type="file" value="grod-slime-y.lisp"/>
     <property name="sprite" value="slime2"/>
    </properties>
    <point/>
   </object>
   <object id="57" gid="3820" x="444.286" y="264.98" width="16" height="16">
    <properties>
-    <property name="script">(on start
-  (when stairs-unlocke (hide)))
-
-(on interact
-  (say &quot;A locked door. Stairs lead down behind it.&quot;))
-
-(on touch
-  (pick-item small-key)
-  (take small-key)
-  (sound door)
-  (set stairs-unlocke)
-  (hide)
-  (say &quot;The key turns. The door swings open.&quot;))</property>
+    <property name="script" type="file" value="grod-door-key.lisp"/>
    </properties>
   </object>
   <object id="60" gid="3820" x="320.144" y="238.887" width="16" height="16">
    <properties>
-    <property name="script">(on start
-  (when stairs-unlocke (hide)))
-
-(on interact
-  (say &quot;A locked door. Stairs lead down behind it.&quot;))
-
-(on touch
-  (pick-item silver-cup)
-  (sound door)
-  (set stairs-unlocke)
-  (hide)
-  (say &quot;The key turns. The door swings open.&quot;))</property>
+    <property name="script" type="file" value="grod-door-silver-cup.lisp"/>
    </properties>
   </object>
   <object id="61" gid="3820" x="318.563" y="267.353" width="16" height="16">
    <properties>
-    <property name="script">(on start
-  (when stairs-unlocke (hide)))
-
-(on interact
-  (say &quot;A locked door. Stairs lead down behind it.&quot;))
-
-(on touch
-  (pick-item big-sword)
-  (sound door)
-  (set stairs-unlocke)
-  (hide)
-  (say &quot;The key turns. The door swings open.&quot;))</property>
+    <property name="script" type="file" value="grod-door-big-sword.lisp"/>
    </properties>
   </object>
   <object id="62" gid="3820" x="320.935" y="302.935" width="16" height="16">
    <properties>
-    <property name="script">(on start
-  (when stairs-unlocke (hide)))
-
-(on interact
-  (say &quot;A locked door. Stairs lead down behind it.&quot;))
-
-(on touch
-  (pick-item gold-cup)
-  (sound door)
-  (set stairs-unlocke)
-  (hide)
-  (say &quot;The key turns. The door swings open.&quot;))</property>
+    <property name="script" type="file" value="grod-door-gold-cup.lisp"/>
    </properties>
   </object>
  </objectgroup>

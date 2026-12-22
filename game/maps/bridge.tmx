@@ -147,17 +147,13 @@
   </object>
   <object id="4" name="ambush" x="528" y="80" width="16" height="64">
    <properties>
-    <property name="script-file" type="file" value="ambush.lisp"/>
+    <property name="script" type="file" value="ambush.lisp"/>
    </properties>
   </object>
   <object id="5" name="girl" x="216" y="126">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script">; Hana, chased: hidden until the ambush (ambush.lisp) brings her out.
-(on start (hide))
-(on event appear (show))
-(on event chase (run right 18) (stance down) (say &quot;Hana: Ah...!&quot;))
-(on event rise (stance stand) (run right 1) (join hana) (hide))</property>
+    <property name="script" type="file" value="girl.lisp"/>
     <property name="sprite" value="Princess"/>
    </properties>
    <point/>
@@ -165,13 +161,7 @@
   <object id="6" name="villain" x="184" y="126">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script">; Kagemaru, chasing Hana a step behind; see ambush.lisp.
-(on start (hide))
-(on event appear (show))
-(on event chase (wait 12) (run right 18))
-(on event strike (stance attack))
-(on event turn (stance stand) (emote annoyed))
-(on event took-amulet (set amulet-stolen))</property>
+    <property name="script" type="file" value="villain.lisp"/>
     <property name="sprite" value="NinjaDark"/>
    </properties>
    <point/>

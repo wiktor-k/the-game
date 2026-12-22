@@ -99,20 +99,14 @@
  <objectgroup id="8" name="npcs">
   <object id="3" name="Ben's wife" x="104" y="78">
    <properties>
-    <property name="script-file" type="file" value="bens-wife.lisp"/>
+    <property name="script" type="file" value="bens-wife.lisp"/>
     <property name="sprite" value="OldWoman"/>
    </properties>
    <point/>
   </object>
   <object id="4" name="bed" x="120" y="46">
    <properties>
-    <property name="script">(on interact
-  (ask &quot;Ben's bed. Rest a while?&quot;
-    (&quot;Yes, please.&quot;
-      (sleep)
-      (heal)
-      (say &quot;You wake up rested. Everyone is in top shape.&quot;))
-    (&quot;Not now.&quot;)))</property>
+    <property name="script" type="file" value="ben-bed.lisp"/>
    </properties>
    <point/>
   </object>

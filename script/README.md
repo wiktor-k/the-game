@@ -47,7 +47,7 @@ commands run in order:
 `name` (a string, file or int property), written in when the script is
 built: one word, number or `"text"`, never more of a script. A property
 that isn't there fails the build. So two objects can share a
-`script-file` and differ only in their properties: each of the well's
+script file and differ only in their properties: each of the well's
 buckets with `own-dry` and `other-dry` set to its flag and the other's,
 and in the file
 
@@ -81,8 +81,8 @@ the build task (Ctrl+Shift+B) shows script errors in their file.
 
 ## Map scripts
 
-An NPC's script is its `script` property in Tiled, or a file named by
-`script-file`, relative to the map. A chest's or plot's `then` and a map's
+An NPC's script is its `script` property in Tiled: the script itself,
+or, as a file property, a file relative to the map. A chest's or plot's `then` and a map's
 `init` are commands without sections.
 
 Sections:

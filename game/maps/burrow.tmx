@@ -117,7 +117,7 @@
   <object id="14" name="barkeeper" x="136.602" y="60.8542">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script-file" type="file" value="bar-keeper.lisp"/>
+    <property name="script" type="file" value="bar-keeper.lisp"/>
     <property name="sprite" value="Mole"/>
    </properties>
    <point/>
@@ -125,7 +125,7 @@
   <object id="15" name="kappa" x="56.1497" y="108.514">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script-file" type="file" value="bar-kappa.lisp"/>
+    <property name="script" type="file" value="bar-kappa.lisp"/>
     <property name="sprite" value="KappaGreen"/>
    </properties>
    <point/>
@@ -164,18 +164,14 @@
  <objectgroup id="6" name="npcs">
   <object id="2" name="snake" x="72" y="58">
    <properties>
-    <property name="script-file" type="file" value="snake.lisp"/>
+    <property name="script" type="file" value="snake.lisp"/>
     <property name="sprite" value="Snake"/>
    </properties>
    <point/>
   </object>
   <object id="3" name="ladder" x="32" y="32" width="16" height="16">
    <properties>
-    <property name="script">(on touch
-  (unless snake-secret
-    (set snake-secret)
-    (say &quot;The snake calls after you: \&quot;Not a word about me up there, yes?\&quot;&quot;))
-  (warp forest burrow))</property>
+    <property name="script" type="file" value="burrow-ladder.lisp"/>
    </properties>
   </object>
  </objectgroup>

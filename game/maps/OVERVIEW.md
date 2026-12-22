@@ -13,7 +13,7 @@ examples: [`README.md`](README.md).
 - Maps may sit in folders under `maps/`, e.g. one per location. The id
   is the file stem alone (`maps/cave/cave2.tmx` → `cave2`), so stems
   must be unique (the build says if not). Warps, `(warp …)` and saves
-  use it. Paths in a map (tilesets, `script-file`) are relative to its
+  use it. Paths in a map (tilesets, script files) are relative to its
   own folder; Tiled updates the tileset paths when a map is moved with it.
 - Map properties:
 
@@ -60,7 +60,7 @@ An object's properties decide what it is, checked in this order:
 
 | Has | Becomes |
 |---|---|
-| `sprite`, `animal`, `monster`, `script`, `script-file`, `flat` or `frozen` | NPC (see below) |
+| `sprite`, `animal`, `monster`, `script`, `flat` or `frozen` | NPC (see below) |
 | `chest` or `contains` | Chest, or a tile that holds an item (`count`, `say`, `open`) |
 | `plot` | Garden square |
 | `bird` | Bird pecking there, flies off when approached |
@@ -82,8 +82,8 @@ An object's properties decide what it is, checked in this order:
     for taller ones, `flat` to walk over it), an `icon` item is drawn
     as that item, and anything else is invisible: a point, or a
     rectangle that blocks.
-- Script: `script` (inline) or `script-file` (a `.lisp` next to the
-  map), compiled at build time. `prop:name` in the script reads the
+- Script: `script`, a string (inline) or a file (a `.lisp` next to
+  the map), compiled at build time. `prop:name` in the script reads the
   object's own properties.
 - Placement:
   - `level`: defaults to the layer's level.

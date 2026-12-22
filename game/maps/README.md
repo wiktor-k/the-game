@@ -6,7 +6,7 @@ Maps are made in [Tiled](https://www.mapeditor.org) and converted by
 in [`script/README.md`](../../script/README.md). The short version, as
 tables: [`OVERVIEW.md`](OVERVIEW.md). Maps may go in folders here, one per
 location say; a map is named by its file name alone, so no two may share
-one, and a `script-file` is found next to its map.
+one, and a script file is found next to its map.
 
 ## Layers, places and map properties
 
@@ -118,12 +118,13 @@ object, placed where its feet are. Properties:
   `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
   the side, facing right, and mirrored when they walk left.
-- `script`: the script, as a multi-line text property; or `script-file`, a
-  file relative to the map. In a script, `(include "file")` brings in the
-  sections of a file next to the map: the chickens walk each their own way
-  and share `(include "chicken.lisp")` for talking. `prop:name` in it is
-  the object's property `name`, so objects can share a script and differ
-  in their properties. See [`script/README.md`](../../script/README.md).
+- `script`: the script, as a multi-line text property, or a file property
+  naming a file relative to the map. In a script, `(include "file")`
+  brings in the sections of a file next to the map: the chickens walk
+  each their own way and share `(include "chicken.lisp")` for talking.
+  `prop:name` in it is the object's property `name`, so objects can share
+  a script and differ in their properties: the ores share `ore.lisp`,
+  each setting its own `unless` flag. See [`script/README.md`](../../script/README.md).
 - `monster`: a monster from `game/monsters.lisp`, met in battle when
   touched; a `sprite` gives it other looks, a `script` makes it wander,
   like any NPC.

@@ -111,57 +111,34 @@
  <objectgroup id="8" name="npcs">
   <object id="7" name="jar" x="152" y="110">
    <properties>
-    <property name="script-file" type="file" value="dojo-jar.lisp"/>
+    <property name="script" type="file" value="dojo-jar.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="3" name="Rin" x="136" y="62">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script">(on start
-  (when (in-party rin) (hide)))
-
-(on interact
-  (face player)
-  (if met-rin
-    (one-of
-      (say &quot;Hey, you! Back to lose at arm wrestling again?&quot;)
-      (say &quot;Everyone's playing cards these days. Not me: I'm not getting lazy like them.&quot;))
-    (do
-      (say &quot;Hey, it's you! I wondered when you'd drop by.&quot;
-           &quot;Remember when we were kids and you fell in the pond chasing a frog? I still laugh about it.&quot;
-           &quot;Everyone in the village is playing cards these days. Not me: I'm not getting lazy like them.&quot;
-           &quot;I even threw my own card in the bin. Practice, practice, practice!&quot;)
-      (set met-rin)))
-  (ask &quot;Going into that old mine? Want me to come along?&quot;
-    (&quot;Yes, join me!&quot;
-      (if (party-full)
-        (say &quot;Your party's full. Make some room and come back.&quot;)
-        (do (say &quot;Just like old times! Lead the way.&quot;)
-            (join rin)
-            (hide))))
-    (&quot;Not now.&quot;
-      (say &quot;Suit yourself. I'll be here, punching wood.&quot;))))</property>
+    <property name="script" type="file" value="rin.lisp"/>
     <property name="sprite" value="Samurai"/>
    </properties>
    <point/>
   </object>
   <object id="4" name="monk" x="88" y="62">
    <properties>
-    <property name="script-file" type="file" value="master-monk.lisp"/>
+    <property name="script" type="file" value="master-monk.lisp"/>
     <property name="sprite" value="Monk"/>
    </properties>
    <point/>
   </object>
   <object id="5" name="sword" gid="1031" x="64" y="17" width="16" height="16">
    <properties>
-    <property name="script-file" type="file" value="dojo-sword.lisp"/>
+    <property name="script" type="file" value="dojo-sword.lisp"/>
     <property name="unless" value="dojo-blade-won"/>
    </properties>
   </object>
   <object id="6" name="sword" gid="1032" x="80" y="17" width="16" height="16">
    <properties>
-    <property name="script-file" type="file" value="dojo-sword.lisp"/>
+    <property name="script" type="file" value="dojo-sword.lisp"/>
     <property name="unless" value="dojo-blade-won"/>
    </properties>
   </object>

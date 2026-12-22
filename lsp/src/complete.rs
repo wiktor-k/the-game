@@ -351,8 +351,9 @@ pub fn find_placeholder(src: &str, name: &str) -> Vec<(usize, usize)> {
 }
 
 /// The flags that get set somewhere under `root` (open files as they're
-/// being written): by `(set …)` and `(tomorrow …)`, and maps' monsters'
-/// `defeated` and `away`.
+/// being written): by `(set …)` and `(tomorrow …)`, a script file's
+/// `(set prop:name)` as the map objects using it have `name`, and maps'
+/// monsters' `defeated` and `away`.
 pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for path in scripts(root) {
@@ -374,15 +375,40 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             ("name=\"flag\" value=\"", ""),
             ("(teach-song ", script::SONG_FLAG),
         ];
+        let names = |src: &str, head: &str| -> Vec<String> {
+            (src.split(head).skip(1))
+                .map(|rest| {
+                    rest.chars()
+                        .take_while(|&c| id_char(c) || c == ':')
+                        .collect()
+                })
+                .filter(|name: &String| !name.is_empty())
+                .collect()
+        };
         for (head, prefix) in heads {
-            for rest in src.split(head).skip(1) {
-                let name: String = rest
-                    .chars()
-                    .take_while(|&c| id_char(c) || c == ':')
-                    .collect();
-                if !name.is_empty() {
-                    found.insert(format!("{prefix}{name}"));
-                }
+            found.extend(
+                names(&src, head)
+                    .iter()
+                    .map(|name| format!("{prefix}{name}")),
+            );
+        }
+        // A map object's flag its script file sets as `(set prop:name)`.
+        let dir = path.parent().unwrap_or(root);
+        for props in objects(&src) {
+            let Some(file) = script_file(dir, &props) else {
+                continue;
+            };
+            let Some(script) =
+                (open.get(&file).cloned()).or_else(|| std::fs::read_to_string(&file).ok())
+            else {
+                continue;
+            };
+            for name in names(&script, "(set prop:") {
+                found.extend(
+                    (props.iter())
+                        .filter(|(n, _)| *n == name)
+                        .map(|(_, v)| v.clone()),
+                );
             }
         }
     }
@@ -515,10 +541,30 @@ pub fn meant<'a>(message: &str, data: &'a Data, set: &'a BTreeSet<String>) -> Ve
     }
 }
 
-/// The properties of the first map object whose `script-file` is the file
+/// The properties of the first map object whose `script` is the file
 /// at `path`, for its `prop:name`s, as the build gives them.
 pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    for map in scripts(root)
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "tmx"))
+    {
+        let Ok(src) = std::fs::read_to_string(&map) else {
+            continue;
+        };
+        let dir = map.parent().unwrap_or(root);
+        for props in objects(&src) {
+            if script_file(dir, &props).is_some_and(|f| f == path) {
+                return props;
+            }
+        }
+    }
+    Vec::new()
+}
+
+/// The properties of each object in the map `src`, by name, as written
+/// (one-line ones only).
+fn objects(src: &str) -> Vec<Vec<(String, String)>> {
     let value = |tag: &str, key: &str| {
         let rest = tag.split(&format!(" {key}=\"")).nth(1)?;
         Some(
@@ -528,29 +574,22 @@ pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
                 .replace("&amp;", "&"),
         )
     };
-    for map in scripts(root)
-        .into_iter()
-        .filter(|p| p.extension().is_some_and(|e| e == "tmx"))
-    {
-        let Ok(src) = std::fs::read_to_string(&map) else {
-            continue;
-        };
-        let dir = map.parent().unwrap_or(root);
-        for object in src.split("<object ").skip(1) {
+    (src.split("<object ").skip(1))
+        .map(|object| {
             let object = object.split("</object>").next().unwrap_or("");
-            let props: Vec<(String, String)> = (object.split("<property ").skip(1))
+            (object.split("<property ").skip(1))
                 .map(|tag| format!(" {tag}"))
                 .filter_map(|tag| Some((value(&tag, "name")?, value(&tag, "value")?)))
-                .collect();
-            let ours = props.iter().any(|(name, file)| {
-                name == "script-file" && dir.join(file).canonicalize().is_ok_and(|f| f == path)
-            });
-            if ours {
-                return props;
-            }
-        }
-    }
-    Vec::new()
+                .collect()
+        })
+        .collect()
+}
+
+/// The file an object's `script` names, in the map's `dir`, if it's a
+/// file there.
+fn script_file(dir: &Path, props: &[(String, String)]) -> Option<PathBuf> {
+    let (_, file) = props.iter().find(|(name, _)| name == "script")?;
+    dir.join(file).canonicalize().ok()
 }
 
 /// The flags the game's scripts and maps use, found by how they're written.

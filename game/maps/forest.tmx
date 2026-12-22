@@ -286,22 +286,13 @@
  <objectgroup id="8" name="npcs">
   <object id="103" name="burrow bush" gid="822" x="576" y="32" width="16" height="16">
    <properties>
-    <property name="script">(on start
-  (when burrow-open (hide)))
-(on interact
-  (say &quot;A tough bush. Something rustles under it.&quot;)
-  (take-spell))
-(on cast fire
-  (set burrow-open)
-  (say &quot;The bush burns away! A ladder leads down into the dark.&quot;)
-  (hide))
-(on cast else)</property>
+    <property name="script" type="file" value="burrow-bush.lisp"/>
    </properties>
   </object>
   <object id="3" name="hunter" x="392" y="172">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script-file" type="file" value="hunter.lisp"/>
+    <property name="script" type="file" value="hunter.lisp"/>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>
@@ -312,24 +303,7 @@
     <property name="defeated" value="bear-beaten"/>
     <property name="monster" value="bear"/>
     <property name="reach" type="int" value="2"/>
-    <property name="script">(on start
-  (loop
-    (face right)
-    (wait 90)
-    (face down)
-    (wait 60)))
-(on event card-game
-  (lock)
-  (if (enough-cards)
-    (do
-      (say &quot;The bear licks the honey jar clean, then sits down and paws at the cards in the bag.&quot;)
-      (cards bear (deck slime-card larva-card mushroom-card bat-card spider-card racoon-card bear-card) (skill 1))
-      (if (won)
-        (say &quot;The bear grunts and lumbers off into the trees.&quot;)
-        (say &quot;The bear hugs its cards and lumbers off into the trees.&quot;)))
-    (say &quot;The bear licks the honey jar clean and lumbers off into the trees, happy.&quot;))
-  (vanish)
-  (set bear-away))</property>
+    <property name="script" type="file" value="bear.lisp"/>
    </properties>
    <point/>
   </object>
@@ -390,7 +364,7 @@
   </object>
   <object id="14" name="frog" x="144" y="48" width="32" height="16">
    <properties>
-    <property name="script-file" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="frog.lisp"/>
    </properties>
   </object>
   <object id="15" name="spit" x="320" y="160" width="32" height="16">
@@ -402,14 +376,7 @@
   </object>
   <object id="107" name="puddle" gid="2484" x="16" y="240" width="16" height="16">
    <properties>
-    <property name="script">(on interact
-  (unless (can-cast ice)
-    (say &quot;A deep puddle fills the gap. Too deep to wade through.&quot;))
-  (take-spell))
-(on cast ice
-  (set here:puddle-frozen)
-  (say &quot;The puddle freezes solid! The ice looks safe to walk on.&quot;))
-(on cast else)</property>
+    <property name="script" type="file" value="puddle.lisp"/>
     <property name="unless" value="here:puddle-frozen"/>
    </properties>
   </object>

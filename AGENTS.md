@@ -34,8 +34,8 @@ and plans: [`TODO.md`](TODO.md).
   memory.
 - Content lives in data files the build compiles and checks:
   `game/*.lisp` (items, skills, party, monsters, cards, songs, consts),
-  maps in `game/maps/` (Tiled), NPC scripts in the maps or `.lisp`
-  files beside them. Prefer data and scripts to special cases in Rust.
+  maps in `game/maps/` (Tiled), NPC scripts in the maps or, when longer
+  than three lines, in `.lisp` files beside them. Prefer data and scripts to special cases in Rust.
 - Follow the style around you: a doc comment on every item, saying what
   it is or does in plain words; comments explain why.
 - Saves: the format only grows at the end, so older saves still load.

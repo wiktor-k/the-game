@@ -193,7 +193,7 @@
   </object>
   <object id="11" name="carving" gid="1299" x="96" y="64" width="16" height="16">
    <properties>
-    <property name="script-file" type="file" value="carving.lisp"/>
+    <property name="script" type="file" value="carving.lisp"/>
    </properties>
   </object>
  </objectgroup>

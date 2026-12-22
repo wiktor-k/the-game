@@ -1669,14 +1669,7 @@ fn add_layer(
             for object in objects.objects() {
                 parts.names.push(object.name.clone());
                 if [
-                    "sprite",
-                    "animal",
-                    "monster",
-                    "script",
-                    "script-file",
-                    "flat",
-                    "frozen",
-                    "push",
+                    "sprite", "animal", "monster", "script", "flat", "frozen", "push",
                 ]
                 .iter()
                 .any(|key| object.properties.contains_key(*key))
@@ -1894,16 +1887,23 @@ fn convert_npc(
             );
         }
     };
-    let (source, file) = match (props.get("script"), props.get("script-file")) {
-        (Some(StringValue(code)), None) => (code.clone(), None),
-        (None, Some(StringValue(file) | FileValue(file))) => {
+    if props.contains_key("script-file") {
+        return Err("script-file is now script, a file property".into());
+    }
+    if props.contains_key("routine") && props.contains_key("script") {
+        return Err("a routine or a script, not both".into());
+    }
+    let (source, file) = match props.get("script") {
+        // Written in the map, or a file next to it.
+        Some(StringValue(code)) => (code.clone(), None),
+        Some(FileValue(file)) => {
             let path = dir.join(file);
             let code = fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
             (code, Some(path))
         }
         // A monster does what its kind does, the routine named if any,
         // unless it lies in ambush.
-        (None, None) => match monster {
+        None => match monster {
             Some(m) if !matches!(props.get("ambush"), Some(BoolValue(true))) => {
                 let name = match props.get("routine") {
                     Some(StringValue(name)) => Some(name.clone()),
@@ -1921,10 +1921,7 @@ fn convert_npc(
             }
             _ => (String::new(), None),
         },
-        _ if props.contains_key("routine") => {
-            return Err("a routine or a script, not both".into());
-        }
-        _ => return Err("use either script or script-file".into()),
+        Some(_) => return Err("script must be a string or a file".into()),
     };
     let level = match props.get("level") {
         Some(IntValue(n)) => u8::try_from(*n).map_err(|_| "bad level")?,

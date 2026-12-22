@@ -10,7 +10,7 @@
 - Tests to Lisp (agreed 2026-12-18, partly done): 72 Rust tests in
   `game/src/lib.rs` still play the real maps. Content ones go to the NPC's
   `.lisp` file as `(test …)`, its script moved out of the map
-  (`script-file`); mechanics ones (bridges, railings, doorways, followers,
+  (a `script` file property); mechanics ones (bridges, railings, doorways, followers,
   wanderers, music on load, saving, battle rules) onto maps made in the
   test, like `arena`. Notes from the first ones: `walk-to`, not `at`, for
   scripts drawn with tiles (`at` stands a tile off, out of reach); `said`

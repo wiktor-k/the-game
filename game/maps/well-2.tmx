@@ -94,7 +94,7 @@
  <objectgroup id="6" name="npcs">
   <object id="12" x="88.1539" y="70.5231">
    <properties>
-    <property name="script-file" type="file" value="thief.lisp"/>
+    <property name="script" type="file" value="thief.lisp"/>
     <property name="sprite" value="NinjaDark"/>
     <property name="unless" value="got-steal"/>
    </properties>

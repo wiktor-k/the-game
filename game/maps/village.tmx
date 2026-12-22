@@ -436,7 +436,7 @@
   </object>
   <object id="71" name="well" x="119" y="65.6667">
    <properties>
-    <property name="script-file" type="file" value="well.lisp"/>
+    <property name="script" type="file" value="well.lisp"/>
    </properties>
    <point/>
   </object>
@@ -466,10 +466,7 @@
   <object id="60" name="worker" x="72" y="428">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script">(on interact
-  (face player)
-  (say &quot;Careful! A tree came down across the trail to Hinoki Forest.&quot;
-       &quot;We'd clear it, but with monsters coming out of the mine, the elder needs every hand in the village.&quot;))</property>
+    <property name="script" type="file" value="worker.lisp"/>
     <property name="sprite" value="Villager3"/>
     <property name="unless" value="brought-gold-cup"/>
    </properties>
@@ -501,16 +498,7 @@
   </object>
   <object id="18" name="statue" x="216" y="190">
    <properties>
-    <property name="script">(on interact
-  (say &quot;Mitsu, founder of Hinoki Village. The statue shines from all the hands rubbing it for luck.&quot;)
-  (ask &quot;Rub it?&quot;
-    (&quot;Yes&quot;
-      (if (chance 1)
-        (do
-          (say &quot;Something falls out of a crack in the statue!&quot;)
-          (give question-seed))
-        (say &quot;You feel a little luckier.&quot;)))
-    (&quot;No&quot;)))</property>
+    <property name="script" type="file" value="statue.lisp"/>
     <property name="sprite" value="GoldStatue"/>
    </properties>
    <point/>
@@ -544,124 +532,35 @@
   </object>
   <object id="19" name="old man" x="168" y="94">
    <properties>
-    <property name="script">(on interact
-  (face player)
-  (if (not met-old-man)
-    (do
-      (say &quot;Ah, a visitor! I'm Ben. There's a bridge down south.&quot;
-           &quot;You can walk over it... or under it, along the river bank.&quot;
-           &quot;You look tired. Take this yakitori. Press X to open your bag.&quot;)
-      (give yakitori)
-      (set met-old-man))
-    (if (not ben-seeds)
-      (do
-        (say &quot;Still here? Fancy a bit of gardening, then? Here, some seeds.&quot;)
-        (give turnip-seeds 3)
-        (give carrot-seeds 2)
-        (say &quot;Plant them in soft soil. They'll be ready the next day.&quot;
-             &quot;If you want more, they're 10 gold a bag.&quot;)
-        (set ben-seeds))
-      (do
-        (say &quot;Still here? The river won't cross itself. Seeds?&quot;)
-        (shop turnip-seeds carrot-seeds cabbage-seeds)))))
-
-; Scanned: his ring, hidden at home (a secret chest there).
-(on cast scan
-  (think &quot;My Dew Ring's tucked away beside the dresser at home. Safe from the cabbages.&quot;))</property>
+    <property name="script" type="file" value="old-man.lisp"/>
     <property name="sprite" value="OldMan"/>
    </properties>
    <point/>
   </object>
   <object id="20" name="villager" x="184" y="206">
    <properties>
-    <property name="script-file" type="file" value="miners-wife.lisp"/>
+    <property name="script" type="file" value="miners-wife.lisp"/>
     <property name="sprite" value="Villager2"/>
    </properties>
    <point/>
   </object>
   <object id="21" name="student" x="136" y="222">
    <properties>
-    <property name="script">(on start
-  (loop
-    (face up)
-    (wait 40)
-    (wander 1)
-    (face up)
-    (one-of
-      (wait 30)
-      (wait 60)
-      (do (face left) (wait 15) (face right) (wait 15) (face up) (wait 30)))))
-
-(on interact
-  (face player)
-  (say &quot;Hyah! Master says I hit like a sleepy panda.&quot;)
-  (when (has card-case)
-    (ask &quot;I'm better at cards. Master even lent me his! A game?&quot;
-      (&quot;Yes&quot;
-        (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0 1))
-        (if (won)
-          (say &quot;Oh no. Please don't tell Master.&quot;)
-          (if (lost)
-            (say &quot;Ha! Even a sleepy panda wins sometimes.&quot;
-                 &quot;Want your card back? Win a rematch.&quot;)
-            (say &quot;Back to kicking, then.&quot;))))
-      (&quot;Not now&quot;))))</property>
+    <property name="script" type="file" value="student.lisp"/>
     <property name="sprite" value="NinjaGray"/>
    </properties>
    <point/>
   </object>
   <object id="22" name="fisher" x="280" y="366">
    <properties>
-    <property name="script-file" type="file" value="fisher.lisp"/>
+    <property name="script" type="file" value="fisher.lisp"/>
     <property name="sprite" value="Inspector"/>
    </properties>
    <point/>
   </object>
   <object id="23" name="kid" x="280" y="446">
    <properties>
-    <property name="script">(on start
-  (loop
-    (wander 3)
-    (one-of
-      (wait 10)
-      (wait 25)
-      (wait 60)
-      (do (wander 3) (wander 3))
-      (do (face left) (wait 30) (face right) (wait 30)))))
-
-(on interact
-  (face player)
-  (say &quot;I'm not allowed on the bridge alone!&quot;)
-  (unless (has silver-cup)
-    (say &quot;...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river.&quot;
-         &quot;But I slipped and it fell in! Don't tell the elder!&quot;))
-  (when (has card-case)
-    ; An errand: takoyaki, for his lucky card.
-    (unless errand-takoyaki
-      (if (has takoyaki)
-        (ask &quot;Is that takoyaki? Can I have it? Please, please?&quot;
-          (&quot;Here you go.&quot;
-            (take takoyaki)
-            (set errand-takoyaki)
-            (say &quot;Yum! A deal's a deal: my lucky card. I fished it out of the river!&quot;)
-            (give fish-card))
-          (&quot;Sorry.&quot;))
-        (unless asked-takoyaki
-          (set asked-takoyaki)
-          (say &quot;I'd trade my lucky card for some takoyaki...&quot;))))
-    (ask &quot;You've got cards? Play me! For fun, or for real?&quot;
-      (&quot;For fun&quot;
-        (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3) friendly)
-        (if (won) (say &quot;Lucky! Again, again!&quot;) (when (lost) (say &quot;Too easy!&quot;))))
-      (&quot;For real&quot;
-        (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3))
-        (if (won)
-          (say &quot;No fair! ...Fine, take it.&quot;)
-          (if (lost)
-            (say &quot;I win! That one's mine now.&quot;
-                 &quot;Unless you beat me next time. Rematch!&quot;)
-            (say &quot;Scared? Ha!&quot;))))
-      (&quot;Not now&quot;))))</property>
+    <property name="script" type="file" value="kid.lisp"/>
     <property name="sprite" value="Child"/>
    </properties>
    <point/>
@@ -669,18 +568,7 @@
   <object id="24" name="dog" x="104" y="142">
    <properties>
     <property name="animal" value="Dog"/>
-    <property name="script">(on start
-  (loop
-    (wander 4)
-    (one-of
-      (wait 15)
-      (wait 40)
-      (wait 120)
-      (do (wander 4) (wander 4) (wander 4)))))
-
-(on interact
-  (face player)
-  (say &quot;Woof! Woof!&quot;))</property>
+    <property name="script" type="file" value="dog.lisp"/>
    </properties>
    <point/>
   </object>
@@ -695,10 +583,7 @@
   <object id="50" name="egg" x="120" y="286">
    <properties>
     <property name="icon" value="egg"/>
-    <property name="script">(on interact
-  (say &quot;A fresh egg in the straw, still warm.&quot;)
-  (clear egg-laid)
-  (give egg))</property>
+    <property name="script" type="file" value="egg.lisp"/>
     <property name="when" value="egg-laid"/>
    </properties>
    <point/>
@@ -706,10 +591,7 @@
   <object id="51" name="golden egg" x="120" y="286">
    <properties>
     <property name="icon" value="golden-egg"/>
-    <property name="script">(on interact
-  (say &quot;An egg in the straw... it's golden!&quot;)
-  (clear golden-laid)
-  (give golden-egg))</property>
+    <property name="script" type="file" value="golden-egg.lisp"/>
     <property name="when" value="golden-laid"/>
    </properties>
    <point/>
@@ -717,33 +599,20 @@
   <object id="26" name="hen" x="72" y="286">
    <properties>
     <property name="animal" value="Chicken/White"/>
-    <property name="script">(on start
-  (loop
-    (wander 2)
-    (one-of (wait 20) (wait 50) (wait 90))))
-
-(include &quot;chicken.lisp&quot;)</property>
+    <property name="script" type="file" value="hen.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="27" name="rooster" x="104" y="286">
    <properties>
     <property name="animal" value="Chicken/Brown"/>
-    <property name="script">(on start
-  (loop
-    (wander 1)
-    (one-of (wait 30) (wait 60) (wait 100))))
-
-(on interact
-  (say &quot;Cock-a-doodle-doo!&quot;)
-  (when (has worms)
-    (say &quot;The rooster puffs himself up. Eggs are the hen's business.&quot;)))</property>
+    <property name="script" type="file" value="rooster.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="29" name="frog" x="368" y="112" width="32" height="16">
    <properties>
-    <property name="script-file" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="frog.lisp"/>
    </properties>
   </object>
   <object id="31" name="bird" x="248" y="124">
@@ -783,7 +652,7 @@
   <object id="41" name="guard" x="360" y="90">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script-file" type="file" value="guard.lisp"/>
+    <property name="script" type="file" value="guard.lisp"/>
     <property name="sprite" value="Knight"/>
     <property name="unless" value="guard-moved"/>
    </properties>
@@ -792,7 +661,7 @@
   <object id="42" name="guard" x="344" y="94">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script-file" type="file" value="guard-aside.lisp"/>
+    <property name="script" type="file" value="guard-aside.lisp"/>
     <property name="sprite" value="Knight"/>
     <property name="when" value="guard-moved"/>
    </properties>
@@ -800,21 +669,13 @@
   </object>
   <object id="63" name="bamboo shoot" gid="1301" x="288" y="96" width="16" height="16">
    <properties>
-    <property name="script">(on interact
-  (unless (can-cast heal)
-    (say &quot;A bamboo shoot against the cliff. Bamboo grows fast, but not this fast.&quot;))
-  (take-spell))
-(on cast heal
-  (set here:bamboo-grown))</property>
+    <property name="script" type="file" value="bamboo-shoot.lisp"/>
     <property name="unless" value="here:bamboo-grown"/>
    </properties>
   </object>
   <object id="68" name="bamboo" gid="2860" x="224" y="240" width="16" height="16">
    <properties>
-    <property name="script">(on interact
-  (say &quot;A bucket of water.&quot;))
-(on cast fire
-  (do (set here:water-evaporated) (when raining (wait 120) (clear here:water-evaporated))))</property>
+    <property name="script" type="file" value="bamboo.lisp"/>
     <property name="unless" value="here:water-evaporated"/>
    </properties>
   </object>

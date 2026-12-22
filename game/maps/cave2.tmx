@@ -303,19 +303,7 @@
  <objectgroup id="10" name="npcs">
   <object id="9" name="locked door" gid="2089" x="288" y="48" width="16" height="16">
    <properties>
-    <property name="script">(on start
-  (when stairs-unlocked (hide)))
-
-(on interact
-  (say &quot;A locked door. Stairs lead down behind it.&quot;))
-
-(on touch
-  (pick-item small-key)
-  (take small-key)
-  (sound door)
-  (set stairs-unlocked)
-  (hide)
-  (say &quot;The key turns. The door swings open.&quot;))</property>
+    <property name="script" type="file" value="locked-door.lisp"/>
    </properties>
   </object>
   <object id="10" name="chest" x="360" y="270">
@@ -460,16 +448,13 @@
   </object>
   <object id="31" name="frog" x="320" y="48" width="32" height="32">
    <properties>
-    <property name="script-file" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="frog.lisp"/>
    </properties>
   </object>
   <object id="32" name="ore" x="168" y="204">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on interact
-  (say &quot;Ore glints in the rubble at the wall.&quot;)
-  (set ore-4)
-  (give ore))</property>
+    <property name="script" type="file" value="ore.lisp"/>
     <property name="unless" value="ore-4"/>
    </properties>
    <point/>
@@ -477,10 +462,7 @@
   <object id="33" name="ore" x="472" y="204">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on interact
-  (say &quot;Ore glints in the rubble at the wall.&quot;)
-  (set ore-5)
-  (give ore))</property>
+    <property name="script" type="file" value="ore.lisp"/>
     <property name="unless" value="ore-5"/>
    </properties>
    <point/>
@@ -488,10 +470,7 @@
   <object id="34" name="ore" x="552" y="108">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on interact
-  (say &quot;Ore glints in the rubble at the wall.&quot;)
-  (set ore-6)
-  (give ore))</property>
+    <property name="script" type="file" value="ore.lisp"/>
     <property name="unless" value="ore-6"/>
    </properties>
    <point/>
@@ -499,10 +478,7 @@
   <object id="35" name="ore" x="344" y="460">
    <properties>
     <property name="icon" value="ore"/>
-    <property name="script">(on interact
-  (say &quot;Ore glints in the rubble at the wall.&quot;)
-  (set ore-7)
-  (give ore))</property>
+    <property name="script" type="file" value="ore.lisp"/>
     <property name="unless" value="ore-7"/>
    </properties>
    <point/>

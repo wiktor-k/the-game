@@ -111,19 +111,19 @@
  <objectgroup id="8" name="npcs">
   <object id="3" name="jar" x="56.2642" y="42.6481">
    <properties>
-    <property name="script-file" type="file" value="elder-jar.lisp"/>
+    <property name="script" type="file" value="elder-jar.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="7" name="hana-scene" x="32" y="80" width="80" height="16">
    <properties>
-    <property name="script-file" type="file" value="elder-hana.lisp"/>
+    <property name="script" type="file" value="elder-hana.lisp"/>
    </properties>
   </object>
   <object id="4" name="Elder" x="72" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script-file" type="file" value="elder.lisp"/>
+    <property name="script" type="file" value="elder.lisp"/>
     <property name="sprite" value="OldMan3"/>
    </properties>
    <point/>

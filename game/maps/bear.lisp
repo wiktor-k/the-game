@@ -1,0 +1,18 @@
+(on start
+  (loop
+    (face right)
+    (wait 90)
+    (face down)
+    (wait 60)))
+(on event card-game
+  (lock)
+  (if (enough-cards)
+    (do
+      (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")
+      (cards bear (deck slime-card larva-card mushroom-card bat-card spider-card racoon-card bear-card) (skill 1))
+      (if (won)
+        (say "The bear grunts and lumbers off into the trees.")
+        (say "The bear hugs its cards and lumbers off into the trees.")))
+    (say "The bear licks the honey jar clean and lumbers off into the trees, happy."))
+  (vanish)
+  (set bear-away))

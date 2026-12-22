@@ -105,42 +105,25 @@
  <objectgroup id="8" name="npcs">
   <object id="6" name="bookshelf" x="71.5046" y="30.3137">
    <properties>
-    <property name="script-file" type="file" value="bookshelf.lisp"/>
+    <property name="script" type="file" value="bookshelf.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="4" name="bed" x="24" y="46">
    <properties>
-    <property name="script">(on start
-  (unless woke-up
-    (set woke-up)
-    (wake)
-    (say &quot;Good morning, Hero!&quot;
-         &quot;The elder is waiting for you.&quot;)))
-
-(on interact
-  (ask &quot;Rest a while?&quot;
-    (&quot;Yes&quot;
-      (sleep)
-      (heal))
-    (&quot;No&quot;)))</property>
+    <property name="script" type="file" value="home-bed.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="15" name="mom-calls" x="16" y="80" width="112" height="16">
    <properties>
-    <property name="script">; Leaving home the first time: Mom calls the Hero back and gives the
-; Amulet (her (on event mom-calls …)); the way's shut until she has.
-(on start (when got-amulet (hide)))
-(on touch
-  (hide)
-  (trigger mom-calls))</property>
+    <property name="script" type="file" value="mom-calls.lisp"/>
    </properties>
   </object>
   <object id="5" name="Mom" x="104" y="46">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script-file" type="file" value="mom.lisp"/>
+    <property name="script" type="file" value="mom.lisp"/>
     <property name="sprite" value="Woman"/>
    </properties>
    <point/>

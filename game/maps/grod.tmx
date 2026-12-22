@@ -425,14 +425,7 @@
   </object>
   <object id="41" name="gostek" x="447.541" y="270.423">
    <properties>
-    <property name="script">(on start
-  (loop
-    (walk left 2)
-    (wait 40)
-    (walk right 2)
-    (wait 40)))
-(on interact
-  (say &quot;Green slimes is stronger than blue slime but green is slowly.&quot;))</property>
+    <property name="script" type="file" value="grod-gostek.lisp"/>
     <property name="sprite" value="hunter"/>
    </properties>
    <point/>
@@ -483,7 +476,7 @@
   <object id="54" x="272.795" y="368.866" width="1.58142" height="0.790709"/>
   <object id="56" name="frog" x="273.585" y="257.771" width="29.2562" height="29.2562">
    <properties>
-    <property name="script-file" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="frog.lisp"/>
    </properties>
   </object>
   <object id="58" name="to-overworld" x="0" y="624" width="640" height="16">
@@ -506,36 +499,21 @@
   <object id="30" x="151.025" y="119.397">
    <properties>
     <property name="monster" value="slime"/>
-    <property name="script">(on start
-  (loop
-    (walk right 3)
-    (wait 20)
-    (walk left 3)
-    (wait 20)))</property>
+    <property name="script" type="file" value="grod-pacer.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="31" x="51.3961" y="136.002">
    <properties>
     <property name="monster" value="slime"/>
-    <property name="script">(on start
-  (loop
-    (walk right 3)
-    (wait 20)
-    (walk left 3)
-    (wait 20)))</property>
+    <property name="script" type="file" value="grod-pacer.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="32" x="70.3731" y="90.1408">
    <properties>
     <property name="monster" value="slime"/>
-    <property name="script">(on start
-  (loop
-    (walk right 3)
-    (wait 20)
-    (walk left 3)
-    (wait 20)))</property>
+    <property name="script" type="file" value="grod-pacer.lisp"/>
    </properties>
    <point/>
   </object>
@@ -548,24 +526,14 @@
   <object id="37" x="42.6983" y="619.916">
    <properties>
     <property name="monster" value="slime2"/>
-    <property name="script">(on start
-  (loop
-    (walk right 3)
-    (wait 20)
-    (walk left 3)
-    (wait 20)))</property>
+    <property name="script" type="file" value="grod-pacer.lisp"/>
    </properties>
    <point/>
   </object>
   <object id="39" x="431.727" y="612.8">
    <properties>
     <property name="monster" value="slime2"/>
-    <property name="script">(on start
-  (loop
-    (walk right 3)
-    (wait 20)
-    (walk left 3)
-    (wait 20)))</property>
+    <property name="script" type="file" value="grod-pacer.lisp"/>
    </properties>
    <point/>
   </object>

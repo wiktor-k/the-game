@@ -1,0 +1,43 @@
+(on start
+  (loop
+    (wander 3)
+    (one-of
+      (wait 10)
+      (wait 25)
+      (wait 60)
+      (do (wander 3) (wander 3))
+      (do (face left) (wait 30) (face right) (wait 30)))))
+
+(on interact
+  (face player)
+  (say "I'm not allowed on the bridge alone!")
+  (unless (has silver-cup)
+    (say "...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river."
+         "But I slipped and it fell in! Don't tell the elder!"))
+  (when (has card-case)
+    ; An errand: takoyaki, for his lucky card.
+    (unless errand-takoyaki
+      (if (has takoyaki)
+        (ask "Is that takoyaki? Can I have it? Please, please?"
+          ("Here you go."
+            (take takoyaki)
+            (set errand-takoyaki)
+            (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
+            (give fish-card))
+          ("Sorry."))
+        (unless asked-takoyaki
+          (set asked-takoyaki)
+          (say "I'd trade my lucky card for some takoyaki..."))))
+    (ask "You've got cards? Play me! For fun, or for real?"
+      ("For fun"
+        (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3) friendly)
+        (if (won) (say "Lucky! Again, again!") (when (lost) (say "Too easy!"))))
+      ("For real"
+        (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3))
+        (if (won)
+          (say "No fair! ...Fine, take it.")
+          (if (lost)
+            (say "I win! That one's mine now."
+                 "Unless you beat me next time. Rematch!")
+            (say "Scared? Ha!"))))
+      ("Not now"))))

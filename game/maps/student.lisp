@@ -1,0 +1,25 @@
+(on start
+  (loop
+    (face up)
+    (wait 40)
+    (wander 1)
+    (face up)
+    (one-of
+      (wait 30)
+      (wait 60)
+      (do (face left) (wait 15) (face right) (wait 15) (face up) (wait 30)))))
+
+(on interact
+  (face player)
+  (say "Hyah! Master says I hit like a sleepy panda.")
+  (when (has card-case)
+    (ask "I'm better at cards. Master even lent me his! A game?"
+      ("Yes"
+        (cards student (deck mouse-card slime-card larva-card mushroom-card bat-card spider-card snake-card skull-card flam-card master-card) (skill 0 1))
+        (if (won)
+          (say "Oh no. Please don't tell Master.")
+          (if (lost)
+            (say "Ha! Even a sleepy panda wins sometimes."
+                 "Want your card back? Win a rematch.")
+            (say "Back to kicking, then."))))
+      ("Not now"))))
