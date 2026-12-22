@@ -60,7 +60,7 @@ use npc::{CastAt, Fight, Npc, Pick, Sleep, World};
 pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
 pub use scaled::Scaled;
-use scaled::{Dim, Gray, SHADOW_SIZE, Shade, Wave};
+use scaled::{Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Shade, Wave};
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
@@ -272,6 +272,9 @@ const HEADROOM: i32 = 14;
 /// something, which is easy to miss while walking off.
 const NOTE_TICKS: u32 = 2 * TICKS_PER_SECOND;
 const LONG_NOTE_TICKS: u32 = 4 * TICKS_PER_SECOND;
+/// Ticks Scan★'s wave takes to start, and then its grey to come in; the
+/// other way round on dispel.
+const SCAN_RAMP: u8 = 30;
 /// How long after a note like "Got Big Sword" X still opens the bag on it.
 const RECENT_TICKS: u16 = 2 * TICKS_PER_SECOND as u16;
 /// Room left between fighters, in pixels.
@@ -501,6 +504,10 @@ pub struct Game {
     /// Where Scan★ revealed what's hidden around (the leader's feet then):
     /// it lasts till they step out of `REVEAL` pixels of it.
     reveal: Option<Point>,
+    /// Where Scan★ was cast last, and how far its look has come in, to
+    /// `2 * SCAN_RAMP`: the wave first, then the grey; back out once
+    /// it's dispelled.
+    scan: (Point, u8),
     /// An item a script asks the player to pick, like a key for a door.
     pick: Pick,
     /// The NPC the player is walking into, to run its `touch` section once
@@ -846,6 +853,7 @@ impl Game {
             brink: None,
             jump: None,
             reveal: None,
+            scan: (Point::zero(), 0),
             flash: 0,
             emotes: heapless::Vec::new(),
             notes_up: heapless::Vec::new(),
@@ -1157,6 +1165,10 @@ impl Game {
             *light = if *light < *to { *light + 1 } else { *light - 1 };
         }
         self.flash = self.flash.saturating_sub(1);
+        self.scan = match self.reveal {
+            Some(at) => (at, (self.scan.1 + 1).min(2 * SCAN_RAMP)),
+            None => (self.scan.0, self.scan.1.saturating_sub(1)),
+        };
         self.holding = (self.holding)
             .map(|(item, t)| (item, t + 1))
             .filter(|&(_, t)| t < HOLD_TICKS);
@@ -2570,7 +2582,7 @@ impl Game {
         self.emotes.clear();
         self.notes_up.clear();
         self.scene_light = (8, 8);
-        (self.slide, self.reveal) = (None, None);
+        (self.slide, self.reveal, self.scan.1) = (None, None, 0);
         (self.leaning, self.pushing) = (None, None);
         (self.brink, self.jump) = (None, None);
         self.pose = None;
@@ -3367,15 +3379,19 @@ impl Game {
             .collect();
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
-        // Swaying outside what Scan★ reveals.
-        let still = core::cell::Cell::new(self.reveal.map(|at| (at, REVEAL)));
+        // Swaying outside what Scan★ reveals, then grey but for what it
+        // reveals, as its look comes in.
+        let (at, scan) = (self.scan.0, i32::from(self.scan.1));
+        let ramp = i32::from(SCAN_RAMP);
+        let still = core::cell::Cell::new((scan > 0).then_some((at, REVEAL)));
         let mut waved = Wave {
             inner: &mut moved,
             still: &still,
             tick: self.tick,
+            most: (scan.min(ramp) * SWAY_MAX + ramp - 1) / ramp,
         };
-        // Grey while Scan★ reveals, but for what it reveals.
-        let grey = core::cell::Cell::new(self.reveal.is_some());
+        let grey_all = ((scan - ramp).max(0) * i32::from(GRAY_FULL) / ramp) as u8;
+        let grey = core::cell::Cell::new(grey_all);
         let mut greyed = Gray {
             inner: &mut waved,
             on: &grey,
@@ -3383,7 +3399,7 @@ impl Game {
         let secret = |actor: &Actor| {
             (self.npcs.iter()).any(|npc| npc.def.secret && core::ptr::eq(&npc.actor, actor))
         };
-        let colour = |actor: &Actor| grey.set(self.reveal.is_some() && !secret(actor));
+        let colour = |actor: &Actor| grey.set(if secret(actor) { 0 } else { grey_all });
         // Darker under clouds and in the rain.
         let mut world = weather::Shaded {
             inner: &mut greyed,
@@ -3428,19 +3444,19 @@ impl Game {
                 colour(actor);
                 self.draw_actor(&mut world, actor, fighter)?;
             }
-            grey.set(self.reveal.is_some());
+            grey.set(grey_all);
         }
         for (actor, fighter) in actors {
             colour(actor);
             self.draw_actor(&mut world, actor, fighter)?;
         }
-        grey.set(self.reveal.is_some());
+        grey.set(grey_all);
         self.map.draw_above(&mut world, &view, time_ms)?;
         for (actor, fighter) in front {
             colour(actor);
             self.draw_actor(&mut world, actor, fighter)?;
         }
-        grey.set(self.reveal.is_some());
+        grey.set(grey_all);
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
         }
@@ -7788,6 +7804,12 @@ mod battle_tests {
         assert!(game.reveal.is_some(), "nothing revealed");
         game.update(Buttons::default());
         assert!(game.npcs[0].present(), "not revealed");
+        // Its look comes in: the wave, then the grey.
+        assert!((1..SCAN_RAMP).contains(&game.scan.1), "not coming in");
+        for _ in 0..2 * SCAN_RAMP {
+            game.update(Buttons::default());
+        }
+        assert_eq!(game.scan.1, 2 * SCAN_RAMP, "not all in");
         // Scan★ again, from Y, lets it go, for nothing.
         let mp = game.party[0].mp;
         game.update(y);
@@ -7806,6 +7828,10 @@ mod battle_tests {
             "still revealed"
         );
         assert_eq!(game.party[0].mp, mp, "paid for");
+        assert!(
+            (SCAN_RAMP..2 * SCAN_RAMP).contains(&game.scan.1),
+            "not going out"
+        );
         game.reveal = Some(game.player.feet());
         // Out of it, hidden again.
         let right = Buttons {

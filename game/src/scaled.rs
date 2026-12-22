@@ -51,14 +51,18 @@ pub struct Wave<'a, D> {
     pub still: &'a core::cell::Cell<Option<(Point, i32)>>,
     /// Ticks, for the wave to roll on.
     pub tick: u32,
+    /// How far rows sway at most, up to [`SWAY_MAX`]: less while the wave
+    /// starts or dies down.
+    pub most: i32,
 }
 
 /// How far a row moves, along the wave; the most.
 const SWAY: [i8; 12] = [0, 1, 1, 2, 1, 1, 0, -1, -1, -2, -1, -1];
-const SWAY_MAX: i32 = 2;
+pub const SWAY_MAX: i32 = 2;
 
-/// Where `p` goes on the wave at `tick`, outside the circle `still`.
-fn swayed(p: Point, still: Option<(Point, i32)>, tick: u32) -> Point {
+/// Where `p` goes on the wave at `tick`, outside the circle `still`, no
+/// further than `most`.
+fn swayed(p: Point, still: Option<(Point, i32)>, tick: u32, most: i32) -> Point {
     let Some((centre, radius)) = still else {
         return p;
     };
@@ -67,7 +71,7 @@ fn swayed(p: Point, still: Option<(Point, i32)>, tick: u32) -> Point {
         return p;
     }
     let row = (p.y / 3 + (tick / 4) as i32).rem_euclid(SWAY.len() as i32);
-    p + Point::new(SWAY[row as usize].into(), 0)
+    p + Point::new(i32::from(SWAY[row as usize]).clamp(-most, most), 0)
 }
 
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Wave<'_, D> {
@@ -84,8 +88,8 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Wave<'_, D> {
     where
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
-        let (still, tick) = (self.still.get(), self.tick);
-        let Some((centre, radius)) = still else {
+        let (still, tick, most) = (self.still.get(), self.tick, self.most);
+        let Some((centre, radius)) = still.filter(|_| most > 0) else {
             return self.inner.draw_iter(pixels);
         };
         let screen = self.inner.bounding_box();
@@ -93,15 +97,15 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Wave<'_, D> {
             screen.top_left.x,
             screen.top_left.x + screen.size.width as i32,
         );
-        let reach = radius + SWAY_MAX;
+        let reach = radius + most;
         // Unmoved as well: by the circle, and at the sides.
         let gap = move |p: Point| {
             let d = p - centre;
             let near = d.x * d.x + d.y * d.y <= reach * reach;
-            near || p.x < left + SWAY_MAX || p.x >= right - SWAY_MAX
+            near || p.x < left + most || p.x >= right - most
         };
         let pixels = pixels.into_iter().flat_map(|Pixel(p, c)| {
-            let moved = swayed(p, still, tick);
+            let moved = swayed(p, still, tick, most);
             let under = (moved != p && gap(p)).then_some(Pixel(p, c));
             under.into_iter().chain(core::iter::once(Pixel(moved, c)))
         });
@@ -116,15 +120,21 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Wave<'_, D> {
     }
 }
 
-/// Draw target that turns everything grey while `on` is, as when Scan★
-/// reveals: what's revealed is drawn with it off meanwhile, in colour.
+/// Draw target that turns everything grey, as far as `on` says, as when
+/// Scan★ reveals: what's revealed is drawn with it off meanwhile, in
+/// colour.
 pub struct Gray<'a, D> {
     pub inner: &'a mut D,
-    pub on: &'a core::cell::Cell<bool>,
+    /// How grey, out of [`GRAY_FULL`].
+    pub on: &'a core::cell::Cell<u8>,
 }
 
-fn gray(color: Rgb565, on: bool) -> Rgb565 {
-    if !on {
+/// All grey, for [`Gray`].
+pub const GRAY_FULL: u8 = 16;
+
+/// `color` `amount` of the way to grey, out of [`GRAY_FULL`].
+fn gray(color: Rgb565, amount: u8) -> Rgb565 {
+    if amount == 0 {
         return color;
     }
     let (r, g, b) = (
@@ -133,7 +143,13 @@ fn gray(color: Rgb565, on: bool) -> Rgb565 {
         u32::from(color.b()) << 3,
     );
     let y = (77 * r + 150 * g + 29 * b) >> 8;
-    Rgb565::new((y >> 3) as u8, (y >> 2) as u8, (y >> 3) as u8)
+    let (t, full) = (u32::from(amount), u32::from(GRAY_FULL));
+    let mix = |c: u32| (c * (full - t) + y * t) / full;
+    Rgb565::new(
+        (mix(r) >> 3) as u8,
+        (mix(g) >> 2) as u8,
+        (mix(b) >> 3) as u8,
+    )
 }
 
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Gray<'_, D> {
@@ -316,20 +332,41 @@ mod tests {
     use super::*;
 
     /// Inside the circle nothing moves; outside, rows sway, by the row and
-    /// the time.
+    /// the time, no further than the most allowed.
     #[test]
     fn sways_outside_the_circle() {
         let still = Some((Point::new(50, 50), 10));
-        let inside = (0..60u32).map(|t| swayed(Point::new(50, 45 + (t % 10) as i32), still, t));
+        let inside =
+            (0..60u32).map(|t| swayed(Point::new(50, 45 + (t % 10) as i32), still, t, SWAY_MAX));
         assert!(inside.into_iter().all(|p| p.x == 50));
-        let rows: std::vec::Vec<i32> = (0..36)
-            .map(|y| swayed(Point::new(0, y), still, 0).x)
-            .collect();
-        assert!(rows.contains(&2) && rows.contains(&-2), "{rows:?}");
-        assert_ne!(
-            swayed(Point::new(0, 0), still, 0),
-            swayed(Point::new(0, 0), still, 4)
+        let rows = |most| -> std::vec::Vec<i32> {
+            (0..36)
+                .map(|y| swayed(Point::new(0, y), still, 0, most).x)
+                .collect()
+        };
+        assert!(
+            rows(2).contains(&2) && rows(2).contains(&-2),
+            "{:?}",
+            rows(2)
         );
-        assert_eq!(swayed(Point::new(0, 0), None, 4), Point::new(0, 0));
+        assert!(rows(1).iter().all(|x| x.abs() <= 1) && rows(1).contains(&1));
+        assert!(rows(0).iter().all(|&x| x == 0));
+        assert_ne!(
+            swayed(Point::new(0, 0), still, 0, SWAY_MAX),
+            swayed(Point::new(0, 0), still, 4, SWAY_MAX)
+        );
+        assert_eq!(
+            swayed(Point::new(0, 0), None, 4, SWAY_MAX),
+            Point::new(0, 0)
+        );
+    }
+
+    /// Grey comes in by degrees: none leaves a colour be, all is grey.
+    #[test]
+    fn grey_by_degrees() {
+        let red = Rgb565::new(31, 0, 0);
+        assert_eq!(gray(red, 0), red);
+        let (half, full) = (gray(red, GRAY_FULL / 2), gray(red, GRAY_FULL));
+        assert!(half.r() < red.r() && half.r() > full.r() && half.g() < full.g());
     }
 }
