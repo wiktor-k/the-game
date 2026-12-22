@@ -7,16 +7,39 @@
 
 ## Next
 
-- Tests to Lisp (agreed 2026-12-18, partly done): 72 Rust tests in
+- Tests to Lisp (agreed 2026-12-18, partly done): about 70 Rust tests in
   `game/src/lib.rs` still play the real maps. Content ones go to the NPC's
   `.lisp` file as `(test …)`, its script moved out of the map
-  (a `script` file property); mechanics ones (bridges, railings, doorways, followers,
-  wanderers, music on load, saving, battle rules) onto maps made in the
-  test, like `arena`. Notes from the first ones: `walk-to`, not `at`, for
+  (a `script` file property); mechanics ones (bridges, railings,
+  doorways, followers, wanderers, music on load, saving, battle rules)
+  onto maps made in the test, like `arena`. Notes from the first ones: `walk-to`, not `at`, for
   scripts drawn with tiles (`at` stands a tile off, out of reach); `said`
   sees nothing after another `expect`, so put it first; names with spaces
   can't be targeted, use tiles; there's no condition yet for a shop, a menu
-  or a game of cards being up, nor for cards in the Cards.
+  or a game of cards being up (`(has-card c)` covers the Cards).
+- Scan★ in battles (asked 2026-12-22, to clarify): cast, the same wave
+  and grey as on the map; 1 MP a turn of the caster's while it lasts, 0
+  to dispel, gone when they're out of MP; an attack on the caster breaks
+  it 1 time in 5, with a line. Bosses (Kagemaru) get a weak point seen
+  only through it: a small monster in colour in the middle, doing
+  nothing; a blow to it does 5× to the boss. Open: does the weak point
+  have HP of its own and can sweeps reach it; is it a monster in
+  `monsters.lisp` named by the boss, `(weak-point id)`; where's the
+  circle's centre in battle (the caster? the middle?); what does it mean
+  for the Scan command, which shows a monster's numbers?
+- Constants in a script (asked 2026-12-22, to clarify): a top-level
+  `(const id "text")` in an NPC's file, for that file only, used as `{id}`
+  in its text and its tests, e.g. `(expect (said "{greeting}"))`, so a
+  line's written once. Inlay hints, maybe: a `{id}`'s text after it, and
+  what a bare word is (flag, item, const…).
+- The dark mine (asked 2026-12-22, to clarify): the mine's maps dark,
+  torches lighting a circle around them (flickering), Fire on the map a
+  lantern: a circle of light round the party till the map changes, MP
+  paid once. Torches placed so Fire isn't needed on the first level.
+  Open: which maps (cave, cave2, cave3); how dark (black, or dim); the
+  torches as objects the owner places, or proposed; the radius; battles
+  in the dark; Y with Fire and nothing ahead in the dark casts the light?
+  On the RP2350 the light is a per-pixel distance to a few lights, cheap.
 - Shows (agreed 2026-12-18, not started): `shows.lisp`, top-level
   `(show name step …)` shared by skills and monsters, which name theirs,
   e.g. `(show slash)`; the build checks the names. Steps: run-to/walk-to a
