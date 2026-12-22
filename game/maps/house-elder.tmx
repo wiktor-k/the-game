@@ -111,70 +111,7 @@
   <object id="4" name="Elder" x="72" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script">(on interact
-  (face player)
-  (lock)
-  (if got-permit
-    (do
-      (unless (has gold-cup)
-        (say &quot;The Gold Cup lies at the bottom of the mine, where the worst of them nest.&quot;
-             &quot;Bring it to me.&quot;))
-      (say &quot;What is it?&quot;)
-      (pick-item &quot;Show what?&quot;
-        ; Cards only with the Cards to play them.
-        (silver-cup
-          (if (has card-case)
-            (do
-              (say &quot;The Silver Cup? Ha! You want a game, then.&quot;
-                   &quot;A friendly one: no cards change hands.&quot;)
-              (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3) friendly)
-              (if (won)
-                (say &quot;Not bad at all. Now bring me the Gold Cup, and we'll play for real.&quot;)
-                (say &quot;Practice makes perfect. Come back any time.&quot;)))
-            (say &quot;Yes, yes, the Silver Cup. Now bring me the Gold Cup.&quot;)))
-        (gold-cup
-          (set brought-gold-cup)
-          (say &quot;The Gold Cup! The mine is ours again, thanks to you.&quot;
-               &quot;While you were down there, our workers cleared the fallen tree past the bridge.&quot;
-               &quot;The trail to Hinoki Forest is open again.&quot;)
-          (if (has card-case)
-            (do
-              (say &quot;And now you've earned my trial: the hardest game of cards in the village.&quot;
-                   &quot;This one is for keeps. Show me what you've got!&quot;)
-              (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3))
-              (if (won)
-                (say &quot;Remarkable. I haven't lost like that in forty years.&quot;)
-                (if (lost)
-                  (say &quot;Experience wins today. Come back when you're ready.&quot;
-                       &quot;Beat me in a rematch, and the card is yours again.&quot;)
-                  (say &quot;Another time, then. I'm not going anywhere.&quot;))))
-            (say &quot;Rest now, you've earned it.&quot;))
-          (say &quot;And go see your mother. She'll want to hear all about it.&quot;))))
-    (do
-      (unless asked-for-help
-        (say &quot;Ah, there you are. Sit, sit.&quot;
-             &quot;Monsters have crept into the old mine. More come out every night.&quot;
-             &quot;The miners can't work, and soon they'll reach the village.&quot;)
-        (ask &quot;Will you help us?&quot;
-          (&quot;Of course!&quot;
-            (say &quot;I knew I could count on you.&quot;))
-          (&quot;Do I have to?&quot;
-            (say &quot;Ha! You'll help anyway, I can see it in your eyes.&quot;)))
-        (set asked-for-help))
-      (if (not (has silver-cup))
-        (say &quot;First, show me the Silver Cup, our token of courage.&quot;
-             &quot;It's gone missing. Find it, and come back.&quot;)
-        (if (not (in-party rin))
-          (say &quot;The Silver Cup! Splendid.&quot;
-               &quot;But it's dangerous to go alone. Take a friend; Rin at the dojo, perhaps.&quot;)
-          (do
-            (say &quot;The Silver Cup, and Rin at your side. Very well.&quot;
-                 &quot;Here is a permit for the mine. Show it to the guard.&quot;)
-            (give permit)
-            (say &quot;And take these, in case of trouble.&quot;)
-            (give smoke-bomb 3)
-            (say &quot;Clear out the mine, and come back to me with the Gold Cup.&quot;)
-            (set got-permit)))))))</property>
+    <property name="script-file" type="file" value="elder.lisp"/>
     <property name="sprite" value="OldMan3"/>
    </properties>
    <point/>
