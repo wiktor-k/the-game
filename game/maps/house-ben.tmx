@@ -99,43 +99,7 @@
  <objectgroup id="8" name="npcs">
   <object id="3" name="Ben's wife" x="104" y="78">
    <properties>
-    <property name="script">(on interact
-  (face player)
-  (lock)
-  (if met-old-man
-    (say &quot;Ben gave you some of his yakitori? He must like you.&quot;)
-    (say &quot;Ben's out in the garden, telling the cabbages about the bridge again.&quot;))
-  (unless (has card-case)
-    (say &quot;Do you play cards? Here, take my old ones.&quot;
-         &quot;There are enough to start you off.&quot;)
-    (give card-case)
-    (give mouse-card)
-    (give slime-card)
-    (give larva-card)
-    (give mushroom-card)
-    (give bat-card)
-    (say &quot;Pick five, then take turns putting them down.&quot;
-         &quot;An arrow takes the card it points at,&quot;
-         &quot;unless that one points back: then they fight, and the stronger wins.&quot;))
-  ; An errand: three carrots for her soup, a rare seed for them.
-  (unless errand-carrots
-    (if (has carrot 3)
-      (ask &quot;Are those carrots? Could I have three for my soup?&quot;
-        (&quot;Here you go.&quot;
-          (take carrot 3)
-          (set errand-carrots)
-          (say &quot;Thank you, dear! Here, a strange seed I found by the river.&quot;
-               &quot;Nobody knows what grows from it. Plant it and see!&quot;)
-          (give question-seed))
-        (&quot;Not now.&quot;))
-      (unless asked-carrots
-        (set asked-carrots)
-        (say &quot;If you ever grow carrots, I'd love three for my soup. Ben's never come up.&quot;))))
-  (ask &quot;A friendly game?&quot;
-    (&quot;Yes&quot;
-      (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)
-      (if (won) (say &quot;My, you're a natural!&quot;) (say &quot;Ha! I've still got it.&quot;)))
-    (&quot;Not now&quot;)))</property>
+    <property name="script-file" type="file" value="bens-wife.lisp"/>
     <property name="sprite" value="OldWoman"/>
    </properties>
    <point/>
