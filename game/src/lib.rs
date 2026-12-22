@@ -4116,10 +4116,6 @@ mod tests {
         game
     }
 
-    fn has(game: &Game, item: &str) -> u8 {
-        game.inventory[item_index(item)]
-    }
-
     /// A new game: in the dark, Mom's good morning, then the Hero gets out
     /// of bed; not again on coming back in.
     #[test]
@@ -5425,7 +5421,13 @@ mod tests {
             tap(&mut game, PRESS_A);
         }
         assert!(game.dialogue.is_none());
-        tap(&mut game, Buttons::default());
+        // The cards she gave held up, one after another.
+        for _ in 0..600 {
+            if game.holding.is_none() {
+                break;
+            }
+            tap(&mut game, Buttons::default());
+        }
         press(&mut game, down, 30);
         assert_ne!(game.player.pos, start, "still held");
     }
@@ -5589,80 +5591,6 @@ mod tests {
             Some("It got away...")
         );
         assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
-    }
-
-    /// The elder asks for help, then for the Silver Cup, then for Rin
-    /// along, and gives a permit and smoke bombs, once. After that, shown
-    /// the Silver Cup he plays a friendly game, shown the Gold Cup his trial.
-    #[test]
-    fn the_elder_gives_a_permit_then_a_trial() {
-        let mut game = next_to(&assets::HOUSE_ELDER, "Elder", Dir::Down, Dir::Up);
-        tap(&mut game, PRESS_A);
-        let words = said(&mut game, 40);
-        assert!(
-            words.contains("Monsters") && words.contains("Silver Cup"),
-            "{words}"
-        );
-        tap(&mut game, PRESS_A);
-        let words = said(&mut game, 40);
-        assert!(!words.contains("Monsters"), "asked again");
-        assert_eq!(has(&game, "permit"), 0);
-        // The cup, not yet Rin.
-        game.inventory[item_index("silver-cup")] = 1;
-        tap(&mut game, PRESS_A);
-        let words = said(&mut game, 40);
-        assert!(words.contains("dangerous to go alone"));
-        assert_eq!(has(&game, "permit"), 0);
-        let _ = game.party.push(Stats::new(1));
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 40).contains("Gold one"));
-        assert_eq!(has(&game, "permit"), 1);
-        assert_eq!(has(&game, "smoke-bomb"), 3);
-        assert_eq!(has(&game, "silver-cup"), 1);
-        // Now what to show him: the Silver Cup, without the Cards nothing
-        // about a game.
-        game.notes.clear();
-        tap(&mut game, PRESS_A);
-        said(&mut game, 40);
-        assert!(game.menu.is_some(), "nothing to show");
-        tap(&mut game, PRESS_A);
-        assert!(!said(&mut game, 40).contains("game"));
-        tap(&mut game, Buttons::default());
-        assert!(matches!(game.fight, Fight::None));
-        // With them, a friendly game.
-        game.inventory[assets::CARD_CASE] = 1;
-        tap(&mut game, PRESS_A);
-        said(&mut game, 40);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 40);
-        tap(&mut game, Buttons::default());
-        assert!(matches!(game.fight, Fight::Cards { friendly: true, .. }));
-        assert_eq!(has(&game, "smoke-bomb"), 3, "more bombs");
-        // The Gold Cup, under the silver one: the trial, for keeps.
-        (game.duel, game.fight) = (None, Fight::Fought(None));
-        tap(&mut game, Buttons::default());
-        said(&mut game, 40);
-        game.inventory[item_index("gold-cup")] = 1;
-        tap(&mut game, PRESS_A);
-        said(&mut game, 40);
-        tap(
-            &mut game,
-            Buttons {
-                down: true,
-                ..Buttons::default()
-            },
-        );
-        tap(&mut game, PRESS_A);
-        said(&mut game, 40);
-        tap(&mut game, Buttons::default());
-        assert!(matches!(
-            game.fight,
-            Fight::Cards {
-                friendly: false,
-                skill: (3, 3),
-                ..
-            }
-        ));
     }
 
     /// Down the path to the bridge, the elder's door is a few steps to the

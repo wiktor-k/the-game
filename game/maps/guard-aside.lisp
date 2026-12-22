@@ -13,5 +13,4 @@
                  "Win a rematch, and it's yours again.")
             (say "Another time, then."))))
       ("Not now"))
-      (say "Your permit's in order. Be careful down there.")
-))
+      (say "Your permit's in order. Be careful down there.")))
