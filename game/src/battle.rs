@@ -4938,7 +4938,10 @@ impl Battle {
             // comes after it, the more. The column grows with them.
             let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
             let mut before = order.first().map_or(0, |&(_, at)| at);
-            let mut x = 0;
+            // Choosing a double: both doing it, at their next turns, a ▶
+            // on the left of each, with room for it.
+            let partner = self.pending_partner(party);
+            let mut x = if partner.is_some() { POINTER } else { 0 };
             for (i, &(_, at)) in order.iter().enumerate() {
                 if i > 0 {
                     x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
@@ -4970,8 +4973,6 @@ impl Battle {
                 (Phase::Defend, _) => (fighter == self.turn).then_some(CHOSEN_TAG),
                 _ => None,
             };
-            // Choosing a double: both doing it, at their next turns.
-            let partner = self.pending_partner(party);
             let mut marked = 0u8;
             for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
                 let y = i as i32 * TAG.height as i32;
@@ -5002,6 +5003,17 @@ impl Battle {
                         let line =
                             Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
                         d.fill_solid(&line, WHITE)?;
+                    }
+                } else if doing {
+                    // ▶ on the left, in the tag's colour, for those doing
+                    // the double.
+                    let tip = tag.top_left + Point::new(-2, 4);
+                    for x in 0..3 {
+                        let line = Rectangle::new(
+                            tip + Point::new(-x, -x),
+                            Size::new(1, 2 * x as u32 + 1),
+                        );
+                        d.fill_solid(&line, DOING_TAG)?;
                     }
                 }
             }
@@ -5401,6 +5413,8 @@ const PARTY_TAG: Rgb565 = Rgb565::new(8, 26, 28);
 const ENEMY_TAG: Rgb565 = Rgb565::new(20, 10, 6);
 const CHOSEN_TAG: Rgb565 = Rgb565::new(28, 52, 8);
 const REACHED_TAG: Rgb565 = Rgb565::new(16, 30, 4);
+/// Room on the left of the turns for a ▶ by those doing a double.
+const POINTER: u32 = 4;
 const DOING_TAG: Rgb565 = Rgb565::new(10, 46, 31);
 /// A health bar between a half and a quarter full.
 const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
