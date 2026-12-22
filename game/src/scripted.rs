@@ -71,10 +71,22 @@ const PATIENCE: usize = 3000;
 /// corner shut in, see [`Play::at`].
 const ROOM: usize = 8;
 
-/// Every test in the scripts: all run, the failures listed.
+/// Every test in the scripts: all run, the failures listed. Or only a
+/// file's, `SCRIPT_TEST_FILE` (its path, or the end of it), and of those
+/// only `SCRIPT_TEST_NAME` if it's set: see `just script-test`.
 #[test]
 fn tests_in_scripts() {
-    let failures: Vec<String> = (assets::TESTS.iter())
+    let var = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+    let (file, name) = (var("SCRIPT_TEST_FILE"), var("SCRIPT_TEST_NAME"));
+    let chosen: Vec<&TestDef> = (assets::TESTS.iter())
+        .filter(|test| {
+            file.as_ref()
+                .is_none_or(|f| std::path::Path::new(f).ends_with(test.file))
+                && name.as_ref().is_none_or(|n| n == test.name)
+        })
+        .collect();
+    assert!(!chosen.is_empty(), "no test {file:?} {name:?}");
+    let failures: Vec<String> = (chosen.into_iter())
         .filter_map(|test| {
             let (step, why) = run(test).err()?;
             Some(match step {

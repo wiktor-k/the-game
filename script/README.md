@@ -1321,7 +1321,8 @@ At the end of an NPC's script, a test of it, run with the game's tests
 them (or across a counter, not shut in behind one), and plays the steps
 in turn; a step that fails fails the test, its file, line and step
 named. A script on several maps is tested on the first, unless the test
-starts with `(map id)`. None of it is in the game. Steps:
+starts with `(map id)`. None of it is in the game. `just script-test
+file [name]` runs only a file's tests, or the one named. Steps:
 
 - Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
   run as an NPC's would be, nowhere to be seen.

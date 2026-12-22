@@ -1,11 +1,12 @@
 // Starts script-lsp for the game's scripts: the one in the settings
-// (`gameScript.server`), else the repository's, with `cargo run`.
+// (`gameScript.server`), else the repository's, with `cargo run`. Its
+// "Run Test" lenses run `just script-test` for the test.
 const vscode = require('vscode');
 const { LanguageClient } = require('vscode-languageclient/node');
 
 let client;
 
-exports.activate = () => {
+exports.activate = (context) => {
   const server = vscode.workspace.getConfiguration('gameScript').get('server');
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const run = server
@@ -15,6 +16,13 @@ exports.activate = () => {
     documentSelector: [{ language: 'game-script' }],
   });
   client.start();
+  context.subscriptions.push(
+    vscode.commands.registerCommand('gameScript.runTest', (file, name) => {
+      const run = new vscode.ShellExecution('just', ['script-test', file, name], { cwd: folder });
+      const task = new vscode.Task({ type: 'shell' }, vscode.TaskScope.Workspace, name, 'game', run);
+      vscode.tasks.executeTask(task);
+    }),
+  );
 };
 
 exports.deactivate = () => client?.stop();

@@ -10,6 +10,11 @@ check:
     cargo test -q -p game -p script -p script-lsp
     cargo run -q -p script --bin fmt -- --check
 
+# Runs the tests in a script, or only the one named, e.g. `just script-test game/maps/frog.lisp`
+[group('check')]
+script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":
+    cargo test -q -p game tests_in_scripts
+
 # Prints the world check's report: what can't be reached, never runs, is never given
 [group('check')]
 world:

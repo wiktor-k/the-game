@@ -34,9 +34,13 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   hover, their uses as references, and completion after a `{`.
 - Outline: a file's forms, `on start`, `on event chase`, or the id each
   defines (`apple`, `kagemaru`), a monster's `on` sections inside it,
-  tests by name; down to every command, its icon saying what it is: a
-  branch or loop, its condition, a question and its answers by their
-  text, what's said, an `expect`.
+  tests by name (a wrench); down to every command, its icon saying what
+  it is: a branch or loop, its condition, a question and its answers by
+  their text, a `pick-item` and its branches by their items, what's said,
+  an `expect`.
+- "▶ Run Test" over each `(test …)`: the command `gameScript.runTest`
+  with the file and the test's name, which the VS Code extension runs as
+  `just script-test file name`.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.

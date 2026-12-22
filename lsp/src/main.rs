@@ -21,20 +21,20 @@ use lsp_types::notification::{
     PublishDiagnostics,
 };
 use lsp_types::request::{
-    CodeActionRequest, Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest,
-    References, Request as _, SignatureHelpRequest,
+    CodeActionRequest, CodeLensRequest, Completion, DocumentSymbolRequest, Formatting,
+    GotoDefinition, HoverRequest, References, Request as _, SignatureHelpRequest,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, CompletionOptions, CompletionParams, CompletionResponse,
-    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams,
-    DocumentSymbolResponse, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
-    HoverParams, HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf,
-    ParameterInformation, ParameterLabel, Position, PublishDiagnosticsParams, Range,
-    ReferenceParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams,
-    SignatureInformation, SymbolKind, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit,
-    Url, WorkspaceEdit,
+    CodeActionProviderCapability, CodeLens, CodeLensOptions, CodeLensParams, Command,
+    CompletionOptions, CompletionParams, CompletionResponse, Diagnostic, DiagnosticSeverity,
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+    DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
+    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
+    HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf, ParameterInformation,
+    ParameterLabel, Position, PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities,
+    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolKind,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -47,6 +47,9 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         references_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         document_symbol_provider: Some(OneOf::Left(true)),
+        code_lens_provider: Some(CodeLensOptions {
+            resolve_provider: Some(false),
+        }),
         signature_help_provider: Some(SignatureHelpOptions {
             trigger_characters: Some(vec![" ".into(), "(".into()]),
             ..SignatureHelpOptions::default()
@@ -130,6 +133,14 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                         let params: DocumentSymbolParams = serde_json::from_value(request.params)?;
                         let found = open.get(&params.text_document.uri).map(|src| outline(src));
                         Response::new_ok(request.id, found.map(DocumentSymbolResponse::Nested))
+                    }
+                    CodeLensRequest::METHOD => {
+                        let params: CodeLensParams = serde_json::from_value(request.params)?;
+                        let uri = params.text_document.uri;
+                        let found = (open.get(&uri))
+                            .zip(uri.to_file_path().ok())
+                            .map(|(src, path)| lenses(&path, src));
+                        Response::new_ok(request.id, found)
                     }
                     _ => Response::new_err(request.id, -32601, "not supported".into()),
                 };
@@ -462,6 +473,36 @@ fn outline(src: &str) -> Vec<DocumentSymbol> {
     symbols(&forms, Position::new(lines.len() as u32, 0), &lines, false)
 }
 
+/// "▶ Run Test" over each `(test …)` in `src`, the file at `path`: the
+/// editor runs the command, `gameScript.runTest` with the file and the
+/// test's name (see `editors/vscode`).
+fn lenses(path: &Path, src: &str) -> Vec<CodeLens> {
+    let Ok(forms) = script::read(src) else {
+        return Vec::new();
+    };
+    let lines: Vec<&str> = src.lines().collect();
+    (forms.iter())
+        .filter_map(|form| match form {
+            script::Expr::List(parts, pos) if symbol(parts.first()) == Some("test") => {
+                let Some(script::Expr::Str(name, _)) = parts.get(1) else {
+                    return None;
+                };
+                let at = line_column(&lines, *pos);
+                Some(CodeLens {
+                    range: Range::new(at, at),
+                    command: Some(Command {
+                        title: "▶ Run Test".into(),
+                        command: "gameScript.runTest".into(),
+                        arguments: Some(vec![path.to_string_lossy().into(), name.as_str().into()]),
+                    }),
+                    data: None,
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// `e`'s name, if it's a symbol.
 fn symbol(e: Option<&script::Expr>) -> Option<&str> {
     match e {
@@ -510,9 +551,10 @@ fn symbols(
                 symbol(parts.get(1)).unwrap_or(head).to_owned(),
                 SymbolKind::CONSTANT,
             ),
+            // Not a box like the commands: a wrench.
             "test" => match parts.get(1) {
-                Some(script::Expr::Str(name, _)) => (name.clone(), SymbolKind::METHOD),
-                _ => (head.to_owned(), SymbolKind::METHOD),
+                Some(script::Expr::Str(name, _)) => (name.clone(), SymbolKind::PROPERTY),
+                _ => (head.to_owned(), SymbolKind::PROPERTY),
             },
             _ => (
                 symbol(parts.get(1)).unwrap_or(head).to_owned(),
@@ -528,8 +570,8 @@ fn symbols(
         let start = at(pos);
         let range = Range::new(start, lists.get(k + 1).map_or(until, |&(_, p)| at(p)));
         let children = match head {
-            "on" => tree(&parts[1..], lines, false),
-            "test" => tree(parts.get(2..).unwrap_or_default(), lines, false),
+            "on" => tree(&parts[1..], lines, In::Commands),
+            "test" => tree(parts.get(2..).unwrap_or_default(), lines, In::Commands),
             _ if inner => Vec::new(),
             _ => symbols(&parts[1..], range.end, lines, true),
         };
@@ -548,10 +590,21 @@ fn symbols(
     found
 }
 
+/// What a list of lists in a script is, for [`tree`].
+#[derive(Clone, Copy, PartialEq)]
+enum In {
+    Commands,
+    /// A branch's or an expect's condition.
+    Condition,
+    /// A `pick-item`'s branches, each named by its item or items.
+    Picks,
+}
+
 /// A symbol for each list among `exprs`, and each list in those: a
 /// script's commands, named by their first word, with the plain words
 /// after it as the detail.
-fn tree(exprs: &[script::Expr], lines: &[&str], cond: bool) -> Vec<DocumentSymbol> {
+fn tree(exprs: &[script::Expr], lines: &[&str], within: In) -> Vec<DocumentSymbol> {
+    let cond = within == In::Condition;
     let mut found = Vec::new();
     for e in exprs {
         let script::Expr::List(parts, pos) = e else {
@@ -565,15 +618,25 @@ fn tree(exprs: &[script::Expr], lines: &[&str], cond: bool) -> Vec<DocumentSymbo
             Some("if" | "when" | "unless" | "loop" | "break" | "end" | "do" | "one-of") => {
                 SymbolKind::OPERATOR
             }
-            Some("ask") => SymbolKind::ENUM,
+            _ if within == In::Picks => SymbolKind::ENUM_MEMBER,
+            Some("ask" | "pick-item") => SymbolKind::ENUM,
             Some("say" | "think") => SymbolKind::STRING,
             Some("expect") => SymbolKind::KEY,
             None if matches!(parts.first(), Some(script::Expr::Str(..))) => SymbolKind::ENUM_MEMBER,
             _ => SymbolKind::FUNCTION,
         };
-        // An answer by its text.
+        // An answer by its text, an item picked by its name, a pair of
+        // them by both.
+        let items = |e: &script::Expr| match e {
+            script::Expr::List(items, _) => (items.iter())
+                .map(|i| symbol(Some(i)).unwrap_or("…"))
+                .collect::<Vec<_>>()
+                .join(" + "),
+            e => symbol(Some(e)).unwrap_or("…").to_owned(),
+        };
         let name = match parts.first() {
             Some(script::Expr::Str(text, _)) => format!("{text:?}"),
+            Some(first) if within == In::Picks => items(first),
             _ => head.unwrap_or("(…)").to_owned(),
         };
         let words: Vec<String> = (parts.iter().skip(1))
@@ -592,13 +655,15 @@ fn tree(exprs: &[script::Expr], lines: &[&str], cond: bool) -> Vec<DocumentSymbo
         let start = line_column(lines, *pos);
         // A branch's or an expect's condition, and what's in it.
         let children = match head {
-            _ if cond => tree(parts, lines, true),
+            _ if cond => tree(parts, lines, In::Condition),
+            _ if within == In::Picks => tree(&parts[1..], lines, In::Commands),
             Some("if" | "when" | "unless" | "expect") if parts.len() > 1 => {
-                let mut children = tree(&parts[1..2], lines, true);
-                children.extend(tree(&parts[2..], lines, false));
+                let mut children = tree(&parts[1..2], lines, In::Condition);
+                children.extend(tree(&parts[2..], lines, In::Commands));
                 children
             }
-            _ => tree(parts, lines, false),
+            Some("pick-item") => tree(&parts[1..], lines, In::Picks),
+            _ => tree(parts, lines, In::Commands),
         };
         #[allow(deprecated)]
         found.push(DocumentSymbol {
@@ -1265,12 +1330,31 @@ mod tests {
             [("has", SymbolKind::BOOLEAN), ("say", SymbolKind::STRING)]
         );
         assert_eq!(when.kind, SymbolKind::OPERATOR);
+        // A pick's branches by their items.
+        let src =
+            "(on interact (pick-item \"What?\" (apple (say \"a\")) ((rice fish) (heal 1)) (else)))";
+        let found = outline(src);
+        let pick = &found[0].children.as_deref().unwrap()[0];
+        assert_eq!(pick.kind, SymbolKind::ENUM);
+        let picks = pick.children.as_deref().unwrap();
+        assert_eq!(names(picks), ["apple", "rice + fish", "else"]);
+        assert_eq!(picks[0].kind, SymbolKind::ENUM_MEMBER);
+        assert_eq!(names(picks[1].children.as_deref().unwrap()), ["heal"]);
         // A test by its name, its steps in it.
         let found = outline("(test \"walks\" (walk-to orb) (talk))");
         let test = &found[0];
         assert_eq!(
             (test.name.as_str(), names(test.children.as_deref().unwrap())),
             ("walks", vec!["walk-to".to_owned(), "talk".to_owned()])
+        );
+        assert_eq!(test.kind, SymbolKind::PROPERTY);
+        // Run Test over it.
+        let lens = &lenses(Path::new("/game/maps/orb.lisp"), "(test \"walks\" (talk))")[0];
+        let command = lens.command.as_ref().unwrap();
+        assert_eq!(command.command, "gameScript.runTest");
+        assert_eq!(
+            command.arguments.as_deref(),
+            Some(&["/game/maps/orb.lisp".into(), "walks".into()][..])
         );
         let monsters = std::fs::read_to_string(game("monsters.lisp")).unwrap();
         let found = outline(&monsters);
