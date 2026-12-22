@@ -2,8 +2,8 @@
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="112">
  <properties>
   <property name="clouds" type="int" value="2"/>
-  <property name="music" value="37 - Dark Forest"/>
   <property name="leaves" type="int" value="6"/>
+  <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hinoki Forest"/>
   <property name="rain" type="bool" value="true"/>
  </properties>
@@ -209,7 +209,7 @@
 1364,1364,1364,1364,0,0,0,0,0,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,0,0,1364,0,1364,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,0,0,1364,1364,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
-1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
+1364,1364,1364,1364,1364,1364,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
 1364,1364,1364,1364,1364,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,0,0,0,0,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,1364,
@@ -301,35 +301,7 @@
   <object id="3" name="hunter" x="392" y="172">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script">(on interact
-  (face player)
-  (unless met-hunter
-    (set met-hunter)
-    (say "Ho there! Not many come this deep into Hinoki."
-         "I hunt these woods. Mind the bear to the north-west, he doesn't share."))
-  (when (and bear-beaten (not hunter-heard))
-    (set hunter-heard)
-    (say "You beat the bear?! The woods are mine to hunt again."
-         "There's fresh meat now, if you want it raw. Your mom will know what to do."))
-  (if (has card-case)
-    (ask "Meat off the spit, or a game of cards by the fire?"
-      ("Meat"
-        (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat))
-        (say "I sell what I catch. Come back now and then!"))
-      ("Cards"
-        (cards hunter (deck mouse-card slime-card mushroom-card bat-card snake-card owl-card skull-card hunter-card) (skill 2))
-        (if (won)
-          (say "Ha! You play like a fox. It's yours.")
-          (if (lost)
-            (say "The fire's luck is mine tonight."
-                 "Come back and win it off me.")
-            (say "Another night, then."))))
-      ("Not now"))
-    (do
-      (say "Hungry? There's meat on the spit.")
-      (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat))
-      (say "I sell what I catch. Come back now and then!"
-           "No cards on you? Pity. The nights are long out here."))))</property>
+    <property name="script-file" type="file" value="hunter.lisp"/>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>
@@ -337,9 +309,9 @@
   <object id="4" name="bear" x="56" y="76">
    <properties>
     <property name="away" value="bear-away"/>
+    <property name="defeated" value="bear-beaten"/>
     <property name="monster" value="bear"/>
     <property name="reach" type="int" value="2"/>
-    <property name="defeated" value="bear-beaten"/>
     <property name="script">(on start
   (loop
     (face right)
@@ -350,12 +322,12 @@
   (lock)
   (if (enough-cards)
     (do
-      (say "The bear licks the honey jar clean, then sits down and paws at the cards in the bag.")
+      (say &quot;The bear licks the honey jar clean, then sits down and paws at the cards in the bag.&quot;)
       (cards bear (deck slime-card larva-card mushroom-card bat-card spider-card racoon-card bear-card) (skill 1))
       (if (won)
-        (say "The bear grunts and lumbers off into the trees.")
-        (say "The bear hugs its cards and lumbers off into the trees.")))
-    (say "The bear licks the honey jar clean and lumbers off into the trees, happy."))
+        (say &quot;The bear grunts and lumbers off into the trees.&quot;)
+        (say &quot;The bear hugs its cards and lumbers off into the trees.&quot;)))
+    (say &quot;The bear licks the honey jar clean and lumbers off into the trees, happy.&quot;))
   (vanish)
   (set bear-away))</property>
    </properties>
@@ -424,19 +396,19 @@
   <object id="15" name="spit" x="320" y="160" width="32" height="16">
    <properties>
     <property name="script">(on interact
-  (say "Meat sizzles on the spit."
-       "Hunter: Hey, that's my supper! Hungry? Come over here."))</property>
+  (say &quot;Meat sizzles on the spit.&quot;
+       &quot;Hunter: Hey, that's my supper! Hungry? Come over here.&quot;))</property>
    </properties>
   </object>
   <object id="107" name="puddle" gid="2484" x="16" y="240" width="16" height="16">
    <properties>
     <property name="script">(on interact
   (unless (can-cast ice)
-    (say "A deep puddle fills the gap. Too deep to wade through."))
+    (say &quot;A deep puddle fills the gap. Too deep to wade through.&quot;))
   (take-spell))
 (on cast ice
   (set here:puddle-frozen)
-  (say "The puddle freezes solid! The ice looks safe to walk on."))
+  (say &quot;The puddle freezes solid! The ice looks safe to walk on.&quot;))
 (on cast else)</property>
     <property name="unless" value="here:puddle-frozen"/>
    </properties>
