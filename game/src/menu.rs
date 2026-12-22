@@ -398,6 +398,13 @@ impl Menu {
         }
     }
 
+    /// The bag's cursor on `item`, if it's still in the bag.
+    pub fn point_at(&mut self, item: usize, inventory: &[u8]) {
+        if let Some(at) = owned(inventory).position(|i| i == item) {
+            (self.tab, self.cursor) = (Tab::Items, at);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn cursor(&self) -> usize {
         self.cursor
@@ -3279,7 +3286,7 @@ fn sellable(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// Items the player has at least one of.
-fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
+pub(crate) fn owned(inventory: &[u8]) -> impl Iterator<Item = usize> + '_ {
     inventory
         .iter()
         .enumerate()

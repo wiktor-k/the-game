@@ -272,6 +272,8 @@ const HEADROOM: i32 = 14;
 /// something, which is easy to miss while walking off.
 const NOTE_TICKS: u32 = 2 * TICKS_PER_SECOND;
 const LONG_NOTE_TICKS: u32 = 4 * TICKS_PER_SECOND;
+/// How long after a note like "Got Big Sword" X still opens the bag on it.
+const RECENT_TICKS: u16 = 2 * TICKS_PER_SECOND as u16;
 /// Room left between fighters, in pixels.
 const GAP: i32 = 3;
 /// Size of a character's sprite.
@@ -470,6 +472,10 @@ pub struct Game {
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
     note_ticks: u32,
+    /// The item of a note like "Got Big Sword" (the Cards for a card)
+    /// while it's up or a moment after, for X to open the bag on, and
+    /// ticks left after it's gone.
+    recent: Option<(usize, u16)>,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<npc::Shop>,
     /// A script waits for the Cards opened to give cards away, `give`, to
@@ -809,6 +815,7 @@ impl Game {
             staged: heapless::Vec::new(),
             lead: None,
             notes: heapless::Deque::new(),
+            recent: None,
             note_ticks: 0,
             shop: None,
             giving: false,
@@ -1186,6 +1193,13 @@ impl Game {
         }
 
         // A quarter of the way each tick, at least a pixel.
+        self.recent = match (self.notes.front(), self.recent) {
+            (Some(&Note::Got(Gain::Item(item), _)), _) => Some((item, RECENT_TICKS)),
+            // Cards: on the Cards in the bag.
+            (Some(&Note::Got(_, _)), _) => Some((assets::CARD_CASE, RECENT_TICKS)),
+            (_, Some((item, left))) => left.checked_sub(1).map(|left| (item, left)),
+            _ => None,
+        };
         if let Some(note) = self.notes.front() {
             self.note_ticks += 1;
             if self.note_ticks >= note.ticks(self.view.get().width) {
@@ -1491,6 +1505,10 @@ impl Game {
             let slots = self.map.safe().then(|| Slots::save(&self.saves, self.slot));
             let mut menu = Menu::new(slots);
             menu.escape = self.map.exit().is_some();
+            // Just got something: the bag opens on it.
+            if let Some((item, _)) = self.recent.take() {
+                menu.point_at(item, &self.inventory);
+            }
             self.menu = Some(menu);
             self.play(Sfx::Open);
             return;
@@ -5589,6 +5607,42 @@ mod tests {
         wait_for_a_bite(&mut game);
         tap(&mut game, PRESS_A);
         assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
+    }
+
+    /// X while a note like "Got Big Sword" is up, or a moment after,
+    /// opens the bag on that item; later, on the first.
+    #[test]
+    fn x_after_got_opens_the_bag_on_it() {
+        let (apple, sword) = (item_index("apple"), item_index("big-sword"));
+        let x = Buttons {
+            x: true,
+            ..Buttons::default()
+        };
+        // The bag's cursor after X, `after` ticks after the note's gone.
+        let open_after = |after: u16| {
+            let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+            (game.inventory[apple], game.inventory[sword]) = (1, 1);
+            let _ = game.notes.push_back(Note::Got(Gain::Item(sword), 1));
+            tap(&mut game, Buttons::default());
+            if after > 0 {
+                while !game.notes.is_empty() {
+                    tap(&mut game, Buttons::default());
+                }
+                press(&mut game, Buttons::default(), after.into());
+            }
+            tap(&mut game, x);
+            let menu = game.menu.as_ref().unwrap();
+            (
+                menu.cursor(),
+                menu::owned(&game.inventory).position(|i| i == sword),
+            )
+        };
+        let (cursor, at) = open_after(0);
+        assert!(at > Some(0), "the sword first");
+        assert_eq!(Some(cursor), at, "while it's up");
+        let (cursor, at) = open_after(RECENT_TICKS - 10);
+        assert_eq!(Some(cursor), at, "a moment after");
+        assert_eq!(open_after(RECENT_TICKS + 10).0, 0, "long after");
     }
 
     /// Left held along a kind's copies, given away, moves on by itself
