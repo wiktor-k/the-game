@@ -857,9 +857,9 @@ walkable areas by the game's own collision, joined by warps and by gates
 needs on the way to what it gives. A gate is out of the way once its
 `unless` flag is set, or the flag its start section hides it on (`(on
 start (when rubble-cleared (hide)))`). Water that freezes is walked on
-once Ice can be cast (a scroll of it got), sliding not followed. A
-tune's section runs with the Pan Flute got, from where it's heard; songs'
-don't run. From
+once Ice can be cast (a scroll of it got), sliding not followed. An
+`(on song …)` section runs from where it's heard, with the Pan Flute got
+and the song learnt (any of them for `else`; a tune takes none). From
 the start (where `start.lisp`'s new-game wakes the leader, with what it
 gives) it opens up in
 rounds, each item with where it first comes from, and reports what's never

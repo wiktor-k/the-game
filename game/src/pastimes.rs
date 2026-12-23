@@ -18,7 +18,7 @@ use crate::{
 pub(crate) const SONG_REACH: i32 = 64;
 /// The event of `(on song else …)`: a song heard without a section of its
 /// own.
-const SONG_ELSE: &str = "song:else";
+pub(crate) const SONG_ELSE: &str = "song:else";
 
 impl Game {
     /// Fish in the map's waters, each one of their catches.

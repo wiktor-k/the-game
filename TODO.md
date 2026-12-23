@@ -9,12 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Balance, from the playtest of 2026-12-12: stat scrolls were rare, so
-  the party's blows barely grew from boss to boss (they drop about three
-  times as often now, Kagemaru has 1000 HP and DEF 4); MP ran out (Spring
-  Water sold at the shop, 60, and dropped more often). Check it with the
-  journeys (`just journeys`): the party's ATK and MP at each boss, wins
-  and turns, before and after; tune and report.
 - World check: songs' `(on song id …)` sections never run there (tunes'
   do). Run them with the Pan Flute got, the song learnt (its flag) and
   the NPC within `SONG_REACH`; `(on song else …)` with any song learnt.

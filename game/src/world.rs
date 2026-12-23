@@ -22,8 +22,10 @@ use embedded_graphics::primitives::Rectangle;
 
 use crate::actor::{Actor, Dir, Sprite};
 use crate::assets::{self, MapData};
+use crate::flute::{SongDef, tune};
 use crate::map::Map;
 use crate::npc::{CAST_EVENT, NpcDef, Op};
+use crate::pastimes::{SONG_ELSE, SONG_REACH};
 
 /// Grid of the player's hitbox's top left corner, in pixels.
 const STEP: i32 = 2;
@@ -32,8 +34,6 @@ const HITBOX: Size = Size::new(10, 7);
 /// a monster; talking and casting are as the game does, ahead of the feet.
 const MONSTER: i32 = 24;
 const CAST: i32 = 48;
-/// How far a tune on the Pan Flute is heard, feet to feet, as `SONG_REACH`.
-const SONG: i32 = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Class {
@@ -391,7 +391,7 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
                 }
                 for (i, npc) in boxes.iter().enumerate() {
                     let gap = gap(&me, npc);
-                    if gap > SONG.max(CAST + 16) {
+                    if gap > SONG_REACH.max(CAST + 16) {
                         continue;
                     }
                     // Facing it: just ahead, or across a counter, as
@@ -413,7 +413,7 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
                             .any(|d| target.contains(ahead(dir, d)))
                     });
                     let d = data.npcs[i].feet - feet;
-                    let heard = d.x * d.x + d.y * d.y <= SONG * SONG;
+                    let heard = d.x * d.x + d.y * d.y <= SONG_REACH * SONG_REACH;
                     for (k, near_enough) in [talk, gap == 0, cast, gap <= MONSTER, heard]
                         .into_iter()
                         .enumerate()
@@ -750,6 +750,19 @@ impl Have {
                 .any(|&i| crate::skills::taught(usize::from(i)) == Some(usize::from(s))),
         }
     }
+
+    /// Whether what the `(on song …)` event `e` waits for can be played: the
+    /// Pan Flute got, and the song learnt, any of them for `else`. A tune
+    /// takes no learning.
+    fn plays(&self, e: &str) -> bool {
+        let learnt = |s: &SongDef| self.flags.contains_key(&s.flag);
+        let known = match e {
+            SONG_ELSE => assets::SONGS.iter().any(learnt),
+            _ if tune(e).is_some() => true,
+            _ => assets::SONGS.iter().any(|s| s.event == e && learnt(s)),
+        };
+        known && self.items.contains_key(&(assets::PAN_FLUTE as u16))
+    }
 }
 
 fn walk(world: &World) -> Have {
@@ -836,10 +849,7 @@ fn walk(world: &World) -> Have {
                 }
                 Trigger::Touch => reached(1) || reached(0),
                 Trigger::Cast => reached(2),
-                // A tune played nearby on the Pan Flute.
-                Trigger::Event(e) if crate::flute::tune(e).is_some() => {
-                    have.items.contains_key(&(assets::PAN_FLUTE as u16)) && reached(4)
-                }
+                Trigger::Event(e) if played(e) => have.plays(e) && reached(4),
                 Trigger::Event(e) => have.events.contains_key(&(rule.map, e)),
             };
             if triggered && rule.path.needs.iter().all(|&n| have.has(n)) {
@@ -1314,6 +1324,11 @@ fn describe(world: &World, src: Src) -> String {
     }
 }
 
+/// Whether the event `e` is of something played on the Pan Flute.
+fn played(e: &str) -> bool {
+    e.starts_with("song:")
+}
+
 /// Where `src` is: a component it's got from, for the graph.
 fn src_comp(world: &World, have: &Have, src: Src) -> Option<usize> {
     let anywhere = |m: usize| {
@@ -1332,7 +1347,7 @@ fn src_comp(world: &World, have: &Have, src: Src) -> Option<usize> {
         Trigger::Touch if def.monster.is_some() => 3,
         Trigger::Touch => 1,
         Trigger::Cast => 2,
-        Trigger::Event(e) if crate::flute::tune(e).is_some() => 4,
+        Trigger::Event(e) if played(e) => 4,
         Trigger::Start | Trigger::Event(_) => return anywhere(rule.map),
     };
     let near = &world.near[rule.map][rule.npc][k];
@@ -1811,6 +1826,22 @@ fn allowed() -> Vec<String> {
         .filter_map(|line| line.trim().strip_prefix("(allow ")?.strip_suffix(')'))
         .map(|key| key.split_whitespace().collect::<Vec<_>>().join(" "))
         .collect()
+}
+
+/// A song's heard once it's learnt and there's a flute to play it on; a
+/// tune takes only the flute, and `else` any song.
+#[test]
+fn songs_wait_for_the_flute() {
+    let song = &assets::SONGS[0];
+    let other = assets::SONGS[1].event;
+    let mut have = Have::default();
+    have.flags.insert(song.flag, 0);
+    assert!(!have.plays(song.event) && !have.plays("song:425"));
+    have.items.insert(assets::PAN_FLUTE as u16, 0);
+    assert!(have.plays(song.event) && have.plays(SONG_ELSE) && have.plays("song:425"));
+    assert!(!have.plays(other), "not learnt");
+    have.flags.clear();
+    assert!(!have.plays(SONG_ELSE), "no song at all");
 }
 
 /// Fails on findings `world.lisp` doesn't allow, and on what it allows
