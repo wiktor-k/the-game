@@ -6,7 +6,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Game, Note, REVEAL,
     assets::{self, Sfx},
-    battle, cards,
+    cards,
     fishing::Fishing,
     items::{self, Gain},
     map, menu,
@@ -109,8 +109,7 @@ impl Spark {
         let since = self.ticks.saturating_sub(SPARK_FADE - 1);
         for t in (since..=head).filter(|t| t % SPARK_GLINTS == 0) {
             if let Some(at) = self.at(t) {
-                let age = (self.ticks - t) / SPARK_GLINTS * battle::FX_FRAME;
-                battle::draw_effect(d, &assets::FX_GLINT, 10, at, age)?;
+                assets::FX_GLINT.draw(d, at, self.ticks - t)?;
             }
         }
         Ok(())
@@ -408,7 +407,7 @@ impl Game {
             CastAt::Reveal | CastAt::Dispel => self.player.px(),
         } + Point::new(8, 8);
         self.spell_fx = Some((skill, at, 0, caster));
-        self.play(spell_fx(skill).2);
+        self.play(spell_fx(skill).1);
     }
 
     /// A tick of a spell cast on the map; once it's played, the script
@@ -417,9 +416,7 @@ impl Game {
         let Some((skill, at, t, caster)) = self.spell_fx else {
             return;
         };
-        let (sheet, width, _) = spell_fx(skill);
-        let frames = (sheet.size().width / width) as u16;
-        if t + 1 < frames * battle::FX_FRAME {
+        if t + 1 < spell_fx(skill).0.lasts() {
             self.spell_fx = Some((skill, at, t + 1, caster));
         } else {
             self.spell_fx = None;

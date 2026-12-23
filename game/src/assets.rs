@@ -12,6 +12,7 @@ use crate::scripted::{Does, Start, Step, Target, TestDef};
 #[allow(unused_imports)] // used by the generated code
 use crate::{
     actor::{Dir, HITBOX, Sprite},
+    anim::{Beat, Fx},
     audio::Sound,
     battle::{Affinity, MonsterDef, Pose},
     birds::BirdDef,

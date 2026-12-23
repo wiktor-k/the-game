@@ -17,10 +17,12 @@
 //! and characters must be defined in their lists (see [`items`] and
 //! [`characters`]). See `README.md` here for the language.
 
+mod anims;
 mod fmt;
 mod include;
 mod read;
 
+pub use anims::{ANIMS, Anim, AnimPose, AnimStep, Anims, Fx, anims};
 pub use fmt::{format, format_tmx};
 pub use include::{Included, include};
 pub use read::{Expr, Pos, read};
@@ -852,6 +854,13 @@ pub enum Reach {
     Spin,
 }
 
+impl Reach {
+    /// Whether it reaches a line of foes.
+    pub fn line(self) -> bool {
+        matches!(self, Reach::Dash | Reach::Stone)
+    }
+}
+
 impl SkillKind {
     /// Rust expression building the game's `skills::Kind`.
     pub fn to_rust(&self) -> String {
@@ -898,6 +907,9 @@ pub struct Skill {
     pub rank: u8,
     /// How it's mastered, and what for.
     pub master: Option<Master>,
+    /// How it plays out, `(anim name)`, and where that's said; see
+    /// [`Skill::anim`].
+    pub anim: Option<(String, Pos)>,
 }
 
 /// Mastering a skill, as in Tales of Phantasia: a scroll of a skill known
@@ -1036,10 +1048,12 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let mut rank = None;
         let mut reach = None;
         let mut mastery = None;
+        let mut anim = None;
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
+                Ok(("anim", name, line)) => anim = Some(anims::named(name, line)?),
                 Ok(("master", what, line)) => mastery = Some((what.to_vec(), line)),
                 Ok((shape @ ("line" | "zone"), [how], _)) => {
                     reach = Some(match (shape, symbol(how)?) {
@@ -1061,6 +1075,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if mastery.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card" | "scan") {
             return Err(format!(
                 "line {line}: only a spell, a technique, stealing, Scan or Card is mastered"
+            ));
+        }
+        if anim.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card") {
+            return Err(format!(
+                "line {line}: only a spell, a technique, stealing or Card has an anim"
             ));
         }
         if head == "double" {
@@ -1181,6 +1200,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             about: ascii(string(about)?, about.pos())?.to_owned(),
             rank: rank.unwrap_or(NORMAL_RANK),
             master,
+            anim,
         };
         // Mastered beside it: a skill of its own, right after it.
         let star = match master {
@@ -1203,6 +1223,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 }
                 .into(),
                 master: None,
+                anim: skill.anim().map(|a| (a.to_owned(), line)),
                 ..skill.clone()
             }),
             _ => None,
@@ -1265,6 +1286,7 @@ fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Resul
         about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
         master: None,
+        anim: None,
     })
 }
 
@@ -1315,6 +1337,7 @@ fn beside(
         about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
         master: None,
+        anim: None,
     })
 }
 
@@ -2373,6 +2396,8 @@ pub struct Monster {
     /// default, a named one picked by a `routine` property. Each starts a
     /// random while in, then loops, so two of a kind don't go in step.
     pub routines: Vec<(Option<String>, String)>,
+    /// How it strikes, `(anim name)`: `claw` if not given.
+    pub anim: Option<String>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -2424,6 +2449,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             steals: Vec::new(),
             sight: 1,
             routines: Vec::new(),
+            anim: None,
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -2447,6 +2473,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 ("steal", [item, n], _) => {
                     m.steals
                         .push((symbol(item)?.to_owned(), int(n, 1..=99)? as u8));
+                    continue;
+                }
+                ("anim", name, line) => {
+                    m.anim = Some(anims::named(name, line)?.0);
                     continue;
                 }
                 ("sight", [n], _) => {

@@ -13,15 +13,12 @@ const SPEED: i32 = 4;
 const STONE_SPEED: i32 = 3;
 /// How far a dash and the stone go past the last monster.
 const PAST: i32 = 20;
-/// A dash's pause at its end, and the way back.
-const HOLD: u16 = 10;
-const BACK: u16 = 8;
 /// Ticks of the throw before the stone flies.
 const THROW: u16 = 6;
 /// A zone's turn round its monster, in ticks.
 const TURN: u16 = 32;
-/// How far short of its monster the user stops to spin.
-const SHORT: i32 = 12;
+/// How far short of a monster someone running up to it stops.
+pub(crate) const SHORT: i32 = 12;
 /// Petals in a spin.
 const PETALS: usize = 6;
 /// Points round a circle 64 across: cosines and sines.
@@ -72,12 +69,13 @@ fn zone(reach: Reach) -> (i32, i32) {
     }
 }
 
-fn len(v: Point) -> i32 {
+/// How long `v` is.
+pub(crate) fn len(v: Point) -> i32 {
     (v.x * v.x + v.y * v.y).isqrt()
 }
 
 /// `k` in `n` of the way from `a` to `b`.
-fn lerp(a: Point, b: Point, k: u16, n: u16) -> Point {
+pub(crate) fn lerp(a: Point, b: Point, k: u16, n: u16) -> Point {
     a + (b - a) * i32::from(k) / i32::from(n.max(1))
 }
 
@@ -189,14 +187,19 @@ impl Course {
         hits
     }
 
-    /// How long it takes.
-    pub fn end(&self) -> u16 {
+    /// How long it takes: till the shuriken's back in hand, or the user's
+    /// at the far end.
+    pub fn lasts(&self) -> u16 {
         match self.reach {
-            Reach::One | Reach::Stone => self.go,
-            Reach::Dash => self.go + HOLD + BACK,
+            Reach::One | Reach::Dash | Reach::Stone => self.go,
             Reach::Shuriken => self.go * 2 + TURN,
-            Reach::Spin => self.go + TURN + BACK,
+            Reach::Spin => self.go + TURN,
         }
+    }
+
+    /// Where the user is by then, from where they stand.
+    pub fn after(&self) -> Point {
+        self.user(self.lasts()).0
     }
 
     /// The point `step`s of [`ROUND`] round a zone's turn.
@@ -235,7 +238,7 @@ impl Course {
                 match t {
                     _ if t <= go => Some(lerp(self.from, edge, t, go)),
                     _ if t <= go + TURN => Some(self.round(turn(t - go))),
-                    _ if t <= self.end() => Some(lerp(edge, self.from, t - go - TURN, go)),
+                    _ if t <= self.lasts() => Some(lerp(edge, self.from, t - go - TURN, go)),
                     _ => None,
                 }
             }
@@ -252,25 +255,15 @@ impl Course {
         match self.reach {
             Reach::One => (Point::zero(), face, false),
             Reach::Dash => {
-                let far = self.unit * self.far / 64;
-                let at = match t {
-                    _ if t <= go => self.unit * SPEED * i32::from(t) / 64,
-                    _ if t <= go + HOLD => far,
-                    _ => lerp(far, Point::zero(), t - go - HOLD, BACK),
-                };
-                (at, face, true)
+                let along = (SPEED * i32::from(t)).min(self.far);
+                (self.unit * along / 64, face, true)
             }
             Reach::Stone => (Point::zero(), face, t < THROW + 4),
             // Throwing it, and catching it.
-            Reach::Shuriken => (Point::zero(), face, t < 6 || t + 6 > self.end()),
+            Reach::Shuriken => (Point::zero(), face, t < 6 || t + 6 > self.lasts()),
             Reach::Spin => match t {
                 _ if t <= go => (lerp(Point::zero(), self.spot(), t, go), face, true),
-                _ if t <= go + TURN => (self.spot(), SPIN[usize::from(t / 2) % 4], true),
-                _ => (
-                    lerp(self.spot(), Point::zero(), t - go - TURN, BACK),
-                    face,
-                    true,
-                ),
+                _ => (self.spot(), SPIN[usize::from(t / 2) % 4], true),
             },
         }
     }
@@ -283,12 +276,23 @@ impl Course {
         [behind(2), behind(4)]
     }
 
-    /// The petals swirling round a spin.
-    pub fn petals(&self, t: u16) -> impl Iterator<Item = Point> + '_ {
-        let first = self.mover(t).filter(|_| self.reach == Reach::Spin);
-        first.into_iter().flat_map(move |_| {
-            let step = usize::from(t - self.go) * ROUND.len() / usize::from(TURN);
-            (0..PETALS).map(move |p| self.round(step + p * ROUND.len() / PETALS))
+    /// What's thrown, `t` ticks in: the stone, the shuriken, or the petals
+    /// swirling round a spin.
+    pub fn thrown(&self, t: u16) -> impl Iterator<Item = Point> + '_ {
+        let things = match self.reach {
+            Reach::One | Reach::Dash => 0,
+            Reach::Stone | Reach::Shuriken => 1,
+            Reach::Spin => PETALS,
+        };
+        let first = self.mover(t).into_iter();
+        first.flat_map(move |first| {
+            (0..things).map(move |p| match p {
+                0 => first,
+                _ => {
+                    let step = usize::from(t - self.go) * ROUND.len() / usize::from(TURN);
+                    self.round(step + p * ROUND.len() / PETALS)
+                }
+            })
         })
     }
 
@@ -339,15 +343,14 @@ mod tests {
             let course = Course::new(reach, FROM, Point::new(40, 0), &foes);
             let hits = course.hits(&foes);
             // The nearer first, both before the end.
-            assert!(0 < hits[0] && hits[0] < hits[2] && hits[2] <= course.end());
+            assert!(0 < hits[0] && hits[0] < hits[2] && hits[2] <= course.lasts());
             assert_eq!(hits[1], 0);
             let at = |e: usize| course.mover(hits[e]).unwrap();
             assert!(len(at(0) - foes[1].1) <= SPEED && len(at(2) - foes[0].1) <= SPEED);
         }
-        // A dash ends past the last, and back.
+        // A dash ends past the last.
         let course = Course::new(Reach::Dash, FROM, Point::new(40, 0), &foes);
-        assert!(course.user(course.go).0.x >= 80 + PAST - SPEED);
-        assert_eq!(course.user(course.end()).0, Point::zero());
+        assert!(course.after().x >= 80 + PAST - SPEED);
     }
 
     #[test]
@@ -364,10 +367,10 @@ mod tests {
             // Round from the user's side, over the top: the one aimed at
             // first, then the far one, then the one below.
             assert!(course.go <= hits[0] && hits[0] < hits[3] && hits[3] < hits[1]);
-            assert!(hits[1] <= course.go + TURN && course.go + TURN <= course.end());
+            assert!(hits[1] <= course.go + TURN && course.go + TURN <= course.lasts());
         }
         let spin = Course::new(Reach::Spin, FROM, to, &foes);
-        assert_eq!(spin.petals(spin.go).count(), PETALS);
-        assert_eq!(spin.user(spin.end()).0, Point::zero());
+        assert_eq!(spin.thrown(spin.go).count(), PETALS);
+        assert_eq!(spin.after(), spin.spot());
     }
 }

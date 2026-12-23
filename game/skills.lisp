@@ -38,6 +38,10 @@
 ;   at: (zone shuriken), a shuriken flies round it, or (zone spin), the
 ;   user spins there in a swirl of petals.
 ;
+; (anim name), optional, in a spell, a technique, Steal or Card: how it
+;   plays out in battle, one of anims.lisp's; unless given, by its element,
+;   or how it reaches.
+;
 ; (double id "Name" (of tech spell) (hit n) "About.")
 ; - a double technique, as in Chrono Trigger: one does the technique, a
 ;   line or a zone one, and another gives it the spell's element; both
@@ -116,6 +120,7 @@
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
 (tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) (master 4000 (rank 1))
+  (anim quick-draw)
   "A cut faster than the eye.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
 ; a longer wait.

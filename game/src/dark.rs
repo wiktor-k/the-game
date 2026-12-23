@@ -15,9 +15,7 @@ pub const GLOW: i32 = 16;
 const EDGE: i32 = 6;
 /// Most lights counted at once: those nearest the view first.
 pub const MAX_LIGHTS: usize = 12;
-/// A frame of `FX_EMBER`, a flame, 8 wide and 12 high; the frames of it
-/// burning tall, and how long each shows.
-const FLAME: Size = Size::new(8, 12);
+/// The frames of `FX_EMBER`, a flame, burning tall, and how long each shows.
 const BURNING: core::ops::Range<u32> = 1..6;
 const FLAME_MS: u32 = 110;
 const STICK: Rgb565 = Rgb565::new(18, 30, 8);
@@ -124,9 +122,7 @@ pub fn draw_torch<D: DrawTarget<Color = Rgb565>>(
     )?;
     let frames = BURNING.end - BURNING.start;
     let frame = BURNING.start + (time_ms / FLAME_MS + n as u32 * 3) % frames;
-    let src = Rectangle::new(Point::new((frame * FLAME.width) as i32, 0), FLAME);
-    let corner = Point::new(FLAME.width as i32 / 2, FLAME.height as i32 / 2 + 2);
-    FX_EMBER.draw(d, src, at - corner)
+    FX_EMBER.draw_frame(d, at - Point::new(0, 2), frame as u16)
 }
 
 #[cfg(test)]

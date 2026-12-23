@@ -1,9 +1,9 @@
 # Game
 
 The game's rules, and the lists they read: `items.lisp`, `party.lisp`,
-`monsters.lisp`, `skills.lisp`, `cards.lisp` and `consts.lisp` here, read
-by `build.rs` with the `script` crate; `start.lisp` is the start screen's
-script. Maps are in
+`monsters.lisp`, `skills.lisp`, `anims.lisp`, `cards.lisp` and
+`consts.lisp` here, read by `build.rs` with the `script` crate;
+`start.lisp` is the start screen's script. Maps are in
 [`maps/README.md`](maps/README.md), scripts in
 [`script/README.md`](../script/README.md).
 
@@ -374,6 +374,25 @@ spells 3 (`NORMAL_RANK`), defending and items 2 (`QUICK_RANK`), a spell
 anything from 1 to 8 with `(rank n)` in `skills.lisp`. While they choose,
 the column shows where their next turn would land, for the command, skill
 or target under the cursor.
+
+### Animations
+
+`anims.lisp` says how plain attacks (the party's and monsters'), thefts,
+bombs, spells, a monster's scrolls and techniques play out: a list of
+steps each, `(pose attack) (lunge) (effect slash) (hit) (wait 10)
+(back)`, the file's top saying what they are. A skill or a monster names
+its own with `(anim name)`; unless it does, by element or by how it
+reaches. The build checks that they're there and fit: a technique at a
+line or a zone cuts along it (`dash`, `throw`, `circle`, `spin`), all else
+lands, `(hit)`. Two hits split the damage (`anim::Part`), its status or
+its misses counting once.
+
+`anim.rs` (`Play`) works out from the ticks alone where whoever does it
+is, what effects show and when it lands; `battle.rs` keeps what lands
+(`Impact`, `Battle::strikes`). A double plays its technique's, the
+element's effect in place of the cut's. Healing, a Mirror, a revive,
+monsters vanishing and changing, and a healing double's wheel are still
+in `battle.rs`.
 
 ## Skills
 

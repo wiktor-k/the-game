@@ -1126,9 +1126,10 @@ fn error(src: &str, message: String) -> Diagnostic {
 }
 
 /// The game's data files, read by `game/build.rs`.
-const DATA: [&str; 7] = [
+const DATA: [&str; 8] = [
     "items.lisp",
     "skills.lisp",
+    "anims.lisp",
     "cards.lisp",
     "party.lisp",
     "consts.lisp",
@@ -1219,6 +1220,13 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     };
     let monsters =
         script::monsters(&text("monsters.lisp"), &mut flags, defs).map_err(at("monsters.lisp"))?;
+    let anims = script::anims(&text("anims.lisp")).map_err(at("anims.lisp"))?;
+    // It names the file itself.
+    let own = |e: String| match e.strip_prefix(&format!("{name}: ")) {
+        Some(e) => e.to_owned(),
+        None => e,
+    };
+    anims.check(&skills, &monsters).map_err(own)?;
     if DATA.contains(&name) || name == "world.lisp" || fragment {
         return Ok(());
     }

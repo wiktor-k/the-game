@@ -21,6 +21,8 @@
 ;   halfway to the party: seen and struck only through Scan★, never taking
 ;   a turn, not to be beaten to win, gone when it goes. Its
 ;   (on hurt (hurt it (* (damage) 5))) passes blows on.
+; - (anim name): optional, how its plain attack plays out, one of
+;   anims.lisp's; claw if not.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
 ;   placed without a `reach`.
 ; - (routine [name] …): optional, what it does on the map, over and over,

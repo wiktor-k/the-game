@@ -9,16 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Animations as data (agreed 2026-12-18 as "shows"; the name's too
-  generic, "anims" for now): `anims.lisp`, top-level `(anim name step …)`
-  shared by skills and monsters, which name theirs, e.g. `(anim slash)`;
-  the build checks the names. Steps: run-to/walk-to a target, lunge,
-  pose, an effect at a target, `(hit)` (where the result the engine
-  worked out lands; two split it), shake, flash, sound, wait, back. This
-  round: plain attacks (the party's and monsters'), spells, scroll
-  spells, techniques, their Rust animations removed. Steal and Card,
-  healing, Mirror, revives, vanishing, the ambush's smoke and doubles stay
-  built in; doubles later, maybe composed of other anims.
 - Engine tests on map fixtures: small maps made for the tests, one thing
   each, built once and never changed, for the engine tests still on real
   maps: bridges (going under, those behind going under too, railings),
@@ -182,6 +172,9 @@ Well defined: each is built once the owner says go.
   - Reached by the Gold Cup to Grod and over the overworld, for now; the
     owner has another idea for later. The Silver Cup at its frog goes to
     the village, as at any frog.
+  - A second monster club: a cave in the cliff behind a door whose keeper
+    wants to see a membership card, got from the Burrow (an item, kept);
+    inside, friendly monsters, a sister to the Burrow.
   - New minor enemies in the passage and the sea cave, no boss.
   - Shops: the fish, spices for new dishes with Mom, a row of sea cards.
     The Iron Anklet and the Brawl Band are enough for the Refiner now.
@@ -261,8 +254,9 @@ Well defined: each is built once the owner says go.
     item/skill/flag completion.
   - `(button interact)` in text: the key's glyph (A in an inverse circle
     on the console, the key on web/sim; the assets have key graphics).
-- Skills as scripts: animation, sounds and when each number pops (4 hits
-  of 70%), shared by monsters and the party so techs move both ways.
+- Animations, later (`anims.lisp`): a monster's technique played as the
+  party's (now its plain attack's), hits of so many in a hundred each (4
+  of 70%), and healing, Mirror, revives and doubles as anims too.
 
 ## Available, not used yet
 

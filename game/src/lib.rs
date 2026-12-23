@@ -7,6 +7,7 @@
 
 mod actor;
 mod adpcm;
+mod anim;
 mod assets;
 pub mod audio;
 mod battle;
@@ -1605,15 +1606,11 @@ impl Game {
     }
 }
 
-/// How a spell looks cast on the map: its effect, frames that wide, and
-/// its sound; healing's sparkles.
-fn spell_fx(skill: usize) -> (&'static assets::Sheet, u32, Sfx) {
+/// How a spell looks cast on the map, and its sound; healing's sparkles.
+fn spell_fx(skill: usize) -> (&'static anim::Fx, Sfx) {
     match assets::SKILLS[skill].element() {
-        Some(element) => {
-            let look = battle::spell_look(element);
-            (look.sheet, look.width, look.sound)
-        }
-        None => (&assets::FX_SPARK, 32, Sfx::Heal),
+        Some(element) => battle::spell_fx(element),
+        None => (&assets::FX_SPARK, Sfx::Heal),
     }
 }
 

@@ -125,6 +125,7 @@ fn main() {
     println!("cargo:rerun-if-changed=monsters.lisp");
     println!("cargo:rerun-if-changed=cards.lisp");
     println!("cargo:rerun-if-changed=skills.lisp");
+    println!("cargo:rerun-if-changed=anims.lisp");
     println!("cargo:rerun-if-changed=songs.lisp");
     println!("cargo:rerun-if-changed=start.lisp");
     let mut ctx = Context {
@@ -174,6 +175,8 @@ fn main() {
     ctx.monsters = data("monsters.lisp", |src| {
         script::monsters(src, &mut ctx.flags, defs)
     });
+    ctx.anims = data("anims.lisp", script::anims);
+    (ctx.anims.check(&ctx.skills, &ctx.monsters)).unwrap_or_else(|e| panic!("{e}"));
     let mut code = String::new();
     writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
     for c in ctx.characters.clone() {
@@ -316,7 +319,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, sprite: {sprite}, flinch: {flinch}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -332,6 +335,7 @@ fn main() {
                     format!("Some((Affinity::{affinity:?}, Spell::{spell:?}))"),
                 None => "None".into(),
             },
+            ctx.anim(m.anim.as_deref().unwrap_or("claw")),
             ops.join(", "),
             script.turn,
             script.attacked,
@@ -437,30 +441,23 @@ fn main() {
         emote("alert")
     )
     .unwrap();
-    // Battle effects: frames side by side, 32×32 but for the fire's 25×30,
-    // the thunder's 20×28, and the techniques' pebble 16×16, shuriken 23×23,
-    // petal 12×7, ember 8×12, glint 10×8 and ice shard 18×10.
-    for (name, file) in [
-        ("FX_SLASH", "Attack/Cut/SpriteSheet.png"),
-        ("FX_CLAW", "Attack/Claw/SpriteSheet.png"),
-        ("FX_SPARK", "Magic/Circle/SpriteSheetSpark.png"),
-        ("FX_SHIELD", "Magic/Shield/SpriteSheetBlue.png"),
-        ("FX_STAR", "Magic/Circle/SpriteSheetSpark2.png"),
-        ("FX_SMOKE", "Smoke/Smoke/SpriteSheet.png"),
-        ("FX_FIRE", "Elemental/Flam/SpriteSheet.png"),
-        ("FX_RING", "Magic/Circle/SpriteSheetOrange.png"),
-        ("FX_ICE", "Elemental/Ice/SpriteSheetB.png"),
-        ("FX_THUNDER", "Elemental/Thunder/SpriteSheet.png"),
-        ("FX_ROCK", "Elemental/RockSpike/SpriteSheet.png"),
-        ("FX_PEBBLE", "Particle/RockGray.png"),
-        ("FX_SHURIKEN", "Projectile/BigShuriken.png"),
-        ("FX_PETAL", "Particle/LeafPink.png"),
-        ("FX_EMBER", "Particle/Fire.png"),
-        ("FX_GLINT", "Particle/Spark.png"),
-        ("FX_SHARD", "Projectile/IceSpike.png"),
-    ] {
-        ctx.sheets
-            .insert(name.into(), asset(Path::new(FX).join(file)));
+    code += &anims_code(&ctx.anims);
+    for fx in &ctx.anims.effects {
+        let path = asset(Path::new(FX).join(&fx.file));
+        assert!(
+            path.is_file(),
+            "anims.lisp: effect {}: no {} in the assets",
+            fx.name,
+            fx.file
+        );
+        let sheet = ctx.images.get(&path).width;
+        assert!(
+            sheet.is_multiple_of(u32::from(fx.width)),
+            "anims.lisp: effect {}: its sheet is {sheet} wide, not so many frames of {}",
+            fx.name,
+            fx.width
+        );
+        ctx.sheets.insert(fx_sheet(fx), path);
     }
     // Cards, their pictures a character's or monster's sprite, an item's
     // icon, or any picture in the assets (or in Items, as icons are named).
@@ -682,7 +679,7 @@ fn main() {
         );
         writeln!(
             code,
-            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, master: {} }},",
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, master: {}, anim: {:?} }},",
             skill.name,
             skill.kind.to_rust(),
             skill.mp,
@@ -690,6 +687,7 @@ fn main() {
             skill.about,
             skill.rank,
             skill.master.map_or("None".into(), |m| format!("Some({})", m.to_rust())),
+            skill.anim().map(|name| ctx.anim(name)),
         )
         .unwrap();
     }
@@ -1000,6 +998,8 @@ struct Context {
     flags: script::Flags,
     items: Vec<script::Item>,
     skills: Vec<script::Skill>,
+    /// `anims.lisp`'s.
+    anims: script::Anims,
     cards: Vec<script::Card>,
     characters: Vec<script::Character>,
     /// Names for `{id}` in text.
@@ -1051,7 +1051,59 @@ struct Pending {
     props: Vec<(String, String)>,
 }
 
+/// The static with effect `fx`'s sheet.
+fn fx_sheet(fx: &script::Fx) -> String {
+    format!("FX_{}_SHEET", fx.name.to_uppercase().replace('-', "_"))
+}
+
+/// The effects and animations of `anims.lisp`: a static for each effect,
+/// `FX_SLASH`, all of them in `EFFECTS`; `ANIMS`, and the numbers of those
+/// the game plays by itself.
+fn anims_code(anims: &script::Anims) -> String {
+    let mut code = String::new();
+    let mut all = Vec::new();
+    for fx in &anims.effects {
+        let sheet = fx_sheet(fx);
+        let name = sheet.trim_end_matches("_SHEET");
+        writeln!(
+            code,
+            "pub static {name}: Fx = Fx {{ sheet: &{sheet}, width: {}, pace: {}, frame: {:?} }};",
+            fx.width, fx.pace, fx.frame
+        )
+        .unwrap();
+        all.push(format!("&{name}"));
+    }
+    writeln!(code, "pub static EFFECTS: &[&Fx] = &[{}];", all.join(", ")).unwrap();
+    writeln!(code, "pub static ANIMS: &[&[Beat]] = &[").unwrap();
+    for anim in &anims.anims {
+        let steps: Vec<String> = anim.steps.iter().map(|s| s.to_rust()).collect();
+        writeln!(code, "    // {}\n    &[{}],", anim.name, steps.join(", ")).unwrap();
+    }
+    code += "];\n";
+    let n = |name: &str| anims.named(name).unwrap();
+    for name in ["slash", "steal", "blast"] {
+        let upper = name.to_uppercase();
+        writeln!(code, "pub const ANIM_{upper}: usize = {};", n(name)).unwrap();
+    }
+    let spells = ["fire", "ice", "thunder", "rock"];
+    writeln!(
+        code,
+        "/// The spells' animations, by element; and a scroll's, used by a monster.\n\
+         pub const SPELL_ANIMS: [usize; 4] = {:?};\n\
+         pub const SCROLL_ANIMS: [usize; 4] = {:?};",
+        spells.map(n),
+        spells.map(|s| n(&format!("{s}-scroll")))
+    )
+    .unwrap();
+    code
+}
+
 impl Context {
+    /// The number of the animation `name`, checked to be there.
+    fn anim(&self, name: &str) -> usize {
+        self.anims.named(name).unwrap()
+    }
+
     /// Index of the item `id`; items.lisp must have it.
     fn item_index(&self, id: &str) -> usize {
         let n = self.items.iter().position(|item| item.id == id);

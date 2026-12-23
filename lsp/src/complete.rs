@@ -236,6 +236,7 @@ pub fn definition(root: &Path, word: &str, head: bool) -> Option<(PathBuf, usize
         "items.lisp",
         "monsters.lisp",
         "skills.lisp",
+        "anims.lisp",
         "party.lisp",
         "cards.lisp",
         "consts.lisp",

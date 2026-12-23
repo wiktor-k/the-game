@@ -14,6 +14,11 @@ use crate::{
     walking::JUMP_HEIGHT,
 };
 
+/// A plain strike, as `slash` and `claw` in `anims.lisp`: when it lands,
+/// and how long it takes.
+const STEP_IN: u16 = 8;
+const STRIKE_TICKS: u16 = 26;
+
 static OPEN: [u8; 64] = [0; 64];
 static LEVELS: [Level; 1] = [Level {
     layers: &[],
@@ -1998,7 +2003,7 @@ fn critical_hits_flash_and_hit_twice_as_hard() {
         game.update(Buttons::default());
         game.update(A);
         let mut flashed = false;
-        for _ in 0..battle::STRIKE_TICKS {
+        for _ in 0..STRIKE_TICKS {
             game.update(Buttons::default());
             flashed |= battle(&game).flashing();
         }
@@ -2235,7 +2240,7 @@ fn bats_drain() {
     }
     assert_eq!(battle(&game).message(), "Drain!");
     let (hp, bat_hp) = (game.party[0].hp, battle(&game).enemy_hp(0));
-    for _ in 0..crate::battle::STRIKE_TICKS {
+    for _ in 0..STRIKE_TICKS {
         game.update(Buttons::default());
     }
     let lost = hp - game.party[0].hp;
@@ -2351,7 +2356,7 @@ fn the_cyclops_counters_and_revives_its_flams() {
     play(&mut game, &[A, A], |game| {
         battle(game).message() == "Counter: Fire!"
     });
-    for _ in 0..crate::battle::STRIKE_TICKS * 2 {
+    for _ in 0..STRIKE_TICKS * 2 {
         game.update(none);
     }
     assert!(game.party[0].hp < hp, "the Fire didn't burn");
@@ -2688,7 +2693,7 @@ fn a_falling_skull_may_bite_once_more() {
             let Some(battle) = &game.battle else { break };
             if battle.message() == "One last bite!" {
                 let hp = game.party[0].hp;
-                for _ in 0..battle::STRIKE_TICKS {
+                for _ in 0..STRIKE_TICKS {
                     game.update(Buttons::default());
                 }
                 assert!(game.party[0].hp < hp, "the last bite missed");
@@ -2766,7 +2771,7 @@ fn a_strike_lands_when_it_connects() {
     game.update(A); // Attack
     game.update(Buttons::default());
     game.update(A); // that monster
-    for _ in 1..battle::STEP_IN {
+    for _ in 1..STEP_IN {
         game.update(Buttons::default());
     }
     let battle = game.battle.as_ref().unwrap();
@@ -2779,7 +2784,7 @@ fn a_strike_lands_when_it_connects() {
         game.battle.as_ref().unwrap().enemy_hp(0) < hp,
         "didn't land"
     );
-    for _ in battle::STEP_IN..battle::STRIKE_TICKS {
+    for _ in STEP_IN..STRIKE_TICKS {
         game.update(Buttons::default());
     }
     let look = game
@@ -2806,7 +2811,7 @@ fn the_beaten_vanish_and_the_fallen_lie_down() {
     game.update(A);
     game.update(Buttons::default());
     game.update(A);
-    for _ in 0..battle::STRIKE_TICKS + 2 {
+    for _ in 0..STRIKE_TICKS + 2 {
         game.update(Buttons::default());
     }
     assert!(!game.npcs[0].hidden, "gone without blinking");

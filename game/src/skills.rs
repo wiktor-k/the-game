@@ -25,6 +25,9 @@ pub struct SkillDef {
     pub rank: u8,
     /// How it's mastered, and what for.
     pub master: Option<Master>,
+    /// How it plays out in battle, see `anims.lisp`; `None` for what isn't
+    /// there.
+    pub anim: Option<usize>,
 }
 
 /// Mastering a skill, as in Tales of Phantasia: a scroll of a skill known

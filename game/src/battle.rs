@@ -10,12 +10,13 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     actor::{Dir, Sprite},
+    anim::{Beat, Fx, Part, Play},
     assets::{
-        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
-        EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_CLAW, FX_EMBER, FX_FIRE, FX_GLINT, FX_ICE, FX_PEBBLE,
-        FX_PETAL, FX_RING, FX_ROCK, FX_SHARD, FX_SHIELD, FX_SHURIKEN, FX_SLASH, FX_SMOKE, FX_SPARK,
-        FX_STAR, FX_THUNDER, GOLD, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SKILL_COUNT, SKILLS,
-        SLEEPY, SONGS, Sfx, Sheet,
+        ANIM_BLAST, ANIM_SLASH, ANIM_STEAL, CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN,
+        EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_FIRE, FX_ICE, FX_PETAL,
+        FX_RING, FX_ROCK, FX_SHIELD, FX_SHURIKEN, FX_SMOKE, FX_SPARK, FX_THUNDER, GOLD, ITEM_COUNT,
+        ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS,
+        Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -53,6 +54,8 @@ pub struct MonsterDef {
     /// A boss's frames of being hit, as tall as its sprite's, played
     /// instead of blinking when it's hit, see [`Look::flinch`].
     pub flinch: Option<&'static Sheet>,
+    /// How it strikes, see `anims.lisp`.
+    pub anim: usize,
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
@@ -208,15 +211,9 @@ const POPUP_TICKS: u16 = 40;
 const PREVIEW: usize = 5;
 /// Ticks per frame of an effect (32×32 frames side by side).
 pub(crate) const FX_FRAME: u16 = 4;
-/// A strike: the attacker steps in, the hit lands, a pause, back.
-pub(crate) const STEP_IN: u16 = 8;
 /// Ticks each of a boss's frames of being hit shows, as the pack's
 /// preview plays them (a tenth of a second).
 const HIT_FRAME: u16 = 6;
-const HOLD: u16 = 10;
-pub(crate) const STRIKE_TICKS: u16 = STEP_IN + HOLD + 8;
-/// How far the attacker steps in, in pixels.
-const LUNGE: i32 = 8;
 /// A beaten monster blinks, then goes up in smoke.
 pub(crate) const BLINK: u16 = 12;
 const VANISH_TICKS: u16 = BLINK + SMOKE_FRAMES * FX_FRAME;
@@ -246,35 +243,15 @@ const FOCUS_CRITICAL: u32 = 30;
 /// Frames in the puff of smoke.
 pub(crate) const SMOKE_FRAMES: u16 = 6;
 const HEAL_TICKS: u16 = 6 * FX_FRAME;
-/// A spell plays on its target; the damage lands this far in.
-const SPELL_LAND: u16 = 3 * FX_FRAME;
-/// How long a monster's scroll shows before its spell plays, slower.
-const SCROLL_SHOW: u16 = 50;
-
-/// How a spell's act goes: ticks before its effect starts, and ticks a
-/// frame of it takes. A monster's scroll shows first, and plays slower.
-fn spell_pace(scroll: Option<usize>) -> (u16, u16) {
-    match scroll {
-        Some(_) => (SCROLL_SHOW, FX_FRAME * 3 / 2),
-        None => (0, FX_FRAME),
-    }
-}
-
-/// When a spell's damage lands, see [`spell_pace`].
-fn spell_land(scroll: Option<usize>) -> u16 {
-    let (lead, frame) = spell_pace(scroll);
-    lead + SPELL_LAND / FX_FRAME * frame
-}
 /// The fallen come back in a ring of light.
 const REVIVE_TICKS: u16 = 6 * FX_FRAME;
 /// A healing double's whirl round the party, and the leaves after it.
 const WHEEL_TICKS: u16 = 40;
 const WHEEL_LEAVES: i32 = 4;
-/// A Mirror's shield rising, six frames, before a spell comes back.
+/// A Mirror's shield rising, six frames, before a spell comes back, and how
+/// far into it that lands.
 const SHIELD_TICKS: u16 = 6 * FX_FRAME;
-/// A blast's stars over every monster, five frames, landing on the third.
-const BLAST_TICKS: u16 = 5 * FX_FRAME;
-const BLAST_LAND: u16 = 2 * FX_FRAME;
+const REFLECT_LAND: u16 = SHIELD_TICKS + 3 * FX_FRAME;
 /// Ticks between an action's end and the next turn.
 const AFTER: u16 = 12;
 /// How long the party runs back the way it came after getting away.
@@ -518,27 +495,9 @@ impl Number {
 /// Something happening, animated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
-    /// `who` strikes `target`; the damage lands `STEP_IN` ticks in, with a
-    /// flash of the screen if it's a critical hit. One that kills kills
-    /// outright, whatever the damage. A monster's bite that drains heals it
-    /// by the damage.
-    Strike {
-        who: Fighter,
-        target: Fighter,
-        damage: u16,
-        critical: bool,
-        kill: bool,
-        drain: bool,
-    },
-    /// `who` steps up to `target` and tries to steal from it, `STEP_IN`
-    /// ticks in; or with `card`, to turn it into its card.
-    Steal {
-        who: Fighter,
-        target: Fighter,
-        card: bool,
-        /// A monster's theft of this item, for good.
-        snatch: Option<u16>,
-    },
+    /// A blow, a spell, a technique or a theft, as its animation plays it,
+    /// see [`Played`].
+    Play(Played),
     /// A monster heals party member `member` by `hp`: then sparkles, as
     /// `Heal`.
     Mend { member: usize, hp: u16 },
@@ -554,16 +513,6 @@ enum Act {
     Heal { party: u8, enemies: u8 },
     /// Monster `i` was beaten: it blinks, then goes up in smoke.
     Vanish(usize),
-    /// `who` casts `spell` at `target`, without stepping in; a monster
-    /// using a `scroll` shows it. A sap takes `damage` MP instead of HP.
-    Spell {
-        spell: Spell,
-        who: Fighter,
-        target: Fighter,
-        damage: u16,
-        scroll: Option<usize>,
-        sap: bool,
-    },
     /// A Mirror on `mirror` turns `caster`'s `spell` back: a shield rises
     /// on it, then the spell plays on the caster, `damage` landing.
     Reflect {
@@ -574,29 +523,103 @@ enum Act {
     },
     /// The monsters in the bit mask `revived` are back.
     Revive { revived: u8 },
-    /// `damage` to each monster in the bit mask `hit`, from `who`'s item:
-    /// stars over them all; or a mastered `spell`'s, its element counting,
-    /// its effect on each.
-    Blast {
-        who: Fighter,
+}
+
+/// What `who` does at `target`, played by an animation: what lands, on
+/// whom, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Played {
+    /// From `anims.lisp`.
+    anim: usize,
+    who: Fighter,
+    target: Fighter,
+    impact: Impact,
+    /// The monsters it's at, a bit each, `target` among them if it's one.
+    at: u8,
+    /// When each monster is cut, a technique's at a line or a zone, 0 for
+    /// the rest; how long it all takes.
+    cuts: [u16; MAX_ENEMIES],
+    end: u16,
+    /// A double: the element another of the party gives it first, see
+    /// [`lead`].
+    with: Option<(Spell, usize)>,
+}
+
+/// What lands as an animation plays, see [`Battle::strikes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Impact {
+    /// A strike, with a flash of the screen if it's a critical hit. One
+    /// that kills kills outright, whatever the damage. A monster's bite
+    /// that drains heals it by the damage.
+    Strike {
         damage: u16,
-        hit: u8,
-        spell: Option<Spell>,
+        critical: bool,
+        kill: bool,
+        drain: bool,
     },
-    /// Party member `who`'s technique done `reach`'s way at monster
-    /// `target`: a strike `power` in a hundred of a plain one at each
-    /// monster it reaches, landing as many ticks in as `hits` says for
-    /// them (0 for the rest), over by `end`; see [`Course`]. A double
-    /// is `with` an element another gives it first, see [`lead`].
-    Sweep {
-        who: usize,
-        reach: Reach,
-        target: usize,
-        power: u16,
-        hits: [u16; MAX_ENEMIES],
-        end: u16,
-        with: Option<(Spell, usize)>,
+    /// A theft; or with `card`, turning it into its card. A monster's may
+    /// be of the item `snatch`, for good.
+    Steal { card: bool, snatch: Option<u16> },
+    /// A spell; a monster using a `scroll` shows it. A sap takes `damage`
+    /// MP instead of HP.
+    Spell {
+        spell: Spell,
+        damage: u16,
+        scroll: Option<usize>,
+        sap: bool,
     },
+    /// An item's blast, or a mastered `spell`'s, its element counting.
+    Blast { damage: u16, spell: Option<Spell> },
+    /// A technique at a line or a zone: a strike `power` in a hundred of a
+    /// plain one at each. A double's counts its element.
+    Tech { power: u16 },
+}
+
+impl Impact {
+    /// A plain strike, no critical hit.
+    fn strike(damage: u16) -> Self {
+        Impact::Strike {
+            damage,
+            critical: false,
+            kill: false,
+            drain: false,
+        }
+    }
+
+    /// A spell cast.
+    fn spell(spell: Spell, damage: u16) -> Self {
+        Impact::Spell {
+            spell,
+            damage,
+            scroll: None,
+            sap: false,
+        }
+    }
+
+    /// Ice drawing out `mp` MP.
+    fn sap(mp: u16) -> Self {
+        Impact::Spell {
+            spell: Spell::Ice,
+            damage: mp,
+            scroll: None,
+            sap: true,
+        }
+    }
+}
+
+impl Played {
+    /// Ticks before its animation starts: a double's element given first.
+    fn lead(&self) -> u16 {
+        self.with.map_or(0, |(element, _)| lead(element))
+    }
+
+    /// The scroll a monster is using.
+    fn scroll(&self) -> Option<usize> {
+        match self.impact {
+            Impact::Spell { scroll, .. } => scroll,
+            _ => None,
+        }
+    }
 }
 
 /// How to draw a fighter right now.
@@ -765,7 +788,7 @@ pub(crate) fn affordable(party: &Party, m: usize, (skill, progress, with): Liste
 /// How long the element of a double is given before the technique: its
 /// effect, played twice as fast.
 fn lead(element: Spell) -> u16 {
-    spell_look(element).frames * FX_FRAME / 2
+    spell_fx(element).0.lasts() / 2
 }
 
 pub struct Battle {
@@ -808,6 +831,8 @@ pub struct Battle {
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
+    /// Ticks the screen still shakes, see [`Beat::Shake`].
+    shake: u16,
     /// Counts up every tick, for what blinks.
     tick: u16,
     /// Party members defending, a bit each: twice the defense until their
@@ -912,6 +937,7 @@ impl Battle {
             phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
             flash: 0,
+            shake: 0,
             tick: 0,
             guarding: 0,
             boosts: [None; MAX_PARTY],
@@ -1011,10 +1037,11 @@ impl Battle {
             (
                 Fighter::Enemy(_),
                 Phase::Act(
-                    Act::Strike {
+                    Act::Play(Played {
                         who: Fighter::Party(_),
+                        impact: Impact::Strike { .. },
                         ..
-                    },
+                    }),
                     _
                 )
             )
@@ -1164,7 +1191,7 @@ impl Battle {
     #[cfg(test)]
     pub fn casting(&self) -> Option<usize> {
         match self.phase {
-            Phase::Act(Act::Spell { scroll, .. }, _) => scroll,
+            Phase::Act(Act::Play(play), _) => play.scroll(),
             _ => None,
         }
     }
@@ -1913,7 +1940,12 @@ impl Battle {
     /// Party member `member`'s Attack at monster `target`: now and then a
     /// critical hit, more often with a sharp weapon or Focus, twice the
     /// damage; or with a weapon that may, a kill outright, not a boss.
-    fn plain_attack(&mut self, member: usize, target: usize, party: &Party) -> Act {
+    fn plain_attack(
+        &mut self,
+        member: usize,
+        target: usize,
+        party: &Party,
+    ) -> (Phase, Option<Sfx>) {
         let attack = self.attack(member, party);
         let damage = self.damage(attack, self.defense(target));
         let weapon = party[member].worn(Slot::Weapon);
@@ -1928,9 +1960,7 @@ impl Battle {
         #[cfg(test)]
         let kill = self.kill_chance.unwrap_or(kill);
         let kill = kill > 0 && !self.enemies[target].def.boss && self.roll() % 100 < kill;
-        Act::Strike {
-            who: Fighter::Party(member),
-            target: Fighter::Enemy(target),
+        let strike = Impact::Strike {
             damage: if critical {
                 damage.saturating_mul(2)
             } else {
@@ -1939,7 +1969,13 @@ impl Battle {
             critical: critical && !kill,
             kill,
             drain: false,
-        }
+        };
+        self.stage(
+            ANIM_SLASH,
+            Fighter::Party(member),
+            Fighter::Enemy(target),
+            strike,
+        )
     }
 
     /// Whether the column of turns shows: not while a first strike plays
@@ -2045,34 +2081,22 @@ impl Battle {
             return Some(Sfx::Denied);
         }
         self.practising = Some((member, skill));
+        let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
         match (SKILLS[skill].kind, target) {
             (Kind::Spell(spell, _), Fighter::Enemy(_)) => {
                 // Each cast a little more at home in its element.
                 party[member].lean(spell, skills::CAST_STEP);
-                let cast = Act::Spell {
-                    spell,
-                    who: Fighter::Party(member),
+                self.begin(
+                    anim,
+                    Fighter::Party(member),
                     target,
-                    damage: power,
-                    scroll: None,
-                    sap: false,
-                };
-                self.phase = Phase::Act(cast, 0);
-                Some(spell_look(spell).sound)
+                    Impact::spell(spell, power),
+                )
             }
             // Ice drawing MP out of the foe, as monsters sap the party's.
             (Kind::Sap(_), Fighter::Enemy(_)) => {
                 party[member].lean(Spell::Ice, skills::CAST_STEP);
-                let sap = Act::Spell {
-                    spell: Spell::Ice,
-                    who: Fighter::Party(member),
-                    target,
-                    damage: power,
-                    scroll: None,
-                    sap: true,
-                };
-                self.phase = Phase::Act(sap, 0);
-                Some(spell_look(Spell::Ice).sound)
+                self.begin(anim, Fighter::Party(member), target, Impact::sap(power))
             }
             // Seeing into it; mastered it's the same in battle, Scan★ is
             // for the map.
@@ -2082,32 +2106,25 @@ impl Battle {
                 Some(Sfx::Open)
             }
             (kind @ (Kind::Steal | Kind::Card), Fighter::Enemy(_)) => {
-                let steal = Act::Steal {
-                    who: Fighter::Party(member),
-                    target,
+                let steal = Impact::Steal {
                     card: kind == Kind::Card,
                     snatch: None,
                 };
-                self.phase = Phase::Act(steal, 0);
-                None
+                self.begin(anim, Fighter::Party(member), target, steal)
             }
             // A technique: a strike, `power` in a hundred of a plain one.
             (Kind::Tech(_, Reach::One), Fighter::Enemy(e)) => {
-                let strike = Act::Strike {
-                    who: Fighter::Party(member),
-                    target,
-                    damage: self.tech_damage(member, e, power, party),
-                    critical: false,
-                    kill: false,
-                    drain: false,
-                };
-                self.phase = Phase::Act(strike, 0);
-                None
+                let strike = Impact::strike(self.tech_damage(member, e, power, party));
+                self.begin(anim, Fighter::Party(member), target, strike)
             }
             // At a line or a zone of them, one after another.
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
-                self.phase = Phase::Act(self.sweep(member, reach, e, power, None), 0);
-                None
+                let at = self.reached(member, reach, e);
+                let who = Fighter::Party(member);
+                let (phase, sound) =
+                    self.stage_at(anim, (who, target), at, Impact::Tech { power }, None);
+                self.phase = phase;
+                sound
             }
             // Mastered beside its plain one: a spell at a zone, a line or
             // every monster, its element counting; healing for everyone.
@@ -2121,14 +2138,14 @@ impl Battle {
                     Spread::Line => self.reached(member, Reach::Dash, e),
                     Spread::All => self.targets().fold(0, |mask, e| mask | 1 << e),
                 };
-                let blast = Act::Blast {
-                    who: Fighter::Party(member),
+                let blast = Impact::Blast {
                     damage: power,
-                    hit,
                     spell: Some(spell),
                 };
-                self.phase = Phase::Act(blast, 0);
-                Some(spell_look(spell).sound)
+                let who = Fighter::Party(member);
+                let (phase, sound) = self.stage_at(anim, (who, target), hit, blast, None);
+                self.phase = phase;
+                sound
             }
             (Kind::Star { .. }, Fighter::Party(_)) => {
                 party[member].lean_with(skill, skills::CAST_STEP);
@@ -2154,7 +2171,7 @@ impl Battle {
                     enemies: 0,
                 };
                 self.phase = Phase::Act(heal, 0);
-                Some(spell_look(Spell::Ice).sound)
+                Some(spell_fx(Spell::Ice).1)
             }
             // A dish's boost, bounced as healing is.
             (Kind::Boost(boost), Fighter::Party(m)) => {
@@ -2223,9 +2240,16 @@ impl Battle {
         let other = Fighter::Party(if doer == member { giver } else { doer });
         let rank = u32::from(SKILLS[skill].rank);
         self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
-        let sweep = self.sweep(doer, reach, target, hit, Some((element, giver)));
-        self.phase = Phase::Act(sweep, 0);
-        Some(spell_look(element).sound)
+        let at = self.reached(doer, reach, target);
+        let (phase, _) = self.stage_at(
+            SKILLS[tech].anim.unwrap_or(ANIM_SLASH),
+            (Fighter::Party(doer), Fighter::Enemy(target)),
+            at,
+            Impact::Tech { power: hit },
+            Some((element, giver)),
+        );
+        self.phase = phase;
+        Some(spell_fx(element).1)
     }
 
     /// Party member `member` does healing double `skill` with whoever
@@ -2276,34 +2300,69 @@ impl Battle {
         Some(middle + Point::new(x * half.x, y * half.y) / 64)
     }
 
-    /// Party member `who`'s technique done `reach`'s way at monster
-    /// `target`, `power` in a hundred of a strike; `with` an element
-    /// someone gives it first, for a double.
-    fn sweep(
+    /// `impact` from `who` at `target`, as animation `anim` plays it, and
+    /// the sound it starts with.
+    fn stage(
         &self,
-        who: usize,
-        reach: Reach,
-        target: usize,
-        power: u16,
+        anim: usize,
+        who: Fighter,
+        target: Fighter,
+        impact: Impact,
+    ) -> (Phase, Option<Sfx>) {
+        let at = match target {
+            Fighter::Enemy(e) => 1 << e,
+            Fighter::Party(_) => 0,
+        };
+        self.stage_at(anim, (who, target), at, impact, None)
+    }
+
+    /// The same at the monsters in the bit mask `at`, `target` aimed at;
+    /// `with` an element someone gives it first, for a double.
+    fn stage_at(
+        &self,
+        anim: usize,
+        (who, target): (Fighter, Fighter),
+        at: u8,
+        impact: Impact,
         with: Option<(Spell, usize)>,
-    ) -> Act {
-        let hit = self.reached(who, reach, target);
-        let course = self.course(who, reach, target, hit);
-        let lead = with.map_or(0, |(element, _)| lead(element));
-        let mut hits = course.hits(&self.middles(hit));
-        for when in hits.iter_mut().filter(|when| **when > 0) {
-            *when += lead;
-        }
-        let end = lead + course.end();
-        Act::Sweep {
+    ) -> (Phase, Option<Sfx>) {
+        let mut played = Played {
+            anim,
             who,
-            reach,
             target,
-            power,
-            hits,
-            end,
+            impact,
+            at,
+            cuts: [0; MAX_ENEMIES],
+            end: 0,
             with,
-        }
+        };
+        let play = self.play(&played);
+        let lead = played.lead();
+        played.cuts = play.cuts().map(|t| if t > 0 { t + lead } else { 0 });
+        played.end = lead + play.end();
+        let sound = play.cues(0).find_map(|beat| match beat {
+            Beat::Sound(sfx) => Some(sfx),
+            _ => None,
+        });
+        (Phase::Act(Act::Play(played), 0), sound)
+    }
+
+    /// [`Self::stage`], from now.
+    fn begin(&mut self, anim: usize, who: Fighter, target: Fighter, impact: Impact) -> Option<Sfx> {
+        let (phase, sound) = self.stage(anim, who, target, impact);
+        self.phase = phase;
+        sound
+    }
+
+    /// The animation `played` plays, between where everyone stands.
+    fn play(&self, played: &Played) -> Play {
+        let to = self.middle(played.target);
+        let foes = match played.target {
+            Fighter::Party(m) => heapless::Vec::from_iter([(m, to)]),
+            Fighter::Enemy(_) => self.middles(played.at),
+        };
+        let element = played.with.map(|(element, _)| element);
+        Play::new(played.anim, (self.middle(played.who), to), foes, element)
     }
 
     /// Living enemies' indices: weak points only through Scan★.
@@ -2580,6 +2639,7 @@ impl Battle {
         }
         self.popups.retain(|p| p.ticks > 0);
         self.flash = self.flash.saturating_sub(1);
+        self.shake = self.shake.saturating_sub(1);
         self.tick = self.tick.wrapping_add(1);
         // Caught by an Empty Scroll: the scroll of it in the bag, noted
         // after the battle; the slot empty.
@@ -2810,32 +2870,25 @@ impl Battle {
                     inventory[item] -= 1;
                     let hit = self.targets().fold(0, |mask, e| mask | 1 << e);
                     let who = Fighter::Party(member);
-                    let blast = Act::Blast {
-                        who,
+                    let blast = Impact::Blast {
                         damage,
-                        hit,
                         spell: None,
                     };
-                    self.phase = Phase::Act(blast, 0);
-                    sound = Some(Sfx::Thunder);
+                    let foe = Fighter::Enemy(target);
+                    (self.phase, sound) = self.stage_at(ANIM_BLAST, (who, foe), hit, blast, None);
                 } else if let (true, Some(item)) = (pressed.a, item)
                     && let Effect::Spell(spell, damage) = ITEMS[item].effect
                 {
                     self.items = None;
                     inventory[item] -= 1;
-                    let cast = Act::Spell {
-                        spell,
-                        who: Fighter::Party(member),
-                        target: Fighter::Enemy(target),
-                        damage,
-                        scroll: None,
-                        sap: false,
-                    };
-                    self.phase = Phase::Act(cast, 0);
-                    sound = Some(spell_look(spell).sound);
+                    sound = self.begin(
+                        SPELL_ANIMS[spell as usize],
+                        Fighter::Party(member),
+                        Fighter::Enemy(target),
+                        Impact::spell(spell, damage),
+                    );
                 } else if pressed.a {
-                    let strike = self.plain_attack(member, target, party);
-                    self.phase = Phase::Act(strike, 0);
+                    (self.phase, sound) = self.plain_attack(member, target, party);
                 }
             }
             // A card for its two items, in the bag at once; the turn's
@@ -2989,8 +3042,7 @@ impl Battle {
             // Struck first: then the turns as they'd have been.
             Phase::Gather(_) if let Some(strike) = self.first_strike => match strike {
                 Strike::Attack if party[0].hp > 0 => {
-                    let attack = self.plain_attack(0, 0, party);
-                    self.phase = Phase::Act(attack, 0);
+                    (self.phase, sound) = self.plain_attack(0, 0, party);
                 }
                 Strike::Skill { member, skill } if party[member].hp > 0 => {
                     sound = self.cast(party, member, skill, Fighter::Enemy(0));
@@ -3026,155 +3078,8 @@ impl Battle {
                 let ticks = ticks + 1;
                 self.phase = Phase::Act(act, ticks);
                 match act {
-                    Act::Strike {
-                        who,
-                        target,
-                        damage,
-                        critical,
-                        kill,
-                        drain,
-                    } => {
-                        if ticks == STEP_IN {
-                            self.missed = !self.lands(who, target, party);
-                            if self.missed {
-                                self.splash.clear();
-                            }
-                        }
-                        if ticks == STEP_IN && self.missed {
-                            self.popup(self.over(target), 0, Number::Miss);
-                        } else if let (STEP_IN, true, Fighter::Enemy(e)) = (ticks, kill, target) {
-                            self.enemies[e].hp = 0;
-                            self.popup(self.over(target), 0, Number::Death);
-                            sound = Some(Sfx::Slash);
-                        } else if ticks == STEP_IN {
-                            sound = Some(self.land(who, target, damage, party));
-                            if critical {
-                                self.flash = FLASH_TICKS;
-                            }
-                            // A zone technique's: those beside, too.
-                            for (m, hurt) in core::mem::take(&mut self.splash) {
-                                self.land(who, Fighter::Party(m), hurt, party);
-                            }
-                            if let (true, Fighter::Enemy(e)) = (drain, who) {
-                                let enemy = &mut self.enemies[e];
-                                enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
-                                self.popup(self.over(who), damage, Number::Hp);
-                            }
-                        }
-                        if ticks >= STRIKE_TICKS {
-                            let blow = if self.missed {
-                                Blow::Other
-                            } else {
-                                Blow::Landed
-                            };
-                            let (phase, after) = self.after_hit(who, target, blow, party, npcs);
-                            self.phase = phase;
-                            sound = after;
-                        }
-                    }
-                    Act::Steal {
-                        who: Fighter::Party(m),
-                        target: Fighter::Enemy(e),
-                        card: true,
-                        ..
-                    } => {
-                        if ticks == STEP_IN {
-                            sound = Some(self.capture(e, party));
-                        }
-                        // Taken, it's gone as if beaten: nothing else.
-                        if ticks >= STRIKE_TICKS && self.enemies[e].captured {
-                            self.phase = self.fell(e);
-                        } else if ticks >= STRIKE_TICKS {
-                            let who = Fighter::Party(m);
-                            let target = Fighter::Enemy(e);
-                            let (phase, after) =
-                                self.after_hit(who, target, Blow::Other, party, npcs);
-                            self.phase = phase;
-                            sound = after;
-                        }
-                    }
-                    Act::Steal {
-                        who,
-                        target,
-                        snatch: Some(item),
-                        ..
-                    } => {
-                        if ticks == STEP_IN {
-                            sound = Some(self.snatch(who, usize::from(item), party, inventory));
-                        }
-                        if ticks >= STRIKE_TICKS {
-                            let (phase, after) =
-                                self.after_hit(who, target, Blow::Other, party, npcs);
-                            self.phase = phase;
-                            sound = after;
-                        }
-                    }
-                    Act::Steal { who, target, .. } => {
-                        if ticks == STEP_IN {
-                            sound = Some(self.steal(who, target, party, inventory));
-                        }
-                        if ticks >= STRIKE_TICKS {
-                            let (phase, after) =
-                                self.after_hit(who, target, Blow::Other, party, npcs);
-                            self.phase = phase;
-                            sound = after;
-                        }
-                    }
-                    Act::Spell {
-                        spell,
-                        who,
-                        target,
-                        damage,
-                        scroll,
-                        sap,
-                    } => {
-                        let (lead, frame) = spell_pace(scroll);
-                        if scroll.is_some() && ticks == lead {
-                            sound = Some(spell_look(spell).sound);
-                        }
-                        if ticks == spell_land(scroll) {
-                            match (sap, who, target) {
-                                (true, _, Fighter::Party(m)) => {
-                                    let taken = damage.min(party[m].mp);
-                                    party[m].mp -= taken;
-                                    self.popup(self.spots[m], taken, Number::MpLost);
-                                }
-                                // A Mirror on it: nothing.
-                                (true, Fighter::Party(_), Fighter::Enemy(e))
-                                    if self.enemies[e].mirror > 0 => {}
-                                // The party's Sap: the caster gets it.
-                                (true, Fighter::Party(m), Fighter::Enemy(_)) => {
-                                    let had = party[m].mp;
-                                    party[m].mp = had.saturating_add(damage).min(party[m].max_mp);
-                                    let drawn = party[m].mp - had;
-                                    self.practise(party, drawn);
-                                    self.popup(self.spots[m], damage, Number::Mp);
-                                }
-                                // Bounced back to a monster, it has none.
-                                (true, _, Fighter::Enemy(_)) => {}
-                                // A Mirror on it: back at the caster.
-                                (false, Fighter::Party(_), Fighter::Enemy(e))
-                                    if self.enemies[e].mirror > 0 =>
-                                {
-                                    let reflect = Act::Reflect {
-                                        spell,
-                                        caster: who,
-                                        mirror: target,
-                                        damage: self.spread(damage),
-                                    };
-                                    self.phase = Phase::Act(reflect, 0);
-                                    return (Outcome::Fighting, Some(Sfx::Ice));
-                                }
-                                _ => self.spell_lands(spell, who, target, damage, party),
-                            }
-                            sound = Some(Sfx::Hit);
-                        }
-                        if ticks >= lead + spell_look(spell).frames * frame {
-                            let (phase, after) =
-                                self.after_hit(who, target, Blow::Spell(spell), party, npcs);
-                            self.phase = phase;
-                            sound = after;
-                        }
+                    Act::Play(played) => {
+                        sound = self.play_on(played, ticks, party, inventory, npcs);
                     }
                     Act::Reflect {
                         spell,
@@ -3183,69 +3088,17 @@ impl Battle {
                         damage,
                     } => {
                         if ticks == SHIELD_TICKS {
-                            sound = Some(spell_look(spell).sound);
+                            sound = Some(spell_fx(spell).1);
                         }
-                        if ticks == SHIELD_TICKS + SPELL_LAND {
+                        if ticks == REFLECT_LAND {
                             self.land(mirror, caster, damage, party);
                             sound = Some(Sfx::Hit);
                         }
-                        if ticks >= SHIELD_TICKS + spell_look(spell).frames * FX_FRAME {
+                        if ticks >= SHIELD_TICKS + spell_fx(spell).0.lasts() {
                             let (phase, after) =
                                 self.after_hit(caster, mirror, Blow::Spell(spell), party, npcs);
                             self.phase = phase;
                             sound = after;
-                        }
-                    }
-                    Act::Blast {
-                        who,
-                        damage,
-                        hit,
-                        spell,
-                    } => {
-                        let (land, end) = match spell {
-                            Some(spell) => (SPELL_LAND, spell_look(spell).frames * FX_FRAME),
-                            None => (BLAST_LAND, BLAST_TICKS),
-                        };
-                        if ticks == land {
-                            for e in (0..self.enemies.len()).filter(|&e| hit & 1 << e != 0) {
-                                let foe = Fighter::Enemy(e);
-                                match spell {
-                                    Some(spell) => self.spell_lands(spell, who, foe, damage, party),
-                                    None => _ = self.land(who, foe, damage, party),
-                                }
-                            }
-                            sound = Some(Sfx::Hit);
-                        }
-                        if ticks >= end {
-                            (self.phase, sound) = self.next_fall(who, party, npcs);
-                        }
-                    }
-                    Act::Sweep {
-                        who,
-                        power,
-                        hits,
-                        end,
-                        with,
-                        ..
-                    } => {
-                        for e in (0..self.enemies.len()).filter(|&e| hits[e] == ticks) {
-                            let (damage, foe) =
-                                (self.tech_damage(who, e, power, party), Fighter::Enemy(e));
-                            // A double's element counts, as a spell's.
-                            match with {
-                                Some((element, _)) => self.spell_lands(
-                                    element,
-                                    Fighter::Party(who),
-                                    foe,
-                                    damage,
-                                    party,
-                                ),
-                                None => _ = self.land(Fighter::Party(who), foe, damage, party),
-                            }
-                            sound = Some(Sfx::Slash);
-                        }
-                        if ticks >= end {
-                            (self.phase, sound) = self.next_fall(Fighter::Party(who), party, npcs);
                         }
                     }
                     Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = self.after_act(),
@@ -3316,6 +3169,203 @@ impl Battle {
             }
         }
         (Outcome::Fighting, sound)
+    }
+
+    /// `played` goes on, `ticks` in: its sounds, what lands, and once it's
+    /// over, what comes of it.
+    fn play_on(
+        &mut self,
+        played: Played,
+        ticks: u16,
+        party: &mut Party,
+        inventory: &mut [u8],
+        npcs: &mut [Npc],
+    ) -> Option<Sfx> {
+        let t = ticks.checked_sub(played.lead())?;
+        let play = self.play(&played);
+        let mut sound = None;
+        for cue in play.cues(t) {
+            match cue {
+                Beat::Sound(sfx) => sound = Some(sfx),
+                Beat::Shake(ticks) => self.shake = ticks.into(),
+                Beat::Flash => self.flash = FLASH_TICKS,
+                _ => {}
+            }
+        }
+        let (who, target) = (played.who, played.target);
+        for (_, part) in play.hits().filter(|&(when, _)| when == t) {
+            sound = match played.impact {
+                Impact::Blast { .. } => {
+                    for e in (0..self.enemies.len()).filter(|&e| played.at & 1 << e != 0) {
+                        self.strikes(&played, Fighter::Enemy(e), part, party, inventory);
+                    }
+                    Some(Sfx::Hit)
+                }
+                _ => self.strikes(&played, target, part, party, inventory),
+            };
+            // A Mirror turned it back: that plays now.
+            if !matches!(self.phase, Phase::Act(Act::Play(_), _)) {
+                return sound;
+            }
+        }
+        for e in (0..self.enemies.len()).filter(|&e| played.cuts[e] == ticks) {
+            sound = self.strikes(&played, Fighter::Enemy(e), Part::WHOLE, party, inventory);
+        }
+        if ticks < played.end {
+            return sound;
+        }
+        let blow = match played.impact {
+            Impact::Blast { .. } | Impact::Tech { .. } => {
+                let (phase, sound) = self.next_fall(who, party, npcs);
+                self.phase = phase;
+                return sound;
+            }
+            // Taken, it's gone as if beaten: nothing else.
+            Impact::Steal { card: true, .. }
+                if let Fighter::Enemy(e) = target
+                    && self.enemies[e].captured =>
+            {
+                self.phase = self.fell(e);
+                return None;
+            }
+            Impact::Strike { .. } if !self.missed => Blow::Landed,
+            Impact::Spell { spell, .. } => Blow::Spell(spell),
+            Impact::Strike { .. } | Impact::Steal { .. } => Blow::Other,
+        };
+        let (phase, sound) = self.after_hit(who, target, blow, party, npcs);
+        self.phase = phase;
+        sound
+    }
+
+    /// A `part` of what `played` does lands on `target`; the sound of it.
+    fn strikes(
+        &mut self,
+        played: &Played,
+        target: Fighter,
+        part: Part,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Option<Sfx> {
+        let who = played.who;
+        match played.impact {
+            Impact::Strike {
+                damage,
+                critical,
+                kill,
+                drain,
+            } => {
+                if part.first() {
+                    self.missed = !self.lands(who, target, party);
+                    if self.missed {
+                        self.splash.clear();
+                        self.popup(self.over(target), 0, Number::Miss);
+                    }
+                }
+                if self.missed {
+                    return None;
+                }
+                if let (true, Fighter::Enemy(e)) = (kill, target) {
+                    if part.first() {
+                        self.enemies[e].hp = 0;
+                        self.popup(self.over(target), 0, Number::Death);
+                    }
+                    return Some(Sfx::Slash);
+                }
+                let damage = part.share(damage);
+                let sound = self.land(who, target, damage, party);
+                if critical {
+                    self.flash = FLASH_TICKS;
+                }
+                // A zone technique's: those beside, too.
+                for (m, hurt) in self.splash.clone() {
+                    self.land(who, Fighter::Party(m), part.share(hurt), party);
+                }
+                if part.last() {
+                    self.splash.clear();
+                }
+                if let (true, Fighter::Enemy(e)) = (drain, who) {
+                    let enemy = &mut self.enemies[e];
+                    enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
+                    self.popup(self.over(who), damage, Number::Hp);
+                }
+                Some(sound)
+            }
+            // It's there to take once.
+            Impact::Steal { .. } if !part.first() => None,
+            Impact::Steal { card, snatch } => Some(match (target, snatch) {
+                (Fighter::Enemy(e), _) if card => self.capture(e, party),
+                (_, Some(item)) => self.snatch(who, item.into(), party, inventory),
+                _ => self.steal(who, target, party, inventory),
+            }),
+            Impact::Spell {
+                damage, sap: true, ..
+            } => {
+                self.saps(who, target, part.share(damage), party);
+                Some(Sfx::Hit)
+            }
+            Impact::Spell { spell, damage, .. } => {
+                // A Mirror on it: all of it back at the caster.
+                if let (Fighter::Party(_), Fighter::Enemy(e)) = (who, target)
+                    && self.enemies[e].mirror > 0
+                {
+                    let reflect = Act::Reflect {
+                        spell,
+                        caster: who,
+                        mirror: target,
+                        damage: self.spread(damage),
+                    };
+                    self.phase = Phase::Act(reflect, 0);
+                    return Some(Sfx::Ice);
+                }
+                self.spell_lands(spell, who, target, (part.share(damage), part.last()), party);
+                Some(Sfx::Hit)
+            }
+            Impact::Blast { damage, spell } => {
+                let damage = part.share(damage);
+                match spell {
+                    Some(spell) => {
+                        self.spell_lands(spell, who, target, (damage, part.last()), party);
+                    }
+                    None => _ = self.land(who, target, damage, party),
+                }
+                Some(Sfx::Hit)
+            }
+            Impact::Tech { power } => {
+                if let (Fighter::Party(m), Fighter::Enemy(e)) = (who, target) {
+                    let damage = part.share(self.tech_damage(m, e, power, party));
+                    // A double's element counts, as a spell's.
+                    match played.with {
+                        Some((element, _)) => {
+                            self.spell_lands(element, who, target, (damage, part.last()), party);
+                        }
+                        None => _ = self.land(who, target, damage, party),
+                    }
+                }
+                Some(Sfx::Slash)
+            }
+        }
+    }
+
+    /// `mp` MP drawn out of `target` for `who`: a monster's only taken, the
+    /// party's theirs.
+    fn saps(&mut self, who: Fighter, target: Fighter, mp: u16, party: &mut Party) {
+        match (who, target) {
+            (_, Fighter::Party(m)) => {
+                let taken = mp.min(party[m].mp);
+                party[m].mp -= taken;
+                self.popup(self.spots[m], taken, Number::MpLost);
+            }
+            // A Mirror on it: nothing.
+            (Fighter::Party(m), Fighter::Enemy(e)) if self.enemies[e].mirror == 0 => {
+                let had = party[m].mp;
+                party[m].mp = had.saturating_add(mp).min(party[m].max_mp);
+                let drawn = party[m].mp - had;
+                self.practise(party, drawn);
+                self.popup(self.spots[m], mp, Number::Mp);
+            }
+            // Bounced back to a monster, it has none.
+            _ => {}
+        }
     }
 
     /// Whether monster `e` is alone: there were others, and they've all
@@ -3632,14 +3682,15 @@ impl Battle {
         let (m, scroll) = match (phase, deed) {
             (
                 Phase::Act(
-                    Act::Spell {
+                    Act::Play(Played {
                         who: Fighter::Enemy(_),
                         target: Fighter::Party(m),
-                        spell,
-                        scroll,
-                        sap,
+                        impact:
+                            Impact::Spell {
+                                spell, scroll, sap, ..
+                            },
                         ..
-                    },
+                    }),
                     _,
                 ),
                 _,
@@ -3660,10 +3711,11 @@ impl Battle {
             }
             (
                 Phase::Act(
-                    Act::Strike {
+                    Act::Play(Played {
                         target: Fighter::Party(m),
+                        impact: Impact::Strike { .. },
                         ..
-                    },
+                    }),
                     _,
                 ),
                 Deed::Tech(skill),
@@ -3801,15 +3853,9 @@ impl Battle {
                 Some(_) => target,
                 None => most.unwrap_or(target),
             };
-            let sap = Act::Spell {
-                spell: Spell::Ice,
-                who: Fighter::Enemy(e),
-                target: self.bounce(target, Fighter::Enemy(e)),
-                damage: mp,
-                scroll: None,
-                sap: true,
-            };
-            return (Phase::Act(sap, 0), Some(spell_look(Spell::Ice).sound));
+            let target = self.bounce(target, Fighter::Enemy(e));
+            let anim = SPELL_ANIMS[Spell::Ice as usize];
+            return self.stage(anim, Fighter::Enemy(e), target, Impact::sap(mp));
         }
         if let Deed::Mend(hp) = deed {
             let mend = Act::Mend { member: target, hp };
@@ -3822,7 +3868,7 @@ impl Battle {
                 party: 0,
                 enemies: 1 << e,
             };
-            return (Phase::Act(heal, 0), Some(spell_look(Spell::Ice).sound));
+            return (Phase::Act(heal, 0), Some(spell_fx(Spell::Ice).1));
         }
         let attack = self.enemies[e].def.attack;
         let guard = if self.guarding & 1 << target != 0 {
@@ -3849,13 +3895,12 @@ impl Battle {
                     let worn = |s: &items::Stats| s.gear.contains(&Some(item));
                     (0..party.len()).find(|&m| party[m].hp > 0 && worn(&party[m]))
                 });
-                let steal = Act::Steal {
-                    who: Fighter::Enemy(e),
-                    target: Fighter::Party(wearer.unwrap_or(target)),
+                let steal = Impact::Steal {
                     card: false,
                     snatch,
                 };
-                (Phase::Act(steal, 0), None)
+                let target = Fighter::Party(wearer.unwrap_or(target));
+                self.stage(ANIM_STEAL, Fighter::Enemy(e), target, steal)
             }
             Deed::Spell(..) | Deed::Cast(_) => {
                 let (scroll, spell, damage) = match (deed, scroll) {
@@ -3868,17 +3913,17 @@ impl Battle {
                     Some(_) => Fighter::Party(target),
                     None => self.bounce(target, Fighter::Enemy(e)),
                 };
-                let cast = Act::Spell {
+                let anims = match scroll {
+                    Some(_) => SCROLL_ANIMS,
+                    None => SPELL_ANIMS,
+                };
+                let cast = Impact::Spell {
                     spell,
-                    who: Fighter::Enemy(e),
-                    target,
                     damage,
                     scroll,
                     sap: false,
                 };
-                // A scroll's spell sounds once it plays.
-                let sound = scroll.is_none().then_some(spell_look(spell).sound);
-                (Phase::Act(cast, 0), sound)
+                self.stage(anims[spell as usize], Fighter::Enemy(e), target, cast)
             }
             // A technique: a strike so much harder, named; a zone's at
             // those beside the target too.
@@ -3908,29 +3953,22 @@ impl Battle {
                         let _ = self.splash.push((m, hurt));
                     }
                 }
-                let strike = Act::Strike {
-                    who: Fighter::Enemy(e),
-                    target: Fighter::Party(target),
-                    damage: self.damage(attack, defense),
-                    critical: false,
-                    kill: false,
-                    drain: false,
-                };
-                (Phase::Act(strike, 0), None)
+                let strike = Impact::strike(self.damage(attack, defense));
+                let anim = self.enemies[e].def.anim;
+                self.stage(anim, Fighter::Enemy(e), Fighter::Party(target), strike)
             }
             _ => {
                 // Draining: half the damage, back to it.
                 let drain = deed == Deed::Drain;
                 let damage = self.damage(attack, defense);
-                let strike = Act::Strike {
-                    who: Fighter::Enemy(e),
-                    target: Fighter::Party(target),
+                let strike = Impact::Strike {
                     damage: if drain { damage.div_ceil(2) } else { damage },
                     critical: false,
                     kill: false,
                     drain,
                 };
-                (Phase::Act(strike, 0), None)
+                let anim = self.enemies[e].def.anim;
+                self.stage(anim, Fighter::Enemy(e), Fighter::Party(target), strike)
             }
         }
     }
@@ -4106,15 +4144,12 @@ impl Battle {
             {
                 let attack = self.attack(m, party);
                 let damage = self.damage(attack, self.defense(e));
-                let strike = Act::Strike {
-                    who: Fighter::Party(m),
-                    target: Fighter::Enemy(e),
-                    damage,
-                    critical: false,
-                    kill: false,
-                    drain: false,
-                };
-                (Phase::Act(strike, 0), None)
+                self.stage(
+                    ANIM_SLASH,
+                    Fighter::Party(m),
+                    Fighter::Enemy(e),
+                    Impact::strike(damage),
+                )
             }
             // What it answers with: for a strike landing or a spell of an
             // element, its own section if it has one.
@@ -4168,14 +4203,15 @@ impl Battle {
         }
     }
 
-    /// A spell lands. On a monster, its element counts, and if it hurt, it
-    /// may leave a status ([`STATUS_CHANCE`]), but not on a boss.
+    /// A spell lands, or a part of it. On a monster, its element counts,
+    /// and if it hurt, the `last` of it may leave a status
+    /// ([`STATUS_CHANCE`]), but not on a boss.
     fn spell_lands(
         &mut self,
         spell: Spell,
         who: Fighter,
         target: Fighter,
-        damage: u16,
+        (damage, last): (u16, bool),
         party: &mut Party,
     ) {
         let damage = self.spread(damage);
@@ -4200,7 +4236,7 @@ impl Battle {
         }
         self.land(who, target, damage, party);
         let enemy = &self.enemies[e];
-        if damage == 0 || enemy.hp == 0 || enemy.def.boss {
+        if !last || damage == 0 || enemy.hp == 0 || enemy.def.boss {
             return;
         }
         let mastered = self
@@ -4462,6 +4498,15 @@ impl Battle {
         self.flash > 0
     }
 
+    /// How far the screen is off to a side, shaking.
+    pub fn shaking(&self) -> i32 {
+        match self.shake {
+            0 => 0,
+            t if (t / 2).is_multiple_of(2) => 2,
+            _ => -2,
+        }
+    }
+
     /// Got away, and running.
     pub fn fleeing(&self) -> bool {
         matches!(self.phase, Phase::Fled(_))
@@ -4483,15 +4528,6 @@ impl Battle {
             walk: 0,
             trail: [None; 2],
             flinch: None,
-        };
-        // `amount` of `LUNGE` from `from` towards `to`.
-        let towards = |from: Point, to: Point, amount: i32, of: i32| {
-            let d = to - from;
-            let len = d.x.abs().max(d.y.abs()).max(1);
-            Point::new(
-                d.x * LUNGE * amount / (len * of),
-                d.y * LUNGE * amount / (len * of),
-            )
         };
         // A weak point shows only through Scan★.
         if self.weak(who) && self.focus.is_none() {
@@ -4529,35 +4565,7 @@ impl Battle {
         }
         if let Phase::Act(act, t) = self.phase {
             match act {
-                Act::Strike {
-                    who: attacker,
-                    target,
-                    ..
-                }
-                | Act::Steal {
-                    who: attacker,
-                    target,
-                    ..
-                } => {
-                    if attacker == who {
-                        let progress = if t < STEP_IN {
-                            t
-                        } else if t < STEP_IN + HOLD {
-                            STEP_IN
-                        } else {
-                            STRIKE_TICKS - t
-                        };
-                        let (from, to) = (self.at(attacker), self.at(target));
-                        look.offset = towards(from, to, progress.into(), STEP_IN.into());
-                        look.face = Some(Dir::towards(from, to));
-                        if matches!(who, Fighter::Party(_)) {
-                            look.pose = Pose::Attack;
-                        }
-                    }
-                    if target == who {
-                        self.flinch(&mut look, who, t, STEP_IN);
-                    }
-                }
+                Act::Play(played) => self.look_playing(&mut look, who, &played, t),
                 Act::Vanish(e)
                     if who == Fighter::Enemy(e)
                         || matches!(who, Fighter::Enemy(w) if self.gone_with(e).any(|g| g == w)) =>
@@ -4566,28 +4574,13 @@ impl Battle {
                     let blink = (t / 2).is_multiple_of(2) || self.enemies[e].retreated;
                     look.visible &= t < BLINK && blink;
                 }
-                Act::Spell {
-                    who: caster,
-                    target,
-                    scroll,
-                    ..
-                } => {
-                    // The party's casters hold their arms up till it's
-                    // done; the target flinches.
-                    if caster == who && matches!(who, Fighter::Party(_)) {
-                        look.pose = Pose::Cheer;
-                    }
-                    if target == who {
-                        self.flinch(&mut look, who, t, spell_land(scroll));
-                    }
-                }
                 // The caster flinches as their own spell lands, arms up
                 // still.
                 Act::Reflect { caster, .. } if caster == who => {
                     if matches!(who, Fighter::Party(_)) {
                         look.pose = Pose::Cheer;
                     }
-                    self.flinch(&mut look, who, t, SHIELD_TICKS + SPELL_LAND);
+                    self.flinch(&mut look, who, t, REFLECT_LAND);
                 }
                 Act::Revive { revived } => {
                     if let Fighter::Enemy(e) = who
@@ -4596,51 +4589,44 @@ impl Battle {
                         look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
                     }
                 }
-                Act::Sweep {
-                    who: user,
-                    reach,
-                    target,
-                    hits,
-                    with,
-                    ..
-                } => {
-                    // A double: first the other gives the element, at them.
-                    let lead = with.map_or(0, |(element, _)| lead(element));
-                    if let Some((_, giver)) = with
-                        && who == Fighter::Party(giver)
-                        && t < lead
-                    {
-                        look.pose = Pose::Cheer;
-                    }
-                    if who == Fighter::Party(user)
-                        && let Some(t) = t.checked_sub(lead)
-                    {
-                        let course = self.course(user, reach, target, mask(&hits));
-                        let (offset, face, striking) = course.user(t);
-                        (look.offset, look.face) = (offset, Some(face));
-                        if striking {
-                            look.pose = Pose::Attack;
-                        }
-                        look.trail = course.trail(t);
-                    }
-                    if let Fighter::Enemy(e) = who
-                        && hits[e] > 0
-                    {
-                        self.flinch(&mut look, who, t, hits[e]);
-                    }
-                }
-                // A mastered spell's blast, arms up till it's done.
-                Act::Blast {
-                    who: caster,
-                    spell: Some(_),
-                    ..
-                } if caster == who && matches!(who, Fighter::Party(_)) => {
-                    look.pose = Pose::Cheer;
-                }
                 _ => {}
             }
         }
         look
+    }
+
+    /// How `who` looks as `played` plays, `t` ticks in: whoever does it as
+    /// its animation has them, whoever gives a double its element arms up
+    /// first, and those it lands on flinching.
+    fn look_playing(&self, look: &mut Look, who: Fighter, played: &Played, t: u16) {
+        let (play, lead) = (self.play(played), played.lead());
+        let party = matches!(who, Fighter::Party(_));
+        if t < lead && (played.with).is_some_and(|(_, giver)| who == Fighter::Party(giver)) {
+            look.pose = Pose::Cheer;
+        }
+        let Some(k) = t.checked_sub(lead) else {
+            return;
+        };
+        if who == played.who {
+            let shot = play.shot(k);
+            (look.offset, look.trail) = (shot.offset, shot.trail);
+            look.face = shot.face.or(look.face);
+            if party && shot.pose != Pose::Stand {
+                look.pose = shot.pose;
+            }
+        }
+        let hit = match who {
+            Fighter::Enemy(e) if played.cuts[e] > 0 => Some(played.cuts[e]),
+            Fighter::Enemy(e) if played.at & 1 << e == 0 => None,
+            Fighter::Party(_) if who != played.target => None,
+            _ => {
+                let landed = play.hits().map(|(when, _)| when + lead);
+                landed.take_while(|&when| when <= t).last()
+            }
+        };
+        if let Some(when) = hit {
+            self.flinch(look, who, t, when);
+        }
     }
 
     /// Hit at tick `at` of what's happening, now `t`: it blinks and
@@ -4882,19 +4868,22 @@ impl Battle {
             }
             _ => {}
         }
-        // The effects playing: frame `n` of a sheet of frames this wide,
-        // centred on a sprite's middle.
-        let mut effects: heapless::Vec<(&Sheet, u32, Point, u16), MAX_ENEMIES> =
-            heapless::Vec::new();
+        // The effects playing, how far in, centred on a sprite's middle.
+        let mut effects: heapless::Vec<(&Fx, Point, u16), MAX_ENEMIES> = heapless::Vec::new();
         let enemies = 0..self.enemies.len();
         match self.phase {
-            Phase::Act(Act::Strike { who, target, .. }, t) if t >= STEP_IN => {
-                let sheet = if matches!(who, Fighter::Party(_)) {
-                    &FX_SLASH
-                } else {
-                    &FX_CLAW
-                };
-                let _ = effects.push((sheet, 32, self.body(target).center(), t - STEP_IN));
+            Phase::Act(Act::Play(played), t) => {
+                match t.checked_sub(played.lead()) {
+                    Some(t) => self.play(&played).draw(d, t)?,
+                    // A double's element first bursts on whoever's given it,
+                    // twice as fast.
+                    None => {
+                        if let Some((element, _)) = played.with {
+                            let _ =
+                                effects.push((spell_fx(element).0, self.middle(played.who), t * 2));
+                        }
+                    }
+                }
             }
             Phase::Act(
                 Act::Heal {
@@ -4912,28 +4901,13 @@ impl Battle {
                             .map(Fighter::Enemy),
                     );
                 for who in healed {
-                    let _ = effects.push((&FX_SPARK, 32, self.body(who).center(), t));
+                    let _ = effects.push((&FX_SPARK, self.body(who).center(), t));
                 }
             }
             Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
                 for e in self.gone_with(e).chain([e]) {
                     let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_SMOKE, 32, at, t - BLINK));
-                }
-            }
-            Phase::Act(
-                Act::Spell {
-                    spell,
-                    target,
-                    scroll,
-                    ..
-                },
-                t,
-            ) => {
-                let (look, (lead, frame)) = (spell_look(spell), spell_pace(scroll));
-                if let Some(t) = t.checked_sub(lead) {
-                    let at = self.body(target).center();
-                    let _ = effects.push((look.sheet, look.width, at, t * FX_FRAME / frame));
+                    let _ = effects.push((&FX_SMOKE, at, t - BLINK));
                 }
             }
             Phase::Act(
@@ -4946,55 +4920,14 @@ impl Battle {
                 t,
             ) => {
                 let _ = match t.checked_sub(SHIELD_TICKS) {
-                    None => effects.push((&FX_SHIELD, 24, self.body(mirror).center(), t)),
-                    Some(t) => {
-                        let look = spell_look(spell);
-                        effects.push((look.sheet, look.width, self.body(caster).center(), t))
-                    }
+                    None => effects.push((&FX_SHIELD, self.body(mirror).center(), t)),
+                    Some(t) => effects.push((spell_fx(spell).0, self.body(caster).center(), t)),
                 };
             }
             Phase::Act(Act::Revive { revived }, t) => {
                 for e in enemies.filter(|&e| revived & 1 << e != 0) {
                     let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_RING, 32, at, t));
-                }
-            }
-            Phase::Act(Act::Blast { hit, spell, .. }, t) => {
-                let (sheet, width) = match spell {
-                    Some(spell) => (spell_look(spell).sheet, spell_look(spell).width),
-                    None => (&FX_STAR, 32),
-                };
-                for e in enemies.filter(|&e| hit & 1 << e != 0) {
-                    let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((sheet, width, at, t));
-                }
-            }
-            // Blades cut each as they pass, the stone just hits; a double's
-            // element bursts on each, and first on whoever is given it.
-            Phase::Act(
-                Act::Sweep {
-                    who,
-                    reach,
-                    hits,
-                    with,
-                    ..
-                },
-                t,
-            ) => {
-                let (sheet, width) = match with {
-                    Some((element, _)) => (spell_look(element).sheet, spell_look(element).width),
-                    None => (&FX_SLASH, 32),
-                };
-                if let Some((element, _)) = with
-                    && t < lead(element)
-                {
-                    let _ = effects.push((sheet, width, self.middle(Fighter::Party(who)), t * 2));
-                }
-                for e in enemies.filter(|&e| hits[e] > 0 && t >= hits[e]) {
-                    if with.is_some() || reach != Reach::Stone {
-                        let at = self.middle(Fighter::Enemy(e));
-                        let _ = effects.push((sheet, width, at, t - hits[e]));
-                    }
+                    let _ = effects.push((&FX_RING, at, t));
                 }
             }
             // The smoke bomb's puff where the party stood, sped up to
@@ -5003,70 +4936,25 @@ impl Battle {
                 let t = (FLEE_TICKS - left) * SMOKE_FRAMES * FX_FRAME / FLEE_TICKS;
                 for m in 0..party.len() {
                     let at = self.body(Fighter::Party(m)).center();
-                    let _ = effects.push((&FX_SMOKE, 32, at, t));
+                    let _ = effects.push((&FX_SMOKE, at, t));
                 }
             }
             Phase::Act(Act::Puff(mask), t) => {
                 for e in enemies.filter(|&e| mask & 1 << e != 0) {
                     let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_SMOKE, 32, at, t));
+                    let _ = effects.push((&FX_SMOKE, at, t));
                 }
             }
             Phase::Gather(t) => {
                 for e in enemies.filter(|&e| self.enemies[e].ambush) {
                     let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_SMOKE, 32, at, t));
+                    let _ = effects.push((&FX_SMOKE, at, t));
                 }
             }
             _ => {}
         }
-        for (sheet, width, at, t) in effects {
-            draw_effect(d, sheet, width, at, t)?;
-        }
-        // The stone, the shuriken spinning, the petals; a double's trail
-        // of embers or glints.
-        if let Phase::Act(
-            Act::Sweep {
-                who,
-                reach,
-                target,
-                hits,
-                with,
-                ..
-            },
-            t,
-        ) = self.phase
-            && let Some(t) = t.checked_sub(with.map_or(0, |(element, _)| lead(element)))
-        {
-            let course = self.course(who, reach, target, mask(&hits));
-            let element = with.map(|(element, _)| element);
-            if element.is_some() && reach.line() {
-                let (sheet, width, frames) = match element {
-                    Some(Spell::Fire) => (&FX_EMBER, 8, 12),
-                    _ => (&FX_GLINT, 10, 7),
-                };
-                for spawned in (1..=t.min(course.cutting())).step_by(2) {
-                    let (Some(at), frame) = (course.mover(spawned), (t - spawned) / 2) else {
-                        continue;
-                    };
-                    if frame < frames {
-                        draw_effect(d, sheet, width, at + Point::new(0, 4), frame * FX_FRAME)?;
-                    }
-                }
-            }
-            let (sheet, width, frame) = match (reach, element) {
-                (Reach::Stone, Some(Spell::Ice)) => (&FX_SHARD, 18, t / 2 % 8),
-                (Reach::Stone, _) => (&FX_PEBBLE, 16, 1),
-                (Reach::Shuriken, _) => (&FX_SHURIKEN, 23, t / 2 % 2),
-                _ => (&FX_PETAL, 12, t / 3 % 6),
-            };
-            let thrown = match reach {
-                Reach::Stone | Reach::Shuriken => course.mover(t),
-                _ => None,
-            };
-            for at in thrown.into_iter().chain(course.petals(t)) {
-                draw_effect(d, sheet, width, at, frame * FX_FRAME)?;
-            }
+        for (fx, at, t) in effects {
+            fx.draw(d, at, t)?;
         }
         // A healing double's shuriken round the party, leaves behind it.
         if let Phase::Act(Act::Wheel { doer, .. }, t) = self.phase {
@@ -5075,11 +4963,12 @@ impl Battle {
                 let Some(at) = self.wheel_at(doer, t - 2 * k, party) else {
                     continue;
                 };
-                let (sheet, width, frame) = match k {
-                    0 => (&FX_SHURIKEN, 23, t / 2 % 2),
-                    _ => (&FX_PETAL, 12, (t / 3 + k) % 6),
+                // Each leaf a frame on from the one before.
+                let (fx, t) = match k {
+                    0 => (&FX_SHURIKEN, t),
+                    _ => (&FX_PETAL, t + k * i32::from(FX_PETAL.pace)),
                 };
-                draw_effect(d, sheet, width, at, frame as u16 * FX_FRAME)?;
+                fx.draw_on(d, at, t as u16)?;
             }
         }
         // A status's bubble, up and to the right of the head, out of the
@@ -5425,14 +5314,7 @@ impl Battle {
         // A monster using an item: its icon and name, centred where
         // messages go; whose turn it is shows in the column.
         let using = match self.phase {
-            Phase::Act(
-                Act::Spell {
-                    who: Fighter::Enemy(_),
-                    scroll: Some(item),
-                    ..
-                },
-                _,
-            ) => Some(item),
+            Phase::Act(Act::Play(play), _) => play.scroll().or(self.using),
             Phase::Act(..) => self.using,
             _ => None,
         };
@@ -5568,47 +5450,15 @@ impl Battle {
     }
 }
 
-/// How a spell plays: its effect, `frames` frames `width` wide, and its
-/// sound.
-pub(crate) struct SpellLook {
-    pub sheet: &'static Sheet,
-    pub width: u32,
-    frames: u16,
-    pub sound: Sfx,
-}
-
-pub(crate) fn spell_look(spell: Spell) -> SpellLook {
-    let (sheet, width, frames, sound) = match spell {
-        Spell::Fire => (&FX_FIRE, 25, 8, Sfx::Fire),
-        Spell::Ice => (&FX_ICE, 32, 9, Sfx::Ice),
-        Spell::Thunder => (&FX_THUNDER, 20, 8, Sfx::Thunder),
-        Spell::Rock => (&FX_ROCK, 45, 12, Sfx::Rock),
-    };
-    SpellLook {
-        sheet,
-        width,
-        frames,
-        sound,
+/// How a spell looks and sounds outside its animation: given to a
+/// technique, turned back by a Mirror, cast on the map.
+pub(crate) fn spell_fx(spell: Spell) -> (&'static Fx, Sfx) {
+    match spell {
+        Spell::Fire => (&FX_FIRE, Sfx::Fire),
+        Spell::Ice => (&FX_ICE, Sfx::Ice),
+        Spell::Thunder => (&FX_THUNDER, Sfx::Thunder),
+        Spell::Rock => (&FX_ROCK, Sfx::Rock),
     }
-}
-
-/// Frame `t / FX_FRAME` of an effect `sheet` of `width`-wide frames,
-/// centred on `at`; nothing once it's over.
-pub fn draw_effect<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    sheet: &Sheet,
-    width: u32,
-    at: Point,
-    t: u16,
-) -> Result<(), D::Error> {
-    let frame = i32::from(t / FX_FRAME);
-    let size = Size::new(width, sheet.size().height);
-    if frame < (sheet.size().width / width) as i32 {
-        let src = Rectangle::new(Point::new(frame * width as i32, 0), size);
-        let half = Point::new(size.width as i32 / 2, size.height as i32 / 2);
-        sheet.draw(d, src, at - half)?;
-    }
-    Ok(())
 }
 
 /// Where the windows are on a screen of `size`: fighters standing there
@@ -5731,13 +5581,6 @@ enum Aim {
     One,
     All,
     Reach(usize, Reach),
-}
-
-/// The monsters (a bit mask) a sweep's `hits` reach.
-fn mask(hits: &[u16; MAX_ENEMIES]) -> u8 {
-    (0..MAX_ENEMIES)
-        .filter(|&e| hits[e] > 0)
-        .fold(0, |mask, e| mask | 1 << e)
 }
 
 /// Whether `item` is one that hits every monster at once.

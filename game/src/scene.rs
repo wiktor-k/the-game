@@ -511,7 +511,7 @@ impl Game {
         self.leaves.draw(&mut world)?;
         self.weather.draw(&mut world)?;
         for &(at, t) in &self.puffs {
-            battle::draw_effect(&mut world, &assets::FX_SMOKE, 32, at, t)?;
+            assets::FX_SMOKE.draw(&mut world, at, t)?;
         }
         if let Some(spark) = &self.spark {
             spark.draw(&mut world)?;
@@ -568,14 +568,13 @@ impl Game {
             }
         }
         if let Some((skill, at, t, _)) = self.spell_fx {
-            let (sheet, width, _) = spell_fx(skill);
-            battle::draw_effect(&mut world, sheet, width, at, t)?;
+            spell_fx(skill).0.draw(&mut world, at, t)?;
         }
         // Sparkles on the party when a script heals it.
         if let Some(t) = self.healing {
             for actor in core::iter::once(&self.player).chain(&self.followers) {
                 let at = actor.px() + Point::new(8, 8);
-                battle::draw_effect(&mut world, &assets::FX_SPARK, 32, at, t / 2)?;
+                assets::FX_SPARK.draw(&mut world, at, t / 2)?;
             }
         }
         if let Some(battle) = &self.battle {
@@ -758,7 +757,9 @@ impl Game {
     /// Top-left corner of the view: follows the player, stays within the map,
     /// centres the map when it is smaller than the view.
     pub(crate) fn camera(&self, view: Size) -> Point {
-        self.camera_at(self.player.px() + Point::new(8, 8) + self.shift, view)
+        let shake = self.battle.as_ref().map_or(0, battle::Battle::shaking);
+        let shift = self.shift + Point::new(shake, 0);
+        self.camera_at(self.player.px() + Point::new(8, 8) + shift, view)
     }
 
     /// Top left of a `view` centred on `center`, kept inside the map.
