@@ -113,10 +113,11 @@ Well defined: each is built once the owner says go.
   (house tileset 18-19, 18), curtains at its sides (22-23, 16-18), two
   banners on the wall behind (24 and 26, 20-21). The hatch and its
   secret hole move to the bottom-right corner, past the owl, as the
-  Mole's thought says. A song of the player's own played standing on it
-  is performed: new, `(on song own …)` for NPCs within reach, `(grade)`
-  its letter as a number (D 0 … S 4), and `(player-on)`, whether the
-  leader stands on the object. A hidden object over the stage tips by
+  Mole's thought says. A song played standing on it is performed:
+  `(on song else …)` runs for a song of the player's own too (the miner
+  and his wife, who have one, smile at those as well), `(grade)` the
+  notes played graded, a learnt song's too, as a number (D 0 … S 4); and
+  new, `(player-on)`, whether the leader stands on the object. A hidden object over the stage tips by
   grade once a day (S 50, A 30, B 15, C 5 gold; `tomorrow:` flags); the
   owl, the axolot and the mouse turn to it and react with a bubble (S
   hearts, A and B smiles, C and D sleepy); the first S, the Kappa gives a
