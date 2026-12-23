@@ -11,3 +11,18 @@
         chain-mail))
     (shop apple onigiri cookie yakitori noodles ginseng spring-water smoke-bomb ninjaku))
   (say "Come again, and mind the monsters!"))
+
+(test "the village's wares across the counter"
+  (at shopkeeper)
+  (interact)
+  (expect (said "Welcome"))
+  (expect (up shop))
+  (expect (sells ninjaku))
+  (expect (not (sells chain-mail))))
+
+(test "the traders back once the mine's safe"
+  (set brought-gold-cup)
+  (at shopkeeper)
+  (interact)
+  (expect (said "traders are back"))
+  (expect (sells chain-mail)))

@@ -2921,9 +2921,17 @@ pub enum TestDoes {
     Thought(String, bool),
     /// The map the party's on is this one, or isn't.
     OnMap(String, bool),
+    /// A shop up selling this item, or not.
+    Sells(String, bool),
+    /// This up, or not: one of [`TEST_UPS`].
+    Up(String, bool),
 }
 
 /// The buttons `(press …)` names, in [`TestDoes::Press`]'s order.
+/// What a test's `(up what)` can see up: a shop, the menu, a battle, a
+/// game of cards, the flute.
+pub const TEST_UPS: &[&str] = &["shop", "menu", "fight", "cards", "flute"];
+
 pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
 
 /// The tests in `src` and the files it includes (from `dir`), see
@@ -2999,6 +3007,13 @@ impl Test {
                     }
                 }
                 TestDoes::Play(id) | TestDoes::LearnSong(id) => named(songs(), "song", id)?,
+                TestDoes::Sells(id, _) => {
+                    named(
+                        defs.items.iter().map(|i| i.id.as_str()).collect(),
+                        "item",
+                        id,
+                    )?;
+                }
                 _ => continue,
             }
             if matches!(step.does, TestDoes::Script(_) | TestDoes::Expect(_)) {
@@ -3107,6 +3122,11 @@ fn expected(cond: &Expr, want: bool) -> Result<Option<TestDoes>, String> {
         ("said", [text]) => TestDoes::Said(string(text)?.to_owned(), want),
         ("thought", [text]) => TestDoes::Thought(string(text)?.to_owned(), want),
         ("on-map", [id]) => TestDoes::OnMap(symbol(id)?.to_owned(), want),
+        ("sells", [item]) => TestDoes::Sells(symbol(item)?.to_owned(), want),
+        ("up", [what]) if TEST_UPS.contains(&symbol(what)?) => {
+            TestDoes::Up(symbol(what)?.to_owned(), want)
+        }
+        ("up", _) => return Err(format!("expected (up what), what {}", TEST_UPS.join(", "))),
         _ => return Ok(None),
     }))
 }

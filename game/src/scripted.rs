@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons, Game, actor::Actor, actor::Dir, assets, flute, map, map::Map, menu, npc::Npc,
-    npc::NpcDef,
+    npc::NpcDef, npc::Shop,
 };
 
 /// A test from an NPC's script.
@@ -64,6 +64,9 @@ pub enum Does {
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
+    /// An item, by index.
+    Sells(usize, bool),
+    Up(&'static str, bool),
 }
 
 /// How long a step may take, in ticks, before the test fails.
@@ -196,7 +199,7 @@ impl Play {
     fn step(&mut self, step: &Step) -> Result<(), String> {
         if !matches!(
             step.does,
-            Does::Said(..) | Does::Thought(..) | Does::OnMap(..)
+            Does::Said(..) | Does::Thought(..) | Does::OnMap(..) | Does::Sells(..) | Does::Up(..)
         ) {
             self.settle();
             self.heard.clear();
@@ -262,6 +265,27 @@ impl Play {
                 match found == want {
                     true => Ok(()),
                     false => Err(format!("heard {:?}", self.heard)),
+                }
+            }
+            Does::Sells(item, want) => {
+                let wares = self.game.shop.map(Shop::wares).unwrap_or_default();
+                match wares.iter().any(|&(i, _)| usize::from(i) == item) == want {
+                    true => Ok(()),
+                    false => Err(format!("wares {wares:?}")),
+                }
+            }
+            Does::Up(what, want) => {
+                let game = &self.game;
+                let up = match what {
+                    "shop" => game.shop.is_some(),
+                    "menu" => game.menu.is_some(),
+                    "fight" => game.battle.is_some(),
+                    "cards" => game.duel.is_some(),
+                    _ => game.flute.is_some(),
+                };
+                match up == want {
+                    true => Ok(()),
+                    false => Err(format!("{what} up: {up}")),
                 }
             }
             Does::OnMap(id, want) => {

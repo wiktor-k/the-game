@@ -4041,32 +4041,6 @@ mod tests {
         }
     }
 
-    /// Rin in the dojo joins when asked, and only then.
-    #[test]
-    fn the_shopkeeper_sells_across_the_counter() {
-        // Walk up from the door until the counter stops us, then talk.
-        let mut game = Game::with_map(Map::new(&assets::SHOP), Point::new(72, 100));
-        press(
-            &mut game,
-            Buttons {
-                up: true,
-                ..Default::default()
-            },
-            40,
-        );
-        press(
-            &mut game,
-            Buttons {
-                a: true,
-                ..Default::default()
-            },
-            1,
-        );
-        press(&mut game, Buttons::default(), 1);
-        let said = game.dialogue.as_ref().map(|d| d.text);
-        assert!(said.is_some_and(|t| t.starts_with("Welcome")), "{said:?}");
-    }
-
     #[test]
     fn rin_is_gone_from_the_dojo_from_the_first_frame() {
         let mut game = Game::new();
@@ -6596,6 +6570,7 @@ mod tests {
         );
     }
 
+    /// Rin in the dojo joins when asked, and only then.
     #[test]
     fn rin_joins_if_asked() {
         let tap = |game: &mut Game, b: Buttons| {
@@ -7072,35 +7047,6 @@ mod tests {
             );
         }
         assert_eq!(walk_west(true, 26 * 16 + 12).0, "forest", "still blocked");
-    }
-
-    /// The village shop sells more once the mine is safe.
-    #[test]
-    fn traders_come_back_with_the_gold_cup() {
-        let wares = |cup: bool| {
-            // Up from the door to the counter, as in the test above.
-            let mut game = Game::with_map(Map::new(&assets::SHOP), Point::new(72, 100));
-            let flag = assets::FLAG_NAMES
-                .iter()
-                .position(|&f| f == "brought-gold-cup");
-            game.flags[flag.unwrap()] = cup;
-            let up = Buttons {
-                up: true,
-                ..Default::default()
-            };
-            press(&mut game, up, 40);
-            tap(&mut game, PRESS_A);
-            said(&mut game, 10);
-            tap(&mut game, Buttons::default());
-            let Some(npc::Shop::Gold(wares)) = game.shop else {
-                panic!("no shop");
-            };
-            wares
-                .iter()
-                .any(|&(item, _)| item == item_index("chain-mail") as u16)
-        };
-        assert!(!wares(false), "chain mail before the Gold Cup");
-        assert!(wares(true), "no chain mail after it");
     }
 
     /// The hunter's tent has a way in and out.

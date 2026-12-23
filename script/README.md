@@ -1314,6 +1314,9 @@ A test's `expect`, besides the map's (see Tests):
 - `(said "text")`, `(thought "text")`: something said, or thought, since
   the last step but an `expect`, has `text` in it.
 - `(on-map id)`: the party's on the map `id`.
+- `(sells item)`: a shop's up, selling `item`.
+- `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them) or
+  `flute` is up.
 
 ```lisp
 (when (alone 3) (say "Two..."))

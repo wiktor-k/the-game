@@ -2524,6 +2524,8 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Said(text, want) => Ok(format!("Does::Said({text:?}, {want})")),
             TestDoes::Thought(text, want) => Ok(format!("Does::Thought({text:?}, {want})")),
             TestDoes::OnMap(id, want) => Ok(format!("Does::OnMap({id:?}, {want})")),
+            TestDoes::Sells(id, want) => Ok(format!("Does::Sells({}, {want})", ctx.item_index(id))),
+            TestDoes::Up(what, want) => Ok(format!("Does::Up({what:?}, {want})")),
         };
         let does =
             does.map_err(|e| format!("{file}: line {}: test {:?}: {e}", step.line, test.name))?;
