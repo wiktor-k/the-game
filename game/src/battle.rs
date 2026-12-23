@@ -771,9 +771,9 @@ pub struct Battle {
     /// Where each party member stands, and where they stepped there from.
     spots: [Point; MAX_PARTY],
     party_from: [Point; MAX_PARTY],
-    /// What winning brought, for notes after it: lines, and whether each
-    /// lingers, as learning does.
-    results: heapless::Vec<(Line, bool), 8>,
+    /// What winning brought, for notes after it: lines, whether each
+    /// lingers, as learning does, and what the "Got" one names first.
+    results: heapless::Vec<(Line, bool, Option<Gain>), 8>,
     /// What a monster falling left behind, until it's gone and it goes in
     /// the bag, see [`Battle::collect`].
     dropped: [u8; ITEM_COUNT],
@@ -1364,7 +1364,7 @@ impl Battle {
     /// What winning brought, once it's won, a line after another.
     #[cfg(test)]
     pub fn result(&self) -> Option<std::string::String> {
-        let lines = self.results.iter().map(|(line, _)| line.as_str());
+        let lines = self.results.iter().map(|(line, ..)| line.as_str());
         let lines: Vec<&str> = lines.collect();
         matches!(self.phase, Phase::Won(_)).then(|| lines.join(" "))
     }
@@ -1439,9 +1439,9 @@ impl Battle {
         }
     }
 
-    /// What winning brought, as lines for notes, and whether each
-    /// lingers.
-    pub fn take_results(&mut self) -> heapless::Vec<(Line, bool), 8> {
+    /// What winning brought, as lines for notes, whether each lingers, and
+    /// what the "Got" one names first.
+    pub fn take_results(&mut self) -> heapless::Vec<(Line, bool, Option<Gain>), 8> {
         core::mem::take(&mut self.results)
     }
 
@@ -4663,6 +4663,7 @@ impl Battle {
         // One line for it all, "Got Apple, 3 AP and $100" (a coin for $,
         // the apple's icon before it), and no note for what's in it.
         let mut parts: heapless::Vec<heapless::String<24>, 10> = heapless::Vec::new();
+        let first = self.drops.first().map(|&(gain, _)| gain);
         for (gain, n) in core::mem::take(&mut self.drops) {
             let mut part = heapless::String::new();
             let _ = part.push(icon_char(gain));
@@ -4696,7 +4697,7 @@ impl Battle {
                 true => write!(line, "{last}"),
                 false => write!(line, " and {last}"),
             };
-            let _ = self.results.push((line, false));
+            let _ = self.results.push((line, false, first));
         }
         // The standing learn from their scrolls.
         let mut sound = Sfx::Win;
@@ -4723,7 +4724,7 @@ impl Battle {
                     let _ = write!(line, " {} +{n}", growth.short());
                 }
                 let _ = write!(line, " {}", crumble(skill, &had));
-                let _ = self.results.push((line, true));
+                let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }
         }
@@ -4740,7 +4741,7 @@ impl Battle {
                     "{} purified into {}!",
                     ITEMS[bad].name, ITEMS[clean].name
                 );
-                let _ = self.results.push((line, true));
+                let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }
         }
@@ -4751,7 +4752,7 @@ impl Battle {
                 let mut line = heapless::String::new();
                 let _ = write!(line, "{} mastered {}!", stats.name, SKILLS[skill].name);
                 let _ = write!(line, " {}", crumble(skill, &had));
-                let _ = self.results.push((line, true));
+                let _ = self.results.push((line, true, None));
                 sound = Sfx::LevelUp;
             }
         }

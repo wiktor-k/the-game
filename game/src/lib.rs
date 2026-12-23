@@ -368,20 +368,34 @@ impl Buttons {
 
 /// A note at the top for a moment, or till A: what was got, as (item or
 /// card, how many); or a line, like what a battle won brought, icons in
-/// it, scrolling if it doesn't fit, lingering if it's about learning.
+/// it, scrolling if it doesn't fit, lingering if it's about learning, and
+/// what it names got first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Note {
     Got(Gain, u8),
-    Line(battle::Line, bool),
+    Line(battle::Line, bool, Option<Gain>),
 }
 
 impl Note {
+    /// What X opens the bag on while it's up, or a moment after: the item
+    /// it's about, the Cards for cards.
+    fn item(&self) -> Option<usize> {
+        let gain = match self {
+            Note::Got(gain, _) => Some(*gain),
+            Note::Line(.., gain) => *gain,
+        };
+        gain.map(|gain| match gain {
+            Gain::Item(item) => item,
+            Gain::Card(_) | Gain::Cards => assets::CARD_CASE,
+        })
+    }
+
     /// How long it stays up on a view `width` wide: a line, long enough
     /// to scroll through once.
     fn ticks(&self, width: u32) -> u32 {
         match self {
             Note::Got(..) => NOTE_TICKS,
-            Note::Line(text, long) => {
+            Note::Line(text, long, _) => {
                 let base = if *long { LONG_NOTE_TICKS } else { NOTE_TICKS };
                 base.max(ui::marquee_ticks(
                     battle::rich_width(text),
@@ -496,9 +510,10 @@ pub struct Game {
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
     note_ticks: u32,
-    /// The item of a note like "Got Big Sword" (the Cards for a card)
-    /// while it's up or a moment after, for X to open the bag on, and
-    /// ticks left after it's gone.
+    /// The item of a note like "Got Big Sword" (the Cards for a card), or
+    /// the first a battle won brought, while it's up or a moment after,
+    /// for X to open the bag on, and ticks left after it's gone, see
+    /// [`Note::item`].
     recent: Option<(usize, u16)>,
     /// The item a script gave last, held up when it comes in: the last of
     /// several given at once.
@@ -1356,10 +1371,8 @@ impl Game {
         }
 
         // A quarter of the way each tick, at least a pixel.
-        self.recent = match (self.notes.front(), self.recent) {
-            (Some(&Note::Got(Gain::Item(item), _)), _) => Some((item, RECENT_TICKS)),
-            // Cards: on the Cards in the bag.
-            (Some(&Note::Got(_, _)), _) => Some((assets::CARD_CASE, RECENT_TICKS)),
+        self.recent = match (self.notes.front().and_then(Note::item), self.recent) {
+            (Some(item), _) => Some((item, RECENT_TICKS)),
             (_, Some((item, left))) => left.checked_sub(1).map(|left| (item, left)),
             _ => None,
         };
@@ -1434,8 +1447,8 @@ impl Game {
             }
             // And what winning brought, said in notes while they walk off.
             if outcome == Outcome::Won {
-                for (line, long) in battle.take_results() {
-                    let _ = self.notes.push_back(Note::Line(line, long));
+                for (line, long, gain) in battle.take_results() {
+                    let _ = self.notes.push_back(Note::Line(line, long, gain));
                 }
             }
             let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
@@ -1673,7 +1686,7 @@ impl Game {
             // still up, goes; the cursor shows what came.
             if let Some((item, _)) = self.recent.take() {
                 menu.point_at(item, &self.inventory);
-                if let Some(Note::Got(..)) = self.notes.front() {
+                if self.notes.front().and_then(Note::item).is_some() {
                     self.notes.pop_front();
                     self.note_ticks = 0;
                 }
@@ -2675,7 +2688,7 @@ impl Game {
                 let name = assets::CARDS[usize::from(card.card)].name;
                 let (level, strength) = (card.level(), card.strength());
                 let _ = write!(line, "{name} card: level {level}, strength {strength}!");
-                let _ = self.notes.push_back(Note::Line(line, false));
+                let _ = self.notes.push_back(Note::Line(line, false, None));
             }
         }
         let (won, mut lost): (
@@ -3947,7 +3960,7 @@ impl Game {
             false => 4,
         };
         // A line: as wide as it is, or the screen, scrolling then.
-        if let Some(Note::Line(text, _)) = self.notes.front() {
+        if let Some(Note::Line(text, ..)) = self.notes.front() {
             let len = battle::rich_width(text);
             let room = len.min(line_room(size.width));
             let row = if battle::has_icons(text) {
@@ -5323,7 +5336,7 @@ mod battle_tests {
         battle::Fighter,
         items::Stat,
         npc::NpcDef,
-        tests::{item_index, said},
+        tests::{item_index, said, tap},
     };
 
     static OPEN: [u8; 64] = [0; 64];
@@ -7069,7 +7082,8 @@ mod battle_tests {
 
     /// What a monster leaves behind is in the bag as soon as it's gone,
     /// while the battle goes on; winning names it all in one line, with
-    /// the AP and the gold, and no note.
+    /// the AP and the gold, and no note; X, lit then, opens the bag on
+    /// what it names first, as on a note of its own.
     #[test]
     fn drops_go_in_the_bag_as_monsters_fall() {
         let mut game = fight(0);
@@ -7103,11 +7117,25 @@ mod battle_tests {
         // Said in a note as they walk off, not a note for each.
         let noted: Vec<&str> = (game.notes.iter())
             .map(|n| match n {
-                Note::Line(text, _) => text.as_str(),
+                Note::Line(text, ..) => text.as_str(),
                 Note::Got(..) => "a note of its own",
             })
             .collect();
         assert_eq!(noted, [line.as_str()]);
+        tap(&mut game, Buttons::default());
+        assert!(game.hints.x, "X not lit");
+        tap(
+            &mut game,
+            Buttons {
+                x: true,
+                ..Buttons::default()
+            },
+        );
+        let menu = game.menu.as_ref().expect("no bag");
+        let scroll = item_index("fury-scroll");
+        let at = menu::owned(&game.inventory).position(|i| i == scroll);
+        assert_eq!(Some(menu.cursor()), at);
+        assert!(game.notes.is_empty(), "the note's still up");
     }
 
     /// A monster under a tree top walks out into plain view when the battle
@@ -8938,7 +8966,7 @@ mod battle_tests {
         assert_ne!(walked.player.pos, at, "not walking off");
         let lines: Vec<(&str, bool)> = (game.notes.iter())
             .map(|n| match n {
-                Note::Line(text, long) => (text.as_str(), *long),
+                Note::Line(text, long, _) => (text.as_str(), *long),
                 Note::Got(..) => ("a note of its own", false),
             })
             .collect();
@@ -8951,7 +8979,7 @@ mod battle_tests {
         for _ in 0..game.notes.front().unwrap().ticks(width) {
             game.update(Buttons::default());
         }
-        assert!(matches!(game.notes.front(), Some(Note::Line(_, true))));
+        assert!(matches!(game.notes.front(), Some(Note::Line(_, true, _))));
         assert!(game.notes.front().unwrap().ticks(width) >= LONG_NOTE_TICKS);
     }
 
@@ -11025,7 +11053,7 @@ mod item_tests {
         let played = game.cards.0.iter().chain(game.taken.iter().map(|t| &t.1));
         assert!(played.filter(|c| c.card == 0).all(|c| c.level() == 1));
         let level =
-            |n: &Note| matches!(n, Note::Line(text, _) if text.contains("level 1, strength"));
+            |n: &Note| matches!(n, Note::Line(text, ..) if text.contains("level 1, strength"));
         assert!(game.notes.iter().any(level), "{:?}", game.notes);
         // A win against them counted, and nothing else.
         let won = usize::from(total == 6);
