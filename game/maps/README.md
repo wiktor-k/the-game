@@ -13,7 +13,8 @@ one. A script file is found from its map's folder: beside it, or
 ## Layers, places and map properties
 
 - Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in
-  `game/assets/ninja-adventure/Backgrounds/Tilesets`; add one to a map with
+  `Backgrounds/Tilesets` in `game/assets/starcube` and
+  `game/assets/ninja-adventure`; add one to a map with
   Map → Add External Tileset. Only tiles used in maps end up in the firmware.
 - Tile layers are drawn in order below the player, except layers whose name
   starts with `above` (tree tops, roofs), which are drawn over whoever
@@ -92,7 +93,8 @@ one. A script file is found from its map's folder: beside it, or
 - A map property `exit`, a map and a point like `village cave-door`, makes
   it a dungeon: a smoke bomb from the menu takes the party there.
 - Music: a map property `music` names a track in
-  `game/assets/ninja-adventure/Audio/Musics` without `.ogg`, e.g.
+  `Audio/Musics` in the assets (`game/assets/starcube`, else
+  `game/assets/ninja-adventure`) without `.ogg`, e.g.
   `4 - Village`. Every map needs one, so a save loaded there plays the right
   track. A map with the track that's playing already keeps it going rather
   than starting over.
@@ -121,12 +123,12 @@ one. A script file is found from its map's folder: beside it, or
 An object with a `sprite` or `animal` property is an NPC; use a point
 object, placed where its feet are. Properties:
 
-- `sprite`: a character folder in `game/assets/ninja-adventure/Actor/Character`
+- `sprite`: a character folder in `Actor/Character` in the assets
   (`AllPreview.png` there shows them all), e.g. `OldMan` (or `oldman`:
   folder names match in any case). Or a monster's, for a friendly one, e.g.
   `Slime`.
 - `animal`: instead of `sprite`, a 32×16 sheet in
-  `game/assets/ninja-adventure/Actor/Animal`: `Dog` for `Dog/SpriteSheet.png`,
+  `Actor/Animal` in the assets: `Dog` for `Dog/SpriteSheet.png`,
   `Chicken/White` for `Chicken/SpriteSheetWhite.png`. Animals are seen from
   the side, facing right, and mirrored when they walk left.
 - `script`: the script, as a multi-line text property, or a file property

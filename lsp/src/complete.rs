@@ -644,10 +644,12 @@ pub fn flags(root: &Path) -> BTreeSet<String> {
     found
 }
 
-/// The music tracks under `root`'s assets.
+/// The music tracks under `root`'s assets, ours and the pack's.
 pub fn music(root: &Path) -> Vec<String> {
-    let dir = root.join("assets/ninja-adventure/Audio/Musics");
-    let mut found: Vec<String> = (std::fs::read_dir(dir).into_iter().flatten().flatten())
+    let dirs =
+        ["assets/starcube", "assets/ninja-adventure"].map(|a| root.join(a).join("Audio/Musics"));
+    let mut found: Vec<String> = (dirs.iter())
+        .flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten().flatten())
         .filter_map(|e| Some(e.path().file_stem()?.to_str()?.to_owned()))
         .collect();
     found.sort();

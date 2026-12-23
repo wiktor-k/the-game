@@ -19,27 +19,33 @@ use std::{
     rc::Rc,
 };
 
-/// Character sprite sheets, by name of the folder in the pack.
-const CHARACTERS: &str = "assets/ninja-adventure/Actor/Character";
-const ANIMALS: &str = "assets/ninja-adventure/Actor/Animal";
-const MONSTERS: &str = "assets/ninja-adventure/Actor/Monster";
-const BOSSES: &str = "assets/ninja-adventure/Actor/Boss";
-const FX: &str = "assets/ninja-adventure/FX";
+/// Our own pictures and sounds, drawn or changed for the game, at the
+/// same paths as in the pack: found first.
+const OWN: &str = "assets/starcube";
+/// The Ninja Adventure asset pack, as it comes.
+const PACK: &str = "assets/ninja-adventure";
+/// Character sprite sheets, by name of the folder. Paths below are in the
+/// assets, see `asset`.
+const CHARACTERS: &str = "Actor/Character";
+const ANIMALS: &str = "Actor/Animal";
+const MONSTERS: &str = "Actor/Monster";
+const BOSSES: &str = "Actor/Boss";
+const FX: &str = "FX";
 /// Music while fighting, in `audio::AUDIO`'s Musics.
 const BATTLE_MUSIC: &str = "17 - Fight";
 /// Music for the card game.
 const CARD_MUSIC: &str = "27 - Chill";
 /// A card, in notes for cards.
-const CARD: &str = "assets/ninja-adventure/Items/Object/Card.png";
+const CARD: &str = "Items/Object/Card.png";
 /// A rock on the card game's board.
-const ROCK: &str = "assets/ninja-adventure/Items/Resource/Rock.png";
+const ROCK: &str = "Items/Resource/Rock.png";
 /// A falling leaf's turns, side by side.
-const LEAF: &str = "assets/ninja-adventure/FX/Particle/Leaf.png";
+const LEAF: &str = "FX/Particle/Leaf.png";
 /// Weather: rain falling and splashing, three frames each; and a cloud,
 /// its shape the shadow's.
-const RAIN: &str = "assets/ninja-adventure/FX/Particle/Rain.png";
-const RAIN_FLOOR: &str = "assets/ninja-adventure/FX/Particle/RainOnFloor.png";
-const CLOUD: &str = "assets/ninja-adventure/FX/Particle/Clouds.png";
+const RAIN: &str = "FX/Particle/Rain.png";
+const RAIN_FLOOR: &str = "FX/Particle/RainOnFloor.png";
+const CLOUD: &str = "FX/Particle/Clouds.png";
 /// Set on the days it rains, on maps with `rain`.
 const RAINING: &str = "raining";
 /// The item that holds cards, by its name in `items.lisp`.
@@ -60,8 +66,8 @@ const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 const FIRST_CATCH: &str = "silver-cup";
 const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 /// Bubbles over the player: waiting for a bite, and a bite.
-const EMOTE_WAIT: &str = "assets/ninja-adventure/Ui/Emote/emote20.png";
-const EMOTE_BITE: &str = "assets/ninja-adventure/Ui/Emote/emote22.png";
+const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
+const EMOTE_BITE: &str = "Ui/Emote/emote22.png";
 /// Bubbles in battle: a monster stunned, burning, slowed, shocked; a party
 /// member eating their favorite food.
 const EMOTE_BATTLE: [(&str, &str); 5] = [
@@ -72,36 +78,25 @@ const EMOTE_BATTLE: [(&str, &str); 5] = [
     ("EMOTE_HEART", "emote27"),
 ];
 /// Item icons.
-const ITEM_ICONS: &str = "assets/ninja-adventure/Items";
-/// The asset pack, for pictures named by their path in it.
-const PACK: &str = "assets/ninja-adventure";
-const CHEST: &str = "assets/ninja-adventure/Items/Treasure/BigTreasureChest.png";
-const GOLD: &str = "assets/ninja-adventure/Items/Treasure/GoldCoin.png";
+const ITEM_ICONS: &str = "Items";
+const CHEST: &str = "Items/Treasure/BigTreasureChest.png";
+const GOLD: &str = "Items/Treasure/GoldCoin.png";
 /// The snake's money, a scale.
 /// Icons for dishes' boosts in battle.
 const BOOST_ICONS: [(&str, &str); 5] = [
-    ("BOOST_HASTE", "assets/ninja-adventure/Ui/Boost/Haste.png"),
-    ("BOOST_GUARD", "assets/ninja-adventure/Ui/Boost/Guard.png"),
-    ("BOOST_POWER", "assets/ninja-adventure/Ui/Boost/Power.png"),
-    ("BOOST_REGEN", "assets/ninja-adventure/Ui/Boost/Regen.png"),
-    ("BOOST_FOCUS", "assets/ninja-adventure/Ui/Boost/Focus.png"),
+    ("BOOST_HASTE", "Ui/Boost/Haste.png"),
+    ("BOOST_GUARD", "Ui/Boost/Guard.png"),
+    ("BOOST_POWER", "Ui/Boost/Power.png"),
+    ("BOOST_REGEN", "Ui/Boost/Regen.png"),
+    ("BOOST_FOCUS", "Ui/Boost/Focus.png"),
 ];
 /// Garden plots: dug soil, its front edge over what grows, a sprout and
 /// weeds.
 const GARDEN: [(&str, &str); 4] = [
-    ("HOLE", "assets/ninja-adventure/Backgrounds/Garden/Hole.png"),
-    (
-        "HOLE_FRONT",
-        "assets/ninja-adventure/Backgrounds/Garden/HoleFront.png",
-    ),
-    (
-        "SPROUT",
-        "assets/ninja-adventure/Backgrounds/Garden/Sprout.png",
-    ),
-    (
-        "WEEDS",
-        "assets/ninja-adventure/Backgrounds/Garden/Weeds.png",
-    ),
+    ("HOLE", "Backgrounds/Garden/Hole.png"),
+    ("HOLE_FRONT", "Backgrounds/Garden/HoleFront.png"),
+    ("SPROUT", "Backgrounds/Garden/Sprout.png"),
+    ("WEEDS", "Backgrounds/Garden/Weeds.png"),
 ];
 #[path = "build/audio.rs"]
 mod audio;
@@ -346,18 +341,26 @@ fn main() {
     let cards = ctx.track(CARD_MUSIC).unwrap();
     writeln!(code, "pub const CARD_MUSIC: u8 = {cards};").unwrap();
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
-    ctx.sheets.insert("CHEST".into(), CHEST.into());
-    ctx.sheets.insert("GOLD".into(), GOLD.into());
-    for &(name, path) in GARDEN.iter().chain(&BOOST_ICONS) {
-        ctx.sheets.insert(name.into(), path.into());
+    for (name, path) in [
+        ("CHEST", CHEST),
+        ("GOLD", GOLD),
+        ("ROCK", ROCK),
+        ("LEAF", LEAF),
+        ("RAIN", RAIN),
+        ("RAIN_FLOOR", RAIN_FLOOR),
+        ("CARD_ICON", CARD),
+        ("EMOTE_WAIT", EMOTE_WAIT),
+        ("EMOTE_BITE", EMOTE_BITE),
+    ]
+    .iter()
+    .chain(&GARDEN)
+    .chain(&BOOST_ICONS)
+    {
+        ctx.sheets.insert(name.to_string(), asset(path));
     }
-    ctx.sheets.insert("ROCK".into(), ROCK.into());
-    ctx.sheets.insert("LEAF".into(), LEAF.into());
-    ctx.sheets.insert("RAIN".into(), RAIN.into());
-    ctx.sheets.insert("RAIN_FLOOR".into(), RAIN_FLOOR.into());
     // The cloud's shadow as bits, and its middle, two pixels in from the
     // edge, darker.
-    let cloud = decode(Path::new(CLOUD));
+    let cloud = decode(&asset(CLOUD));
     let height = cloud.pixels.len() as u32 / cloud.width;
     assert!(cloud.width <= 128, "{CLOUD}: at most 128 wide");
     let inside = |x: i32, y: i32| {
@@ -393,18 +396,15 @@ fn main() {
         ctx.flags.id(RAINING)
     )
     .unwrap();
-    ctx.sheets.insert("CARD_ICON".into(), CARD.into());
-    ctx.sheets.insert("EMOTE_WAIT".into(), EMOTE_WAIT.into());
-    ctx.sheets.insert("EMOTE_BITE".into(), EMOTE_BITE.into());
     for (name, file) in EMOTE_BATTLE {
-        let path = format!("assets/ninja-adventure/Ui/Emote/{file}.png");
-        ctx.sheets.insert(name.into(), path.into());
+        ctx.sheets
+            .insert(name.into(), asset(format!("Ui/Emote/{file}.png")));
     }
     // A script's `(emote …)`, numbered as the pack's.
     let emotes: Vec<String> = (1..=script::EMOTES.len())
         .map(|n| {
-            let path = format!("assets/ninja-adventure/Ui/Emote/emote{n}.png");
-            ctx.sheets.insert(format!("EMOTE{n}"), path.into());
+            let path = asset(format!("Ui/Emote/emote{n}.png"));
+            ctx.sheets.insert(format!("EMOTE{n}"), path);
             format!("&EMOTE{n}")
         })
         .collect();
@@ -453,18 +453,19 @@ fn main() {
         ("FX_GLINT", "Particle/Spark.png"),
         ("FX_SHARD", "Projectile/IceSpike.png"),
     ] {
-        ctx.sheets.insert(name.into(), Path::new(FX).join(file));
+        ctx.sheets
+            .insert(name.into(), asset(Path::new(FX).join(file)));
     }
     // Cards, their pictures a character's or monster's sprite, an item's
-    // icon, or any picture in the pack (or in Items, as icons are named).
+    // icon, or any picture in the assets (or in Items, as icons are named).
     writeln!(code, "pub static CARDS: &[CardDef] = &[").unwrap();
     for card in ctx.cards.clone() {
         let item = ctx.items.iter().find(|i| i.id == card.sprite);
         let picture = match item {
-            Some(item) => Some(Path::new(ITEM_ICONS).join(&item.icon)),
-            None if card.sprite.ends_with(".png") => [PACK, ITEM_ICONS]
+            Some(item) => Some(asset(Path::new(ITEM_ICONS).join(&item.icon))),
+            None if card.sprite.ends_with(".png") => ["", ITEM_ICONS]
                 .iter()
-                .map(|dir| Path::new(dir).join(&card.sprite))
+                .map(|dir| asset(Path::new(dir).join(&card.sprite)))
                 .find(|path| path.is_file()),
             None => None,
         };
@@ -477,7 +478,7 @@ fn main() {
             (None, Ok(sheet)) => sheet,
             (None, Err(e)) => ctx.monster_static(&card.sprite).unwrap_or_else(|_| {
                 panic!(
-                    "cards.lisp: {}: {e}, nor in {MONSTERS}, nor an item, nor a picture in {PACK}",
+                    "cards.lisp: {}: {e}, nor in {MONSTERS}, nor an item, nor a picture in the assets",
                     card.id
                 )
             }),
@@ -569,10 +570,11 @@ fn main() {
     let mut held_code = String::new();
     for item in ctx.items.clone() {
         let icon = format!("ICON_{}", item.id.to_uppercase().replace('-', "_"));
-        let path = Path::new(ITEM_ICONS).join(&item.icon);
+        let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
+        let path = asset(&icon_path);
         ctx.sheets.insert(icon.clone(), path.clone());
-        // A weapon held when striking, if the pack has it next to the icon.
-        let held = path.with_file_name("SpriteInHand.png");
+        // A weapon held when striking, if there's one next to the icon.
+        let held = asset(icon_path.with_file_name("SpriteInHand.png"));
         let in_hand = match item.effect {
             script::Effect::Equip(script::Slot::Weapon, ..) if held.exists() => {
                 let name = format!("IN_HAND_{}", item.id.to_uppercase().replace('-', "_"));
@@ -1143,7 +1145,7 @@ impl Context {
             name.to_uppercase().replace(['-', ' '], "_")
         );
         if let Some(boss) = folder(BOSSES, name) {
-            let idle = boss.join("Idle.png");
+            let idle = asset(boss.join("Idle.png"));
             if !idle.exists() {
                 return Err(format!("no Idle.png in {}", boss.display()));
             }
@@ -1168,15 +1170,17 @@ impl Context {
         );
         let missing = || format!("no monster \"{name}\" in {MONSTERS}");
         let dir = folder(MONSTERS, name).ok_or_else(missing)?;
-        let entries = fs::read_dir(&dir).map_err(|_| missing())?;
-        let mut sheets: Vec<PathBuf> = entries
+        let mut sheets: Vec<PathBuf> = [OWN, PACK]
+            .iter()
+            .filter_map(|root| fs::read_dir(Path::new(root).join(&dir)).ok())
+            .flatten()
             .map(|e| e.unwrap().path())
             .filter(|p| {
                 p.extension().is_some_and(|e| e == "png")
                     && p.file_name().is_some_and(|n| n != "Faceset.png")
             })
             .collect();
-        sheets.sort();
+        sheets.sort_by_key(|p| p.file_name().map(|n| n.to_owned()));
         let sheet = sheets
             .first()
             .ok_or_else(|| format!("no sprite sheet in {}", dir.display()))?;
@@ -1213,7 +1217,7 @@ impl Context {
             .ok_or_else(|| format!("no character \"{character}\" in {CHARACTERS}"))?;
         let upper = character.to_uppercase();
         let mut pose = |name: &str, file: &str| {
-            let path = dir.join("SeparateAnim").join(file);
+            let path = asset(dir.join("SeparateAnim").join(file));
             if !path.exists() {
                 return Err(format!("{} is missing", path.display()));
             }
@@ -1232,7 +1236,7 @@ impl Context {
     /// The static for character `character`'s walking sheet.
     fn sprite(&mut self, character: &str) -> Result<String, String> {
         let path = folder(CHARACTERS, character)
-            .map(|dir| dir.join("SpriteSheet.png"))
+            .map(|dir| asset(dir.join("SpriteSheet.png")))
             .filter(|path| path.exists())
             .ok_or_else(|| format!("no character \"{character}\" in {CHARACTERS}"))?;
         let name = format!("SPRITE_{}", character.to_uppercase());
@@ -1246,9 +1250,11 @@ impl Context {
     fn animal(&mut self, animal: &str) -> Result<(String, u8), String> {
         let (kind, variant) = animal.split_once('/').unwrap_or((animal, ""));
         let missing = || format!("no animal \"{animal}\" in {ANIMALS}");
-        let path = folder(ANIMALS, kind)
-            .ok_or_else(missing)?
-            .join(format!("SpriteSheet{variant}.png"));
+        let path = asset(
+            folder(ANIMALS, kind)
+                .ok_or_else(missing)?
+                .join(format!("SpriteSheet{variant}.png")),
+        );
         File::open(&path).map_err(|_| missing())?;
         let image = self.images.get(&path);
         let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
@@ -2890,20 +2896,31 @@ fn decode(path: &Path) -> Image {
     }
 }
 
-/// The folder `name` in `base`, whatever the case of its letters: on macOS
-/// and Windows "oldman" opens "OldMan", so it should here too.
+/// `path` in the assets: ours if we have it, else the pack's.
+fn asset(path: impl AsRef<Path>) -> PathBuf {
+    let own = Path::new(OWN).join(&path);
+    if own.exists() {
+        own
+    } else {
+        Path::new(PACK).join(path)
+    }
+}
+
+/// The folder `name` in `base` in the assets, ours or the pack's, whatever
+/// the case of its letters (on macOS and Windows "oldman" opens "OldMan",
+/// so it should here too). Returns its path in the assets, for `asset`.
 fn folder(base: &str, name: &str) -> Option<PathBuf> {
     let exact = Path::new(base).join(name);
-    if exact.is_dir() {
+    if asset(&exact).is_dir() {
         return Some(exact);
     }
-    fs::read_dir(base)
-        .ok()?
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .find(|path| {
-            path.file_name()
-                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
-        })
+    [OWN, PACK]
+        .iter()
+        .filter_map(|root| fs::read_dir(Path::new(root).join(base)).ok())
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.file_name()))
+        .find(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+        .map(|n| Path::new(base).join(n))
 }
 
 /// A weapon held out, from a `SpriteInHand.png` (pointing down, the

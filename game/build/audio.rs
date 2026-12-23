@@ -10,8 +10,9 @@ use std::{
 #[path = "../src/adpcm.rs"]
 mod adpcm;
 
-pub const AUDIO: &str = "assets/ninja-adventure/Audio";
-const MUSIC: &str = "assets/ninja-adventure/Audio/Musics";
+/// Sounds and music, in the assets (see `asset`).
+pub const AUDIO: &str = "Audio";
+const MUSIC: &str = "Audio/Musics";
 pub const RATE: u32 = 16_000;
 
 /// Sound effects: `Sfx` variant and file in `AUDIO`, see `script::SFX`.
@@ -38,7 +39,7 @@ pub fn sfx_code(out_dir: &Path) -> String {
     code += "];\npub static SFX: &[Sound] = &[\n";
     for (name, file) in SFX {
         let sound = convert(
-            &Path::new(AUDIO).join(file),
+            &super::asset(Path::new(AUDIO).join(file)),
             &out_dir.join(format!("sfx-{name}.adpcm")),
         );
         writeln!(code, "    {sound},").unwrap();
@@ -85,7 +86,7 @@ fn flute(pitch: f32) -> Vec<f32> {
 
 /// Path of a track named in a map's `music` property.
 pub fn track_path(name: &str) -> Result<std::path::PathBuf, String> {
-    let path = Path::new(MUSIC).join(format!("{name}.ogg"));
+    let path = super::asset(Path::new(MUSIC).join(format!("{name}.ogg")));
     if path.exists() {
         Ok(path)
     } else {

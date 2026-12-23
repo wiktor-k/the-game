@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <tileset version="1.10" tiledversion="1.11.0" name="campfire" tilewidth="16" tileheight="16" tilecount="96" columns="24">
- <image source="../../assets/ninja-adventure/Backgrounds/Animated/Campfire/SpriteSheet16x16.png" width="384" height="64"/>
+ <image source="../../assets/starcube/Backgrounds/Animated/Campfire/SpriteSheet16x16.png" width="384" height="64"/>
  <tile id="0">
   <animation>
    <frame tileid="0" duration="100"/>

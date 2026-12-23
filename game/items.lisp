@@ -2,9 +2,10 @@
 ;
 ; - id: name used in scripts, e.g. (give onigiri)
 ; - Name: up to 11 letters, what fits in the item list.
-; - icon: image in assets/ninja-adventure/Items. A scroll whose skill has
-;   no picture of its own (like Fire's ScrollFire.png) is
-;   Scroll/ScrollWritten.png; ScrollEmpty.png is the Empty Scroll's.
+; - icon: image in Items in the assets (ours, else the pack's). A
+;   scroll whose skill has no picture of its own (like Fire's
+;   ScrollFire.png) is Scroll/ScrollWritten.png; ScrollEmpty.png is the
+;   Empty Scroll's.
 ; - effect: (heal hp), (heal full): all of one's HP, (heal-all hp): hp to
 ;   everyone in the party, (revive hp): a fallen one back up with hp (other
 ;   healing doesn't reach the fallen), (mp n): n MP to one standing,

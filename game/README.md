@@ -6,10 +6,15 @@ by `build.rs` with the `script` crate. Maps are in
 [`maps/README.md`](maps/README.md), scripts in
 [`script/README.md`](../script/README.md).
 
+Pictures and sounds are named by their path in the assets, e.g.
+`Items/Food/Onigiri.png`: ours in `assets/starcube` if it's there, else
+the pack's in `assets/ninja-adventure` (see
+[`assets/README.md`](assets/README.md)).
+
 ## Items
 
 `game/items.lisp` lists the items: the name used in scripts, the name shown,
-an icon from `game/assets/ninja-adventure/Items` and what it does:
+an icon from `Items` in the assets and what it does:
 
 ```lisp
 (item yakitori "Yakitori" "Food/Yakitori.png" (heal 30) "Restores 30 HP." (price 30))
@@ -201,7 +206,7 @@ with `(leave id)`:
 (character rin "Rin" "Samurai" (hp 90 90) (mp 24 24) (attack 6) (defense 6) (speed 13) (gear katana) (favorite takoyaki) (affinity (thunder 10) (rock -10)))
 ```
 
-The third part is a folder in `game/assets/ninja-adventure/Actor/Character`:
+The third part is a folder in `Actor/Character` in the assets:
 its sprite walks on the map and shows in the menu. On the map the party
 runs, one and a half steps a tick (`RUN`), unless B is held to walk, as
 in the newer Chrono Trigger; those following keep 16 steps behind either
@@ -254,7 +259,7 @@ speaks (`(spread)`, `(turn-to hana)`); at the elder's, side by side.
   (on dead (drop onigiri 25) (drop apple 50)))
 ```
 
-The third part is a folder in `game/assets/ninja-adventure/Actor/Monster`
+The third part is a folder in `Actor/Monster` in the assets
 (or a character's, for a monster that looks like a person). In a map, a
 point object with a `monster` property naming one places it; a `sprite`
 gives it other looks. It does its kind's `(routine …)` there, over and
@@ -308,7 +313,7 @@ quickly.
 A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
 plus `(music "track")` for its own battle music and `(boss)`: no running
 away. Effects come from
-`game/assets/ninja-adventure/FX`, party poses from each character's
+`FX` in the assets, party poses from each character's
 `SeparateAnim` folder (`Attack.png`, `Dead.png`, `Item.png`).
 
 A monster may have one element: `(immune fire)` takes nothing from fire,

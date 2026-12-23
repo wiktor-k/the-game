@@ -3,7 +3,7 @@
 ;
 ; (character id "Name" "Sprite" (hp now max) (mp now max) (attack n) (defense n) (speed n) (gear id ...))
 ; - id: name used in scripts, e.g. (join rin)
-; - Sprite: a folder in assets/ninja-adventure/Actor/Character; its
+; - Sprite: a folder in Actor/Character in the assets; its
 ;   SpriteSheet.png walks on the map and shows in the menu.
 ; - speed: how often their turn comes in battle.
 ; - (luck n): optional, 10 if not; their strikes land their luck in a hundred

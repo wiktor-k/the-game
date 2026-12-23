@@ -37,7 +37,8 @@ them together.
 and `sim`.
 
 Art, music and sounds: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
-by Pixel-boy and AAA (CC0), see `game/assets/`.
+by Pixel-boy and AAA (CC0), and our own additions in its style, kept
+apart; see `game/assets/`.
 
 ## Simulator
 

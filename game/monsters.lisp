@@ -3,7 +3,7 @@
 ; starts a battle, as does coming into its sight.
 ;
 ; (monster id "Name" "Sprite" (hp n) (attack n) (defense n) (speed n) (ap n) (gold n))
-; - Sprite: a folder in assets/ninja-adventure/Actor/Monster, or for a boss in
+; - Sprite: a folder in Actor/Monster in the assets, or for a boss in
 ;   Actor/Boss, whose Idle.png (square frames side by side) it plays.
 ; - (music "track"): optional, a track for its battles instead of the usual.
 ; - (boss): optional, there's no running from it.
