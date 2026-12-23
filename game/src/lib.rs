@@ -4101,7 +4101,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         press(&mut game, down, 20);
         (game.gold, game.inventory[1]) = (77, 3);
         let (feet, party) = (game.player.feet(), game.party.len());
@@ -4547,7 +4547,7 @@ mod tests {
     /// It rains one day in about four, a night's sleep deciding.
     #[test]
     fn it_rains_some_days() {
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         let mut rainy = 0;
         for _ in 0..100 {
             game.sleep = Some(Sleep {
@@ -4985,8 +4985,6 @@ mod tests {
     /// trap then.
     #[test]
     fn money_is_compared_and_taken() {
-        let mut game = in_the_village();
-        (game.sleep, game.dialogue) = (None, None);
         static OPS: [npc::Op; 4] = [
             npc::Op::JumpIfCompare {
                 left: npc::Num::Money,
@@ -4999,13 +4997,10 @@ mod tests {
             npc::Op::TakeGold(npc::Num::Int(5)),
             npc::Op::End,
         ];
-        let def = npc::NpcDef {
-            ops: &OPS,
-            start: Some(0),
-            ..*game.npcs[0].def
-        };
-        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        let mut game = crate::npc_tests::starting(&OPS);
         (game.gold, game.flags[0]) = (3, false);
+        game.take_traps();
+        game.npcs[0].restart();
         game.update(Buttons::default());
         assert!(!game.flags[0], "3 < 5 should jump past the set");
         assert_eq!(game.gold, 0);
@@ -5017,20 +5012,15 @@ mod tests {
     #[test]
     fn money_worked_out() {
         use npc::{Calc, Num};
-        let mut game = in_the_village();
-        (game.sleep, game.dialogue) = (None, None);
         static OPS: [npc::Op; 3] = [
             npc::Op::GiveGold(Num::Calc(Calc::Div, &Num::Money, &Num::Int(2))),
             npc::Op::TakeGold(Num::Calc(Calc::Div, &Num::Money, &Num::Int(0))),
             npc::Op::End,
         ];
-        let def = npc::NpcDef {
-            ops: &OPS,
-            start: Some(0),
-            ..*game.npcs[0].def
-        };
-        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        let mut game = crate::npc_tests::starting(&OPS);
         game.gold = 10;
+        game.take_traps();
+        game.npcs[0].restart();
         game.update(Buttons::default());
         assert_eq!(game.gold, 15);
         assert_eq!(game.take_traps()[..], ["division by 0"]);
@@ -5039,18 +5029,13 @@ mod tests {
     /// `(trap "text")` tells the console, as does joining a full party.
     #[test]
     fn traps_tell_the_console() {
-        let mut game = in_the_village();
-        (game.sleep, game.dialogue) = (None, None);
         static OPS: [npc::Op; 3] = [npc::Op::Trap("here"), npc::Op::Join(1), npc::Op::End];
-        let def = npc::NpcDef {
-            ops: &OPS,
-            start: Some(0),
-            ..*game.npcs[0].def
-        };
-        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        let mut game = crate::npc_tests::starting(&OPS);
         while !game.party.is_full() {
             let _ = game.party.push(Stats::new(0));
         }
+        game.take_traps();
+        game.npcs[0].restart();
         game.update(Buttons::default());
         assert_eq!(game.take_traps()[..], ["here", "join: the party is full"]);
         assert!(game.take_traps().is_empty());
@@ -6599,11 +6584,6 @@ mod battle_tests {
     #[test]
     fn lifting_a_curse() {
         use npc::Op;
-        let mut game = in_the_village();
-        (game.sleep, game.dialogue) = (None, None);
-        let fang = item_index("night-fang");
-        game.inventory[fang] = 1;
-        game.party[0].use_item(&mut game.inventory, fang);
         static OPS: [Op; 3] = [
             Op::JumpIfCursed {
                 value: false,
@@ -6612,12 +6592,11 @@ mod battle_tests {
             Op::LiftCurse,
             Op::End,
         ];
-        let def = npc::NpcDef {
-            ops: &OPS,
-            start: Some(0),
-            ..*game.npcs[0].def
-        };
-        game.npcs[0] = npc::Npc::new(Box::leak(Box::new(def)), &game.map);
+        let mut game = crate::npc_tests::starting(&OPS);
+        let fang = item_index("night-fang");
+        game.inventory[fang] = 1;
+        game.party[0].use_item(&mut game.inventory, fang);
+        game.npcs[0].restart();
         game.update(Buttons::default());
         assert_eq!(
             (game.party[0].worn(Slot::Weapon), game.inventory[fang]),
@@ -9393,7 +9372,7 @@ mod battle_tests {
     fn dishes_boost_in_battle() {
         let item = |id: &str| assets::ITEM_IDS.iter().position(|&i| i == id).unwrap();
         let (sushi, stew) = (item("sushi"), item("veggie-stew"));
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         game.inventory[sushi] = 1;
         game.party[0].hp = game.party[0].max_hp;
         let said = game.party[0].use_item(&mut game.inventory, sushi);
@@ -9477,7 +9456,7 @@ mod battle_tests {
     /// A favorite food heals half as much again.
     #[test]
     fn favorite_food_heals_more() {
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         let okonomiyaki = assets::ITEM_IDS.iter().position(|&i| i == "okonomiyaki");
         let okonomiyaki = okonomiyaki.unwrap();
         let hero = &mut game.party[0];
@@ -9908,6 +9887,27 @@ mod npc_tests {
             ops,
             ..NPC_MAP.npcs[0]
         })
+    }
+
+    /// The test map with only someone running `ops` from the start on it;
+    /// `restart` them once the test's set.
+    pub(crate) fn starting(ops: &'static [Op]) -> Game {
+        alone_with(NpcDef {
+            ops,
+            start: Some(0),
+            talk: None,
+            ..NPC_MAP.npcs[0]
+        })
+    }
+
+    /// The test map with no one on it, the player in the middle: for what's
+    /// not about any map.
+    pub(crate) fn open_ground() -> Game {
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: &[],
+            ..NPC_MAP
+        }));
+        Game::with_map(Map::new(map), Point::new(64, 70))
     }
 
     /// The test map with only `npc` on it, the player right below where the
@@ -11035,7 +11035,7 @@ mod item_tests {
             .iter()
             .position(|item| matches!(item.effect, Effect::Heal(_)))
             .expect("a healing item");
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         game.inventory[potion] = 1;
         game.party[0].hp = 1;
         tap(&mut game, X);
@@ -11061,7 +11061,7 @@ mod item_tests {
     /// again.
     #[test]
     fn holding_down_scrolls_lists() {
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         game.inventory[..10].fill(1);
         let down = Buttons {
             down: true,
@@ -11110,7 +11110,7 @@ mod item_tests {
         let Effect::HealAll(heal) = ITEMS[medipack].effect else {
             unreachable!()
         };
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         let _ = game.party.push(Stats::new(1));
         game.inventory[medipack] = 2;
         game.party[0].hp = 1;
@@ -11254,7 +11254,7 @@ mod item_tests {
     #[test]
     fn gear_goes_on_from_items_and_off_from_status() {
         let (weapon, _) = gear(Slot::Weapon)[0];
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         game.party[0].unequip(&mut [0; assets::ITEM_COUNT], Slot::Weapon);
         game.inventory[weapon] = 1;
         tap(&mut game, X);
@@ -11304,7 +11304,7 @@ mod item_tests {
 
     #[test]
     fn b_backs_out_of_the_party_window() {
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         game.inventory[0] = 1;
         game.party[0].hp = 1;
         tap(&mut game, X);
@@ -11323,7 +11323,7 @@ mod item_tests {
 
     #[test]
     fn menu_pauses_the_game() {
-        let mut game = in_the_village();
+        let mut game = crate::npc_tests::open_ground();
         tap(&mut game, X);
         let before = game.player.pos;
         for _ in 0..30 {
