@@ -46,3 +46,12 @@ Drawn or changed for this game, in the pack's style:
 - `Backgrounds/Tilesets/Interior/TilesetInterior.png`: the pack's own,
   from before Update #9 dropped it, for the maps that use it (the wells,
   the tent, the burrow).
+- `Backgrounds/Tilesets/TilesetHarbour.png`: Shiohama's: the pack's cliff,
+  stairs and ladder in the gray of `TilesetWater.png`'s ruins, its cave
+  doors, the beach (sand joined to grass); drawn, a boat, a sail, a crane,
+  nets and a lighthouse.
+- `Items/Food/Kelp.png`, `Wasabi.png`, `CurrySpice.png`, `Sashimi.png`,
+  `SeaCurry.png`, `KelpRoll.png` and `HotPot.png`, and
+  `Items/Object/ClubCard.png`: recoloured from the pack's, and from ours.
+- `Actor/Animal/CatWhite`: the pack's two cats, cut to the 32×16 of its
+  other animals.

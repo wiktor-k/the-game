@@ -2994,6 +2994,9 @@ const MAX_GIVEN: usize = 8;
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
 
+/// Most items or branches one `(pick-item …)` has.
+const MAX_PICKS: usize = 32;
+
 /// The bubbles of `(emote …)`, in the order of the asset pack's
 /// `Ui/Emote/emote1.png` to `emote30.png`.
 pub const EMOTES: [&str; 30] = [
@@ -4626,9 +4629,9 @@ impl<'a> Compiler<'a> {
                     Some((Expr::Str(title, _), rest)) => (Some(title.clone()), rest),
                     _ => (None, args),
                 };
-                if args.is_empty() || args.len() > MAX_WARES {
+                if args.is_empty() || args.len() > MAX_PICKS {
                     return Err(format!(
-                        "line {line}: ({head} …) takes 1 to {MAX_WARES} items"
+                        "line {line}: ({head} …) takes 1 to {MAX_PICKS} items"
                     ));
                 }
                 // The items, for (picked …) to check after, or a branch for

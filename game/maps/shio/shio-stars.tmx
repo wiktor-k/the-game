@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="6">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Hoshi's House"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1168" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1542" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="9" height="8">
+  <data encoding="csv">
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="8">
+  <data encoding="csv">
+1542,1545,1545,1545,1545,1545,1545,1545,1546,
+1552,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,1556,
+1582,1585,1585,1583,0,1584,1585,1585,1586
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,1179,1180,1181,0,0,0,
+0,0,0,1201,1202,1203,0,0,0,
+0,0,0,1223,1224,1225,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="9" height="8">
+  <data encoding="csv">
+0,289,290,0,0,284,0,0,0,
+0,305,306,179,0,300,0,55,0,
+0,0,0,1033,0,0,0,69,0,
+0,0,0,0,0,0,0,0,0,
+0,194,0,0,0,0,0,0,0,
+0,194,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,170,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,335,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="9" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="9" height="8" opacity="0.5">
+  <data encoding="csv">
+1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,1652,1652,0,1652,0,1652,1652,
+1652,0,0,0,0,0,0,1652,1652,
+1652,0,0,0,0,0,0,0,1652,
+1652,1652,0,0,0,0,0,0,1652,
+1652,1652,0,0,0,0,0,0,1652,
+1652,0,0,0,0,0,0,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="stars-1"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="3" name="Hoshi" x="88" y="78">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="hoshi.lisp"/>
+    <property name="sprite" value="Sultan2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="chart" x="48" y="16" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact (say &quot;A star chart. One star is crossed out: 'not a star'.&quot;))"/>
+   </properties>
+  </object>
+  <object id="5" name="bed" x="112" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

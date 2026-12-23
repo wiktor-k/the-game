@@ -129,6 +129,34 @@
   unique
   (becomes sushi spring-water))
 
+; Of the sea, from Shiohama: Shun's, dropped in its caves, or won there.
+
+(card octopus-card "Octopus" "GreenOctopus" (strength 4) (arrows ne e se sw nw)
+  "An arm for every arrow, and three to spare."
+  (becomes octopus takoyaki))
+
+(card mollusc-card "Mollusc" "Mollusc" (strength 5) (arrows n s)
+  "Hard to move, harder to open."
+  (becomes kelp wall-scroll))
+
+(card cat-card "Cat" "Actor/Animal/Cat/SpriteSheet.png" (strength 2) (arrows n ne e w nw)
+  "It was never near the fish."
+  (becomes shrimp shrimp))
+
+(card parrot-card "Parrot" "Actor/Animal/Parrot/SpriteSheetRed.png" (strength 3) (arrows n ne se sw nw)
+  "Says everything twice. Everything twice."
+  (becomes cookie cookie))
+
+(card tomoe-card "Tomoe" "OldWoman" (strength 7) (arrows n ne e se w nw)
+  "Sees everything from up there."
+  unique
+  (becomes sea-curry fire-scroll))
+
+(card captain-card "Mizuki" "NinjaWater" (strength 8) (arrows n ne e se s sw)
+  "Captain of the Hayate. Hates waiting."
+  unique
+  (becomes hot-pot harpoon))
+
 ; A blocker: like a rock where it's put, no one's.
 (card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
   "Blocks a square, like a rock."

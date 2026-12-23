@@ -136,6 +136,20 @@
   "Eight arms: enough to share."
   (price 60))
 
+; Shiohama's, to cook with: little to eat on their own.
+
+(item kelp "Kelp" "Food/Kelp.png" (heal 6)
+  "Salty, and it squeaks."
+  (price 10))
+
+(item wasabi "Wasabi" "Food/Wasabi.png" (heal 1)
+  "Clears the nose. And the room."
+  (price 25))
+
+(item curry-spice "Curry Spice" "Food/CurrySpice.png" (heal 1)
+  "A pouch of yellow warmth."
+  (price 30))
+
 ; The garden: (seed item n) grows n of it by the next morning; (random
 ; (item n) …) turns into one of those items or cards, by how often.
 
@@ -201,6 +215,23 @@
 (item meat-stew "Meat Stew" "Food/MeatStew.png" (heal 120)
   "Thick, with big chunks of meat."
   (price 60) (boost power))
+
+; With Shiohama's spices.
+(item sashimi "Sashimi" "Food/Sashimi.png" (heal 110)
+  "Thin slices, and a sting."
+  (price 80) (boost focus))
+
+(item sea-curry "Sea Curry" "Food/SeaCurry.png" (heal-all 70)
+  "Rings in gold, enough to share."
+  (price 110) (boost power))
+
+(item kelp-roll "Kelp Roll" "Food/KelpRoll.png" (heal 60)
+  "Rice in a green coat."
+  (price 40) (boost guard))
+
+(item hot-pot "Hot Pot" "Food/HotPot.png" (heal-all 90)
+  "Everyone leans in."
+  (price 130) (boost regen))
 
 ; Golden dishes: what they raise stays, eaten in battle or out.
 (item gold-stew "Gold Stew" "Food/GoldStew.png" (grow max-hp 10)
@@ -384,6 +415,9 @@
 (item card-case "Cards" "Object/Cards.png" key
   "All your cards. Use it to look through them.")
 
+(item club-card "Club Card" "Object/ClubCard.png" key
+  "Member of the Low Tide. It's damp.")
+
 (item permit "Permit" "Other/Letter.png" key
   "The elder's seal: into the mine.")
 
@@ -416,6 +450,10 @@
 (item sword "Sword" "WeaponCharacter/Sword/Sprite.png" (weapon (attack 5) (critical 10) (slots 1))
   "Plain and sturdy, with room for a scroll."
   (price 160))
+
+(item harpoon "Harpoon" "WeaponCharacter/Fork/Sprite.png" (weapon (attack 7) (critical 14) (slots 1))
+  "Barbed, and still sharp."
+  (price 380))
 
 (item bo-staff "Bo Staff" "WeaponCharacter/Stick/Staff.png" (weapon (attack 2) (slots 2))
   "A light staff with room for two scrolls."

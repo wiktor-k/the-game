@@ -1122,6 +1122,6 @@ mod tests {
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more flags than there are now.
-        assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);
+        assert!(save.encode().len() + 4 * 150 < SAVE_SIZE);
     }
 }

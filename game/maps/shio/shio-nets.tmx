@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="14" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Ayame's House"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../tilesets/harbour.tsx"/>
+ <tileset firstgid="574" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1333" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1707" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1817" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="14" height="8">
+  <data encoding="csv">
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367
+</data>
+ </layer>
+ <layer id="2" name="walls" width="14" height="8">
+  <data encoding="csv">
+1707,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1711,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1747,1750,1750,1748,0,1749,1750,1750,1750,1748,0,1749,1750,1751
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="14" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,1348,1349,1350,1351,0,0,0,0,0,0,0,
+0,0,0,1370,1371,1372,1373,0,0,1333,1334,1335,0,0,
+0,0,0,1392,1393,1394,1395,0,0,1355,1356,1357,0,0,
+0,0,0,1414,1415,1416,1417,0,0,1377,1378,1379,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="14" height="8">
+  <data encoding="csv">
+0,533,534,535,530,531,532,282,0,289,290,0,0,0,
+0,544,545,546,541,542,543,298,0,305,306,0,48,0,
+0,0,0,0,0,0,0,0,0,0,0,0,62,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,331,332,333,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,281,0,0,0,0,0,0,
+0,1197,0,0,0,0,0,297,0,0,0,0,170,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="14" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,335,0,0,0,0,0,335,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="14" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="14" height="8" opacity="0.5">
+  <data encoding="csv">
+1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,
+1817,0,0,0,0,0,0,1817,0,1817,1817,0,1817,1817,
+1817,0,0,0,0,0,0,0,0,0,0,0,1817,1817,
+1817,0,0,0,0,0,0,0,0,0,0,0,0,1817,
+1817,0,0,1817,1817,1817,0,0,0,0,0,0,0,1817,
+1817,0,0,0,0,0,0,0,0,0,0,0,0,1817,
+1817,1817,0,0,0,0,0,1817,0,0,0,0,1817,1817,
+1817,1817,1817,1817,0,1817,1817,1817,1817,1817,0,1817,1817,1817
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="nets-1"/>
+   </properties>
+  </object>
+  <object id="3" name="entrance-2" x="168" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="to shiohama" x="160" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="nets-2"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="5" name="Ayame" x="88" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="ayame.lisp"/>
+    <property name="sprite" value="Woman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="net" x="48" y="64" width="16" height="16">
+   <properties>
+    <property name="script" value='(on interact (say "A net, half mended. A small bell is tied into it."))'/>
+   </properties>
+  </object>
+  <object id="7" name="bed" x="192" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

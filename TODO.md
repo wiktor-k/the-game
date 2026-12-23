@@ -4,87 +4,20 @@
 
 - Test saving on the hardware: that erasing a flash sector only blips the
   sound.
+- Try Shiohama on the hardware: 60×60 tiles and the most NPCs of any map
+  (`MAX_NPCS` is 80 now), whether it still runs at full speed.
 
 ## Ready, waiting for a go
 
-Well defined: each is built once the owner says go.
-
-- Shiohama, the port town (design agreed 2026-12-23; "Shio" to those
-  living there; mocked up: a sketch and a tile mock-up, shared in chat,
-  not in the repository). Claude paints it, last: once everything else
-  here is done. The plot that ties it in comes later; the town is built
-  without it. First, before any painting, a draft for the owner to
-  reword: who lives in each house and what they say, the shops' stock
-  and prices, the dishes, the cards and the enemies. In painting:
-  forest all around the town, and trees, bushes and flowers filling the
-  gaps between houses, a step clear of streets and doors (no bare grass
-  left); houses joined, wall to wall, some opening
-  into each other inside, so they don't all look alike; every
-  multi-tile thing whole, none cut in half (the first mock-up has some)
-  nor grown over by the forest, and stone stairs, not the pack's snowy
-  ones (the last mock-up has both).
-  - Map: 60×60 tiles; north the gate to the overworld, south the sea. An
-    upper town on a cliff whose edge wanders, a lower town at the water.
-    Between them a band of stone cliffs three tiles tall, stepping up and
-    down: broad stairs where the road comes down, narrower ones west and
-    east, a ladder in a quiet corner, and a cave mouth halfway along, a
-    smugglers' passage under the upper town coming out by the warehouses
-    (second mock-up). Houses packed unevenly, crooked
-    alleys, no grid. Music "31 - Sunny"; the ship "39 - Boat"; the sea
-    cave "18 - Aquatic". Overworld: the village's spot becomes forest, no
-    way in; the two houses and the pier in the south are Shiohama, walked
-    near, entered.
-  - Places, as numbered in the last mock-up: 1 the gate (a guard, Daichi,
-    Samurai); 2 the inn Nami-ya (Sachi, Woman: a bed, a save); 3 the
-    plaza and fountain (children, Mio and Ren, Child and Boy); 4 the frog
-    statue on its own square (the plot around it to tweak); 5 the
-    harbourmaster, Kenji (Noble): the ship doesn't sail yet; 6 the packed
-    houses, a path over the rooftops (level 1) to a chest; 7 the market
-    street: the fishmonger Nori (Villager2: fish, shrimp, calamari), the
-    spice seller Kiku (Woman: new things to cook with Mom), a card trader
-    Shun (Villager4); 8 the tavern Kamome: Gen behind the counter
-    (OldMan2), Old Isao (OldMan3, a Parrot by him); 9 the warehouses, one
-    behind a keypad; 10 the shipyard, Taku (Villager5), a hull in dry
-    dock, a crane; 11 the canal and its bridges; 12 the piers, fished
-    from (fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2); 13 the
-    Hayate at the long pier, Captain Mizuki (NinjaWater), its deck and a
-    cabin; 14 the lighthouse Misaki on the breakwater, its keeper Tomoe
-    (OldWoman); 15 the smugglers' passage in the cliff; 16 the ladder; 17
-    the sea cave behind the beach (octopuses, molluscs). Cats about (Cat,
-    CatOrange). The Refiner's workshop (`(refine)`, see Bad gear): the two
-    kilns side by side between the plaza and the frog's square.
-  - Every house lived in, with rooms inside, by people with lives, gossip
-    and customs of their own, no fillers; small things too, a grandma
-    complaining about the kids. Counting joined houses as one, the last
-    mock-up has 19 buildings: the inn, the tavern, the harbourmaster's,
-    the warehouses, the Refiner's and 14 homes. Agreed: no music on the
-    piers, it calls the wind (play the flute there and people react); the
-    day's first catch goes to the frog; everyone blames someone else for
-    the missing fish (the cats, a ghost, a light in the cliff), which
-    together lead to the smugglers' passage.
-  - Reached by the Gold Cup to Grod and over the overworld, for now; the
-    owner has another idea for later. The Silver Cup at its frog goes to
-    the village, as at any frog.
-  - A second monster club: a cave in the cliff behind a door whose keeper
-    wants to see a membership card, got from the Burrow (an item, kept);
-    inside, friendly monsters, a sister to the Burrow.
-  - New minor enemies in the passage and the sea cave, no boss.
-  - Shops: the fish, spices for new dishes with Mom, a row of sea cards.
-    The Iron Anklet and the Brawl Band are enough for the Refiner now.
-  - Limits, checked 2026-12-23. NPCs: 40 a map (`MAX_NPCS`, in `lib.rs`
-    and `build.rs`), chests, plots and signs among them, the village at
-    36; raise it to 80: 92 bytes each, so 4 KB more RAM with a map of
-    60×60, of the 352 KB the firmware leaves for the stack. How fast the
-    console updates that many is to be tried on it. Saves: the fullest
-    takes 3073 bytes of 4096, a flag 4, so some 250 flags more.
+Well defined: each is built once the owner says go. None now.
 
 ## Next
 
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 
-- A song of the player's own on the flute is graded (`melody.rs`), only
-  logged: what a grade does is still to decide.
+- Shiohama: the plot that ties it in, another way there than the Gold Cup
+  to Grod and the overworld, and where the Hayate sails.
 
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
@@ -105,8 +38,8 @@ Well defined: each is built once the owner says go.
     armor: an element scroll halves that element's damage, two of it
     make it none and then absorb it, more the higher the wearer's
     affinity; techniques counter, Steal snatches when hit.
-  - Agreed 2026-12-12, built; to place: the bad gear (chests, rare
-    drops) and the Refiner NPC, `(refine)`:
+  - Agreed 2026-12-12, built; the Refiner, `(refine)`, is Shiohama's
+    Yaki; more bad gear to place (chests, rare drops):
     - Bad scrolls: items with a penalty while worn and the clean scroll
       they purify into; never in weapon slots. Two pairs: Leak (1 in 3
       of the wearer's turns loses 1 MP, white "1 MP" popup) → Sap (takes
@@ -132,8 +65,8 @@ Well defined: each is built once the owner says go.
   - Cursed gear, later: Saint's Ashes (steal-only, from the Skull) lift a
     curse into an awakened form (Night Fang → Dawn Fang: techs at half
     MP); Prayer Beads suppress a curse without lifting it; dark against
-    leaf drawn out further than leaf refusing cursed weapons (see Ready),
-    maybe no leaf spells for whoever wears a dark scroll.
+    leaf drawn out further than leaf refusing cursed weapons, maybe no
+    leaf spells for whoever wears a dark scroll.
   - Debug room behind a rock-breakable wall in the village (`here:`
     flag): bad gear, the Night Fang, a Lotus Charm, Triple AP and
     triple-mastering accessories (plain properties, not refinable), the

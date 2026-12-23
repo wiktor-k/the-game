@@ -131,7 +131,7 @@ const HOLD_TICKS: u16 = 72;
 /// never get there.
 const LEAD_TICKS: u16 = 10 * TICKS_PER_SECOND as u16;
 /// Most NPCs on a map, `build.rs` checks it.
-const MAX_NPCS: usize = 40;
+const MAX_NPCS: usize = 80;
 /// Party members walk this many steps (pixels walked) behind each other.
 const FOLLOW_GAP: usize = 16;
 /// Asleep, ticks the screen takes to fade out, and back in.

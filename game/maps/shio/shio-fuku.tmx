@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="13" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Fuku's House"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1168" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1542" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="13" height="8">
+  <data encoding="csv">
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202
+</data>
+ </layer>
+ <layer id="2" name="walls" width="13" height="8">
+  <data encoding="csv">
+1542,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1546,
+1552,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,1556,
+1582,1585,1583,0,1584,1585,1585,1585,1583,0,1584,1585,1586
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="13" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,1168,1169,1170,0,0,0,1300,1301,1302,0,0,
+0,0,1190,1191,1192,0,0,0,1322,1323,1324,0,0,
+0,0,1212,1213,1214,0,0,0,1344,1345,1346,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="13" height="8">
+  <data encoding="csv">
+0,283,0,0,0,284,0,282,0,0,0,0,0,
+0,299,768,769,315,300,0,298,0,55,0,48,0,
+0,0,0,0,0,0,0,0,0,69,923,62,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,331,332,333,0,0,0,180,0,0,0,0,
+0,0,0,0,0,0,281,0,0,0,0,334,0,
+0,170,0,0,0,0,297,0,0,0,0,169,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="13" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,185,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,335,0,0,0,0,0,335,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="13" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="13" height="8" opacity="0.5">
+  <data encoding="csv">
+1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,1652,1652,1652,1652,0,1652,0,1652,0,1652,1652,
+1652,0,0,0,0,0,0,0,0,1652,1652,1652,1652,
+1652,0,0,0,0,0,0,0,0,0,0,0,1652,
+1652,0,1652,1652,1652,0,0,0,1652,0,0,0,1652,
+1652,0,0,0,0,0,0,0,0,0,0,1652,1652,
+1652,1652,0,0,0,0,1652,0,0,0,0,1652,1652,
+1652,1652,1652,0,1652,1652,1652,1652,1652,0,1652,1652,1652
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="56" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="48" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="fuku-1"/>
+   </properties>
+  </object>
+  <object id="3" name="entrance-2" x="152" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="to shiohama" x="144" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="fuku-2"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="5" name="Fuku" x="88" y="78">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="fuku.lisp"/>
+    <property name="sprite" value="OldWoman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="toys" x="128" y="64" width="16" height="16">
+   <properties>
+    <property name="script" value='(on interact (say "A rag doll with a fish hook for a sword."))'/>
+   </properties>
+  </object>
+  <object id="7" name="under the bed" x="160" y="32" width="16" height="16">
+   <properties>
+    <property name="script" value="(on interact (say &quot;A box behind the beds: shells, a crab's leg, nine pearls.&quot;))"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

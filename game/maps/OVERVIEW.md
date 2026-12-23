@@ -12,7 +12,8 @@ examples: [`README.md`](README.md).
 - 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
 - Maps sit in folders under `maps/`, one per location: `village/` (and
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow),
-  `grod/`; the overworld at the top, with `frog.lisp`, the frog's script
+  `grod/`, `shio/` (Shiohama, its houses, caves and ship); the
+  overworld at the top, with `frog.lisp`, the frog's script
   on maps in several of them. The id
   is the file stem alone (`maps/caves/cave2.tmx` → `cave2`), so stems
   must be unique (the build says if not). Warps, `(warp …)` and saves

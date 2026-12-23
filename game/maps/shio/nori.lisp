@@ -1,0 +1,35 @@
+; Nori, the fishmonger: fish for sale, and some of it gone every night.
+; Who takes it is found under the cliff, in the Low Tide (tako.lisp).
+(on interact
+  (face player)
+  (if shio-fish-solved
+    (say "A pearl a fish! The best customers I've got.")
+    (if met-tako
+      (do
+        (say "They PAY? In pearls? ...So that's what the children have been selling me."
+             "Then they're customers. Here: a sailor paid me with this once. Never got the hang of it.")
+        (give haste-scroll)
+        (set shio-fish-solved)
+        (done fish))
+      (do
+        (say "Fresh this morning! What's left of it. Somebody helps himself, every night."
+             "The cats, says everyone. Cats don't carry a light.")
+        (errand fish "Missing fish" fish "Nori's fish vanish at night. Who?"))))
+  (shop fish shrimp calamari octopus))
+
+(test "his fish gone, found out, and a scroll for it"
+  (at Nori)
+  (interact)
+  (expect (sells calamari))
+  (expect (errand fish))
+  (press b)
+  (set met-tako)
+  (at Nori)
+  (interact)
+  (expect (said "In pearls"))
+  (expect (done fish))
+  (press b)
+  (expect (= (count haste-scroll) 1))
+  (at Nori)
+  (interact)
+  (expect (said "A pearl a fish")))

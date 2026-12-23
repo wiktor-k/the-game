@@ -631,9 +631,17 @@ impl Play {
             .or_else(|| sides.iter().copied().max_by_key(|&at| room(at)))
             .ok_or("no room beside them")?;
         // A couple of pixels nearer than a tile, so one on the move is
-        // still in reach.
+        // still in reach; up against the counter if there's one between.
         let dir = Dir::towards(beside, feet);
-        self.game.player.pos = Actor::pos_for(beside + dir.delta() * 2);
+        let nearer = |n: i32| beside + dir.delta() * n;
+        let near = match (beside - feet).abs() {
+            Point { x, y } if x + y > map::TILE => (1..map::TILE)
+                .take_while(|&n| self.free(nearer(n), level, Some(who)))
+                .last()
+                .unwrap_or(0),
+            _ => 2,
+        };
+        self.game.player.pos = Actor::pos_for(nearer(near));
         self.game.player.dir = dir;
         Ok(())
     }

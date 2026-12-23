@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="10">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="The Night Boat's"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../tilesets/harbour.tsx"/>
+ <tileset firstgid="574" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1333" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1707" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1817" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="16" height="8">
+  <data encoding="csv">
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,
+1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367,1367
+</data>
+ </layer>
+ <layer id="2" name="walls" width="16" height="8">
+  <data encoding="csv">
+1707,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1710,1711,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1717,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1721,
+1747,1750,1750,1748,0,1749,1750,1750,1750,1750,1748,0,1749,1750,1750,1751
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,530,531,532,0,
+0,6,0,6,0,6,0,6,0,1019,1019,0,541,542,543,0,
+0,20,0,20,0,20,0,20,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,331,332,333,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,169,0,0,0,0,0,0,0,0,0,0,0,0,170,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,171,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,335,0,0,0,0,0,0,335,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="16" height="8" opacity="0.5">
+  <data encoding="csv">
+1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,1817,
+1817,1817,0,1817,0,1817,0,1817,0,1817,1817,0,0,0,0,1817,
+1817,1817,0,1817,0,1817,0,1817,0,0,0,0,0,0,0,1817,
+1817,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1817,
+1817,0,0,0,0,0,0,0,0,0,0,1817,1817,1817,0,1817,
+1817,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1817,
+1817,1817,0,0,0,0,0,0,0,0,0,0,0,0,1817,1817,
+1817,1817,1817,1817,0,1817,1817,1817,1817,1817,1817,0,1817,1817,1817,1817
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="sleepers-1"/>
+   </properties>
+  </object>
+  <object id="3" name="entrance-2" x="184" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="to shiohama" x="176" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="sleepers-2"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="5" name="watch" x="216" y="62">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" value='(on interact (face player) (say "We fish at night and sleep by day. Those two sleep at night as well."))'/>
+    <property name="sprite" value="Villager3"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="sleeper" x="24" y="30">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" value='(on interact (say "Zzz... one more cast..."))'/>
+    <property name="sprite" value="Eskimo"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="sleeper" x="88" y="30">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" value='(on interact (say "Zzz... it was this big..."))'/>
+    <property name="sprite" value="Hunter"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="8" name="bed" x="48" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+  <object id="9" name="bed" x="112" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

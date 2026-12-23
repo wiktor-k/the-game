@@ -184,6 +184,30 @@
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
     (attack))
   (on dead (drop raw-meat 100) (drop wall-scroll 20)))
+; Shiohama's: the sea cave and the smugglers' way.
+; An octopus inks the party's minds dark; rock slides off it, so thunder
+; hurts it twice.
+(monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 23) (defense 7) (speed 10) (ap 34) (gold 20)
+  (about "Eight arms, and ink that clouds the mind.")
+  (sight 2)
+  (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
+  (immune rock)
+  (on turn (when (chance 25) (say "Ink!") (sap 4)) (attack))
+  (on dead
+    (drop question-seed 1) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
+    (drop shrimp 50)))
+; A mollusc shuts itself up, now and then, and mends.
+(monster mollusc "Mollusc" "Mollusc" (hp 80) (attack 19) (defense 15) (speed 4) (ap 32) (gold 18)
+  (about "A shell first, a mollusc second. Fire opens it.")
+  (routine (doze 420) (wander 1) (wait 80))
+  (immune ice)
+  (on turn (when (and (hp-below 60) (chance 40)) (say "It shuts itself up!") (heal 20)) (attack))
+  (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
+(monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 30) (gold 16)
+  (about "Quick, and gone again.")
+  (sight 3)
+  (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
+  (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating."))

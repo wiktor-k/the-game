@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="7">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Lighthouse Misaki"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/dungeon.tsx"/>
+ <tileset firstgid="217" source="../tilesets/element.tsx"/>
+ <tileset firstgid="457" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1216" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1590" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1700" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="9" height="9">
+  <data encoding="csv">
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514,
+1514,1514,1514,1514,1514,1514,1514,1514,1514
+</data>
+ </layer>
+ <layer id="2" name="walls" width="9" height="9">
+  <data encoding="csv">
+1590,1593,1593,1593,1593,1593,1593,1593,1594,
+1600,0,0,0,0,0,0,0,1604,
+1600,0,0,0,0,0,0,0,1604,
+1600,0,0,0,0,0,0,0,1604,
+1600,0,0,0,0,0,0,0,1604,
+1600,0,0,0,0,0,0,0,1604,
+1600,0,0,0,0,0,0,0,1604,
+1600,0,0,0,0,0,0,0,1604,
+1630,1633,1633,1631,0,1632,1633,1633,1634
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,1227,1228,1229,0,0,0,
+0,0,0,1249,1250,1251,0,0,0,
+0,0,0,1271,1272,1273,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="9" height="9">
+  <data encoding="csv">
+0,332,0,0,0,0,1009,0,0,
+0,348,0,0,0,0,1042,55,0,
+0,0,0,0,0,0,1075,69,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,241,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,218,0,0,0,0,0,235,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,383,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="9" height="9">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="9" height="9" opacity="0.5">
+  <data encoding="csv">
+1700,1700,1700,1700,1700,1700,1700,1700,1700,
+1700,1700,0,0,0,0,0,1700,1700,
+1700,0,0,0,0,0,1700,1700,1700,
+1700,0,0,0,0,0,0,0,1700,
+1700,0,0,0,0,0,0,0,1700,
+1700,1700,0,0,0,0,0,0,1700,
+1700,0,0,0,0,0,0,0,1700,
+1700,1700,0,0,0,0,0,1700,1700,
+1700,1700,1700,1700,0,1700,1700,1700,1700
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="72" y="126">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="64" y="128" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="light-1"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="3" name="Tomoe" x="40" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="tomoe.lisp"/>
+    <property name="sprite" value="OldWoman"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="bed" x="112" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+  <object id="5" name="lamp" gid="207" x="64" y="80" width="16" height="16">
+   <properties>
+    <property name="script" type="file" value="lamp.lisp"/>
+    <property name="unless" value="shio-lamp-lit"/>
+   </properties>
+  </object>
+  <object id="6" name="lamp" gid="195" x="64" y="80" width="16" height="16">
+   <properties>
+    <property name="script" value='(on interact (say "The lamp of Misaki. Every ship for ten miles sees it."))'/>
+    <property name="when" value="shio-lamp-lit"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

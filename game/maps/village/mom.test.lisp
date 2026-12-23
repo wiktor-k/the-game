@@ -75,3 +75,13 @@
   (expect (said "your grandfather hummed it"))
   (play (a right down))
   (expect (said "your grandfather hummed it")))
+
+(test "new dishes with Shiohama's spices"
+  (set got-allowance)
+  (give gold-cup)
+  (give octopus kelp)
+  (interact)
+  (answer "{i-have-an-idea}")
+  (pick octopus)
+  (pick kelp)
+  (expect (and (has hot-pot) (not (has octopus)) (not (has kelp)))))

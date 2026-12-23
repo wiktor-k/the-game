@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="9">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Kiso's Workshop"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="169" source="../tilesets/element.tsx"/>
+ <tileset firstgid="409" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1168" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1542" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="16" height="8">
+  <data encoding="csv">
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,
+1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202,1202
+</data>
+ </layer>
+ <layer id="2" name="walls" width="16" height="8">
+  <data encoding="csv">
+1542,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1545,1546,
+1552,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1556,
+1552,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1556,
+1582,1585,1585,1583,0,1584,1585,1585,1585,1585,1583,0,1584,1585,1585,1586
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,753,754,0,0,0,0,0,0,0,0,
+0,935,936,1067,1068,0,786,787,961,968,969,1034,0,6,6,0,
+0,0,0,0,0,0,0,0,994,0,0,0,0,20,20,0,
+0,0,0,0,0,0,0,0,1027,0,0,0,0,0,0,0,
+0,0,933,0,0,0,0,0,0,331,332,333,0,0,0,0,
+0,169,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,170,0,0,0,0,0,0,0,0,0,0,0,0,1034,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,335,0,0,0,0,0,0,335,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="16" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="16" height="8" opacity="0.5">
+  <data encoding="csv">
+1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,1652,1652,1652,0,1652,1652,0,1652,1652,1652,0,1652,1652,1652,
+1652,0,0,0,0,0,0,0,0,0,0,0,0,1652,1652,1652,
+1652,0,0,0,0,0,0,0,1652,0,0,0,0,0,0,1652,
+1652,0,1652,0,0,0,0,0,0,1652,1652,1652,0,0,0,1652,
+1652,1652,0,0,0,0,0,0,0,0,0,0,0,0,0,1652,
+1652,1652,0,0,0,0,0,0,0,0,0,0,0,0,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652,1652,1652,0,1652,1652,1652,1652
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="72" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="64" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="carpenter-1"/>
+   </properties>
+  </object>
+  <object id="3" name="entrance-2" x="184" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="to shiohama" x="176" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="carpenter-2"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="5" name="Kiso" x="72" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" value='(on interact (face player) (say "Measure twice, cut once. Hachi measures never and cuts nine times."))'/>
+    <property name="sprite" value="Villager"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="6" name="Hachi" x="200" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" value="(on interact (face player) (say &quot;I built a chair! A tall one. ...It's a ladder, isn't it.&quot;))"/>
+    <property name="sprite" value="ManGreen"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" name="bed" x="208" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+  <object id="8" name="bed" x="224" y="16" width="16" height="32">
+   <properties>
+    <property name="script" type="file" value="bed.lisp"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

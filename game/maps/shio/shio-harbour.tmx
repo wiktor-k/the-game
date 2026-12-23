@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="11" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="5">
+ <properties>
+  <property name="music" value="4 - Village"/>
+  <property name="name" value="Harbourmaster's"/>
+ </properties>
+ <tileset firstgid="1" source="../tilesets/element.tsx"/>
+ <tileset firstgid="241" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1000" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="1374" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1484" source="../tilesets/collision.tsx"/>
+ <layer id="1" name="ground" width="11" height="8">
+  <data encoding="csv">
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,
+1034,1034,1034,1034,1034,1034,1034,1034,1034,1034,1034
+</data>
+ </layer>
+ <layer id="2" name="walls" width="11" height="8">
+  <data encoding="csv">
+1374,1377,1377,1377,1377,1377,1377,1377,1377,1377,1378,
+1384,0,0,0,0,0,0,0,0,0,1388,
+1384,0,0,0,0,0,0,0,0,0,1388,
+1384,0,0,0,0,0,0,0,0,0,1388,
+1384,0,0,0,0,0,0,0,0,0,1388,
+1384,0,0,0,0,0,0,0,0,0,1388,
+1384,0,0,0,0,0,0,0,0,0,1388,
+1414,1417,1417,1417,1415,0,1416,1417,1417,1417,1418
+</data>
+ </layer>
+ <layer id="3" name="rugs" width="11" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,1011,1012,1013,0,0,0,0,
+0,0,0,0,1033,1034,1035,0,0,0,0,
+0,0,0,0,1055,1056,1057,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="4" name="furniture" width="11" height="8">
+  <data encoding="csv">
+0,121,122,121,122,0,0,0,123,124,0,
+0,137,138,137,138,0,0,11,139,140,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,26,0,
+0,0,0,0,852,853,865,0,0,0,0,
+0,0,0,0,0,0,0,0,0,113,0,
+0,2,0,0,0,0,0,0,0,129,0,
+0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="5" name="decor" width="11" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,17,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,167,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="6" name="above" width="11" height="8">
+  <data encoding="csv">
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <layer id="7" name="collision" width="11" height="8" opacity="0.5">
+  <data encoding="csv">
+1484,1484,1484,1484,1484,1484,1484,1484,1484,1484,1484,
+1484,1484,1484,1484,1484,0,0,1484,1484,1484,1484,
+1484,0,0,0,0,0,0,0,0,0,1484,
+1484,0,0,0,0,0,0,0,0,1484,1484,
+1484,0,0,0,1484,1484,1484,0,0,0,1484,
+1484,0,0,0,0,0,0,0,0,0,1484,
+1484,1484,0,0,0,0,0,0,0,1484,1484,
+1484,1484,1484,1484,1484,0,1484,1484,1484,1484,1484
+</data>
+ </layer>
+ <objectgroup id="8" name="markers">
+  <object id="1" name="entrance" x="88" y="110">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="2" name="to shiohama" x="80" y="112" width="16" height="16">
+   <properties>
+    <property name="map" value="shiohama"/>
+    <property name="to" value="harbour-1"/>
+   </properties>
+  </object>
+ </objectgroup>
+ <objectgroup id="9" name="npcs">
+  <object id="3" name="Kenji" x="88" y="62">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="kenji.lisp"/>
+    <property name="sprite" value="Noble"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="ledger" x="16" y="16" width="32" height="16">
+   <properties>
+    <property name="script" value="(on interact (say &quot;The ledger: one ship, two boats, three piers, nine cats. 'Cats' is underlined twice.&quot;))"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>
