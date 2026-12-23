@@ -5,14 +5,14 @@
   <property name="music" value="24 - Final Area"/>
   <property name="exit" value="village cave-door"/>
  </properties>
- <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
- <tileset firstgid="375" source="tilesets/relief.tsx"/>
- <tileset firstgid="615" source="tilesets/relief-detail.tsx"/>
- <tileset firstgid="759" source="tilesets/nature.tsx"/>
- <tileset firstgid="1263" source="tilesets/element.tsx"/>
- <tileset firstgid="1503" source="tilesets/wall-simple.tsx"/>
- <tileset firstgid="1613" source="tilesets/dungeon.tsx"/>
- <tileset firstgid="1661" source="tilesets/collision.tsx"/>
+ <tileset firstgid="1" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="615" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="759" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1263" source="../tilesets/element.tsx"/>
+ <tileset firstgid="1503" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="1613" source="../tilesets/dungeon.tsx"/>
+ <tileset firstgid="1661" source="../tilesets/collision.tsx"/>
  <layer id="1" name="ground" width="23" height="21">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,

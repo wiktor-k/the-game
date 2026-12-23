@@ -7,16 +7,16 @@
   <property name="name" value="Hinoki Forest"/>
   <property name="rain" type="bool" value="true"/>
  </properties>
- <tileset firstgid="1" source="tilesets/floor.tsx"/>
- <tileset firstgid="573" source="tilesets/nature.tsx"/>
- <tileset firstgid="1077" source="tilesets/floor-detail.tsx"/>
- <tileset firstgid="1157" source="tilesets/camp.tsx"/>
- <tileset firstgid="1364" source="tilesets/collision.tsx"/>
- <tileset firstgid="1365" source="tilesets/collision-shapes.tsx"/>
- <tileset firstgid="1389" source="tilesets/campfire.tsx"/>
- <tileset firstgid="1485" source="tilesets/house.tsx"/>
- <tileset firstgid="2244" source="tilesets/element.tsx"/>
- <tileset firstgid="2484" source="tilesets/puddle.tsx"/>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1077" source="../tilesets/floor-detail.tsx"/>
+ <tileset firstgid="1157" source="../tilesets/camp.tsx"/>
+ <tileset firstgid="1364" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="1365" source="../tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1389" source="../tilesets/campfire.tsx"/>
+ <tileset firstgid="1485" source="../tilesets/house.tsx"/>
+ <tileset firstgid="2244" source="../tilesets/element.tsx"/>
+ <tileset firstgid="2484" source="../tilesets/puddle.tsx"/>
  <layer id="1" name="ground" width="40" height="32">
   <data encoding="csv">
 276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,276,280,276,276,276,276,276,276,276,280,276,277,276,276,276,276,276,276,276,276,276,276,
@@ -364,7 +364,7 @@
   </object>
   <object id="14" name="frog" x="144" y="48" width="32" height="16">
    <properties>
-    <property name="script" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="../frog.lisp"/>
    </properties>
   </object>
   <object id="15" name="spit" x="320" y="160" width="32" height="16">

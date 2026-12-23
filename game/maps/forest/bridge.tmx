@@ -4,12 +4,12 @@
   <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hinoki Bridge"/>
  </properties>
- <tileset firstgid="1" source="tilesets/floor.tsx"/>
- <tileset firstgid="573" source="tilesets/water.tsx"/>
- <tileset firstgid="1049" source="tilesets/water-ripples.tsx"/>
- <tileset firstgid="1053" source="tilesets/nature.tsx"/>
- <tileset firstgid="1557" source="tilesets/collision.tsx"/>
- <tileset firstgid="1558" source="tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="../tilesets/water-ripples.tsx"/>
+ <tileset firstgid="1053" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1557" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="1558" source="../tilesets/collision-shapes.tsx"/>
  <layer id="1" name="ground" width="40" height="13">
   <data encoding="csv">
 276,276,277,279,769,770,770,771,266,769,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,770,771,276,276,280,278,

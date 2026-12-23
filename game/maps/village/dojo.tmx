@@ -4,12 +4,12 @@
   <property name="music" value="4 - Village"/>
   <property name="name" value="Dojo"/>
  </properties>
- <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
- <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
- <tileset firstgid="485" source="tilesets/element.tsx"/>
- <tileset firstgid="725" source="tilesets/bed.tsx"/>
- <tileset firstgid="893" source="tilesets/house.tsx"/>
- <tileset firstgid="1652" source="tilesets/collision.tsx"/>
+ <tileset firstgid="1" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="485" source="../tilesets/element.tsx"/>
+ <tileset firstgid="725" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="893" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/collision.tsx"/>
  <layer id="1" name="ground" width="11" height="8">
   <data encoding="csv">
 35,35,35,35,35,35,35,35,35,35,35,

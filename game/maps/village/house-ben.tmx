@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="7">
  <properties>
   <property name="music" value="4 - Village"/>
-  <property name="name" value="Elder's House"/>
+  <property name="name" value="Ben's House"/>
  </properties>
- <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
- <tileset firstgid="375" source="tilesets/wall-simple.tsx"/>
- <tileset firstgid="485" source="tilesets/element.tsx"/>
- <tileset firstgid="725" source="tilesets/bed.tsx"/>
- <tileset firstgid="893" source="tilesets/house.tsx"/>
- <tileset firstgid="1652" source="tilesets/collision.tsx"/>
+ <tileset firstgid="1" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="485" source="../tilesets/element.tsx"/>
+ <tileset firstgid="725" source="../tilesets/bed.tsx"/>
+ <tileset firstgid="893" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1652" source="../tilesets/collision.tsx"/>
  <layer id="1" name="ground" width="9" height="8">
   <data encoding="csv">
 35,35,35,35,35,35,35,35,35,
@@ -39,22 +39,22 @@
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,841,842,843,0,0,0,
-0,0,0,0,0,0,0,0,0,
+0,0,12,13,14,0,0,0,0,
+0,0,34,35,36,0,0,0,0,
+0,0,56,57,58,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0
 </data>
  </layer>
  <layer id="4" name="furniture" width="9" height="8">
   <data encoding="csv">
+0,605,606,0,0,598,0,0,0,
+0,621,622,631,0,614,490,772,0,
+0,0,0,0,0,0,0,786,0,
 0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,621,622,631,0,0,621,622,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,489,0,0,0,0,0,631,0,
-0,486,0,0,0,0,0,0,0,
+0,0,647,648,649,0,0,0,0,
+0,0,0,0,0,0,0,489,0,
+0,486,0,0,0,0,0,503,0,
 0,0,0,0,0,0,0,0,0
 </data>
  </layer>
@@ -64,7 +64,7 @@
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
+0,0,0,501,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0
@@ -73,25 +73,13 @@
  <layer id="6" name="collision" width="9" height="8" opacity="0.5">
   <data encoding="csv">
 1652,1652,1652,1652,1652,1652,1652,1652,1652,
+1652,1652,1652,1652,0,1652,1652,1652,1652,
+1652,0,0,0,0,0,0,1652,1652,
 1652,0,0,0,0,0,0,0,1652,
-1652,1652,1652,1652,0,0,1652,1652,1652,
-1652,0,0,0,0,0,0,0,1652,
-1652,0,0,0,0,0,0,0,1652,
+1652,0,1652,1652,1652,0,0,0,1652,
+1652,0,0,0,0,0,0,1652,1652,
 1652,1652,0,0,0,0,0,1652,1652,
-1652,1652,0,0,0,0,0,0,1652,
 1652,1652,1652,1652,0,1652,1652,1652,1652
-</data>
- </layer>
- <layer id="9" name="above" width="9" height="8">
-  <data encoding="csv">
-0,0,0,0,0,0,0,0,0,
-0,605,606,0,0,0,605,606,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0
 </data>
  </layer>
  <objectgroup id="7" name="markers">
@@ -104,35 +92,36 @@
   <object id="2" name="to village" x="64" y="112" width="16" height="16">
    <properties>
     <property name="map" value="village"/>
-    <property name="to" value="house-elder-door"/>
+    <property name="to" value="house-ben-door"/>
    </properties>
   </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
-  <object id="3" name="jar" x="56.2642" y="42.6481">
+  <object id="3" name="Ben's wife" x="104" y="78">
    <properties>
-    <property name="script" type="file" value="elder-jar.lisp"/>
+    <property name="script" type="file" value="bens-wife.lisp"/>
+    <property name="sprite" value="OldWoman"/>
    </properties>
    <point/>
   </object>
-  <object id="7" name="hana-scene" x="32" y="80" width="80" height="16">
+  <object id="4" name="bed" x="120" y="46">
    <properties>
-    <property name="script" type="file" value="elder-hana.lisp"/>
-   </properties>
-  </object>
-  <object id="4" name="Elder" x="72" y="62">
-   <properties>
-    <property name="facing" value="down"/>
-    <property name="script" type="file" value="elder.lisp"/>
-    <property name="sprite" value="OldMan3"/>
+    <property name="script" type="file" value="ben-bed.lisp"/>
    </properties>
    <point/>
   </object>
-  <object id="6" gid="613" x="112" y="96" width="16" height="16">
+  <object id="5" gid="613" x="48" y="32" width="16" height="16">
    <properties>
     <property name="contains" value="ginseng"/>
     <property name="tall" type="int" value="2"/>
    </properties>
+  </object>
+  <object id="6" name="chest" x="72" y="30">
+   <properties>
+    <property name="chest" value="dew-ring"/>
+    <property name="secret" type="bool" value="true"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

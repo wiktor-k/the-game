@@ -4,9 +4,9 @@
   <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hunter's Tent"/>
  </properties>
- <tileset firstgid="1" source="tilesets/interior.tsx"/>
- <tileset firstgid="321" source="tilesets/camp.tsx"/>
- <tileset firstgid="528" source="tilesets/collision.tsx"/>
+ <tileset firstgid="1" source="../tilesets/interior.tsx"/>
+ <tileset firstgid="321" source="../tilesets/camp.tsx"/>
+ <tileset firstgid="528" source="../tilesets/collision.tsx"/>
  <layer id="1" name="ground" width="9" height="9">
   <data encoding="csv">
 1,1,1,1,1,1,1,1,1,

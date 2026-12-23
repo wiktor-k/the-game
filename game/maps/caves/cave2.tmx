@@ -6,17 +6,17 @@
   <property name="music" value="2 - The Cave"/>
   <property name="name" value="Mine B2"/>
  </properties>
- <tileset firstgid="1" source="tilesets/interior-floor.tsx"/>
- <tileset firstgid="375" source="tilesets/water.tsx"/>
- <tileset firstgid="851" source="tilesets/relief.tsx"/>
- <tileset firstgid="1091" source="tilesets/relief-detail.tsx"/>
- <tileset firstgid="1235" source="tilesets/nature.tsx"/>
- <tileset firstgid="1739" source="tilesets/element.tsx"/>
- <tileset firstgid="1979" source="tilesets/wall-simple.tsx"/>
- <tileset firstgid="2089" source="tilesets/dungeon.tsx"/>
- <tileset firstgid="2137" source="tilesets/collision.tsx"/>
- <tileset firstgid="2138" source="tilesets/house.tsx"/>
- <tileset firstgid="2897" source="tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="375" source="../tilesets/water.tsx"/>
+ <tileset firstgid="851" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="1091" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="1235" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1739" source="../tilesets/element.tsx"/>
+ <tileset firstgid="1979" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="2089" source="../tilesets/dungeon.tsx"/>
+ <tileset firstgid="2137" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="2138" source="../tilesets/house.tsx"/>
+ <tileset firstgid="2897" source="../tilesets/collision-shapes.tsx"/>
  <layer id="1" name="ground" width="40" height="32">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -506,7 +506,7 @@
   </object>
   <object id="31" name="frog" x="320" y="48" width="32" height="32">
    <properties>
-    <property name="script" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="../frog.lisp"/>
    </properties>
   </object>
   <object id="32" name="ore" x="168" y="204">

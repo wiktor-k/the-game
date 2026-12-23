@@ -1333,6 +1333,21 @@ impl MapParts {
 }
 
 /// The `.tmx` files in `dir` and the folders in it.
+/// `path` with its `..`s taken out, as written: `maps/village/../frog.lisp`
+/// is `maps/frog.lisp`.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir if out.file_name().is_some() => {
+                out.pop();
+            }
+            _ => out.push(part),
+        }
+    }
+    out
+}
+
 fn tmx_files(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
@@ -1489,7 +1504,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
 
 /// Rust code for a map. `maps` are all maps, for warps to other maps.
 fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
-    let fail = |msg: &str| -> ! { panic!("maps/{}.tmx: {msg}", parts.name) };
+    let fail = |msg: &str| -> ! { panic!("map {}: {msg}", parts.name) };
     let layers = |layers: &[Vec<u16>]| {
         let layers: Vec<String> = layers.iter().map(|l| format!("&{l:?}")).collect();
         format!("&[{}]", layers.join(", "))
@@ -1955,7 +1970,7 @@ fn convert_npc(
         // Written in the map, or a file next to it.
         Some(StringValue(code)) => (code.clone(), None),
         Some(FileValue(file)) => {
-            let path = dir.join(file);
+            let path = lexical(&dir.join(file));
             let code = fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
             (code, Some(path))
         }
@@ -2002,6 +2017,8 @@ fn convert_npc(
             Some((name.clone(), text))
         })
         .collect();
+    // A file of its own includes what's beside it, wherever its map is.
+    let dir = file.as_deref().and_then(Path::parent).unwrap_or(dir);
     // Errors in a file of its own name it, for editors to find.
     let named = |e: String| match &file {
         Some(path) => format!("{}: {e}", path.display()),

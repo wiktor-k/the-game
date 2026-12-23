@@ -6,19 +6,19 @@
   <property name="name" value="Hinoki Village"/>
   <property name="rain" type="bool" value="true"/>
  </properties>
- <tileset firstgid="1" source="tilesets/floor.tsx"/>
- <tileset firstgid="573" source="tilesets/water.tsx"/>
- <tileset firstgid="1049" source="tilesets/nature.tsx"/>
- <tileset firstgid="1553" source="tilesets/house.tsx"/>
- <tileset firstgid="2312" source="tilesets/floor-detail.tsx"/>
- <tileset firstgid="2392" source="tilesets/water-ripples.tsx"/>
- <tileset firstgid="2396" source="tilesets/field.tsx"/>
- <tileset firstgid="2471" source="tilesets/relief.tsx"/>
- <tileset firstgid="2711" source="tilesets/relief-detail.tsx"/>
- <tileset firstgid="2855" source="tilesets/element.tsx"/>
- <tileset firstgid="3095" source="tilesets/village-abandoned.tsx"/>
- <tileset firstgid="3335" source="tilesets/collision.tsx"/>
- <tileset firstgid="3336" source="tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1553" source="../tilesets/house.tsx"/>
+ <tileset firstgid="2312" source="../tilesets/floor-detail.tsx"/>
+ <tileset firstgid="2392" source="../tilesets/water-ripples.tsx"/>
+ <tileset firstgid="2396" source="../tilesets/field.tsx"/>
+ <tileset firstgid="2471" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="2711" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="2855" source="../tilesets/element.tsx"/>
+ <tileset firstgid="3095" source="../tilesets/village-abandoned.tsx"/>
+ <tileset firstgid="3335" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="3336" source="../tilesets/collision-shapes.tsx"/>
  <layer id="1" name="ground" width="30" height="30">
   <data encoding="csv">
 266,265,265,265,265,269,265,267,265,265,265,265,265,265,246,265,266,265,265,265,265,269,2415,267,265,265,265,265,265,265,
@@ -617,7 +617,7 @@
   </object>
   <object id="29" name="frog" x="368" y="112" width="32" height="16">
    <properties>
-    <property name="script" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="../frog.lisp"/>
    </properties>
   </object>
   <object id="31" name="bird" x="248" y="124">

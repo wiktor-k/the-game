@@ -1273,7 +1273,7 @@ Kagemaru's in `monsters.lisp`, a Mirror every fifth turn:
 says and triggers things, nothing else). `trigger`: every NPC on the map
 with `(on event name …)` runs it, in a monster's script once the battle's
 over, in a map's right after; a scene's cues, each NPC acting its part
-(`game/maps/ambush.lisp`). The bear, given honey:
+(`game/maps/forest/ambush.lisp`). The bear, given honey:
 
 ```lisp
 (on item honey (end-battle) (trigger card-game))

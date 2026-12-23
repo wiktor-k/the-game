@@ -3,21 +3,21 @@
  <properties>
   <property name="music" value="4 - Village"/>
  </properties>
- <tileset firstgid="1" source="tilesets/floor.tsx"/>
- <tileset firstgid="573" source="tilesets/water.tsx"/>
- <tileset firstgid="1049" source="tilesets/nature.tsx"/>
- <tileset firstgid="1553" source="tilesets/house.tsx"/>
- <tileset firstgid="2312" source="tilesets/floor-detail.tsx"/>
- <tileset firstgid="2392" source="tilesets/water-ripples.tsx"/>
- <tileset firstgid="2396" source="tilesets/field.tsx"/>
- <tileset firstgid="2471" source="tilesets/relief.tsx"/>
- <tileset firstgid="2711" source="tilesets/relief-detail.tsx"/>
- <tileset firstgid="2855" source="tilesets/element.tsx"/>
- <tileset firstgid="3095" source="tilesets/village-abandoned.tsx"/>
- <tileset firstgid="3335" source="tilesets/collision.tsx"/>
- <tileset firstgid="3336" source="tilesets/interior-floor.tsx"/>
- <tileset firstgid="3710" source="tilesets/wall-simple.tsx"/>
- <tileset firstgid="3820" source="tilesets/dungeon.tsx"/>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1553" source="../tilesets/house.tsx"/>
+ <tileset firstgid="2312" source="../tilesets/floor-detail.tsx"/>
+ <tileset firstgid="2392" source="../tilesets/water-ripples.tsx"/>
+ <tileset firstgid="2396" source="../tilesets/field.tsx"/>
+ <tileset firstgid="2471" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="2711" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="2855" source="../tilesets/element.tsx"/>
+ <tileset firstgid="3095" source="../tilesets/village-abandoned.tsx"/>
+ <tileset firstgid="3335" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="3336" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="3710" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="3820" source="../tilesets/dungeon.tsx"/>
  <layer id="1" name="ground" width="40" height="40">
   <data encoding="csv">
 3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,3634,

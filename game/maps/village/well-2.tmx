@@ -4,14 +4,14 @@
   <property name="music" value="37 - Dark Forest"/>
   <property name="name" value="Hunter's Tent"/>
  </properties>
- <tileset firstgid="1" source="tilesets/interior.tsx"/>
- <tileset firstgid="321" source="tilesets/camp.tsx"/>
- <tileset firstgid="528" source="tilesets/collision.tsx"/>
- <tileset firstgid="529" source="tilesets/interior-floor.tsx"/>
- <tileset firstgid="903" source="tilesets/house.tsx"/>
- <tileset firstgid="1662" source="tilesets/collision-shapes.tsx"/>
- <tileset firstgid="1686" source="tilesets/element.tsx"/>
- <tileset firstgid="1926" source="tilesets/floor-detail.tsx"/>
+ <tileset firstgid="1" source="../tilesets/interior.tsx"/>
+ <tileset firstgid="321" source="../tilesets/camp.tsx"/>
+ <tileset firstgid="528" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="529" source="../tilesets/interior-floor.tsx"/>
+ <tileset firstgid="903" source="../tilesets/house.tsx"/>
+ <tileset firstgid="1662" source="../tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="1686" source="../tilesets/element.tsx"/>
+ <tileset firstgid="1926" source="../tilesets/floor-detail.tsx"/>
  <layer id="7" name="ground" width="9" height="9">
   <data encoding="csv">
 0,827,827,827,827,827,827,827,0,

@@ -3,19 +3,19 @@
  <properties>
   <property name="music" value="4 - Village"/>
  </properties>
- <tileset firstgid="1" source="tilesets/floor.tsx"/>
- <tileset firstgid="573" source="tilesets/water.tsx"/>
- <tileset firstgid="1049" source="tilesets/nature.tsx"/>
- <tileset firstgid="1553" source="tilesets/house.tsx"/>
- <tileset firstgid="2312" source="tilesets/floor-detail.tsx"/>
- <tileset firstgid="2392" source="tilesets/water-ripples.tsx"/>
- <tileset firstgid="2396" source="tilesets/field.tsx"/>
- <tileset firstgid="2471" source="tilesets/relief.tsx"/>
- <tileset firstgid="2711" source="tilesets/relief-detail.tsx"/>
- <tileset firstgid="2855" source="tilesets/element.tsx"/>
- <tileset firstgid="3095" source="tilesets/village-abandoned.tsx"/>
- <tileset firstgid="3335" source="tilesets/collision.tsx"/>
- <tileset firstgid="3336" source="tilesets/dungeon.tsx"/>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1553" source="../tilesets/house.tsx"/>
+ <tileset firstgid="2312" source="../tilesets/floor-detail.tsx"/>
+ <tileset firstgid="2392" source="../tilesets/water-ripples.tsx"/>
+ <tileset firstgid="2396" source="../tilesets/field.tsx"/>
+ <tileset firstgid="2471" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="2711" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="2855" source="../tilesets/element.tsx"/>
+ <tileset firstgid="3095" source="../tilesets/village-abandoned.tsx"/>
+ <tileset firstgid="3335" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="3336" source="../tilesets/dungeon.tsx"/>
  <layer id="1" name="ground" width="40" height="40">
   <data encoding="csv">
 245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,245,
@@ -476,7 +476,7 @@
   <object id="54" x="272.795" y="368.866" width="1.58142" height="0.790709"/>
   <object id="56" name="frog" x="273.585" y="257.771" width="29.2562" height="29.2562">
    <properties>
-    <property name="script" type="file" value="frog.lisp"/>
+    <property name="script" type="file" value="../frog.lisp"/>
    </properties>
   </object>
   <object id="58" name="to-overworld" x="0" y="624" width="640" height="16">

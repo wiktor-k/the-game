@@ -4,17 +4,17 @@
   <property name="music" value="13 - Mystical"/>
   <property name="name" value="Old Cellar"/>
  </properties>
- <tileset firstgid="1" source="tilesets/floor.tsx"/>
- <tileset firstgid="573" source="tilesets/water.tsx"/>
- <tileset firstgid="1049" source="tilesets/relief.tsx"/>
- <tileset firstgid="1289" source="tilesets/relief-detail.tsx"/>
- <tileset firstgid="1433" source="tilesets/nature.tsx"/>
- <tileset firstgid="1937" source="tilesets/element.tsx"/>
- <tileset firstgid="2177" source="tilesets/wall-simple.tsx"/>
- <tileset firstgid="2287" source="tilesets/dungeon.tsx"/>
- <tileset firstgid="2335" source="tilesets/collision.tsx"/>
- <tileset firstgid="2336" source="tilesets/collision-shapes.tsx"/>
- <tileset firstgid="2360" source="tilesets/house.tsx"/>
+ <tileset firstgid="1" source="../tilesets/floor.tsx"/>
+ <tileset firstgid="573" source="../tilesets/water.tsx"/>
+ <tileset firstgid="1049" source="../tilesets/relief.tsx"/>
+ <tileset firstgid="1289" source="../tilesets/relief-detail.tsx"/>
+ <tileset firstgid="1433" source="../tilesets/nature.tsx"/>
+ <tileset firstgid="1937" source="../tilesets/element.tsx"/>
+ <tileset firstgid="2177" source="../tilesets/wall-simple.tsx"/>
+ <tileset firstgid="2287" source="../tilesets/dungeon.tsx"/>
+ <tileset firstgid="2335" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="2336" source="../tilesets/collision-shapes.tsx"/>
+ <tileset firstgid="2360" source="../tilesets/house.tsx"/>
  <layer id="1" name="ground" width="10" height="8">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,

@@ -1,12 +1,14 @@
 # Maps
 
 Maps are made in [Tiled](https://www.mapeditor.org) and converted by
-`game/build.rs` at build time: open a map here (`village.tmx`, the houses,
-`cave.tmx`, `forest.tmx`), edit, save, `cargo run`. Scripts are described
+`game/build.rs` at build time: open a map here (`village/village.tmx`, the
+houses beside it, `caves/cave.tmx`, `forest/forest.tmx`), edit, save,
+`cargo run`. Scripts are described
 in [`script/README.md`](../../script/README.md). The short version, as
-tables: [`OVERVIEW.md`](OVERVIEW.md). Maps may go in folders here, one per
-location say; a map is named by its file name alone, so no two may share
-one, and a script file is found next to its map.
+tables: [`OVERVIEW.md`](OVERVIEW.md). Maps go in folders here, one per
+location; a map is named by its file name alone, so no two may share
+one. A script file is found from its map's folder: beside it, or
+`../frog.lisp` for one on maps in several.
 
 ## Layers, places and map properties
 

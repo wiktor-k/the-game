@@ -1326,7 +1326,7 @@ mod tests {
     /// A test's errors land on its steps: a script command, a skill.
     #[test]
     fn test_errors_land_on_their_step() {
-        let path = game("maps/ambush.lisp");
+        let path = game("maps/forest/ambush.lisp");
         let src = "(on touch (say \"Hi\"))\n(test \"t\"\n  (interact)\n  (give no-such-thing))\n";
         let found = diagnostics(&path, src, &HashMap::new());
         assert_eq!(found.len(), 1, "{found:?}");
@@ -1341,7 +1341,7 @@ mod tests {
     /// file shows in what's open too, named.
     #[test]
     fn errors_land_on_their_line() {
-        let path = game("maps/ambush.lisp");
+        let path = game("maps/forest/ambush.lisp");
         let src = "(on touch\n  (say \"Hi\")\n  (give no-such-thing))\n";
         let found = diagnostics(&path, src, &HashMap::new());
         assert_eq!(found.len(), 1);

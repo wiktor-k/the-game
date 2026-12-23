@@ -1,17 +1,20 @@
 # How a Tiled map becomes the game
 
-**tl;dr**: `game/build.rs` reads every `maps/*.tmx` at build time and
+**tl;dr**: `game/build.rs` reads every `.tmx` under `maps/` at build time and
 turns each into a `pub static NAME: MapData` in generated Rust. Tiles go
 into one atlas, layers into `u16` arrays, collision into `u8` arrays,
 objects into NPCs, warps, zones and points. Nothing is parsed at run
-time. A bad map fails the build with `maps/x.tmx: …`. Details and
+time. A bad map fails the build with `maps/…/x.tmx: …`. Details and
 examples: [`README.md`](README.md).
 
 ## The map
 
 - 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
-- Maps may sit in folders under `maps/`, e.g. one per location. The id
-  is the file stem alone (`maps/cave/cave2.tmx` → `cave2`), so stems
+- Maps sit in folders under `maps/`, one per location: `village/` (and
+  its houses), `caves/`, `forest/` (the bridge, the tent, the burrow),
+  `grod/`; the overworld at the top, with `frog.lisp`, the frog's script
+  on maps in several of them. The id
+  is the file stem alone (`maps/caves/cave2.tmx` → `cave2`), so stems
   must be unique (the build says if not). Warps, `(warp …)` and saves
   use it. Paths in a map (tilesets, script files) are relative to its
   own folder; Tiled updates the tileset paths when a map is moved with it.
