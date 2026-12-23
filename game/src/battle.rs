@@ -4809,7 +4809,7 @@ impl Battle {
                 let hp = u32::from(stats.hp);
                 let color = match hp * 4 / max {
                     0 => ui::RED,
-                    1 => YELLOW,
+                    1 => ui::YELLOW,
                     _ => ui::GREEN,
                 };
                 let full = (hp * 12).div_ceil(max);
@@ -5648,8 +5648,6 @@ const REACHED_TAG: Rgb565 = Rgb565::new(16, 30, 4);
 /// Room on the left of the turns for a ▶ by those doing a double.
 const POINTER: u32 = 4;
 const DOING_TAG: Rgb565 = Rgb565::new(10, 46, 31);
-/// A health bar between a half and a quarter full.
-const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 
 /// Commands or items, `entries` lines, at the bottom left, or the top.
 fn menu_window(size: Size, entries: usize, width: u32, top: bool) -> Rectangle {

@@ -85,6 +85,11 @@ impl Map {
         Size::new(self.data.width, self.data.height) * TILE as u32
     }
 
+    /// The waters to fish in, its `fishing` rectangles.
+    pub fn waters(&self) -> &'static [Water] {
+        self.data.fishing
+    }
+
     /// The water to fish in at `at`, if any and not frozen over.
     pub fn fishing_at(&self, at: Point) -> Option<&'static Water> {
         if self.iced(at.x.div_euclid(TILE), at.y.div_euclid(TILE)) {

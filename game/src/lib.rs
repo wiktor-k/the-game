@@ -434,6 +434,8 @@ pub struct Game {
     duel: Option<Duel>,
     /// Fishing, while the player does.
     fishing: Option<Fishing>,
+    /// The fish in the map's waters.
+    pond: fishing::Pond,
     /// The hand last played, to start with next time.
     hand: heapless::Vec<(u8, u8), { cards::HAND }>,
     /// Cards opponents won, to win back.
@@ -920,6 +922,7 @@ impl Game {
             cards: cards::Collection::default(),
             duel: None,
             fishing: None,
+            pond: fishing::Pond::default(),
             hand: heapless::Vec::new(),
             taken: Taken::new(),
             wins: duel::Wins::new(),
@@ -1002,6 +1005,7 @@ impl Game {
         };
         // Started on an exit, as if arrived there.
         game.arrived = game.map.warp_at(game.player.feet());
+        game.stock_pond();
         game.start_music();
         game.reset_trail();
         game.settle();
@@ -1764,7 +1768,7 @@ impl Game {
         }
         // Fishing takes A and B.
         if self.fishing.is_some() && self.dialogue.is_none() {
-            self.update_fishing(pressed);
+            self.update_fishing(input.a, pressed);
             (pressed.a, pressed.b) = (false, false);
         }
         // A reads on through the text, or talks to whoever is in front; with
@@ -2591,61 +2595,51 @@ impl Game {
     /// the Cards to keep it in.
     fn pick(&mut self, choices: &[(Gain, u8)]) -> Option<Gain> {
         let case = self.inventory[assets::CARD_CASE] > 0;
-        let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
-        let total: u32 = choices.iter().filter(can).map(|&(_, w)| u32::from(w)).sum();
-        let mut pick = npc::roll(&mut self.rng) % total.max(1);
-        for &(gain, weight) in choices.iter().filter(can) {
-            match pick.checked_sub(u32::from(weight)) {
-                Some(rest) => pick = rest,
-                None => return Some(gain),
-            }
-        }
-        None
+        items::pick(choices, case, &mut self.rng)
     }
 
-    /// Facing water, the rod goes out with a worm or the like on it; with
-    /// none left, it says so.
+    /// Fish in the map's waters, each one of their catches.
+    fn stock_pond(&mut self) {
+        let case = self.inventory[assets::CARD_CASE] > 0;
+        // Seeded by the game's dice, not rolling them.
+        self.pond = fishing::Pond::stock(&self.map, case, self.rng);
+    }
+
+    /// Facing water, A held charges a cast, with a worm or the like to put
+    /// on; with none left, it says so.
     fn cast(&mut self) {
         let (feet, dir) = (self.player.feet(), self.player.dir);
-        let raining = self.raining_here();
-        let Some(fishing) = Fishing::cast(&self.map, feet, dir, raining, &mut self.rng) else {
+        let Some(fishing) = Fishing::charge(&self.map, feet, dir) else {
             return;
         };
-        match &mut self.inventory[assets::BAIT] {
+        match self.inventory[assets::BAIT] {
             0 => self.dialogue = Some(Dialogue::new(assets::NO_BAIT_SAY, None)),
-            bait => {
-                *bait -= 1;
-                self.fishing = Some(fishing);
-                self.play(Sfx::Slash);
-            }
+            _ => self.fishing = Some(fishing),
         }
     }
 
-    /// A tick of fishing: a catch goes in the bag (or the Cards) and is held
-    /// up; one that got away says so.
-    fn update_fishing(&mut self, pressed: Buttons) {
+    /// A tick of fishing, A `held` or not: a fish that bites takes the
+    /// bait; a catch goes in the bag (or the Cards) and is held up; one
+    /// that got away, or a line that snapped, says so.
+    fn update_fishing(&mut self, held: bool, pressed: Buttons) {
         let Some(fishing) = &mut self.fishing else {
             return;
         };
-        let catches = fishing.catches;
-        match fishing.update(pressed, &mut self.rng) {
-            fishing::Step::Fishing(sound) => {
-                if let Some(sfx) = sound {
-                    self.play(sfx);
-                }
+        let cup = self.inventory[assets::FIRST_CATCH] == 0;
+        let eager = self.map.rain() && self.flags[usize::from(assets::RAINING)];
+        match fishing.update(&mut self.pond, &self.map, held, pressed, cup, eager) {
+            fishing::Step::Nothing => {}
+            fishing::Step::Sound(sfx) => self.play(sfx),
+            fishing::Step::Bite => {
+                let bait = &mut self.inventory[assets::BAIT];
+                *bait = bait.saturating_sub(1);
+                self.play(Sfx::Hit);
             }
-            fishing::Step::Hooked => {
-                let what = self.catch(catches);
+            fishing::Step::Caught(what) => {
                 match what {
-                    Gain::Item(item) => {
-                        let n = &mut self.inventory[item];
-                        items::add(n, 1);
-                    }
+                    Gain::Item(item) => items::add(&mut self.inventory[item], 1),
                     Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
                     Gain::Cards => {}
-                }
-                if let Some(fishing) = &mut self.fishing {
-                    fishing.hold_up(what);
                 }
                 if what == Gain::Item(assets::FIRST_CATCH) {
                     self.dialogue = Some(Dialogue::new(assets::FIRST_CATCH_SAY, None));
@@ -2655,18 +2649,13 @@ impl Game {
                 self.fishing = None;
                 self.dialogue = Some(Dialogue::new("It got away...", None));
             }
+            fishing::Step::Snapped => {
+                self.fishing = None;
+                self.dialogue = Some(Dialogue::new("The line snapped!", None));
+                self.play(Sfx::Denied);
+            }
             fishing::Step::Done => self.fishing = None,
         }
-    }
-
-    /// What's on the hook: the Silver Cup while the player hasn't got it,
-    /// otherwise one of the water's `catches` by how often (a card only with
-    /// the Cards).
-    fn catch(&mut self, catches: &[(Gain, u8)]) -> Gain {
-        if self.inventory[assets::FIRST_CATCH] == 0 {
-            return Gain::Item(assets::FIRST_CATCH);
-        }
-        self.pick(catches).unwrap_or(catches[0].0)
     }
 
     /// The game of cards is over: a card changes hands, unless it was
@@ -2796,6 +2785,7 @@ impl Game {
         (self.camera_on, self.panning) = (None, false);
         self.staged.clear();
         (self.pick, self.bumped, self.fishing) = (Pick::None, None, None);
+        self.stock_pond();
         self.start_music();
         self.reset_trail();
         self.settle();
@@ -3174,6 +3164,8 @@ impl Game {
     }
 
     fn update_npcs(&mut self) {
+        let case = self.inventory[assets::CARD_CASE] > 0;
+        self.pond.swim(&self.map, case, self.fishing.is_some());
         self.hide_by_flags();
         // Hidden NPCs are on a level nobody else is.
         let presence = |npc: &Npc| {
@@ -3752,6 +3744,22 @@ impl Game {
                 for (n, &at) in torches.unwrap_or_default().iter().enumerate() {
                     dark::draw_torch(&mut world, at, n, time_ms)?;
                 }
+                // Fish in the water: the water again, darker, through their
+                // shapes; under ice, the ice over them.
+                for (at, shape) in self.pond.shadows() {
+                    let mut shade = Shade {
+                        inner: &mut world,
+                        at,
+                        shape: &shape,
+                        light: fishing::SHADOW_LIGHT,
+                        dark: true,
+                    };
+                    let area = Rectangle::new(at, Size::new(10, 10));
+                    self.map.draw_shadow(&mut shade, 0..=0, &area, time_ms)?;
+                    for npc in flat.clone() {
+                        npc.actor.draw(&mut shade)?;
+                    }
+                }
             }
             // Shadows on it, under everyone: the ground again, darker, and
             // what stands on it over them.
@@ -3759,6 +3767,8 @@ impl Game {
                 let mut shade = Shade {
                     inner: &mut world,
                     at,
+                    shape: &scaled::SHADOW,
+                    light: scaled::SHADOW_LIGHT,
                     dark: true,
                 };
                 let area = Rectangle::new(at, SHADOW_SIZE);
@@ -10587,28 +10597,31 @@ mod npc_tests {
 
     /// The test map with water along its top two rows to fish in, the
     /// player below it facing it, with 10 worms; `flowing` water flows.
-    /// In the rain, fish bite twice as soon: never later than half the
-    /// longest wait.
+    /// In the rain, fish notice the float twice as soon.
     #[test]
-    fn fish_bite_sooner_in_the_rain() {
-        let longest = |rain: bool| {
+    fn fish_notice_sooner_in_the_rain() {
+        let noticing = |rain: bool| {
             let mut game = by_water(false, rain);
             game.flags[usize::from(assets::RAINING)] = true;
+            game.inventory[assets::FIRST_CATCH] = 1;
             (1..60u32)
                 .map(|seed| {
-                    game.rng = seed.wrapping_mul(2_654_435_761) | 1;
-                    (game.fishing, game.inventory[assets::BAIT]) = (None, 1);
-                    game.cast();
-                    game.fishing
-                        .as_ref()
-                        .and_then(Fishing::waiting_for)
+                    game.pond = fishing::Pond::stock(&game.map, false, seed);
+                    game.pond.clear();
+                    let (_, float) = cast_for(&mut game, 0);
+                    game.pond
+                        .put(float + Point::new(4, 0), 0, Gain::Item(0), false);
+                    (0..1000)
+                        .position(|_| {
+                            game.update(NONE);
+                            game.fishing.as_ref().is_some_and(Fishing::noticed)
+                        })
                         .unwrap()
                 })
-                .max()
-                .unwrap()
+                .sum::<usize>()
         };
-        assert!(longest(true) <= 150, "in the rain: {}", longest(true));
-        assert!(longest(false) > 150, "dry: {}", longest(false));
+        let (wet, dry) = (noticing(true), noticing(false));
+        assert!(wet * 3 < dry * 2, "in the rain {wet}, dry {dry}");
     }
 
     fn by_the_water(flowing: bool) -> Game {
@@ -10649,9 +10662,22 @@ mod npc_tests {
         game
     }
 
+    /// Casts, A held `ticks` ticks first, till the float's in the water:
+    /// how far out it is and where.
+    fn cast_for(game: &mut Game, ticks: u32) -> (i32, Point) {
+        game.fishing = None;
+        game.inventory[assets::FISHING_ROD] = 1;
+        crate::tests::press(game, A, ticks + 1);
+        game.update(NONE);
+        while game.fishing.as_ref().is_some_and(|f| !f.waiting()) {
+            game.update(NONE);
+        }
+        game.fishing.as_ref().map(Fishing::out).expect("no cast")
+    }
+
     /// Waits for a bite, at most as long as one can take.
     fn wait_for_a_bite(game: &mut Game) {
-        for _ in 0..400 {
+        for _ in 0..1000 {
             if game.fishing.as_ref().is_some_and(|f| f.biting()) {
                 return;
             }
@@ -10660,17 +10686,32 @@ mod npc_tests {
         panic!("nothing bit");
     }
 
-    /// Each cast takes a worm; without one, there's no casting.
+    /// Held longer, the cast goes farther, as far as the bar was full;
+    /// past full, it comes back.
     #[test]
-    fn a_worm_a_cast() {
+    fn casting_farther_the_longer_a_is_held() {
+        let mut game = by_the_water(false);
+        let (short, _) = cast_for(&mut game, 10);
+        let (long, _) = cast_for(&mut game, 45);
+        let (back, _) = cast_for(&mut game, 90);
+        assert!(short < long && back < long, "{short} {long} {back}");
+    }
+
+    /// The bait's taken only by a fish biting: reeled in before, it's
+    /// kept; without any, there's no casting.
+    #[test]
+    fn a_worm_a_bite() {
         use crate::tests::{item_index, said, tap};
         let mut game = by_the_water(false);
         let worms = item_index("worms");
-        game.inventory[assets::FISHING_ROD] = 1;
         game.inventory[worms] = 1;
-        tap(&mut game, A);
-        assert!(game.fishing.is_some());
-        assert_eq!(game.inventory[worms], 0);
+        cast_for(&mut game, 10);
+        tap(&mut game, Buttons { b: true, ..NONE });
+        assert!(game.fishing.is_none());
+        assert_eq!(game.inventory[worms], 1, "reeled in, the worm gone");
+        cast_for(&mut game, 10);
+        wait_for_a_bite(&mut game);
+        assert_eq!(game.inventory[worms], 0, "a bite, the worm kept");
         game.fishing = None;
         tap(&mut game, A);
         assert!(game.fishing.is_none(), "cast without bait");
@@ -10682,9 +10723,9 @@ mod npc_tests {
         assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
     }
 
-    /// With the rod, facing water, A casts; a bite hooked in time is the
-    /// Silver Cup the first time, held up with a note, the hero in the
-    /// item pose; then what the water has, never a card without the Cards.
+    /// The first catch is the Silver Cup: the nearest fish comes at once,
+    /// bites at once, and reeled in all the way the line doesn't snap.
+    /// Held up with a note, the hero in the item pose, saying so.
     #[test]
     fn fishing_up_the_silver_cup() {
         use crate::tests::{said, tap};
@@ -10696,11 +10737,26 @@ mod npc_tests {
         tap(&mut game, A);
         assert!(game.fishing.is_none(), "fished in the grass");
         game.player.dir = Dir::Up;
-        tap(&mut game, A);
-        assert!(game.fishing.is_some());
+        cast_for(&mut game, 30);
         let feet = game.player.feet();
-        wait_for_a_bite(&mut game);
-        tap(&mut game, A);
+        for _ in 0..200 {
+            if game.fishing.as_ref().is_some_and(|f| f.biting()) {
+                break;
+            }
+            game.update(NONE);
+        }
+        assert!(
+            game.fishing.as_ref().is_some_and(|f| f.biting()),
+            "slow to bite"
+        );
+        game.update(A);
+        assert!(game.fishing.as_ref().is_some_and(Fishing::fighting));
+        for _ in 0..1000 {
+            if game.fishing.as_ref().is_none_or(Fishing::holding_up) {
+                break;
+            }
+            game.update(A);
+        }
         assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
         assert_eq!(game.inventory[assets::FIRST_CATCH], 1);
         assert_eq!(
@@ -10708,28 +10764,75 @@ mod npc_tests {
             Some(&Note::Got(Gain::Item(assets::FIRST_CATCH), 1))
         );
         assert_eq!(game.player.feet(), feet, "walked off fishing");
-        // Held up while saying so.
+        // Held up while saying so, A let go first.
+        game.update(NONE);
         assert!(said(&mut game, 3).contains("that's where it is"));
         assert!(game.fishing.is_some(), "put away before reading");
         for _ in 0..70 {
             game.update(NONE);
         }
         assert!(game.fishing.is_none(), "still holding it up");
-        let catches = game.map.fishing_at(Point::new(8, 8)).unwrap().catches;
-        for _ in 0..200 {
-            assert_eq!(game.catch(catches), Gain::Item(0));
-        }
-        game.inventory[assets::CARD_CASE] = 1;
-        assert!((0..2000).any(|_| matches!(game.catch(catches), Gain::Card(_))));
+    }
+
+    /// A fish hooked and reeled in while calm, let go while it thrashes or
+    /// the line's strained, is landed: what it is, gone from the water,
+    /// another coming later. Reeled in all along, the line snaps.
+    #[test]
+    fn reeling_in_a_fish() {
+        let land = |game: &mut Game, steady: bool| {
+            game.inventory[assets::FIRST_CATCH] = 1;
+            game.pond.clear();
+            let (_, float) = cast_for(game, 30);
+            game.pond
+                .put(float + Point::new(2, 0), 0, Gain::Item(0), true);
+            wait_for_a_bite(game);
+            game.update(A);
+            for _ in 0..3000 {
+                let Some(fishing) = &game.fishing else {
+                    break;
+                };
+                if fishing.holding_up() {
+                    break;
+                }
+                let reel = !steady || fishing.calm();
+                game.update(if reel { A } else { NONE });
+            }
+        };
+        let mut game = by_the_water(false);
+        land(&mut game, true);
+        assert!(
+            game.fishing.as_ref().is_some_and(Fishing::holding_up),
+            "not landed"
+        );
+        assert_eq!(game.inventory[0], 1);
+        assert_eq!(game.pond.fish().count(), 0, "still in the water");
+        crate::tests::press(&mut game, NONE, 700);
+        assert_eq!(game.pond.fish().count(), 1, "none came back");
+        let mut game = by_the_water(false);
+        land(&mut game, false);
+        assert!(game.fishing.is_none());
+        let text = game.dialogue.as_ref().map(|d| d.text);
+        assert_eq!(text, Some("The line snapped!"));
+    }
+
+    /// Fish far from the float don't come.
+    #[test]
+    fn far_fish_dont_come() {
+        let mut game = by_the_water(false);
+        game.inventory[assets::FIRST_CATCH] = 1;
+        game.pond.clear();
+        let (_, float) = cast_for(&mut game, 0);
+        game.pond
+            .put(float + Point::new(60, 0), 0, Gain::Item(0), true);
+        crate::tests::press(&mut game, NONE, 1000);
+        assert!(game.fishing.as_ref().is_some_and(|f| !f.noticed()));
     }
 
     /// A bite left too long gets away, and says so.
     #[test]
     fn a_slow_hand_loses_the_fish() {
-        use crate::tests::tap;
         let mut game = by_the_water(false);
-        game.inventory[assets::FISHING_ROD] = 1;
-        tap(&mut game, A);
+        cast_for(&mut game, 10);
         wait_for_a_bite(&mut game);
         for _ in 0..40 {
             game.update(NONE);
@@ -10740,6 +10843,21 @@ mod npc_tests {
         assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
     }
 
+    /// Fish swim about their own waters, the village's, and stay in them.
+    #[test]
+    fn fish_stay_in_their_water() {
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(350, 256));
+        let waters = assets::VILLAGE.fishing;
+        assert!(game.pond.fish().count() >= waters.len(), "no fish");
+        for _ in 0..1000 {
+            game.update(NONE);
+            for (at, water) in game.pond.fish() {
+                let area = waters[usize::from(water)].area;
+                assert!(area.contains(at), "{at} out of {area:?}");
+            }
+        }
+    }
+
     /// No casting on ice: the water ahead frozen over, A doesn't cast.
     /// Flowing water doesn't freeze.
     #[test]
@@ -10747,8 +10865,8 @@ mod npc_tests {
         use crate::tests::tap;
         let mut game = by_the_water(false);
         game.inventory[assets::FISHING_ROD] = 1;
-        let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
-        let at = map::tile_of(float);
+        let near = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
+        let at = map::tile_of(game.player.feet() + Point::new(10, -near));
         assert!(game.map.freeze(at.x, at.y), "no water to freeze at {at}");
         assert!(Fishing::water(&game.map, game.player.feet(), Dir::Up).is_none());
         tap(&mut game, A);

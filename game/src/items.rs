@@ -356,6 +356,21 @@ impl ItemDef {
 /// Most of one item the player can carry.
 pub const MAX_COUNT: u8 = 99;
 
+/// One of `choices` by how often, out of their sum; a card only with the
+/// Cards to keep it in (`case`).
+pub fn pick(choices: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<Gain> {
+    let can = |&&(gain, _): &&(Gain, u8)| case || !matches!(gain, Gain::Card(_));
+    let total: u32 = choices.iter().filter(can).map(|&(_, w)| u32::from(w)).sum();
+    let mut pick = crate::npc::roll(rng) % total.max(1);
+    for &(gain, weight) in choices.iter().filter(can) {
+        match pick.checked_sub(u32::from(weight)) {
+            Some(rest) => pick = rest,
+            None => return Some(gain),
+        }
+    }
+    None
+}
+
 /// Adds `n` to how many there are of an item or card, `count`, up to
 /// [`MAX_COUNT`].
 pub fn add(count: &mut u8, n: u8) {

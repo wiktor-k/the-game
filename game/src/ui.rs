@@ -25,6 +25,9 @@ pub const GREY: Rgb565 = Rgb565::new(18, 37, 22);
 /// Numbers going up, like healing, and down.
 pub const GREEN: Rgb565 = Rgb565::new(10, 63, 10);
 pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
+/// Between green and red, as a health bar between a half and a quarter
+/// full.
+pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);

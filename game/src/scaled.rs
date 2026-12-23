@@ -176,17 +176,21 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Gray<'_, D> {
     }
 }
 
-/// A shadow's shape, a row of 12 pixels each, the leftmost the highest bit.
-const SHADOW: [u16; 7] = [0x0f0, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x0f0];
+/// Someone's shadow: its shape, a row of pixels each, the leftmost the
+/// highest bit; and how light the ground is in it, in eighths.
+pub const SHADOW: [u16; 7] = [0x0f00, 0x7fe0, 0xfff0, 0xfff0, 0xfff0, 0x7fe0, 0x0f00];
 pub const SHADOW_SIZE: Size = Size::new(12, 7);
-/// How light the ground is in a shadow, in eighths.
-const SHADOW_LIGHT: u8 = 5;
+pub const SHADOW_LIGHT: u8 = 5;
 
 /// Draw target that draws only inside a shadow with its top left at `at`,
 /// darker: the ground drawn again through it is the ground in the shade.
 pub struct Shade<'a, D> {
     pub inner: &'a mut D,
     pub at: Point,
+    /// Its shape, a row of up to 16 pixels each, the leftmost the highest
+    /// bit, and how light the ground is in it, in eighths.
+    pub shape: &'a [u16],
+    pub light: u8,
     /// Whether what's drawn now is darkened, or only drawn as it is: the
     /// ground is, what stands on it isn't.
     pub dark: bool,
@@ -206,10 +210,12 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shade<'_, D> {
     where
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
-        let (at, light) = (self.at, if self.dark { SHADOW_LIGHT } else { 8 });
+        let (at, light, shape) = (self.at, if self.dark { self.light } else { 8 }, self.shape);
         let inside = move |p: Point| {
             let Point { x, y } = p - at;
-            (0..12).contains(&x) && (0..7).contains(&y) && SHADOW[y as usize] & (0x800 >> x) != 0
+            (0..16).contains(&x)
+                && usize::try_from(y)
+                    .is_ok_and(|y| shape.get(y).is_some_and(|row| row & (0x8000 >> x) != 0))
         };
         let pixels = pixels
             .into_iter()
