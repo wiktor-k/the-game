@@ -61,6 +61,8 @@ pub enum Does {
     Wait(u16),
     Cast(usize),
     Play(usize),
+    /// These notes played on the Pan Flute, a tune.
+    Tune(&'static [u8]),
     Learn {
         skill: usize,
         mastered: bool,
@@ -270,7 +272,8 @@ impl Play {
                 Ok(())
             }
             Does::Cast(skill) => self.cast(skill),
-            Does::Play(song) => self.play(song),
+            Does::Play(song) => self.play(Some(song), assets::SONGS[song].notes),
+            Does::Tune(notes) => self.play(None, notes),
             Does::Learn {
                 skill,
                 mastered,
@@ -776,7 +779,7 @@ impl Play {
 
     /// The song played on the Pan Flute, up from the bag if it isn't;
     /// chosen if it's to be; till it's put away, then on.
-    fn play(&mut self, song: usize) -> Result<(), String> {
+    fn play(&mut self, song: Option<usize>, notes: &[u8]) -> Result<(), String> {
         if self.game.flute.is_none() {
             self.game.flute_up(flute::Flute::new());
         }
@@ -784,10 +787,12 @@ impl Play {
         let flags = &self.game.flags;
         let learnt = |s: usize| flags[usize::from(assets::SONGS[s].flag)];
         let known: Vec<usize> = (0..assets::SONGS.len()).filter(|&s| learnt(s)).collect();
+        // The song chosen; for a tune, any, to play on.
         if let Some(top) = self.game.flute.as_ref().and_then(flute::Flute::choosing) {
-            let to = (known.iter())
-                .position(|&s| s == song)
-                .ok_or("not learnt")?;
+            let to = match song {
+                Some(song) => known.iter().position(|&s| s == song).ok_or("not learnt")?,
+                None => top,
+            };
             for _ in 0..top.abs_diff(to) {
                 self.tap(buttons(
                     |b| if to > top { b.down = true } else { b.up = true },
@@ -795,7 +800,7 @@ impl Play {
             }
             self.tap(button(A));
         }
-        for &n in assets::SONGS[song].notes {
+        for &n in notes {
             // The notes are on the buttons in TEST_BUTTONS's order, but B.
             self.tap(button(if n < 5 { n } else { n + 1 }));
         }

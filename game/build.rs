@@ -2685,6 +2685,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Wait(ticks) => Ok(format!("Does::Wait({ticks})")),
             TestDoes::Cast(id) => Ok(format!("Does::Cast({})", skill(id))),
             TestDoes::Play(id) => Ok(format!("Does::Play({})", song(id))),
+            TestDoes::Tune(notes) => Ok(format!("Does::Tune(&{notes:?})")),
             TestDoes::Learn {
                 skill: id,
                 mastered,

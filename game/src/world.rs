@@ -32,6 +32,8 @@ const HITBOX: Size = Size::new(10, 7);
 /// a monster; talking and casting are as the game does, ahead of the feet.
 const MONSTER: i32 = 24;
 const CAST: i32 = 48;
+/// How far a tune on the Pan Flute is heard, feet to feet, as `SONG_REACH`.
+const SONG: i32 = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Class {
@@ -170,8 +172,8 @@ struct World {
     warps_from: Vec<Vec<BTreeSet<usize>>>,
     rules: Vec<Rule>,
     /// Per map, per NPC: the walkable components it's talked to, touched,
-    /// cast at or met from.
-    near: Vec<Vec<[BTreeSet<usize>; 4]>>,
+    /// cast at, met or heard from.
+    near: Vec<Vec<[BTreeSet<usize>; 5]>>,
 }
 
 struct Rule {
@@ -367,8 +369,8 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
     let grid = Grid { w, h, comp };
     // Warps, from where their area holds the feet.
     let mut warps_from = vec![BTreeSet::new(); data.warps.len()];
-    // NPCs: from where they're talked to, touched, cast at, met.
-    let mut near = vec![[(); 4].map(|_| BTreeSet::new()); data.npcs.len()];
+    // NPCs: from where they're talked to, touched, cast at, met, heard.
+    let mut near = vec![[(); 5].map(|_| BTreeSet::new()); data.npcs.len()];
     let boxes: Vec<Rectangle> = data.npcs.iter().map(|def| npc_hitbox(map, def)).collect();
     for level in 0..levels {
         for y in 0..h {
@@ -389,7 +391,7 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
                 }
                 for (i, npc) in boxes.iter().enumerate() {
                     let gap = gap(&me, npc);
-                    if gap > CAST + 16 {
+                    if gap > SONG.max(CAST + 16) {
                         continue;
                     }
                     // Facing it: just ahead, or across a counter, as
@@ -410,7 +412,9 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
                             .step_by(4)
                             .any(|d| target.contains(ahead(dir, d)))
                     });
-                    for (k, near_enough) in [talk, gap == 0, cast, gap <= MONSTER]
+                    let d = data.npcs[i].feet - feet;
+                    let heard = d.x * d.x + d.y * d.y <= SONG * SONG;
+                    for (k, near_enough) in [talk, gap == 0, cast, gap <= MONSTER, heard]
                         .into_iter()
                         .enumerate()
                     {
@@ -832,6 +836,10 @@ fn walk(world: &World) -> Have {
                 }
                 Trigger::Touch => reached(1) || reached(0),
                 Trigger::Cast => reached(2),
+                // A tune played nearby on the Pan Flute.
+                Trigger::Event(e) if crate::flute::tune(e).is_some() => {
+                    have.items.contains_key(&(assets::PAN_FLUTE as u16)) && reached(4)
+                }
                 Trigger::Event(e) => have.events.contains_key(&(rule.map, e)),
             };
             if triggered && rule.path.needs.iter().all(|&n| have.has(n)) {
@@ -1324,6 +1332,7 @@ fn src_comp(world: &World, have: &Have, src: Src) -> Option<usize> {
         Trigger::Touch if def.monster.is_some() => 3,
         Trigger::Touch => 1,
         Trigger::Cast => 2,
+        Trigger::Event(e) if crate::flute::tune(e).is_some() => 4,
         Trigger::Start | Trigger::Event(_) => return anywhere(rule.map),
     };
     let near = &world.near[rule.map][rule.npc][k];

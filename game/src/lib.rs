@@ -2914,20 +2914,33 @@ impl Game {
         }
     }
 
-    /// Whether the Pan Flute, and a song learnt, would do something here:
-    /// someone near enough to hear it who'd react, a monster for a song
-    /// that lulls or sets dancing, rain for one that clears it, or a dry
-    /// day where it can rain for one that brings it.
+    /// Whether the Pan Flute would do something here: someone near enough
+    /// to hear it listening for a tune; or with a song learnt, someone
+    /// who'd react to songs, a monster for a song that lulls or sets
+    /// dancing, rain for one that clears it, or a dry day where it can
+    /// rain for one that brings it.
     fn flute_useful(&self) -> bool {
+        let feet = self.player.feet();
+        let near = |npc: &&Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
+        let tune = |npc: &Npc| {
+            npc.def
+                .events
+                .iter()
+                .any(|&(e, _)| flute::tune(e).is_some())
+        };
+        if self.inventory[assets::PAN_FLUTE] == 0 {
+            return false;
+        }
+        if self.npcs.iter().filter(near).any(tune) {
+            return true;
+        }
         let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];
-        if self.inventory[assets::PAN_FLUTE] == 0 || !(0..assets::SONGS.len()).any(learnt) {
+        if !(0..assets::SONGS.len()).any(learnt) {
             return false;
         }
         let does = |effect: OnMap| {
             (0..assets::SONGS.len()).any(|s| learnt(s) && assets::SONGS[s].map == Some(effect))
         };
-        let feet = self.player.feet();
-        let near = |npc: &&Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
         let listens = |npc: &Npc| npc.def.events.iter().any(|&(e, _)| e.starts_with("song:"));
         let lulls = does(OnMap::Sleep) || does(OnMap::Dance);
         let sleepy = |npc: &Npc| npc.monster.is_some() && !npc.asleep && !npc.danced && lulls;
@@ -2944,16 +2957,32 @@ impl Game {
 
     /// A tick of the Pan Flute, up: its notes, and a song played back then
     /// heard, or in a battle doing what it does there; or one taught,
-    /// learnt if played right.
+    /// learnt if played right; or a tune someone near listens for heard.
     fn update_flute(&mut self, pressed: Buttons) {
         let Some(flute) = &mut self.flute else {
             return;
         };
         let flags = &self.flags;
         let step = flute.update(pressed, |s| flags[usize::from(assets::SONGS[s].flag)]);
+        let feet = self.player.feet();
+        let listening = |played: &[u8]| {
+            let near = |npc: &&Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
+            let tune = |npc: &Npc| {
+                npc.def
+                    .events
+                    .iter()
+                    .any(|&(e, _)| flute::ends_tune(e, played))
+            };
+            self.npcs.iter().filter(near).any(tune)
+        };
         match step {
             flute::Step::Nothing => return,
-            flute::Step::Note(n) => return self.play(assets::NOTE_SFX[usize::from(n)]),
+            flute::Step::Note(n) => {
+                if flute.own().is_some_and(listening) {
+                    flute.heard();
+                }
+                return self.play(assets::NOTE_SFX[usize::from(n)]);
+            }
             flute::Step::Cursor => return self.play(Sfx::Cursor),
             flute::Step::Turn => return self.play(Sfx::Page),
             // Only logged, for now.
@@ -2978,6 +3007,7 @@ impl Game {
         }
         match step {
             flute::Step::Away(Some(song)) => self.sing(song),
+            flute::Step::Heard(played) => self.hear(&played),
             flute::Step::Taught(right) => {
                 let song = self.teach.take().map(usize::from);
                 match song.filter(|_| right) {
@@ -3001,6 +3031,24 @@ impl Game {
         };
         let _ = self.audio.push(quiet);
         self.play(Sfx::Open);
+    }
+
+    /// A tune of the player's own played on the Pan Flute, the notes
+    /// `played`: those within `SONG_REACH` listening for it hear it, their
+    /// `(on song (notes …))` running. Nobody else minds.
+    fn hear(&mut self, played: &[u8]) {
+        let feet = self.player.feet();
+        let near = |npc: &&mut Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
+        for npc in self.npcs.iter_mut().filter(near) {
+            let tune = npc
+                .def
+                .events
+                .iter()
+                .find(|&&(e, _)| flute::ends_tune(e, played));
+            if let Some(&(event, _)) = tune {
+                npc.trigger(event);
+            }
+        }
     }
 
     /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
@@ -10495,6 +10543,41 @@ mod npc_tests {
         };
         assert!(heard(0), "not heard nearby");
         assert!(!heard(SONG_REACH), "heard from afar");
+    }
+
+    /// A tune someone nearby listens for, `(on song (notes …))`: with no
+    /// song learnt the flute's of use there; played, the last notes the
+    /// tune, it's heard, the flute put away and their section run. Other
+    /// notes, nothing.
+    #[test]
+    fn a_tune_heard_nearby() {
+        use crate::tests::{press, tap};
+        let mut game = alone_with(NpcDef {
+            ops: &[Op::Say("Open!"), Op::End],
+            talk: None,
+            events: &[("song:133", 0)],
+            ..NPC_MAP.npcs[0]
+        });
+        game.inventory[assets::PAN_FLUTE] = 1;
+        assert!(game.flute_useful(), "of no use");
+        let note = |n: usize| {
+            let mut b = NONE;
+            *[&mut b.down, &mut b.left, &mut b.right, &mut b.up][n] = true;
+            b
+        };
+        game.flute_up(flute::Flute::new());
+        for n in [0, 1, 3] {
+            tap(&mut game, note(n));
+        }
+        press(&mut game, NONE, 60);
+        assert!(game.dialogue.is_none() && game.flute.is_some(), "heard");
+        for n in [1, 3, 3] {
+            tap(&mut game, note(n));
+        }
+        assert!(game.flute.is_some(), "put away at once");
+        press(&mut game, NONE, 60);
+        assert!(game.flute.is_none(), "still up");
+        assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Open!"));
     }
 
     /// The Pan Flute from the bag: the menu closed, the Lullaby, the one

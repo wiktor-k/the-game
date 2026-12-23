@@ -104,6 +104,11 @@ Sections:
 - `(on song id …)`: when a song from `songs.lisp` is played on the Pan
   Flute nearby, see `teach-song`; as an event. `(on song else …)`: any
   song without a section of its own.
+- `(on song (left up up down right right) …)`: when these notes are
+  played on the Pan Flute nearby, a tune of the player's own, as soon as
+  the last one sounds (no song needs learning). Its notes as a song's (see
+  `songs.lisp`), 3 to 13; no song may end the way it goes, nor it the way
+  a song goes. `(on song else …)` doesn't run for it.
 
 Scripts run alongside the game: a text box doesn't stop anything, and
 walking away closes it (further than `TALK_RANGE`, or a little further than
@@ -1422,7 +1427,8 @@ one named. Steps:
 - `(wait)`, `(wait ticks)`: a second, or so many ticks.
 - `(cast skill)`: Y, the skill picked and cast, then on as `interact`.
 - `(play song)`: the song on the Pan Flute (up from the bag, chosen if
-  there's a choice), then on as `interact`.
+  there's a choice), then on as `interact`. `(play (left up up …))`:
+  these notes, a tune.
 - `(learn skill)`, `(master skill)`, `(learn skill character)`: learnt by
   the leader, or by someone in the party; mastered.
 - `(learn-song song)`.

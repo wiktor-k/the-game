@@ -601,7 +601,11 @@ to it: where it began, a third or fifth above, or by a step), each 0 to
 song learnt's, it plays back in its rhythm (its `(beats …)`, tenths of
 a second each), lit on the staff, and the flute's put away: NPCs within
 `SONG_REACH` pixels run their `(on song id …)`, or `(on song else …)`
-for a song without one (`Game::sing`): the Kappa, the Mole, the hen, the
+for a song without one (`Game::sing`). Notes played ending as a tune
+someone within `SONG_REACH` listens for (`(on song (notes …))`, its event
+`song:` and a digit each note, `flute::tune`) are heard at once, a song
+learnt or not: the flute's put away a moment later, and their section
+runs (`Game::hear`); the flute's of use near them. The Kappa, the Mole, the hen, the
 frog, the monk, the thief, the elder, the miner and his wife react to
 some, with a bubble (the Kappa plays along); the miner gives the Iron
 Anklet for his waking song, Frere Jacques. A song's `(map …)` does more:
@@ -834,7 +838,9 @@ walkable areas by the game's own collision, joined by warps and by gates
 needs on the way to what it gives. A gate is out of the way once its
 `unless` flag is set, or the flag its start section hides it on (`(on
 start (when rubble-cleared (hide)))`). Water that freezes is walked on
-once Ice can be cast (a scroll of it got), sliding not followed. From
+once Ice can be cast (a scroll of it got), sliding not followed. A
+tune's section runs with the Pan Flute got, from where it's heard; songs'
+don't run. From
 the start (where `start.lisp`'s new-game wakes the leader, with what it
 gives) it opens up in
 rounds, each item with where it first comes from, and reports what's never

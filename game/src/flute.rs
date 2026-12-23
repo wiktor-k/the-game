@@ -3,7 +3,8 @@
 //! and the songs from `songs.lisp` once learnt, played by their notes in
 //! a row; learnt by playing them after their notes shown. Any other notes
 //! are a song of the player's own, over after a pause, and graded (see
-//! [`melody`]).
+//! [`melody`]); or a tune someone nearby listens for, heard as soon as
+//! it's played (`(on song (notes …))`).
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -157,6 +158,8 @@ pub struct Flute {
     /// In battle: a note that begins no song learnt misses, and the turn
     /// with it; the songs show what they do.
     battle: bool,
+    /// The notes played heard as a tune: put away after a moment.
+    heard: bool,
 }
 
 /// What a tick of the flute does.
@@ -178,6 +181,23 @@ pub enum Step {
     /// A song of the player's own over, a pause after its notes or the
     /// staff full: how it went; back to choosing.
     Free(melody::Grade),
+    /// Put away after a tune someone listens for: its notes.
+    Heard(heapless::Vec<u8, MAX_NOTES>),
+}
+
+/// The notes of the tune `event` is for, a digit each, if it's an
+/// `(on song (notes …))`'s, "song:" and the digits; a song's isn't.
+pub fn tune(event: &str) -> Option<&[u8]> {
+    let digits = event.strip_prefix("song:")?.as_bytes();
+    (!digits.is_empty() && digits.iter().all(u8::is_ascii_digit)).then_some(digits)
+}
+
+/// Whether the notes `played` end with the tune `event` is for.
+pub fn ends_tune(event: &str, played: &[u8]) -> bool {
+    tune(event).is_some_and(|tune| {
+        let end = played.len().checked_sub(tune.len());
+        end.is_some_and(|end| (played[end..].iter().zip(tune)).all(|(&n, &d)| b'0' + n == d))
+    })
 }
 
 /// The songs `learnt`, in `songs.lisp`'s order.
@@ -223,6 +243,19 @@ impl Flute {
         }
     }
 
+    /// The notes played so far while they're the player's own: not a song
+    /// played back or taught, nor in battle.
+    pub fn own(&self) -> Option<&[u8]> {
+        let own = !self.battle && self.taught.is_none() && self.song.is_none();
+        own.then_some(&self.played)
+    }
+
+    /// The notes played heard as a tune: no more, and a moment later it's
+    /// put away.
+    pub fn heard(&mut self) {
+        (self.heard, self.over) = (true, Some(0));
+    }
+
     /// Back to choosing a song, the notes played gone (with a song or
     /// none learnt, back to playing).
     fn choose(&mut self) {
@@ -251,6 +284,7 @@ impl Flute {
             };
             return match (*t >= wait, self.taught) {
                 (false, _) => Step::Nothing,
+                (true, _) if self.heard => Step::Heard(self.played.clone()),
                 (true, Some(song)) => Step::Taught(self.played == SONGS[song].notes),
                 (true, None) if self.battle => Step::Missed,
                 (true, None) => {
@@ -767,6 +801,38 @@ mod tests {
             flute.update(only(|b| b.a = true), learnt);
             play(&mut flute, &[3, 3, 3, 3]);
             assert!(!matches!(wait(&mut flute), Some((_, Step::Free(_)))));
+        }
+    }
+
+    /// A tune, by its event's digits, at the end of the notes played;
+    /// heard, no more notes, and put away a moment later with them. Not in
+    /// battle nor while being taught.
+    #[test]
+    fn a_tune_heard() {
+        assert_eq!(tune("song:133"), Some(&b"133"[..]));
+        assert_eq!((tune("song:else"), tune("song:")), (None, None));
+        let mut flute = Flute::new();
+        for n in [0, 1, 3, 3] {
+            assert_eq!(flute.update(press(n), |_| false), Step::Note(n));
+        }
+        let own = flute.own().unwrap();
+        assert!(ends_tune("song:133", own) && ends_tune("song:0133", own));
+        assert!(!ends_tune("song:13", own) && !ends_tune("song:00133", own));
+        flute.heard();
+        assert_eq!(
+            flute.update(press(2), |_| false),
+            Step::Nothing,
+            "played on"
+        );
+        let heard =
+            (0..2 * AFTER).find_map(|_| match flute.update(Buttons::default(), |_| false) {
+                Step::Nothing => None,
+                step => Some(step),
+            });
+        assert_eq!(heard, Some(Step::Heard(flute.played.clone())));
+        assert_eq!(flute.played, [0, 1, 3, 3]);
+        for flute in [Flute::battle(), Flute::teaching(crate::assets::LULLABY)] {
+            assert!(flute.own().is_none());
         }
     }
 }

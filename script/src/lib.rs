@@ -2093,8 +2093,38 @@ pub enum SongEffect {
 pub const NOTES: [&str; 7] = ["down", "left", "right", "up", "a", "x", "y"];
 /// The most notes a song has, and the fewest.
 pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=13;
-/// The flag a song learnt sets, this before its id.
+/// The flag a song learnt sets, this before its id; and the event an
+/// `(on song …)` runs on, this before the song's id, or a tune's notes.
 pub const SONG_FLAG: &str = "song:";
+
+/// The event `(on song (notes …) …)` runs on, a tune of the player's own
+/// heard: [`SONG_FLAG`], then a digit each note, see [`NOTES`].
+pub fn tune_event(notes: &[u8]) -> String {
+    let digits: String = notes.iter().map(|&n| char::from(b'0' + n)).collect();
+    format!("{SONG_FLAG}{digits}")
+}
+
+/// The notes `list` names, each a button, see [`NOTES`]: from 3 to 13 of
+/// them, as a song's.
+fn notes(list: &[Expr], at: Pos) -> Result<Vec<u8>, String> {
+    let notes = (list.iter())
+        .map(|note| {
+            let name = symbol(note)?;
+            let n = NOTES.iter().position(|&n| n == name);
+            n.map(|n| n as u8).ok_or_else(|| {
+                format!("line {}: no note {name} ({})", note.pos(), NOTES.join(", "))
+            })
+        })
+        .collect::<Result<Vec<u8>, String>>()?;
+    if !SONG_NOTES.contains(&notes.len()) {
+        return Err(format!(
+            "line {at}: a song has {} to {} notes",
+            SONG_NOTES.start(),
+            SONG_NOTES.end()
+        ));
+    }
+    Ok(notes)
+}
 
 /// The songs in `src`: `(song id "Name" (notes …) (beats …) "About
 /// it.")`, each note a button, see [`NOTES`], and how long it lasts, in
@@ -2144,22 +2174,7 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
         let ("notes", notes, at) = form(notes)? else {
             return Err(format!("line {line}: expected (notes …)"));
         };
-        let notes = (notes.iter())
-            .map(|note| {
-                let name = symbol(note)?;
-                let n = NOTES.iter().position(|&n| n == name);
-                n.map(|n| n as u8).ok_or_else(|| {
-                    format!("line {}: no note {name} ({})", note.pos(), NOTES.join(", "))
-                })
-            })
-            .collect::<Result<Vec<u8>, String>>()?;
-        if !SONG_NOTES.contains(&notes.len()) {
-            return Err(format!(
-                "line {at}: a song has {} to {} notes",
-                SONG_NOTES.start(),
-                SONG_NOTES.end()
-            ));
-        }
+        let notes = self::notes(notes, at)?;
         if let Some(other) =
             (songs.iter()).find(|o| o.notes.ends_with(&notes) || notes.ends_with(&o.notes))
         {
@@ -2993,6 +3008,8 @@ pub enum TestDoes {
     Cast(String),
     /// The song so named played on the Pan Flute; then on as `Talk`.
     Play(String),
+    /// These notes played on the Pan Flute, a tune; then on as `Talk`.
+    Tune(Vec<u8>),
     /// The skill learnt, mastered or not, by the leader or a party member.
     Learn {
         skill: String,
@@ -3215,6 +3232,7 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
                 TestDoes::Wait(ticks.first().map_or(Ok(60), |t| int(t, 1..=9999))? as u16)
             }
             ("cast", [skill]) => TestDoes::Cast(symbol(skill)?.to_owned()),
+            ("play", [Expr::List(list, at)]) => TestDoes::Tune(notes(list, *at)?),
             ("play", [song]) => TestDoes::Play(symbol(song)?.to_owned()),
             ("learn" | "master", [skill, who @ ..]) if who.len() <= 1 => TestDoes::Learn {
                 skill: symbol(skill)?.to_owned(),
@@ -3627,16 +3645,30 @@ impl<'a> Compiler<'a> {
             }
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
             // The Pan Flute playing a song nearby; `else`, any song without
-            // a section of its own.
+            // a section of its own; or a tune of the player's own, by its
+            // notes, that no song ends as, nor it as a song.
             ("on", Some("song"), false) => {
-                let song = args.get(1).map(symbol).transpose()?.unwrap_or_default();
-                if song != "else" && !self.songs.iter().any(|s| s.id == song) {
-                    let at = args.get(1).map_or(line, Expr::pos);
-                    return Err(format!("line {at}: no song {song}"));
-                }
-                let event = format!("{SONG_FLAG}{song}");
+                let event = match args.get(1) {
+                    Some(Expr::List(list, at)) => {
+                        let notes = notes(list, *at)?;
+                        let clash = (self.songs.iter())
+                            .find(|s| s.notes.ends_with(&notes) || notes.ends_with(&s.notes));
+                        if let Some(song) = clash {
+                            return Err(format!("line {at}: the tune ends as {} goes", song.id));
+                        }
+                        tune_event(&notes)
+                    }
+                    arg => {
+                        let song = arg.map(symbol).transpose()?.unwrap_or_default();
+                        if song != "else" && !self.songs.iter().any(|s| s.id == song) {
+                            let at = arg.map_or(line, Expr::pos);
+                            return Err(format!("line {at}: no song {song}"));
+                        }
+                        format!("{SONG_FLAG}{song}")
+                    }
+                };
                 if script.events.iter().any(|(e, _)| *e == event) {
-                    return Err(format!("line {line}: (on song {song} …) defined twice"));
+                    return Err(format!("line {line}: the same (on song …) twice"));
                 }
                 script.events.push((event, start));
                 2
@@ -5683,6 +5715,28 @@ mod tests {
         assert!(matches!(script.ops[1], Op::JumpIf { flag: f, value: false, .. } if f == flag));
         assert_eq!(script.events[0].0, "song:lullaby");
         assert!(err("(on song nope (say \"a\"))").contains("no song nope"));
+    }
+
+    /// `(on song (notes …) …)`: a tune of the player's own heard, an event
+    /// by its notes; as many as a song has, ending as no song goes nor a
+    /// song as it goes. Played in a test by its notes.
+    #[test]
+    fn tunes_heard() {
+        let mut flags = Flags::default();
+        let src = "(on song (left up up down right right) (say \"Open!\"))";
+        let script = compile(src, &mut flags, defs()).unwrap();
+        assert_eq!(script.events[0].0, "song:133022");
+        assert!(err("(on song (left up) (say \"a\"))").contains("3 to 13 notes"));
+        assert!(err("(on song (left b up) (say \"a\"))").contains("no note b"));
+        let lullaby = "(on song (up right a up right) (say \"a\"))";
+        assert!(err(lullaby).contains("ends as lullaby"));
+        let longer = "(on song (down a up right a up right) (say \"a\"))";
+        assert!(err(longer).contains("ends as lullaby"));
+        let twice = "(on song (left up up) (say \"a\")) (on song (left up up) (say \"b\"))";
+        assert!(err(twice).contains("twice"));
+        let test = r#"(test "t" (play (left up up down)))"#;
+        let test = &super::tests(test, None, Defs::default()).unwrap()[0];
+        assert_eq!(test.steps[0].does, TestDoes::Tune(vec![1, 3, 3, 0]));
     }
 
     /// What `arg` says goes where is what the compiler takes there: an
