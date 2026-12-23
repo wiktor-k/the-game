@@ -814,6 +814,23 @@ script goes on. The Burrow's Kappa, in a loop:
     (wait 40)))
 ```
 
+## `hum`
+
+```
+(hum (note …))
+```
+
+Map. Hums the notes, a button each as in `(on song (left up …))`, 3 to 13
+of them, in the Pan Flute's voice, two a second; the script goes on once
+they're done. Mom, for someone to play it back to her:
+
+```lisp
+(on start
+  (loop
+    (one-of (wait 480) (wait 840))
+    (hum (a right down))))
+```
+
 ## `lead`
 
 ```

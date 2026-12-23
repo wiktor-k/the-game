@@ -27,14 +27,17 @@ pub fn sfx_code(out_dir: &Path) -> String {
     for (name, _) in SFX {
         writeln!(code, "    {name},").unwrap();
     }
-    // The Pan Flute's notes after them, no script's.
+    // The Pan Flute's notes after them: a script's `(hum …)` plays them.
     for n in 0..FLUTE.len() {
         writeln!(code, "    Note{n},").unwrap();
     }
-    code +=
-        "}\n/// Every `Sfx`, in order, for scripts' `(sound …)`.\npub const SFX_ALL: &[Sfx] = &[";
+    code += "}\n/// Every `Sfx`, in order, for scripts' `(sound …)` and `(hum …)`.\n\
+         pub const SFX_ALL: &[Sfx] = &[";
     for (name, _) in SFX {
         write!(code, "Sfx::{name}, ").unwrap();
+    }
+    for n in 0..FLUTE.len() {
+        write!(code, "Sfx::Note{n}, ").unwrap();
     }
     code += "];\npub static SFX: &[Sound] = &[\n";
     for (name, file) in SFX {

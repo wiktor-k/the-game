@@ -2120,6 +2120,9 @@ pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=13;
 /// `(on song …)` runs on, this before the song's id, or a tune's notes.
 pub const SONG_FLAG: &str = "song:";
 
+/// Ticks each note of a `(hum (notes …))` lasts.
+const HUM_TICKS: u16 = 30;
+
 /// The event `(on song (notes …) …)` runs on, a tune of the player's own
 /// heard: [`SONG_FLAG`], then a digit each note, see [`NOTES`].
 pub fn tune_event(notes: &[u8]) -> String {
@@ -4352,6 +4355,18 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::Spread);
             }
+            // The flute's notes come after the other sounds, see `SFX_ALL`.
+            "hum" if !self.monster => {
+                arity(1..=1)?;
+                let Expr::List(list, at) = &args[0] else {
+                    return Err(format!("line {line}: expected (hum (left up …))"));
+                };
+                for note in notes(list, *at)? {
+                    let sound = self.sounds.len() + usize::from(note);
+                    self.ops.push(Op::Sound(sound as u16));
+                    self.ops.push(Op::Wait(HUM_TICKS));
+                }
+            }
             "notes" if !self.monster => {
                 arity(0..=0)?;
                 self.ops.push(Op::Notes);
@@ -6437,6 +6452,8 @@ mod tests {
         assert!(
             err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom, item)")
         );
+        assert!(err("(on interact (hum (a b c)))").contains("no note b"));
+        assert!(err("(on interact (hum a))").contains("expected (hum"));
         let geared =
             &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
         assert_eq!(geared.gear, ["sai", "gi"]);
@@ -6635,6 +6652,12 @@ mod tests {
         assert_eq!(flags.names(), ["here:a-dry", "here:b-dry"]);
         assert!(script.ops.contains(&Op::Say("Hi from Ashby".into())));
         assert!(script.ops.contains(&Op::Wait(3)));
+        // Two sounds before the flute's notes: up is its fourth.
+        let hum = compile("(on interact (hum (up a down)))", &mut flags, defs).unwrap();
+        assert_eq!(
+            hum.ops[..4],
+            [Op::Sound(5), Op::Wait(30), Op::Sound(6), Op::Wait(30)]
+        );
         let err = |src| compile(src, &mut Flags::default(), defs).unwrap_err();
         assert_eq!(
             err("(on interact\n  (set prop:mine))"),

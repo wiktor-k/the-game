@@ -1,6 +1,6 @@
 ; Mom, at home: an allowance, the Amulet as the Hero first leaves, her old
-; card once it's found in the bookshelf, and cooking once the Gold Cup's
-; found.
+; card once it's found in the bookshelf, cooking once the Gold Cup's found,
+; and a tune she hums.
 
 (const i-have-an-idea "I have an idea")
 (const not-now "Not now")
@@ -24,6 +24,17 @@
   (say "Now off you go. The elder is waiting!")
   (set got-amulet)
   (walk up 1)
+  (face down))
+
+; She hums as she works; played back to her on the Pan Flute, she knows it.
+(on start
+  (loop
+    (one-of (wait 480) (wait 600) (wait 720) (wait 840))
+    (hum (a right down))))
+
+(on song (a right down)
+  (face player)
+  (say "That tune... your grandfather hummed it, walking me home along the river.")
   (face down))
 
 (on interact

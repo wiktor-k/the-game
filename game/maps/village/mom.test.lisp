@@ -67,3 +67,11 @@
   (answer "{i-have-an-idea}")
   (pick onigiri)
   (expect (up menu)))
+
+(test "her tune, played back to her"
+  (set got-allowance)
+  (at Mom)
+  (play (a right down))
+  (expect (said "your grandfather hummed it"))
+  (play (a right down))
+  (expect (said "your grandfather hummed it")))
