@@ -1801,10 +1801,12 @@ impl Game {
             && self.pick == Pick::None
             && self.fishing.is_none()
             && self.holding.is_none();
-        let (a, y, x) = match free {
-            true => (self.a_does(), self.y_lit(), self.recent.is_some()),
-            false => (false, false, false),
+        let (a, y) = match free {
+            true => (self.a_does(), self.y_lit()),
+            false => (false, false),
         };
+        // X as soon as what came is held up, as it works then (above).
+        let x = self.recent.is_some() && self.dialogue.is_none() && !locked;
         let fade = self.hints.fade;
         self.hints = Hints {
             a,
@@ -4865,8 +4867,9 @@ mod tests {
     }
 
     /// X while a note like "Got Big Sword" is up, or a moment after, lit
-    /// in the action buttons' hint, opens the bag on that item, the note
-    /// gone; later, on the first.
+    /// in the action buttons' hint from the start, the item still held
+    /// up, opens the bag on that item, the note gone; later, on the
+    /// first.
     #[test]
     fn x_after_got_opens_the_bag_on_it() {
         let (apple, sword) = (item_index("apple"), item_index("big-sword"));
@@ -4879,7 +4882,9 @@ mod tests {
         let open_after = |after: u16| {
             let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
             (game.inventory[apple], game.inventory[sword]) = (1, 1);
+            // As when it comes in: its note, and held up.
             let _ = game.notes.push_back(Note::Got(Gain::Item(sword), 1));
+            game.holding = Some((sword, 0));
             tap(&mut game, Buttons::default());
             if after > 0 {
                 while !game.notes.is_empty() {
