@@ -68,6 +68,7 @@ pub enum Does {
     Sleep,
     Fight(bool),
     FullHp(bool),
+    Foes(u8, bool),
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
@@ -219,6 +220,7 @@ impl Play {
                 | Does::Sells(..)
                 | Does::Up(..)
                 | Does::FullHp(_)
+                | Does::Foes(..)
         ) {
             self.settle();
             self.heard.clear();
@@ -322,6 +324,13 @@ impl Play {
                     stats.hp = stats.hp.min(hp);
                 }
                 Ok(())
+            }
+            Does::Foes(n, want) => {
+                let foes = self.game.battle.as_ref().map(|b| b.enemy_count());
+                match (foes == Some(usize::from(n))) == want {
+                    true => Ok(()),
+                    false => Err(format!("foes {foes:?}")),
+                }
             }
             Does::FullHp(want) => {
                 let hp: Vec<(u16, u16)> =

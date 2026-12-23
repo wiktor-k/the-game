@@ -1319,6 +1319,7 @@ A test's `expect`, besides the map's (see Tests):
 - `(on-map id)`: the party's on the map `id`.
 - `(sells item)`: a shop's up, selling `item`.
 - `(full-hp)`: everyone in the party at full HP.
+- `(foes n)`: a fight's up, with `n` foes in it.
 - `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them),
   `giving` (the Cards, to give from), `flute` or `save` (the slots) is up.
 

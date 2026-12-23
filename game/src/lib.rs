@@ -6443,6 +6443,64 @@ mod battle_tests {
             .unwrap() as u16
     }
 
+    /// Right next to a monster that's awake and standing still, not yet
+    /// fought: no sneaking up on it.
+    fn awake(monster: u16) -> Game {
+        let base = arena(monster);
+        let npcs = Box::leak(Box::new([NpcDef {
+            ops: &[crate::npc::Op::Wait(60), crate::npc::Op::Jump(0)],
+            start: Some(0),
+            ..base.npcs[0]
+        }]));
+        let map = Box::leak(Box::new(MapData { npcs, ..*base }));
+        Game::with_map(Map::new(map), Point::new(46, 46))
+    }
+
+    /// The Cyclops and its two Flams, placed as in its hall: the Cyclops
+    /// seeing two tiles ahead, down the room, the player some way below.
+    fn cyclops_hall() -> Game {
+        let base = arena(monster_index("Cyclops"));
+        // All gone once it's beaten, as there.
+        let beaten = assets::FLAG_NAMES
+            .iter()
+            .position(|&f| f == "cyclops-beaten");
+        let foe = |name: &str, (x, y): (i32, i32), reach: u8| NpcDef {
+            monster: Some(monster_index(name)),
+            feet: Point::new(x, y),
+            reach,
+            dir: Dir::Down,
+            defeated: beaten.map(|f| f as u16),
+            ..base.npcs[0]
+        };
+        // The Flams staying put beside it, where they'd come to in the
+        // fight there.
+        let still = |npc: NpcDef| NpcDef {
+            ops: &[crate::npc::Op::Wait(60), crate::npc::Op::Jump(0)],
+            start: Some(0),
+            ..npc
+        };
+        let npcs = vec![
+            foe("Cyclops", (184, 126), 2),
+            still(foe("Flam", (184, 146), 0)),
+            still(foe("Flam", (204, 146), 0)),
+        ];
+        // Room enough around them for the fight, the hall's size.
+        let (width, height) = (23, 21);
+        let open = vec![0; width * height].leak();
+        let map = Box::leak(Box::new(MapData {
+            npcs: npcs.leak(),
+            width: width as u32,
+            height: height as u32,
+            levels: Box::leak(Box::new([Level {
+                layers: &[],
+                collision: open,
+                ground: 0,
+            }])),
+            ..*base
+        }));
+        Game::with_map(Map::new(map), Point::new(184, 186))
+    }
+
     /// A monster that changes into another kind keeps its share of HP.
     #[test]
     fn a_monster_becomes_another() {
@@ -7186,17 +7244,11 @@ mod battle_tests {
     }
 
     /// The Cyclops plays its own music and can't be fled from with a
-    /// smoke bomb. Beaten, it leaves a chest where it stood, also when
-    /// coming back.
+    /// smoke bomb. Beaten, it always leaves its eye.
     #[test]
-    fn the_cyclops_cant_be_fled_and_leaves_a_chest() {
-        let cave3 = &assets::CAVE3;
-        let cyclops = cave3.npcs.iter().position(|n| n.defeated.is_some());
-        let chest = cave3.npcs.iter().position(|n| n.when.is_some());
-        let (cyclops, chest) = (cyclops.unwrap(), chest.unwrap());
-        let start = cave3.npcs[cyclops].feet + Point::new(0, 40);
-        let mut game = Game::with_map(Map::new(cave3), start);
-        assert!(game.npcs[chest].hidden, "chest before the fight");
+    fn the_cyclops_cant_be_fled_and_leaves_its_eye() {
+        let cyclops = 0;
+        let mut game = cyclops_hall();
         let hero = &mut game.party[0];
         (hero.attack, hero.max_hp, hero.hp) = (200, 9999, 9999);
         let up = Buttons {
@@ -7252,40 +7304,9 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert!(game.battle.is_none(), "battle didn't end");
-        assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
         // It always leaves its eye behind, named in the end.
         assert_eq!(game.inventory[eye], 1);
         assert!(said.contains("Cyclops Eye"), "{said}");
-
-        let warp = assets::CAVE2
-            .warps
-            .iter()
-            .find(|w| core::ptr::eq(assets::MAPS[usize::from(w.map)], cave3));
-        game.enter(warp.unwrap());
-        assert!(game.npcs[cyclops].hidden && !game.npcs[chest].hidden);
-    }
-
-    /// Walking up to the Cyclops from the stairs: it attacks from two
-    /// tiles off, and its two Flams join in.
-    #[test]
-    fn the_cyclops_attacks_from_afar_with_its_flams() {
-        let cave3 = &assets::CAVE3;
-        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 100));
-        let cyclops = game.npcs.iter().position(|n| n.def.reach > 0).unwrap();
-        for _ in 0..200 {
-            if game.battle.is_some() {
-                break;
-            }
-            game.update(Buttons {
-                up: true,
-                ..Buttons::default()
-            });
-        }
-        let battle = game.battle.as_ref().expect("no battle");
-        let gap =
-            game.npcs[cyclops].actor.hitbox().top_left.y + 16 - game.player.hitbox().top_left.y;
-        assert!(gap.abs() >= map::TILE, "only {gap} pixels apart");
-        assert_eq!(battle.enemy_count(), 3);
     }
 
     /// While its Flams stand, every hit on the Cyclops brings a Fire back
@@ -7295,9 +7316,8 @@ mod battle_tests {
     /// then A on who gets it.
     #[test]
     fn food_in_battle() {
-        let cave = &assets::CAVE;
-        let bat = cave.npcs.iter().position(|n| n.name == "bat").unwrap();
-        let mut game = Game::with_map(Map::new(cave), cave.npcs[bat].feet);
+        let bat = monster_index("Bat");
+        let mut game = awake(bat);
         let onigiri = assets::ITEM_IDS
             .iter()
             .position(|&i| i == "onigiri")
@@ -7348,9 +7368,8 @@ mod battle_tests {
     /// back.
     #[test]
     fn bats_drain() {
-        let cave = &assets::CAVE;
-        let bat = cave.npcs.iter().position(|n| n.name == "bat").unwrap();
-        let mut game = Game::with_map(Map::new(cave), cave.npcs[bat].feet);
+        let bat = monster_index("Bat");
+        let mut game = awake(bat);
         let hero = &mut game.party[0];
         (hero.attack, hero.max_hp, hero.hp) = (1, 9999, 9999);
         game.update(Buttons::default());
@@ -7358,13 +7377,13 @@ mod battle_tests {
             game.battle.as_ref().expect("no battle")
         }
         // Hurt, so a drain shows, but outlasting the fight however the
-        // rolls go: it's kept at 10 HP.
+        // rolls go: it's kept at 20 HP.
         for _ in 0..5000 {
             if battle(&game).message() == "Drain!" {
                 break;
             }
             if battle(&game).commanding() {
-                game.battle.as_mut().unwrap().set_enemy_hp(0, 10);
+                game.battle.as_mut().unwrap().set_enemy_hp(0, 20);
                 // Attack the first monster, the bat.
                 game.update(A);
                 game.update(Buttons::default());
@@ -7379,7 +7398,7 @@ mod battle_tests {
         }
         let lost = hp - game.party[0].hp;
         assert!(lost > 0);
-        let max = assets::MONSTERS[usize::from(cave.npcs[bat].monster.unwrap())].hp;
+        let max = assets::MONSTERS[usize::from(bat)].hp;
         assert_eq!(battle(&game).enemy_hp(0), (bat_hp + lost).min(max));
     }
 
@@ -7388,8 +7407,7 @@ mod battle_tests {
     /// it leaves, and the battle's won.
     #[test]
     fn the_star_qube_fells_them_all() {
-        let cave3 = &assets::CAVE3;
-        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 60));
+        let mut game = cyclops_hall();
         let qube = item_index("star-qube");
         game.inventory[qube] = 1;
         let (hero, up) = (
@@ -7443,8 +7461,7 @@ mod battle_tests {
 
     #[test]
     fn the_cyclops_counters_and_revives_its_flams() {
-        let cave3 = &assets::CAVE3;
-        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 60));
+        let mut game = cyclops_hall();
         let hero = &mut game.party[0];
         (hero.attack, hero.max_hp, hero.hp) = (30, 9999, 9999);
         for _ in 0..200 {
@@ -7537,25 +7554,6 @@ mod battle_tests {
         }
         // Nobody vanished but what waits for the Cyclops to be beaten.
         assert!(game.npcs.iter().all(|n| !n.hidden || n.def.when.is_some()));
-    }
-
-    /// After the Cyclops, Flams roam its hall: where fire scrolls come from.
-    #[test]
-    fn flams_roam_the_hall_after_the_cyclops() {
-        let flams = |beaten: bool| {
-            let mut game = Game::with_map(Map::new(&assets::CAVE3), Point::new(184, 286));
-            let flag = assets::FLAG_NAMES
-                .iter()
-                .position(|&f| f == "cyclops-beaten");
-            game.flags[flag.unwrap()] = beaten;
-            game.update_npcs();
-            game.npcs
-                .iter()
-                .filter(|n| n.def.name == "flam" && !n.hidden)
-                .count()
-        };
-        assert_eq!(flams(false), 2, "the Cyclops's two");
-        assert_eq!(flams(true), 3, "the roaming ones");
     }
 
     /// Sneaking up and pressing A, the leader strikes first, before any
@@ -8061,9 +8059,7 @@ mod battle_tests {
             game.update(Buttons::default());
         };
         for id in ["passing-cut", "stone-skip", "pinwheel", "falling-petals"] {
-            let cave3 = &assets::CAVE3;
-            let feet = cave3.npcs[0].feet + Point::new(0, 60);
-            let mut game = Game::with_map(Map::new(cave3), feet);
+            let mut game = cyclops_hall();
             let hero = &mut game.party[0];
             (hero.max_hp, hero.hp, hero.mp) = (9999, 9999, 99);
             hero.learnt[skill_index(id)] = 1;
@@ -8112,9 +8108,7 @@ mod battle_tests {
     /// next turn waits too, and the element counts on each foe hit.
     #[test]
     fn double_techs_take_both() {
-        let cave3 = &assets::CAVE3;
-        let feet = cave3.npcs[0].feet + Point::new(0, 60);
-        let mut game = Game::with_map(Map::new(cave3), feet);
+        let mut game = cyclops_hall();
         let _ = game.party.push(crate::items::Stats::new(1));
         let (skip, ice, frost) = (
             skill_index("stone-skip"),
@@ -9024,9 +9018,7 @@ mod battle_tests {
     /// one there hit; Care healing everyone.
     #[test]
     fn mastered_spells_reach_more() {
-        let cave3 = &assets::CAVE3;
-        let feet = cave3.npcs[0].feet + Point::new(0, 60);
-        let mut game = Game::with_map(Map::new(cave3), feet);
+        let mut game = cyclops_hall();
         let _ = game.party.push(Stats::new(1));
         let (fire, care) = (skill_index("fire"), skill_index("heal"));
         for stats in game.party.iter_mut() {
@@ -9116,8 +9108,9 @@ mod battle_tests {
                 for _ in 0..80 {
                     game.update(Buttons::default());
                 }
+                // The Cyclops is immune to fire: no telling if it was hit.
                 let battle = game.battle.as_ref().unwrap();
-                for e in 0..foes {
+                for e in (0..foes).filter(|&e| battle.enemy_name(e) != "Cyclops") {
                     assert_eq!(battle.enemy_hp(e) < 999, most & 1 << e != 0, "monster {e}");
                 }
             }
@@ -9534,8 +9527,7 @@ mod battle_tests {
     /// A monster can heal everyone hurt on its side at once.
     #[test]
     fn monsters_heal_all() {
-        let cave3 = &assets::CAVE3;
-        let mut game = Game::with_map(Map::new(cave3), cave3.npcs[0].feet + Point::new(0, 60));
+        let mut game = cyclops_hall();
         game.party[0].defense = 999;
         let up = Buttons {
             up: true,

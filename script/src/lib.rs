@@ -2931,6 +2931,8 @@ pub enum TestDoes {
     Fight(bool),
     /// Everyone at full HP, or not.
     FullHp(bool),
+    /// A fight's up with this many foes in it, or not.
+    Foes(u8, bool),
     /// What was said, or thought, since the last step that wasn't an
     /// `expect`, has this in it; or, `false`, doesn't.
     Said(String, bool),
@@ -3150,6 +3152,7 @@ fn expected(cond: &Expr, want: bool) -> Result<Option<TestDoes>, String> {
         ("on-map", [id]) => TestDoes::OnMap(symbol(id)?.to_owned(), want),
         ("sells", [item]) => TestDoes::Sells(symbol(item)?.to_owned(), want),
         ("full-hp", []) => TestDoes::FullHp(want),
+        ("foes", [n]) => TestDoes::Foes(int(n, 1..=8)? as u8, want),
         ("up", [what]) if TEST_UPS.contains(&symbol(what)?) => {
             TestDoes::Up(symbol(what)?.to_owned(), want)
         }

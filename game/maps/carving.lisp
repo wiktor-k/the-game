@@ -22,3 +22,16 @@
   (at carving)
   (interact)
   (expect (said "trolls' tune")))
+
+(test "the Cyclops sees the party coming, its Flams join; beaten, its chests"
+  (map cave3)
+  (give card-case)
+  (at 11 17)
+  (press up 120)
+  (expect (foes 3))
+  (fight win)
+  (expect (and cyclops-beaten (has cyclops-eye)))
+  (at 13 8)
+  (press up)
+  (interact)
+  (expect (has-card cyclops-card)))
