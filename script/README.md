@@ -1344,7 +1344,7 @@ Where a number is compared or given:
 (when (>= (money) (* 2 (count apple))) …)
 ```
 
-## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`
+## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`, `sleep`
 
 ```
 (test "name" step …)
@@ -1390,6 +1390,7 @@ file [name]` runs only a file's tests, or the one named. Steps:
   on as `interact`.
 - `(wear item)`: the leader puts it on, from the bag.
 - `(wound n)`: everyone's HP down to `n`, if it's more.
+- `(sleep)`: a night's sleep where the leader stands, as in a bed.
 
 Before each step but an `expect`, the leader's let finish getting
 somewhere or holding something up, and the notes of what came in go.

@@ -6059,129 +6059,6 @@ mod tests {
         );
     }
 
-    /// The hen fed a worm lays an egg in the pen by the next morning, one
-    /// at a time; the rooster doesn't.
-    #[test]
-    fn the_hen_lays_an_egg_by_morning() {
-        let village = &assets::VILLAGE;
-        let hen = village.npcs.iter().find(|n| n.name == "hen").unwrap();
-        let (worms, egg) = (item_index("worms"), item_index("egg"));
-        let mut game = Game::with_map(Map::new(village), hen.feet + Point::new(0, 12));
-        (game.sleep, game.dialogue) = (None, None);
-        game.inventory[worms] = 10;
-        let find = |game: &Game, name: &str| game.npcs.iter().position(|n| n.def.name == name);
-        let i = find(&game, "hen").unwrap();
-        let nests = [
-            find(&game, "egg").unwrap(),
-            find(&game, "golden egg").unwrap(),
-        ];
-        // It walks about: next to it, facing it.
-        let face = |game: &mut Game, i: usize| {
-            let feet = game.npcs[i].actor.feet();
-            let at = feet + Point::new(0, 12);
-            game.player = Actor::new(Sprite::Character(NINJA), &game.map, at, 0, Dir::Up);
-        };
-        face(&mut game, i);
-        until_choosing(&mut game, 10);
-        tap(&mut game, PRESS_A); // Here you go.
-        said(&mut game, 10);
-        assert_eq!(game.inventory[worms], 9);
-        // Not again today, and no egg yet.
-        face(&mut game, i);
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("tomorrow"));
-        assert_eq!(game.inventory[worms], 9);
-        assert!(nests.iter().all(|&n| game.npcs[n].hidden), "an egg already");
-        // A night's sleep: the egg, to pick up.
-        let from = game.player.pos;
-        game.sleep = Some(Sleep {
-            bed: game.player.px(),
-            from,
-            dir: Dir::Up,
-            ticks: 0,
-        });
-        press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 2);
-        // Plain, or golden once in a while.
-        let laid: Vec<_> = nests.iter().filter(|&&n| !game.npcs[n].hidden).collect();
-        assert_eq!(laid.len(), 1, "no egg, or two");
-        face(&mut game, *laid[0]);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 5);
-        let golden = item_index("golden-egg");
-        assert_eq!(game.inventory[egg] + game.inventory[golden], 1);
-        tap(&mut game, Buttons::default());
-        assert!(
-            nests.iter().all(|&n| game.npcs[n].hidden),
-            "the egg is still there"
-        );
-    }
-
-    /// Ben's bed heals everyone, for free: the leader sleeps in it, alone,
-    /// while the screen and the music fade out and back in, a chime in
-    /// between, then gets up where they stood.
-    #[test]
-    fn rest_in_bens_bed() {
-        let tap = |game: &mut Game, b: Buttons| {
-            game.update(b);
-            press(game, Buttons::default(), 2);
-        };
-        let a = Buttons {
-            a: true,
-            ..Default::default()
-        };
-        let mut game = Game::with_map(
-            Map::new(&assets::HOUSE_BEN),
-            Point::new(6 * 16 + 8, 2 * 16 + 14),
-        );
-        game.player.dir = Dir::Right;
-        let _ = game.party.push(Stats::new(1));
-        for stats in game.party.iter_mut() {
-            (stats.hp, stats.mp) = (1, 0);
-        }
-        tap(&mut game, a); // "Rest a while?"
-        for _ in 0..20 {
-            if game
-                .dialogue
-                .as_ref()
-                .is_some_and(|d| d.choosing(game.view.get().width))
-            {
-                break;
-            }
-            tap(&mut game, a);
-        }
-        let bed = game.npcs.iter().find(|n| n.def.name == "bed").unwrap();
-        let (stood, bed) = (game.player.pos, bed.actor.px());
-        game.take_audio();
-        tap(&mut game, a); // "Yes, please."
-        assert!(game.in_bed(), "not in bed");
-        assert_eq!(game.player.px(), bed - Point::new(0, map::TILE - TUCK));
-        let mut darkest = 8;
-        let mut heard = std::vec::Vec::new();
-        for _ in 0..SLEEP_TICKS {
-            darkest = darkest.min(game.light());
-            heard.extend(game.take_audio().into_iter().filter(|e| match e {
-                AudioEvent::Sfx(sfx) => *sfx == Sfx::Rest,
-                _ => matches!(e, AudioEvent::MusicVolume { .. }),
-            }));
-            game.update(Buttons::default());
-        }
-        assert_eq!(darkest, 0, "never dark");
-        // The music fades out, the chime, the music fades back in.
-        let volume = |e: &AudioEvent| match e {
-            AudioEvent::MusicVolume { volume, .. } => Some(*volume),
-            _ => None,
-        };
-        let heard: std::vec::Vec<_> = heard.iter().map(volume).collect();
-        assert_eq!(heard, [Some(0), None, Some(255)]);
-        assert!(game.sleep.is_none() && game.light() == 8, "still asleep");
-        assert_eq!(game.player.pos, stood);
-        assert!(
-            game.party
-                .iter()
-                .all(|s| s.hp == s.max_hp && s.mp == s.max_mp)
-        );
-    }
-
     /// Rin in the dojo joins when asked, and only then.
     #[test]
     fn rin_joins_if_asked() {
@@ -11494,6 +11371,58 @@ mod npc_tests {
         assert!(game.dialogue.is_none());
         press(&mut game, down, 30);
         assert_ne!(game.player.pos, start, "still held");
+    }
+
+    /// `(sleep)` in a bed: the leader sleeps in it, alone, while the
+    /// screen and the music fade out and back in, a chime in between,
+    /// then gets up where they stood; a `(heal)` after, all well.
+    #[test]
+    fn sleeping_in_a_bed() {
+        use crate::tests::press;
+        let tap = |game: &mut Game, b: Buttons| {
+            game.update(b);
+            press(game, Buttons::default(), 2);
+        };
+        let a = Buttons {
+            a: true,
+            ..Default::default()
+        };
+        static OPS: [Op; 4] = [Op::Sleep, Op::Heal, Op::Say("Rested."), Op::End];
+        let mut game = talking(&OPS);
+        let _ = game.party.push(Stats::new(1));
+        for stats in game.party.iter_mut() {
+            (stats.hp, stats.mp) = (1, 0);
+        }
+        let (stood, bed) = (game.player.pos, game.npcs[0].actor.px());
+        game.take_audio();
+        tap(&mut game, a);
+        assert!(game.in_bed(), "not in bed");
+        assert_eq!(game.player.px(), bed - Point::new(0, map::TILE - TUCK));
+        let mut darkest = 8;
+        let mut heard = std::vec::Vec::new();
+        for _ in 0..SLEEP_TICKS {
+            darkest = darkest.min(game.light());
+            heard.extend(game.take_audio().into_iter().filter(|e| match e {
+                AudioEvent::Sfx(sfx) => *sfx == Sfx::Rest,
+                _ => matches!(e, AudioEvent::MusicVolume { .. }),
+            }));
+            game.update(Buttons::default());
+        }
+        assert_eq!(darkest, 0, "never dark");
+        // The music fades out, the chime, the music fades back in.
+        let volume = |e: &AudioEvent| match e {
+            AudioEvent::MusicVolume { volume, .. } => Some(*volume),
+            _ => None,
+        };
+        let heard: std::vec::Vec<_> = heard.iter().map(volume).collect();
+        assert_eq!(heard, [Some(0), None, Some(255)]);
+        assert!(game.sleep.is_none() && game.light() == 8, "still asleep");
+        assert_eq!(game.player.pos, stood);
+        assert!(
+            game.party
+                .iter()
+                .all(|s| s.hp == s.max_hp && s.mp == s.max_mp)
+        );
     }
 
     /// Cards given with the Cards are in them: one note, for the Cards,

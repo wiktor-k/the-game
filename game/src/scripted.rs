@@ -65,6 +65,7 @@ pub enum Does {
     Pick(usize),
     Wear(usize),
     Wound(u16),
+    Sleep,
     FullHp(bool),
     Said(&'static str, bool),
     Thought(&'static str, bool),
@@ -278,6 +279,19 @@ impl Play {
                     return Err("not in the bag".into());
                 }
                 game.party[0].use_item(&mut game.inventory, item);
+                Ok(())
+            }
+            Does::Sleep => {
+                let player = &self.game.player;
+                self.game.sleep = Some(crate::npc::Sleep {
+                    bed: player.px(),
+                    from: player.pos,
+                    dir: player.dir,
+                    ticks: 0,
+                });
+                for _ in 0..crate::SLEEP_TICKS + 2 {
+                    self.tick(Buttons::default());
+                }
                 Ok(())
             }
             Does::Wound(hp) => {
