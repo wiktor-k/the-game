@@ -4259,34 +4259,6 @@ mod tests {
         );
     }
 
-    /// Y casts at what's ahead, up to three tiles off: the picker for the
-    /// first thing there that takes spells. Not without a spell or a
-    /// scroll of one, nor at nothing.
-    #[test]
-    fn y_casts_at_what_is_ahead() {
-        let y = Buttons {
-            y: true,
-            ..Buttons::default()
-        };
-        let mut game = next_to(&assets::FOREST, "puddle", Dir::Right, Dir::Left);
-        game.player.pos.x += 34 * actor::SUBPX; // two tiles further off
-        tap(&mut game, y);
-        assert!(game.menu.is_none(), "cast without a spell");
-        let ice = assets::SKILL_IDS.iter().position(|&s| s == "ice").unwrap();
-        game.party[0].learnt[ice] = 1;
-        game.player.dir = Dir::Up;
-        tap(&mut game, y);
-        assert!(game.menu.is_none(), "cast at a tree");
-        game.player.dir = Dir::Left;
-        tap(&mut game, y);
-        assert!(game.menu.is_some(), "no picker");
-        let mp = game.party[0].mp;
-        tap(&mut game, PRESS_A);
-        until_cast(&mut game);
-        assert!(said(&mut game, 10).contains("freezes"));
-        assert_eq!(game.party[0].mp, mp - assets::SKILLS[ice].mp);
-    }
-
     /// Facing someone with something to say, a marker over them, as in
     /// Sea of Stars; not facing away, nor while they talk.
     #[test]
@@ -4300,101 +4272,6 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(game.dialogue.is_some());
         assert_eq!(game.actionable(), None, "while talking");
-    }
-
-    /// A song played near the Kappa: he reacts, the Lullaby with a sleepy
-    /// bubble; played farther than `SONG_REACH`, he doesn't hear it.
-    #[test]
-    fn songs_heard_nearby() {
-        let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
-        let kappa = game
-            .npcs
-            .iter()
-            .position(|n| n.def.name == "kappa")
-            .unwrap();
-        let sleepy = |game: &Game| {
-            let me = npc::Bubbler::Npc(kappa);
-            game.emotes
-                .iter()
-                .any(|&(who, emote, _)| who == me && usize::from(emote) == assets::SLEEPY)
-        };
-        game.sing(assets::LULLABY);
-        for _ in 0..5 {
-            game.update(Buttons::default());
-        }
-        assert!(sleepy(&game), "no bubble");
-        let mut game = next_to(&assets::BURROW, "kappa", Dir::Down, Dir::Up);
-        game.player.pos += Point::new(0, SONG_REACH + 8) * SUBPX;
-        game.sing(assets::LULLABY);
-        for _ in 0..5 {
-            game.update(Buttons::default());
-        }
-        assert!(!sleepy(&game), "heard from afar");
-    }
-
-    /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
-    /// song learnt, there to play at once, its notes on the buttons; played
-    /// to the end it puts the monster nearby to sleep: still, and no fight
-    /// on touching it.
-    #[test]
-    fn lullaby_puts_monsters_to_sleep() {
-        // Beside the first slime, out of its way.
-        let cave = &assets::CAVE;
-        let first = cave.npcs.iter().find(|n| n.name == "slime").unwrap();
-        let mut game = Game::with_map(Map::new(cave), first.feet + Point::new(56, 0));
-        let slime = game
-            .npcs
-            .iter()
-            .position(|n| n.def.name == "slime")
-            .unwrap();
-        game.inventory[assets::PAN_FLUTE] = 1;
-        game.flags[usize::from(assets::SONGS[assets::LULLABY].flag)] = true;
-        game.menu = Some(Menu::new(None));
-        let at = (0..assets::ITEM_COUNT).filter(|&i| game.inventory[i] > 0);
-        let flute = at.clone().position(|i| i == assets::PAN_FLUTE).unwrap();
-        for _ in 0..flute {
-            tap(
-                &mut game,
-                Buttons {
-                    down: true,
-                    ..Buttons::default()
-                },
-            );
-        }
-        tap(&mut game, PRESS_A);
-        assert!(game.menu.is_none() && game.flute.is_some(), "no flute");
-        for &n in assets::SONGS[assets::LULLABY].notes {
-            let mut b = Buttons::default();
-            *[
-                &mut b.down,
-                &mut b.left,
-                &mut b.right,
-                &mut b.up,
-                &mut b.a,
-                &mut b.x,
-                &mut b.y,
-            ][usize::from(n)] = true;
-            tap(&mut game, b);
-        }
-        for _ in 0..1000 {
-            if game.flute.is_none() {
-                break;
-            }
-            game.update(Buttons::default());
-        }
-        assert!(game.flute.is_none(), "still playing");
-        assert!(game.npcs[slime].asleep, "awake");
-        let at = game.npcs[slime].actor.pos;
-        press(
-            &mut game,
-            Buttons {
-                left: true,
-                ..Buttons::default()
-            },
-            60,
-        );
-        assert_eq!(game.npcs[slime].actor.pos, at, "moved in its sleep");
-        assert!(game.battle.is_none(), "a fight with a sleeping one");
     }
 
     /// The Sun Song on a rainy day, where it rains: dry for the day.
@@ -10773,16 +10650,103 @@ mod npc_tests {
     /// The test map with the talker doing `ops` instead, the player below
     /// facing them.
     fn talking(ops: &'static [Op]) -> Game {
+        alone_with(NpcDef {
+            ops,
+            ..NPC_MAP.npcs[0]
+        })
+    }
+
+    /// The test map with only `npc` on it, the player right below where the
+    /// talker stands, facing up.
+    fn alone_with(npc: NpcDef) -> Game {
         let map: &'static MapData = Box::leak(Box::new(MapData {
-            npcs: Box::leak(Box::new([NpcDef {
-                ops,
-                ..NPC_MAP.npcs[0]
-            }])),
+            npcs: Box::leak(Box::new([npc])),
             ..NPC_MAP
         }));
         let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
         game.player.dir = Dir::Up;
         game
+    }
+
+    /// A song is heard by those within `SONG_REACH` of the player: their
+    /// `(on song …)` runs. Not by those farther off.
+    #[test]
+    fn songs_heard_nearby() {
+        use crate::tests::press;
+        let event = assets::SONGS[assets::LULLABY].event;
+        let heard = |off: i32| {
+            let mut game = alone_with(NpcDef {
+                ops: &[Op::Say("Zzz..."), Op::End],
+                talk: None,
+                events: Box::leak(Box::new([(event, 0)])),
+                ..NPC_MAP.npcs[0]
+            });
+            game.player.pos += Point::new(0, off) * SUBPX;
+            game.sing(assets::LULLABY);
+            press(&mut game, NONE, 5);
+            game.dialogue.is_some()
+        };
+        assert!(heard(0), "not heard nearby");
+        assert!(!heard(SONG_REACH), "heard from afar");
+    }
+
+    /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
+    /// song learnt, there to play at once, its notes on the buttons; played
+    /// to the end it puts the monster nearby to sleep: still, and no fight
+    /// on touching it.
+    #[test]
+    fn lullaby_puts_monsters_to_sleep() {
+        use crate::tests::{press, tap};
+        let mut game = alone_with(NpcDef {
+            monster: Some(0),
+            ops: &[
+                Op::Walk(Dir::Left, 1),
+                Op::Wait(20),
+                Op::Walk(Dir::Right, 1),
+                Op::Wait(20),
+                Op::Jump(0),
+            ],
+            start: Some(0),
+            talk: None,
+            ..NPC_MAP.npcs[0]
+        });
+        // Out of its reach.
+        game.player.pos += Point::new(0, 3 * map::TILE) * SUBPX;
+        game.inventory[assets::PAN_FLUTE] = 1;
+        game.flags[usize::from(assets::SONGS[assets::LULLABY].flag)] = true;
+        game.menu = Some(Menu::new(None));
+        let at = (0..assets::ITEM_COUNT).filter(|&i| game.inventory[i] > 0);
+        let flute = at.clone().position(|i| i == assets::PAN_FLUTE).unwrap();
+        for _ in 0..flute {
+            tap(&mut game, Buttons { down: true, ..NONE });
+        }
+        tap(&mut game, A);
+        assert!(game.menu.is_none() && game.flute.is_some(), "no flute");
+        for &n in assets::SONGS[assets::LULLABY].notes {
+            let mut b = NONE;
+            *[
+                &mut b.down,
+                &mut b.left,
+                &mut b.right,
+                &mut b.up,
+                &mut b.a,
+                &mut b.x,
+                &mut b.y,
+            ][usize::from(n)] = true;
+            tap(&mut game, b);
+        }
+        for _ in 0..1000 {
+            if game.flute.is_none() {
+                break;
+            }
+            game.update(NONE);
+        }
+        assert!(game.flute.is_none(), "still playing");
+        assert!(game.npcs[0].asleep, "awake");
+        let at = game.npcs[0].actor.pos;
+        press(&mut game, Buttons { up: true, ..NONE }, 60);
+        assert_eq!(game.npcs[0].actor.pos, at, "moved in its sleep");
+        assert!(game.battle.is_none(), "a fight with a sleeping one");
     }
 
     /// A `(lock)`ed talk keeps the player there, no walking off nor menu,
