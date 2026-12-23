@@ -5695,10 +5695,14 @@ mod tests {
         assert_eq!(which(&game), Some(1), "pressed, then twice by itself");
     }
 
-    /// No casting on ice: the water ahead frozen over, A doesn't cast.
+    /// No casting on ice: the pond ahead frozen over, A doesn't cast. The
+    /// river doesn't freeze.
     #[test]
     fn no_fishing_on_ice() {
-        let mut game = by_the_river();
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(344, 260));
+        (game.sleep, game.dialogue) = (None, None);
+        game.player.dir = Dir::Up;
+        game.inventory[item_index("worms")] = 10;
         game.inventory[assets::FISHING_ROD] = 1;
         let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
         let at = map::tile_of(float);
@@ -5706,6 +5710,11 @@ mod tests {
         assert!(Fishing::water(&game.map, game.player.feet(), Dir::Up).is_none());
         tap(&mut game, PRESS_A);
         assert!(game.fishing.is_none());
+        // The river flows: it doesn't freeze.
+        let mut game = by_the_river();
+        let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
+        let at = map::tile_of(float);
+        assert!(!game.map.freeze(at.x, at.y), "the river froze at {at}");
     }
 
     /// A bite left too long gets away, and says so.
