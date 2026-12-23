@@ -2331,6 +2331,18 @@ impl Battle {
         self.phase = Phase::Show(SHOW_TICKS);
     }
 
+    /// Monster `e`'s weak points, which go when it does.
+    fn gone_with(&self, e: usize) -> impl Iterator<Item = usize> + '_ {
+        let kind = self.enemies[e]
+            .def
+            .weak_point
+            .map(|k| &MONSTERS[usize::from(k)]);
+        (0..self.enemies.len()).filter(move |&w| {
+            let enemy = &self.enemies[w];
+            enemy.weak && kind.is_some_and(|k| core::ptr::eq(k, enemy.def))
+        })
+    }
+
     /// Whether `who` is a weak point, see [`Enemy::weak`].
     fn weak(&self, who: Fighter) -> bool {
         matches!(who, Fighter::Enemy(e) if self.enemies.get(e).is_some_and(|e| e.weak))
@@ -3229,9 +3241,15 @@ impl Battle {
                     Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = self.after_act(),
                     Act::Heal { .. } => {}
                     Act::Vanish(e) => {
+                        // Its weak points go with it.
                         if ticks == BLINK {
-                            let npc = &mut npcs[self.enemies[e].npc];
-                            (npc.hidden, npc.beaten) = (true, true);
+                            let gone: heapless::Vec<usize, MAX_ENEMIES> =
+                                self.gone_with(e).chain([e]).collect();
+                            for w in gone {
+                                self.enemies[w].hp = 0;
+                                let npc = &mut npcs[self.enemies[w].npc];
+                                (npc.hidden, npc.beaten) = (true, true);
+                            }
                         }
                         // What it left behind, in the bag right away.
                         if ticks >= VANISH_TICKS {
@@ -4495,10 +4513,13 @@ impl Battle {
                         look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
                     }
                 }
-                Act::Vanish(e) if who == Fighter::Enemy(e) => {
+                Act::Vanish(e)
+                    if who == Fighter::Enemy(e)
+                        || matches!(who, Fighter::Enemy(w) if self.gone_with(e).any(|g| g == w)) =>
+                {
                     // Gone in smoke without a blink when it got away.
                     let blink = (t / 2).is_multiple_of(2) || self.enemies[e].retreated;
-                    look.visible = t < BLINK && blink;
+                    look.visible &= t < BLINK && blink;
                 }
                 Act::Spell {
                     who: caster,
@@ -4832,8 +4853,10 @@ impl Battle {
                 }
             }
             Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
-                let at = self.body(Fighter::Enemy(e)).center();
-                let _ = effects.push((&FX_SMOKE, 32, at, t - BLINK));
+                for e in self.gone_with(e).chain([e]) {
+                    let at = self.body(Fighter::Enemy(e)).center();
+                    let _ = effects.push((&FX_SMOKE, 32, at, t - BLINK));
+                }
             }
             Phase::Act(
                 Act::Spell {

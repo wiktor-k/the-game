@@ -10759,6 +10759,15 @@ mod battle_tests {
         let mp = game.party[0].mp;
         fight_until(&mut game, &choose, |game| !seen(game));
         assert!(game.party[0].mp < mp, "no MP for holding it");
+        // Kagemaru gone, his weak point goes with him.
+        game.battle.as_mut().unwrap().set_enemy_hp(0, 1);
+        fight_until(&mut game, &[A, A], |game| {
+            game.battle
+                .as_ref()
+                .is_none_or(|b| b.enemy_hp(0) == 0 && b.enemy_hp(1) == 0)
+        });
+        assert!(game.battle.is_some(), "over before his weak point went");
+        assert!(game.npcs[1].hidden, "his weak point still there");
     }
 
     /// A learnt spell from the Skill command, second of four: its MP, its
