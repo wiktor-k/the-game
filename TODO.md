@@ -122,13 +122,13 @@ Well defined: each is built once the owner says go.
   owl, the axolot and the mouse turn to it and react with a bubble (S
   hearts, A and B smiles, C and D sleepy); the first S, the Kappa gives a
   new Kappa card (stats to fit the set).
-
-## Next
-
 - Shiohama, the port town (design agreed 2026-12-23; "Shio" to those
   living there; mocked up: a sketch and a tile mock-up, shared in chat,
   not in the repository). Claude paints it, last: once everything else
-  here is done and the design is figured out further. In painting:
+  here is done. The plot that ties it in comes later; the town is built
+  without it. First, before any painting, a draft for the owner to
+  reword: who lives in each house and what they say, the shops' stock
+  and prices, the dishes, the cards and the enemies. In painting:
   forest all around the town, and trees, bushes and flowers filling the
   gaps between houses, a step clear of streets and doors (no bare grass
   left); houses joined, wall to wall, some opening
@@ -166,31 +166,30 @@ Well defined: each is built once the owner says go.
     the sea cave behind the beach (octopuses, molluscs). Cats about (Cat,
     CatOrange). The Refiner's workshop (`(refine)`, see Bad gear): the two
     kilns side by side between the plaza and the frog's square.
-  - Every house lived in, by people with lives, gossip and customs of
-    their own, no fillers. Counting joined houses as one, the last
+  - Every house lived in, with rooms inside, by people with lives, gossip
+    and customs of their own, no fillers; small things too, a grandma
+    complaining about the kids. Counting joined houses as one, the last
     mock-up has 19 buildings: the inn, the tavern, the harbourmaster's,
-    the warehouses, the Refiner's and 14 homes.
-  - Engine: at most 40 NPCs a map (`MAX_NPCS`), chests, plots and signs
-    among them, and the village has 36 already: raise it for Shio, and
-    check the RAM on the RP2350.
-  - Still to settle: what brings the party there, and what's different
-    once they're done; the way back to Shio (the Silver Cup at its frog
-    goes to the village as at any frog, the Gold Cup only to Grod); who
-    lives in the 14 homes, and the town's customs; what lurks in the
-    passage and the sea cave, a boss or not; what the shops sell, the
-    spices' dishes and the sea cards; more bad gear for the Refiner (only
-    the Iron Anklet and the Brawl Band exist); the rooms inside.
-  - Secrets across both towns: Old Isao hums Mom's tune (D B G), her
-    father's; played back, he tells of sailing with him and gives his Old
-    Compass, which opens Grandpa's sea chest in his study under the
-    Burrow; in it a logbook page with the warehouse's code, and behind
-    its keypad Grandpa's sea chart (the Hayate's voyage, later). A
-    message in a bottle lies in the harbour by the first pier (a
-    `catch`), its note sending the player to a spot in the village (a
-    secret thing there, Scan★). Gen teaches a shanty, a new song: played
-    on the beach, the tide goes out and the sea cave opens. A row of sea
-    cards found in Shio (crab, gull, octopus, …) the snake in the Burrow
-    pays scales for. Tomoe's Scan thought hints at the bottle.
+    the warehouses, the Refiner's and 14 homes. Agreed: no music on the
+    piers, it calls the wind (play the flute there and people react); the
+    day's first catch goes to the frog; everyone blames someone else for
+    the missing fish (the cats, a ghost, a light in the cliff), which
+    together lead to the smugglers' passage.
+  - Reached by the Gold Cup to Grod and over the overworld, for now; the
+    owner has another idea for later. The Silver Cup at its frog goes to
+    the village, as at any frog.
+  - New minor enemies in the passage and the sea cave, no boss.
+  - Shops: the fish, spices for new dishes with Mom, a row of sea cards.
+    The Iron Anklet and the Brawl Band are enough for the Refiner now.
+  - Limits, checked 2026-12-23. NPCs: 40 a map (`MAX_NPCS`, in `lib.rs`
+    and `build.rs`), chests, plots and signs among them, the village at
+    36; raise it to 80: 92 bytes each, so 4 KB more RAM with a map of
+    60×60, of the 352 KB the firmware leaves for the stack. How fast the
+    console updates that many is to be tried on it. Saves: the fullest
+    takes 3073 bytes of 4096, a flag 4, so some 250 flags more.
+
+## Next
+
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 
