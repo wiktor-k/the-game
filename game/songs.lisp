@@ -6,8 +6,8 @@
 ;   a second, 1 to 20.
 ; - map: what it does played on the map, if anything: sleep (monsters
 ;   nearby fall asleep: no fight unless struck first), dance (monsters
-;   nearby dance, seeing nothing, till the map's left) or clear (the day's
-;   rain clears).
+;   nearby dance, seeing nothing, till the map's left), clear (the day's
+;   rain clears) or rain (it rains for the day, on a map with rain).
 ; - battle: what it does played in battle, if anything: sleep (the
 ;   monsters but a boss lose their next turn), slow (theirs come half as
 ;   often for three turns, as an ice scroll's), or a dish's boost on
@@ -51,3 +51,14 @@
   (notes left right up a x up x)
   (beats 3 3 3 3 3 3 6)
   "Trolls creeping, then stomping. Monsters can't help but dance." (map dance) (battle slow))
+; It's Raining, It's Pouring, the nursery rhyme's first line.
+(song raining "It's Raining"
+  (notes up up left a up left)
+  (beats 3 6 3 3 6 8)
+  "A nursery rhyme. Clouds gather and it rains." (map rain))
+; Chopin's Raindrop Prelude, its opening, a semitone down (D-flat major
+; to C); the rhythm by ear, slow and dotted.
+(song raindrop "Raindrop"
+  (notes x up down left right up a x y)
+  (beats 12 4 4 6 2 4 4 4 12)
+  "Slow and steady, like drops on a roof. It starts to rain." (map rain))

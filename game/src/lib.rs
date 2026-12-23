@@ -2772,7 +2772,8 @@ impl Game {
 
     /// Whether the Pan Flute, and a song learnt, would do something here:
     /// someone near enough to hear it who'd react, a monster for a song
-    /// that lulls or sets dancing, or rain for one that clears it.
+    /// that lulls or sets dancing, rain for one that clears it, or a dry
+    /// day where it can rain for one that brings it.
     fn flute_useful(&self) -> bool {
         let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];
         if self.inventory[assets::PAN_FLUTE] == 0 || !(0..assets::SONGS.len()).any(learnt) {
@@ -2786,12 +2787,15 @@ impl Game {
         let listens = |npc: &Npc| npc.def.events.iter().any(|&(e, _)| e.starts_with("song:"));
         let lulls = does(OnMap::Sleep) || does(OnMap::Dance);
         let sleepy = |npc: &Npc| npc.monster.is_some() && !npc.asleep && !npc.danced && lulls;
-        let rain = does(OnMap::Clear) && self.flags[usize::from(assets::RAINING)];
-        rain || self
-            .npcs
-            .iter()
-            .filter(near)
-            .any(|n| listens(n) || sleepy(n))
+        let raining = self.flags[usize::from(assets::RAINING)];
+        let weather =
+            (does(OnMap::Clear) && raining) || (does(OnMap::Rain) && !raining && self.map.rain());
+        weather
+            || self
+                .npcs
+                .iter()
+                .filter(near)
+                .any(|n| listens(n) || sleepy(n))
     }
 
     /// A tick of the Pan Flute, up: its notes, and a song played back then
@@ -2852,8 +2856,8 @@ impl Game {
 
     /// A song played on the Pan Flute: those within `SONG_REACH` hear it,
     /// their `(on song …)`, or `(on song else …)` for a song without one;
-    /// and what it does on the map: monsters there asleep, or dancing, or
-    /// the rain cleared away for the day.
+    /// and what it does on the map: monsters there asleep, or dancing, the
+    /// rain cleared away for the day, or rain for the day where it can.
     fn sing(&mut self, song: usize) {
         let feet = self.player.feet();
         let heard = |npc: &&mut Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
@@ -2870,10 +2874,16 @@ impl Game {
             let own = npc.def.events.iter().any(|&(e, _)| e == event);
             npc.trigger(if own { event } else { SONG_ELSE });
         }
-        let raining = &mut self.flags[usize::from(assets::RAINING)];
-        if effect == Some(OnMap::Clear) && *raining {
-            *raining = false;
-            self.weather = self.weather_here();
+        let raining = usize::from(assets::RAINING);
+        let rains = match effect {
+            Some(OnMap::Clear) if self.flags[raining] => false,
+            Some(OnMap::Rain) if !self.flags[raining] && self.map.rain() => true,
+            _ => return,
+        };
+        self.flags[raining] = rains;
+        self.weather = self.weather_here();
+        // The clouds part in a flash; rain just starts.
+        if !rains {
             self.flash = npc::FLASH_TICKS;
         }
     }
@@ -4425,6 +4435,36 @@ mod tests {
         assert!(game.flags[raining], "the Lullaby's no Sun Song");
         game.sing(assets::SUN_SONG);
         assert!(!game.flags[raining] && game.flash > 0);
+    }
+
+    /// A rain song on a dry day, where it rains: rain for the day; where it
+    /// doesn't, nothing.
+    #[test]
+    fn rain_songs_bring_rain() {
+        let rainy: Vec<usize> = (0..assets::SONGS.len())
+            .filter(|&s| assets::SONGS[s].map == Some(OnMap::Rain))
+            .collect();
+        assert!(!rainy.is_empty(), "no rain song");
+        let raining = usize::from(assets::RAINING);
+        for song in rainy {
+            for map in [
+                assets::MAPS.iter().find(|m| m.rain),
+                assets::MAPS.iter().find(|m| !m.rain),
+            ] {
+                let map = map.expect("maps with rain and without");
+                let mut game = Game::with_map(Map::new(map), map.npcs[0].feet);
+                game.flags[raining] = false;
+                game.sing(song);
+                assert_eq!(
+                    game.flags[raining],
+                    map.rain,
+                    "{} on {}",
+                    assets::SONGS[song].name,
+                    map.id
+                );
+                assert_eq!(game.weather.wanted().1, map.rain);
+            }
+        }
     }
 
     /// Ice at the still water off the bridge, by the island, freezes the

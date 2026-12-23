@@ -39,6 +39,8 @@ pub enum OnMap {
     Dance,
     /// The day's rain clears.
     Clear,
+    /// It rains for the day, on a map where it can (with `rain`).
+    Rain,
 }
 
 /// What a song does played in battle, see [`crate::battle`].

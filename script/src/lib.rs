@@ -2005,8 +2005,8 @@ pub struct Song {
     pub map: Option<OnMap>,
 }
 
-/// What a song does played on the map: `(map sleep)`, `(map dance)` or
-/// `(map clear)`.
+/// What a song does played on the map: `(map sleep)`, `(map dance)`,
+/// `(map clear)` or `(map rain)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnMap {
     /// Monsters nearby fall asleep: no fight unless struck first.
@@ -2015,6 +2015,8 @@ pub enum OnMap {
     Dance,
     /// The day's rain clears.
     Clear,
+    /// It rains for the day, where it can.
+    Rain,
 }
 
 /// What a monster is busy with on the map, see [`Op::Idle`]; the names
@@ -2078,6 +2080,7 @@ pub fn songs(src: &str) -> Result<Vec<Song>, String> {
                         "sleep" => OnMap::Sleep,
                         "dance" => OnMap::Dance,
                         "clear" => OnMap::Clear,
+                        "rain" => OnMap::Rain,
                         _ => return Err(usage()),
                     });
                 }

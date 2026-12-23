@@ -563,7 +563,8 @@ The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and
 plays (`flute.rs`, the music turned down). Y offers it too, at the top of
 its items (`Menu::also`), where it'd do something (`Game::flute_useful`):
 someone near enough to hear it who reacts to a song, a monster awake for
-the Lullaby, or rain for the Sun Song. First a song learnt is chosen
+the Lullaby, rain for the Sun Song, or a dry day where it can rain for a
+rain song. First a song learnt is chosen
 (from `songs.lisp`, `Flute::choosing`): they're stacked along the top,
 on parchment like the staff, set apart from the menus,
 the one on top with its name and notes and an edge of the next few
@@ -590,8 +591,9 @@ Anklet for his waking song, Frere Jacques. A song's `(map …)` does more:
 a sleepy bubble over them, no fight unless struck first, until the map
 is left), `dance` (the Mountain King) sets them dancing (`Npc::danced`:
 hopping and turning, their scripts still, seeing nothing, not even
-touched, until the map is left; A still strikes first), and `clear` (the
-Sun Song) clears the day's rain.
+touched, until the map is left; A still strikes first), `clear` (the
+Sun Song) clears the day's rain, and `rain` (It's Raining, Raindrop)
+brings it for the day, on a map with `rain`.
 
 `(teach-song id)` brings the flute up with no choosing, the song's notes
 faint on the staff: each played after them lights up, a wrong one shows
