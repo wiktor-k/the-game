@@ -461,6 +461,24 @@ they go, so each way needs 1 to 4 choices.
 (ask "A game?" (when (enough-cards) ("Play" …)) ("Leave" (break)))
 ```
 
+## `code`
+
+```
+(code "text" ((button …) …) … (else …))
+```
+
+Map. Asks for a code on the buttons, a row of keys filling as they're
+pressed: `up`, `down`, `left`, `right`, `a`, `x` and `y`, up to 8 of them,
+every code here as many (the empty keys show how many). Runs the commands
+after the one entered, or after `else`. B puts it away at once and ends
+the script, as walking away from `ask` does.
+
+```lisp
+(code "The door has a keypad."
+  ((up up down down left right a x) (sound door) (hide))
+  (else (say "Nothing happens.")))
+```
+
 ## `pick-item`, `take-items`
 
 ```
@@ -1436,9 +1454,11 @@ one named. Steps:
   takes the leader to (over a bridge); someone's beside them (or across a
   counter), facing them.
 - `(interact)`: A to whoever's ahead, unless something's being said already,
-  then A through what's said, to the end or to a question; or till the
+  then A through what's said, to the end, a question or a keypad; or till the
   flute, a menu, a fight or a shop is up.
 - `(answer "choice")`: the choice with that in it, then on as `interact`.
+- `(enter (up down a))`: these buttons on the keypad up, then on as
+  `interact`.
 - `(press button)`, `(press button ticks)`: down, left, right, up, a, b, x
   or y, held for a tick or so many.
 - `(push dir)`: walking into a block that way till it slides.

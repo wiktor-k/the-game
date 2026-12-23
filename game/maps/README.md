@@ -261,7 +261,9 @@ A chest is an object with a `chest` property naming the item (or card) in
 it, plus an optional `count`, `level` and `say` (a line said on opening
 it) and `then` (script commands run once it's taken, e.g.
 `(when (in-party rin) (say "Rin: Let's go!"))`); like NPCs, use a point
-object. It gives its item once and stays open
+object. A `code` ("up down a", see `code` in
+[`script/README.md`](../../script/README.md)) locks it: it's asked for
+first. It gives its item once and stays open
 (a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
 lid closing again, until the player has the Cards.
 

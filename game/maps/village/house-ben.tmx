@@ -118,6 +118,7 @@
   <object id="6" name="chest" x="72" y="30">
    <properties>
     <property name="chest" value="dew-ring"/>
+    <property name="code" value="up down a"/>
     <property name="secret" type="bool" value="true"/>
    </properties>
    <point/>

@@ -1,6 +1,7 @@
 //! Text box. It doesn't stop the game: the player keeps walking while it's
 //! open, and walking away closes it. A question shows its choices in a small
 //! window next to it once its text is shown; then the joystick picks one.
+//! For a code, a row of keys fills there, the buttons pressed.
 
 use embedded_graphics::{
     pixelcolor::Rgb565,
@@ -8,6 +9,7 @@ use embedded_graphics::{
     primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
 };
 
+use crate::assets::{self, Sheet};
 use crate::ui::{self, CHAR};
 
 const LINES: usize = 3;
@@ -18,6 +20,24 @@ const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
 /// Most choices in a question.
 pub const MAX_CHOICES: usize = 4;
+/// The most buttons in a code: must match `MAX_CODE` in the script
+/// compiler, which checks.
+const MAX_CODE: usize = 8;
+/// Ticks a code entered stays up, its last key seen, before it's tried.
+const CODE_TICKS: u8 = 20;
+/// Looks of a code's keys, by [`crate::flute::note`].
+const KEYS: [&Sheet; 7] = [
+    &assets::KEY_DOWN,
+    &assets::KEY_LEFT,
+    &assets::KEY_RIGHT,
+    &assets::KEY_UP,
+    &assets::KEY_A,
+    &assets::KEY_X,
+    &assets::KEY_Y,
+];
+/// A key's size, square, and the room between two.
+const KEY: u32 = 13;
+const KEY_GAP: u32 = 2;
 
 pub struct Dialogue {
     pub text: &'static str,
@@ -33,6 +53,11 @@ pub struct Dialogue {
     /// Ticks until the last choice, the one that backs out, is picked
     /// after B; 0 when B wasn't pressed.
     cancelling: u8,
+    /// For a code: how long it is, the buttons pressed so far, and ticks
+    /// since the last.
+    code: Option<usize>,
+    entered: heapless::Vec<u8, MAX_CODE>,
+    entered_ticks: u8,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
     thought: bool,
     /// Lines on a page: a text box's few, or a big window's.
@@ -96,8 +121,19 @@ impl Dialogue {
             choice: 0,
             answer: None,
             cancelling: 0,
+            code: None,
+            entered: heapless::Vec::new(),
+            entered_ticks: 0,
             thought: false,
             rows: LINES,
+        }
+    }
+
+    /// Asks for a code of `length` buttons.
+    pub fn code(text: &'static str, speaker: Option<usize>, length: usize) -> Self {
+        Self {
+            code: Some(length),
+            ..Self::new(text, speaker)
         }
     }
 
@@ -134,9 +170,16 @@ impl Dialogue {
         self.answer
     }
 
+    /// The code entered, once it's as long as it goes.
+    pub fn entered(&self) -> Option<&[u8]> {
+        let full = self.code == Some(self.entered.len()) && self.entered_ticks >= CODE_TICKS;
+        full.then_some(&self.entered)
+    }
+
     /// Reveals the next character, or picks the last choice after B.
     pub fn update(&mut self) {
         self.shown = self.shown.saturating_add(1);
+        self.entered_ticks = self.entered_ticks.saturating_add(1);
         if self.cancelling > 0 {
             self.cancelling -= 1;
             if self.cancelling == 0 {
@@ -156,14 +199,32 @@ impl Dialogue {
         self.choice
     }
 
+    /// Whether the text's all shown.
+    fn all_shown(&self, width: u32) -> bool {
+        let columns = columns(width);
+        self.last_page(columns) && self.shown >= self.page_len(columns)
+    }
+
     /// Whether the choices are up, waiting for the player: the question is
     /// fully shown and not answered yet.
     pub fn choosing(&self, width: u32) -> bool {
-        let columns = columns(width);
-        !self.choices.is_empty()
-            && self.answer.is_none()
-            && self.last_page(columns)
-            && self.shown >= self.page_len(columns)
+        !self.choices.is_empty() && self.answer.is_none() && self.all_shown(width)
+    }
+
+    /// Whether the keys are up, waiting for more of a code.
+    pub fn entering(&self, width: u32) -> bool {
+        self.code.is_some_and(|length| self.entered.len() < length) && self.all_shown(width)
+    }
+
+    /// Whether the player stays put for it: a choice up, or a code asked.
+    pub fn asking(&self, width: u32) -> bool {
+        self.choosing(width) || self.code.is_some()
+    }
+
+    /// The next button of the code, see [`crate::flute::note`].
+    pub fn enter(&mut self, key: u8) {
+        let _ = self.entered.push(key);
+        self.entered_ticks = 0;
     }
 
     /// Moves the cursor among the choices; returns whether it moved.
@@ -196,8 +257,8 @@ impl Dialogue {
             self.shown = 0;
             false
         } else {
-            // A question stays until its NPC takes the answer.
-            self.choices.is_empty()
+            // A question stays until its NPC takes the answer, or the code.
+            self.choices.is_empty() && self.code.is_none()
         }
     }
 
@@ -279,6 +340,8 @@ impl Dialogue {
 
         if self.choosing(size.width) {
             self.draw_choices(screen, &area, top)?;
+        } else if let Some(length) = self.code.filter(|_| self.all_shown(size.width)) {
+            self.draw_keys(screen, length, &area, top)?;
         } else if left > 0 && (tick / 20).is_multiple_of(2) {
             // Blinking arrow once the page is fully shown.
             ui::arrow_in(
@@ -291,8 +354,20 @@ impl Dialogue {
         Ok(())
     }
 
-    /// The choices in a window on the right, just above the text box (below
-    /// it when the box is at the top).
+    /// A window `size` big on the right, just above the text box (below it
+    /// when the box is at the top).
+    fn beside(&self, size: Size, text_box: &Rectangle, top: bool) -> Rectangle {
+        let size = Size::new(size.width.min(text_box.size.width), size.height);
+        let x = text_box.top_left.x + (text_box.size.width - size.width) as i32;
+        let y = if top {
+            text_box.top_left.y + self.height() as i32 - 1
+        } else {
+            text_box.top_left.y - size.height as i32 + 1
+        };
+        Rectangle::new(Point::new(x, y), size)
+    }
+
+    /// The choices, in a window beside the text box.
     fn draw_choices<D: DrawTarget<Color = Rgb565>>(
         &self,
         screen: &mut D,
@@ -301,16 +376,10 @@ impl Dialogue {
     ) -> Result<(), D::Error> {
         let longest = self.choices.iter().map(|c| c.len()).max().unwrap_or(0) as u32;
         let size = Size::new(
-            (longest * CHAR.width + 2 * PADDING + 6).min(text_box.size.width),
+            longest * CHAR.width + 2 * PADDING + 6,
             self.choices.len() as u32 * CHAR.height + 2 * PADDING,
         );
-        let x = text_box.top_left.x + (text_box.size.width - size.width) as i32;
-        let y = if top {
-            text_box.top_left.y + self.height() as i32 - 1
-        } else {
-            text_box.top_left.y - size.height as i32 + 1
-        };
-        let area = Rectangle::new(Point::new(x, y), size);
+        let area = self.beside(size, text_box, top);
         ui::window(screen, &area)?;
         let mut at = area.top_left + Point::new(PADDING as i32 + 6, PADDING as i32);
         for (i, choice) in self.choices.iter().enumerate() {
@@ -319,6 +388,33 @@ impl Dialogue {
                 ui::cursor(screen, at + Point::new(-3, 4), false)?;
             }
             at.y += CHAR.height as i32;
+        }
+        Ok(())
+    }
+
+    /// A code's keys, in a window beside the text box: the buttons pressed,
+    /// then empty ones, as many as it's long.
+    fn draw_keys<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        screen: &mut D,
+        length: usize,
+        text_box: &Rectangle,
+        top: bool,
+    ) -> Result<(), D::Error> {
+        let size = Size::new(
+            length as u32 * (KEY + KEY_GAP) - KEY_GAP + 2 * PADDING,
+            KEY + 2 * PADDING,
+        );
+        let area = self.beside(size, text_box, top);
+        ui::window(screen, &area)?;
+        let first = area.top_left + Point::new_equal(PADDING as i32);
+        for i in 0..length {
+            let look = match self.entered.get(i) {
+                Some(&key) => KEYS[usize::from(key)],
+                None => &assets::KEY_EMPTY,
+            };
+            let at = first + Point::new(i as i32 * (KEY + KEY_GAP) as i32, 0);
+            look.draw_all(screen, at)?;
         }
         Ok(())
     }
@@ -396,5 +492,25 @@ mod tests {
             d.update();
         }
         assert_eq!(d.answer, Some(2));
+    }
+
+    /// A code's keys are taken once its text is shown, one after another,
+    /// and it's tried a moment after the last.
+    #[test]
+    fn a_code_fills_up() {
+        let mut d = Dialogue::code("Code?", None, 2);
+        assert!(!d.entering(120), "before it's asked");
+        assert!(!d.advance(120), "A shows the whole text");
+        assert!(d.entering(120));
+        d.enter(3);
+        assert!(d.entering(120) && d.entered().is_none());
+        d.enter(4);
+        assert!(!d.entering(120), "no more go in");
+        assert!(d.entered().is_none(), "before the last was seen");
+        for _ in 0..CODE_TICKS {
+            d.update();
+        }
+        assert_eq!(d.entered(), Some(&[3, 4][..]));
+        assert!(!d.advance(120), "it stays till it's taken");
     }
 }

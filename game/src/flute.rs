@@ -513,7 +513,7 @@ impl Flute {
 }
 
 /// The note a button plays, low to high: ↓ ← → ↑ A X Y.
-fn note(pressed: Buttons) -> Option<u8> {
+pub fn note(pressed: Buttons) -> Option<u8> {
     let buttons = [
         pressed.down,
         pressed.left,

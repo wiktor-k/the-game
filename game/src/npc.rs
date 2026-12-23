@@ -293,6 +293,11 @@ pub enum Op {
     End,
     Ask(&'static str),
     Choice(&'static str, u16),
+    /// Asks for a code this long, then goes on at the `Key` after it that's
+    /// entered, or past them.
+    Code(&'static str, u8),
+    /// A code's buttons, see [`crate::flute::note`].
+    Key(&'static [u8], u16),
     Join(u16),
     /// The party side by side, facing the leader's way, see [`Stage`].
     Spread,
@@ -852,6 +857,8 @@ enum Wait {
     Say,
     /// Until our question is answered; the `Ask` op's index.
     Ask(u16),
+    /// Until a code's entered; the `Code` op's index.
+    Code(u16),
     /// Until the shop closes.
     Shop,
     /// Until the Cards close, given away.
@@ -1222,6 +1229,25 @@ impl Npc {
                     }
                     Fight::None => {}
                 },
+                Wait::Code(at) => match world.dialogue.as_ref() {
+                    Some(d) if d.speaker == Some(me) => {
+                        let Some(entered) = d.entered() else { break };
+                        let mut keys =
+                            (self.def.ops[usize::from(at) + 1..].iter()).map_while(|op| match op {
+                                Op::Key(code, target) => Some((*code, *target)),
+                                _ => None,
+                            });
+                        let past = at + 1 + keys.clone().count() as u16;
+                        let opened = keys.find(|&(code, _)| code == entered);
+                        thread.pc = opened.map_or(past, |(_, target)| target);
+                        *world.dialogue = None;
+                    }
+                    // Closed: nothing's run.
+                    _ => {
+                        thread.wait = Wait::Done;
+                        break;
+                    }
+                },
                 Wait::Ask(at) => match world.dialogue.as_ref() {
                     Some(d) if d.speaker == Some(me) => {
                         let Some(answer) = d.answer() else { break };
@@ -1508,8 +1534,16 @@ impl Npc {
                     *world.dialogue = Some(Dialogue::ask(text, Some(me), choices));
                     thread.wait = Wait::Ask(at);
                 }
-                // Only reached through `Ask`.
-                Op::Choice(..) => {}
+                Op::Code(text, length) => {
+                    if world.dialogue.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.dialogue = Some(Dialogue::code(text, Some(me), length.into()));
+                    thread.wait = Wait::Code(thread.pc - 1);
+                }
+                // Only reached through `Ask` and `Code`.
+                Op::Choice(..) | Op::Key(..) => {}
                 Op::Trap(text) => {
                     let _ = world.traps.push(text);
                 }

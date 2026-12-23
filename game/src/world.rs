@@ -599,6 +599,12 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     }
                     break;
                 }
+                // As if any code's known.
+                Op::Key(_, target) => {
+                    jump(target, None, picked);
+                    jump(pc as u16 + 1, None, picked);
+                    break;
+                }
                 Op::OneOf(n) => {
                     for k in 0..n {
                         jump(pc as u16 + 1 + k, None, picked);

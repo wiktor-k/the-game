@@ -852,7 +852,7 @@ fn tree(exprs: &[script::Expr], lines: &[&str], within: In) -> Vec<DocumentSymbo
                 SymbolKind::OPERATOR
             }
             _ if within == In::Picks => SymbolKind::ENUM_MEMBER,
-            Some("ask" | "pick-item") => SymbolKind::ENUM,
+            Some("ask" | "code" | "pick-item") => SymbolKind::ENUM,
             Some("say" | "think" | "page") => SymbolKind::STRING,
             Some("expect") => SymbolKind::KEY,
             None if matches!(parts.first(), Some(script::Expr::Str(..))) => SymbolKind::ENUM_MEMBER,

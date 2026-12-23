@@ -1120,6 +1120,17 @@ impl Game {
                 _ => self.cast_ahead(),
             }
         }
+        // The keypad takes every button for a code, but B, which closes it.
+        let width = self.view.get().width;
+        if let Some(dialogue) = (self.dialogue.as_mut()).filter(|d| d.entering(width)) {
+            if pressed.b {
+                self.dialogue = None;
+            } else if let Some(key) = flute::note(pressed) {
+                dialogue.enter(key);
+                self.play(Sfx::Cursor);
+            }
+            pressed = Buttons::default();
+        }
         // A first puts away a note like "Got Big Sword", so pressing it
         // again and again to get rid of the note doesn't open the chest
         // again.
@@ -1131,9 +1142,8 @@ impl Game {
         let page = self.dialogue.as_ref().map(Dialogue::page_id);
         let (had, had_cards) = (self.inventory, self.cards.counts());
         // While a question waits for an answer, the joystick picks one.
-        let width = self.view.get().width;
-        let choosing = self.dialogue.as_ref().is_some_and(|d| d.choosing(width));
-        if choosing
+        let asking = self.dialogue.as_ref().is_some_and(|d| d.asking(width));
+        if asking
             && (pressed.up || pressed.down)
             && let Some(dialogue) = &mut self.dialogue
             && dialogue.move_choice(pressed.down)
@@ -1183,7 +1193,7 @@ impl Game {
         let before = self.player.pos;
         if let Some((to, ticks)) = self.lead {
             self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
-        } else if choosing || locked || self.fishing.is_some() || self.holding.is_some() {
+        } else if asking || locked || self.fishing.is_some() || self.holding.is_some() {
             self.player.walk = 0;
         } else if let Some((dir, left)) = self.jump {
             self.jump_step(dir, left);

@@ -187,6 +187,12 @@ pub enum Op {
     /// jumps to the chosen one's target.
     Ask(String),
     Choice(String, usize),
+    /// Shows the text with a keypad for a code this long, then jumps to the
+    /// target of the `Key` right after it that's entered, or goes on past
+    /// them.
+    Code(String, u8),
+    /// A code's buttons, see [`NOTES`].
+    Key(Vec<u8>, usize),
     /// Adds a character to the party.
     Join(u16),
     /// For a scene: the party stands side by side, facing the leader's
@@ -555,6 +561,8 @@ impl Op {
             Op::End => "Op::End".into(),
             Op::Ask(text) => format!("Op::Ask({text:?})"),
             Op::Choice(text, target) => format!("Op::Choice({text:?}, {target})"),
+            Op::Code(text, length) => format!("Op::Code({text:?}, {length})"),
+            Op::Key(code, target) => format!("Op::Key(&{code:?}, {target})"),
             Op::Join(member) => format!("Op::Join({member})"),
             Op::Spread => "Op::Spread".into(),
             Op::TurnTo(member) => format!("Op::TurnTo({member})"),
@@ -2130,18 +2138,37 @@ pub fn tune_event(notes: &[u8]) -> String {
     format!("{SONG_FLAG}{digits}")
 }
 
+/// The most buttons a code has, `(code …)`; must match `MAX_CODE` in the
+/// game's `dialogue.rs`.
+pub const MAX_CODE: usize = 8;
+
+/// The buttons `list` names, see [`NOTES`].
+fn buttons(list: &[Expr], what: &str) -> Result<Vec<u8>, String> {
+    (list.iter())
+        .map(|button| {
+            let name = symbol(button)?;
+            let n = NOTES.iter().position(|&n| n == name);
+            n.map(|n| n as u8).ok_or_else(|| {
+                let at = button.pos();
+                format!("line {at}: no {what} {name} ({})", NOTES.join(", "))
+            })
+        })
+        .collect()
+}
+
+/// A code's buttons, 1 to [`MAX_CODE`] of them.
+fn code(list: &[Expr], at: Pos) -> Result<Vec<u8>, String> {
+    let code = buttons(list, "button")?;
+    match (1..=MAX_CODE).contains(&code.len()) {
+        true => Ok(code),
+        false => Err(format!("line {at}: a code has 1 to {MAX_CODE} buttons")),
+    }
+}
+
 /// The notes `list` names, each a button, see [`NOTES`]: from 3 to 13 of
 /// them, as a song's.
 fn notes(list: &[Expr], at: Pos) -> Result<Vec<u8>, String> {
-    let notes = (list.iter())
-        .map(|note| {
-            let name = symbol(note)?;
-            let n = NOTES.iter().position(|&n| n == name);
-            n.map(|n| n as u8).ok_or_else(|| {
-                format!("line {}: no note {name} ({})", note.pos(), NOTES.join(", "))
-            })
-        })
-        .collect::<Result<Vec<u8>, String>>()?;
+    let notes = buttons(list, "note")?;
     if !SONG_NOTES.contains(&notes.len()) {
         return Err(format!(
             "line {at}: a song has {} to {} notes",
@@ -3043,6 +3070,8 @@ pub enum TestDoes {
     Play(String),
     /// These notes played on the Pan Flute, a tune; then on as `Talk`.
     Tune(Vec<u8>),
+    /// These buttons pressed on the keypad up, a code.
+    Enter(Vec<u8>),
     /// The skill learnt, mastered or not, by the leader or a party member.
     Learn {
         skill: String,
@@ -3266,6 +3295,7 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             }
             ("cast", [skill]) => TestDoes::Cast(symbol(skill)?.to_owned()),
             ("play", [Expr::List(list, at)]) => TestDoes::Tune(notes(list, *at)?),
+            ("enter", [Expr::List(list, at)]) => TestDoes::Enter(code(list, *at)?),
             ("play", [song]) => TestDoes::Play(symbol(song)?.to_owned()),
             ("learn" | "master", [skill, who @ ..]) if who.len() <= 1 => TestDoes::Learn {
                 skill: symbol(skill)?.to_owned(),
@@ -3288,9 +3318,9 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
-                "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
-                | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "wear" | "wound"
-                | "sleep" | "fight" | "expect",
+                "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "enter"
+                | "learn" | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "wear"
+                | "wound" | "sleep" | "fight" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),
@@ -3407,7 +3437,8 @@ fn compile_with(
         | Op::JumpIfChance { target, .. }
         | Op::JumpIfAlone { target, .. }
         | Op::JumpIfHpBelow { target, .. }
-        | Op::Choice(_, target) = op
+        | Op::Choice(_, target)
+        | Op::Key(_, target) = op
         {
             *target = c.labels[*target];
         }
@@ -4947,6 +4978,56 @@ impl<'a> Compiler<'a> {
                 }
                 self.place(end);
             }
+            "code" => {
+                arity(2..=usize::MAX)?;
+                let prompt = ascii(string(&args[0])?, args[0].pos())?.to_owned();
+                let usage = |at| format!("line {at}: expected ((up down …) commands…)");
+                let mut branches: Vec<(Vec<u8>, usize, &[Expr])> = Vec::new();
+                let mut otherwise: &[Expr] = &[];
+                for (i, arm) in args[1..].iter().enumerate() {
+                    let Expr::List(parts, at) = arm else {
+                        return Err(usage(arm.pos()));
+                    };
+                    match parts.split_first() {
+                        Some((Expr::List(list, at), body)) => {
+                            let code = code(list, *at)?;
+                            if let Some((other, ..)) = branches.first()
+                                && other.len() != code.len()
+                            {
+                                return Err(format!("line {at}: codes here must be as long"));
+                            }
+                            if branches.iter().any(|(other, ..)| *other == code) {
+                                return Err(format!("line {at}: the same code twice"));
+                            }
+                            branches.push((code, self.label(), body));
+                        }
+                        Some((head, body)) if symbol(head) == Ok("else") && i + 2 == args.len() => {
+                            otherwise = body;
+                        }
+                        _ => return Err(usage(*at)),
+                    }
+                }
+                let Some((first, ..)) = branches.first() else {
+                    return Err(format!("line {line}: a code to enter"));
+                };
+                let end = self.label();
+                self.ops.push(Op::Code(prompt, first.len() as u8));
+                for (code, label, _) in &branches {
+                    self.ops.push(Op::Key(code.clone(), *label));
+                }
+                for stmt in otherwise {
+                    self.stmt(stmt)?;
+                }
+                self.ops.push(Op::Jump(end));
+                for (_, label, body) in branches {
+                    self.place(label);
+                    for stmt in body {
+                        self.stmt(stmt)?;
+                    }
+                    self.ops.push(Op::Jump(end));
+                }
+                self.place(end);
+            }
             "do" => {
                 for stmt in args {
                     self.stmt(stmt)?;
@@ -6453,6 +6534,13 @@ mod tests {
             err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom, item)")
         );
         assert!(err("(on interact (hum (a b c)))").contains("no note b"));
+        let code = |arms: &str| err(&format!("(on interact (code \"?\" {arms}))"));
+        assert!(code("((up b) (end))").contains("no button b"));
+        assert!(code("((up a) (end)) ((up) (end))").contains("must be as long"));
+        assert!(code("((up a) (end)) ((up a) (end))").contains("the same code twice"));
+        assert!(code("((a a a a a a a a a) (end))").contains("1 to 8 buttons"));
+        assert!(code("(else (end))").contains("a code to enter"));
+        assert!(code("(else (end)) ((up) (end))").contains("expected ((up down"));
         assert!(err("(on interact (hum a))").contains("expected (hum"));
         let geared =
             &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
@@ -6652,6 +6740,21 @@ mod tests {
         assert_eq!(flags.names(), ["here:a-dry", "here:b-dry"]);
         assert!(script.ops.contains(&Op::Say("Hi from Ashby".into())));
         assert!(script.ops.contains(&Op::Wait(3)));
+        // A code's branches come after what's run if it's wrong.
+        let code = "(on interact (code \"?\" ((up a) (set b)) (else (set c))))";
+        let code = compile(code, &mut Flags::default(), defs).unwrap();
+        assert_eq!(
+            code.ops,
+            [
+                Op::Code("?".into(), 2),
+                Op::Key(vec![3, 4], 4),
+                Op::Set(0),
+                Op::Jump(6),
+                Op::Set(1),
+                Op::Jump(6),
+                Op::End
+            ]
+        );
         // Two sounds before the flute's notes: up is its fourth.
         let hum = compile("(on interact (hum (up a down)))", &mut flags, defs).unwrap();
         assert_eq!(

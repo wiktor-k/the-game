@@ -18,6 +18,6 @@
         (say "Still here? The river won't cross itself. Seeds?")
         (shop turnip-seeds carrot-seeds cabbage-seeds)))))
 
-; Scanned: his ring, hidden at home (a secret chest there).
+; Scanned: his ring, hidden at home (a secret chest there, its code too).
 (on cast scan
-  (think "My Dew Ring's tucked away beside the dresser at home. Safe from the cabbages."))
+  (think "My Dew Ring's locked away beside the dresser at home. Up, down, A, like hoeing. Safe from the cabbages."))

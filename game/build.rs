@@ -92,6 +92,17 @@ const BOOST_ICONS: [(&str, &str); 5] = [
     ("BOOST_REGEN", "Ui/Boost/Regen.png"),
     ("BOOST_FOCUS", "Ui/Boost/Focus.png"),
 ];
+/// Keys on a keypad, `(code …)`, one empty.
+const KEY_ICONS: [(&str, &str); 8] = [
+    ("KEY_DOWN", "Ui/Input/Keyboard/KeyDown.png"),
+    ("KEY_LEFT", "Ui/Input/Keyboard/KeyLeft.png"),
+    ("KEY_RIGHT", "Ui/Input/Keyboard/KeyRight.png"),
+    ("KEY_UP", "Ui/Input/Keyboard/KeyUp.png"),
+    ("KEY_A", "Ui/Input/Keyboard/KeyA.png"),
+    ("KEY_X", "Ui/Input/Keyboard/KeyX.png"),
+    ("KEY_Y", "Ui/Input/Keyboard/KeyY.png"),
+    ("KEY_EMPTY", "Ui/Input/Keyboard/KeyEmpty.png"),
+];
 /// Garden plots: dug soil, its front edge over what grows, a sprout and
 /// weeds.
 const GARDEN: [(&str, &str); 4] = [
@@ -365,6 +376,7 @@ fn main() {
     .iter()
     .chain(&GARDEN)
     .chain(&BOOST_ICONS)
+    .chain(&KEY_ICONS)
     {
         ctx.sheets.insert(name.to_string(), asset(path));
     }
@@ -2471,6 +2483,14 @@ fn convert_chest(
         }
         false => take,
     };
+    // Locked with a code, the buttons to press.
+    let take = match props.get("code") {
+        Some(StringValue(code)) => format!(
+            "(code \"Locked. The code?\" (({code}) {take}) (else (say \"It won't open.\")))"
+        ),
+        None => take,
+        _ => return Err("code must be buttons, as in (code …)".into()),
+    };
     let source = format!("(on interact (if {flag} (say \"It's empty.\") {take}))");
     let script = ctx.compile(&source, None)?;
     let opened = ctx.flags.id(&flag);
@@ -2738,6 +2758,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Cast(id) => Ok(format!("Does::Cast({})", skill(id))),
             TestDoes::Play(id) => Ok(format!("Does::Play({})", song(id))),
             TestDoes::Tune(notes) => Ok(format!("Does::Tune(&{notes:?})")),
+            TestDoes::Enter(code) => Ok(format!("Does::Enter(&{code:?})")),
             TestDoes::Learn {
                 skill: id,
                 mastered,

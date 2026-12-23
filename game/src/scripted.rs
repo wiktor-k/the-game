@@ -63,6 +63,8 @@ pub enum Does {
     Play(usize),
     /// These notes played on the Pan Flute, a tune.
     Tune(&'static [u8]),
+    /// These buttons on the keypad up, a code.
+    Enter(&'static [u8]),
     Learn {
         skill: usize,
         mastered: bool,
@@ -173,6 +175,11 @@ fn button(n: u8) -> Buttons {
     })
 }
 
+/// The button of note `n`, or a code's: in `TEST_BUTTONS`'s order, but B.
+fn note_button(n: u8) -> Buttons {
+    button(if n < B { n } else { n + 1 })
+}
+
 /// Walking that way, B held.
 fn walk(dir: Dir) -> Buttons {
     buttons(|b| {
@@ -187,6 +194,7 @@ fn walk(dir: Dir) -> Buttons {
 }
 
 const A: u8 = 4;
+const B: u8 = 5;
 
 impl Play {
     /// On the test's map, beside its NPC, facing them, or where the map's
@@ -274,6 +282,7 @@ impl Play {
             Does::Cast(skill) => self.cast(skill),
             Does::Play(song) => self.play(Some(song), assets::SONGS[song].notes),
             Does::Tune(notes) => self.play(None, notes),
+            Does::Enter(code) => self.enter(code),
             Does::Learn {
                 skill,
                 mastered,
@@ -468,7 +477,7 @@ impl Play {
         for _ in 0..PATIENCE {
             let width = self.game.view.get().width;
             match &self.game.dialogue {
-                Some(d) if d.choosing(width) => return Ok(()),
+                Some(d) if d.choosing(width) || d.entering(width) => return Ok(()),
                 // The Cards up to give from, over what's said.
                 _ if self.game.give.is_some() => return Ok(()),
                 Some(_) => {
@@ -736,6 +745,25 @@ impl Play {
         self.read_on()
     }
 
+    /// The code on the keypad up, then on.
+    fn enter(&mut self, code: &[u8]) -> Result<(), String> {
+        let width = self.game.view.get().width;
+        let up = |game: &Game| (game.dialogue.as_ref()).is_some_and(|d| d.entering(width));
+        if !up(&self.game) {
+            self.read_on()?;
+        }
+        for &key in code {
+            if !up(&self.game) {
+                return Err("no code asked for, or a shorter one".into());
+            }
+            self.tap(note_button(key));
+        }
+        match up(&self.game) {
+            true => Err("the code's longer".into()),
+            false => self.read_on(),
+        }
+    }
+
     /// Y, the skill picked and cast, then on.
     fn cast(&mut self, skill: usize) -> Result<(), String> {
         self.tap(buttons(|b| b.y = true));
@@ -801,8 +829,7 @@ impl Play {
             self.tap(button(A));
         }
         for &n in notes {
-            // The notes are on the buttons in TEST_BUTTONS's order, but B.
-            self.tap(button(if n < 5 { n } else { n + 1 }));
+            self.tap(note_button(n));
         }
         for _ in 0..PATIENCE {
             if self.game.flute.is_none() {

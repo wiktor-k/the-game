@@ -9,22 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Codes (agreed 2026-12-23): `(code "Prompt." ((up up down down left
-  right a x) …) … (else …))`, a keypad the player enters a code on with
-  the buttons, no flute needed. Codes up to 8 of the directions, A, X and
-  Y; the build checks a `(code …)`'s are all as long and none twice. The
-  prompt in the text box, above it a row of empty keys as many as a
-  code's buttons (only the length shows); each press fills the next with
-  its key (`Ui/Input/Keyboard/KeyUp.png`… `KeyA`, `KeyX`, `KeyY`, 13 px;
-  an empty one is a key darkened, its letter taken out) and the cursor
-  sound. Full, the code's branch runs, or `else`. B closes it at once,
-  nothing run. Tests enter one with `(enter (up down a))`. A chest
-  object's `code` property ("up down a") locks it: opening asks for the
-  code first ("Locked. The code?"), a wrong one "It won't open.". Ben's
-  secret Dew Ring chest (`house-ben.tmx`, object 6) gets `code` "up down
-  a", and his Scan thought gives it: "My Dew Ring's locked away beside the
-  dresser at home. Up, down, A, like hoeing. Safe from the cabbages." The
-  keypad to the debug room is the owner's to place, the room too.
 - CI checks (agreed 2026-12-23): `.github/workflows/check.yml`, on
   pushes to `main` and on pull requests, beside the Pages workflow: the
   toolchain from `rust-toolchain.toml` plus `wasm32-unknown-unknown`, a
