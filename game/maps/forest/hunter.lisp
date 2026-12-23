@@ -1,4 +1,5 @@
 (const meat "Meat")
+(const cards "Cards")
 
 (on interact
   (face player)
@@ -13,7 +14,7 @@
     (ask "Buy some, or a game of cards by the fire?"
       ("{meat}"
         (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat)))
-      ("Cards"
+      ("{cards}"
         (if (has card-case)
           (do
             (cards hunter (deck mouse-card slime-card mushroom-card bat-card snake-card owl-card skull-card hunter-card) (skill 2))
@@ -45,10 +46,10 @@
 (test "a game of cards with the Cards, else not"
   (at hunter)
   (interact)
-  (answer "Cards")
+  (answer "{cards}")
   (expect (said "don't know how to play"))
   (give card-case (mouse-card 5))
   (at hunter)
   (interact)
-  (answer "Cards")
+  (answer "{cards}")
   (expect (up cards)))

@@ -1,3 +1,6 @@
+(const not-now "Not now.")
+(const yes-join-me "Yes, join me!")
+
 (on start
   (when (in-party rin) (hide)))
 
@@ -14,23 +17,23 @@
            "I even threw my own card in the bin. Practice, practice, practice!")
       (set met-rin)))
   (ask "Going into that old mine? Want me to come along?"
-    ("Yes, join me!"
+    ("{yes-join-me}"
       (if (party-full)
         (say "Your party's full. Make some room and come back.")
         (do (say "Just like old times! Lead the way.")
             (join rin)
             (hide))))
-    ("Not now."
+    ("{not-now}"
       (say "Suit yourself. I'll be here, punching wood."))))
 
 (test "joins when asked, and only then"
   (at Rin)
   (interact)
-  (answer "Not now.")
+  (answer "{not-now}")
   (expect (not (in-party rin)))
   (at Rin)
   (interact)
-  (answer "Yes, join me!")
+  (answer "{yes-join-me}")
   (expect (said "old times"))
   (expect (in-party rin)))
 
@@ -39,6 +42,6 @@
   (join MIKSEN)
   (at Rin)
   (interact)
-  (answer "Yes, join me!")
+  (answer "{yes-join-me}")
   (expect (said "party's full"))
   (expect (not (in-party rin))))

@@ -85,8 +85,8 @@ can be, like a manga's speech bubbles
 - About what the player can do next (see Design in `AGENTS.md`).
 - Choices that depend on something are guarded, `(when cond ("Play" …))`,
   in one `ask`, not two asks.
-- A line that's said and tested: `(const id "text")` at the top, `{id}` in
-  both.
+- A choice a test answers or checks: `(const id "Text")` at the top,
+  `"{id}"` in the `ask` and in the test, so they change together.
 
 ## Wandering
 
@@ -103,8 +103,10 @@ A start loop: a step, then one of a few waits, so two don't move in step.
 
 - One `(test …)` for each thing the player can do, named for what
   happens: "Fire burns it away".
-- Choices by their text, `(answer "Play")`, and items by id,
+- Choices by their text, `(answer "{play}")`, and items by id,
   `(pick gold-cup)`; never up and down through a list.
+- What's said, by a word or two that matters, `(expect (said "fresh
+  meat"))`, not the whole line.
 - `walk-to` where the way there matters; `at` to get on with the rest.
 - Wanderers or monsters in the way: `(seed n)` for one that works, or
   `(no-monsters)`.

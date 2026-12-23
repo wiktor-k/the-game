@@ -1203,11 +1203,42 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     defs.monsters = &monsters;
     defs.props = &props;
     script::compile(src, &mut flags, defs)?;
-    // Its tests, as far as they can be checked off the map.
-    for test in script::tests(src, path.parent(), defs)? {
+    // Its tests, as far as they can be checked off the map; a test file at
+    // the bottom of a script, as in that script, its `(const …)` named.
+    let tests = match includer(root, path, &open) {
+        Some((script, text)) => {
+            script::tests_as_in(src, path.parent(), &text, script.parent(), defs)?
+        }
+        None => script::tests(src, path.parent(), defs)?,
+    };
+    for test in tests {
         test.compile(&mut flags, defs)?;
     }
     Ok(())
+}
+
+/// The script under `root` that includes the file at `path`, and its text
+/// (an open one's as edited): for a test file, the NPC's script it's at
+/// the bottom of.
+fn includer(
+    root: &Path,
+    path: &Path,
+    open: &HashMap<PathBuf, String>,
+) -> Option<(PathBuf, String)> {
+    let mut found = Vec::new();
+    scripts(root, &mut found);
+    found.into_iter().filter(|p| !same(p, path)).find_map(|p| {
+        let src = open
+            .get(&p)
+            .cloned()
+            .or_else(|| std::fs::read_to_string(&p).ok())?;
+        let dir = p.parent()?;
+        let includes = src.split("(include \"").skip(1);
+        let mut files = includes.filter_map(|rest| rest.split('"').next());
+        files
+            .any(|file| same(&dir.join(file), path))
+            .then_some((p, src))
+    })
 }
 
 #[cfg(test)]
@@ -1339,6 +1370,21 @@ mod tests {
 
     /// An error lands on its line, in the file it's in; an error in a data
     /// file shows in what's open too, named.
+    /// A test file at the bottom of a script is checked as in it: the
+    /// script's `(const …)` named in its tests.
+    #[test]
+    fn test_files_name_their_scripts_consts() {
+        let path = game("maps/forest/snake.test.lisp");
+        let src = std::fs::read_to_string(&path).unwrap();
+        assert!(src.contains("{leave}"), "no const used");
+        let found = diagnostics(&path, &src, &HashMap::new());
+        assert!(
+            found.is_empty(),
+            "{:?}",
+            found.iter().map(|d| &d.message).collect::<Vec<_>>()
+        );
+    }
+
     #[test]
     fn errors_land_on_their_line() {
         let path = game("maps/forest/ambush.lisp");

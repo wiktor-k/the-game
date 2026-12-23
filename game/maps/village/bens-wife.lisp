@@ -1,3 +1,6 @@
+(const not-now "Not now")
+(const yes "Yes")
+
 (on interact
   (face player)
   (lock)
@@ -12,39 +15,39 @@
   ; An errand: three carrots for her soup, a rare seed for them.
   (when (and (has carrot 3) (not errand-carrots))
     (ask "Are those carrots? Could I have three for my soup?"
-      ("Yes"
+      ("{yes}"
         (take carrot 3)
         (set errand-carrots)
         (say "Thank you, dear! Here, a strange seed I found by the river.")
         (give question-seed))
       ("No")))
   (ask "A friendly game?"
-    ("Yes"
+    ("{yes}"
       (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)
       (if (won) (say "My, you're a natural!") (say "Ha! I've still got it.")))
-    ("Not now")))
+    ("{not-now}")))
 
 (test "the Cards with five cards in them"
   (interact)
   (expect (said "take my old ones"))
-  (answer "Not now")
+  (answer "{not-now}")
   (expect
     (and (has card-case) (has-card mouse-card) (has-card slime-card) (has-card larva-card)
       (has-card mushroom-card) (has-card bat-card))))
 
 (test "a friendly game"
   (interact)
-  (answer "Yes")
+  (answer "{yes}")
   (expect (up cards)))
 
 (test "three carrots for her soup, once"
   (give card-case (carrot 3))
   (interact)
-  (answer "Yes")
+  (answer "{yes}")
   (expect (said "strange seed"))
-  (answer "Not now")
+  (answer "{not-now}")
   (expect (and (has question-seed) (not (has carrot))))
   (give (carrot 3))
   (interact)
   (expect (not (said "carrots")))
-  (answer "Not now"))
+  (answer "{not-now}"))

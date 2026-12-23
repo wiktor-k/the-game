@@ -10,7 +10,7 @@
   (give (worms 10))
   (at hen)
   (interact)
-  (answer "Here you go.")
+  (answer "{here-you-go}")
   (at hen)
   (interact)
   (expect (said "tomorrow"))

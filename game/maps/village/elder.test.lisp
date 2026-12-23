@@ -4,7 +4,7 @@
   (at Elder)
   (interact)
   (expect (said "Monsters"))
-  (answer "Of course!")
+  (answer "{of-course}")
   (expect (said "find the Silver Cup"))
   (at Elder)
   (interact)

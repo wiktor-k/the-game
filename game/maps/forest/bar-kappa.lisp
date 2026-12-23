@@ -1,4 +1,7 @@
 ; The Burrow's musician: plays all the time; a song on request.
+
+(const sad "Sad")
+
 (on start
   (loop
     (notes)
@@ -31,7 +34,7 @@
       (say "Kappa: Not quite. Again whenever you like."))
     (end))
   (ask "Kappa: A song for you? Something sad, or something happy?"
-    ("Sad"
+    ("{sad}"
       (music "7 - Sad Theme")
       (emote sad)
       (say "Kappa: Slow, then. For rainy days."))
@@ -70,7 +73,7 @@
   (play joy)
   (expect (and (knows-song lullaby) (knows-song sun) (knows-song joy)))
   (interact)
-  (answer "Sad")
+  (answer "{sad}")
   (expect (said "rainy days")))
 
 (test "Scan reads his mind"

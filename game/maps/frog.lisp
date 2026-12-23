@@ -6,6 +6,11 @@
 ; instead. The cups stay the party's: the
 ; Gold Cup takes them to Grod, the Silver Cup back to the village. It asks
 ; again until there's nothing more.
+
+(const nothing "Nothing")
+(const offer "Offer")
+(const save "Save")
+
 (on interact
   (if (cursed)
     (say "Ribbit. Something dark clings to one of you. Ginseng would draw it out.")
@@ -21,8 +26,8 @@
       (say "Ribbit. The frog knows. The frog always knows.")))
   (loop
     (ask "What brings you here?"
-      ("Save" (save))
-      ("Offer"
+      ("{save}" (save))
+      ("{offer}"
         (pick-item
           (apple
             (take apple)
@@ -73,7 +78,7 @@
             (flash)
             (wait 20)
             (warp village entrance))))
-      ("Nothing" (break)))))
+      ("{nothing}" (break)))))
 
 (on cast scan
   (think "All these apples and cookies... Not once a fly."))

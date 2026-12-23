@@ -1,3 +1,6 @@
+(const here-you-go "Here you go.")
+(const not-now "Not now")
+
 (on start
   (loop
     (wander 3)
@@ -19,7 +22,7 @@
     (unless errand-takoyaki
       (if (has takoyaki)
         (ask "Is that takoyaki? Can I have it? Please, please?"
-          ("Here you go."
+          ("{here-you-go}"
             (take takoyaki)
             (set errand-takoyaki)
             (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
@@ -40,18 +43,18 @@
             (say "I win! That one's mine now."
                  "Unless you beat me next time. Rematch!")
             (say "Scared? Ha!"))))
-      ("Not now"))))
+      ("{not-now}"))))
 
 (test "takoyaki for his lucky card, once"
   (give card-case takoyaki)
   (at kid)
   (interact)
-  (answer "Here you go.")
+  (answer "{here-you-go}")
   (expect (said "lucky card"))
-  (answer "Not now")
+  (answer "{not-now}")
   (expect (and (has-card fish-card) (not (has takoyaki))))
   (give takoyaki)
   (at kid)
   (interact)
   (expect (not (said "takoyaki")))
-  (answer "Not now"))
+  (answer "{not-now}"))

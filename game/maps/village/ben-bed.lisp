@@ -1,6 +1,8 @@
+(const yes-please "Yes, please.")
+
 (on interact
   (ask "Ben's bed. Rest a while?"
-    ("Yes, please."
+    ("{yes-please}"
       (sleep)
       (heal)
       (say "You wake up rested. Everyone is in top shape."))
@@ -10,6 +12,6 @@
   (join rin)
   (wound 1)
   (interact)
-  (answer "Yes, please.")
+  (answer "{yes-please}")
   (expect (said "rested"))
   (expect (full-hp)))

@@ -2665,15 +2665,49 @@ fn fill<'a>(
     Ok(out)
 }
 
-/// The names for `{id}` in a script file's text, from its `forms`: its
-/// own `(const …)` (their text may name the rest), `consts.lisp`'s, and
-/// the characters'.
-fn names(forms: &[Expr], defs: Defs) -> Result<Vec<(String, String)>, String> {
+/// The `(const id "text")` of the script `src`, in `dir`, and of what it
+/// includes: one script, its tests in a file included at the bottom
+/// naming the consts at its top.
+fn script_consts(
+    src: &str,
+    dir: Option<&std::path::Path>,
+    depth: usize,
+) -> Result<Vec<(String, String)>, String> {
+    let forms = read(src)?;
+    let mut consts = local_consts(&forms)?;
+    let includes = forms.iter().filter_map(|e| match form(e) {
+        Ok(("include", [file], _)) => string(file).ok(),
+        _ => None,
+    });
+    for file in includes {
+        // The compiler says what's wrong with an include.
+        let (Some(dir), true) = (dir, depth < 4) else {
+            continue;
+        };
+        let Ok(src) = std::fs::read_to_string(dir.join(file)) else {
+            continue;
+        };
+        let theirs =
+            script_consts(&src, Some(dir), depth + 1).map_err(|e| format!("{file}: {e}"))?;
+        for (id, text) in theirs {
+            if consts.iter().any(|(n, _)| *n == id) {
+                return Err(format!("{file}: {id} twice"));
+            }
+            consts.push((id, text));
+        }
+    }
+    Ok(consts)
+}
+
+/// The names for `{id}` in a script's text, from its `consts`: its own
+/// `(const …)` (their text may name the rest), `consts.lisp`'s, and the
+/// characters'.
+fn names(consts: Vec<(String, String)>, defs: Defs) -> Result<Vec<(String, String)>, String> {
     let globals: Vec<(String, String)> = (defs.consts.iter().cloned())
         .chain((defs.characters.iter()).map(|c| (c.id.clone(), c.name.clone())))
         .collect();
     let mut names = Vec::new();
-    for (id, text) in local_consts(forms)? {
+    for (id, text) in consts {
         let find = |id: &str| {
             globals
                 .iter()
@@ -2974,16 +3008,41 @@ pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x
 /// The tests in `src` and the files it includes (from `dir`), see
 /// [`Test`]; anything but `(test …)` and `(include …)` skipped.
 pub fn tests(src: &str, dir: Option<&std::path::Path>, defs: Defs) -> Result<Vec<Test>, String> {
+    tests_as_in(src, dir, src, dir, defs)
+}
+
+/// The tests in `src`, a file in `dir`, and in what it includes; `{id}` in
+/// them as in `script`, the whole script it's part of, in `script_dir`:
+/// its own `(const …)`, those of what it includes, `consts.lisp`'s. A
+/// test file included at the bottom of a script, read on its own, is
+/// read as in that script.
+pub fn tests_as_in(
+    src: &str,
+    dir: Option<&std::path::Path>,
+    script: &str,
+    script_dir: Option<&std::path::Path>,
+    defs: Defs,
+) -> Result<Vec<Test>, String> {
+    let names = names(script_consts(script, script_dir, 0)?, defs)?;
+    tests_named(src, dir, &names)
+}
+
+/// The tests in `src`, a file in `dir`, and in what it includes, `{id}`
+/// in them as `names` has them.
+fn tests_named(
+    src: &str,
+    dir: Option<&std::path::Path>,
+    names: &[(String, String)],
+) -> Result<Vec<Test>, String> {
     let mut tests = Vec::new();
     let forms = read(src)?;
-    let names = names(&forms, defs)?;
     for expr in forms {
         let Ok((head, ..)) = form(&expr) else {
             continue;
         };
         // `{id}` in a test's text as in the script's.
         let expr = if head == "test" {
-            fill_all(&expr, &names)?
+            fill_all(&expr, names)?
         } else {
             expr
         };
@@ -2998,7 +3057,7 @@ pub fn tests(src: &str, dir: Option<&std::path::Path>, defs: Defs) -> Result<Vec
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
                 let included =
-                    self::tests(&src, Some(dir), defs).map_err(|e| format!("{file}: {e}"))?;
+                    tests_named(&src, Some(dir), names).map_err(|e| format!("{file}: {e}"))?;
                 tests.extend(included.into_iter().map(|test| Test {
                     file: test.file.clone().or_else(|| Some(file.to_owned())),
                     ..test
@@ -3466,8 +3525,20 @@ impl<'a> Compiler<'a> {
             characters: self.characters,
             ..Defs::default()
         };
-        let outer = core::mem::replace(&mut self.names, names(&forms, defs)?);
+        // `{id}` as in the whole script: its `(const …)` and those of what
+        // it includes, `consts.lisp`'s.
+        let outer = match depth {
+            0 => Some(core::mem::replace(
+                &mut self.names,
+                names(script_consts(src, dir, 0)?, defs)?,
+            )),
+            _ => None,
+        };
         for expr in forms.iter().filter(|e| !is_const(e)) {
+            // Tests, see [`tests`].
+            if form(expr).is_ok_and(|(head, ..)| head == "test") {
+                continue;
+            }
             let expr = self.named(expr)?;
             let (head, args, line) = form(&expr)?;
             if head == "include" {
@@ -3484,13 +3555,11 @@ impl<'a> Compiler<'a> {
                     .map_err(|e| format!("{file}: {e}"))?;
                 continue;
             }
-            // Tests, see [`tests`].
-            if head == "test" {
-                continue;
-            }
             self.section(script, &expr)?;
         }
-        self.names = outer;
+        if let Some(outer) = outer {
+            self.names = outer;
+        }
         Ok(())
     }
 
@@ -5416,6 +5485,48 @@ mod tests {
             .collect::<Vec<_>>()
             .join(" ");
         assert!(err(&format!("(on interact (page {lines}))")).contains("arguments"));
+    }
+
+    /// A script and what it includes name each other's `(const …)`: a
+    /// test file at the bottom the script's, its tests those of what it
+    /// includes; the test file read on its own, as in the script.
+    #[test]
+    fn tests_name_the_whole_scripts_consts() {
+        let dir = std::env::temp_dir().join(format!("script-consts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let talk = "(const no \"Not now\")\n(on interact (say \"{yes}\"))";
+        std::fs::write(dir.join("talk.lisp"), talk).unwrap();
+        let test = r#"(test "both" (answer "{no}") (answer "{yes}"))"#;
+        std::fs::write(dir.join("x.test.lisp"), test).unwrap();
+        let script = r#"(const yes "Sure")
+(include "talk.lisp")
+(test "mine" (answer "{no}"))
+(include "x.test.lisp")"#;
+        let answers = |tests: Vec<Test>| -> Vec<Vec<TestDoes>> {
+            tests
+                .into_iter()
+                .map(|t| t.steps.into_iter().map(|s| s.does).collect())
+                .collect()
+        };
+        let in_dir = Defs {
+            dir: Some(&dir),
+            ..defs()
+        };
+        assert!(compile(script, &mut Flags::default(), in_dir).is_ok());
+        let (no, yes) = (
+            TestDoes::Answer("Not now".into()),
+            TestDoes::Answer("Sure".into()),
+        );
+        let found = super::tests(script, Some(&dir), Defs::default()).unwrap();
+        assert_eq!(
+            answers(found),
+            [vec![no.clone()], vec![no.clone(), yes.clone()]]
+        );
+        let alone = super::tests(test, Some(&dir), Defs::default());
+        assert!(alone.is_err_and(|e| e.contains("{no}")));
+        let as_in = tests_as_in(test, Some(&dir), script, Some(&dir), Defs::default()).unwrap();
+        assert_eq!(answers(as_in), [vec![no, yes]]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// `(test …)`: skipped compiling; read by [`tests`], its steps the

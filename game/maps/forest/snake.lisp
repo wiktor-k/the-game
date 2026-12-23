@@ -1,6 +1,12 @@
 ; The snake in the Burrow, a card collector: cards for its scales, a
 ; row of the Cards for more, scales for its wares, and a game for those
 ; with scales to show.
+
+(const give-cards "Give cards")
+(const leave "Leave")
+(const play "Play")
+(const wares "Wares")
+
 (on start
   (unless met-snake
     (set met-snake)
@@ -32,7 +38,7 @@
   (loop
     (ask "Cards, wares, or a game? Show your scales!"
       ; Cards for scales; a full set wins its prize, once.
-      ("Give cards"
+      ("{give-cards}"
         (give-cards)
         (say "Pleasure doing business.")
         (when (and (all-cards) (not star-qube-given))
@@ -41,18 +47,18 @@
                "Such a collection deserves my treasure: the Star Qube."
                "Starlight in a box. Once, in battle, it hits every foe for 999.")
           (give star-qube)))
-      ("Wares"
+      ("{wares}"
         (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
                      (heal-scroll 25) (scan-scroll 15) (empty-scroll 20) (card-scroll 50)))
       ; A game only for those with scales to show: 20, kept.
       (when (and (has scale 20) (enough-cards))
-        ("Play"
+        ("{play}"
           (cards snake (deck zero-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 2))
           (if (won)
             (say "Sss... you play like a snake yourself. Take it.")
             (if (lost)
               (say "Mine now! Win it back, if you can.")
               (say "Another time, then.")))))
-      ("Leave" (break)))))
+      ("{leave}" (break)))))
 
 (include "snake.test.lisp")

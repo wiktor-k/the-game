@@ -1,6 +1,10 @@
 ; Mom, at home: an allowance, the Amulet as the Hero first leaves, her old
 ; card once it's found in the bookshelf, and cooking once the Gold Cup's
 ; found.
+
+(const i-have-an-idea "I have an idea")
+(const not-now "Not now")
+
 (on event mom-saw-card
   (lock)
   (face player)
@@ -31,7 +35,7 @@
   ; Cooking, once the Gold Cup is found: two things to put together.
   (if (has gold-cup)
     (ask "Hungry? What shall we make?"
-      ("I have an idea"
+      ("{i-have-an-idea}"
         (pick-item "Cook with what?"
           ((onigiri fish) (take onigiri) (take fish) (give sushi)
             (say "Sushi, rolled just right!" "Eat it in a fight and you'll be quick as a fish."))
@@ -62,7 +66,7 @@
           (worms (say "Not in my kitchen!"))
           (cookie (say "Sweets after the main dish, dear!"))
           (else (say "Nothing? Then come back when you have an idea."))))
-      ("Not now"))
+      ("{not-now}"))
     (if (not asked-for-help)
       (say "The elder is still waiting for you, dear. Off you go!")
       (do
