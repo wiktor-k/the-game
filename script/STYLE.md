@@ -1,0 +1,94 @@
+# Writing scripts
+
+How the game's scripts are written: the patterns that work, as the
+scripts use them. What each command does is in [`README.md`](README.md).
+
+## Files
+
+- A script longer than three lines goes in a `.lisp` file beside its map,
+  named after its NPC (`kid.lisp`), the object's `script` file property
+  naming it; a shorter one stays in the map.
+- Objects that act alike share a file and differ by their properties,
+  `prop:name` (`ore.lisp`, the well's buckets). Sections several scripts
+  have in common go in a file of their own, `include`d (`chicken.lisp`,
+  in the hen's).
+- At the top, a comment: who or what it is, and what it does for the
+  player, in a sentence or two.
+- Tests go at the end. When they make the file long, they go in
+  `name.test.lisp` beside it, `(include "name.test.lisp")` at the bottom.
+
+## Flags and events
+
+- Flags are what the world remembers, saved: what's happened. Name them
+  for the fact (`met-snake`, `ambush-done`, `got-amulet`), not for what
+  someone does next.
+- Something to happen now, somewhere else: an event, not a flag polled
+  in a loop. Whoever starts it triggers it, whoever does it has a section
+  for it:
+
+  ```lisp
+  ; mom-calls.lisp, a touch trigger at the door
+  (on touch
+    (hide)
+    (trigger mom-calls))
+
+  ; mom.lisp
+  (on event mom-calls
+    (lock)
+    (face player)
+    (say "Wait, dear! Before you go..."))
+  ```
+
+- How long a flag lasts: `here:` while the player's on the map
+  (`here:puddle-frozen`); set by `tomorrow` after a night's sleep
+  (`(tomorrow egg-laid)`); `self:` a monster's own, across its turns.
+  `prop:` isn't a flag but a property, written in when it's built.
+- Whether something's there: the object's `when` or `unless` property, or
+  `(on start (when done (hide)))` first in its script, so it's never seen.
+
+## Once, and one at a time
+
+- Once: check, then set it first: `(unless met-snake (set met-snake) …)`.
+- One a visit, like songs taught: each ends with `(end)`, so the next
+  waits for the next talk (`miners-wife.lisp`).
+- A scene that plays once: a touch trigger that `(lock)`s and `(hide)`s
+  itself, sets its flag at the end, and starts `(on start (when
+  ambush-done (hide)))` (`ambush.lisp`). The others in it act on its
+  events (`girl.lisp`, `villain.lisp`).
+
+## Talking
+
+- Someone who turns to the player does it first: `(face player)`. Things
+  don't.
+- Things describe, never in the first person: "A tough bush. Something
+  rustles under it."
+- Brief, and about what the player can do next; no recaps, nothing the
+  player just saw (see Design in `AGENTS.md`).
+- Choices that depend on something are guarded, `(when cond ("Play" …))`,
+  in one `ask`, not two asks.
+- A line that's said and tested: `(const id "text")` at the top, `{id}` in
+  both.
+
+## Wandering
+
+A start loop: a step, then one of a few waits, so two don't move in step.
+
+```lisp
+(on start
+  (loop
+    (wander 3)
+    (one-of (wait 10) (wait 25) (wait 60) (do (wander 3) (wander 3)))))
+```
+
+## Tests
+
+- One `(test …)` for each thing the player can do, named for what
+  happens: "Fire burns it away".
+- Choices by their text, `(answer "Play")`, and items by id,
+  `(pick gold-cup)`; never up and down through a list.
+- `walk-to` where the way there matters; `at` to get on with the rest.
+- Wanderers or monsters in the way: `(seed n)` for one that works, or
+  `(no-monsters)`.
+- A map's ways, or something with no script of its own (a chest, a
+  plot): for now in the nearest NPC's script that has to do with it,
+  starting `(map id)`.

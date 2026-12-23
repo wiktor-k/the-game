@@ -5,8 +5,9 @@ What the code does is in the READMEs: [`README.md`](README.md) (layout,
 simulator), [`game/README.md`](game/README.md) (rules and systems),
 [`game/maps/README.md`](game/maps/README.md) and
 [`game/maps/OVERVIEW.md`](game/maps/OVERVIEW.md) (maps),
-[`script/README.md`](script/README.md) (the script language). Known gaps
-and plans: [`TODO.md`](TODO.md).
+[`script/README.md`](script/README.md) (the script language). How
+scripts are written: [`script/STYLE.md`](script/STYLE.md). Known gaps and
+plans: [`TODO.md`](TODO.md).
 
 ## Working with the owner
 

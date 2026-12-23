@@ -17,6 +17,8 @@ Each command below says which it's for. Both share `if`, `when`,
 `unless`, `do`, `one-of`, `say`, `set`, `clear`, and the conditions
 `chance`, `not`, `and`, `or`, flags and comparisons.
 
+How they're written, the patterns that work: [`STYLE.md`](STYLE.md).
+
 ## Syntax
 
 A script is S-expressions: lists in parentheses, symbols (`met-old-man`,
