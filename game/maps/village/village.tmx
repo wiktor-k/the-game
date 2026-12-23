@@ -542,7 +542,7 @@
     <property name="plot" value=""/>
    </properties>
   </object>
-  <object id="19" name="old man" x="168" y="94">
+  <object id="19" name="Ben" x="168" y="94">
    <properties>
     <property name="script" type="file" value="old-man.lisp"/>
     <property name="sprite" value="OldMan"/>

@@ -6,7 +6,8 @@
   (if got-permit
     (do
       (unless (has gold-cup)
-        (say "The Gold Cup lies at the bottom of the mine."))
+        (say "The Gold Cup lies at the bottom of the mine.")
+        (goal "The Gold Cup" "Bring it back from the old mine."))
       (say "What is it?")
       (pick-item "Show what?"
         ; Cards only with the Cards to play them.
@@ -33,7 +34,9 @@
                   (say "Beat me in a rematch, and the card is yours again.")
                   (say "Another time, then. I'm not going anywhere."))))
             (say "Rest now, you've earned it."))
-          (say "Your monther will certainly want to hear all about it."))))
+          (say "Your monther will certainly want to hear all about it.")
+          (goal "The forest" "The trail past the bridge is clear.")
+          (errand tell-mom "Tell Mom" gold-cup "She'll want to hear all about it."))))
     (do
       (unless asked-for-help
         (say "Ah, there you are. Sit, sit."
@@ -44,16 +47,29 @@
             (say "Ha! You'll help anyway, I can see it in your eyes.")))
         (set asked-for-help))
       (if (not (has silver-cup))
-        (say "First, find the Silver Cup, our token of courage.")
+        (do
+          (say "First, find the Silver Cup, our token of courage.")
+          (goal "The Silver Cup" "Find it, our token of courage."))
         (if (not (in-party rin))
-          (say "The Silver Cup! Splendid."
-               "But it's dangerous to go alone. Take Rin with you.")
           (do
+            (done river)
+            (say "The Silver Cup! Splendid."
+                 "But it's dangerous to go alone. Take Rin with you.")
+            (goal "Take Rin along" "She trains at the dojo."))
+          (do
+            (done river)
             (say "The Silver Cup, and Rin at your side. Very well."
                  "Here is a permit for the mine.")
             (give permit)
             (say "And take these, in case of trouble.")
             (give (smoke-bomb 3))
-            (set got-permit)))))))
+            (set got-permit)
+            (goal "The Gold Cup" "Bring it back from the old mine.")))))))
+
+; Hana heard out (elder-hana.lisp): where to go next.
+(on event hana-heard
+  (when amulet-stolen
+    (errand amulet "The Amulet" amulet "Kagemaru took it. Get it back!"))
+  (goal "Tetsu in Grod" "Offer the frog the cup to reach Grod."))
 
 (include "elder.test.lisp")

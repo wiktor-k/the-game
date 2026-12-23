@@ -22,6 +22,7 @@ use crate::{
         Bad, Bait, Boost, CharacterDef, Curse, Effect, Gain, Growth, ItemDef, Passive, Poses, Slot,
         Spell, Stat,
     },
+    journal::ErrandDef,
     npc::{Aim, Calc, Cmp, Idle, NpcDef, Num, Op, Plot},
     skills::{Kind, Master, Reach, SkillDef, Spread},
 };

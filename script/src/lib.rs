@@ -193,6 +193,10 @@ pub enum Op {
     Code(String, u8),
     /// A code's buttons, see [`NOTES`].
     Key(Vec<u8>, usize),
+    /// Notes a favour, or the main goal, in the journal.
+    Errand(Errand),
+    /// The favour with this id is done, if it's in the journal.
+    Done(String),
     /// Adds a character to the party.
     Join(u16),
     /// For a scene: the party stands side by side, facing the leader's
@@ -636,7 +640,12 @@ impl Op {
             }
             Op::Open => "Op::Open".into(),
             Op::Lock => "Op::Lock".into(),
-            Op::Warp { .. } | Op::WakeAt { .. } | Op::Lead(_) | Op::Spark(_) => {
+            Op::Warp { .. }
+            | Op::WakeAt { .. }
+            | Op::Lead(_)
+            | Op::Spark(_)
+            | Op::Errand(_)
+            | Op::Done(_) => {
                 unreachable!("the build numbers warps once it knows the maps")
             }
         }
@@ -675,6 +684,20 @@ pub struct Script {
     pub attacked: Option<usize>,
     pub dead: Option<usize>,
 }
+
+/// An entry for the journal, `(errand id "Title" item "Text.")`, or the
+/// main goal, `(goal "Title" "Text.")`: its id its title, no item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Errand {
+    pub id: String,
+    pub title: String,
+    /// The item it's about, its icon in the journal.
+    pub item: Option<String>,
+    pub text: String,
+}
+
+/// The longest title of an entry in the journal.
+pub const ERRAND_TITLE: usize = 14;
 
 /// Flag names, numbered in order of first use.
 #[derive(Debug, Default)]
@@ -2690,6 +2713,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         ("sound", 0) => Arg::Sound,
         ("music", 0) => Arg::Music,
         ("teach-song" | "knows-song", 0) => Arg::Song,
+        ("errand", 2) => Arg::Item,
         ("deck", _) => Arg::Card,
         _ => return None,
     })
@@ -3103,6 +3127,10 @@ pub enum TestDoes {
     Foes(u8, bool),
     /// The question asked offers a choice with this in it, or not.
     Offers(String, bool),
+    /// This favour's in the journal, open or, `true`, done; or it isn't.
+    Errand(String, bool, bool),
+    /// The journal's main goal has this title, or doesn't.
+    Goal(String, bool),
     /// What was said, or thought, since the last step that wasn't an
     /// `expect`, has this in it; or, `false`, doesn't.
     Said(String, bool),
@@ -3352,6 +3380,9 @@ fn expected(cond: &Expr, want: bool) -> Result<Option<TestDoes>, String> {
         ("full-hp", []) => TestDoes::FullHp(want),
         ("foes", [n]) => TestDoes::Foes(int(n, 1..=8)? as u8, want),
         ("offers", [text]) => TestDoes::Offers(string(text)?.to_owned(), want),
+        ("errand", [id]) => TestDoes::Errand(symbol(id)?.to_owned(), false, want),
+        ("done", [id]) => TestDoes::Errand(symbol(id)?.to_owned(), true, want),
+        ("goal", [title]) => TestDoes::Goal(string(title)?.to_owned(), want),
         ("up", [what]) if TEST_UPS.contains(&symbol(what)?) => {
             TestDoes::Up(symbol(what)?.to_owned(), want)
         }
@@ -4981,6 +5012,47 @@ impl<'a> Compiler<'a> {
                 }
                 self.place(end);
             }
+            "errand" | "goal" if !self.monster => {
+                let favour = head == "errand";
+                let (id, title, item, text) = match args {
+                    [id, title, item, text] if favour => {
+                        let name = symbol(item)?;
+                        self.item(item)?;
+                        (symbol(id)?, title, Some(name.to_owned()), text)
+                    }
+                    [title, text] if !favour => (string(title)?, title, None, text),
+                    _ => {
+                        return Err(format!(
+                            "line {line}: expected (errand id \"Title\" item \"Text.\") or \
+                             (goal \"Title\" \"Text.\")"
+                        ));
+                    }
+                };
+                let (at, text) = (text.pos(), ascii(string(text)?, text.pos())?);
+                let name = ascii(string(title)?, title.pos())?;
+                if name.len() > ERRAND_TITLE {
+                    return Err(format!(
+                        "line {}: a title is {ERRAND_TITLE} letters at most, this is {}",
+                        title.pos(),
+                        name.len()
+                    ));
+                }
+                if wrapped(text, PAGE_COLUMNS) > 2 {
+                    return Err(format!(
+                        "line {at}: more than two lines of {PAGE_COLUMNS} letters"
+                    ));
+                }
+                self.ops.push(Op::Errand(Errand {
+                    id: id.to_owned(),
+                    title: name.to_owned(),
+                    item,
+                    text: text.to_owned(),
+                }));
+            }
+            "done" if !self.monster => {
+                arity(1..=1)?;
+                self.ops.push(Op::Done(symbol(&args[0])?.to_owned()));
+            }
             "code" => {
                 arity(2..=usize::MAX)?;
                 let prompt = ascii(string(&args[0])?, args[0].pos())?.to_owned();
@@ -5399,6 +5471,20 @@ fn string(expr: &Expr) -> Result<&str, String> {
         Expr::Str(s, _) => Ok(s),
         other => Err(format!("line {}: expected \"text\"", other.pos())),
     }
+}
+
+/// How many lines of `columns` letters `text` takes, broken at spaces, as
+/// `lines` in the game's `dialogue.rs`.
+fn wrapped(text: &str, columns: usize) -> usize {
+    let (mut lines, mut width) = (1, 0);
+    for word in text.split(' ') {
+        if width > 0 && width + 1 + word.len() > columns {
+            (lines, width) = (lines + 1, word.len());
+        } else {
+            width += usize::from(width > 0) + word.len();
+        }
+    }
+    lines
 }
 
 fn ascii(text: &str, line: Pos) -> Result<&str, String> {
@@ -6536,6 +6622,12 @@ mod tests {
         assert!(
             err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom, item)")
         );
+        let errand = |args: &str| err(&format!("(on interact (errand x {args}))"));
+        assert!(errand("\"Hi\" potion").contains("expected (errand id"));
+        assert!(errand("\"Hi\" rope \"Get it.\"").contains("unknown item rope"));
+        assert!(errand("\"Fifteen letters\" potion \"Hi.\"").contains("14 letters at most"));
+        let long = "\"Hi\" potion \"One two three four five six seven eight nine ten.\"";
+        assert!(errand(long).contains("more than two lines"));
         assert!(err("(on interact (hum (a b c)))").contains("no note b"));
         let code = |arms: &str| err(&format!("(on interact (code \"?\" {arms}))"));
         assert!(code("((up b) (end))").contains("no button b"));

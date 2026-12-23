@@ -101,7 +101,7 @@ one. A script file is found from its map's folder: beside it, or
   `4 - Village`. Every map needs one, so a save loaded there plays the right
   track. A map with the track that's playing already keeps it going rather
   than starting over.
-- A map property `name` is what save slots call the place, e.g. `Hinoki
+- A map property `name` is what save slots and the journal call the place, e.g. `Hinoki
   Village` (default: the file name).
 - A map property `overworld`, a bool, makes it an overworld, the world
   seen from further away: the map is drawn one scale step smaller (2× is
@@ -124,7 +124,9 @@ one. A script file is found from its map's folder: beside it, or
 ## NPCs
 
 An object with a `sprite` or `animal` property is an NPC; use a point
-object, placed where its feet are. Properties:
+object, placed where its feet are. Its name (`Ben`, `fisher`) is how
+scripts and tests call it, and the journal, if it asks for something.
+Properties:
 
 - `sprite`: a character folder in `Actor/Character` in the assets
   (`AllPreview.png` there shows them all), e.g. `OldMan` (or `oldman`:

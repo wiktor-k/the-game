@@ -13,12 +13,13 @@ use crate::{
     Buttons, TICKS_PER_SECOND,
     actor::Dir,
     assets::{
-        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, FLAG_COUNT, FLAG_NAMES, GOLD, ITEM_COUNT,
-        ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
+        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NAMES, GOLD,
+        ITEM_COUNT, ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
     items::{self, Party, Stats},
+    journal::Journal,
     scaled::Dim,
     skills::{self, Socketed},
     ui::{self, CHAR, GREY, WHITE},
@@ -56,6 +57,7 @@ pub struct Save {
     pub taken: Taken,
     /// Games won against each opponent, by a hash of who.
     pub wins: Wins,
+    pub journal: Journal,
     pub party: Party,
     /// Those who left the party, as they were.
     pub bench: Party,
@@ -254,6 +256,22 @@ impl Reader<'_> {
         Some((cards, taken))
     }
 
+    /// The journal; what's no longer in the scripts is left out.
+    fn journal(&mut self) -> Option<Journal> {
+        let errand = |h| find(ERRANDS.iter().map(|e| e.id), h).map(|n| n as u8);
+        let mut journal = Journal {
+            goal: errand(self.u32()?),
+            ..Journal::default()
+        };
+        for _ in 0..self.u8()? {
+            let (id, done) = (self.u32()?, self.u8()?);
+            if let Some(n) = errand(id) {
+                let _ = journal.favours.push((n, done > 0));
+            }
+        }
+        Some(journal)
+    }
+
     /// See [`Writer::leaf`].
     fn leaf(&mut self, party: &mut Party) -> Option<()> {
         for s in party.iter_mut() {
@@ -375,6 +393,17 @@ impl Save {
         for &(_, level) in &self.hand {
             w.put(&[level]);
         }
+        // The journal: the main goal, or 0; the favours and whether each is
+        // done.
+        match self.journal.goal {
+            Some(n) => w.name(ERRANDS[usize::from(n)].id),
+            None => w.put(&[0; 4]),
+        }
+        w.put(&[self.journal.favours.len() as u8]);
+        for &(n, done) in &self.journal.favours {
+            w.name(ERRANDS[usize::from(n)].id);
+            w.put(&[u8::from(done)]);
+        }
         let len = (w.0.len() + 4) as u16;
         w.0[3..5].copy_from_slice(&len.to_le_bytes());
         let sum = hash(&w.0);
@@ -471,7 +500,10 @@ impl Save {
                 *level = r.u8()?;
             }
         }
+        // The journal after that: empty in older saves.
+        let journal = r.journal().unwrap_or_default();
         (!party.is_empty()).then_some(Self {
+            journal,
             ticks,
             map,
             feet,
@@ -845,6 +877,10 @@ mod tests {
             ])
             .unwrap(),
             wins: Wins::from_slice(&[(hash(b"mira"), 7), (hash(b"guard"), 1)]).unwrap(),
+            journal: Journal {
+                favours: heapless::Vec::from_slice(&[(2, true), (0, false)]).unwrap(),
+                goal: Some(1),
+            },
             party,
             bench: Party::from_slice(&[Stats {
                 attack: 5,
@@ -879,6 +915,7 @@ mod tests {
         assert_eq!(back.party[1].gear, [None; items::SLOTS.len()]);
         assert_eq!(back.party[0].gear, save.party[0].gear);
         assert_eq!(back.order, 7);
+        assert_eq!(back.journal, save.journal);
         // In an order of their own: best first in each kind.
         let own = |cards: &Collection| {
             let mut own: std::vec::Vec<Card> = cards.0.to_vec();
@@ -893,16 +930,42 @@ mod tests {
     /// A charm's bad scroll and AP.
     const CHARM: usize = 6;
 
-    /// The bytes the cards' own arrows and experience take, last.
+    /// `save` from before its last `cut` bytes were kept, loaded.
+    fn older(save: &Save, cut: usize) -> Save {
+        let mut old = save.encode();
+        old.truncate(old.len() - 4 - cut);
+        let len = (old.len() + 4) as u16;
+        old[3..5].copy_from_slice(&len.to_le_bytes());
+        let sum = hash(&old);
+        let _ = old.extend_from_slice(&sum.to_le_bytes());
+        Save::decode(&old).expect("didn't load")
+    }
+
+    /// The bytes the cards' own arrows and experience take, and what comes
+    /// after them.
     fn tail(save: &Save) -> usize {
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
         1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len() + wins(save)
     }
 
-    /// How long the games won against opponents are, at the end, and the
-    /// hand's levels after them.
+    /// How long the games won against opponents are, and the hand's levels
+    /// and the journal after them.
     fn wins(save: &Save) -> usize {
-        1 + 5 * save.wins.len() + 1 + save.hand.len()
+        1 + 5 * save.wins.len() + 1 + save.hand.len() + journal(save)
+    }
+
+    /// How long the journal is, last.
+    fn journal(save: &Save) -> usize {
+        4 + 1 + 5 * save.journal.favours.len()
+    }
+
+    /// Saves from before the journal load with nothing in it.
+    #[test]
+    fn older_saves_have_no_journal() {
+        let save = save();
+        let back = older(&save, journal(&save));
+        assert_eq!(back.journal, Journal::default());
+        assert_eq!(back.wins, save.wins);
     }
 
     /// Saves from before the games won against opponents were kept load
@@ -910,15 +973,7 @@ mod tests {
     #[test]
     fn older_saves_have_no_wins() {
         let save = save();
-        let bytes = save.encode();
-        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        let mut old: heapless::Vec<u8, SAVE_SIZE> =
-            heapless::Vec::from_slice(&bytes[..len - 4 - wins(&save)]).unwrap();
-        let new_len = (old.len() + 4) as u16;
-        old[3..5].copy_from_slice(&new_len.to_le_bytes());
-        let sum = hash(&old);
-        let _ = old.extend_from_slice(&sum.to_le_bytes());
-        let back = Save::decode(&old).expect("didn't load");
+        let back = older(&save, wins(&save));
         assert!(back.wins.is_empty());
         assert!(back.hand.iter().all(|&(_, level)| level == BEST));
         assert_eq!(back.taken.len(), 2);
@@ -929,15 +984,7 @@ mod tests {
     #[test]
     fn older_cards_come_plain() {
         let save = save();
-        let bytes = save.encode();
-        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        let mut old: heapless::Vec<u8, SAVE_SIZE> =
-            heapless::Vec::from_slice(&bytes[..len - 4 - tail(&save)]).unwrap();
-        let new_len = (old.len() + 4) as u16;
-        old[3..5].copy_from_slice(&new_len.to_le_bytes());
-        let sum = hash(&old);
-        let _ = old.extend_from_slice(&sum.to_le_bytes());
-        let back = Save::decode(&old).expect("didn't load");
+        let back = older(&save, tail(&save));
         assert_eq!(back.cards.counts(), save.cards.counts());
         let plain = |c: &Card| *c == Card::plain(usize::from(c.card));
         assert!(back.cards.0.iter().all(plain));
@@ -949,16 +996,8 @@ mod tests {
     #[test]
     fn older_saves_have_no_leaf() {
         let save = save();
-        let bytes = save.encode();
-        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
         let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM) + tail(&save);
-        let mut old: heapless::Vec<u8, SAVE_SIZE> =
-            heapless::Vec::from_slice(&bytes[..len - 4 - leaf]).unwrap();
-        let new_len = (old.len() + 4) as u16;
-        old[3..5].copy_from_slice(&new_len.to_le_bytes());
-        let sum = hash(&old);
-        let _ = old.extend_from_slice(&sum.to_le_bytes());
-        let back = Save::decode(&old).expect("didn't load");
+        let back = older(&save, leaf);
         let (was, rin) = (save.party[1].affinity, back.party[1].affinity);
         assert_eq!(rin[..skills::LEAF], was[..skills::LEAF]);
         assert_eq!(rin[skills::LEAF], Stats::new(1).affinity[skills::LEAF]);
@@ -990,8 +1029,6 @@ mod tests {
             bench: Party::new(),
             ..save()
         };
-        let bytes = save.encode();
-        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
         // Cut off after the order: the cards, the hand, the cards taken and
         // the bench go, each a count and entries (none on the bench), and
         // the Scales.
@@ -1001,13 +1038,7 @@ mod tests {
             .sum();
         let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
         let after = after + skills + save.party.len() * (1 + CHARM) + tail(&save);
-        let mut old: heapless::Vec<u8, SAVE_SIZE> =
-            heapless::Vec::from_slice(&bytes[..len - 4 - after]).unwrap();
-        let new_len = (old.len() + 4) as u16;
-        old[3..5].copy_from_slice(&new_len.to_le_bytes());
-        let sum = hash(&old);
-        let _ = old.extend_from_slice(&sum.to_le_bytes());
-        let back = Save::decode(&old).expect("didn't load");
+        let back = older(&save, after);
         assert_eq!(back.cards.total(), 0);
         assert!(back.hand.is_empty() && back.taken.is_empty() && back.bench.is_empty());
         assert_eq!((back.order, back.inventory[SCALE]), (7, 0));

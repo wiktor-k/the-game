@@ -16,7 +16,8 @@
   (say "I'm not allowed on the bridge alone!")
   (unless (has silver-cup)
     (say "...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river."
-         "But I slipped and it fell in! Don't tell the elder!"))
+         "But I slipped and it fell in! Don't tell the elder!")
+    (errand river "In the river" silver-cup "The Silver Cup is down there. Shh!"))
   (when (has card-case)
     ; An errand: takoyaki, for his lucky card.
     (unless errand-takoyaki
@@ -25,12 +26,15 @@
           ("{here-you-go}"
             (take takoyaki)
             (set errand-takoyaki)
+            (done takoyaki)
             (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
             (give fish-card))
           ("Sorry."))
-        (unless asked-takoyaki
-          (set asked-takoyaki)
-          (say "I'd trade my lucky card for some takoyaki..."))))
+        (do
+          (unless asked-takoyaki
+            (set asked-takoyaki)
+            (say "I'd trade my lucky card for some takoyaki..."))
+          (errand takoyaki "Takoyaki" takoyaki "The kid swaps his lucky card for it."))))
     (ask "You've got cards? Play me! For fun, or for real?"
       ("For fun"
         (cards kid (deck slime-card larva-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 3) friendly)

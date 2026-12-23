@@ -12,6 +12,7 @@
   (fight win)
   (expect (said "I'm Hana"))
   (expect (and (in-party hana) ambush-done))
+  (expect (goal "Hana's plea"))
   (press right 40)
   (press left 40)
   (interact)

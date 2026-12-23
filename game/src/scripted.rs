@@ -84,6 +84,9 @@ pub enum Does {
     FullHp(bool),
     Foes(u8, bool),
     Offers(&'static str, bool),
+    /// This one of `ERRANDS`, open or done.
+    Errand(u8, bool, bool),
+    Goal(&'static str, bool),
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
@@ -250,6 +253,8 @@ impl Play {
                 | Does::FullHp(_)
                 | Does::Foes(..)
                 | Does::Offers(..)
+                | Does::Errand(..)
+                | Does::Goal(..)
                 | Does::Shot(_)
         ) {
             self.settle();
@@ -368,6 +373,21 @@ impl Play {
                 match choices.iter().any(|c| c.contains(text)) == want {
                     true => Ok(()),
                     false => Err(format!("choices {choices:?}")),
+                }
+            }
+            Does::Errand(n, done, want) => {
+                let favours = &self.game.journal.favours;
+                match favours.contains(&(n, done)) == want {
+                    true => Ok(()),
+                    false => Err(format!("in the journal {favours:?}")),
+                }
+            }
+            Does::Goal(title, want) => {
+                let goal = self.game.journal.goal;
+                let goal = goal.map(|n| assets::ERRANDS[usize::from(n)].title);
+                match (goal == Some(title)) == want {
+                    true => Ok(()),
+                    false => Err(format!("goal {goal:?}")),
                 }
             }
             Does::Foes(n, want) => {

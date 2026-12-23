@@ -38,7 +38,8 @@
   (say "Elder: In Grod, find my old friend Tetsu. A smith, once."
     "He knows more of dark forces than anyone.")
   (say "Rin: Grod, then. Let's go!")
-  (set met-hana))
+  (set met-hana)
+  (trigger hana-heard))
 
 ; Songs played nearby.
 (on song sun (face player) (emote smile))
@@ -63,6 +64,8 @@
   (expect (said "glows"))
   (expect (said "Tetsu"))
   (expect (and gold-cup-awake met-hana))
+  (expect (goal "Tetsu in Grod"))
+  (expect (errand amulet))
   (warp house-elder entrance)
   (wait 40)
   (press up 30)

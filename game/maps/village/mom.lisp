@@ -28,6 +28,8 @@
 
 ; She hums as she works; played back to her on the Pan Flute, she knows it.
 (on start
+  (unless asked-for-help
+    (goal "See the elder" "He's waiting for you at his house."))
   (loop
     (one-of (wait 480) (wait 600) (wait 720) (wait 840))
     (hum (a right down))))
@@ -44,6 +46,7 @@
     (give-money 200)
     (set got-allowance))
   ; Cooking, once the Gold Cup is found: two things to put together.
+  (when (has gold-cup) (done tell-mom))
   (if (has gold-cup)
     (ask "Hungry? What shall we make?"
       ("{i-have-an-idea}"

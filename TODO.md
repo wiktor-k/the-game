@@ -9,19 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Journal (agreed 2026-12-23, mocked up): a menu tab after Status.
-  Rows: the icon of the item an entry is about, its title (12 letters at
-  most, checked), open ones newest first, done ones at the bottom grey,
-  their icons dimmed; the main goal pinned on top, yellow, with a "!".
-  Under the list the selected entry's text, two lines at most (checked).
-  A on an entry: its details, who gave it and where, taken at build time
-  from the script's NPC (its object's name, so some want tidying: Ben's
-  is "old man") and its map's name, with the NPC's faceset when its
-  sprite has one; B back. Scripts: `(errand id "Title" item "Text.")`,
-  `(done id)`, `(goal "Title" "Text.")`; a "New in the journal" note on
-  one added. Saved, at the end of the format. First a list of every
-  favour and goal in the scripts with draft titles and texts for the
-  owner to reword; then the scripts get their lines.
 - Stage in the Burrow (agreed 2026-12-23, sketched): painted in the top
   right beside the Mole's counter, where the hatch is now: a plank floor
   (house tileset 18-19, 18), curtains at its sides (22-23, 16-18), two

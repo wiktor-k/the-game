@@ -7,7 +7,8 @@
 //! back. Up and down page through the party on the status screen; A there
 //! moves to their gear, where A opens a list of what fits that slot from
 //! the bag, with Remove on top: A puts the piece on (or takes it off), B
-//! goes back. Where there are no monsters, a Save tab lists the save slots.
+//! goes back. The Journal tab is `journal.rs`'s. Where there are no
+//! monsters, a Save tab lists the save slots.
 
 use core::{cell::Cell, fmt::Write};
 
@@ -22,6 +23,7 @@ use crate::{
     case::Case,
     dialogue,
     items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, cursed},
+    journal,
     npc::Shop,
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
@@ -35,6 +37,7 @@ enum Tab {
     Buy,
     Sell,
     Status,
+    Journal,
     /// Gear and the scrolls in it.
     Equip,
     Skills,
@@ -52,6 +55,7 @@ impl Tab {
             Tab::Buy => "Buy",
             Tab::Sell => "Sell",
             Tab::Status => "Status",
+            Tab::Journal => "Journal",
             Tab::Equip => "Equip",
             Tab::Skills => "Skills",
             Tab::Cast => "Cast what?",
@@ -61,8 +65,21 @@ impl Tab {
     }
 }
 
-const MENU_TABS: [Tab; 4] = [Tab::Items, Tab::Equip, Tab::Skills, Tab::Status];
-const SAVE_TABS: [Tab; 5] = [Tab::Items, Tab::Equip, Tab::Skills, Tab::Status, Tab::Save];
+const MENU_TABS: [Tab; 5] = [
+    Tab::Items,
+    Tab::Equip,
+    Tab::Skills,
+    Tab::Status,
+    Tab::Journal,
+];
+const SAVE_TABS: [Tab; 6] = [
+    Tab::Items,
+    Tab::Equip,
+    Tab::Skills,
+    Tab::Status,
+    Tab::Journal,
+    Tab::Save,
+];
 const SHOP_TABS: [Tab; 4] = [Tab::Buy, Tab::Sell, Tab::Equip, Tab::Status];
 /// The snake's: it doesn't buy.
 const SCALE_TABS: [Tab; 3] = [Tab::Buy, Tab::Equip, Tab::Status];
@@ -72,9 +89,9 @@ const USE_TABS: [Tab; 1] = [Tab::Use];
 const CAST_TABS: [Tab; 2] = [Tab::Cast, Tab::Use];
 
 /// Height of an item row in pixels.
-const ROW: i32 = 12;
+pub(crate) const ROW: i32 = 12;
 /// The most an item icon takes, wide or high.
-const ICON: u32 = 12;
+pub(crate) const ICON: u32 = 12;
 /// Room for the line with what taking off a piece of gear does.
 const EXTRA: i32 = 11;
 /// How long a message like "+30 HP" stays, in ticks.
@@ -174,6 +191,8 @@ pub struct Menu {
     slots: Option<Slots>,
     /// The Cards, open over the menu.
     pub(crate) case: Option<Case>,
+    /// The Journal tab.
+    pub journal: journal::Page,
     /// In a shop: how many to buy or sell, while asking.
     amount: Option<u8>,
     /// Asking something, and whether the answer is yes so far.
@@ -218,6 +237,7 @@ impl Menu {
             details_first: 0,
             details_most: Cell::new(0),
             case: None,
+            journal: journal::Page::default(),
             amount: None,
             confirm: None,
             skill_row: None,
@@ -309,7 +329,7 @@ impl Menu {
         }
     }
 
-    fn tabs(&self, party: &[Stats]) -> heapless::Vec<Tab, 5> {
+    fn tabs(&self, party: &[Stats]) -> heapless::Vec<Tab, { SAVE_TABS.len() }> {
         if self.sneak.is_some() {
             return [Tab::Cast].into_iter().collect();
         }
@@ -379,7 +399,7 @@ impl Menu {
                 .get(n)
                 .map(|&(item, _)| usize::from(item)),
             Tab::Sell => sellable(inventory).nth(n),
-            Tab::Status | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => None,
+            Tab::Status | Tab::Journal | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => None,
             Tab::Use => {
                 let usable = self.usable_items(inventory);
                 let rest = owned(inventory).filter(move |&i| !usable.clone().any(|u| u == i));
@@ -393,9 +413,15 @@ impl Menu {
             Tab::Items => owned(inventory).count(),
             Tab::Buy => self.wares.map_or(0, |shop| shop.wares().len()),
             Tab::Sell => sellable(inventory).count(),
-            Tab::Status | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => 0,
+            Tab::Status | Tab::Journal | Tab::Equip | Tab::Skills | Tab::Cast | Tab::Save => 0,
             Tab::Use => owned(inventory).count(),
         }
+    }
+
+    /// Opens on the Journal tab, on this entry of `ERRANDS`.
+    pub fn show_errand(&mut self, n: u8) {
+        self.tab = Tab::Journal;
+        self.journal.show(n);
     }
 
     /// The bag's cursor on `item`, if it's still in the bag: in the list
@@ -586,6 +612,12 @@ impl Menu {
         }
         if let Some(row) = self.skill_row {
             return self.choose_skill(pressed, party, row);
+        }
+        if self.tab == Tab::Journal
+            && (self.journal.details() || !(pressed.left || pressed.right || pressed.b))
+        {
+            let sound = self.journal.update(pressed);
+            return sound.map_or(Action::None, Action::Play);
         }
         if pressed.b {
             return Action::Close;
@@ -1310,6 +1342,7 @@ impl Menu {
             || matches!(self.confirm, Some((Asking::Reset | Asking::Gear(_), _)))
             || self.amount.is_some()
             || self.details
+            || (self.tab == Tab::Journal && self.journal.details())
             || asking;
         let (area, body) = if popup {
             let mut dim = Dim {
@@ -1322,6 +1355,9 @@ impl Menu {
         };
         if let Some(slots) = self.slots.as_ref().filter(|_| asking) {
             slots.draw_question(d, &body)?;
+        }
+        if self.tab == Tab::Journal && self.journal.details() {
+            self.journal.draw_details(d, &area)?;
         }
         if let Some(target) = self.target {
             let healer = party.get(self.member);
@@ -1493,6 +1529,7 @@ impl Menu {
                     draw_status(d, &body, stats, &page)?;
                 }
             }
+            Tab::Journal => self.journal.draw(d, &area, &body)?,
             Tab::Equip => {
                 if let Some(stats) = party.get(self.member) {
                     let mut page = heapless::String::<8>::new();
@@ -2211,7 +2248,7 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
 /// The window of a picker over the `menu`: from the top of its tabs' text
 /// down a little past its bottom border, as tall as it gets, so it's plain
 /// when there's more to pick from.
-fn picker(menu: &Rectangle) -> Rectangle {
+pub(crate) fn picker(menu: &Rectangle) -> Rectangle {
     let bottom = menu.bottom_right().map_or(menu.top_left.y, |p| p.y);
     Rectangle::with_corners(
         menu.top_left + Point::new(3, 5),
@@ -2323,7 +2360,7 @@ fn others(stats: &Stats, item: usize) -> heapless::Vec<(usize, &'static str, u16
 /// Item `item`'s icon centred in the 12 pixels after `at.x + 6`, on a row
 /// `row` pixels high at `at.y`; shrunk to fit in `side` × `side`, but for
 /// a scroll's.
-fn draw_icon<D: DrawTarget<Color = Rgb565>>(
+pub(crate) fn draw_icon<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     item: usize,
     at: Point,

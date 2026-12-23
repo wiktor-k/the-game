@@ -14,7 +14,8 @@
     (say "A snake! It rears up, hissing.")
     (say "Easy, easy! Put those away. If I wanted to bite, you'd know it.")
     (pose stand)
-    (say "I collect cards. Bring me yours and we can strike a deal.")))
+    (say "I collect cards. Bring me yours and we can strike a deal.")
+    (errand snake "Snake's cards" card-case "The snake pays for cards, in scales.")))
 (on interact
   (face player)
   ; A full row of the Cards, five kinds, its cards' strength twice in
@@ -43,6 +44,7 @@
         (say "Pleasure doing business.")
         (when (and (all-cards) (not star-qube-given))
           (set star-qube-given)
+          (done snake)
           (say "Wait... every card there is, all of them yours? Sss, a true collector!"
                "Such a collection deserves my treasure: the Star Qube."
                "Starlight in a box. Once, in battle, it hits every foe for 999.")

@@ -15,12 +15,15 @@
             ("{here-you-go}"
               (take veggie-stew)
               (set errand-stew)
+              (done stew)
               (say "Warm at last! Here, for your trouble.")
               (give-money 150))
             ("Not today."))
-          (unless asked-stew
-            (set asked-stew)
-            (say "What I'd give for a warm veggie stew, out here on the cold bank..."))))
+          (do
+            (unless asked-stew
+              (set asked-stew)
+              (say "What I'd give for a warm veggie stew, out here on the cold bank..."))
+            (errand stew "Warm stew" veggie-stew "The fisher wants a warm veggie stew."))))
       (if (has silver-cup)
         (say "Any luck? Try the pond too.")
         (say "Something shiny glints down there. Maybe you'll hook it!"))
@@ -59,6 +62,10 @@
 
 (test "a warm stew for gold, once"
   (set fed-fisher)
+  (at fisher)
+  (interact)
+  (press b)
+  (expect (errand stew))
   (give veggie-stew)
   (at fisher)
   (interact)
@@ -66,6 +73,7 @@
   (expect (said "Warm at last"))
   (press b)
   (expect (and (>= (money) 150) (not (has veggie-stew))))
+  (expect (done stew))
   (give veggie-stew)
   (at fisher)
   (interact)

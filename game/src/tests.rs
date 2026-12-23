@@ -144,9 +144,9 @@ fn a_save_comes_back() {
     (game.gold, game.inventory[1]) = (77, 3);
     let (feet, party) = (game.player.feet(), game.party.len());
     tap(&mut game, x);
-    tap(&mut game, right);
-    tap(&mut game, right);
-    tap(&mut game, right); // Save
+    for _ in 0..4 {
+        tap(&mut game, right); // to Save
+    }
     tap(&mut game, PRESS_A); // the first slot
     let (slot, bytes) = game.take_save().expect("nothing to store");
     assert_eq!(slot, 0);

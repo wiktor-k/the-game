@@ -853,6 +853,45 @@ fn main() {
         warps.join(", ")
     )
     .unwrap();
+    // What scripts note in the journal, numbered as the ops have them.
+    for (id, map) in &ctx.done {
+        if !ctx.errands.iter().any(|n| n.errand.id == *id) {
+            panic!("{map}: a script's (done {id}): no (errand {id} …)");
+        }
+    }
+    let errands: Vec<String> = (ctx.errands.iter())
+        .map(|noted| {
+            let script::Errand {
+                id,
+                title,
+                item,
+                text,
+            } = &noted.errand;
+            let icon = item.as_ref().map(|id| ctx.item_index(id) as u16);
+            let face = (noted.face.as_ref()).map_or("None".into(), |f| format!("Some(&{f})"));
+            format!(
+                "ErrandDef {{ id: {id:?}, title: {title:?}, icon: {icon:?}, text: {text:?}, \
+                 who: {:?}, place: {:?}, face: {face} }}",
+                noted.who, noted.place
+            )
+        })
+        .collect();
+    writeln!(
+        code,
+        "/// What scripts note in the journal, `(errand …)` and `(goal …)`.\n\
+         pub static ERRANDS: [ErrandDef; ERRAND_COUNT] = [{}];\n\
+         pub const ERRAND_COUNT: usize = {};",
+        errands.join(", "),
+        errands.len()
+    )
+    .unwrap();
+    // Favours by name, for `(done id)`: some never are, but in tests.
+    for (n, noted) in ctx.errands.iter().enumerate() {
+        if noted.errand.item.is_some() {
+            let name = errand_name(&noted.errand.id);
+            writeln!(code, "#[allow(dead_code)]\npub const {name}: u8 = {n};").unwrap();
+        }
+    }
     // Where scripts' `(spark line)` run, numbered as the ops have them.
     let lines: Vec<String> = (ctx.lines.iter())
         .map(|(map, name)| {
@@ -1028,8 +1067,14 @@ struct Context {
     /// The lines scripts' `(spark …)` run along, by map and name, numbered
     /// as in `SCRIPT_LINES`.
     lines: Vec<(String, String)>,
-    /// The map whose scripts are compiled, for `(lead …)`.
+    /// The map whose scripts are compiled, for `(lead …)`; and its name,
+    /// for the journal.
     map: String,
+    place: String,
+    /// The journal's entries, numbered as in `ERRANDS`; and the favours
+    /// scripts say are done, each with the map it's on.
+    errands: Vec<Noted>,
+    done: Vec<(String, String)>,
     /// Garden squares, `Plot` expressions, see `PLOTS`.
     plots: Vec<String>,
     /// NPCs' `away` flags, see `AWAY`.
@@ -1048,6 +1093,23 @@ struct Context {
     /// Tests naming a map other than the one being read: where they're
     /// written, the line and the map, to check they were played there.
     elsewhere: Vec<(String, usize, String)>,
+}
+
+/// An entry of the journal, and who gives it where first.
+struct Noted {
+    errand: script::Errand,
+    who: String,
+    place: String,
+    /// Their face's sheet, if they have one.
+    face: Option<String>,
+}
+
+/// Who gives what a script notes in the journal: an NPC's name on the map,
+/// and their face, its sheet's name and picture.
+#[derive(Default)]
+struct Giver {
+    name: String,
+    face: Option<(String, PathBuf)>,
 }
 
 /// A test in an NPC's script, `(test …)`, read with the NPC, made into a
@@ -1203,6 +1265,47 @@ impl Context {
             props,
         };
         script::compile(src, &mut self.flags, defs)
+    }
+
+    /// An entry of the journal's number, noted with who gives it the first
+    /// time; the same favour anywhere else must be put the same.
+    fn errand(&mut self, errand: &script::Errand, giver: &Giver) -> usize {
+        if let Some(n) = (self.errands.iter()).position(|n| n.errand.id == errand.id) {
+            assert!(
+                self.errands[n].errand == *errand,
+                "{}: {:?} is put another way elsewhere, on {}",
+                self.map,
+                errand.id,
+                self.errands[n].place
+            );
+            return n;
+        }
+        if let Some((sheet, path)) = &giver.face {
+            self.sheets.insert(sheet.clone(), path.clone());
+        }
+        self.errands.push(Noted {
+            errand: errand.clone(),
+            who: giver.name.clone(),
+            place: self.place.clone(),
+            face: giver.face.as_ref().map(|(sheet, _)| sheet.clone()),
+        });
+        self.errands.len() - 1
+    }
+
+    /// An NPC's face, if the pack has one for their looks.
+    fn face(&self, object: &tiled::Object) -> Option<(String, PathBuf)> {
+        let looks = |key: &str| match object.properties.get(key) {
+            Some(tiled::PropertyValue::StringValue(name)) => Some(name.clone()),
+            _ => None,
+        };
+        let (kind, name) = match (looks("sprite"), looks("animal")) {
+            (Some(name), _) => (CHARACTERS, name),
+            (None, Some(name)) => (ANIMALS, name),
+            _ => return None,
+        };
+        let path = asset(Path::new(kind).join(&name).join("Faceset.png"));
+        let sheet = format!("FACE_{}", name.to_uppercase().replace([' ', '-'], "_"));
+        path.exists().then_some((sheet, path))
     }
 
     /// A test's script steps, see `script::Test::compile`.
@@ -1560,11 +1663,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(tiled::PropertyValue::StringValue(name)) => name.clone(),
             None => {
                 // "grod" → "Grod".
-                let stem = path.file_stem().unwrap().to_string_lossy();
-                let mut chars = stem.chars();
-                chars
-                    .next()
-                    .map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
+                capital(&path.file_stem().unwrap().to_string_lossy())
             }
             _ => fail("name must be a string"),
         },
@@ -1617,6 +1716,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     };
     parts.level(0);
     ctx.map.clone_from(&parts.name);
+    ctx.place.clone_from(&parts.title);
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
     }
@@ -2759,6 +2859,11 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Play(id) => Ok(format!("Does::Play({})", song(id))),
             TestDoes::Tune(notes) => Ok(format!("Does::Tune(&{notes:?})")),
             TestDoes::Enter(code) => Ok(format!("Does::Enter(&{code:?})")),
+            TestDoes::Errand(id, done, want) => {
+                ctx.done.push((id.clone(), file.clone()));
+                Ok(format!("Does::Errand({}, {done}, {want})", errand_name(id)))
+            }
+            TestDoes::Goal(title, want) => Ok(format!("Does::Goal({title:?}, {want})")),
             TestDoes::Shot(name) => Ok(format!("Does::Shot({name:?})")),
             TestDoes::Learn {
                 skill: id,
@@ -2797,7 +2902,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             step.line.line, step.source
         ));
     }
-    let ops = ops_code(&script, ctx).join(", ");
+    let ops = ops_code(&script, ctx, &Giver::default()).join(", ");
     // Beside its NPC, or at the map's entrance for a map's own.
     let start = match &pending.me {
         Some(me) => format!("Start::Beside({me:?})"),
@@ -2892,7 +2997,11 @@ fn npc_def(
     if monster.is_none() && (defeated.is_some() || reach > 0 || ambush || random) {
         return Err("only monsters can have defeated, reach, ambush or random".into());
     }
-    let ops = ops_code(script, ctx);
+    let giver = Giver {
+        name: capital(name),
+        face: ctx.face(object),
+    };
+    let ops = ops_code(script, ctx, &giver);
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
@@ -2910,7 +3019,7 @@ fn npc_def(
 /// An NPC nobody sees, nowhere, running `script`: a map's `init`, the
 /// start screen's.
 fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> String {
-    let ops = ops_code(script, ctx).join(", ");
+    let ops = ops_code(script, ctx, &Giver::default()).join(", ");
     format!(
         "NpcDef {{ name: {name:?}, sprite: Sprite::Hidden(Size::zero()), poses: None, chest: None, \
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
@@ -2921,8 +3030,22 @@ fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> String 
     )
 }
 
-/// A script's ops as code; warps numbered, resolved once all maps are read.
-fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
+/// `name` with a capital: "fisher" → "Fisher".
+fn capital(name: &str) -> String {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// A favour's name in code, for `(done id)`.
+fn errand_name(id: &str) -> String {
+    format!("ERRAND_{}", id.to_uppercase().replace('-', "_"))
+}
+
+/// A script's ops as code; warps numbered, resolved once all maps are read;
+/// what it notes in the journal is `giver`'s.
+fn ops_code(script: &script::Script, ctx: &mut Context, giver: &Giver) -> Vec<String> {
     let warp = |map: &String, point: &String, ctx: &mut Context| {
         let key = (map.clone(), point.clone());
         match ctx.warps.iter().position(|w| *w == key) {
@@ -2939,6 +3062,13 @@ fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
         .map(|op| match op {
             script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
             script::Op::WakeAt { map, point } => format!("Op::WakeAt({})", warp(map, point, ctx)),
+            script::Op::Errand(errand) => {
+                format!("Op::Errand({})", ctx.errand(errand, giver))
+            }
+            script::Op::Done(id) => {
+                ctx.done.push((id.clone(), ctx.map.clone()));
+                format!("Op::Done({})", errand_name(id))
+            }
             script::Op::Lead(point) => format!("Op::Lead({})", warp(&ctx.map.clone(), point, ctx)),
             script::Op::Spark(line) => {
                 let key = (ctx.map.clone(), line.clone());

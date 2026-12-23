@@ -1,6 +1,6 @@
 ; The ambush on the bridge, once: walking onto it, the party sees Hana
 ; chased by Kagemaru, and fights him beside her; she joins. Hana and
-; Kagemaru (the girl and the villain in bridge.tmx) act on its events.
+; Kagemaru (Hana and the villain in bridge.tmx) act on its events.
 (on start (when ambush-done (hide)))
 (on touch
   (lock)
@@ -12,7 +12,7 @@
   (say "Rin: Wait... footsteps! Someone's running this way!")
   (darken 6)
   (trigger appear)
-  (camera girl)
+  (camera Hana)
   (wait 90)
   (trigger chase)
   (wait 220)
@@ -41,6 +41,7 @@
     "He brought the rocks down behind us. I was on my way to your village elder, to ask for help.")
   (say "Rin: Then we'll take you to him. Follow us!")
   (music)
-  (set ambush-done))
+  (set ambush-done)
+  (trigger joined))
 
 (include "ambush.test.lisp")

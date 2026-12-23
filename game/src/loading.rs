@@ -101,6 +101,7 @@ impl Game {
             hand: self.hand.clone(),
             taken: self.taken.clone(),
             wins: self.wins.clone(),
+            journal: self.journal.clone(),
             bench: self.bench.clone(),
             party: self.party.clone(),
             order: save::latest(&self.saves)
@@ -135,6 +136,7 @@ impl Game {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
             self.wins = save.wins;
+            self.journal = save.journal;
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),

@@ -13,14 +13,21 @@
     (say
       "An arrow takes the card unless that one points back: then the stronger wins."))
   ; An errand: three carrots for her soup, a rare seed for them.
-  (when (and (has carrot 3) (not errand-carrots))
-    (ask "Are those carrots? Could I have three for my soup?"
-      ("{yes}"
-        (take carrot 3)
-        (set errand-carrots)
-        (say "Thank you, dear! Here, a strange seed I found by the river.")
-        (give question-seed))
-      ("No")))
+  (unless errand-carrots
+    (if (has carrot 3)
+      (ask "Are those carrots? Could I have three for my soup?"
+        ("{yes}"
+          (take carrot 3)
+          (set errand-carrots)
+          (done carrots)
+          (say "Thank you, dear! Here, a strange seed I found by the river.")
+          (give question-seed))
+        ("No"))
+      (do
+        (unless asked-carrots
+          (set asked-carrots)
+          (say "Three carrots, and my soup would be perfect..."))
+        (errand carrots "Three carrots" carrot "Ben's wife needs them for her soup."))))
   (ask "A friendly game?"
     ("{yes}"
       (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)

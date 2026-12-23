@@ -16,6 +16,7 @@
 (on cast rock
   (sound boom)
   (set rubble-cleared)
+  (done rubble)
   (hide)
   (say "BOOM! The rubble shatters. Stairs lead down into the dark."))
 (on cast else

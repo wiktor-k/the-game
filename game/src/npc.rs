@@ -10,6 +10,7 @@ use crate::{
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
     items::{self, Party, Poses, SLOTS, Spell, Stats, cursed},
+    journal::Journal,
     map::{Map, TILE},
     skills,
 };
@@ -298,6 +299,10 @@ pub enum Op {
     Code(&'static str, u8),
     /// A code's buttons, see [`crate::flute::note`].
     Key(&'static [u8], u16),
+    /// Notes this one of `ERRANDS` in the journal.
+    Errand(u8),
+    /// This one is done.
+    Done(u8),
     Join(u16),
     /// The party side by side, facing the leader's way, see [`Stage`].
     Spread,
@@ -748,6 +753,9 @@ pub struct World<'a> {
     pub stage: &'a mut Option<Stage>,
     /// Where a script leads the party, see [`Op::Lead`].
     pub lead: &'a mut Option<&'static Warp>,
+    /// The journal, and what in it is news, of `ERRANDS`.
+    pub journal: &'a mut Journal,
+    pub news: &'a mut Option<u8>,
     /// A spark on its way, see [`Op::Spark`].
     pub spark: &'a mut Option<crate::field::Spark>,
     /// A song being taught, see [`Op::Teach`].
@@ -1703,6 +1711,12 @@ impl Npc {
                 Op::Sound(n) => {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }
+                Op::Errand(n) => {
+                    if world.journal.note(n) {
+                        *world.news = Some(n);
+                    }
+                }
+                Op::Done(n) => world.journal.done(n),
                 Op::Teach { song, .. } => {
                     *world.teach = Some(song);
                     thread.wait = Wait::Teach;

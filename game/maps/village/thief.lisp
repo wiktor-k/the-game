@@ -3,6 +3,7 @@
   (ask "Do you want to learn our arts?"
     ("Yes" (if shop-basket
              (do
+               (done apples)
                (say "Great, I see you have some potential!")
                (say "But stealing an apple... even a kid could do it.")
                (if (enough-cards)
@@ -18,7 +19,9 @@
                        (say "You need more skill to defeat me!")))
                    ("..." (say "Chicken?")))
                  (say "Go and see the world first. Return when you've grown a bit.")))
-             (say "I need to test you. Go and steal some apples from the store.")))
+             (do
+               (say "I need to test you. Go and steal some apples from the store.")
+               (errand apples "Steal apples" apple "From the shop, to impress the thief."))))
     ("No" (say "Then beat it!"))))
 
 (on cast scan

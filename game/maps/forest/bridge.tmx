@@ -160,7 +160,7 @@
     <property name="script" type="file" value="ambush.lisp"/>
    </properties>
   </object>
-  <object id="5" name="girl" x="216" y="126">
+  <object id="5" name="Hana" x="216" y="126">
    <properties>
     <property name="facing" value="right"/>
     <property name="script" type="file" value="girl.lisp"/>

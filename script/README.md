@@ -374,6 +374,35 @@ then. The hen lays an egg by the next morning:
 (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid))
 ```
 
+## `errand`, `done`, `goal`
+
+```
+(errand id "Title" item "Text.")
+(done id)
+(goal "Title" "Text.")
+```
+
+Map. The journal, a tab of the menu. `errand` notes a favour, once: the
+item it's about is its icon; the title takes 14 letters at most, the text
+two lines of 18. `done` marks it done, if it was noted. `goal` is what to
+do next in the story, one at a time: another replaces it. A new entry is
+told ("New in the journal"), X opening it.
+
+The build keeps who gives an entry, and where, from the script's NPC: the
+object's name, the map's and the face of its sprite; so name an NPC as
+people would. A favour given in more than one place is put the same in
+each. Already in the journal, `errand` and `goal` do nothing: they can run
+at every visit, for saves from before them too.
+
+```lisp
+(unless errand-stew
+  (if (has veggie-stew)
+    (ask "Is that veggie stew? Could I have it?"
+      ("Here you go." (take veggie-stew) (set errand-stew) (done stew))
+      ("Not today."))
+    (errand stew "Warm stew" veggie-stew "The fisher wants a warm veggie stew.")))
+```
+
 ## `teach-song`
 
 ```
@@ -1397,6 +1426,8 @@ A test's `expect`, besides the map's (see Tests):
 - `(foes n)`: a fight's up, with `n` foes in it.
 - `(offers "choice")`: the question asked has a choice with that in it,
   as `answer` finds them: for guarded choices.
+- `(errand id)`, `(done id)`: this favour's in the journal, open, or done.
+- `(goal "Title")`: this is the journal's main goal.
 - `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them),
   `giving` (the Cards, to give from), `flute` or `save` (the slots) is up.
 

@@ -409,13 +409,17 @@ in `battle.rs`.
 ```
 
 The menu's tabs are Items, Equip, Skills (once someone knows or is
-learning a spell), Status, and Save at a save point; in a shop Buy, Sell,
+learning a spell), Status, Journal, and Save at a save point; in a shop Buy, Sell,
 Equip and Status. The Equip tab lists a character's gear, the weapon's
 slots on lines under it, scrolling with its own bar; left and right go
 through the party. A on a piece chooses what to wear, on a slot the scroll
 for it. The Skills tab lists their spells, grey without the MP for them,
 then under "with Rin" and so on the doubles they'd do with each of the
-others, both MP shown ("4+6"); gains are in their stats. Status, Equip and
+others, both MP shown ("4+6"); gains are in their stats. The Journal
+(`src/journal.rs`) lists what scripts note, see `errand` in
+[`script/README.md`](../script/README.md): the main goal on top, then the
+favours asked, the newest first, those done grey at the bottom; A shows
+who asked and where. Status, Equip and
 Skills share a top: sprite, name, and which of the party ("1/2"), with a
 small arrow under it on Status (down goes to the next) and arrows either
 side in Equip's and Skills' lists (left and right do). Battles won give
@@ -830,7 +834,8 @@ A save holds the flags, items, cards (each with its arrows and
 experience; older saves' come as their kind has them), the last hand
 played (each card's kind and level, picked again at that level if one's
 left, else the best; older saves' the best), the cards opponents won and
-the games won against each (none in older saves), gold, party (and who left it) and
+the games won against each (none in older saves), the journal (empty in
+older saves), gold, party (and who left it) and
 where the player stands, naming things by hashes of their names, so it still loads after
 `items.lisp`, the scripts or the maps change (whatever is gone is left
 out). Each frontend stores it its own way: the device in the last three 4K

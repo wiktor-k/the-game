@@ -35,6 +35,7 @@ mod flute;
 #[cfg(test)]
 mod item_tests;
 mod items;
+mod journal;
 mod leaves;
 #[cfg(test)]
 mod level_tests;
@@ -77,6 +78,7 @@ use duel::{Duel, Taken};
 use field::{Hints, Spark};
 use fishing::Fishing;
 use items::{Gain, MAX_PARTY, Party, Stats};
+use journal::Journal;
 use map::Map;
 use menu::{Action, Menu};
 use npc::{CastAt, Fight, Npc, Pick, Sleep, World};
@@ -226,16 +228,24 @@ impl Buttons {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Note {
     Got(Gain, u8),
-    Line(battle::Line, bool, Option<Gain>),
+    Line(battle::Line, bool, Option<Opens>),
+}
+
+/// What X opens the menu on, just after it came: what was got, or this
+/// entry of the journal, one of `ERRANDS`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opens {
+    Gain(Gain),
+    Errand(u8),
 }
 
 impl Note {
-    /// What X opens the bag on while it's up, or a moment after: what
+    /// What X opens the menu on while it's up, or a moment after: what
     /// it's about, see [`Game::recent`].
-    fn gain(&self) -> Option<Gain> {
+    fn opens(&self) -> Option<Opens> {
         match self {
-            Note::Got(gain, _) => Some(*gain),
-            Note::Line(.., gain) => *gain,
+            Note::Got(gain, _) => Some(Opens::Gain(*gain)),
+            Note::Line(.., opens) => *opens,
         }
     }
 
@@ -292,6 +302,8 @@ pub struct Game {
     taken: Taken,
     /// Games the party has won against each opponent.
     wins: duel::Wins,
+    /// Favours asked and the main goal.
+    journal: Journal,
     /// Those who left the party, to come back as they were.
     bench: Party,
     party: Party,
@@ -361,7 +373,7 @@ pub struct Game {
     /// What a note like "Got Big Sword" is about, or the first a battle
     /// won brought, while it's up or a moment after, and ticks left after
     /// it's gone: X opens the bag on the item, or the Cards on a card.
-    recent: Option<(Gain, u16)>,
+    recent: Option<(Opens, u16)>,
     /// The item a script gave last, held up when it comes in: the last of
     /// several given at once.
     given: Option<usize>,
@@ -540,6 +552,7 @@ impl Game {
             hand: heapless::Vec::new(),
             taken: Taken::new(),
             wins: duel::Wins::new(),
+            journal: Journal::default(),
             bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
@@ -786,9 +799,9 @@ impl Game {
         }
 
         // A quarter of the way each tick, at least a pixel.
-        self.recent = match (self.notes.front().and_then(Note::gain), self.recent) {
-            (Some(gain), _) => Some((gain, RECENT_TICKS)),
-            (_, Some((gain, left))) => left.checked_sub(1).map(|left| (gain, left)),
+        self.recent = match (self.notes.front().and_then(Note::opens), self.recent) {
+            (Some(opens), _) => Some((opens, RECENT_TICKS)),
+            (_, Some((opens, left))) => left.checked_sub(1).map(|left| (opens, left)),
             _ => None,
         };
         if let Some(note) = self.notes.front() {
@@ -863,7 +876,9 @@ impl Game {
             // And what winning brought, said in notes while they walk off.
             if outcome == Outcome::Won {
                 for (line, long, gain) in battle.take_results() {
-                    let _ = self.notes.push_back(Note::Line(line, long, gain));
+                    let _ = self
+                        .notes
+                        .push_back(Note::Line(line, long, gain.map(Opens::Gain)));
                 }
             }
             let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
@@ -1097,22 +1112,25 @@ impl Game {
             let slots = self.map.safe().then(|| Slots::save(&self.saves, self.slot));
             let mut menu = Menu::new(slots);
             menu.escape = self.map.exit().is_some();
+            menu.journal = journal::Page::new(self.journal.clone());
             // Just got something: the bag opens on it, and its note, if
             // still up, goes; the cursor shows what came.
-            if let Some((gain, _)) = self.recent.take() {
-                let item = match gain {
-                    Gain::Item(item) => item,
-                    Gain::Card(_) | Gain::Cards => assets::CARD_CASE,
-                };
-                menu.point_at(item, &self.inventory);
-                // Cards: the Cards open, on the card's kind if it's one; B
-                // back to the bag, on the Cards.
-                menu.case = match gain {
-                    Gain::Item(_) => None,
-                    Gain::Card(card) => Some(case::Case::at(card)),
-                    Gain::Cards => Some(case::Case::default()),
-                };
-                if self.notes.front().and_then(Note::gain).is_some() {
+            if let Some((opens, _)) = self.recent.take() {
+                match opens {
+                    Opens::Gain(gain) => {
+                        // Cards: the Cards open, on the card's kind if it's
+                        // one; B back to the bag, on the Cards.
+                        let (item, case) = match gain {
+                            Gain::Item(item) => (item, None),
+                            Gain::Card(card) => (assets::CARD_CASE, Some(case::Case::at(card))),
+                            Gain::Cards => (assets::CARD_CASE, Some(case::Case::default())),
+                        };
+                        menu.point_at(item, &self.inventory);
+                        menu.case = case;
+                    }
+                    Opens::Errand(n) => menu.show_errand(n),
+                }
+                if self.notes.front().and_then(Note::opens).is_some() {
                     self.notes.pop_front();
                     self.note_ticks = 0;
                 }
@@ -1511,7 +1529,7 @@ impl Game {
         for npc in &self.npcs {
             let _ = actors.push(presence(npc));
         }
-        let (mut warp, mut wake, mut healed) = (None, None, false);
+        let (mut warp, mut wake, mut healed, mut news) = (None, None, false, None);
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
@@ -1559,6 +1577,8 @@ impl Game {
                 lead: &mut lead,
                 spark: &mut self.spark,
                 teach: &mut self.teach,
+                journal: &mut self.journal,
+                news: &mut news,
                 flute,
                 raining,
                 player: &self.player,
@@ -1602,6 +1622,11 @@ impl Game {
         }
         if healed {
             self.healing = Some(0);
+        }
+        if let Some(n) = news {
+            let mut line = battle::Line::new();
+            let _ = line.push_str("New in the journal");
+            let _ = (self.notes).push_back(Note::Line(line, false, Some(Opens::Errand(n))));
         }
         if let Some(warp) = warp {
             self.player.walk = 0;
