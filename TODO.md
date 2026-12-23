@@ -133,7 +133,9 @@ Well defined: each is built once the owner says go.
   gaps between houses, a step clear of streets and doors (no bare grass
   left); houses joined, wall to wall, some opening
   into each other inside, so they don't all look alike; every
-  multi-tile thing whole, none cut in half (the mock-up has some).
+  multi-tile thing whole, none cut in half (the first mock-up has some)
+  nor grown over by the forest, and stone stairs, not the pack's snowy
+  ones (the last mock-up has both).
   - Map: 60×60 tiles; north the gate to the overworld, south the sea. An
     upper town on a cliff whose edge wanders, a lower town at the water.
     Between them a band of stone cliffs three tiles tall, stepping up and
@@ -145,7 +147,7 @@ Well defined: each is built once the owner says go.
     cave "18 - Aquatic". Overworld: the village's spot becomes forest, no
     way in; the two houses and the pier in the south are Shiohama, walked
     near, entered.
-  - Places, as numbered in the mock-up: 1 the gate (a guard, Daichi,
+  - Places, as numbered in the last mock-up: 1 the gate (a guard, Daichi,
     Samurai); 2 the inn Nami-ya (Sachi, Woman: a bed, a save); 3 the
     plaza and fountain (children, Mio and Ren, Child and Boy); 4 the frog
     statue on its own square (the plot around it to tweak); 5 the
@@ -160,8 +162,24 @@ Well defined: each is built once the owner says go.
     from (fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2); 13 the
     Hayate at the long pier, Captain Mizuki (NinjaWater), its deck and a
     cabin; 14 the lighthouse Misaki on the breakwater, its keeper Tomoe
-    (OldWoman); 15 the sea cave behind the beach (octopuses, molluscs).
-    Cats about (Cat, CatOrange).
+    (OldWoman); 15 the smugglers' passage in the cliff; 16 the ladder; 17
+    the sea cave behind the beach (octopuses, molluscs). Cats about (Cat,
+    CatOrange). The Refiner's workshop (`(refine)`, see Bad gear): the two
+    kilns side by side between the plaza and the frog's square.
+  - Every house lived in, by people with lives, gossip and customs of
+    their own, no fillers. Counting joined houses as one, the last
+    mock-up has 19 buildings: the inn, the tavern, the harbourmaster's,
+    the warehouses, the Refiner's and 14 homes.
+  - Engine: at most 40 NPCs a map (`MAX_NPCS`), chests, plots and signs
+    among them, and the village has 36 already: raise it for Shio, and
+    check the RAM on the RP2350.
+  - Still to settle: what brings the party there, and what's different
+    once they're done; the way back to Shio (the Silver Cup at its frog
+    goes to the village as at any frog, the Gold Cup only to Grod); who
+    lives in the 14 homes, and the town's customs; what lurks in the
+    passage and the sea cave, a boss or not; what the shops sell, the
+    spices' dishes and the sea cards; more bad gear for the Refiner (only
+    the Iron Anklet and the Brawl Band exist); the rooms inside.
   - Secrets across both towns: Old Isao hums Mom's tune (D B G), her
     father's; played back, he tells of sailing with him and gives his Old
     Compass, which opens Grandpa's sea chest in his study under the
