@@ -50,6 +50,9 @@ pub struct MonsterDef {
     pub element: Option<(Affinity, Spell)>,
     /// How it looks as a rare kind come instead of a usual one.
     pub sprite: Sprite,
+    /// A boss's frames of being hit, as tall as its sprite's, played
+    /// instead of blinking when it's hit, see [`Look::flinch`].
+    pub flinch: Option<&'static Sheet>,
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
@@ -207,6 +210,9 @@ const PREVIEW: usize = 5;
 pub(crate) const FX_FRAME: u16 = 4;
 /// A strike: the attacker steps in, the hit lands, a pause, back.
 pub(crate) const STEP_IN: u16 = 8;
+/// Ticks each of a boss's frames of being hit shows, as the pack's
+/// preview plays them (a tenth of a second).
+const HIT_FRAME: u16 = 6;
 const HOLD: u16 = 10;
 pub(crate) const STRIKE_TICKS: u16 = STEP_IN + HOLD + 8;
 /// How far the attacker steps in, in pixels.
@@ -606,6 +612,8 @@ pub struct Look {
     pub walk: u32,
     /// Afterimages, dashing: from where it stands.
     pub trail: [Option<Point>; 2],
+    /// A boss just hit: which of its [`MonsterDef::flinch`] frames shows.
+    pub flinch: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1402,7 +1410,6 @@ impl Battle {
     }
 
     /// Foe `e`, as its kind is.
-    #[cfg(test)]
     pub fn foe(&self, e: usize) -> &'static MonsterDef {
         self.enemies[e].def
     }
@@ -4475,6 +4482,7 @@ impl Battle {
             face: None,
             walk: 0,
             trail: [None; 2],
+            flinch: None,
         };
         // `amount` of `LUNGE` from `from` towards `to`.
         let towards = |from: Point, to: Point, amount: i32, of: i32| {
@@ -4546,9 +4554,8 @@ impl Battle {
                             look.pose = Pose::Attack;
                         }
                     }
-                    if target == who && (STEP_IN..STEP_IN + 8).contains(&t) {
-                        look.visible = (t / 2).is_multiple_of(2);
-                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+                    if target == who {
+                        self.flinch(&mut look, who, t, STEP_IN);
                     }
                 }
                 Act::Vanish(e)
@@ -4570,10 +4577,8 @@ impl Battle {
                     if caster == who && matches!(who, Fighter::Party(_)) {
                         look.pose = Pose::Cheer;
                     }
-                    let land = spell_land(scroll);
-                    if target == who && (land..land + 8).contains(&t) {
-                        look.visible = (t / 2).is_multiple_of(2);
-                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+                    if target == who {
+                        self.flinch(&mut look, who, t, spell_land(scroll));
                     }
                 }
                 // The caster flinches as their own spell lands, arms up
@@ -4582,11 +4587,7 @@ impl Battle {
                     if matches!(who, Fighter::Party(_)) {
                         look.pose = Pose::Cheer;
                     }
-                    let land = SHIELD_TICKS + SPELL_LAND;
-                    if (land..land + 8).contains(&t) {
-                        look.visible = (t / 2).is_multiple_of(2);
-                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
-                    }
+                    self.flinch(&mut look, who, t, SHIELD_TICKS + SPELL_LAND);
                 }
                 Act::Revive { revived } => {
                     if let Fighter::Enemy(e) = who
@@ -4624,10 +4625,8 @@ impl Battle {
                     }
                     if let Fighter::Enemy(e) = who
                         && hits[e] > 0
-                        && (hits[e]..hits[e] + 8).contains(&t)
                     {
-                        look.visible = (t / 2).is_multiple_of(2);
-                        look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+                        self.flinch(&mut look, who, t, hits[e]);
                     }
                 }
                 // A mastered spell's blast, arms up till it's done.
@@ -4642,6 +4641,31 @@ impl Battle {
             }
         }
         look
+    }
+
+    /// Hit at tick `at` of what's happening, now `t`: it blinks and
+    /// shakes a moment; a boss with frames of being hit plays them
+    /// instead of blinking, [`HIT_FRAME`] ticks each.
+    fn flinch(&self, look: &mut Look, who: Fighter, t: u16, at: u16) {
+        let Some(since) = t.checked_sub(at) else {
+            return;
+        };
+        let sheet = match who {
+            Fighter::Enemy(e) => self.enemies[e].def.flinch,
+            Fighter::Party(_) => None,
+        };
+        match sheet {
+            Some(sheet) => {
+                let frames = sheet.size().width / sheet.size().height.max(1);
+                let frame = u32::from(since / HIT_FRAME);
+                look.flinch = (frame < frames).then_some(frame);
+            }
+            None if since < 8 => look.visible = (t / 2).is_multiple_of(2),
+            None => {}
+        }
+        if since < 8 {
+            look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+        }
     }
 
     fn win(&mut self, party: &mut Party, gold: &mut u32, inventory: &mut [u8]) -> Sfx {

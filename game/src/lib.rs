@@ -2179,6 +2179,11 @@ impl Game {
                 // Monsters fidget while they wait; a status blinks a ring
                 // around them.
                 shown.walk = self.tick / 2 + 1;
+                // A boss just hit: its frames of being hit, in place of
+                // its own, as tall.
+                if let (Some(frame), Some(sheet)) = (look.flinch, battle.foe(e).flinch) {
+                    (shown.sprite, shown.walk) = (Sprite::Big(sheet), frame * 8);
+                }
                 if let Some(color) = battle.ring(e) {
                     let area = shown.bounds_at(shown.px()).offset(1);
                     scaled::ring(d, area, color, |mask| shown.draw(mask))?;
@@ -7157,6 +7162,41 @@ mod battle_tests {
         );
         game.weather.set_rain(false);
         assert_eq!(game.weather.wanted(), (3, false));
+    }
+
+    /// A boss hit plays its frames of being hit, one after another, and
+    /// doesn't blink; a monster without them blinks.
+    #[test]
+    fn a_boss_hit_flinches() {
+        let flinches = |name: &str| {
+            let mut game = fight(0);
+            let def = assets::MONSTERS.iter().find(|m| m.name == name).unwrap();
+            let battle = game.battle.as_mut().unwrap();
+            battle.set_def(0, def);
+            battle.set_enemy_hp(0, 999);
+            let (mut frames, mut blinked) = (Vec::new(), false);
+            for _ in 0..300 {
+                let Some(battle) = &game.battle else {
+                    break;
+                };
+                let look = battle.look(Fighter::Enemy(0), &game.party);
+                if look.flinch.is_some() && frames.last() != Some(&look.flinch) {
+                    frames.push(look.flinch);
+                }
+                blinked |= !look.visible;
+                game.update(A);
+                game.update(Buttons::default());
+            }
+            (frames, blinked)
+        };
+        let (frames, blinked) = flinches("Cyclops");
+        assert!(
+            frames.starts_with(&[Some(0), Some(1), Some(2)]),
+            "{frames:?}"
+        );
+        assert!(!blinked, "blinked");
+        let (frames, blinked) = flinches("Slime");
+        assert!(frames.is_empty() && blinked);
     }
 
     /// What a monster leaves behind is in the bag as soon as it's gone,

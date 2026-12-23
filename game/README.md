@@ -311,8 +311,9 @@ instead, looking like it from the start, at most one each time the map is
 entered: a slime is sometimes a gold slime, which runs off unless beaten
 quickly.
 
-A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`,
-plus `(music "track")` for its own battle music and `(boss)`: no running
+A boss is a folder in `Actor/Boss` instead, drawn big from its `Idle.png`;
+hit in battle, it plays its `Hit.png` (frames as tall, `HIT_FRAME` ticks
+each, `MonsterDef::flinch`) instead of blinking. Plus `(music "track")` for its own battle music and `(boss)`: no running
 away. Effects come from
 `FX` in the assets, party poses from each character's
 `SeparateAnim` folder (`Attack.png`, `Dead.png`, `Item.png`).

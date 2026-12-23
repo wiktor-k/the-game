@@ -275,6 +275,9 @@ fn main() {
         let sprite = ctx
             .monster_sheet(&m.sprite)
             .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let flinch = ctx
+            .monster_flinch(&m.sprite)
+            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
         let rare = m.rare.as_ref().map(|(kind, chance)| {
             let n = ctx.monsters.iter().position(|other| other.id == *kind);
             (n.expect("checked by the script crate"), *chance)
@@ -313,7 +316,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, flinch: {flinch}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -1191,6 +1194,35 @@ impl Context {
             Err(_) => self.sprite(name).map_err(|_| missing())?,
         };
         Ok(format!("Sprite::Character(&{sheet})"))
+    }
+
+    /// How monster `name` flinches when hit: a boss's `Hit.png` in
+    /// `BOSSES`, frames as tall as its `Idle.png`'s, if it has one.
+    /// Returns the expression for it, an `Option`.
+    fn monster_flinch(&mut self, name: &str) -> Result<String, String> {
+        let Some(boss) = folder(BOSSES, name) else {
+            return Ok("None".into());
+        };
+        let hit = asset(boss.join("Hit.png"));
+        if !hit.exists() {
+            return Ok("None".into());
+        }
+        let height = |path: &Path| {
+            let image = decode(path);
+            image.pixels.len() as u32 / image.width.max(1)
+        };
+        if height(&hit) != height(&asset(boss.join("Idle.png"))) {
+            return Err(format!(
+                "{}: Hit.png not as tall as Idle.png",
+                boss.display()
+            ));
+        }
+        let static_name = format!(
+            "SPRITE_MONSTER_{}_HIT",
+            name.to_uppercase().replace(['-', ' '], "_")
+        );
+        self.sheets.insert(static_name.clone(), hit);
+        Ok(format!("Some(&{static_name})"))
     }
 
     /// The static for the walking sheet in monster `name`'s folder in
