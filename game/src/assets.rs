@@ -166,8 +166,9 @@ pub struct MapData {
     pub zones: &'static [Zone],
     /// Water to fish in.
     pub fishing: &'static [Water],
-    /// Where water flows, a river say: Ice doesn't freeze it.
-    pub flowing: &'static [Rectangle],
+    /// Where water flows, a river say, and which way: Ice doesn't freeze
+    /// it, glints and now and then a leaf drift along it.
+    pub flowing: &'static [(Rectangle, Dir)],
     /// Plates, and the flag each sets while a block pushed is on it.
     pub plates: &'static [(Rectangle, u16)],
     /// Gaps the party jumps over, see [`crate::Game`]'s leaping.

@@ -340,7 +340,11 @@
    </properties>
    <point/>
   </object>
-  <object id="72" name="flowing" x="0" y="368" width="480" height="48"/>
+  <object id="72" name="flowing" x="0" y="368" width="480" height="48">
+   <properties>
+    <property name="flow" value="right"/>
+   </properties>
+  </object>
   <object id="43" name="fishing" x="0" y="370" width="480" height="38">
    <properties>
     <property name="catches" value="fish 55, shrimp 33, calamari 12"/>

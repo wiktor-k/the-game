@@ -3,7 +3,9 @@
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
+    actor::Dir,
     assets::{self, Level, MapData, Warp, Water},
+    flow::Glints,
     scaled::Shade,
 };
 
@@ -56,7 +58,11 @@ impl Map {
                 .layers
                 .iter()
                 .any(|layer| assets::frozen(layer[i]).is_some())
-            && !self.data.flowing.iter().any(|area| area.contains(middle))
+            && !self
+                .data
+                .flowing
+                .iter()
+                .any(|(area, _)| area.contains(middle))
     }
 
     /// Freezes the water in the 3×3 tiles around (tx, ty), to walk on
@@ -88,6 +94,11 @@ impl Map {
             .fishing
             .iter()
             .find(|water| water.area.contains(at))
+    }
+
+    /// Where water flows, and which way.
+    pub fn flows(&self) -> &'static [(Rectangle, Dir)] {
+        self.data.flowing
     }
 
     /// The map's warps.
@@ -301,6 +312,11 @@ impl Map {
         let y0 = view.top_left.y.div_euclid(TILE).max(0);
         let x1 = bottom_right.x.div_euclid(TILE).min(w - 1);
         let y1 = bottom_right.y.div_euclid(TILE).min(h - 1);
+        let d = &mut Glints {
+            inner: d,
+            flows: self.data.flowing,
+            time_ms,
+        };
         for layer in layers {
             for ty in y0..=y1 {
                 for tx in x0..=x1 {

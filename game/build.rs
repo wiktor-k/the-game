@@ -1246,8 +1246,9 @@ struct MapParts {
     above: Vec<Vec<u16>>,
     /// x, y, width, height and the level the area switches to.
     zones: Vec<(i32, i32, u32, u32, u8)>,
-    /// `flowing` rectangles: water there doesn't freeze.
-    flowing: Vec<(i32, i32, u32, u32)>,
+    /// `flowing` rectangles: water there doesn't freeze; and which way it
+    /// flows, `Up` say.
+    flowing: Vec<(i32, i32, u32, u32, &'static str)>,
     /// `plate` rectangles and the flag each sets while a block's on it.
     plates: Vec<(i32, i32, u32, u32, u16)>,
     /// `gap` rectangles: jumped over.
@@ -1487,7 +1488,9 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         })
         .collect();
     let flowing: Vec<String> = (parts.flowing.iter())
-        .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
+        .map(|(x, y, w, h, flow)| {
+            format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), Dir::{flow})")
+        })
         .collect();
     let gaps: Vec<String> = (parts.gaps.iter())
         .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
@@ -1745,8 +1748,18 @@ fn add_layer(
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("flowing must be a rectangle".into());
                     };
+                    let flow = match object.properties.get("flow") {
+                        Some(tiled::PropertyValue::StringValue(way)) => {
+                            direction(way).map_err(|_| {
+                                "a flowing's flow must be up, down, left or right".to_string()
+                            })?
+                        }
+                        _ => return Err("a flowing needs flow: which way it flows".into()),
+                    };
                     let (x, y) = (object.x as i32, object.y as i32);
-                    parts.flowing.push((x, y, width as u32, height as u32));
+                    parts
+                        .flowing
+                        .push((x, y, width as u32, height as u32, flow));
                 } else if object.name == "fishing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());

@@ -18,6 +18,7 @@ mod case;
 mod dialogue;
 mod duel;
 mod fishing;
+mod flow;
 mod flute;
 mod items;
 mod leaves;
@@ -3421,6 +3422,9 @@ impl Game {
             for npc in flat.clone() {
                 npc.actor.draw(&mut world)?;
             }
+            if level == 0 {
+                flow::draw_leaves(&mut world, self.map.flows(), time_ms)?;
+            }
             // Shadows on it, under everyone: the ground again, darker, and
             // what stands on it over them.
             for &(at, _) in shadows.iter().filter(|&&(_, l)| usize::from(l) == level) {
@@ -4583,9 +4587,10 @@ mod tests {
         assert!(!game.flags[raining] && game.flash > 0);
     }
 
-    /// Ice at the water off the bridge freezes the 3×3 tiles around the
-    /// one ahead; on it the leader slides till something's in the way,
-    /// then may turn, and slides off it square on a tile.
+    /// Ice at the still water off the bridge, by the island, freezes the
+    /// 3×3 tiles around the one ahead; on it the leader slides till
+    /// something's in the way, then may turn, and slides off it square on
+    /// a tile. Further along, the river flows and doesn't freeze.
     #[test]
     fn ice_freezes_water_to_slide_on() {
         let go = |dir: fn(&mut Buttons)| {
@@ -4598,7 +4603,7 @@ mod tests {
             go(|b| b.down = true),
             go(|b| b.y = true),
         );
-        let mut game = Game::with_map(Map::new(&assets::BRIDGE), Point::new(296, 94));
+        let mut game = Game::with_map(Map::new(&assets::BRIDGE), Point::new(168, 94));
         game.player.dir = Dir::Up;
         let water = map::tile_of(game.player.feet()) - Point::new(0, 1);
         assert!(game.map.freezable(water.x, water.y), "no water at {water}");
@@ -4638,6 +4643,7 @@ mod tests {
         // A new map, no ice.
         game.map = Map::new(&assets::BRIDGE);
         assert_eq!(iced(&game), 0);
+        assert!(!game.map.freeze(18, 4), "the river froze");
     }
 
     /// Care grows the bamboo shoot by the mine into bamboo up the cliff,
