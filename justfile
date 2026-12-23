@@ -52,3 +52,25 @@ web *args:
 [working-directory('firmware')]
 firmware *args:
     cargo build --release {{args}}
+
+# Builds the firmware and prints the flash and RAM it takes, and web.wasm's size as last built
+[group('build')]
+size *args: (firmware args)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # rustup's llvm-tools component has it, else the system's.
+    tool=$(find "$(rustc --print sysroot)" -name llvm-size -print -quit)
+    # Sections by where they go: flash at 0x10000000, RAM at 0x20000000;
+    # .data starts out in flash, copied to RAM.
+    "${tool:-llvm-size}" -A target/thumbv8m.main-none-eabihf/release/firmware | awk \
+        -v flash_mb={{ if args =~ 'flash-4m' { '4' } else { '16' } }} '
+        $3 >= 268435456 && $3 < 536870912 { flash += $2 }
+        $3 >= 536870912 { ram += $2 }
+        $1 == ".data" { flash += $2 }
+        END {
+            printf "flash %8.0f KB, %2.0f%% of %d MB\n", flash / 1024, flash / flash_mb / 10485.76, flash_mb
+            printf "RAM   %8.0f KB, %2.0f%% of 512 KB, the rest for the stack\n", ram / 1024, ram / 5242.88
+        }'
+    if [ -f web/web.wasm ]; then
+        printf 'web   %8.0f KB\n' "$(($(wc -c < web/web.wasm) / 1024))"
+    fi

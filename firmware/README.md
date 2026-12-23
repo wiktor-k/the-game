@@ -8,7 +8,7 @@ amplifier. [Embassy](https://embassy.dev) firmware; the game itself is in
 
 | Part | Notes |
 | ---- | ----- |
-| [Waveshare RP2350-Plus-M, 16 MB](https://www.waveshare.com/rp2350-plus.htm) | Pinout compatible with the Pico 2, with pre-soldered headers and 16 MB of flash for the music. Has a LiPo battery header too. Any Pico 2 shaped RP2350A board with 16 MB works the same. A Raspberry Pi Pico 2 (H, W, WH) works for now, see Flashing: its 4 MB are nearly full. |
+| [Waveshare RP2350-Plus-M, 16 MB](https://www.waveshare.com/rp2350-plus.htm) | Pinout compatible with the Pico 2, with pre-soldered headers and 16 MB of flash for the music. Has a LiPo battery header too. Any Pico 2 shaped RP2350A board with 16 MB works the same. A Raspberry Pi Pico 2 (H, W, WH) is too small, see Flashing. |
 | [Waveshare Pico-LCD-1.3](https://www.waveshare.com/pico-lcd-1.3.htm) | Display, joystick and buttons; plugs onto the Pico. [Wiki](https://www.waveshare.com/wiki/Pico-LCD-1.3). |
 | [Adafruit MAX98357A I2S amplifier](https://www.adafruit.com/product/3006) | 3 W class D amp with a built-in DAC. Generic MAX98357A boards have the same pins and work too. [Guide](https://learn.adafruit.com/adafruit-max98357-i2s-class-d-mono-amp). |
 | Speaker, 4–8 Ω, 1–3 W | For example Adafruit's [40 mm 4 Ω 3 W](https://www.adafruit.com/product/3968) or the smaller [mini oval 8 Ω 1 W](https://www.adafruit.com/product/3923). |
@@ -58,10 +58,11 @@ cd firmware
 cargo run --release
 ```
 
-On a board with 4 MB of flash, like the Raspberry Pi Pico 2, add
-`--features flash-4m`: the saves go at the end of the flash, so the size
-matters. The game fills about 3.9 of the 4 MB, mostly with music (about
-480 KB a minute), so it won't fit for long.
+The game takes about 9 MB of the flash, mostly music (about 480 KB a
+minute), and 156 KB of RAM besides the stack; `just size` builds it and
+says. It no longer fits a board with 4 MB of flash, like the Raspberry Pi
+Pico 2, unless tracks are taken out: then add `--features flash-4m`, as
+the saves go at the end of the flash.
 
 Notes:
 

@@ -9,10 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- `just size` (agreed 2026-12-23): builds the firmware and prints its
-  flash use (`.text`, `.rodata`, `.data`) and RAM use (`.data`, `.bss`),
-  each of what the RP2350 has (16 MB flash, 4 MB with `flash-4m`; 520 KB
-  RAM), with `llvm-size` (rustup's `llvm-tools`); and `web.wasm`'s size.
 - `just shots` (agreed 2026-12-23): a `shots` binary in `sim` rendering a
   fixed set of scenes to PNGs in `target/shots/`, never committed: the
   title, the menu's tabs and pickers, a dialogue, a battle, fishing, the
