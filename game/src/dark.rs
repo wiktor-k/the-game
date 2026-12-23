@@ -15,10 +15,10 @@ pub const GLOW: i32 = 16;
 const EDGE: i32 = 6;
 /// Most lights counted at once: those nearest the view first.
 pub const MAX_LIGHTS: usize = 12;
-/// A frame of `FX_EMBER`, a flame; the frames of it burning tall, and how
-/// long each shows.
-const FLAME: i32 = 12;
-const BURNING: core::ops::Range<u32> = 2..6;
+/// A frame of `FX_EMBER`, a flame, 8 wide and 12 high; the frames of it
+/// burning tall, and how long each shows.
+const FLAME: Size = Size::new(8, 12);
+const BURNING: core::ops::Range<u32> = 1..6;
 const FLAME_MS: u32 = 110;
 const STICK: Rgb565 = Rgb565::new(18, 30, 8);
 const OUTLINE: Rgb565 = Rgb565::new(3, 6, 3);
@@ -26,17 +26,23 @@ const OUTLINE: Rgb565 = Rgb565::new(3, 6, 3);
 /// Lights: their middle and how far they reach.
 pub type Lights = heapless::Vec<(Point, i32), MAX_LIGHTS>;
 
-/// The lights on a dark map at `time_ms`: the `torches` near `view`
-/// flickering, and round the `leader` the lantern if it's lit, else a glow.
+/// The lights on a dark map at `time_ms`: round the `leader` the lantern
+/// if it's lit, else a glow; a glow round each of `glowing` (the
+/// fighters in a battle: their middle and size); and the `torches` near
+/// `view` flickering.
 pub fn lights(
     torches: &[Point],
     view: &Rectangle,
     leader: Point,
     lantern: bool,
+    glowing: impl Iterator<Item = (Point, i32)>,
     time_ms: u32,
 ) -> Lights {
     let mut lights = Lights::new();
     let _ = lights.push((leader, if lantern { LANTERN } else { GLOW }));
+    for (at, size) in glowing {
+        let _ = lights.push((at, GLOW.max(size / 2 + 6)));
+    }
     let near = view.offset(TORCH_LIGHT + EDGE + 2);
     for (i, &at) in torches
         .iter()
@@ -118,11 +124,9 @@ pub fn draw_torch<D: DrawTarget<Color = Rgb565>>(
     )?;
     let frames = BURNING.end - BURNING.start;
     let frame = BURNING.start + (time_ms / FLAME_MS + n as u32 * 3) % frames;
-    let src = Rectangle::new(
-        Point::new(frame as i32 * FLAME, 0),
-        Size::new(FLAME as u32, FLAME as u32),
-    );
-    FX_EMBER.draw(d, src, at - Point::new(FLAME / 2, FLAME / 2 + 2))
+    let src = Rectangle::new(Point::new((frame * FLAME.width) as i32, 0), FLAME);
+    let corner = Point::new(FLAME.width as i32 / 2, FLAME.height as i32 / 2 + 2);
+    FX_EMBER.draw(d, src, at - corner)
 }
 
 #[cfg(test)]
@@ -139,10 +143,18 @@ mod tests {
         assert_eq!(light_at(Point::new(140, 100), &one), 0);
         let view = Rectangle::new(Point::zero(), Size::new(240, 240));
         let torches = [Point::new(50, 50), Point::new(900, 50)];
-        let lit = lights(&torches, &view, Point::new(120, 120), false, 0);
+        let none = core::iter::empty;
+        let lit = lights(&torches, &view, Point::new(120, 120), false, none(), 0);
         assert_eq!(lit.len(), 2, "the far torch counted");
         assert_eq!(lit[0], (Point::new(120, 120), GLOW));
-        let lantern = lights(&[], &view, Point::new(120, 120), true, 0);
+        let lantern = lights(&[], &view, Point::new(120, 120), true, none(), 0);
         assert_eq!(lantern[0].1, LANTERN);
+        // In a battle each fighter glows, a big one wider.
+        let fighters = [(Point::new(10, 10), 16), (Point::new(60, 10), 48)].into_iter();
+        let lit = lights(&[], &view, Point::new(120, 120), false, fighters, 0);
+        assert_eq!(
+            &lit[1..],
+            [(Point::new(10, 10), GLOW), (Point::new(60, 10), 30)]
+        );
     }
 }

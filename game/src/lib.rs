@@ -2849,15 +2849,24 @@ impl Game {
     }
 
     /// A tick of jumping over a gap, `left` pixels to go: up and over
-    /// whatever's in the way.
+    /// whatever's in the way. Landed, with none to go, the others jump
+    /// after, onto where the leader landed, before anyone moves on.
     fn jump_step(&mut self, dir: Dir, left: u8) {
+        if left == 0 {
+            for _ in 0..JUMP_SPEED {
+                self.record_step();
+            }
+            let behind = self.followers.iter().any(|f| f.pos != self.player.pos);
+            self.jump = behind.then_some((dir, 0));
+            return;
+        }
         let step = left.min(JUMP_SPEED);
         for _ in 0..step {
             self.player.pos += dir.delta() * SPEED;
             self.record_step();
         }
         (self.player.dir, self.player.walk) = (dir, 0);
-        self.jump = (left > step).then_some((dir, left - step));
+        self.jump = Some((dir, left - step));
     }
 
     /// How high `actor` is over a gap it's jumping (its hitbox over it,
@@ -3405,6 +3414,16 @@ impl Game {
             .chain(&front)
             .filter_map(|&(actor, fighter)| self.shadow(actor, fighter))
             .collect();
+        // In a battle every fighter glows in the dark, where they stand.
+        let glowing: heapless::Vec<(Point, i32), { dark::MAX_LIGHTS }> = (under.iter())
+            .chain(&front)
+            .filter(|&&(_, fighter)| self.battle.is_some() && fighter.is_some())
+            .map(|&(actor, _)| {
+                let bounds = actor.bounds_at(actor.px());
+                (bounds.center(), bounds.size.width as i32)
+            })
+            .take(dark::MAX_LIGHTS)
+            .collect();
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
         // Black away from the lights, in the dark.
@@ -3414,6 +3433,7 @@ impl Game {
             &view,
             self.player.feet() - Point::new(0, 6),
             self.lantern,
+            glowing.into_iter(),
             time_ms,
         );
         let mut moved = dark::Dark {
@@ -8067,6 +8087,19 @@ mod battle_tests {
         assert!(!game.map.is_blocked(&game.player.hitbox(), 0));
         assert!(highest >= JUMP_HEIGHT - 1, "{highest}");
         assert_eq!(game.airborne(&game.player), None);
+        // The others jump after, landing where the leader did.
+        let mut game = Game::with_map(Map::new(gapped), edge);
+        let _ = game.party.push(Stats::new(1));
+        game.update(Buttons::default());
+        while game.jump.is_none() {
+            game.update(right);
+        }
+        for _ in 0..60 {
+            game.update(Buttons::default());
+        }
+        let rin = &game.followers[0];
+        assert_eq!(game.airborne(rin), None, "Rin still in the air");
+        assert_eq!(rin.pos, game.player.pos, "not where the leader landed");
         // No gap marked: a wall.
         let mut game = Game::with_map(Map::new(walled), feet);
         for _ in 0..100 {
