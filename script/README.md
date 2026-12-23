@@ -107,8 +107,9 @@ Sections:
 - `(on song (left up up down right right) …)`: when these notes are
   played on the Pan Flute nearby, a tune of the player's own, as soon as
   the last one sounds (no song needs learning). Its notes as a song's (see
-  `songs.lisp`), 3 to 13; no song may end the way it goes, nor it the way
-  a song goes. `(on song else …)` doesn't run for it.
+  `songs.lisp`), 3 to 13; they may not run as any song's do, anywhere in
+  it (it would stop there), nor a song's run as they do anywhere in them
+  (it would play first). `(on song else …)` doesn't run for it.
 
 Scripts run alongside the game: a text box doesn't stop anything, and
 walking away closes it (further than `TALK_RANGE`, or a little further than

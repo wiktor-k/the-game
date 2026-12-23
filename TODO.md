@@ -5,6 +5,23 @@
 - Test saving on the hardware: that erasing a flash sector only blips the
   sound.
 
+## Ready, waiting for a go
+
+Well defined: each is built once the owner says go.
+
+- Engine tests on map fixtures: small maps made for the tests, one thing
+  each, built once and never changed, for the engine tests still on real
+  maps: bridges (going under, those behind going under too, railings),
+  the ice slide, fire lighting the dark, music on loading, saving only
+  where there are no monsters, the party following in the leader's
+  steps, and those on a new game's home (walls, the zoom, the camera
+  inside the map, the joystick's scale, Card★ from the menu, losing to
+  the load screen, deleting a save).
+- World check: songs' `(on song id …)` sections never run there (tunes'
+  do). Run them with the Pan Flute got, the song learnt (its flag) and
+  the NPC within `SONG_REACH`; `(on song else …)` with any song learnt.
+  Only the miner's Iron Anklet comes from one now.
+
 ## Next
 
 - Fishing: a better rod, when there is one, replaces the old (only the
@@ -13,15 +30,6 @@
 - A song of the player's own on the flute is graded (`melody.rs`), only
   logged: what a grade does is still to decide.
 
-- Engine tests on map fixtures (ready to be built, deferred until a go
-  signal is given): small maps made for the tests, one thing each, built
-  once and never changed, for the engine tests still on real maps:
-  bridges (going under, those behind going under too, railings), the ice
-  slide, fire lighting the dark, music on loading, saving only where
-  there are no monsters, the party following in the leader's steps, and
-  those on a new game's home (walls, the zoom, the camera inside the map,
-  the joystick's scale, Card★ from the menu, losing to the load screen,
-  deleting a save).
 - Shows (agreed 2026-12-18, not started): `shows.lisp`, top-level
   `(show name step …)` shared by skills and monsters, which name theirs,
   e.g. `(show slash)`; the build checks the names. Steps: run-to/walk-to a

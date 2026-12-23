@@ -3646,15 +3646,23 @@ impl<'a> Compiler<'a> {
             ("on", Some("event"), false) => named(&mut script.events, "event")?,
             // The Pan Flute playing a song nearby; `else`, any song without
             // a section of its own; or a tune of the player's own, by its
-            // notes, that no song ends as, nor it as a song.
+            // notes. Heard as soon as the notes end as it goes, so it's in
+            // no song, else that would stop there; nor a song in it, else
+            // that would play first.
             ("on", Some("song"), false) => {
                 let event = match args.get(1) {
                     Some(Expr::List(list, at)) => {
                         let notes = notes(list, *at)?;
+                        let within = |long: &[u8], short: &[u8]| {
+                            long.windows(short.len()).any(|w| w == short)
+                        };
                         let clash = (self.songs.iter())
-                            .find(|s| s.notes.ends_with(&notes) || notes.ends_with(&s.notes));
+                            .find(|s| within(&s.notes, &notes) || within(&notes, &s.notes));
                         if let Some(song) = clash {
-                            return Err(format!("line {at}: the tune ends as {} goes", song.id));
+                            return Err(format!(
+                                "line {at}: the tune's notes run as {}'s",
+                                song.id
+                            ));
                         }
                         tune_event(&notes)
                     }
@@ -5718,8 +5726,8 @@ mod tests {
     }
 
     /// `(on song (notes …) …)`: a tune of the player's own heard, an event
-    /// by its notes; as many as a song has, ending as no song goes nor a
-    /// song as it goes. Played in a test by its notes.
+    /// by its notes; as many as a song has, in no song, no song in it.
+    /// Played in a test by its notes.
     #[test]
     fn tunes_heard() {
         let mut flags = Flags::default();
@@ -5728,10 +5736,15 @@ mod tests {
         assert_eq!(script.events[0].0, "song:133022");
         assert!(err("(on song (left up) (say \"a\"))").contains("3 to 13 notes"));
         assert!(err("(on song (left b up) (say \"a\"))").contains("no note b"));
-        let lullaby = "(on song (up right a up right) (say \"a\"))";
-        assert!(err(lullaby).contains("ends as lullaby"));
-        let longer = "(on song (down a up right a up right) (say \"a\"))";
-        assert!(err(longer).contains("ends as lullaby"));
+        // Lullaby: a up right a up right.
+        for notes in [
+            "up right a up right",
+            "right a up",
+            "down a up right a up right x",
+        ] {
+            let src = format!("(on song ({notes}) (say \"a\"))");
+            assert!(err(&src).contains("run as lullaby's"), "{notes}");
+        }
         let twice = "(on song (left up up) (say \"a\")) (on song (left up up) (say \"b\"))";
         assert!(err(twice).contains("twice"));
         let test = r#"(test "t" (play (left up up down)))"#;
