@@ -46,3 +46,15 @@
   (wait 20)
   (expect (up flute))
   (shot flute))
+
+(test "Hana, at home in leaf magic, won't hold a cursed weapon"
+  (join hana)
+  (give night-fang)
+  (press x)
+  (press a)
+  (press down)
+  (press a)
+  (wait 5)
+  (shot refuses)
+  (press x)
+  (expect (and (has night-fang) (not (worn night-fang)))))

@@ -270,8 +270,8 @@ fn main() {
             "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
              poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}, hp: {}, max_hp: {}, \
              mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, luck: {}, gear: {gear:?}, favorite: {favorite:?}, \
-             affinity: {:?}, scrolls: &{scrolls:?} }},",
-            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.affinity
+             refuses: &{:?}, affinity: {:?}, scrolls: &{scrolls:?} }},",
+            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.refuses, c.affinity
         )
         .unwrap();
     }

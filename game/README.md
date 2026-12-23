@@ -92,7 +92,10 @@ scroll, `(curse …)` instead of `(teaches …)`, makes the weapon cursed:
 once put on, with a jingle and "It won't let go of Rin!", it won't come
 off (nor be swapped) until the stone frog, offered ginseng, lifts every
 curse in the party, the pieces going into the bag, still cursed; a
-character leaving keeps it. A dark scroll gets no AP, so it never wears
+character leaving keeps it. Those most at home in leaf magic, the leaf on
+their Status, won't put on a cursed weapon (`Stats::refuses`): it stays in
+the bag, with a line of theirs from `party.lisp`, `(refuses "…" …)`; one
+already on stays. A dark scroll gets no AP, so it never wears
 off, and keeps leaf scrolls out of the other slot: grey in the scroll
 picker, which says why at the bottom. The Night Fang has the
 Blood Scroll, `(curse (blood 2))`: techniques, doubles' too, cost twice

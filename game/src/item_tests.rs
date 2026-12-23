@@ -891,3 +891,39 @@ fn a_gold_turnip_opens_into_something() {
     assert_eq!(game.notes.len(), 1, "no note of what came out");
     assert!(game.menu.is_some(), "the menu closed");
 }
+
+/// Most at home in leaf magic, they won't put on a cursed weapon: it stays
+/// in the bag, with a line of theirs or what they do; other gear, and a
+/// cursed accessory, they do. On already, it stays on.
+#[test]
+fn leaf_refuses_cursed_weapons() {
+    let (fang, band, sword) = (
+        item_index("night-fang"),
+        item_index("brawl-band"),
+        item_index("sword"),
+    );
+    let mut bag = [0; assets::ITEM_COUNT];
+    (bag[fang], bag[band], bag[sword]) = (2, 1, 1);
+    let hana = crate::assets::CHARACTER_IDS
+        .iter()
+        .position(|&c| c == "hana");
+    let mut hana = Stats::new(hana.unwrap() as u16);
+    let worn = hana.worn(Slot::Weapon);
+    let said = hana.use_item(&mut bag, fang);
+    assert!(said.starts_with("Hana: "), "{said}");
+    assert_eq!((bag[fang], hana.worn(Slot::Weapon)), (2, worn));
+    let lines: std::collections::BTreeSet<_> = (0..9).map(|dice| hana.refusal(dice)).collect();
+    assert!(lines.len() > 1, "always the same line");
+    hana.use_item(&mut bag, sword);
+    assert_eq!(hana.worn(Slot::Weapon), Some(sword));
+    hana.use_item(&mut bag, band);
+    assert_eq!(hana.worn(Slot::Accessory), Some(band));
+    // The Hero turns to leaf with one on already: on it stays.
+    let mut hero = Stats::new(0);
+    hero.use_item(&mut bag, fang);
+    assert_eq!(hero.worn(Slot::Weapon), Some(fang));
+    hero.affinity = [10, 0, 0, 0, 10];
+    assert!(hero.refuses(fang), "as much leaf as fire");
+    assert_eq!(hero.worn(Slot::Weapon), Some(fang));
+    assert_eq!(hero.refusal(3), "Hero refuses to equip it.");
+}

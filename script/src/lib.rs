@@ -2316,11 +2316,18 @@ pub struct Character {
     pub scrolls: Vec<(String, u16)>,
     /// The id of a food that heals them half as much again.
     pub favorite: Option<String>,
+    /// What they say, one or another, to a cursed weapon when most at home
+    /// in leaf magic.
+    pub refuses: Vec<String>,
     /// How at home with each element they are, -50 to 50, in the order of
     /// [`Spell`], then leaf magic (healing): faster to learn, stronger to
     /// cast.
     pub affinity: [i8; 5],
 }
+
+/// The longest line of a `(refuses …)`, their name before it: must match the
+/// game's `items::Message`.
+const REFUSAL: usize = 40;
 
 /// Reads the character list; a character's number is its position in it.
 ///
@@ -2355,6 +2362,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             gear: Vec::new(),
             scrolls: Vec::new(),
             favorite: None,
+            refuses: Vec::new(),
             affinity: [0; 5],
         };
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
@@ -2372,6 +2380,19 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                     }
                 }
                 ("favorite", [item], _) => c.favorite = Some(symbol(item)?.to_owned()),
+                ("refuses", lines @ [_, ..], _) => {
+                    for said in lines {
+                        let (said, at) = (string(said)?, said.pos());
+                        // "Hana: " before it.
+                        let long = c.name.len() + 2 + ascii(said, at)?.len();
+                        if long > REFUSAL {
+                            return Err(format!(
+                                "line {at}: {long} letters with their name, {REFUSAL} at most"
+                            ));
+                        }
+                        c.refuses.push(said.to_owned());
+                    }
+                }
                 ("scrolls", scrolls, _) => {
                     for scroll in scrolls {
                         let (id, [ap], _) = form(scroll)? else {
@@ -6658,6 +6679,9 @@ mod tests {
         assert!(code("(else (end))").contains("a code to enter"));
         assert!(code("(else (end)) ((up) (end))").contains("expected ((up down"));
         assert!(err("(on interact (hum a))").contains("expected (hum"));
+        let rude =
+            r#"(character x "Long Name" "Y" (refuses "Not this one, not in a thousand years!"))"#;
+        assert!(characters(rude).unwrap_err().contains("40 at most"));
         let geared =
             &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
         assert_eq!(geared.gear, ["sai", "gi"]);

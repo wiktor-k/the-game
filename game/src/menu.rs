@@ -94,8 +94,10 @@ pub(crate) const ROW: i32 = 12;
 pub(crate) const ICON: u32 = 12;
 /// Room for the line with what taking off a piece of gear does.
 const EXTRA: i32 = 11;
-/// How long a message like "+30 HP" stays, in ticks.
+/// How long a message like "+30 HP" stays, in ticks, or longer if it has
+/// to scroll in this many pixels, the narrowest it's shown in.
 const MESSAGE_TICKS: u16 = 90;
+const MESSAGE_ROOM: u32 = 84;
 
 /// What a yes-or-no question is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,6 +195,8 @@ pub struct Menu {
     pub(crate) case: Option<Case>,
     /// The Journal tab.
     pub journal: journal::Page,
+    /// The game's dice, for what's said at random.
+    pub dice: u32,
     /// In a shop: how many to buy or sell, while asking.
     amount: Option<u8>,
     /// Asking something, and whether the answer is yes so far.
@@ -238,6 +242,7 @@ impl Menu {
             details_most: Cell::new(0),
             case: None,
             journal: journal::Page::default(),
+            dice: 0,
             amount: None,
             confirm: None,
             skill_row: None,
@@ -451,7 +456,16 @@ impl Menu {
     fn say(&mut self, text: core::fmt::Arguments) {
         self.message.clear();
         let _ = self.message.write_fmt(text);
-        self.message_ticks = MESSAGE_TICKS;
+        self.message_ticks = self.message_lasts();
+    }
+
+    /// How long the message stays, to be read all.
+    fn message_lasts(&self) -> u16 {
+        let len = self.message.len() as u32 * CHAR.width;
+        match len > MESSAGE_ROOM {
+            true => ui::marquee_ticks(len, MESSAGE_ROOM) as u16,
+            false => MESSAGE_TICKS,
+        }
     }
 
     /// Whether the Cards are open on the copies of a kind.
@@ -895,6 +909,7 @@ impl Menu {
         if pressed.a
             && let Effect::Equip(slot, ..) = ITEMS[item].effect
             && party[chosen].at_stake(slot).next().is_some()
+            && !party[chosen].refuses(item)
         {
             self.confirm = Some((Asking::Gear(slot), false));
             return Action::Play(Sfx::Open);
@@ -916,8 +931,11 @@ impl Menu {
             return Action::None;
         };
         let left = inventory[item];
-        self.message = items::use_on(party, target, inventory, item);
-        self.message_ticks = MESSAGE_TICKS;
+        self.message = match party[target].refuses(item) {
+            true => party[target].refusal(self.dice),
+            false => items::use_on(party, target, inventory, item),
+        };
+        self.message_ticks = self.message_lasts();
         let sound = match ITEMS[item].effect {
             Effect::Equip(..) if inventory[item] == left => Sfx::Denied,
             Effect::Equip(..) if items::cursed(item) => Sfx::Curse,
@@ -1283,10 +1301,15 @@ impl Menu {
                 Some(n) => {
                     let item = fitting(inventory, slot, who).nth(n);
                     match item {
+                        Some(item) if stats.refuses(item) => {
+                            self.message = stats.refusal(self.dice);
+                            self.message_ticks = self.message_lasts();
+                            Sfx::Denied
+                        }
                         // A cursed one says so.
                         Some(item) if items::cursed(item) => {
                             self.message = stats.use_item(inventory, item);
-                            self.message_ticks = MESSAGE_TICKS;
+                            self.message_ticks = self.message_lasts();
                             Sfx::Curse
                         }
                         Some(item) => {
@@ -1584,7 +1607,7 @@ impl Menu {
         );
         let note = Rectangle::new(at, Size::new(area.size.width, height));
         ui::window(d, &note)?;
-        let ticks = u32::from(MESSAGE_TICKS - self.message_ticks);
+        let ticks = u32::from(self.message_lasts().saturating_sub(self.message_ticks));
         let width = note.size.width - 10;
         ui::marquee(d, &self.message, at + Point::new(5, 4), width, ticks, WHITE)
     }
@@ -1706,7 +1729,7 @@ impl Menu {
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         if self.message_ticks > 0 {
             let width = (right - left) as u32 - (s.len() as u32 + 1) * CHAR.width;
-            let ticks = u32::from(MESSAGE_TICKS - self.message_ticks);
+            let ticks = u32::from(self.message_lasts().saturating_sub(self.message_ticks));
             ui::marquee(d, &self.message, Point::new(left, top), width, ticks, WHITE)?;
         } else {
             ui::text(d, name, Point::new(left, top), WHITE)?;

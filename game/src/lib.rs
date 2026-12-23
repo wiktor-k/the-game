@@ -1007,6 +1007,7 @@ impl Game {
             let mut purse = u32::from(self.inventory[assets::SCALE]);
             let gold = if scales { &mut purse } else { &mut self.gold };
             let (inventory, party) = (&mut self.inventory, &mut self.party);
+            menu.dice = self.rng;
             let action = match menu
                 .case_update(pressed, &self.cards)
                 .filter(|_| !pressed.x)

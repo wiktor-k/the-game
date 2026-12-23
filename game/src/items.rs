@@ -420,6 +420,9 @@ pub struct CharacterDef {
     pub gear: [Option<u16>; SLOTS.len()],
     /// A food that heals them half as much again.
     pub favorite: Option<u16>,
+    /// What they say to a cursed weapon, one or another, see
+    /// [`Stats::refuses`].
+    pub refuses: &'static [&'static str],
     /// How at home with each element, -50 to 50, see [`Stats::affinity`].
     pub affinity: [i8; 5],
     /// Scrolls they start with in their weapon's free slots, and AP each.
@@ -733,6 +736,26 @@ impl Stats {
             .collect()
     }
 
+    /// Whether they won't put on `item`, a cursed weapon: those most at home
+    /// in leaf magic (on a tie too) can't stand one. One already on stays.
+    pub fn refuses(&self, item: usize) -> bool {
+        matches!(ITEMS[item].effect, Effect::Equip(Slot::Weapon, ..))
+            && cursed(item)
+            && crate::skills::leaning(self).any(|home| home == crate::skills::LEAF)
+    }
+
+    /// What they say to it, a line of theirs picked by `dice`; or, without
+    /// any, what they do.
+    pub fn refusal(&self, dice: u32) -> Message {
+        let lines = CHARACTERS[usize::from(self.character)].refuses;
+        let mut message = Message::new();
+        let _ = match lines.len() {
+            0 => write!(message, "{} refuses to equip it.", self.name),
+            n => write!(message, "{}: {}", self.name, lines[dice as usize % n]),
+        };
+        message
+    }
+
     /// Uses one of item `item` from `inventory`, if it would do anything;
     /// one that heals all, only on this one: see [`use_on`].
     pub fn use_item(&mut self, inventory: &mut [u8], item: usize) -> Message {
@@ -754,6 +777,9 @@ impl Stats {
                 let name = CHARACTERS[usize::from(only)].name;
                 let _ = write!(message, "Only {name} can wear it.");
                 return message;
+            }
+            if self.refuses(item) {
+                return self.refusal(0);
             }
             // What was on goes back in the bag, unless it's cursed.
             if !self.unequip(inventory, slot) && self.worn(slot).is_some() {

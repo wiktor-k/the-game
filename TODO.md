@@ -9,18 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Leaf refuses cursed weapons (agreed 2026-12-23): whoever's Status
-  screen shows the leaf icon (`skills::leaning` has `LEAF`, a tie too)
-  won't put on a cursed weapon. It stays in the bag and in the pickers,
-  not hidden as `(only id)` gear is; picked, the denied sound and a line
-  of theirs, one at random from a list in `party.lisp`, their name put
-  before it: `(refuses "I don't want this!" "This stinks!")`, "Hana: I
-  don't want this!". Without a list (the Hero, he's silent): "Hero
-  refuses to equip it." The build checks each line, name and all, fits
-  the menu's message. `Stats::use_item` has no dice yet: it needs them
-  for the pick. One already worn stays on, even if they turn to leaf
-  later. Cursed weapons only, not bad gear. Lines for Hana and Rin are
-  drafted for the owner to reword.
 - Shiohama, the port town (design agreed 2026-12-23; "Shio" to those
   living there; mocked up: a sketch and a tile mock-up, shared in chat,
   not in the repository). Claude paints it, last: once everything else
