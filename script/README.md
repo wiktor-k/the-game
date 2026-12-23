@@ -229,6 +229,24 @@ letters at most.
      "The elder is waiting for you. Don't keep him waiting!")
 ```
 
+## `page`
+
+```
+(page "line" …)
+```
+
+Map. A big window in the middle of the screen, each string a line as
+written, for what's longer than a text box: a letter, a book's page, the
+Credits. At most 9 lines of 18 letters (the build checks); `""` is an empty
+line. A or B closes it, as a text box.
+
+```lisp
+(page "StarCube"
+      ""
+      "Art, music, sound:"
+      "Ninja Adventure")
+```
+
 ## `walk`, `run`
 
 ```

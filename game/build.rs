@@ -79,6 +79,8 @@ const EMOTE_BATTLE: [(&str, &str); 5] = [
 ];
 /// Item icons.
 const ITEM_ICONS: &str = "Items";
+/// The start screen's script.
+const START_SCRIPT: &str = "start.lisp";
 const CHEST: &str = "Items/Treasure/BigTreasureChest.png";
 const GOLD: &str = "Items/Treasure/GoldCoin.png";
 /// The snake's money, a scale.
@@ -124,6 +126,7 @@ fn main() {
     println!("cargo:rerun-if-changed=cards.lisp");
     println!("cargo:rerun-if-changed=skills.lisp");
     println!("cargo:rerun-if-changed=songs.lisp");
+    println!("cargo:rerun-if-changed=start.lisp");
     let mut ctx = Context {
         sounds: script::sounds(),
         ..Context::default()
@@ -770,6 +773,17 @@ fn main() {
     for map in &maps {
         code += &map_code(map, &maps);
     }
+    // The start screen's script: its `(on event credits …)` are the Credits.
+    let start = data(START_SCRIPT, |src| ctx.compile(src, Some(Path::new(""))));
+    if !start.events.iter().any(|(event, _)| event == "credits") {
+        panic!("{START_SCRIPT}: (on event credits …) shows the Credits");
+    }
+    writeln!(
+        code,
+        "/// The start screen's script, `{START_SCRIPT}`.\npub static START_SCRIPT: NpcDef = {};",
+        hidden_npc(":start", &start, &mut ctx)
+    )
+    .unwrap();
     let cells = maps.iter().map(|m| m.width * m.height).max().unwrap_or(0);
     writeln!(
         code,
@@ -1527,17 +1541,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             let script = ctx
                 .compile(&format!("(on start {init})"), Some(&parts.dir))
                 .unwrap_or_else(|e| fail(&format!("init: {e}")));
-            let ops = ops_code(&script, ctx).join(", ");
-            parts.npcs.insert(
-                0,
-                format!(
-                    "NpcDef {{ name: \":init\", sprite: Sprite::Hidden(Size::zero()), poses: None, chest: None, \
-                     plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
-                     ops: &[{ops}], start: {:?}, talk: None, touch: None, events: &[], when: None, \
-                     unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false }}",
-                    script.start
-                ),
-            );
+            parts.npcs.insert(0, hidden_npc(":init", &script, ctx));
         }
         None => {}
         _ => fail("init must be a string, script commands"),
@@ -2718,6 +2722,20 @@ fn npc_def(
         script.touch,
         script.events,
     ))
+}
+
+/// An NPC nobody sees, nowhere, running `script`: a map's `init`, the
+/// start screen's.
+fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> String {
+    let ops = ops_code(script, ctx).join(", ");
+    format!(
+        "NpcDef {{ name: {name:?}, sprite: Sprite::Hidden(Size::zero()), poses: None, chest: None, \
+         opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
+         ops: &[{ops}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
+         unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
+         push: false, secret: false }}",
+        script.start, script.talk, script.touch, script.events,
+    )
 }
 
 /// A script's ops as code; warps numbered, resolved once all maps are read.

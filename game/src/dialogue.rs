@@ -11,10 +11,11 @@ use embedded_graphics::{
 use crate::ui::{self, CHAR};
 
 const LINES: usize = 3;
+/// Lines in the big window, `(page …)`'s: must match `PAGE_LINES` in the
+/// script compiler, which checks they fit.
+const PAGE_LINES: usize = 9;
 const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
-/// Height of the box in pixels.
-const HEIGHT: u32 = LINES as u32 * CHAR.height + 2 * PADDING;
 /// Most choices in a question.
 pub const MAX_CHOICES: usize = 4;
 
@@ -34,6 +35,8 @@ pub struct Dialogue {
     cancelling: u8,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
     thought: bool,
+    /// Lines on a page: a text box's few, or a big window's.
+    rows: usize,
 }
 
 /// A thought bubble's paper and ink.
@@ -94,6 +97,7 @@ impl Dialogue {
             answer: None,
             cancelling: 0,
             thought: false,
+            rows: LINES,
         }
     }
 
@@ -107,6 +111,15 @@ impl Dialogue {
     pub fn thought(self) -> Self {
         Self {
             thought: true,
+            ..self
+        }
+    }
+
+    /// The same in a big window in the middle of the screen, as tall as
+    /// its lines, `(page …)`.
+    pub fn page(self) -> Self {
+        Self {
+            rows: self.text.lines().count().clamp(LINES + 1, PAGE_LINES),
             ..self
         }
     }
@@ -204,21 +217,27 @@ impl Dialogue {
 
     fn last_page(&self, columns: usize) -> bool {
         lines(self.text, columns)
-            .nth((self.page + 1) * LINES)
+            .nth((self.page + 1) * self.rows)
             .is_none()
     }
 
-    fn page(&self, columns: usize) -> impl Iterator<Item = &'static str> {
+    fn shown_page(&self, columns: usize) -> impl Iterator<Item = &'static str> {
         lines(self.text, columns)
-            .skip(self.page * LINES)
-            .take(LINES)
+            .skip(self.page * self.rows)
+            .take(self.rows)
     }
 
     fn page_len(&self, columns: usize) -> usize {
-        self.page(columns).map(str::len).sum()
+        self.shown_page(columns).map(str::len).sum()
     }
 
-    /// Draws the box at the bottom of `screen`, or at the top if `top`.
+    /// The box's height in pixels.
+    fn height(&self) -> u32 {
+        self.rows as u32 * CHAR.height + 2 * PADDING
+    }
+
+    /// Draws the box at the bottom of `screen`, or at the top if `top`; a
+    /// big window in the middle.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         screen: &mut D,
@@ -227,14 +246,15 @@ impl Dialogue {
     ) -> Result<(), D::Error> {
         let size = screen.bounding_box().size;
         let width = size.width.saturating_sub(2 * MARGIN);
-        let y = if top {
-            MARGIN
-        } else {
-            size.height.saturating_sub(HEIGHT + MARGIN)
+        let height = self.height();
+        let y = match () {
+            _ if self.rows > LINES => size.height.saturating_sub(height) / 2,
+            _ if top => MARGIN,
+            _ => size.height.saturating_sub(height + MARGIN),
         };
         let area = Rectangle::new(
             Point::new(MARGIN as i32, y as i32),
-            Size::new(width, HEIGHT),
+            Size::new(width, height),
         );
         let ink = match self.thought {
             true => {
@@ -250,7 +270,7 @@ impl Dialogue {
         let columns = columns(size.width);
         let mut left = self.shown;
         let mut origin = area.top_left + Point::new(PADDING as i32, PADDING as i32);
-        for line in self.page(columns) {
+        for line in self.shown_page(columns) {
             let visible = &line[..line.len().min(left)];
             left -= visible.len();
             ui::text(screen, visible, origin, ink)?;
@@ -263,7 +283,7 @@ impl Dialogue {
             // Blinking arrow once the page is fully shown.
             ui::arrow_in(
                 screen,
-                area.top_left + Point::new(width as i32 - 7, HEIGHT as i32 - 4),
+                area.top_left + Point::new(width as i32 - 7, height as i32 - 4),
                 true,
                 ink,
             )?;
@@ -286,7 +306,7 @@ impl Dialogue {
         );
         let x = text_box.top_left.x + (text_box.size.width - size.width) as i32;
         let y = if top {
-            text_box.top_left.y + HEIGHT as i32 - 1
+            text_box.top_left.y + self.height() as i32 - 1
         } else {
             text_box.top_left.y - size.height as i32 + 1
         };

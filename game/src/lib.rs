@@ -17,6 +17,7 @@ mod birds;
 mod card_bench;
 mod cards;
 mod case;
+mod cube;
 mod dark;
 mod dialogue;
 mod duel;
@@ -34,6 +35,7 @@ mod scaled;
 mod scripted;
 mod skills;
 mod sweep;
+mod title;
 mod ui;
 mod weather;
 #[cfg(test)]
@@ -65,6 +67,7 @@ pub use save::{SAVE_SIZE, SLOTS};
 use save::{Save, SlotAction, Slots};
 pub use scaled::Scaled;
 use scaled::{Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Shade, Wave};
+use title::{Choice, Title, TitleAction};
 
 /// Logic updates per second.
 pub const TICKS_PER_SECOND: u32 = 60;
@@ -422,6 +425,8 @@ pub struct Game {
     bench: Party,
     party: Party,
     dialogue: Option<Dialogue>,
+    /// The start screen, when the game boots; nothing else goes on then.
+    title: Option<Title>,
     /// Open menu; the game is paused while it is.
     menu: Option<Menu>,
     /// Warp being taken and ticks since it started; the game is paused.
@@ -596,13 +601,62 @@ impl Game {
         Self::with_map(Map::new(assets::MAPS[assets::START_MAP]), assets::START)
     }
 
-    /// The load screen, with what the frontend stored in each save slot
+    /// The start screen, with what the frontend stored in each save slot
     /// (empty or anything unreadable is an empty slot).
     pub fn boot(stored: [&[u8]; SLOTS]) -> Self {
         let mut game = Self::new();
         game.saves = stored.map(Save::decode);
-        game.slots = Some(Slots::load(&game.saves));
+        game.title = Some(Title::new(save::latest(&game.saves).is_some()));
+        // None of the new game's map, its first words included: starting
+        // a game sets it all up again.
+        (game.dialogue, game.npcs) = (None, heapless::Vec::new());
         game
+    }
+
+    /// The start screen: the cube turns; the choices, or the Credits
+    /// (`start.lisp`'s script, read on with A or B).
+    fn update_title(&mut self, pressed: Buttons) {
+        let Some(title) = &mut self.title else {
+            return;
+        };
+        title.turn_on();
+        if self.dialogue.is_some() || self.npcs.iter().any(Npc::busy) {
+            let width = self.view.get().width;
+            if let Some(dialogue) = &mut self.dialogue
+                && ((pressed.a && dialogue.advance(width)) || (pressed.b && dialogue.cancel(width)))
+            {
+                self.dialogue = None;
+                self.play(Sfx::Close);
+            }
+            if let Some(dialogue) = &mut self.dialogue {
+                dialogue.update();
+            }
+            self.update_npcs();
+            return;
+        }
+        match title.update(pressed) {
+            TitleAction::None => {}
+            TitleAction::Play(sfx) => self.play(sfx),
+            TitleAction::Pick(Choice::NewGame) => self.start(None),
+            TitleAction::Pick(Choice::Continue) => {
+                if let Some(slot) = save::latest(&self.saves) {
+                    self.start(self.saves[slot].clone());
+                    self.slot = Some(slot);
+                }
+            }
+            TitleAction::Pick(Choice::Load) => {
+                self.slots = Some(Slots::pick(&self.saves));
+                self.play(Sfx::Open);
+            }
+            TitleAction::Pick(Choice::Credits) => {
+                // Its script on its own: starting a game puts the map's
+                // NPCs back.
+                self.npcs.clear();
+                let _ = self.npcs.push(Npc::new(&assets::START_SCRIPT, &self.map));
+                self.npcs[0].trigger("credits");
+                self.play(Sfx::Open);
+            }
+        }
     }
 
     /// Zooms in as far as a `screen` that size still shows 120 pixels each
@@ -812,6 +866,7 @@ impl Game {
             bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
+            title: None,
             menu: None,
             transition: None,
             trail: heapless::Deque::new(),
@@ -1215,10 +1270,15 @@ impl Game {
         }
         self.notes_up.retain(|&(_, t)| t < MUSIC_TICKS);
 
-        // The load or save screen stops everything else.
+        // The load or save screen stops everything else, and so does the
+        // start screen.
         if let Some(slots) = &mut self.slots {
             let action = slots.update(pressed, &self.saves);
             self.on_slots(action);
+            return;
+        }
+        if self.title.is_some() {
+            self.update_title(pressed);
             return;
         }
         self.play_ticks = self.play_ticks.saturating_add(1);
@@ -3376,6 +3436,17 @@ impl Game {
             let mut screen = Scaled::new(target, SCALES[self.scale].min(fits));
             return slots.draw_screen(&mut screen, &self.saves);
         }
+        if let Some(title) = &self.title {
+            let ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
+            title.draw_cube(target, ms)?;
+            let mut screen = Scaled::new(target, SCALES[self.scale]);
+            self.view.set(screen.size());
+            return match &self.dialogue {
+                Some(dialogue) => dialogue.draw(&mut screen, false, self.tick),
+                None if self.npcs.iter().any(Npc::busy) => Ok(()),
+                None => title.draw_menu(&mut screen),
+            };
+        }
         if let Some(duel) = &self.duel {
             // As big as fits, in the middle.
             let size = target.bounding_box().size;
@@ -4161,9 +4232,9 @@ mod tests {
         assert!(game.menu.is_some(), "menu closed after saving");
 
         let mut game = Game::boot([&bytes, &[], &[]]);
-        assert!(game.slots.is_some(), "no load screen");
-        tap(&mut game, PRESS_A); // that save, the latest
-        assert!(game.slots.is_none());
+        assert!(game.title.is_some(), "no start screen");
+        tap(&mut game, PRESS_A); // Continue: that save, the latest
+        assert!(game.title.is_none() && game.slots.is_none());
         assert_eq!(
             (game.player.feet(), game.gold, game.inventory[1]),
             (feet, 77, 3)
@@ -4226,7 +4297,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        // The cursor is on the second slot, the latest save.
+        // Load, from Continue on the start screen; the cursor is on the
+        // second slot, the latest save.
+        tap(&mut game, down);
+        tap(&mut game, PRESS_A);
         tap(&mut game, y);
         tap(&mut game, PRESS_A); // No
         assert!(game.saves[1].is_some() && game.take_save().is_none());
@@ -4238,6 +4312,53 @@ mod tests {
             game.take_save().map(|(slot, b)| (slot, b.len())),
             Some((1, 0))
         );
+    }
+
+    /// The start screen comes first: New Game under the cursor without a
+    /// save, starting where `spawn` is.
+    #[test]
+    fn a_new_game_from_the_start_screen() {
+        let mut game = Game::boot([&[], &[], &[]]);
+        assert!(game.title.is_some() && game.slots.is_none());
+        tap(&mut game, PRESS_A);
+        assert!(game.title.is_none(), "still on the start screen");
+        assert_eq!(game.player.feet(), Game::new().player.feet());
+    }
+
+    /// Load opens the slots without New Game, and B goes back; Credits
+    /// shows `start.lisp`'s page, and A goes back.
+    #[test]
+    fn load_and_credits_go_back_to_the_start_screen() {
+        let mut game = Game::new();
+        game.save_to(0);
+        let (_, bytes) = game.take_save().unwrap();
+        let mut game = Game::boot([&bytes, &[], &[]]);
+        let (down, b) = (
+            Buttons {
+                down: true,
+                ..Default::default()
+            },
+            Buttons {
+                b: true,
+                ..Default::default()
+            },
+        );
+        tap(&mut game, down); // Load
+        tap(&mut game, PRESS_A);
+        assert!(game.slots.is_some(), "no load screen");
+        tap(&mut game, b);
+        assert!(game.slots.is_none() && game.title.is_some(), "not back");
+
+        tap(&mut game, down); // Credits
+        tap(&mut game, PRESS_A);
+        press(&mut game, Buttons::default(), 2);
+        let said = game.dialogue.as_ref().map(|d| d.text).unwrap_or_default();
+        assert!(said.contains("Ninja Adventure"), "credits: {said:?}");
+        tap(&mut game, PRESS_A); // all of it
+        tap(&mut game, PRESS_A); // closed
+        press(&mut game, Buttons::default(), 2);
+        assert!(game.dialogue.is_none() && !game.npcs.iter().any(Npc::busy));
+        assert!(game.title.is_some(), "left the start screen");
     }
 
     /// Up to `n` taps of A until the dialogue offers its choices.

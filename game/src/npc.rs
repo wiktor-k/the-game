@@ -124,6 +124,8 @@ pub enum Op {
     Say(&'static str),
     /// Said in a thought bubble, read by Scan.
     Think(&'static str),
+    /// Lines in a big window, `\n` between them.
+    Page(&'static str),
     Walk(Dir, u8),
     Run(Dir, u8),
     Face(Dir),
@@ -1185,7 +1187,7 @@ impl Npc {
             let op = self.def.ops[usize::from(thread.pc)];
             thread.pc += 1;
             match op {
-                Op::Say(text) | Op::Think(text) => {
+                Op::Say(text) | Op::Think(text) | Op::Page(text) => {
                     if world.dialogue.is_some() {
                         // Someone else is talking: try again next tick.
                         thread.pc -= 1;
@@ -1194,6 +1196,7 @@ impl Npc {
                     let said = Dialogue::new(text, Some(me));
                     *world.dialogue = Some(match op {
                         Op::Think(_) => said.thought(),
+                        Op::Page(_) => said.page(),
                         _ => said,
                     });
                     thread.wait = Wait::Say;

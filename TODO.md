@@ -16,12 +16,6 @@
   those on a new game's home (walls, the zoom, the camera inside the map,
   the joystick's scale, Card★ from the menu, losing to the load screen,
   deleting a save).
-- Start screen (mockup being worked on, 2026-12-23,
-  https://claude.ai/artifact/62eAhtxsSkgdL768hdBMYV): the star cube in
-  vectors on black, far left, turning slowly to each option's angle; New
-  Game, Continue (with a save, then the default), Load (the load screen
-  without New Game), Credits (a text box for now), no window behind them,
-  wrapping round, the cursor wiggling as in the other menus.
 - Shows (agreed 2026-12-18, not started): `shows.lisp`, top-level
   `(show name step …)` shared by skills and monsters, which name theirs,
   e.g. `(show slash)`; the build checks the names. Steps: run-to/walk-to a

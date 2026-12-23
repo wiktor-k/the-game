@@ -2,7 +2,8 @@
 
 The game's rules, and the lists they read: `items.lisp`, `party.lisp`,
 `monsters.lisp`, `skills.lisp`, `cards.lisp` and `consts.lisp` here, read
-by `build.rs` with the `script` crate. Maps are in
+by `build.rs` with the `script` crate; `start.lisp` is the start screen's
+script. Maps are in
 [`maps/README.md`](maps/README.md), scripts in
 [`script/README.md`](../script/README.md).
 
@@ -711,6 +712,28 @@ the picker show the best of each kind, and in the Cards, A on a kind
 the player has more than one of shows them all the same way, to browse
 (`case::draw_copies`), A or B back. Giving cards to the snake, and
 Card★, take the worst of a kind. A board has two rocks or three.
+
+## Start screen
+
+The game boots to it (`src/title.rs`): black, the star cube far to the
+left, a quarter of it in sight, and the choices bottom right with no
+window behind them, wrapping round from one end to the other: New Game
+(where the `spawn` point is), Continue (with a save: the latest, and then
+it's under the cursor), Load (the save slots without New Game; B goes
+back) and Credits. Each choice has an angle for the cube, which turns
+slowly to it, swaying a little; the angles and the speed are consts at the
+top of `title.rs`.
+
+The cube (`src/cube.rs`) is drawn with vectors at the screen's own pixels:
+a glass cube with bevelled edges and cut corners, each cut a little
+different, its facets giving back a studio's lights as they turn, a
+faceted star and bubbles inside. It's painted a row at a time, back to
+front, blending, each pixel covered as much as a shape overlaps it, and
+dithered to the screen's colours; no frame is kept.
+
+What Credits shows is `start.lisp`'s `(on event credits …)`, a script run
+by an NPC nobody sees: a `(page …)`, read on with A or B, then the choices
+come back. Losing a battle still brings up the slots with New Game.
 
 ## Saving
 

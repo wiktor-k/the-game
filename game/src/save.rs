@@ -494,8 +494,10 @@ impl Save {
 /// What the slot screen is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
-    /// New Game, or a save to go on from: when the game starts or is lost.
+    /// New Game, or a save to go on from: when the game is lost.
     Load,
+    /// A save to go on from, from the start screen: B goes back to it.
+    Pick,
     Save,
 }
 
@@ -547,6 +549,12 @@ impl Slots {
     /// To load a save or start a new game, the cursor on the latest save.
     pub fn load(saves: &[Option<Save>; SLOTS]) -> Self {
         Self::new(Mode::Load, saves)
+    }
+
+    /// To load a save from the start screen: no New Game, and B closes
+    /// it. The cursor on the latest save.
+    pub fn pick(saves: &[Option<Save>; SLOTS]) -> Self {
+        Self::new(Mode::Pick, saves)
     }
 
     /// To save, the cursor on `slot`, the one loaded or saved in last, or
@@ -621,7 +629,7 @@ impl Slots {
         if pressed.a {
             return match (self.mode, self.slot(), filled) {
                 (Mode::Load, None, _) => SlotAction::NewGame,
-                (Mode::Load, _, Some(slot)) => SlotAction::Load(slot),
+                (Mode::Load | Mode::Pick, _, Some(slot)) => SlotAction::Load(slot),
                 (Mode::Save, _, Some(slot)) => {
                     self.asking = Some((Ask::Overwrite(slot), false));
                     SlotAction::Play(Sfx::Open)
@@ -630,7 +638,7 @@ impl Slots {
                 _ => SlotAction::Play(Sfx::Denied),
             };
         }
-        if pressed.b && self.mode == Mode::Save {
+        if pressed.b && matches!(self.mode, Mode::Save | Mode::Pick) {
             return SlotAction::Close;
         }
         SlotAction::None

@@ -38,6 +38,8 @@ pub enum Op {
     Say(String),
     /// What Scan reads in a mind: said in a thought bubble.
     Think(String),
+    /// Lines in a big window, one to a line, see [`PAGE_LINES`].
+    Page(String),
     /// Direction and number of tiles.
     Walk(Dir, u8),
     /// The same, running, as fast as the party runs.
@@ -395,6 +397,7 @@ impl Op {
         match self {
             Op::Say(text) => format!("Op::Say({text:?})"),
             Op::Think(text) => format!("Op::Think({text:?})"),
+            Op::Page(text) => format!("Op::Page({text:?})"),
             Op::Walk(dir, tiles) => format!("Op::Walk(Dir::{dir:?}, {tiles})"),
             Op::Run(dir, tiles) => format!("Op::Run(Dir::{dir:?}, {tiles})"),
             Op::Face(dir) => format!("Op::Face(Dir::{dir:?})"),
@@ -3302,6 +3305,12 @@ enum Flag {
 /// `Message`.
 const MAX_BATTLE_SAY: usize = 40;
 
+/// The most lines `(page …)` shows, and the longest: what fits in the
+/// game's big window (`PAGE_LINES` in its `dialogue.rs`) on its 120-pixel
+/// screen.
+pub const PAGE_LINES: usize = 9;
+pub const PAGE_COLUMNS: usize = 18;
+
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
     "say",
@@ -4005,6 +4014,22 @@ impl<'a> Compiler<'a> {
                     let text = ascii(string(arg)?, arg.pos())?;
                     self.ops.push(Op::Think(text.to_owned()));
                 }
+            }
+            "page" if !self.monster => {
+                arity(1..=PAGE_LINES)?;
+                let mut lines = Vec::new();
+                for arg in args {
+                    let line = ascii(string(arg)?, arg.pos())?;
+                    if line.len() > PAGE_COLUMNS {
+                        return Err(format!(
+                            "line {}: a page's line is {PAGE_COLUMNS} letters at most, this is {}",
+                            arg.pos(),
+                            line.len()
+                        ));
+                    }
+                    lines.push(line);
+                }
+                self.ops.push(Op::Page(lines.join("\n")));
             }
             "say" => {
                 arity(1..=usize::MAX)?;
@@ -5210,7 +5235,7 @@ mod tests {
         let mut pc = entry;
         for _ in 0..1000 {
             let jump = match &script.ops[pc] {
-                Op::Say(text) | Op::Think(text) => {
+                Op::Say(text) | Op::Think(text) | Op::Page(text) => {
                     said.push(text.clone());
                     None
                 }
@@ -5352,6 +5377,24 @@ mod tests {
 
     fn err(src: &str) -> String {
         compile(src, &mut Flags::default(), defs()).unwrap_err()
+    }
+
+    /// `(page …)`: its lines in one big window, each checked to fit.
+    #[test]
+    fn a_page_is_lines_that_fit() {
+        let mut state = State::default();
+        let said = talk(
+            r#"(on interact (page "Credits" "" "Art: someone"))"#,
+            &mut state,
+        );
+        assert_eq!(said, ["Credits\n\nArt: someone"]);
+        let long = err(r#"(on interact (page "Nineteen letters!!!"))"#);
+        assert!(long.contains("18 letters at most"), "{long}");
+        let lines = (0..=PAGE_LINES)
+            .map(|_| r#""a""#)
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(err(&format!("(on interact (page {lines}))")).contains("arguments"));
     }
 
     /// `(test …)`: skipped compiling; read by [`tests`], its steps the
