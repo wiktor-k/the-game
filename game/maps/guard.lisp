@@ -14,15 +14,15 @@
 
 (test "in only with the permit, which he keeps"
   (at guard)
-  (talk)
+  (interact)
   (expect (said "permit"))
   (press b)
   (expect (not guard-moved))
   (give permit)
   (at guard)
-  (talk)
+  (interact)
   (press a)
-  (talk)
+  (interact)
   (expect (and guard-moved (not (has permit))))
   (press up 40)
   (wait 40)

@@ -8,8 +8,8 @@
 
 (test "an apple, once"
   (at jar)
-  (talk)
+  (interact)
   (expect (= (count apple) 1))
   (at jar)
-  (talk)
+  (interact)
   (expect (= (count apple) 1)))

@@ -2454,7 +2454,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Script(_) | TestDoes::Expect(_) => Ok(format!("Does::Script(\"step-{k}\")")),
             TestDoes::At(p) => place(p).map(|t| format!("Does::At({t})")),
             TestDoes::WalkTo(p) => place(p).map(|t| format!("Does::WalkTo({t})")),
-            TestDoes::Talk => Ok("Does::Talk".into()),
+            TestDoes::Interact => Ok("Does::Interact".into()),
             TestDoes::Answer(choice) => Ok(format!("Does::Answer({choice:?})")),
             TestDoes::Press(button, ticks) => Ok(format!("Does::Press({button}, {ticks})")),
             TestDoes::Push(dir) => Ok(format!("Does::Push(Dir::{dir:?})")),

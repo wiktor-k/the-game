@@ -2845,10 +2845,10 @@ pub enum TestDoes {
     At(Place),
     /// Walking there, the way found around what's in the way.
     WalkTo(Place),
-    /// A to talk to whoever's ahead, then A through what's said, to the end
-    /// or to a question.
-    Talk,
-    /// The choice so named picked, then on as `Talk`.
+    /// A at whoever's ahead, as `(on interact …)`, then A through what's
+    /// said, to the end or to a question.
+    Interact,
+    /// The choice so named picked, then on as `Interact`.
     Answer(String),
     /// A button, by [`TEST_BUTTONS`], held for so many ticks.
     Press(u8, u16),
@@ -3006,7 +3006,7 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             ("map", _) => return Err(usage("(map id), first")),
             ("at", _) => TestDoes::At(place(args)?),
             ("walk-to", _) => TestDoes::WalkTo(place(args)?),
-            ("talk", []) => TestDoes::Talk,
+            ("interact", []) => TestDoes::Interact,
             ("answer", [choice]) => TestDoes::Answer(string(choice)?.to_owned()),
             ("press", [button, ticks @ ..]) if ticks.len() <= 1 => {
                 let name = symbol(button)?;
@@ -3033,7 +3033,7 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
-                "talk" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
+                "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
                 | "master" | "learn-song" | "no-monsters" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
@@ -5204,7 +5204,7 @@ mod tests {
   (map village)
   (give potion)
   (walk-to 3 4)
-  (talk)
+  (interact)
   (expect (not (said "Bye")))
   (expect (has potion))
   (press a 2))"#;
@@ -5221,7 +5221,7 @@ mod tests {
             [
                 &TestDoes::Script("(give potion)".into()),
                 &TestDoes::WalkTo(Place::Tile(3, 4)),
-                &TestDoes::Talk,
+                &TestDoes::Interact,
                 &TestDoes::Said("Bye".into(), false),
                 &TestDoes::Expect("(has potion)".into()),
                 &TestDoes::Press(4, 2),
@@ -5229,9 +5229,9 @@ mod tests {
         );
         assert_eq!(test.steps[1].line, Pos::new(5, 3));
         let err = |src: &str| super::tests(src, None, Defs::default()).unwrap_err();
-        assert!(err(r#"(test "t" (talk) (map village))"#).contains("first"));
+        assert!(err(r#"(test "t" (interact) (map village))"#).contains("first"));
         assert!(err(r#"(test "t" (press z))"#).contains("a button"));
-        assert!(err(r#"(test "t" (talk 2))"#).contains("other arguments"));
+        assert!(err(r#"(test "t" (interact 2))"#).contains("other arguments"));
     }
 
     /// `(expect cond)`: a trap naming the condition and its line, unless

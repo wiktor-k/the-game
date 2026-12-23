@@ -41,5 +41,5 @@
 (test "ore at the walls, each piece picked up once"
   (no-monsters)
   (at ore)
-  (talk)
+  (interact)
   (expect (and (= (count ore) 1) ore-1)))

@@ -1152,7 +1152,7 @@ mod tests {
     #[test]
     fn test_errors_land_on_their_step() {
         let path = game("maps/ambush.lisp");
-        let src = "(on touch (say \"Hi\"))\n(test \"t\"\n  (talk)\n  (give no-such-thing))\n";
+        let src = "(on touch (say \"Hi\"))\n(test \"t\"\n  (interact)\n  (give no-such-thing))\n";
         let found = diagnostics(&path, src, &HashMap::new());
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].range.start.line, 3, "{}", found[0].message);
@@ -1434,15 +1434,18 @@ mod tests {
         assert_eq!(picks[0].kind, SymbolKind::ENUM_MEMBER);
         assert_eq!(names(picks[1].children.as_deref().unwrap()), ["heal"]);
         // A test by its name, its steps in it.
-        let found = outline("(test \"walks\" (walk-to orb) (talk))");
+        let found = outline("(test \"walks\" (walk-to orb) (interact))");
         let test = &found[0];
         assert_eq!(
             (test.name.as_str(), names(test.children.as_deref().unwrap())),
-            ("walks", vec!["walk-to".to_owned(), "talk".to_owned()])
+            ("walks", vec!["walk-to".to_owned(), "interact".to_owned()])
         );
         assert_eq!(test.kind, SymbolKind::PROPERTY);
         // Run Test over it.
-        let lens = &lenses(Path::new("/game/maps/orb.lisp"), "(test \"walks\" (talk))")[0];
+        let lens = &lenses(
+            Path::new("/game/maps/orb.lisp"),
+            "(test \"walks\" (interact))",
+        )[0];
         let command = lens.command.as_ref().unwrap();
         assert_eq!(command.command, "gameScript.runTest");
         assert_eq!(

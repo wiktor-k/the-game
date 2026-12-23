@@ -11,13 +11,13 @@
 
 (test "Rin's card waits for the Cards"
   (walk-to jar)
-  (talk)
+  (interact)
   (expect (said "Just a card"))
   (give card-case)
   (walk-to jar)
-  (talk)
+  (interact)
   (expect (said "Rin's own card"))
   (expect dojo-jar)
   (walk-to jar)
-  (talk)
+  (interact)
   (expect (said "empty")))

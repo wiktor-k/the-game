@@ -45,7 +45,7 @@ pub enum Does {
     Script(&'static str),
     At(Target),
     WalkTo(Target),
-    Talk,
+    Interact,
     Answer(&'static str),
     /// A button, by `script::TEST_BUTTONS`, held for so many ticks.
     Press(u8, u16),
@@ -206,7 +206,7 @@ impl Play {
             Does::At(ref target) => self.at(target),
             Does::WalkTo(ref target) => self.walk_to(target),
             // On with what's being said, if anything, else A to talk.
-            Does::Talk => {
+            Does::Interact => {
                 if self.game.dialogue.is_none() {
                     self.tap(button(A));
                 }

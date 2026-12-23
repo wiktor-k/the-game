@@ -76,25 +76,25 @@
 
 (test "an allowance once, then off to the elder"
   (at Mom)
-  (talk)
+  (interact)
   (expect (said "allowance"))
   (expect (= (money) 200))
-  (talk)
+  (interact)
   (expect (said "still waiting"))
   (expect (= (money) 200))
   (set asked-for-help)
   (join rin)
-  (talk)
+  (interact)
   (expect (said "Rin:")))
 
 (test "the Amulet, leaving home the first time"
   (at Mom)
   (press down 40)
-  (talk)
+  (interact)
   (expect (said "amulet"))
   (expect (and (has amulet) got-amulet)))
 
 (test "the herb's picked"
   (at herb)
-  (talk)
+  (interact)
   (expect (= (count ginseng) 1)))

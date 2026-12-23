@@ -12,13 +12,13 @@
 
 (test "Mom's card, with the Cards"
   (at bookshelf)
-  (talk)
+  (interact)
   (expect (said "picture of Mom"))
   (give card-case)
   (at bookshelf)
-  (talk)
+  (interact)
   (expect (said "with Mom on it"))
   (expect (said "don't play anymore"))
   (at bookshelf)
-  (talk)
+  (interact)
   (expect (said "old books")))
