@@ -126,24 +126,43 @@ Well defined: each is built once the owner says go.
 ## Next
 
 - Shiohama, the port town (design agreed 2026-12-23; "Shio" to those
-  living there): 60×60 tiles, north the gate to the overworld, south the
-  sea. An upper town on a cliff whose edge wanders, a lower town at the
-  water, stairs and a ramp between (levels). Upper: the inn, the plaza
-  and fountain, the frog statue on a square of its own (the plot around
-  it to tweak), the harbourmaster, houses packed unevenly with crooked
-  alleys, a path over the rooftops (level 1). Lower: the market street's
-  stalls, the tavern (cards, an old sailor), warehouses (one behind a
-  keypad), a shipyard with a hull in dry dock, a canal with two bridges.
-  The water: three piers fished from, a fishing boat, a ship to board at
-  the long pier, a lighthouse on the breakwater, a sea cave behind the
-  beach. Overworld: the village's spot becomes forest, no way in; the two
-  houses and the pier in the south are Shiohama, walked near, entered.
-  Secrets across both towns: the old sailor knows Mom's tune (D B G), her
-  father's, and gives his compass, which opens something in Grandpa's
-  study under the Burrow; a logbook page there holds the warehouse's
-  code; a message in a bottle lies in the harbour (a `catch`), its note
-  pointing back to the village; a shanty learnt in the tavern opens the
-  sea cave. Who paints it: to settle.
+  living there; mocked up: a sketch and a tile mock-up, shared in chat,
+  not in the repository). Who paints it: to settle.
+  - Map: 60×60 tiles; north the gate to the overworld, south the sea. An
+    upper town on a cliff whose edge wanders, a lower town at the water,
+    stairs and a ramp between (levels). Houses packed unevenly, crooked
+    alleys, no grid. Music "31 - Sunny"; the ship "39 - Boat"; the sea
+    cave "18 - Aquatic". Overworld: the village's spot becomes forest, no
+    way in; the two houses and the pier in the south are Shiohama, walked
+    near, entered.
+  - Places, as numbered in the mock-up: 1 the gate (a guard, Daichi,
+    Samurai); 2 the inn Nami-ya (Sachi, Woman: a bed, a save); 3 the
+    plaza and fountain (children, Mio and Ren, Child and Boy); 4 the frog
+    statue on its own square (the plot around it to tweak); 5 the
+    harbourmaster, Kenji (Noble): the ship doesn't sail yet; 6 the packed
+    houses, a path over the rooftops (level 1) to a chest; 7 the market
+    street: the fishmonger Nori (Villager2: fish, shrimp, calamari), the
+    spice seller Kiku (Woman: new things to cook with Mom), a card trader
+    Shun (Villager4); 8 the tavern Kamome: Gen behind the counter
+    (OldMan2), Old Isao (OldMan3, a Parrot by him); 9 the warehouses, one
+    behind a keypad; 10 the shipyard, Taku (Villager5), a hull in dry
+    dock, a crane; 11 the canal and its bridges; 12 the piers, fished
+    from (fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2); 13 the
+    Hayate at the long pier, Captain Mizuki (NinjaWater), its deck and a
+    cabin; 14 the lighthouse Misaki on the breakwater, its keeper Tomoe
+    (OldWoman); 15 the sea cave behind the beach (octopuses, molluscs).
+    Cats about (Cat, CatOrange).
+  - Secrets across both towns: Old Isao hums Mom's tune (D B G), her
+    father's; played back, he tells of sailing with him and gives his Old
+    Compass, which opens Grandpa's sea chest in his study under the
+    Burrow; in it a logbook page with the warehouse's code, and behind
+    its keypad Grandpa's sea chart (the Hayate's voyage, later). A
+    message in a bottle lies in the harbour by the first pier (a
+    `catch`), its note sending the player to a spot in the village (a
+    secret thing there, Scan★). Gen teaches a shanty, a new song: played
+    on the beach, the tide goes out and the sea cave opens. A row of sea
+    cards found in Shio (crab, gull, octopus, …) the snake in the Burrow
+    pays scales for. Tomoe's Scan thought hints at the bottle.
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 
