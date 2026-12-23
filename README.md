@@ -23,6 +23,8 @@ them together.
   [`web/README.md`](web/README.md).
 - `pi/` – on a Raspberry Pi with a 128×128 OLED, for trying a small
   screen: [`pi/README.md`](pi/README.md).
+- `replay/` – recordings of the game played, for the simulator and the web
+  version.
 - `script/` – compiler for NPC and monster scripts, used by
   `game/build.rs`; the language: [`script/README.md`](script/README.md).
 - `lsp/` – language server for the scripts: errors as you type,
@@ -49,6 +51,20 @@ sound and game controllers. Without a sound device it runs silent.
 cargo run              # 240x240, like the Pico-LCD-1.3
 cargo run -- 320x240   # any other screen size
 ```
+
+To go back to any moment of a game, record it:
+
+```sh
+cargo run -- --record run.rec                      # till the window's closed
+cargo run -- --replay run.rec                      # at once to its end, then play on
+cargo run -- --replay run.rec --to 3:25            # or to a moment, -0:10 from the end, 600 ticks
+cargo run -- --replay run.rec --record more.rec    # recorded on
+```
+
+A recording holds the saves it started from and the buttons of every tick,
+so it's small, and right only for the version of the game (content too)
+it was made with. What's saved while it's replayed isn't stored; saves
+after that go to the usual slots.
 
 | Key          | Button                                            |
 | ------------ | ------------------------------------------------- |

@@ -39,7 +39,7 @@ impl Game {
         title.turn_on();
         // Its script runs all along: its music, its Credits.
         if self.dialogue.is_some() || self.npcs.iter().any(Npc::busy) {
-            let width = self.view.get().width;
+            let width = self.view().width;
             if let Some(dialogue) = &mut self.dialogue
                 && ((pressed.a && dialogue.advance(width)) || (pressed.b && dialogue.cancel(width)))
             {

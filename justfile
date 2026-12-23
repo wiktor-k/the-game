@@ -17,8 +17,8 @@ format:
 
 [private]
 checks:
-    cargo clippy -q -p game -p script -p sim -p pi -p script-lsp --all-targets -- -D warnings
-    cargo test -q -p game -p script -p script-lsp
+    cargo clippy -q -p game -p script -p replay -p sim -p pi -p script-lsp --all-targets -- -D warnings
+    cargo test -q -p game -p script -p replay -p script-lsp
     cargo run -q -p script --bin fmt -- --check
 
 # Runs the tests in a script, or only the one named, e.g. `just script-test game/maps/frog.lisp`

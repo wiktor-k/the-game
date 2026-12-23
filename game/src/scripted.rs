@@ -362,7 +362,7 @@ impl Play {
                 Ok(())
             }
             Does::Offers(text, want) => {
-                let width = self.game.view.get().width;
+                let width = self.game.view().width;
                 let asked = (self.game.dialogue.as_ref()).filter(|d| d.choosing(width));
                 let choices = asked.ok_or("nothing asked")?.choices();
                 match choices.iter().any(|c| c.contains(text)) == want {
@@ -482,7 +482,7 @@ impl Play {
     fn read_on(&mut self) -> Result<(), String> {
         let mut idle = 0;
         for _ in 0..PATIENCE {
-            let width = self.game.view.get().width;
+            let width = self.game.view().width;
             match &self.game.dialogue {
                 Some(d) if d.choosing(width) || d.entering(width) => return Ok(()),
                 // The Cards up to give from, over what's said.
@@ -725,7 +725,7 @@ impl Play {
     /// The choice so named in the question up, then on.
     fn answer(&mut self, choice: &str) -> Result<(), String> {
         // Through what's still said, to the question.
-        let width = self.game.view.get().width;
+        let width = self.game.view().width;
         if !self
             .game
             .dialogue
@@ -754,7 +754,7 @@ impl Play {
 
     /// The code on the keypad up, then on.
     fn enter(&mut self, code: &[u8]) -> Result<(), String> {
-        let width = self.game.view.get().width;
+        let width = self.game.view().width;
         let up = |game: &Game| (game.dialogue.as_ref()).is_some_and(|d| d.entering(width));
         if !up(&self.game) {
             self.read_on()?;

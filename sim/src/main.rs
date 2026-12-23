@@ -8,6 +8,11 @@
 //! joystick, stick press = joystick press, A/B/X/Y = A/B/X/Y, Start = X.
 //!
 //! Saves go to `~/.starcube/save1.bin` … `save3.bin`.
+//!
+//! `--record run.rec` records the game played, till the window's closed.
+//! `--replay run.rec` plays it again at once, to its end or `--to` a moment
+//! (`3:25`, `-0:10` from the end, or in ticks), and hands over from there;
+//! recorded too, it goes on.
 
 use std::{
     fs,
@@ -20,7 +25,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 use embedded_graphics_simulator::{
     OutputSettingsBuilder, SimulatorDisplay, SimulatorEvent, Window, sdl2::Keycode,
 };
-use game::{Buttons, Game, SLOTS, TICKS_PER_SECOND, audio::Mixer};
+use game::{Buttons, TICKS_PER_SECOND, audio::Mixer};
+use replay::Recording;
 use sdl2::{
     GameControllerSubsystem,
     audio::{AudioCallback, AudioDevice, AudioSpecDesired},
@@ -28,24 +34,28 @@ use sdl2::{
 };
 
 fn main() {
-    let size = std::env::args()
-        .nth(1)
-        .map(|arg| parse_size(&arg).expect("expected screen size like 320x240"))
-        .unwrap_or(Size::new(240, 240));
+    let options = Options::parse();
+    let saves = saves_dir();
+    let mixer = Arc::new(Mutex::new(Mixer::new()));
+    // The game replayed, or the start screen with the saves there are.
+    let recording = match &options.replay {
+        Some(file) => read_recording(file, options.to.as_deref()),
+        None => {
+            let stored = |slot| fs::read(save_file(&saves, slot)).unwrap_or_default();
+            Recording::new(options.size, std::array::from_fn(stored))
+        }
+    };
+    let mut game = recording.play(|event| mixer.lock().unwrap().handle(event));
+    let size = recording.size();
+    let mut recorder = (options.record).map(|file| Recorder { file, recording });
 
     let mut display = SimulatorDisplay::<Rgb565>::new(size);
     let settings = OutputSettingsBuilder::new().scale(2).build();
     let mut window = Window::new("StarCube", &settings);
     window.set_max_fps(60);
 
-    let mixer = Arc::new(Mutex::new(Mixer::new()));
     let _sound = start_sound(mixer.clone());
 
-    let saves = saves_dir();
-    let stored: [Vec<u8>; SLOTS] =
-        std::array::from_fn(|slot| fs::read(save_file(&saves, slot)).unwrap_or_default());
-    let mut game = Game::boot(stored.each_ref().map(Vec::as_slice));
-    game.fit(size);
     let mut buttons = Buttons::default();
     let mut pad = Pad::new();
     let tick = Duration::from_secs(1) / TICKS_PER_SECOND;
@@ -57,6 +67,9 @@ fn main() {
             pad.read(&mut input);
         }
         while next_tick <= Instant::now() {
+            if let Some(recorder) = &mut recorder {
+                recorder.recording.push(input);
+            }
             game.update(input);
             if let Some((slot, bytes)) = game.take_save() {
                 store(&saves, slot, &bytes);
@@ -87,6 +100,72 @@ fn main() {
                 SimulatorEvent::KeyUp { keycode, .. } => set_key(&mut buttons, keycode, false),
                 _ => {}
             }
+        }
+    }
+}
+
+/// What the command line asks for.
+struct Options {
+    size: Size,
+    record: Option<PathBuf>,
+    replay: Option<PathBuf>,
+    /// How far to replay, see [`replay::moment`].
+    to: Option<String>,
+}
+
+impl Options {
+    fn parse() -> Self {
+        let mut options = Options {
+            size: Size::new(240, 240),
+            record: None,
+            replay: None,
+            to: None,
+        };
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            let mut value = || args.next().unwrap_or_else(|| panic!("{arg} what?"));
+            match arg.as_str() {
+                "--record" => options.record = Some(value().into()),
+                "--replay" => options.replay = Some(value().into()),
+                "--to" => options.to = Some(value()),
+                size => {
+                    options.size = parse_size(size).expect("expected screen size like 320x240");
+                }
+            }
+        }
+        options
+    }
+}
+
+/// The recording in `file`, up to the moment `to`.
+fn read_recording(file: &Path, to: Option<&str>) -> Recording {
+    let bytes = fs::read(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let mut recording = Recording::from_bytes(&bytes)
+        .unwrap_or_else(|| panic!("{}: not a recording", file.display()));
+    if let Some(to) = to {
+        recording.cut(replay::moment(to).expect("expected --to like 3:25 or 600"));
+    }
+    recording
+}
+
+/// Records the game to a file, written as the simulator ends, even in a
+/// panic.
+struct Recorder {
+    file: PathBuf,
+    recording: Recording,
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        let seconds = self.recording.ticks() / TICKS_PER_SECOND;
+        match fs::write(&self.file, self.recording.to_bytes()) {
+            Ok(()) => eprintln!(
+                "{}: {}:{:02} recorded",
+                self.file.display(),
+                seconds / 60,
+                seconds % 60
+            ),
+            Err(e) => eprintln!("{}: {e}", self.file.display()),
         }
     }
 }

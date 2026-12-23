@@ -269,7 +269,6 @@ impl Game {
             };
             title.draw_cube(&mut dim, ms)?;
             let mut screen = Scaled::new(target, SCALES[self.scale]);
-            self.view.set(screen.size());
             return match &self.dialogue {
                 Some(dialogue) => dialogue.draw(&mut screen, false, self.tick),
                 None if self.npcs.iter().any(Npc::busy) => Ok(()),
@@ -286,11 +285,6 @@ impl Game {
             return duel.draw(&mut screen.translated(middle), &self.cards);
         }
         let scale = SCALES[self.scale];
-        // An overworld is seen from further away, the text staying as big.
-        let world_scale = match self.map.overworld() {
-            true => SCALES[self.scale.saturating_sub(1)],
-            false => scale,
-        };
         let mut dim = Dim {
             inner: target,
             // Darker under the menu, or the Cards.
@@ -299,9 +293,8 @@ impl Game {
                 false => self.light(),
             },
         };
-        let mut screen = Scaled::new(&mut dim, world_scale);
+        let mut screen = Scaled::new(&mut dim, self.world_scale());
         let size = screen.size();
-        self.world_view.set(size);
         let view = Rectangle::new(self.camera(size), size);
         let time_ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
         let map_size = self.map.size_px();
@@ -585,7 +578,6 @@ impl Game {
         // there are none on an overworld.
         let mut screen = Scaled::new(&mut dim, scale);
         let size = screen.size();
-        self.view.set(size);
 
         if let Some((_, ticks)) = self.transition {
             // Black bars close from the top and bottom, then open again.

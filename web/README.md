@@ -13,6 +13,10 @@ put on a phone's home screen. Phones that can vibrate do for the big blasts
 (`AudioEvent::buzz`). What scripts `trap` goes to the console as errors,
 what they `log` as info, and the last of either shows on the line under
 the links, a trap in red; the line's there when empty, so nothing moves.
+`?record` records the game, to go back to any moment of it, as the
+simulator does (see [`README.md`](../README.md)): links under the others
+save the recording and open one, played at once to its end, or to
+`?to=3:25`; one dropped on the page is too, `?record` or not.
 To run it locally:
 
 ```sh

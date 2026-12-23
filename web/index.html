@@ -28,7 +28,7 @@
   [data-pos="n"] { grid-area: 1 / 2; } [data-pos="w"] { grid-area: 2 / 1; } [data-pos="c"] { grid-area: 2 / 2; }
   [data-pos="e"] { grid-area: 2 / 3; } [data-pos="s"] { grid-area: 3 / 2; }
   a { color: inherit; }
-  #sound, #zoom { all: unset; text-decoration: underline; cursor: pointer; }
+  #sound, #zoom, #record button, #record label { all: unset; text-decoration: underline; cursor: pointer; }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
   @media not ((hover: hover) and (pointer: fine)) { .keys { display: none; } }
   .keys { margin: 0 16px; text-align: center; }
@@ -53,6 +53,11 @@
     <button id="zoom">zoom</button> ·
     <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
     <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
+  </p>
+  <!-- With ?record in the address. -->
+  <p id="record" hidden>
+    <button id="save">save the recording</button> ·
+    <label>open one<input id="open" type="file" hidden></label>
   </p>
   <p id="log"></p>
 </header>
@@ -81,9 +86,10 @@
   const PAD = { 0: 5, 1: 6, 2: 7, 3: 8, 9: 7, 8: 4, 12: 0, 13: 1, 14: 2, 15: 3 };
 
   // ?size=320x240 to try other screens, default is the Pico-LCD-1.3.
-  const [width, height] = (new URLSearchParams(location.search).get('size') ?? '').split('x').map(Number);
-  const w = width > 0 && width <= 1024 ? width : 240;
-  const h = height > 0 && height <= 1024 ? height : 240;
+  const params = new URLSearchParams(location.search);
+  const [width, height] = (params.get('size') ?? '').split('x').map(Number);
+  let w = width > 0 && width <= 1024 ? width : 240;
+  let h = height > 0 && height <= 1024 ? height : 240;
   const canvas = document.getElementById('screen');
   const logLine = document.getElementById('log');
   canvas.width = w;
@@ -119,7 +125,8 @@
     const ptr = wasm.slot_buffer(slot, bytes.length);
     new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
   }
-  wasm.init(w, h);
+  const recording = params.has('record');
+  wasm.init(w, h, recording ? 1 : 0);
   const storeSaves = () => {
     for (let slot; (slot = wasm.take_save()) >= 0;) {
       const ptr = wasm.saved_ptr(), len = wasm.saved_len();
@@ -130,6 +137,43 @@
       } catch {}
     }
   };
+
+  // Recordings, to go back to any moment of a game: made with ?record,
+  // played when dropped on the page or opened, at once, to the end or
+  // ?to=3:25 (-0:10 from the end, or in ticks); then the game goes on.
+  document.getElementById('record').hidden = !recording;
+  document.getElementById('save').addEventListener('click', () => {
+    const len = wasm.save_recording();
+    const bytes = new Uint8Array(wasm.memory.buffer, wasm.file_ptr(), len).slice();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bytes]));
+    link.download = 'starcube.rec';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  });
+  const to = params.get('to') ?? '';
+  const moment = to.replace('-', '').split(':').reduce((sum, n) => sum * 60 + Number(n), 0)
+    * (to.includes(':') ? wasm.ticks_per_second() : 1) * (to.startsWith('-') ? -1 : 1);
+  const openRecording = async file => {
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ptr = wasm.file_buffer(bytes.length);
+    new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+    const size = wasm.load_recording(moment || 0x7fffffff);
+    if (!size) {
+      logLine.textContent = `${file.name}: not a recording`;
+      return;
+    }
+    [w, h] = [size >>> 16, size & 0xffff];
+    [canvas.width, canvas.height] = [w, h];
+  };
+  const open = document.getElementById('open');
+  open.addEventListener('change', () => openRecording(open.files[0]));
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => {
+    e.preventDefault();
+    openRecording(e.dataTransfer.files[0]);
+  });
 
   const ctx = canvas.getContext('2d');
 

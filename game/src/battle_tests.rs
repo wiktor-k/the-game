@@ -1929,7 +1929,7 @@ fn monsters_walk_into_view() {
         !game.map.is_covered(&sprite(at), 0),
         "still under the trees"
     );
-    let view = game.view.get();
+    let view = game.view();
     let camera = game.camera(view);
     let windows = battle::windows(view, game.battle.as_ref().unwrap().panel_top);
     let fighters = [game.player.px(), game.followers[0].px(), at];
@@ -3721,7 +3721,7 @@ fn winning_ends_in_notes() {
     let learnt = "Hero learnt Fury! ATK +3 The scroll crumbles away.";
     assert_eq!(lines[1], (learnt, true));
     // The spoils go first, the learning lingers.
-    let width = game.view.get().width;
+    let width = game.view().width;
     for _ in 0..game.notes.front().unwrap().ticks(width) {
         game.update(Buttons::default());
     }

@@ -267,7 +267,7 @@ impl Game {
         let party_from = self.spread_out(foe, &monsters);
         // Everyone in view: the camera moves to show the party clear of
         // the windows, the monsters walk to the nearest spot in view.
-        let view = self.world_view.get();
+        let view = self.world_view();
         let party: heapless::Vec<Rectangle, MAX_PARTY> = core::iter::once(&self.player)
             .chain(&self.followers)
             .map(|a| Rectangle::new(a.px(), SPRITE))

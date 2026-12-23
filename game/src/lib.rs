@@ -64,7 +64,7 @@ mod weather;
 #[cfg(test)]
 mod world;
 
-use core::{cell::Cell, fmt::Write};
+use core::fmt::Write;
 
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
@@ -336,11 +336,8 @@ pub struct Game {
     tick: u32,
     /// Show the scale label until this tick.
     label_until: u32,
-    /// Size of the last frame in game pixels, to lay out text.
-    view: Cell<Size>,
-    /// How much of the map the last frame showed, in its pixels: more than
-    /// `view` on an overworld, drawn a scale smaller.
-    world_view: Cell<Size>,
+    /// The screen's size, see [`Game::fit`].
+    screen: Size,
     /// How far the camera is off the player, in pixels, e.g. to show a
     /// battle clear of its windows; it eases towards `shift_to`.
     shift: Point,
@@ -487,17 +484,39 @@ impl Game {
         game
     }
 
-    /// Zooms in as far as a `screen` that size still shows 120 pixels each
-    /// way, as a 240×240 screen does at 2×: 1× on a 128×128 one.
+    /// The game's to be drawn on a `screen` that size (240×240 unless
+    /// said): zooms in as far as it still shows 120 pixels each way, 2× on
+    /// 240×240, 1× on 128×128.
     pub fn fit(&mut self, screen: Size) {
+        self.screen = screen;
         let side = screen.width.min(screen.height);
         self.scale = SCALES.iter().rposition(|&s| side / s >= 120).unwrap_or(0);
+    }
+
+    /// The screen's size in game pixels, to lay out text.
+    fn view(&self) -> Size {
+        self.screen / SCALES[self.scale]
+    }
+
+    /// How much of the map the screen shows, in its pixels: more than
+    /// `view` on an overworld.
+    fn world_view(&self) -> Size {
+        self.screen / self.world_scale()
+    }
+
+    /// The scale the map's drawn at: an overworld is seen from further
+    /// away, the text staying as big.
+    fn world_scale(&self) -> u32 {
+        match self.map.overworld() {
+            true => SCALES[self.scale.saturating_sub(1)],
+            false => SCALES[self.scale],
+        }
     }
 
     /// Whether the dialogue box goes at the top: where Y put it, or out of
     /// the player's way.
     fn dialogue_top(&self) -> bool {
-        let view = self.world_view.get();
+        let view = self.world_view();
         let player_y = self.player.px().y + 8 - self.camera(view).y;
         self.dialogue_top
             .unwrap_or(player_y > view.height as i32 / 2)
@@ -544,8 +563,7 @@ impl Game {
             prev: Buttons::default(),
             tick: 0,
             label_until: 0,
-            view: Cell::new(Size::new(120, 120)),
-            world_view: Cell::new(Size::new(120, 120)),
+            screen: Size::new(240, 240),
             shift: Point::zero(),
             shift_to: Point::zero(),
             camera_on: None,
@@ -642,7 +660,7 @@ impl Game {
             let _ = self.traps.push("cards: no room for another, it's lost");
         }
         // The weather and falling leaves go on, battles, menus and all.
-        let view = self.world_view.get();
+        let view = self.world_view();
         let view = Rectangle::new(self.camera(view), view);
         let map = &self.map;
         let bare = |p| !map.is_under_above(&Rectangle::new(p, Size::new(1, 1)));
@@ -775,7 +793,7 @@ impl Game {
         };
         if let Some(note) = self.notes.front() {
             self.note_ticks += 1;
-            if self.note_ticks >= note.ticks(self.view.get().width) {
+            if self.note_ticks >= note.ticks(self.view().width) {
                 self.notes.pop_front();
                 self.note_ticks = 0;
             }
@@ -1123,7 +1141,7 @@ impl Game {
             }
         }
         // The keypad takes every button for a code, but B, which closes it.
-        let width = self.view.get().width;
+        let width = self.view().width;
         if let Some(dialogue) = (self.dialogue.as_mut()).filter(|d| d.entering(width)) {
             if pressed.b {
                 self.dialogue = None;
@@ -1174,7 +1192,7 @@ impl Game {
         if pressed.a {
             match &mut self.dialogue {
                 Some(dialogue) => {
-                    if dialogue.advance(self.view.get().width) {
+                    if dialogue.advance(width) {
                         self.dialogue = None;
                     }
                 }

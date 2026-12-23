@@ -11,4 +11,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 game = { path = "../game" }
+replay = { path = "../replay" }
 embedded-graphics.workspace = true

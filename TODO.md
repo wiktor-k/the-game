@@ -9,16 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Record and replay (agreed 2026-12-23): a development tool in the
-  simulator and the web version, recording only when asked (`--record
-  run.rec` in the simulator; `?record` in the web version's address, a
-  download link once stopped). A recording: the save it starts from, or
-  a new game, the game's seed, then the buttons each tick, run-length
-  coded; anything else the game reads besides buttons too, so a replay
-  is the same game. Replaying (`--replay run.rec`, `--to tick`; on the
-  web, the file dropped on the page) runs it fast to its end or that
-  tick, then hands over the controls: any moment can be gone back to,
-  past the three saves.
 - Journal (agreed 2026-12-23, mocked up): a menu tab after Status.
   Rows: the icon of the item an entry is about, its title (12 letters at
   most, checked), open ones newest first, done ones at the bottom grey,

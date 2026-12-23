@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 game = { path = "../game" }
+replay = { path = "../replay" }
 embedded-graphics.workspace = true
 embedded-graphics-simulator = "0.8.0"
 # The simulator's own SDL, for game controllers; keep the versions in step.

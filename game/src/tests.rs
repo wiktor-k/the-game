@@ -9,7 +9,6 @@ use crate::{
     scene::Actors,
     walking::SPEED,
 };
-use embedded_graphics::pixelcolor::Rgb565;
 
 pub(crate) fn press(game: &mut Game, input: Buttons, ticks: u32) {
     for _ in 0..ticks {
@@ -304,7 +303,7 @@ fn until_choosing(game: &mut Game, n: usize) {
         if game
             .dialogue
             .as_ref()
-            .is_some_and(|d| d.choosing(game.view.get().width))
+            .is_some_and(|d| d.choosing(game.view().width))
         {
             return;
         }
@@ -824,27 +823,6 @@ fn the_frog_saves() {
     assert!(game.dialogue.is_none(), "talking to the frog again");
 }
 
-/// A 240×240 screen, like the console's, that keeps nothing drawn.
-struct Blank;
-
-impl OriginDimensions for Blank {
-    fn size(&self) -> Size {
-        Size::new(240, 240)
-    }
-}
-
-impl DrawTarget for Blank {
-    type Color = Rgb565;
-    type Error = core::convert::Infallible;
-
-    fn draw_iter<I>(&mut self, _: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Pixel<Self::Color>>,
-    {
-        Ok(())
-    }
-}
-
 /// On the overworld the leader walks alone, the world drawn a scale
 /// smaller, the text not; back on a map, the others follow again.
 #[test]
@@ -857,9 +835,8 @@ fn the_overworld_is_walked_alone() {
     let _ = game.party.push(Stats::new(1));
     game.update(Buttons::default());
     assert!(game.followers.is_empty(), "followed onto the overworld");
-    game.draw(&mut Blank).unwrap();
-    assert_eq!(game.view.get(), Size::new(120, 120), "text got smaller");
-    assert_eq!(game.world_view.get(), Size::new(240, 240));
+    assert_eq!(game.view(), Size::new(120, 120), "text got smaller");
+    assert_eq!(game.world_view(), Size::new(240, 240));
     let village = assets::MAPS.iter().position(|m| m.id == "village");
     game.enter(&assets::Warp {
         area: Rectangle::zero(),
@@ -870,8 +847,7 @@ fn the_overworld_is_walked_alone() {
     });
     game.update(Buttons::default());
     assert_eq!(game.followers.len(), 1, "left behind");
-    game.draw(&mut Blank).unwrap();
-    assert_eq!(game.world_view.get(), game.view.get());
+    assert_eq!(game.world_view(), game.view());
 }
 
 /// A door whooshes, and the music playing keeps on, not started again,

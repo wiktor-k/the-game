@@ -9,7 +9,8 @@ use embedded_graphics::{
     pixelcolor::{Rgb565, Rgb888},
     prelude::*,
 };
-use game::{Buttons, Game, SLOTS, audio::Mixer};
+use game::{Game, SLOTS, audio::Mixer};
+use replay::Recording;
 
 /// RGBA image the game draws into.
 struct Screen {
@@ -47,6 +48,8 @@ impl DrawTarget for Screen {
 
 struct State {
     game: Game,
+    /// The game so far, if it's to be recorded.
+    recording: Option<Recording>,
     screen: Screen,
     mixer: Mixer,
     /// Last samples from `audio`.
@@ -67,6 +70,8 @@ thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
     /// What the save slots hold, until `init`.
     static STORED: RefCell<[Vec<u8>; SLOTS]> = RefCell::new(Default::default());
+    /// A recording's file, on the way in or out.
+    static FILE: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
 #[unsafe(no_mangle)]
@@ -85,19 +90,25 @@ pub extern "C" fn slot_buffer(slot: u32, len: u32) -> *mut u8 {
     })
 }
 
-/// Starts a game on a `width`×`height` screen.
+/// Starts a game on a `width`×`height` screen, recorded if `record` isn't 0.
 #[unsafe(no_mangle)]
-pub extern "C" fn init(width: u32, height: u32) {
-    let rgba = vec![0; (width * height * 4) as usize];
-    let screen = Screen {
-        size: Size::new(width, height),
-        rgba,
-    };
-    let stored = STORED.take();
+pub extern "C" fn init(width: u32, height: u32, record: u32) {
+    let recording = Recording::new(Size::new(width, height), STORED.take());
+    start(recording, record != 0);
+}
+
+/// Goes on from the end of `recording`, recording on if `record`.
+fn start(recording: Recording, record: bool) {
+    let size = recording.size();
+    let mut mixer = Mixer::new();
     STATE.set(Some(State {
-        game: Game::boot(stored.each_ref().map(Vec::as_slice)),
-        screen,
-        mixer: Mixer::new(),
+        game: recording.play(|event| mixer.handle(event)),
+        recording: record.then_some(recording),
+        screen: Screen {
+            size,
+            rgba: vec![0; (size.width * size.height * 4) as usize],
+        },
+        mixer,
         samples: Vec::new(),
         saves: VecDeque::new(),
         saved: Vec::new(),
@@ -112,22 +123,11 @@ pub extern "C" fn init(width: u32, height: u32) {
 /// A, B, X, Y.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
-    let bit = |n: u32| buttons & (1 << n) != 0;
-    let input = Buttons {
-        up: bit(0),
-        down: bit(1),
-        left: bit(2),
-        right: bit(3),
-        center: bit(4),
-        a: bit(5),
-        b: bit(6),
-        x: bit(7),
-        y: bit(8),
-        repeat: false,
-    };
+    let input = replay::buttons(buttons as u16);
     STATE.with_borrow_mut(|state| {
         let State {
             game,
+            recording,
             screen,
             mixer,
             saves,
@@ -136,6 +136,9 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
             ..
         } = state.as_mut().expect("init must be called first");
         for _ in 0..ticks {
+            if let Some(recording) = recording {
+                recording.push(input);
+            }
             game.update(input);
             for event in game.take_audio() {
                 *buzz = (*buzz).max(event.buzz());
@@ -166,6 +169,50 @@ pub extern "C" fn audio(count: u32, rate: u32) -> *const i16 {
         state.mixer.render(&mut state.samples, rate);
         state.samples.as_ptr()
     })
+}
+
+/// Makes a file of the game so far, at `file_ptr`; its length, 0 if it
+/// isn't recorded.
+#[unsafe(no_mangle)]
+pub extern "C" fn save_recording() -> u32 {
+    let bytes = STATE.with_borrow(|state| {
+        let recording = state.as_ref()?.recording.as_ref()?;
+        Some(recording.to_bytes())
+    });
+    let bytes = bytes.unwrap_or_default();
+    let length = bytes.len() as u32;
+    FILE.set(bytes);
+    length
+}
+
+/// Room for a recording's file of `len` bytes, to fill before
+/// `load_recording`.
+#[unsafe(no_mangle)]
+pub extern "C" fn file_buffer(len: u32) -> *mut u8 {
+    FILE.with_borrow_mut(|file| {
+        file.resize(len as usize, 0);
+        file.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn file_ptr() -> *const u8 {
+    FILE.with_borrow(|file| file.as_ptr())
+}
+
+/// Plays the recording in the file at once, its first `ticks` or all but
+/// the last `-ticks` if negative, and goes on from there. The screen's size
+/// then, width times 65536 and height; 0 if it's no recording.
+#[unsafe(no_mangle)]
+pub extern "C" fn load_recording(ticks: i32) -> u32 {
+    let Some(mut recording) = Recording::from_bytes(&FILE.take()) else {
+        return 0;
+    };
+    recording.cut(ticks);
+    let size = recording.size();
+    let record = STATE.with_borrow(|s| s.as_ref().is_some_and(|s| s.recording.is_some()));
+    start(recording, record);
+    size.width << 16 | size.height
 }
 
 /// The next save to store: its slot, and its bytes at `saved_ptr` (none
