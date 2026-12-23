@@ -23,6 +23,7 @@ use lsp_types::notification::{
 use lsp_types::request::{
     CodeActionRequest, CodeLensRequest, Completion, DocumentSymbolRequest, Formatting,
     GotoDefinition, HoverRequest, InlayHintRequest, References, Request as _, SignatureHelpRequest,
+    WorkspaceSymbolRequest,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
@@ -31,11 +32,12 @@ use lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InlayHint, InlayHintLabel, InlayHintParams, Location, MarkupContent,
-    MarkupKind, OneOf, ParameterInformation, ParameterLabel, Position, PublishDiagnosticsParams,
-    Range, ReferenceParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions,
-    SignatureHelpParams, SignatureInformation, SymbolKind, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
+    HoverProviderCapability, InitializeParams, InlayHint, InlayHintLabel, InlayHintParams,
+    Location, MarkupContent, MarkupKind, OneOf, ParameterInformation, ParameterLabel, Position,
+    PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities, SignatureHelp,
+    SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolInformation, SymbolKind,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
+    WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -48,6 +50,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         references_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         document_symbol_provider: Some(OneOf::Left(true)),
+        workspace_symbol_provider: Some(OneOf::Left(true)),
         code_lens_provider: Some(CodeLensOptions {
             resolve_provider: Some(false),
         }),
@@ -62,7 +65,14 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         }),
         ..ServerCapabilities::default()
     };
-    connection.initialize(serde_json::to_value(capabilities)?)?;
+    let init: InitializeParams =
+        serde_json::from_value(connection.initialize(serde_json::to_value(capabilities)?)?)?;
+    // The workspace's, to look through for symbols.
+    #[allow(deprecated)]
+    let root = (init.workspace_folders.unwrap_or_default().first())
+        .map(|f| f.uri.clone())
+        .or(init.root_uri)
+        .and_then(|uri| uri.to_file_path().ok());
     // What's open, as it is in the editor.
     let mut open: HashMap<Url, String> = HashMap::new();
     for message in &connection.receiver {
@@ -133,8 +143,17 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                     }
                     DocumentSymbolRequest::METHOD => {
                         let params: DocumentSymbolParams = serde_json::from_value(request.params)?;
-                        let found = open.get(&params.text_document.uri).map(|src| outline(src));
+                        let uri = params.text_document.uri;
+                        let found = open.get(&uri).map(|src| {
+                            outline(src, uri.to_file_path().ok().as_deref(), &files(&open))
+                        });
                         Response::new_ok(request.id, found.map(DocumentSymbolResponse::Nested))
+                    }
+                    WorkspaceSymbolRequest::METHOD => {
+                        let params: WorkspaceSymbolParams = serde_json::from_value(request.params)?;
+                        let found = (root.as_deref())
+                            .map(|root| workspace_symbols(root, &params.query, &files(&open)));
+                        Response::new_ok(request.id, found.map(WorkspaceSymbolResponse::Flat))
                     }
                     InlayHintRequest::METHOD => {
                         let params: InlayHintParams = serde_json::from_value(request.params)?;
@@ -485,13 +504,123 @@ fn signature(src: &str, position: Position) -> Option<SignatureHelp> {
 
 /// `src`'s outline: its forms, `on start` or the id each defines, and a
 /// form's `on` sections inside it (a monster's); none while it doesn't
-/// read.
-fn outline(src: &str) -> Vec<DocumentSymbol> {
+/// read. With `src`'s `path`, an `(include "file")` has the file's
+/// outline in it (open files as they are in the editor), up to
+/// [`INCLUDES`] deep; an outline points only into its own file, so it's
+/// all at the include.
+fn outline(src: &str, path: Option<&Path>, open: &HashMap<PathBuf, String>) -> Vec<DocumentSymbol> {
+    outline_in(src, path, open, INCLUDES)
+}
+
+/// How deep includes go, as in the game's build.
+const INCLUDES: usize = 4;
+
+/// [`outline`], includes `left` deep.
+fn outline_in(
+    src: &str,
+    path: Option<&Path>,
+    open: &HashMap<PathBuf, String>,
+    left: usize,
+) -> Vec<DocumentSymbol> {
     let Ok(forms) = script::read(src) else {
         return Vec::new();
     };
     let lines: Vec<&str> = src.lines().collect();
-    symbols(&forms, Position::new(lines.len() as u32, 0), &lines, false)
+    let until = Position::new(lines.len() as u32, 0);
+    let mut found = symbols(&forms, until, &lines, false);
+    let includes = found.iter_mut().filter(|s| s.kind == SymbolKind::FILE);
+    for include in includes.filter(|_| left > 0) {
+        let Some(file) = path.and_then(|path| Some(path.parent()?.join(&include.name))) else {
+            continue;
+        };
+        let src = match open.iter().find(|(open, _)| same(open, &file)) {
+            Some((_, src)) => src.clone(),
+            None => std::fs::read_to_string(&file).unwrap_or_default(),
+        };
+        let mut inside = outline_in(&src, Some(&file), open, left - 1);
+        pin(&mut inside, include.range);
+        include.children = (!inside.is_empty()).then_some(inside);
+    }
+    found
+}
+
+/// The outlines of the scripts under `root` (open files as they are in
+/// the editor), what's at their top and the `on` sections in that,
+/// whose names have `query`'s letters in turn, whatever their case.
+fn workspace_symbols(
+    root: &Path,
+    query: &str,
+    open: &HashMap<PathBuf, String>,
+) -> Vec<SymbolInformation> {
+    let mut paths = Vec::new();
+    scripts(root, &mut paths);
+    let query = query.to_lowercase();
+    let wanted = |name: &str| {
+        let mut name = name.to_lowercase().chars().collect::<Vec<_>>().into_iter();
+        query.chars().all(|c| name.any(|n| n == c))
+    };
+    let mut found = Vec::new();
+    for path in paths {
+        let src = match open.iter().find(|(open, _)| same(open, &path)) {
+            Some((_, src)) => src.clone(),
+            None => std::fs::read_to_string(&path).unwrap_or_default(),
+        };
+        let (Ok(uri), Some(file)) = (Url::from_file_path(&path), path.file_name()) else {
+            continue;
+        };
+        let file = file.to_string_lossy();
+        #[allow(deprecated)]
+        let mut add = |symbol: &DocumentSymbol, within: &str| {
+            if wanted(&symbol.name) {
+                found.push(SymbolInformation {
+                    name: symbol.name.clone(),
+                    kind: symbol.kind,
+                    tags: None,
+                    deprecated: None,
+                    location: Location::new(uri.clone(), symbol.selection_range),
+                    container_name: Some(within.to_owned()),
+                });
+            }
+        };
+        // Includes' own are in their files.
+        for top in outline_in(&src, None, open, 0) {
+            add(&top, &file);
+            let within = format!("{file}: {}", top.name);
+            for inner in top.children.iter().flatten() {
+                if inner.kind == SymbolKind::EVENT {
+                    add(inner, &within);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The `.lisp` files under `dir`, but in hidden folders and `target`.
+fn scripts(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if name.starts_with('.') || name == "target" || name == "node_modules" {
+            continue;
+        }
+        if path.is_dir() {
+            scripts(&path, found);
+        } else if path.extension().is_some_and(|e| e == "lisp") {
+            found.push(path);
+        }
+    }
+}
+
+/// `symbols` and theirs all at `range`.
+fn pin(symbols: &mut [DocumentSymbol], range: Range) {
+    for symbol in symbols {
+        symbol.range = range;
+        symbol.selection_range = Range::new(range.start, range.start);
+        pin(symbol.children.as_deref_mut().unwrap_or_default(), range);
+    }
 }
 
 /// After each `{id}` in `src`'s text naming a const, the file's own or
@@ -625,6 +754,11 @@ fn symbols(
                 symbol(parts.get(1)).unwrap_or(head).to_owned(),
                 SymbolKind::CONSTANT,
             ),
+            // Its file's outline goes in it, see `outline`.
+            "include" => match parts.get(1) {
+                Some(script::Expr::Str(file, _)) => (file.clone(), SymbolKind::FILE),
+                _ => continue,
+            },
             // Not a box like the commands: a wrench.
             "test" => match parts.get(1) {
                 Some(script::Expr::Str(name, _)) => (name.clone(), SymbolKind::PROPERTY),
@@ -637,13 +771,14 @@ fn symbols(
         };
         let detail = match (head, parts.get(2)) {
             ("on", _) => None,
-            ("test", _) => Some(head.to_owned()),
+            ("test" | "include", _) => Some(head.to_owned()),
             (_, Some(script::Expr::Str(text, _))) => Some(format!("{head} \"{text}\"")),
             _ => Some(head.to_owned()),
         };
         let start = at(pos);
         let range = Range::new(start, lists.get(k + 1).map_or(until, |&(_, p)| at(p)));
         let children = match head {
+            "include" => Vec::new(),
             "on" => tree(&parts[1..], lines, In::Commands),
             "test" => tree(parts.get(2..).unwrap_or_default(), lines, In::Commands),
             _ if inner => Vec::new(),
@@ -1079,6 +1214,46 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
 mod tests {
     use super::*;
 
+    /// `src`'s outline, as of no file.
+    fn outline_of(src: &str) -> Vec<DocumentSymbol> {
+        outline(src, None, &HashMap::new())
+    }
+
+    /// An include's outline is in it, all at the include, the file as
+    /// it's open if it is; Ctrl+T finds what's in every script, each where
+    /// it is, `on` sections in what's at the top too.
+    #[test]
+    fn includes_outlined_and_symbols_found() {
+        let dir = std::env::temp_dir().join(format!("lsp-outline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (base, tests) = (dir.join("base.lisp"), dir.join("base.test.lisp"));
+        std::fs::write(&tests, "(test \"talks\" (interact))\n").unwrap();
+        let src = "(on interact (say \"Hi\"))\n\n(include \"base.test.lisp\")\n";
+        std::fs::write(&base, src).unwrap();
+        let found = outline(src, Some(&base), &HashMap::new());
+        assert_eq!(found[1].name, "base.test.lisp");
+        let inside = found[1].children.as_ref().expect("nothing in it");
+        assert_eq!(
+            (inside[0].name.as_str(), inside[0].range),
+            ("talks", found[1].range)
+        );
+        let open = HashMap::from([(tests.clone(), "(test \"walks\")".to_owned())]);
+        let found = outline(src, Some(&base), &open);
+        assert_eq!(found[1].children.as_ref().unwrap()[0].name, "walks");
+
+        let names = |query: &str| -> Vec<(String, PathBuf)> {
+            (workspace_symbols(&dir, query, &HashMap::new()).into_iter())
+                .map(|s| (s.name, s.location.uri.to_file_path().unwrap()))
+                .collect()
+        };
+        assert_eq!(names("TLK"), [("talks".to_owned(), tests.clone())]);
+        assert_eq!(
+            names("on inter"),
+            [("on interact".to_owned(), base.clone())]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     fn game(file: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../game")
@@ -1362,7 +1537,7 @@ mod tests {
     fn outlines() {
         let names =
             |symbols: &[DocumentSymbol]| symbols.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
-        let found = outline(
+        let found = outline_of(
             "(on start (hide))\n(on cast fire (say \"a\"))\n(on event chase (run right 3))\n",
         );
         assert_eq!(
@@ -1371,7 +1546,7 @@ mod tests {
         );
         assert_eq!(found[1].range.start.line, 1);
         // Down to every command.
-        let found = outline("(on touch\n  (when talked (say \"a ) b\") ; (\n  (heal 3)))\n");
+        let found = outline_of("(on touch\n  (when talked (say \"a ) b\") ; (\n  (heal 3)))\n");
         let when = &found[0].children.as_deref().unwrap()[0];
         assert_eq!(
             (when.name.as_str(), when.detail.as_deref()),
@@ -1387,7 +1562,7 @@ mod tests {
         assert_eq!(inside, [("say", Some("\"a ) b\"")), ("heal", Some("3"))]);
         // A question's answers by their text; a branch's condition apart.
         let src = "(on interact (ask \"Go?\" (\"Yes\" (when (has key) (say \"Ok\"))) (\"No\")))";
-        let found = outline(src);
+        let found = outline_of(src);
         let ask = &found[0].children.as_deref().unwrap()[0];
         assert_eq!(ask.kind, SymbolKind::ENUM);
         let answers = ask.children.as_deref().unwrap();
@@ -1426,7 +1601,7 @@ mod tests {
         // A pick's branches by their items.
         let src =
             "(on interact (pick-item \"What?\" (apple (say \"a\")) ((rice fish) (heal 1)) (else)))";
-        let found = outline(src);
+        let found = outline_of(src);
         let pick = &found[0].children.as_deref().unwrap()[0];
         assert_eq!(pick.kind, SymbolKind::ENUM);
         let picks = pick.children.as_deref().unwrap();
@@ -1434,7 +1609,7 @@ mod tests {
         assert_eq!(picks[0].kind, SymbolKind::ENUM_MEMBER);
         assert_eq!(names(picks[1].children.as_deref().unwrap()), ["heal"]);
         // A test by its name, its steps in it.
-        let found = outline("(test \"walks\" (walk-to orb) (interact))");
+        let found = outline_of("(test \"walks\" (walk-to orb) (interact))");
         let test = &found[0];
         assert_eq!(
             (test.name.as_str(), names(test.children.as_deref().unwrap())),
@@ -1453,7 +1628,7 @@ mod tests {
             Some(&["/game/maps/orb.lisp".into(), "walks".into()][..])
         );
         let monsters = std::fs::read_to_string(game("monsters.lisp")).unwrap();
-        let found = outline(&monsters);
+        let found = outline_of(&monsters);
         let kagemaru = found.iter().find(|s| s.name == "kagemaru").unwrap();
         assert_eq!(kagemaru.detail.as_deref(), Some("monster \"Kagemaru\""));
         let inside = names(kagemaru.children.as_deref().unwrap_or_default());

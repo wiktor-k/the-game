@@ -39,7 +39,12 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   tests by name (a wrench); down to every command, its icon saying what
   it is: a branch or loop, its condition, a question and its answers by
   their text, a `pick-item` and its branches by their items, what's said,
-  an `expect`.
+  an `expect`. An `(include "file")` has the file's outline in it, up to
+  4 deep; an outline only points into its own file, so those all go to
+  the include, and Ctrl+click on it opens the file.
+- Workspace symbols (Ctrl+T in VS Code): what's at the top of every
+  `.lisp` file in the workspace, and a monster's `on` sections, each in
+  its own file; open files as they're being written.
 - "▶ Run Test" over each `(test …)`: the command `gameScript.runTest`
   with the file and the test's name, which the VS Code extension runs as
   `just script-test file name`.
