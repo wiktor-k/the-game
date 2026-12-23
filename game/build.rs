@@ -2187,7 +2187,7 @@ fn convert_chest(
         None => "",
         _ => return Err("then must be script commands".into()),
     };
-    let take = format!("(do (open) {first} (set {flag}) (give {id} {count}) {then})");
+    let take = format!("(do (open) {first} (set {flag}) (give ({id} {count})) {then})");
     let take = match card {
         true => {
             let leave = say.unwrap_or_else(|| "\"Huh? Just a card.\"".into());
@@ -2303,7 +2303,7 @@ fn convert_plot(
     let mut have = Vec::new();
     let mut plant = String::new();
     for (seed, planted, crop, n) in &seeds {
-        harvest += &format!("(when {planted} (clear {planted}) (give {crop} {n}))");
+        harvest += &format!("(when {planted} (clear {planted}) (give ({crop} {n})))");
         growing.push(planted.clone());
         have.push(format!("(has {seed})"));
         plant += &format!(
@@ -2342,7 +2342,7 @@ fn convert_plot(
                 return Err(format!("unknown item {item}"));
             }
             format!(
-                "(on interact (if {flag} {empty} (do (set {flag}) (give {item} 1) {then}))) \
+                "(on interact (if {flag} {empty} (do (set {flag}) (give {item}) {then}))) \
                  (on cast (when {flag} {care_ask}))"
             )
         }

@@ -20,7 +20,7 @@
 
 (test "a bolt at the orb powers the mine once both breaks are bridged"
   (no-monsters)
-  (give thunder-scroll 2)
+  (give (thunder-scroll 2))
   ; The east break: a block right, another up three.
   (walk-to 46 8)
   (push right)

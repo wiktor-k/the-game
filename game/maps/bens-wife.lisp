@@ -6,12 +6,7 @@
       (say "Ben gave you some of his yakitori? He must like you.")
       (say "Ben's out in the garden, tending the cabbages."))
     (say "Do you play cards? Here, take my old ones.")
-    (give card-case)
-    (give mouse-card)
-    (give slime-card)
-    (give larva-card)
-    (give mushroom-card)
-    (give bat-card)
+    (give card-case mouse-card slime-card larva-card mushroom-card bat-card)
     (say
       "An arrow takes the card unless that one points back: then the stronger wins."))
   ; An errand: three carrots for her soup, a rare seed for them.

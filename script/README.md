@@ -369,17 +369,22 @@ flute, NPCs within `SONG_REACH` run their `(on song id …)`.
 ## `give`, `take`
 
 ```
-(give item n)
+(give item …)
+(give (item n) …)
 (take item n)
 (take picked)
 ```
 
-Map. `n` is optional, 1 by default. `(take picked)` takes one of what the
-last `pick-item` got. A card is given only if the player has the Cards
-(`card-case`).
+Map. `give` gives one of each item or card named, or `n` of one named
+with its count, up to 8 at once: the items first, then the cards. The
+last item is held up. `take`'s `n` is optional, 1 by default. `(take
+picked)` takes one of what the last `pick-item` got. A card is given only
+if the player has the Cards (`card-case`), so the Cards and cards can
+come together.
 
 ```lisp
-(give turnip-seeds 3)
+(give (turnip-seeds 3) carrot-seeds)
+(give card-case mouse-card slime-card)
 ```
 
 ## `give-money`, `take-money`

@@ -32,8 +32,7 @@
               (take picked)
               (say "Mmm! I feel alive again. Thank you!"
                    "Here, take my rod. I've had enough fishing for a while.")
-              (give fishing-rod)
-              (give worms 10)
+              (give (worms 10) fishing-rod)
               (say "Face the water and press A. When the float dips, pull, quick!"
                    "A worm a cast. When they run out, I've got more.")
               (set fed-fisher))))
@@ -41,8 +40,7 @@
   (face down))
 
 (test "her rod for any food"
-  (give apple)
-  (give permit)
+  (give apple permit)
   (at fisher)
   (interact)
   (expect (said "starving"))

@@ -136,7 +136,7 @@
   </object>
   <object id="14" gid="1189" x="112" y="112" width="16" height="16">
    <properties>
-    <property name="script" value="(on interact (give egg 3) (set got-eggs))"/>
+    <property name="script" value="(on interact (give (egg 3)) (set got-eggs))"/>
     <property name="unless" value="got-eggs"/>
    </properties>
   </object>

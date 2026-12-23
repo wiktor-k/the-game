@@ -1,7 +1,7 @@
 ; Cards for the card game.
 ;
 ; (card id "Name" "Sprite" (strength n) (arrows dir ...) "About it.")
-; - id: name used in scripts, e.g. (give slime-card 2), (drop slime-card 5)
+; - id: name used in scripts, e.g. (give (slime-card 2)), (drop slime-card 5)
 ;   in a monster's (on dead ...), or a chest's chest property. Without the
 ;   Cards (the card-case item) none come in: chests with a card stay shut until then.
 ; - Name: shown in the game, at most 11 letters.

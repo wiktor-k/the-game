@@ -2507,7 +2507,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         });
     };
     Some(match (head, n) {
-        ("give" | "take" | "has" | "picked" | "drop" | "steal" | "use", 0) => Arg::Item,
+        ("take" | "has" | "picked" | "drop" | "steal" | "use", 0) | ("give", _) => Arg::Item,
         ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag",
@@ -2725,6 +2725,9 @@ impl Cmp {
         }
     }
 }
+
+/// Most things one `(give …)` gives.
+const MAX_GIVEN: usize = 8;
 
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
@@ -3975,19 +3978,34 @@ impl<'a> Compiler<'a> {
                     Op::TakeGold(gold)
                 });
             }
-            "give" if let Some(card) = args.first().and_then(|id| self.card(id)) => {
-                arity(1..=2)?;
-                let count = args.get(1).map_or(Ok(1), |n| int(n, 1..=99))?;
-                self.ops.push(Op::GiveCard(card, count as u8));
+            "give" => {
+                if let [_, Expr::Int(n, _)] = args {
+                    return Err(format!(
+                        "line {line}: (give item {n}) is now (give (item {n}))"
+                    ));
+                }
+                arity(1..=MAX_GIVEN)?;
+                // Items first, then cards: the Cards given with them hold
+                // them.
+                let (mut items, mut cards) = (Vec::new(), Vec::new());
+                for arg in args {
+                    let (id, count) = match arg {
+                        Expr::List(pair, _) if let [id, n] = pair.as_slice() => {
+                            (id, int(n, 1..=99)? as u8)
+                        }
+                        _ => (arg, 1),
+                    };
+                    match self.card(id) {
+                        Some(card) => cards.push(Op::GiveCard(card, count)),
+                        None => items.push(Op::Give(self.item(id)?, count)),
+                    }
+                }
+                self.ops.extend(items.into_iter().chain(cards));
             }
-            "give" | "take" => {
+            "take" => {
                 arity(1..=2)?;
                 let (item, count) = self.item_count(args)?;
-                self.ops.push(if head == "give" {
-                    Op::Give(item, count)
-                } else {
-                    Op::Take(item, count)
-                });
+                self.ops.push(Op::Take(item, count));
             }
             "end" => {
                 arity(0..=0)?;
@@ -6421,14 +6439,14 @@ mod tests {
             err(r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a)"#).contains("becomes")
         );
         let script = compile(
-            "(on interact (give rin-card) (give slime-card 2) (give potion))",
+            "(on interact (give rin-card (slime-card 2) potion))",
             &mut Flags::default(),
             defs(),
         )
         .unwrap();
         assert_eq!(
             &script.ops[..3],
-            &[Op::GiveCard(1, 1), Op::GiveCard(0, 2), Op::Give(0, 1)]
+            &[Op::Give(0, 1), Op::GiveCard(1, 1), Op::GiveCard(0, 2)]
         );
         let slime = monsters_of(
             r#"(monster s "S" "Slime" (hp 5) (speed 3) (on dead (drop slime-card 5)))"#,

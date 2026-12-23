@@ -84,8 +84,7 @@
 
 (test "a cookie's fortune; no key on offer"
   (map village)
-  (give cookie)
-  (give small-key)
+  (give cookie small-key)
   (at frog)
   (interact)
   (answer "Offer")

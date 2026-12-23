@@ -693,6 +693,8 @@ pub struct World<'a> {
     pub warp: &'a mut Option<&'static Warp>,
     /// Set when a script heals the party, to show it.
     pub healed: &'a mut bool,
+    /// The item a script gave last, to hold up.
+    pub given: &'a mut Option<usize>,
     /// A battle a script asks for.
     pub fight: &'a mut Fight,
     /// For `(one-of …)`.
@@ -1194,7 +1196,10 @@ impl Npc {
                 Op::Wait(ticks) => thread.wait = Wait::Ticks(ticks),
                 Op::Set(flag) => world.flags[usize::from(flag)] = true,
                 Op::Clear(flag) => world.flags[usize::from(flag)] = false,
-                Op::Give(item, count) => items::add(&mut world.inventory[usize::from(item)], count),
+                Op::Give(item, count) => {
+                    items::add(&mut world.inventory[usize::from(item)], count);
+                    *world.given = Some(usize::from(item));
+                }
                 Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
                     for _ in 0..count {
                         let new = crate::cards::Card::new(usize::from(card), world.rng);

@@ -480,6 +480,9 @@ pub struct Game {
     /// while it's up or a moment after, for X to open the bag on, and
     /// ticks left after it's gone.
     recent: Option<(usize, u16)>,
+    /// The item a script gave last, held up when it comes in: the last of
+    /// several given at once.
+    given: Option<usize>,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<npc::Shop>,
     /// A script waits for the Cards opened to give cards away, `give`, to
@@ -824,6 +827,7 @@ impl Game {
             lead: None,
             notes: heapless::Deque::new(),
             recent: None,
+            given: None,
             note_ticks: 0,
             shop: None,
             giving: false,
@@ -1824,11 +1828,14 @@ impl Game {
             gains.retain(|g| !is_card(g));
             let _ = gains.push((Gain::Cards, count));
         }
-        // The first item, held up for all to see.
-        let item = gains.iter().find_map(|&(gain, _)| match gain {
+        // The item given last, or the first, held up for all to see.
+        let given = self.given.take();
+        let got = |i: usize| gains.iter().any(|&(gain, _)| gain == Gain::Item(i));
+        let first = gains.iter().find_map(|&(gain, _)| match gain {
             Gain::Item(i) => Some(i),
             _ => None,
         });
+        let item = given.filter(|&i| got(i)).or(first);
         if let Some(item) = item
             && self.battle.is_none()
             && self.fishing.is_none()
@@ -2967,6 +2974,7 @@ impl Game {
                 pick: &mut self.pick,
                 warp: &mut warp,
                 healed: &mut healed,
+                given: &mut self.given,
                 fight: &mut self.fight,
                 rng: &mut self.rng,
                 weather: &mut self.weather,
@@ -5486,7 +5494,8 @@ mod tests {
             tap(&mut game, PRESS_A);
         }
         assert!(game.dialogue.is_none());
-        // The cards she gave held up, one after another.
+        // The Cards she gave, with cards in them, held up.
+        assert_eq!(game.holding.map(|(item, _)| item), Some(assets::CARD_CASE));
         for _ in 0..600 {
             if game.holding.is_none() {
                 break;

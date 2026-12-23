@@ -3,4 +3,4 @@
     (say "Hey! No shoplifting!")
     (do
       (set shop-basket)
-      (give apple 3))))
+      (give (apple 3)))))
