@@ -1953,7 +1953,12 @@ fn convert_npc(
         .compile_with(&source, Some(dir), &props)
         .map_err(named)?;
     // Its tests, each once, on its map if it names one, else the first.
-    for test in script::tests(&source, Some(dir)).map_err(named)? {
+    let defs = script::Defs {
+        consts: &ctx.consts,
+        characters: &ctx.characters,
+        ..script::Defs::default()
+    };
+    for test in script::tests(&source, Some(dir), defs).map_err(named)? {
         let file = match (&test.file, &file) {
             (Some(included), _) => dir.join(included).display().to_string(),
             (None, Some(path)) => path.display().to_string(),

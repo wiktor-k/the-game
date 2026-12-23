@@ -316,8 +316,30 @@ pub fn name_definition(root: &Path, name: &str) -> Option<(PathBuf, usize, usize
     defined_in(&[root.join("consts.lisp"), root.join("party.lisp")], name)
 }
 
-/// What `{name}` says, to show.
-pub fn describe_name(name: &str, data: &Data) -> Option<String> {
+/// The `(const id "text")` names of the script `src`, for `{id}` in it.
+pub fn own_consts(src: &str) -> Vec<(String, String)> {
+    (script::read(src).ok())
+        .and_then(|forms| script::local_consts(&forms).ok())
+        .unwrap_or_default()
+}
+
+/// Where the script `src` defines `name` with `(const …)`: line and
+/// column (bytes) of the name, from 0.
+pub fn own_const_at(src: &str, name: &str) -> Option<(usize, usize)> {
+    src.lines().enumerate().find_map(|(n, line)| {
+        let mut words = line
+            .trim_start()
+            .strip_prefix("(const ")?
+            .split_whitespace();
+        (words.next() == Some(name)).then(|| (n, line.find("(const ").unwrap_or(0) + 7))
+    })
+}
+
+/// What `{name}` says, to show: the script `src`'s own const first.
+pub fn describe_name(name: &str, src: &str, data: &Data) -> Option<String> {
+    if let Some((_, text)) = own_consts(src).iter().find(|(id, _)| id == name) {
+        return Some(format!("**{text}** (this file)"));
+    }
     if let Some((_, text)) = data.consts.iter().find(|(id, _)| id == name) {
         return Some(format!("**{text}** (`consts.lisp`)"));
     }
@@ -325,16 +347,18 @@ pub fn describe_name(name: &str, data: &Data) -> Option<String> {
     Some(format!("**{}** (a character's name)", c.name))
 }
 
-/// What could go in `{…}`: the consts, then the characters' names.
-pub fn names(data: &Data) -> Vec<CompletionItem> {
+/// What could go in `{…}` in the script `src`: its own consts, the
+/// consts, then the characters' names.
+pub fn names(src: &str, data: &Data) -> Vec<CompletionItem> {
     let item = |label: &str, detail: &str, k| CompletionItem {
         label: label.to_owned(),
         kind: Some(k),
         detail: Some(detail.to_owned()),
         ..CompletionItem::default()
     };
-    let consts =
-        (data.consts.iter()).map(|(id, text)| item(id, text, CompletionItemKind::CONSTANT));
+    let own = own_consts(src);
+    let consts = (own.iter().chain(&data.consts))
+        .map(|(id, text)| item(id, text, CompletionItemKind::CONSTANT));
     let characters =
         (data.characters.iter()).map(|c| item(&c.id, &c.name, CompletionItemKind::CLASS));
     consts.chain(characters).collect()

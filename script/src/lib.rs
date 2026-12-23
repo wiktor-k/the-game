@@ -2548,10 +2548,26 @@ pub struct Defs<'a> {
 
 /// Names written into text as `{id}`, from `(const id "text")` forms.
 pub fn consts(src: &str) -> Result<Vec<(String, String)>, String> {
+    let forms = read(src)?;
+    if let Some(other) = forms.iter().find(|e| !is_const(e)) {
+        let line = form(other).map_or(Pos::default(), |(_, _, line)| line);
+        return Err(format!("line {line}: expected (const id \"text\")"));
+    }
+    local_consts(&forms)
+}
+
+/// Whether `expr` is a `(const …)` form.
+fn is_const(expr: &Expr) -> bool {
+    form(expr).is_ok_and(|(head, _, _)| head == "const")
+}
+
+/// The names `(const id "text")` forms among `forms` give, for `{id}` in
+/// text: `consts.lisp`'s, or a script file's own, for its text and tests.
+pub fn local_consts(forms: &[Expr]) -> Result<Vec<(String, String)>, String> {
     let mut list: Vec<(String, String)> = Vec::new();
-    for expr in read(src)? {
-        let (head, args, line) = form(&expr)?;
-        let ("const", [id, text]) = (head, args) else {
+    for expr in forms.iter().filter(|e| is_const(e)) {
+        let (_, args, line) = form(expr)?;
+        let [id, text] = args else {
             return Err(format!("line {line}: expected (const id \"text\")"));
         };
         let id = symbol(id)?;
@@ -2561,6 +2577,69 @@ pub fn consts(src: &str) -> Result<Vec<(String, String)>, String> {
         list.push((id.to_owned(), ascii(string(text)?, line)?.to_owned()));
     }
     Ok(list)
+}
+
+/// `text` with each `{id}` written out as `find` names it; one it doesn't
+/// name is an error, or with `keep`, left as it is.
+fn fill<'a>(
+    text: &str,
+    line: Pos,
+    find: impl Fn(&str) -> Option<&'a str>,
+    keep: bool,
+) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else {
+            return Err(format!("line {line}: a {{ without a }}"));
+        };
+        let id = &rest[open + 1..open + close];
+        out += &rest[..open];
+        match find(id) {
+            Some(name) => out += name,
+            None if keep => out += &rest[open..=open + close],
+            None => return Err(format!("line {line}: unknown name {{{id}}}")),
+        }
+        rest = &rest[open + close + 1..];
+    }
+    out += rest;
+    Ok(out)
+}
+
+/// The names for `{id}` in a script file's text, from its `forms`: its
+/// own `(const …)` (their text may name the rest), `consts.lisp`'s, and
+/// the characters'.
+fn names(forms: &[Expr], defs: Defs) -> Result<Vec<(String, String)>, String> {
+    let globals: Vec<(String, String)> = (defs.consts.iter().cloned())
+        .chain((defs.characters.iter()).map(|c| (c.id.clone(), c.name.clone())))
+        .collect();
+    let mut names = Vec::new();
+    for (id, text) in local_consts(forms)? {
+        let find = |id: &str| {
+            globals
+                .iter()
+                .find(|(n, _)| n == id)
+                .map(|(_, t)| t.as_str())
+        };
+        names.push((id, fill(&text, Pos::default(), find, false)?));
+    }
+    names.extend(globals);
+    Ok(names)
+}
+
+/// `expr` with `{id}` in its text written out as `names` has it.
+fn fill_all(expr: &Expr, names: &[(String, String)]) -> Result<Expr, String> {
+    let find = |id: &str| names.iter().find(|(n, _)| n == id).map(|(_, t)| t.as_str());
+    Ok(match expr {
+        Expr::Str(text, line) => Expr::Str(fill(text, *line, find, false)?, *line),
+        Expr::List(list, line) => Expr::List(
+            list.iter()
+                .map(|e| fill_all(e, names))
+                .collect::<Result<_, _>>()?,
+            *line,
+        ),
+        other => other.clone(),
+    })
 }
 
 /// A number: a constant, the money there is, how many of an item are in
@@ -2802,9 +2881,20 @@ pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x
 
 /// The tests in `src` and the files it includes (from `dir`), see
 /// [`Test`]; anything but `(test …)` and `(include …)` skipped.
-pub fn tests(src: &str, dir: Option<&std::path::Path>) -> Result<Vec<Test>, String> {
+pub fn tests(src: &str, dir: Option<&std::path::Path>, defs: Defs) -> Result<Vec<Test>, String> {
     let mut tests = Vec::new();
-    for expr in read(src)? {
+    let forms = read(src)?;
+    let names = names(&forms, defs)?;
+    for expr in forms {
+        let Ok((head, ..)) = form(&expr) else {
+            continue;
+        };
+        // `{id}` in a test's text as in the script's.
+        let expr = if head == "test" {
+            fill_all(&expr, &names)?
+        } else {
+            expr
+        };
         let Ok((head, args, line)) = form(&expr) else {
             continue;
         };
@@ -2815,7 +2905,8 @@ pub fn tests(src: &str, dir: Option<&std::path::Path>) -> Result<Vec<Test>, Stri
                 };
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
-                let included = self::tests(&src, Some(dir)).map_err(|e| format!("{file}: {e}"))?;
+                let included =
+                    self::tests(&src, Some(dir), defs).map_err(|e| format!("{file}: {e}"))?;
                 tests.extend(included.into_iter().map(|test| Test {
                     file: test.file.clone().or_else(|| Some(file.to_owned())),
                     ..test
@@ -3003,6 +3094,7 @@ fn compile_with(
         cards: defs.cards,
         characters: defs.characters,
         consts: defs.consts,
+        names: Vec::new(),
         props: defs.props,
         sounds: defs.sounds,
         songs: defs.songs,
@@ -3068,6 +3160,9 @@ struct Compiler<'a> {
     cards: &'a [Card],
     characters: &'a [Character],
     consts: &'a [(String, String)],
+    /// The names for `{id}` in the file being compiled, its own
+    /// `(const …)` first, see [`names`].
+    names: Vec<(String, String)>,
     /// The object's properties, for `prop:name`.
     props: &'a [(String, String)],
     sounds: &'a [String],
@@ -3239,8 +3334,15 @@ impl<'a> Compiler<'a> {
         dir: Option<&std::path::Path>,
         depth: usize,
     ) -> Result<(), String> {
-        for expr in read(src)? {
-            let expr = self.named(&expr)?;
+        let forms = read(src)?;
+        let defs = Defs {
+            consts: self.consts,
+            characters: self.characters,
+            ..Defs::default()
+        };
+        let outer = core::mem::replace(&mut self.names, names(&forms, defs)?);
+        for expr in forms.iter().filter(|e| !is_const(e)) {
+            let expr = self.named(expr)?;
             let (head, args, line) = form(&expr)?;
             if head == "include" {
                 let ([file], Some(dir)) = (args, dir) else {
@@ -3262,6 +3364,7 @@ impl<'a> Compiler<'a> {
             }
             self.section(script, &expr)?;
         }
+        self.names = outer;
         Ok(())
     }
 
@@ -3395,8 +3498,9 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `expr` with `{id}` in its text written out: a name from
-    /// `consts.lisp`, or a character's, `{rin}` for "Rin"; and each
+    /// `expr` with `{id}` in its text written out: the file's own
+    /// `(const …)`, a name from `consts.lisp`, or a character's, `{rin}`
+    /// for "Rin"; and each
     /// `prop:name` the object's property `name`, which must be there: one
     /// word, number or "text", not a fragment of script.
     fn named(&self, expr: &Expr) -> Result<Expr, String> {
@@ -3416,31 +3520,28 @@ impl<'a> Compiler<'a> {
                     }
                 }
             }
+            // Outside a file's sections (a monster's), the global names.
             Expr::Str(text, line) if text.contains('{') => {
-                let mut out = String::new();
-                let mut rest = text.as_str();
-                while let Some(open) = rest.find('{') {
-                    let Some(close) = rest[open..].find('}') else {
-                        return Err(format!("line {line}: a {{ without a }}"));
-                    };
-                    let id = &rest[open + 1..open + close];
-                    let consts = self
-                        .consts
+                let find = |id: &str| {
+                    let own = self
+                        .names
                         .iter()
-                        .map(|(id, name)| (id.as_str(), name.as_str()));
-                    let characters = self
-                        .characters
-                        .iter()
-                        .map(|c| (c.id.as_str(), c.name.as_str()));
-                    let Some((_, name)) = consts.chain(characters).find(|&(n, _)| n == id) else {
-                        return Err(format!("line {line}: unknown name {{{id}}}"));
+                        .find(|(n, _)| n == id)
+                        .map(|(_, t)| t.as_str());
+                    let global = || {
+                        self.consts
+                            .iter()
+                            .find(|(n, _)| n == id)
+                            .map(|(_, t)| t.as_str())
                     };
-                    out += &rest[..open];
-                    out += name;
-                    rest = &rest[open + close + 1..];
-                }
-                out += rest;
-                Expr::Str(out, *line)
+                    let character = || {
+                        (self.characters.iter())
+                            .find(|c| c.id == id)
+                            .map(|c| c.name.as_str())
+                    };
+                    own.or_else(global).or_else(character)
+                };
+                Expr::Str(fill(text, *line, find, false)?, *line)
             }
             Expr::List(list, line) => Expr::List(
                 list.iter()
@@ -5109,7 +5210,7 @@ mod tests {
   (press a 2))"#;
         let script = compile(src, &mut Flags::default(), defs()).unwrap();
         assert!(script.talk.is_some());
-        let test = &super::tests(src, None).unwrap()[0];
+        let test = &super::tests(src, None, Defs::default()).unwrap()[0];
         assert_eq!(
             (test.name.as_str(), test.map.as_deref()),
             ("says hi", Some("village"))
@@ -5127,7 +5228,7 @@ mod tests {
             ]
         );
         assert_eq!(test.steps[1].line, Pos::new(5, 3));
-        let err = |src: &str| super::tests(src, None).unwrap_err();
+        let err = |src: &str| super::tests(src, None, Defs::default()).unwrap_err();
         assert!(err(r#"(test "t" (talk) (map village))"#).contains("first"));
         assert!(err(r#"(test "t" (press z))"#).contains("a button"));
         assert!(err(r#"(test "t" (talk 2))"#).contains("other arguments"));
@@ -5676,6 +5777,27 @@ mod tests {
         assert!(err(r#"(on interact (say "{nobody}"))"#).contains("unknown name {nobody}"));
         assert!(err(r#"(on interact (say "{town"))"#).contains("without"));
         assert!(consts(r#"(const a "A") (const a "B")"#).is_err());
+        assert!(consts(r#"(const a "A") (on talk)"#).is_err());
+    }
+
+    /// A script's own `(const …)`: for its text, before `consts.lisp`'s,
+    /// and its tests' text; not for another file's.
+    #[test]
+    fn a_scripts_own_names() {
+        let src = r#"(const hello "Hello from {town}?")
+            (const town "Here")
+            (on interact (say "{hello}"))
+            (test "greets" (talk) (expect (said "{hello}")) (expect (said "{rin}")))"#;
+        assert_eq!(talk(src, &mut State::default()), ["Hello from Ashby?"]);
+        let test = &tests(src, None, defs()).unwrap()[0];
+        assert_eq!(
+            test.steps[1].does,
+            TestDoes::Said("Hello from Ashby?".into(), true)
+        );
+        assert_eq!(test.steps[2].does, TestDoes::Said("Rin".into(), true));
+        let other = r#"(on interact (say "{hello}"))"#;
+        let err = compile(other, &mut Flags::default(), defs()).unwrap_err();
+        assert!(err.contains("unknown name {hello}"));
     }
 
     /// A choice offered only (when …) or (unless …): the question once for

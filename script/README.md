@@ -40,8 +40,12 @@ commands run in order:
 ```
 
 `{id}` in any text is a name, written in when the script is built: a
-`(const id "text")` from `game/consts.lisp`, or a character's (`{rin}` is
-"Rin").
+`(const id "text")` at the top level of the script's own file, one from
+`game/consts.lisp`, or a character's (`{rin}` is "Rin"). A file's own
+names are for its text and its tests, so a line said and checked is
+written once: `(const hello "Back again?")`, `(say "{hello}")`,
+`(expect (said "{hello}"))`. Their text may name the others, not each
+other.
 
 `prop:name` anywhere in a map object's script is that object's property
 `name` (a string, file or int property), written in when the script is

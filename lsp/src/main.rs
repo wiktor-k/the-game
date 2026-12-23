@@ -22,7 +22,7 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     CodeActionRequest, CodeLensRequest, Completion, DocumentSymbolRequest, Formatting,
-    GotoDefinition, HoverRequest, References, Request as _, SignatureHelpRequest,
+    GotoDefinition, HoverRequest, InlayHintRequest, References, Request as _, SignatureHelpRequest,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
@@ -31,10 +31,11 @@ use lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, Location, MarkupContent, MarkupKind, OneOf, ParameterInformation,
-    ParameterLabel, Position, PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities,
-    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolKind,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
+    HoverProviderCapability, InlayHint, InlayHintLabel, InlayHintParams, Location, MarkupContent,
+    MarkupKind, OneOf, ParameterInformation, ParameterLabel, Position, PublishDiagnosticsParams,
+    Range, ReferenceParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions,
+    SignatureHelpParams, SignatureInformation, SymbolKind, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -50,6 +51,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         code_lens_provider: Some(CodeLensOptions {
             resolve_provider: Some(false),
         }),
+        inlay_hint_provider: Some(OneOf::Left(true)),
         signature_help_provider: Some(SignatureHelpOptions {
             trigger_characters: Some(vec![" ".into(), "(".into()]),
             ..SignatureHelpOptions::default()
@@ -133,6 +135,20 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                         let params: DocumentSymbolParams = serde_json::from_value(request.params)?;
                         let found = open.get(&params.text_document.uri).map(|src| outline(src));
                         Response::new_ok(request.id, found.map(DocumentSymbolResponse::Nested))
+                    }
+                    InlayHintRequest::METHOD => {
+                        let params: InlayHintParams = serde_json::from_value(request.params)?;
+                        let uri = params.text_document.uri;
+                        let root = (uri.to_file_path().ok()).and_then(|path| {
+                            path.ancestors()
+                                .find(|dir| dir.join("items.lisp").is_file())
+                                .map(Path::to_path_buf)
+                        });
+                        let found = (open.get(&uri)).map(|src| {
+                            let data = root.map(|root| data(&root, &files(&open)));
+                            inlay_hints(src, &data.unwrap_or_default())
+                        });
+                        Response::new_ok(request.id, found)
                     }
                     CodeLensRequest::METHOD => {
                         let params: CodeLensParams = serde_json::from_value(request.params)?;
@@ -218,7 +234,9 @@ fn completions(
         .find(|dir| dir.join("items.lisp").is_file());
     // In text, after a `{`: the names it can be.
     if complete::placeholder_begun(src, at).is_some() {
-        return root.map_or_else(Vec::new, |root| complete::names(&data(root, &files(open))));
+        return root.map_or_else(Vec::new, |root| {
+            complete::names(src, &data(root, &files(open)))
+        });
     }
     let (head, n, parent, _) = complete::context(src, at);
     let Some(kind) = script::arg(head.as_deref(), n, parent.as_deref()) else {
@@ -246,7 +264,7 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
         .find(|dir| dir.join("items.lisp").is_file())?;
     let data = data(root, &files(open));
     let text = match complete::placeholder(src, at) {
-        Some((_, name)) => complete::describe_name(name, &data)?,
+        Some((_, name)) => complete::describe_name(name, src, &data)?,
         None => {
             let (start, word) = complete::word_at(src, at)?;
             // Where a form starts: a command.
@@ -283,7 +301,10 @@ fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
     let root = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())?;
+    let own =
+        complete::placeholder(src, at).and_then(|(_, name)| complete::own_const_at(src, name));
     let (file, n, i) = match complete::placeholder(src, at) {
+        Some(_) if let Some((n, i)) = own => (path.to_path_buf(), n, i),
         Some((_, name)) => complete::name_definition(root, name)?,
         None => {
             let (start, word) = complete::word_at(src, at)?;
@@ -472,6 +493,59 @@ fn outline(src: &str) -> Vec<DocumentSymbol> {
     let lines: Vec<&str> = src.lines().collect();
     symbols(&forms, Position::new(lines.len() as u32, 0), &lines, false)
 }
+
+/// After each `{id}` in `src`'s text naming a const, the file's own or
+/// `consts.lisp`'s, its text: up to [`HINT`] letters of it.
+fn inlay_hints(src: &str, data: &complete::Data) -> Vec<InlayHint> {
+    let own = complete::own_consts(src);
+    let text = |id: &str| {
+        (own.iter().chain(&data.consts))
+            .find(|(n, _)| n == id)
+            .map(|(_, t)| t)
+    };
+    let mut hints = Vec::new();
+    let (mut string, mut escaped) = (false, false);
+    for (n, line) in src.lines().enumerate() {
+        let mut units = 0;
+        for (i, c) in line.char_indices() {
+            units += c.len_utf16();
+            match c {
+                _ if escaped => escaped = false,
+                '\\' if string => escaped = true,
+                '"' => string = !string,
+                ';' if !string => break,
+                '{' if string => {
+                    let Some(close) = line[i..].find('}') else {
+                        continue;
+                    };
+                    let Some(said) = text(&line[i + 1..i + close]) else {
+                        continue;
+                    };
+                    let shown = match said.chars().count() > HINT {
+                        true => format!("{}…", said.chars().take(HINT).collect::<String>()),
+                        false => said.clone(),
+                    };
+                    let end = units + line[i + 1..=i + close].encode_utf16().count();
+                    hints.push(InlayHint {
+                        position: Position::new(n as u32, end as u32),
+                        label: InlayHintLabel::String(shown),
+                        kind: None,
+                        text_edits: None,
+                        tooltip: None,
+                        padding_left: Some(true),
+                        padding_right: Some(true),
+                        data: None,
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    hints
+}
+
+/// The most letters of a const's text an inlay hint shows.
+const HINT: usize = 24;
 
 /// "▶ Run Test" over each `(test …)` in `src`, the file at `path`: the
 /// editor runs the command, `gameScript.runTest` with the file and the
@@ -995,7 +1069,7 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     defs.props = &props;
     script::compile(src, &mut flags, defs)?;
     // Its tests, as far as they can be checked off the map.
-    for test in script::tests(src, path.parent())? {
+    for test in script::tests(src, path.parent(), defs)? {
         test.compile(&mut flags, defs)?;
     }
     Ok(())
@@ -1330,6 +1404,25 @@ mod tests {
             [("has", SymbolKind::BOOLEAN), ("say", SymbolKind::STRING)]
         );
         assert_eq!(when.kind, SymbolKind::OPERATOR);
+        // A const's text after its name, cut short.
+        let data = complete::Data {
+            consts: vec![("town".into(), "Ashby".into())],
+            ..complete::Data::default()
+        };
+        let src = "(const hi \"Welcome, welcome, welcome to here\")\n(on talk (say \"{hi} {town}! {rin}\"))";
+        let hints: Vec<(u32, u32, String)> = (inlay_hints(src, &data).into_iter())
+            .map(|h| match h.label {
+                InlayHintLabel::String(s) => (h.position.line, h.position.character, s),
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(
+            hints,
+            [
+                (1, 19, "Welcome, welcome, welcom…".into()),
+                (1, 26, "Ashby".into())
+            ]
+        );
         // A pick's branches by their items.
         let src =
             "(on interact (pick-item \"What?\" (apple (say \"a\")) ((rice fish) (heal 1)) (else)))";

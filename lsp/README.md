@@ -29,9 +29,11 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   `script/README.md`.
 - References: everywhere an id or flag is used, whole, in the scripts and
   maps (`.tmx` too), open files as they're being written.
-- Names in text, `{rin}`: go to their definition (`consts.lisp`, else a
-  character in `party.lisp`, as the compiler looks), what they say on
-  hover, their uses as references, and completion after a `{`.
+- Names in text, `{rin}`: go to their definition (the file's own
+  `(const …)`, `consts.lisp`, else a character in `party.lisp`, as the
+  compiler looks), what they say on hover, their uses as references, and
+  completion after a `{`. An inlay hint after a const's name shows its
+  text, cut short.
 - Outline: a file's forms, `on start`, `on event chase`, or the id each
   defines (`apple`, `kagemaru`), a monster's `on` sections inside it,
   tests by name (a wrench); down to every command, its icon saying what
