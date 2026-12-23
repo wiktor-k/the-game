@@ -7,8 +7,12 @@
 
 ## Next
 
-- Tests to Lisp (agreed 2026-12-18, partly done): about 70 Rust tests in
-  `game/src/lib.rs` still play the real maps. Content ones go to the NPC's
+- Tests to Lisp (agreed 2026-12-18, all of them 2026-12-23, started): 76
+  Rust tests in `game/src/lib.rs` still play the real maps. Some need
+  more of the test language first: a condition for what's worn, for a
+  shop, menu, fight or game of cards being up, `said` inside `or`; the
+  statue's 300 rubs and the battles' numbers stay Rust tests of
+  mechanics, on maps made in the test. Content ones go to the NPC's
   `.lisp` file as `(test …)`, its script moved out of the map
   (a `script` file property); mechanics ones (bridges, railings,
   doorways, followers, wanderers, music on load, saving, battle rules)
