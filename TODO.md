@@ -9,11 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- CI checks (agreed 2026-12-23): `.github/workflows/check.yml`, on
-  pushes to `main` and on pull requests, beside the Pages workflow: the
-  toolchain from `rust-toolchain.toml` plus `wasm32-unknown-unknown`, a
-  cargo cache, then `just ci` (as `check`, but `cargo fmt --all --check`
-  instead of formatting), `just firmware` and `just web`.
 - `just size` (agreed 2026-12-23): builds the firmware and prints its
   flash use (`.text`, `.rodata`, `.data`) and RAM use (`.data`, `.bss`),
   each of what the RP2350 has (16 MB flash, 4 MB with `flash-4m`; 520 KB
