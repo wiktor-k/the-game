@@ -129,7 +129,9 @@ Well defined: each is built once the owner says go.
   living there; mocked up: a sketch and a tile mock-up, shared in chat,
   not in the repository). Claude paints it, last: once everything else
   here is done and the design is figured out further. In painting:
-  forest all around the town; houses joined, wall to wall, some opening
+  forest all around the town, and trees, bushes and flowers filling the
+  gaps between houses, a step clear of streets and doors (no bare grass
+  left); houses joined, wall to wall, some opening
   into each other inside, so they don't all look alike; every
   multi-tile thing whole, none cut in half (the mock-up has some).
   - Map: 60×60 tiles; north the gate to the overworld, south the sea. An
