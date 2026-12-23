@@ -14,8 +14,10 @@ scripts use them. What each command does is in [`README.md`](README.md).
   in the hen's).
 - At the top, a comment: who or what it is, and what it does for the
   player, in a sentence or two.
-- Tests go at the end. When they make the file long, they go in
-  `name.test.lisp` beside it, `(include "name.test.lisp")` at the bottom.
+- Tests go at the end. When the file runs past 80 lines or so, they go
+  in `name.test.lisp` beside it, `(include "name.test.lisp")` at the
+  bottom (`snake.lisp`). A map's own tests are `id.test.lisp` too, named
+  after the map, so a script isn't named like a map.
 
 ## Flags and events
 

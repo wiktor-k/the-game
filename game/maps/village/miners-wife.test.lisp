@@ -1,0 +1,31 @@
+; Tests of miners-wife.lisp, included at its end.
+
+(test "a rock scroll for the rubble, while it's there and the party has none"
+  (at villager)
+  (interact)
+  (expect (not (has rock-scroll)))
+  (set seen-rubble)
+  (at villager)
+  (interact)
+  (expect (has rock-scroll))
+  (at villager)
+  (interact)
+  (expect (said "Read that rock scroll"))
+  (expect (= (count rock-scroll) 1)))
+
+(test "teaches her three songs once there's a flute"
+  (set rubble-cleared)
+  (at villager)
+  (interact)
+  (expect (said "boom"))
+  (give pan-flute)
+  (at villager)
+  (interact)
+  (play twinkle)
+  (at villager)
+  (interact)
+  (play frere)
+  (at villager)
+  (interact)
+  (play bridal)
+  (expect (and (knows-song twinkle) (knows-song frere) (knows-song bridal))))
