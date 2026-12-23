@@ -408,13 +408,6 @@ impl Collection {
             self.add(Card::plain(card));
         }
     }
-
-    /// `n` of every card, as they come.
-    pub fn fill(&mut self, n: u8) {
-        for card in 0..CARD_COUNT {
-            self.set(card, n);
-        }
-    }
 }
 
 /// A card on the board, or in a hand: whose, and what it does.

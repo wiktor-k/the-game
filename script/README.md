@@ -1320,7 +1320,7 @@ A test's `expect`, besides the map's (see Tests):
 - `(sells item)`: a shop's up, selling `item`.
 - `(full-hp)`: everyone in the party at full HP.
 - `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them),
-  `flute` or `save` (the slots) is up.
+  `giving` (the Cards, to give from), `flute` or `save` (the slots) is up.
 
 ```lisp
 (when (alone 3) (say "Two..."))

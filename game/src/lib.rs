@@ -4259,69 +4259,6 @@ mod tests {
         );
     }
 
-    /// Fire, once learnt, burns the bush over the snake's burrow too: cast
-    /// from the picker for the caster's MP, its flames playing on the bush
-    /// before the bush goes; no scroll needed.
-    #[test]
-    fn casting_fire_at_a_bush() {
-        let mut game = next_to(&assets::FOREST, "burrow bush", Dir::Down, Dir::Up);
-        let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
-        game.party[0].learnt[fire] = 1;
-        let mp = game.party[0].mp;
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("tough bush"));
-        assert!(game.menu.is_some(), "no picker");
-        game.take_audio();
-        tap(&mut game, PRESS_A);
-        assert!(game.spell_fx.is_some(), "no flames");
-        assert!(
-            matches!(game.spell_fx, Some((.., 0))),
-            "not the caster's arms up"
-        );
-        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Fire)));
-        until_cast(&mut game);
-        assert!(said(&mut game, 10).contains("burns away"));
-        assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
-    }
-
-    /// A Fire Scroll burns the bush over the snake's burrow; down the
-    /// ladder the party strikes a pose until the snake calms them; on the
-    /// way out it asks them to keep quiet, once.
-    #[test]
-    fn the_snakes_burrow() {
-        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
-        let mut game = next_to(&assets::FOREST, "burrow bush", Dir::Down, Dir::Up);
-        let fire = item_index("fire-scroll");
-        game.inventory[fire] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("tough bush"));
-        assert!(game.menu.is_some(), "no scroll to use");
-        tap(&mut game, PRESS_A);
-        until_cast(&mut game);
-        assert!(said(&mut game, 10).contains("burns away"));
-        assert_eq!(game.inventory[fire], 0);
-        let up = Buttons {
-            up: true,
-            ..Buttons::default()
-        };
-        press(&mut game, up, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "burrow");
-        press(&mut game, Buttons::default(), 5);
-        assert!(game.pose.is_some(), "no battle pose");
-        let intro = said(&mut game, 30);
-        assert!(
-            intro.contains("rears up") && intro.contains("Easy"),
-            "{intro}"
-        );
-        assert!(game.pose.is_none(), "still posing");
-        // Up the ladder: asked to keep quiet, then out in the forest.
-        press(&mut game, up, 10);
-        assert!(said(&mut game, 10).contains("Not a word"));
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "forest");
-    }
-
     /// Rock, once learnt, breaks the cracked wall in the old mine; the
     /// doorway behind it leads to a sealed room with the Sword, and back.
     #[test]
@@ -4708,196 +4645,6 @@ mod tests {
         press(&mut game, down, 120);
         assert_eq!(game.player.level, 0, "still up");
         assert!(game.player.pos.y > start.y - 8 * SUBPX, "not back down");
-    }
-
-    /// With every card there is, closing the snake's Cards wins its prize,
-    /// the Star Qube, once.
-    #[test]
-    fn a_full_set_of_cards_wins_the_star_qube() {
-        let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
-        // Met, and paid for the rows already.
-        for flag in [
-            "met-snake",
-            "snake-row-1",
-            "snake-row-2",
-            "snake-row-3",
-            "snake-row-4",
-        ] {
-            let at = assets::FLAG_NAMES.iter().position(|&f| f == flag);
-            game.flags[at.unwrap()] = true;
-        }
-        game.update_npcs();
-        game.dialogue = None;
-        game.inventory[assets::CARD_CASE] = 1;
-        let qube = item_index("star-qube");
-        let b = Buttons {
-            b: true,
-            ..Buttons::default()
-        };
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
-        // Cards given, closed; what's said till asked again, then leaving.
-        let give = |game: &mut Game| {
-            tap(game, PRESS_A);
-            until_choosing(game, 10);
-            tap(game, PRESS_A);
-            tap(game, Buttons::default());
-            assert!(game.give.is_some(), "the Cards didn't open");
-            tap(game, b);
-            let mut text = std::string::String::new();
-            for _ in 0..20 {
-                match &game.dialogue {
-                    Some(d) if !d.choosing(game.view.get().width) => text += d.text,
-                    _ => break,
-                }
-                tap(game, PRESS_A);
-            }
-            for button in [down, down, PRESS_A] {
-                tap(game, button);
-            }
-            assert!(game.dialogue.is_none(), "still talking");
-            text
-        };
-        // One card short: nothing.
-        game.cards.fill(1);
-        game.cards.set(0, 0);
-        assert!(!give(&mut game).contains("Star Qube"));
-        assert_eq!(game.inventory[qube], 0);
-        // The full set: the prize, once.
-        game.cards.set(0, 1);
-        assert!(give(&mut game).contains("Star Qube"));
-        assert_eq!(game.inventory[qube], 1);
-        game.notes.clear();
-        assert!(!give(&mut game).contains("Star Qube"), "twice");
-        assert_eq!(game.inventory[qube], 1);
-    }
-
-    /// With 20 Scales to show, the snake has a game of cards too, its Zero
-    /// Rock in its hand (a deck of five); the Scales aren't taken.
-    #[test]
-    fn the_snake_plays_cards_with_those_who_have_scales() {
-        let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
-        let met = assets::FLAG_NAMES.iter().position(|&f| f == "met-snake");
-        game.flags[met.unwrap()] = true;
-        game.update_npcs();
-        game.dialogue = None;
-        game.inventory[assets::CARD_CASE] = 1;
-        let bear = assets::CARD_IDS
-            .iter()
-            .position(|&c| c == "bear-card")
-            .unwrap();
-        game.cards.set(bear, 5);
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
-        // The third choice: leaving with 19, playing with 20.
-        let third = |game: &mut Game| {
-            tap(game, PRESS_A);
-            until_choosing(game, 10);
-            tap(game, down);
-            tap(game, down);
-            tap(game, PRESS_A);
-            press(game, Buttons::default(), 5);
-        };
-        game.inventory[assets::SCALE] = 19;
-        third(&mut game);
-        assert!(
-            game.duel.is_none() && game.dialogue.is_none(),
-            "played with 19"
-        );
-        game.inventory[assets::SCALE] = 20;
-        third(&mut game);
-        assert!(game.duel.is_some(), "no game of cards");
-        assert_eq!(game.inventory[assets::SCALE], 20, "the Scales were taken");
-    }
-
-    /// The snake takes cards for Scales, a card's strength each, asked
-    /// first, but never the last of a kind; they buy its wares. It asks
-    /// again until the player leaves.
-    #[test]
-    fn cards_for_scales_and_scales_for_wares() {
-        let mut game = next_to(&assets::BURROW, "snake", Dir::Left, Dir::Right);
-        let met = assets::FLAG_NAMES.iter().position(|&f| f == "met-snake");
-        game.flags[met.unwrap()] = true;
-        game.update_npcs();
-        game.dialogue = None;
-        game.inventory[assets::CARD_CASE] = 1;
-        let bear = assets::CARD_IDS
-            .iter()
-            .position(|&c| c == "bear-card")
-            .unwrap();
-        game.cards.set(bear, 2);
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
-        tap(&mut game, PRESS_A);
-        until_choosing(&mut game, 10);
-        tap(&mut game, PRESS_A);
-        tap(&mut game, Buttons::default());
-        assert!(game.give.is_some(), "the Cards didn't open");
-        // To the bear, its copies, the worst chosen; asked: no, then yes.
-        game.give.as_mut().unwrap().grid.cursor = bear;
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.cards.count(bear), 2, "given on no");
-        tap(&mut game, PRESS_A);
-        tap(&mut game, down);
-        tap(&mut game, PRESS_A);
-        let scales = |game: &Game| game.inventory[assets::SCALE];
-        assert_eq!((game.cards.count(bear), scales(&game)), (1, 7));
-        // The last one is kept.
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.cards.count(bear), 1, "gave the last one");
-        // A card's worth its kind's strength and a point for each level.
-        game.cards.add(cards::Card {
-            exp: cards::LEVELS[1],
-            ..cards::Card::plain(bear)
-        });
-        let best = game.cards.of(bear)[0];
-        assert_eq!(case::worth(&game.cards, best), 7 + 2);
-        let b = Buttons {
-            b: true,
-            ..Buttons::default()
-        };
-        tap(&mut game, b);
-        assert!(game.give.is_none());
-        let text = game.dialogue.as_ref().map(|d| d.text);
-        assert!(text.is_some_and(|t| t.contains("Pleasure")), "{text:?}");
-        tap(&mut game, PRESS_A);
-        // Asked again: the wares. Ginseng for 8 is too much; with
-        // 8, bought.
-        let herb = item_index("ginseng");
-        until_choosing(&mut game, 10);
-        tap(&mut game, down);
-        tap(&mut game, PRESS_A);
-        tap(&mut game, Buttons::default());
-        assert!(game.menu.is_some(), "no shop");
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.inventory[herb], 0, "bought for 7 Scales");
-        game.inventory[assets::SCALE] = 8;
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        assert_eq!((game.inventory[herb], scales(&game)), (1, 0));
-        let b = Buttons {
-            b: true,
-            ..Buttons::default()
-        };
-        tap(&mut game, b);
-        until_choosing(&mut game, 10);
-        tap(&mut game, b);
-        for _ in 0..30 {
-            game.update(Buttons::default());
-        }
-        let asking = game
-            .dialogue
-            .as_ref()
-            .is_some_and(|d| d.text.starts_with("Cards for"));
-        assert!(!asking, "didn't leave");
     }
 
     /// Only whoever stands under the bridge or a tree top goes under it;
@@ -11278,6 +11025,47 @@ mod npc_tests {
             .collect();
         assert_eq!(notes, [Gain::Item(assets::CARD_CASE)]);
         assert_eq!(game.holding.map(|(item, _)| item), Some(assets::CARD_CASE));
+    }
+
+    /// `(give-cards)`: a kind's copies, the worst chosen, asked first, given
+    /// for its strength in Scales and a point for each level; the last
+    /// one's kept. B closes the Cards and the talk goes on.
+    #[test]
+    fn cards_for_scales() {
+        use crate::tests::tap;
+        static OPS: [Op; 3] = [Op::GiveCards, Op::Say("Thanks."), Op::End];
+        let mut game = talking(&OPS);
+        game.inventory[assets::CARD_CASE] = 1;
+        let bear = assets::CARD_IDS.iter().position(|&c| c == "bear-card");
+        let bear = bear.unwrap();
+        game.cards.set(bear, 2);
+        tap(&mut game, A);
+        assert!(game.give.is_some(), "the Cards didn't open");
+        // To the bear, its copies, the worst chosen; asked: no, then yes.
+        game.give.as_mut().unwrap().grid.cursor = bear;
+        for _ in 0..3 {
+            tap(&mut game, A);
+        }
+        assert_eq!(game.cards.count(bear), 2, "given on no");
+        tap(&mut game, A);
+        tap(&mut game, Buttons { down: true, ..NONE });
+        tap(&mut game, A);
+        let scales = game.inventory[assets::SCALE];
+        assert_eq!((game.cards.count(bear), scales), (1, 7));
+        // The last one is kept.
+        tap(&mut game, A);
+        assert_eq!(game.cards.count(bear), 1, "gave the last one");
+        // A card's worth its kind's strength and a point for each level.
+        game.cards.add(cards::Card {
+            exp: cards::LEVELS[1],
+            ..cards::Card::plain(bear)
+        });
+        let best = game.cards.of(bear)[0];
+        assert_eq!(case::worth(&game.cards, best), 7 + 2);
+        tap(&mut game, Buttons { b: true, ..NONE });
+        assert!(game.give.is_none());
+        let text = game.dialogue.as_ref().map(|d| d.text);
+        assert_eq!(text, Some("Thanks."));
     }
 
     /// `(leave …)` takes anyone but the last one out of the party, gear

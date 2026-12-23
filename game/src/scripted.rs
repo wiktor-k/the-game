@@ -359,6 +359,7 @@ impl Play {
                     "menu" => game.menu.is_some(),
                     "fight" => game.battle.is_some(),
                     "cards" => game.duel.is_some(),
+                    "giving" => game.give.is_some(),
                     "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
                 };
@@ -426,6 +427,8 @@ impl Play {
             let width = self.game.view.get().width;
             match &self.game.dialogue {
                 Some(d) if d.choosing(width) => return Ok(()),
+                // The Cards up to give from, over what's said.
+                _ if self.game.give.is_some() => return Ok(()),
                 Some(_) => {
                     idle = 0;
                     self.tap(button(A));

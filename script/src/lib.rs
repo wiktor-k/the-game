@@ -2946,7 +2946,7 @@ pub enum TestDoes {
 /// The buttons `(press …)` names, in [`TestDoes::Press`]'s order.
 /// What a test's `(up what)` can see up: a shop, the menu, a battle, a
 /// game of cards, the flute, the save slots.
-pub const TEST_UPS: &[&str] = &["shop", "menu", "fight", "cards", "flute", "save"];
+pub const TEST_UPS: &[&str] = &["shop", "menu", "fight", "cards", "giving", "flute", "save"];
 
 pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
 
