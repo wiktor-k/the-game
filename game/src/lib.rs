@@ -607,9 +607,16 @@ impl Game {
         let mut game = Self::new();
         game.saves = stored.map(Save::decode);
         game.title = Some(Title::new(save::latest(&game.saves).is_some()));
-        // None of the new game's map, its first words included: starting
-        // a game sets it all up again.
-        (game.dialogue, game.npcs) = (None, heapless::Vec::new());
+        // None of the new game's map, its first words and music included
+        // (starting a game sets it all up again): the start screen's script
+        // alone, and quiet unless it plays something.
+        game.dialogue = None;
+        game.npcs.clear();
+        let _ = game.npcs.push(Npc::new(&assets::START_SCRIPT, &game.map));
+        let _ = game
+            .audio
+            .push(AudioEvent::MusicVolume { volume: 0, ms: 0 });
+        game.music = None;
         game
     }
 
@@ -620,6 +627,7 @@ impl Game {
             return;
         };
         title.turn_on();
+        // Its script runs all along: its music, its Credits.
         if self.dialogue.is_some() || self.npcs.iter().any(Npc::busy) {
             let width = self.view.get().width;
             if let Some(dialogue) = &mut self.dialogue
@@ -634,6 +642,10 @@ impl Game {
             self.update_npcs();
             return;
         }
+        self.update_npcs();
+        let Some(title) = &mut self.title else {
+            return;
+        };
         match title.update(pressed) {
             TitleAction::None => {}
             TitleAction::Play(sfx) => self.play(sfx),
@@ -649,11 +661,9 @@ impl Game {
                 self.play(Sfx::Open);
             }
             TitleAction::Pick(Choice::Credits) => {
-                // Its script on its own: starting a game puts the map's
-                // NPCs back.
-                self.npcs.clear();
-                let _ = self.npcs.push(Npc::new(&assets::START_SCRIPT, &self.map));
-                self.npcs[0].trigger("credits");
+                for npc in &mut self.npcs {
+                    npc.trigger("credits");
+                }
                 self.play(Sfx::Open);
             }
         }
@@ -1166,8 +1176,13 @@ impl Game {
 
     /// The weather on this map today.
     fn weather_here(&self) -> weather::Weather {
-        let raining = self.map.rain() && self.flags[usize::from(assets::RAINING)];
-        weather::Weather::new(self.map.clouds(), raining)
+        weather::Weather::new(self.map.clouds(), self.raining_here())
+    }
+
+    /// Whether it's raining on this map: a rainy day, and a map where it
+    /// rains.
+    fn raining_here(&self) -> bool {
+        self.map.rain() && self.flags[usize::from(assets::RAINING)]
     }
 
     pub fn update(&mut self, input: Buttons) {
@@ -2511,7 +2526,8 @@ impl Game {
     /// none left, it says so.
     fn cast(&mut self) {
         let (feet, dir) = (self.player.feet(), self.player.dir);
-        let Some(fishing) = Fishing::cast(&self.map, feet, dir, &mut self.rng) else {
+        let raining = self.raining_here();
+        let Some(fishing) = Fishing::cast(&self.map, feet, dir, raining, &mut self.rng) else {
             return;
         };
         match &mut self.inventory[assets::BAIT] {
@@ -3064,6 +3080,7 @@ impl Game {
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
         let mut lead = self.lead.map(|(to, _)| to);
         let flute = self.flute_useful();
+        let raining = self.raining_here();
         for (i, npc) in self.npcs.iter_mut().enumerate() {
             let mut world = World {
                 map: &self.map,
@@ -3104,6 +3121,7 @@ impl Game {
                 spark: &mut self.spark,
                 teach: &mut self.teach,
                 flute,
+                raining,
                 player: &self.player,
                 actors: &actors,
             };
@@ -4333,6 +4351,24 @@ mod tests {
         tap(&mut game, PRESS_A);
         assert!(game.title.is_none(), "still on the start screen");
         assert_eq!(game.player.feet(), Game::new().player.feet());
+    }
+
+    /// The start screen is quiet but for its script's music: not the home
+    /// map's.
+    #[test]
+    fn the_start_screen_has_music_of_its_own() {
+        let mut game = Game::boot([&[], &[], &[]]);
+        game.update(Buttons::default());
+        let audio = game.take_audio();
+        let muted = audio
+            .iter()
+            .rposition(|e| matches!(e, AudioEvent::MusicVolume { volume: 0, .. }));
+        let played = audio.iter().rev().find_map(|e| match e {
+            AudioEvent::Music(track) => Some(*track),
+            _ => None,
+        });
+        assert!(muted.is_some(), "the home map's music plays on");
+        assert_ne!(played, Map::new(assets::MAPS[assets::START_MAP]).music());
     }
 
     /// Load opens the slots without New Game, and B goes back; Credits
@@ -10049,6 +10085,40 @@ mod npc_tests {
         game
     }
 
+    /// Rained on for a while, what's planted ripens; dry, it waits for the
+    /// night.
+    #[test]
+    fn rain_ripens_what_is_planted() {
+        use crate::tests::press;
+        let plot = assets::PLOTS[0];
+        let ripe = |rain: bool| {
+            let map: &'static MapData = Box::leak(Box::new(MapData {
+                npcs: Box::leak(Box::new([NpcDef {
+                    plot: Some(plot),
+                    ops: &[Op::End],
+                    start: None,
+                    talk: None,
+                    ..NPC_MAP.npcs[0]
+                }])),
+                rain,
+                ..NPC_MAP
+            }));
+            let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+            game.flags[usize::from(assets::RAINING)] = true;
+            // Whatever was there cleared, and a seed planted.
+            if let Some((_, gone)) = plot.start {
+                game.flags[usize::from(gone)] = true;
+            }
+            game.flags[usize::from(plot.seeds[0].0)] = true;
+            press(&mut game, NONE, u32::from(npc::RAIN_RIPENS) - 2);
+            let early = game.flags[usize::from(plot.ripe)];
+            press(&mut game, NONE, 4);
+            (early, game.flags[usize::from(plot.ripe)])
+        };
+        assert_eq!(ripe(true), (false, true), "rained on");
+        assert_eq!(ripe(false), (false, false), "dry");
+    }
+
     /// A song is heard by those within `SONG_REACH` of the player: their
     /// `(on song …)` runs. Not by those farther off.
     #[test]
@@ -10233,7 +10303,36 @@ mod npc_tests {
 
     /// The test map with water along its top two rows to fish in, the
     /// player below it facing it, with 10 worms; `flowing` water flows.
+    /// In the rain, fish bite twice as soon: never later than half the
+    /// longest wait.
+    #[test]
+    fn fish_bite_sooner_in_the_rain() {
+        let longest = |rain: bool| {
+            let mut game = by_water(false, rain);
+            game.flags[usize::from(assets::RAINING)] = true;
+            (1..60u32)
+                .map(|seed| {
+                    game.rng = seed.wrapping_mul(2_654_435_761) | 1;
+                    (game.fishing, game.inventory[assets::BAIT]) = (None, 1);
+                    game.cast();
+                    game.fishing
+                        .as_ref()
+                        .and_then(Fishing::waiting_for)
+                        .unwrap()
+                })
+                .max()
+                .unwrap()
+        };
+        assert!(longest(true) <= 150, "in the rain: {}", longest(true));
+        assert!(longest(false) > 150, "dry: {}", longest(false));
+    }
+
     fn by_the_water(flowing: bool) -> Game {
+        by_water(flowing, false)
+    }
+
+    /// By the water, on a map where it rains or not.
+    fn by_water(flowing: bool, rain: bool) -> Game {
         static CATCHES: [(Gain, u8); 2] = [(Gain::Item(0), 9), (Gain::Card(0), 1)];
         let water = (1..u16::MAX)
             .find(|&t| assets::frozen(t).is_some())
@@ -10257,6 +10356,7 @@ mod npc_tests {
             } else {
                 &[]
             },
+            rain,
             ..NPC_MAP
         }));
         let mut game = Game::with_map(Map::new(map), Point::new(40, 46));

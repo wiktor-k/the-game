@@ -650,7 +650,9 @@ up one `BAIT` (in `game/build.rs`); without any, `NO_BAIT_SAY` is said.
 What's caught: the Silver Cup (`FIRST_CATCH`, with a line,
 `FIRST_CATCH_SAY`) while the player hasn't got it, otherwise one of the
 rectangle's `catches`, by weight (cards only with the `card-case`). The
-catch is held up in the character's item pose.
+catch is held up in the character's item pose. A bite comes after 1.5 to 5
+seconds (`WAIT` in `fishing.rs`), twice as soon where it rains
+(`RAIN_WAIT`).
 
 ## Cards
 
@@ -733,9 +735,11 @@ faceted star and bubbles inside. It's painted a row at a time, back to
 front, blending, each pixel covered as much as a shape overlaps it, and
 dithered to the screen's colours; no frame is kept.
 
-What Credits shows is `start.lisp`'s `(on event credits …)`, a script run
-by an NPC nobody sees: a `(page …)`, read on with A or B, then the choices
-come back. Losing a battle still brings up the slots with New Game.
+`start.lisp` is the start screen's script, run all along by an NPC
+nobody sees: its `(on start …)` plays the screen's `(music …)` (the home
+map's is muted, so without one it's quiet), and its `(on event credits …)`
+is what Credits shows, a `(page …)` read on with A or B, before the
+choices come back. Losing a battle still brings up the slots with New Game.
 
 ## Saving
 

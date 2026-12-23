@@ -19,9 +19,11 @@ use crate::{
     ui,
 };
 
-/// Ticks: the wait for a bite, at least and at most; a nibble; how long a
-/// bite lasts; how long the catch is held up.
+/// Ticks: the wait for a bite, at least and at most (in the rain, fish
+/// bite twice as soon); a nibble; how long a bite lasts; how long the
+/// catch is held up.
 const WAIT: (u32, u32) = (90, 300);
+const RAIN_WAIT: (u32, u32) = (45, 150);
 const NIBBLE: u16 = 12;
 const BITE: u16 = 30;
 const HOLD: u16 = 60;
@@ -105,10 +107,11 @@ impl Fishing {
             .find_map(|at| Some((at, map.fishing_at(at)?)))
     }
 
-    /// Casts from `feet` facing `dir`, if there's water to fish there.
-    pub fn cast(map: &Map, feet: Point, dir: Dir, rng: &mut u32) -> Option<Self> {
+    /// Casts from `feet` facing `dir`, if there's water to fish there;
+    /// `raining` on it or not.
+    pub fn cast(map: &Map, feet: Point, dir: Dir, raining: bool, rng: &mut u32) -> Option<Self> {
         let (float, water) = Self::water(map, feet, dir)?;
-        let (least, most) = WAIT;
+        let (least, most) = if raining { RAIN_WAIT } else { WAIT };
         let left = (least + roll(rng) % (most - least)) as u16;
         Some(Fishing {
             float,
@@ -116,6 +119,15 @@ impl Fishing {
             phase: Phase::Waiting { left, nibble: 0 },
             tick: 0,
         })
+    }
+
+    /// Ticks to a bite, while waiting for one.
+    #[cfg(test)]
+    pub fn waiting_for(&self) -> Option<u16> {
+        match self.phase {
+            Phase::Waiting { left, .. } => Some(left),
+            _ => None,
+        }
     }
 
     pub fn update(&mut self, pressed: Buttons, rng: &mut u32) -> Step {

@@ -539,6 +539,8 @@ pub struct Plot {
 
 /// Bare nights before a cleared plot grows weeds.
 pub const WEEDS_NIGHTS: u8 = 3;
+/// Ticks of rain on what's planted before it's ripe, as after a night.
+pub const RAIN_RIPENS: u16 = 10 * crate::TICKS_PER_SECOND as u16;
 // Counted in `Plot::idle`'s two bits.
 const _: () = assert!(WEEDS_NIGHTS <= 4);
 
@@ -560,6 +562,12 @@ impl Plot {
 
     /// A night passes: what's planted ripens; bare soil left long enough
     /// grows weeds.
+    /// Whether something's planted and not ripe yet.
+    pub fn growing(&self, flags: &[bool]) -> bool {
+        let set = |flag: u16| flags[usize::from(flag)];
+        self.seeds.iter().any(|&(flag, _)| set(flag)) && !set(self.ripe)
+    }
+
     pub fn grow(&self, flags: &mut [bool]) {
         let set = |flag: u16| flags[usize::from(flag)];
         let planted = self.seeds.iter().any(|&(flag, _)| set(flag));
@@ -737,6 +745,8 @@ pub struct World<'a> {
     /// Whether the Pan Flute would do something here, offered when a spell
     /// is asked for too.
     pub flute: bool,
+    /// Whether it's raining here: what's planted ripens in a while.
+    pub raining: bool,
     /// Where whoever just joined the party comes from, see [`Op::Join`].
     pub joined_at: &'a mut Option<Point>,
     /// Whom the camera follows, see [`Op::Camera`].
@@ -921,6 +931,8 @@ pub struct Npc {
     won: Option<bool>,
     /// Where it started, see [`Op::Wander`].
     home: Point,
+    /// A plot: ticks of rain on what's planted in it, see [`RAIN_RIPENS`].
+    wet: u16,
 }
 
 impl Npc {
@@ -942,6 +954,7 @@ impl Npc {
             talk: None,
             picked: None,
             won: None,
+            wet: 0,
         }
     }
 
@@ -1070,6 +1083,14 @@ impl Npc {
             };
         }
         if let Some(plot) = self.def.plot {
+            // Rained on, what's planted ripens in a while.
+            match world.raining && plot.growing(world.flags) {
+                true => self.wet += 1,
+                false => self.wet = 0,
+            }
+            if self.wet >= RAIN_RIPENS {
+                world.flags[usize::from(plot.ripe)] = true;
+            }
             self.actor.sprite = plot.sprite(world.flags);
         }
     }

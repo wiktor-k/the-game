@@ -232,8 +232,11 @@ many leaves drift down through the view.
 across the map, darkening everything under them (`FX/Particle/Clouds.png`,
 its edge lighter than its middle); `rain`, a bool, has it rain there on
 rainy days: one day in four (`RAINY_DAYS`), a night's sleep deciding, sets
-the flag `raining`, which scripts can check too. Rain falls and splashes
+the flag `raining`, which scripts can check too (the rain songs set it,
+the Sun Song clears it). Rain falls and splashes
 (`FX/Particle/Rain.png`, `RainOnFloor.png`) and darkens the map a little.
+Where it rains, fish bite twice as soon, and what's planted ripens in a
+while (see Garden plots).
 The world is drawn through `weather::Shaded`, which does the darkening.
 
 `init`, a string of script commands, is the map's own script, run as it's
@@ -275,8 +278,9 @@ at first, shown by the object's tile: an item to pick (e.g. `cabbage`),
 nothing (`""`, a 16×16 rectangle instead of a tile object). An optional
 `then` runs once that's gone. On the bare soil, any `(seed …)` item can
 be planted; after a night's sleep it's ripe, showing the crop's icon, and
-gives the crop. Casting Care (`CARE` in the build) at a growing plot
-ripens it at once. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
+gives the crop; rained on for ten seconds while the player's there
+(`RAIN_RIPENS`), it's ripe too. Casting Care (`CARE` in the build) at a
+growing plot ripens it at once. Bare soil left for three nights (`WEEDS_NIGHTS`) grows
 weeds, pulled out with A. Flags `plot:<map>:<object id>…` remember it all. Bare
 plots are drawn as a hole, what grows in them sunk a third into it
 (`Backgrounds/Garden`).
