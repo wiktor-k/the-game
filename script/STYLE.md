@@ -90,5 +90,5 @@ A start loop: a step, then one of a few waits, so two don't move in step.
 - Wanderers or monsters in the way: `(seed n)` for one that works, or
   `(no-monsters)`.
 - A map's ways, or something with no script of its own (a chest, a
-  plot): for now in the nearest NPC's script that has to do with it,
-  starting `(map id)`.
+  plot): in the map's own tests, `village.test.lisp` beside
+  `village.tmx`.

@@ -15,13 +15,21 @@ pub struct TestDef {
     /// Where it's written, and the line.
     pub file: &'static str,
     pub line: u16,
-    /// The map it plays on, by id, and the NPC it starts beside.
+    /// The map it plays on, by id, and where it starts.
     pub map: &'static str,
-    pub me: &'static str,
+    pub start: Start,
     /// The test's own NPC, nowhere to be seen: its `(on event step-n …)`
     /// run its script steps.
     pub probe: NpcDef,
     pub steps: &'static [Step],
+}
+
+/// Where a test starts.
+pub enum Start {
+    /// Beside the NPC with this name, whose script it's in.
+    Beside(&'static str),
+    /// At this point (feet): a map's own tests start at its `entrance`.
+    At(Point),
 }
 
 /// A step of a test, its line and as written.
@@ -178,17 +186,23 @@ fn walk(dir: Dir) -> Buttons {
 const A: u8 = 4;
 
 impl Play {
-    /// On the test's map, beside its NPC, facing them; what's said on
-    /// coming in gone, and the probe there.
+    /// On the test's map, beside its NPC, facing them, or where the map's
+    /// own tests start; what's said on coming in gone, and the probe there.
     fn new(test: &'static TestDef) -> Result<Self, String> {
         let data = (assets::MAPS.iter())
             .find(|m| m.id == test.map)
             .ok_or("no such map")?;
-        let me = (data.npcs.iter())
-            .find(|n| n.name == test.me)
-            .ok_or("its NPC isn't on the map")?;
+        let (feet, me) = match test.start {
+            Start::Beside(me) => {
+                let def = (data.npcs.iter())
+                    .find(|n| n.name == me)
+                    .ok_or("its NPC isn't on the map")?;
+                (def.feet, Some(me))
+            }
+            Start::At(at) => (at, None),
+        };
         let mut play = Play {
-            game: Game::with_map(Map::new(data), me.feet),
+            game: Game::with_map(Map::new(data), feet),
             probe: &test.probe,
             heard: Vec::new(),
         };
@@ -204,9 +218,10 @@ impl Play {
             .push(probe)
             .map_err(|_| "no room on the map for the test's NPC")?;
         // Beside them, unless they're not there yet: then where they'd be.
-        let there = (play.game.npcs.iter()).any(|n| n.def.name == test.me && n.present());
-        if there {
-            play.at(&Target::Npc(test.me))?;
+        if let Some(me) = me
+            && (play.game.npcs.iter()).any(|n| n.def.name == me && n.present())
+        {
+            play.at(&Target::Npc(me))?;
         }
         Ok(play)
     }
@@ -516,14 +531,13 @@ impl Play {
         }
     }
 
-    /// Whether the leader could stand with their feet at `feet`: the map,
-    /// and anyone in the way but `but`.
-    fn free(&self, feet: Point, but: Option<usize>) -> bool {
+    /// Whether the leader could stand with their feet at `feet` on
+    /// `level`: the map, and anyone in the way but `but`.
+    fn free(&self, feet: Point, level: u8, but: Option<usize>) -> bool {
         let game = &self.game;
         let mut leader = game.player;
         leader.pos = Actor::pos_for(feet);
         let area = leader.hitbox();
-        let level = leader.level;
         let someone = (game.npcs.iter().enumerate())
             .filter(|&(i, n)| Some(i) != but && n.present() && n.solid() && n.actor.level == level)
             .any(|(_, n)| area.intersection(&n.actor.hitbox()).size != Size::zero());
@@ -535,6 +549,7 @@ impl Play {
     /// there's room, and the most room to walk on from; or on a point.
     fn at(&mut self, target: &Target) -> Result<(), String> {
         let (feet, who) = self.find(target)?;
+        let level = self.game.player.level;
         let Some(who) = who else {
             self.game.player.pos = Actor::pos_for(feet);
             return Ok(());
@@ -546,7 +561,7 @@ impl Play {
                 for d in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
                     let next = t + d.delta();
                     let middle = next * map::TILE + Point::new(8, 14);
-                    if self.free(middle, Some(who)) && seen.insert(next) {
+                    if self.free(middle, level, Some(who)) && seen.insert(next) {
                         todo.push(next);
                     }
                 }
@@ -559,7 +574,7 @@ impl Play {
                 [Dir::Down, Dir::Right, Dir::Left, Dir::Up].map(|d| d.delta() * n * map::TILE)
             })
             .map(|off| feet + off)
-            .filter(|&at| self.free(at, Some(who)))
+            .filter(|&at| self.free(at, level, Some(who)))
             .collect();
         let beside = (sides.iter().copied())
             .find(|&at| room(at) >= ROOM)
@@ -587,13 +602,18 @@ impl Play {
             Some(_) => vec![around(1).to_vec(), around(2).to_vec()],
             None => vec![vec![tile(feet)]],
         };
-        let open = |goals: &[Point], t: Point| {
+        // On the level its zone takes them to, if it has one, as the game
+        // does: over a bridge, up a ladder.
+        let open = |goals: &[Point], level: u8, t: Point| {
+            let level = self.game.map.zone_level(middle(t)).unwrap_or(level);
             let goal = goals.contains(&t);
-            self.free(middle(t), who) && (goal || self.game.map.warp_at(middle(t)).is_none())
+            let warp = self.game.map.warp_at(middle(t)).is_some();
+            (self.free(middle(t), level, who) && (goal || !warp)).then_some(level)
         };
         let from = tile(self.game.player.feet());
+        let level = self.game.player.level;
         let path = (goals.iter())
-            .find_map(|goals| path(from, goals, |t| open(goals, t)))
+            .find_map(|goals| path((from, level), goals, |l, t| open(goals, l, t)))
             .ok_or_else(|| format!("no way there from {:?}", self.game.player.feet()))?;
         // From the middle of a tile, not clipping a corner on the way.
         for t in [from].into_iter().chain(path) {
@@ -778,15 +798,20 @@ impl Play {
     }
 }
 
-/// The shortest way from tile `from` to one of `goals`, over tiles `open`,
-/// not counting `from`: a breadth-first search.
-fn path(from: Point, goals: &[Point], open: impl Fn(Point) -> bool) -> Option<Vec<Point>> {
+/// The shortest way from tile `from`, on its level, to one of `goals`:
+/// a breadth-first search, stepping onto a tile if `open` says on which
+/// level from the one before. The tiles, not counting `from`.
+fn path(
+    from: (Point, u8),
+    goals: &[Point],
+    open: impl Fn(u8, Point) -> Option<u8>,
+) -> Option<Vec<Point>> {
     use std::collections::{HashMap, VecDeque};
-    let mut came: HashMap<Point, Point> = HashMap::new();
+    let mut came: HashMap<(Point, u8), (Point, u8)> = HashMap::new();
     let mut queue = VecDeque::from([from]);
-    while let Some(t) = queue.pop_front() {
-        if goals.contains(&t) {
-            let mut way = vec![t];
+    while let Some(at) = queue.pop_front() {
+        if goals.contains(&at.0) {
+            let mut way = vec![at];
             while let Some(&back) = came.get(way.last()?) {
                 if back == from {
                     break;
@@ -794,12 +819,16 @@ fn path(from: Point, goals: &[Point], open: impl Fn(Point) -> bool) -> Option<Ve
                 way.push(back);
             }
             way.reverse();
-            return Some(way);
+            return Some(way.into_iter().map(|(t, _)| t).collect());
         }
         for d in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
-            let next = t + d.delta();
-            if next != from && !came.contains_key(&next) && open(next) {
-                came.insert(next, t);
+            let t = at.0 + d.delta();
+            let Some(level) = open(at.1, t) else {
+                continue;
+            };
+            let next = (t, level);
+            if next != from && !came.contains_key(&next) {
+                came.insert(next, at);
                 queue.push_back(next);
             }
         }

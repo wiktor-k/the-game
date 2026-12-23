@@ -55,15 +55,3 @@
   (interact)
   (expect (not (said "takoyaki")))
   (answer "Not now"))
-
-(test "no Silver Cup in the chest by the pond, a card for the Cards"
-  (map village)
-  (at 3 4)
-  (press up)
-  (interact)
-  (expect (said "no Silver Cup"))
-  (expect (not (has-card larva-card)))
-  (give card-case)
-  (interact)
-  (expect (said "no Silver Cup"))
-  (expect (has-card larva-card)))

@@ -830,9 +830,18 @@ fn main() {
         names.join(", ")
     )
     .unwrap();
+    // A test naming a map its NPC isn't on would never be played.
+    for (file, line, map) in &ctx.elsewhere {
+        if !ctx.tested.contains(&(file.clone(), *line)) {
+            panic!(
+                "{file}: line {line}: the test plays on {map}, where its NPC isn't; \
+                 a map's own tests go in {map}.test.lisp beside it"
+            );
+        }
+    }
     writeln!(
         code,
-        "/// Tests in NPCs' scripts, `(test …)`.\n#[cfg(test)]\npub static TESTS: &[TestDef] = &[{}];",
+        "/// Tests in scripts, `(test …)`: NPCs' and maps' own.\n#[cfg(test)]\npub static TESTS: &[TestDef] = &[{}];",
         ctx.tests.join(", ")
     )
     .unwrap();
@@ -983,6 +992,9 @@ struct Context {
     pending: Vec<Pending>,
     tests: Vec<String>,
     tested: std::collections::HashSet<(String, usize)>,
+    /// Tests naming a map other than the one being read: where they're
+    /// written, the line and the map, to check they were played there.
+    elsewhere: Vec<(String, usize, String)>,
 }
 
 /// A test in an NPC's script, `(test …)`, read with the NPC, made into a
@@ -991,8 +1003,9 @@ struct Pending {
     test: script::Test,
     /// Where it's written, for errors and failures.
     file: String,
-    /// The NPC, its script's directory and its properties.
-    me: String,
+    /// The NPC, or none for a map's own; its script's directory and its
+    /// properties.
+    me: Option<String>,
     dir: PathBuf,
     props: Vec<(String, String)>,
 }
@@ -1464,6 +1477,33 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     ctx.map.clone_from(&parts.name);
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
+    }
+    // The map's own tests, in `id.test.lisp` beside it.
+    let tests = path.with_file_name(format!("{}.test.lisp", parts.name));
+    if let Ok(source) = fs::read_to_string(&tests) {
+        let file = tests.display().to_string();
+        let dir = path.parent().unwrap_or(Path::new(""));
+        let defs = script::Defs {
+            consts: &ctx.consts,
+            characters: &ctx.characters,
+            ..script::Defs::default()
+        };
+        let found = script::tests(&source, Some(dir), defs).map_err(|e| format!("{file}: {e}"));
+        for test in found.unwrap_or_else(|e| panic!("{e}")) {
+            if test.map.as_ref().is_some_and(|map| *map != parts.name) {
+                panic!(
+                    "{file}: line {}: a map's own tests play on it",
+                    test.line.line
+                );
+            }
+            ctx.pending.push(Pending {
+                test,
+                file: file.clone(),
+                me: None,
+                dir: dir.to_owned(),
+                props: Vec::new(),
+            });
+        }
     }
     for pending in std::mem::take(&mut ctx.pending) {
         let test = test_code(&pending, &parts, ctx).unwrap_or_else(|e| fail(&e));
@@ -2040,11 +2080,15 @@ fn convert_npc(
             (None, None) => format!("{}.tmx, {}'s script", ctx.map, object.name),
         };
         let here = test.map.as_ref().is_none_or(|map| *map == ctx.map);
+        if let Some(map) = test.map.as_ref().filter(|_| !here) {
+            ctx.elsewhere
+                .push((file.clone(), test.line.line, map.clone()));
+        }
         if here && ctx.tested.insert((file.clone(), test.line.line)) {
             ctx.pending.push(Pending {
                 test,
                 file,
-                me: object.name.clone(),
+                me: Some(object.name.clone()),
                 dir: dir.to_owned(),
                 props: props.clone(),
             });
@@ -2560,14 +2604,21 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
         ));
     }
     let ops = ops_code(&script, ctx).join(", ");
+    // Beside its NPC, or at the map's entrance for a map's own.
+    let start = match &pending.me {
+        Some(me) => format!("Start::Beside({me:?})"),
+        None => match parts.points.get("entrance") {
+            Some(((x, y), _)) => format!("Start::At(Point::new({x}, {y}))"),
+            None => return Err(format!("{file}: a map's own tests start at its entrance")),
+        },
+    };
     Ok(format!(
-        "TestDef {{ name: {:?}, file: {file:?}, line: {}, map: {:?}, me: {:?}, \
+        "TestDef {{ name: {:?}, file: {file:?}, line: {}, map: {:?}, start: {start}, \
          probe: NpcDef {{ ops: &[{ops}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, ..NpcDef::PROBE }}, \
          steps: &[{}] }}",
         test.name,
         test.line.line,
         parts.name,
-        pending.me,
         script.start,
         script.talk,
         script.touch,

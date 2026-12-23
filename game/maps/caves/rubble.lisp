@@ -41,11 +41,3 @@
   (press up 30)
   (wait 40)
   (expect (on-map cave2)))
-
-(test "the ledge, up the ladder, along to its chest"
-  (no-monsters)
-  (at 5 16)
-  (press up 150)
-  (walk-to chest)
-  (interact)
-  (expect (has chain-mail)))

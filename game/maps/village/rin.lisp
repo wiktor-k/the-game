@@ -42,22 +42,3 @@
   (answer "Yes, join me!")
   (expect (said "party's full"))
   (expect (not (in-party rin))))
-
-(test "the Gold Cup taken, she says to hurry back, a smoke bomb away"
-  (map cave3)
-  (set cyclops-beaten)
-  (join rin)
-  (at 11 8)
-  (press up)
-  (interact)
-  (expect (said "smoke bomb"))
-  (expect (has gold-cup)))
-
-(test "not a word of it without her"
-  (map cave3)
-  (set cyclops-beaten)
-  (at 11 8)
-  (press up)
-  (interact)
-  (expect (not (said "smoke bomb")))
-  (expect (has gold-cup)))

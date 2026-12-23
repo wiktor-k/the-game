@@ -1359,8 +1359,12 @@ them (or across a counter, not shut in behind one; where they'd stand, if
 they're not there yet), and plays the steps
 in turn; a step that fails fails the test, its file, line and step
 named. A script on several maps is tested on the first, unless the test
-starts with `(map id)`. None of it is in the game. `just script-test
-file [name]` runs only a file's tests, or the one named. Steps:
+starts with `(map id)`, one of its maps (another fails the build: it'd
+never be played). A map's own tests, of its ways and of what has no
+script of its own (a chest, a plot), go in `id.test.lisp` beside it,
+`village.test.lisp`: they start at its `entrance` point. None of it is in
+the game. `just script-test file [name]` runs only a file's tests, or the
+one named. Steps:
 
 - Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
   run as an NPC's would be, nowhere to be seen.
@@ -1371,8 +1375,9 @@ file [name]` runs only a file's tests, or the one named. Steps:
 - `(at name)`, `(at x y)`: beside someone, facing them, or on a point or a
   tile, at once.
 - `(walk-to name)`, `(walk-to x y)`: walked there, the way found around
-  what's in the way, off warps but one there; someone's beside them (or
-  across a counter), facing them.
+  what's in the way, off warps but one there, onto the level a zone
+  takes the leader to (over a bridge); someone's beside them (or across a
+  counter), facing them.
 - `(interact)`: A to whoever's ahead, unless something's being said already,
   then A through what's said, to the end or to a question; or till the
   flute, a menu, a fight or a shop is up.
