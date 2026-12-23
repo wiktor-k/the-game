@@ -9,6 +9,24 @@
 
 Well defined: each is built once the owner says go.
 
+- Split `game/src/lib.rs` (12k lines; about 8k of them tests), no
+  behaviour changed: its five test modules (`tests`, `battle_tests`,
+  `level_tests`, `npc_tests`, `item_tests`) into files of their own, and
+  `impl Game` into `impl Game` blocks in files by concern (drawing;
+  battles and duels; fishing, the flute and songs; the field's A and Y,
+  casting, hints; saving and loading; sleep, days and transitions),
+  `lib.rs` keeping the struct, setting up and `update`'s dispatch. Every
+  later change reads less.
+- Animations as data (agreed 2026-12-18 as "shows"; the name's too
+  generic, "anims" for now): `anims.lisp`, top-level `(anim name step …)`
+  shared by skills and monsters, which name theirs, e.g. `(anim slash)`;
+  the build checks the names. Steps: run-to/walk-to a target, lunge,
+  pose, an effect at a target, `(hit)` (where the result the engine
+  worked out lands; two split it), shake, flash, sound, wait, back. This
+  round: plain attacks (the party's and monsters'), spells, scroll
+  spells, techniques, their Rust animations removed. Steal and Card,
+  healing, Mirror, revives, vanishing, the ambush's smoke and doubles stay
+  built in; doubles later, maybe composed of other anims.
 - Engine tests on map fixtures: small maps made for the tests, one thing
   each, built once and never changed, for the engine tests still on real
   maps: bridges (going under, those behind going under too, railings),
@@ -17,6 +35,12 @@ Well defined: each is built once the owner says go.
   steps, and those on a new game's home (walls, the zoom, the camera
   inside the map, the joystick's scale, Card★ from the menu, losing to
   the load screen, deleting a save).
+- Balance, from the playtest of 2026-12-12: stat scrolls were rare, so
+  the party's blows barely grew from boss to boss (they drop about three
+  times as often now, Kagemaru has 1000 HP and DEF 4); MP ran out (Spring
+  Water sold at the shop, 60, and dropped more often). Check it with the
+  journeys (`just journeys`): the party's ATK and MP at each boss, wins
+  and turns, before and after; tune and report.
 - World check: songs' `(on song id …)` sections never run there (tunes'
   do). Run them with the Pan Flute got, the song learnt (its flag) and
   the NPC within `SONG_REACH`; `(on song else …)` with any song learnt.
@@ -55,23 +79,10 @@ Well defined: each is built once the owner says go.
 - A song of the player's own on the flute is graded (`melody.rs`), only
   logged: what a grade does is still to decide.
 
-- Shows (agreed 2026-12-18, not started): `shows.lisp`, top-level
-  `(show name step …)` shared by skills and monsters, which name theirs,
-  e.g. `(show slash)`; the build checks the names. Steps: run-to/walk-to a
-  target, lunge, pose, an effect at a target, `(hit)` (where the result the
-  engine worked out lands; two split it), shake, flash, sound, wait, back.
-  This round: plain attacks (the party's and monsters'), spells, scroll
-  spells, techniques, their Rust animations removed. Steal and Card,
-  healing, Mirror, revives, vanishing, the ambush's smoke and doubles stay
-  built in; doubles later, maybe composed of other shows.
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'
   groups, scale shops, before/after comparisons.
-- Playtest (2026-12-12): stat scrolls were rare, so the party's blows
-  barely grew from boss to boss: they drop about three times as often now,
-  Kagemaru has 1000 HP and DEF 4. MP ran out: Spring Water sold at the shop
-  (60) and dropped more often. To check with the gameplay simulator.
 
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.
