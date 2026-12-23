@@ -1203,6 +1203,21 @@ to share.
 (on hit (when (chance 50) (split)))
 ```
 
+## `hurt`
+
+```
+(hurt id n)
+```
+
+Battle, not an action: the monster `id` in the battle, if it's there and
+standing, loses `n` HP, its number shown over it; if that fells it, it
+falls once the script's done. A weak point (`weak-point` in
+`monsters.lisp`) passes blows on to its boss so.
+
+```lisp
+(on hit (hurt kagemaru (* (damage) 5)))
+```
+
 ## `drop`
 
 ```
@@ -1312,6 +1327,7 @@ Where a number is compared or given:
 - `(money)`: the money there is. Map.
 - `(count item)`: how many are in the bag. Map.
 - `(turn)`: the monster's turn, from 1 (a lost turn counts). Battle.
+- `(damage)`: in `(on hit …)`, the damage of the blow that landed. Battle.
 - `(+ a b)`, `(- a b)`, `(* a b)`, `(/ a b)`, `(% a b)`: two of them worked
   out, `%` what's left after dividing; more than two, from the left. Never
   below 0; a division rounds down, and by 0 it traps and is 0.

@@ -17,6 +17,10 @@
 ; - speed: how often its turn comes, compared with the party's.
 ; - (luck n): optional, 10 if not; its strikes land its luck in a hundred of
 ;   the target's, from 25 to 95 times in a hundred.
+; - (weak-point id): optional, monster id comes with it into battle,
+;   halfway to the party: seen and struck only through Scan★, never taking
+;   a turn, not to be beaten to win. Its (on hit (hurt it (* (damage) 5)))
+;   passes blows on.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
 ;   placed without a `reach`.
 ; - (routine [name] …): optional, what it does on the map, over and over,
@@ -70,6 +74,8 @@
 ; script goes on. A last word aims attack, drain, steal, sap, spells, cast
 ; and heal: last (the last to attack it), giver (the last to give it an
 ; item) or random; (heal 20 giver) heals that one of the party.
+; (hurt id n), not an action: monster id in the battle loses n HP, where
+; (damage) in (on hit …) is the blow's damage.
 ; (become id), turning into that monster, keeping its share of HP, or
 ; (become id full) all; (summon id), another beside it; (split), another
 ; of its kind, each with half its HP, or (split full), the new one with
@@ -192,6 +198,12 @@
   (on attacked
     (unless (alone) (say "Counter: Fire!") (fire 40)))
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
+; Kagemaru's weak point, seen only through Scan★: a blow to it hurts him
+; five times as much.
+(monster kagemaru-heart "Weak Point" "HeartRed" (hp 999) (attack 0) (defense 0) (speed 1) (ap 0) (gold 0)
+  (about "His weak point: a blow here hurts him five times over.")
+  (on hit (hurt kagemaru (* (damage) 5))))
+
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
 ; than the Cyclops, but softer, so the party's blows tell. A Mirror for
 ; three of his turns, then two without, for spells; the techniques the
@@ -200,7 +212,7 @@
 ; took-amulet); beaten, he gets away in smoke, the battle won.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
-  (music "17 - Fight") (boss)
+  (music "17 - Fight") (boss) (weak-point kagemaru-heart)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
     (when (and (hp-below 40) (not self:took))

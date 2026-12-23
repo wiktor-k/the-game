@@ -1175,7 +1175,7 @@ impl Game {
             *light = if *light < *to { *light + 1 } else { *light - 1 };
         }
         self.flash = self.flash.saturating_sub(1);
-        self.scan = match self.reveal {
+        self.scan = match self.scan_centre() {
             Some(at) => (at, (self.scan.1 + 1).min(2 * SCAN_RAMP)),
             None => (self.scan.0, self.scan.1.saturating_sub(1)),
         };
@@ -3170,6 +3170,15 @@ impl Game {
         (reveal || light || flute).then_some(YDoes::Around { reveal, light })
     }
 
+    /// Where Scan★'s look is centred: in a battle, where whoever holds it
+    /// there looks; else where it was cast on the map.
+    fn scan_centre(&self) -> Option<Point> {
+        match &self.battle {
+            Some(battle) => battle.scan_at(&self.party),
+            None => self.reveal,
+        }
+    }
+
     /// Whether the Y hint is lit: Y would do something here, Scan★
     /// around only with a secret thing or way within its reach. A hint,
     /// that; Scan★ still works anywhere.
@@ -3458,8 +3467,11 @@ impl Game {
             inner: &mut waved,
             on: &grey,
         };
+        // In colour: what's secret, and a battle's weak points.
+        let weak = |i: usize| self.battle.as_ref().is_some_and(|b| b.weak_npc(i));
         let secret = |actor: &Actor| {
-            (self.npcs.iter()).any(|npc| npc.def.secret && core::ptr::eq(&npc.actor, actor))
+            (self.npcs.iter().enumerate())
+                .any(|(i, npc)| (npc.def.secret || weak(i)) && core::ptr::eq(&npc.actor, actor))
         };
         let colour = |actor: &Actor| grey.set(if secret(actor) { 0 } else { grey_all });
         // Darker under clouds and in the rain.
@@ -7646,9 +7658,10 @@ mod battle_tests {
             let hero = &mut game.party[0];
             hero.learnt[scan] = learnt;
             hero.mp = 99;
-            // Scan★, mastered, is for the map.
+            // Scan★, mastered, is in battle too.
             let listed = battle::skill_list(&game.party, 0);
-            assert!(listed.iter().all(|&(s, ..)| s != skill_index("scan-star")));
+            let star = listed.iter().any(|&(s, ..)| s == skill_index("scan-star"));
+            assert_eq!(star, learnt == 2);
             let battle = game.battle.as_mut().unwrap();
             battle.try_cast(&mut game.party, 0, scan, battle::Fighter::Enemy(0));
             let mut shown = std::vec::Vec::new();
@@ -10696,6 +10709,56 @@ mod battle_tests {
             game.battle.as_ref().unwrap().commanding()
         });
         assert_eq!(game.party[0].hp, hp, "struck in its sleep");
+    }
+
+    /// Kagemaru's weak point is there unseen till Scan★: held, it shows,
+    /// in colour, to be struck, a blow to it hurting him five times over;
+    /// it takes MP each of its holder's turns, and chosen again lets go.
+    #[test]
+    fn scan_star_shows_a_weak_point() {
+        let mut game = fight(monster_index("Kagemaru"));
+        let (scan, star) = (skill_index("scan"), skill_index("scan-star"));
+        let hero = &mut game.party[0];
+        (hero.learnt[scan], hero.mp, hero.max_mp) = (2, 50, 50);
+        (hero.hp, hero.max_hp, hero.attack) = (9999, 9999, 30);
+        fn battle(game: &Game) -> &battle::Battle {
+            game.battle.as_ref().unwrap()
+        }
+        let seen = |game: &Game| battle(game).look(Fighter::Enemy(1), &game.party).visible;
+        assert_eq!(game.npcs.len(), 2, "no weak point came");
+        assert!(!seen(&game), "the weak point seen without Scan★");
+        let down = Buttons {
+            down: true,
+            ..PRESS_NONE
+        };
+        let right = Buttons {
+            right: true,
+            ..PRESS_NONE
+        };
+        let at = battle::skill_list(&game.party, 0)
+            .iter()
+            .position(|&(s, ..)| s == star);
+        let mut choose: std::vec::Vec<Buttons> = vec![down, A];
+        choose.extend(std::iter::repeat_n(down, at.expect("no Scan★ in battle")));
+        choose.push(A);
+        fight_until(&mut game, &choose, |game| game.party[0].mp < 50);
+        assert!(seen(&game), "not seen with Scan★");
+        assert!(game.scan_centre().is_some(), "no Scan★ look");
+        // Struck: Kagemaru hurt five times what it took.
+        let boss = battle(&game).enemy_hp(0);
+        fight_until(&mut game, &[A, right, A], |game| {
+            game.battle.as_ref().is_some_and(|b| b.enemy_hp(0) < boss)
+        });
+        let hit = boss - battle(&game).enemy_hp(0);
+        assert!(hit >= 5 && hit.is_multiple_of(5), "{hit}");
+        assert_eq!(
+            battle(&game).enemy_hp(1),
+            assets::MONSTERS[usize::from(monster_index("Weak Point"))].hp - hit / 5
+        );
+        // MP each of the holder's turns; chosen again, let go.
+        let mp = game.party[0].mp;
+        fight_until(&mut game, &choose, |game| !seen(game));
+        assert!(game.party[0].mp < mp, "no MP for holding it");
     }
 
     /// A learnt spell from the Skill command, second of four: its MP, its

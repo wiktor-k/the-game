@@ -341,6 +341,12 @@ pub enum Op {
     },
     /// Another monster comes, beside it, with its full HP.
     Summon(u16),
+    /// The monster of this kind in the battle, if any, loses so much HP:
+    /// a weak point passing a blow on.
+    Hurt {
+        monster: u16,
+        damage: Num,
+    },
     /// Another of its kind comes beside it, each with half its HP, or
     /// `full`, the new one with all.
     Split {
@@ -488,6 +494,12 @@ impl Op {
                 format!("Op::Become {{ monster: {monster}, full: {full} }}")
             }
             Op::Summon(monster) => format!("Op::Summon({monster})"),
+            Op::Hurt { monster, damage } => {
+                format!(
+                    "Op::Hurt {{ monster: {monster}, damage: {} }}",
+                    damage.to_rust()
+                )
+            }
             Op::Split { full } => format!("Op::Split {{ full: {full} }}"),
             Op::UseOwn(item) => format!("Op::UseOwn({item})"),
             Op::Sap(mp) => format!("Op::Sap({mp})"),
@@ -2282,6 +2294,9 @@ pub struct Monster {
     /// How far ahead it sees, in tiles, placed without a `reach`:
     /// `(sight n)`, 1 if not given.
     pub sight: u8,
+    /// A monster that comes with it into battle, in the middle, seen only
+    /// through Scan★, doing nothing: `(weak-point id)`.
+    pub weak_point: Option<String>,
     /// What it does on the map, placed without a script of its own: NPC
     /// scripts made of `(routine [name] …)`'s steps, the unnamed one by
     /// default, a named one picked by a `routine` property. Each starts a
@@ -2334,6 +2349,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             element: None,
             script: Script::default(),
             rare: None,
+            weak_point: None,
             steals: Vec::new(),
             sight: 1,
             routines: Vec::new(),
@@ -2384,6 +2400,10 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                     compile(&source, flags, defs)
                         .map_err(|e| format!("line {line}: {id}'s routine: {e}"))?;
                     m.routines.push((name, source));
+                    continue;
+                }
+                ("weak-point", [kind], _) => {
+                    m.weak_point = Some(symbol(kind)?.to_owned());
                     continue;
                 }
                 ("rare", [kind, n], _) => {
@@ -2443,6 +2463,11 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             && !monsters.iter().any(|other| other.id == *kind)
         {
             return Err(format!("{}: no monster {kind} to be now and then", m.id));
+        }
+        if let Some(kind) = &m.weak_point
+            && !monsters.iter().any(|other| other.id == *kind)
+        {
+            return Err(format!("{}: no monster {kind} for its weak point", m.id));
         }
     }
     Ok(monsters)
@@ -2529,7 +2554,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         ) => Arg::Flag,
         ("join" | "leave" | "in-party" | "turn-to", 0) | ("emote", 1) => Arg::Character,
         ("emote", 0) => Arg::Emote,
-        ("fight", 1) | ("summon" | "become", 0) => Arg::Monster,
+        ("fight", 1) | ("summon" | "become" | "hurt", 0) => Arg::Monster,
         ("cast" | "can-cast" | "tech", 0) => Arg::Skill,
         ("sound", 0) => Arg::Sound,
         ("music", 0) => Arg::Music,
@@ -2665,6 +2690,8 @@ pub enum Num {
     Count(u16),
     /// A monster's: its turn, from 1.
     Turn,
+    /// A monster's, in `(on hit …)`: the damage of the blow that hit it.
+    Damage,
     Calc(Calc, Box<Num>, Box<Num>),
 }
 
@@ -3253,6 +3280,7 @@ const MONSTER_COMMANDS: &[&str] = &[
     "summon",
     "split",
     "use",
+    "hurt",
 ];
 
 impl<'a> Compiler<'a> {
@@ -3770,7 +3798,7 @@ impl<'a> Compiler<'a> {
         let battle = [
             "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
             "revive", "drop", "flee", "pass", "become", "summon", "split", "use", "snatch",
-            "retreat", "tech", "mirror",
+            "retreat", "tech", "mirror", "hurt",
         ]
         .contains(&head);
         if !self.monster && battle {
@@ -3814,6 +3842,19 @@ impl<'a> Compiler<'a> {
                 arity(1..=1)?;
                 self.ops
                     .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
+            }
+            // (hurt id n): HP off another in the battle.
+            "hurt" => {
+                arity(2..=2)?;
+                let id = symbol(&args[0])?;
+                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
+                    return Err(format!("line {}: unknown monster {id}", args[0].pos()));
+                };
+                let damage = self.num(&args[1])?;
+                self.ops.push(Op::Hurt {
+                    monster: monster as u16,
+                    damage,
+                });
             }
             // (become id), (summon id), (split): another kind in its place,
             // or another beside it.
@@ -4721,6 +4762,8 @@ impl<'a> Compiler<'a> {
         };
         match form(expr)? {
             ("turn", [], _) if self.monster => Ok(Num::Turn),
+            ("damage", [], _) if self.monster => Ok(Num::Damage),
+            ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
             (head @ ("money" | "count"), _, line) if self.monster => {
                 Err(format!("line {line}: battles don't see ({head} …)"))
             }

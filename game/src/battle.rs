@@ -53,6 +53,9 @@ pub struct MonsterDef {
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
+    /// The monster (index into `MONSTERS`) that comes with it into battle
+    /// as its weak point, see `Enemy::weak`.
+    pub weak_point: Option<u16>,
     /// What it does with items given it, `(on item id …)`: the item and
     /// where its section starts in `ops`.
     pub items: &'static [(u16, u16)],
@@ -280,6 +283,8 @@ const SKILL_ROW: i32 = 13;
 /// An overkill, as in Final Fantasy X: a blow felling a monster that does
 /// at least this many in a hundred of its max HP...
 pub const OVERKILL: u32 = 110;
+/// In a hundred, how often a blow makes Scan★'s holder let it go.
+const FOCUS_LOST: u32 = 20;
 /// ...and its AP, and the HP it took towards mastering, count this many
 /// in a hundred.
 pub const OVERKILL_BONUS: u32 = 200;
@@ -383,6 +388,11 @@ struct Enemy {
     captured: bool,
     /// Its turns so far, `(turn)` in its script.
     turns: u16,
+    /// A boss's weak point, `(weak-point id)`: seen and struck only
+    /// through Scan★, never taking a turn, not to be beaten to win.
+    weak: bool,
+    /// The damage of the last blow that landed on it, `(damage)`.
+    hit: u16,
 }
 
 impl Enemy {
@@ -413,6 +423,8 @@ impl Enemy {
             last: None,
             giver: None,
             captured: false,
+            weak: false,
+            hit: 0,
         }
     }
 }
@@ -716,10 +728,8 @@ pub(crate) fn skill_list(
     party: &Party,
     m: usize,
 ) -> heapless::Vec<Listed, { SKILL_COUNT + MAX_SLOTS + MORE_DOUBLES }> {
-    // Scan★ is for the map.
     let mut list: heapless::Vec<Listed, { SKILL_COUNT + MAX_SLOTS + MORE_DOUBLES }> =
         (party[m].spells().into_iter())
-            .filter(|(s, _)| !matches!(SKILLS[*s].kind, Kind::Reveal { .. }))
             .map(|(s, p)| (s, p, None))
             .collect();
     let mut doubles: heapless::Vec<(usize, usize), { SKILL_COUNT + MORE_DOUBLES }> = (0
@@ -778,6 +788,9 @@ pub struct Battle {
     events: heapless::Vec<&'static str, 4>,
     /// A fallen monster doing one last thing, to vanish after.
     dying: Option<usize>,
+    /// Who in the party holds Scan★: the battle grey but for weak points,
+    /// seen now; MP for each of their turns.
+    focus: Option<usize>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
@@ -925,6 +938,7 @@ impl Battle {
             events: heapless::Vec::new(),
             drops: heapless::Vec::new(),
             dying: None,
+            focus: None,
             rng: seed | 1,
         };
         // No two quite alike.
@@ -935,6 +949,24 @@ impl Battle {
         for i in 0..MAX_PARTY + MAX_ENEMIES {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
+        }
+        // A boss's weak point comes with it, halfway to the party.
+        let spots = &battle.spots[..party.len().clamp(1, MAX_PARTY)];
+        let party_at = spots.iter().fold(Point::zero(), |sum, &p| sum + p) / spots.len() as i32;
+        for e in 0..battle.enemies.len() {
+            let enemy = &battle.enemies[e];
+            if let Some(kind) = enemy.def.weak_point {
+                let def = &MONSTERS[usize::from(kind)];
+                let summon = Summon {
+                    npc: enemy.npc,
+                    def,
+                    offset: (party_at - enemy.at) / 2,
+                    sprite: def.sprite,
+                    hp: def.hp,
+                    max_hp: def.hp,
+                };
+                let _ = battle.summons.push(summon);
+            }
         }
         battle
     }
@@ -1669,6 +1701,9 @@ impl Battle {
     pub fn join(&mut self, npc: usize, summon: &Summon, npcs: &[Npc], party: &Party) {
         let mut enemy = Enemy::new(npc, summon.def, &npcs[npc], summon.max_hp);
         enemy.hp = summon.hp;
+        let weak_point = |b: &Enemy| b.def.weak_point.map(|k| &MONSTERS[usize::from(k)]);
+        enemy.weak = (self.enemies.iter())
+            .any(|b| weak_point(b).is_some_and(|w| core::ptr::eq(w, summon.def)));
         let e = self.enemies.len();
         if self.enemies.push(enemy).is_err() {
             return;
@@ -1728,7 +1763,7 @@ impl Battle {
     fn first(&self, wait: &[u32], party: &Party) -> Option<Fighter> {
         (0..wait.len())
             .map(|i| self.fighter(i))
-            .filter(|&f| self.alive(f, party))
+            .filter(|&f| self.alive(f, party) && !self.weak(f))
             .min_by_key(|&f| wait[Self::slot(f)])
     }
 
@@ -1831,6 +1866,17 @@ impl Battle {
         {
             party[m].mp -= 1;
             self.popup(self.spots[m], 1, Number::MpLost);
+        }
+        // Scan★ held: MP each of the holder's turns, let go without.
+        if let Fighter::Party(m) = next
+            && self.focus == Some(m)
+        {
+            party[m].mp = party[m].mp.saturating_sub(1);
+            self.popup(self.spots[m], 1, Number::MpLost);
+            if party[m].mp == 0 {
+                self.focus = None;
+                self.say(format_args!("The scan fades."));
+            }
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
@@ -2246,9 +2292,75 @@ impl Battle {
         }
     }
 
-    /// Living enemies' indices.
+    /// Living enemies' indices: weak points only through Scan★.
     fn targets(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.enemies.len()).filter(|&i| self.enemies[i].hp > 0)
+        (0..self.enemies.len())
+            .filter(|&i| self.enemies[i].hp > 0 && (!self.enemies[i].weak || self.focus.is_some()))
+    }
+
+    /// What numbers in monster `e`'s script come to: its turn, the
+    /// damage of the blow that hit it; battles see no money or items.
+    fn leaf(&self, e: usize) -> impl Fn(Num) -> u32 + use<> {
+        let (turns, hit) = (self.enemies[e].turns, self.enemies[e].hit);
+        move |n: Num| match n {
+            Num::Int(n) => n,
+            Num::Turn => u32::from(turns),
+            Num::Damage => u32::from(hit),
+            _ => 0,
+        }
+    }
+
+    /// Scan★ from party member `member`'s skills: held, its look and the
+    /// weak points it shows, for its MP now and one each of their turns;
+    /// chosen again, let go for nothing.
+    fn scan_star(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        (skill, progress): (usize, Option<Progress>),
+    ) {
+        // No words: its look coming in, or going, says it.
+        if self.focus == Some(member) {
+            self.focus = None;
+        } else {
+            let price = party[member].price(skill, progress);
+            self.pay(party, member, price);
+            self.focus = Some(member);
+        }
+        self.message.clear();
+        self.phase = Phase::Show(SHOW_TICKS);
+    }
+
+    /// Whether `who` is a weak point, see [`Enemy::weak`].
+    fn weak(&self, who: Fighter) -> bool {
+        matches!(who, Fighter::Enemy(e) if self.enemies.get(e).is_some_and(|e| e.weak))
+    }
+
+    /// Whether NPC `npc` is a weak point in this battle: in colour under
+    /// Scan★.
+    pub fn weak_npc(&self, npc: usize) -> bool {
+        self.enemies.iter().any(|e| e.weak && e.npc == npc)
+    }
+
+    /// Where Scan★'s look is centred while someone holds it: halfway from
+    /// the party to the weak point, or to the monsters if there's none.
+    pub fn scan_at(&self, party: &Party) -> Option<Point> {
+        self.focus?;
+        let middle = |points: &mut dyn Iterator<Item = Point>| {
+            let (sum, n) = points.fold((Point::zero(), 0), |(sum, n), p| (sum + p, n + 1));
+            (n > 0).then(|| sum / n)
+        };
+        let party_at = middle(&mut (0..party.len()).map(|m| self.spots[m]))?;
+        let alive = |e: &&Enemy| e.hp > 0;
+        let weak = middle(
+            &mut (self.enemies.iter())
+                .filter(alive)
+                .filter(|e| e.weak)
+                .map(|e| e.at),
+        );
+        let foes = middle(&mut (self.enemies.iter()).filter(alive).map(|e| e.at));
+        let foes = weak.or(foes)?;
+        Some((party_at + foes) / 2 + Point::new(8, 8))
     }
 
     /// Party member `m`'s technique's damage to monster `e`: `power` in a
@@ -2550,6 +2662,8 @@ impl Battle {
                     } else if let Kind::Redeem { .. } = SKILLS[skill].kind {
                         self.redeeming = Some(case::Redeeming::default());
                         self.phase = Phase::Redeem(skill);
+                    } else if let Kind::Reveal { .. } = SKILLS[skill].kind {
+                        self.scan_star(party, member, (skill, progress));
                     } else if skills::on_party(skill) {
                         self.phase = Phase::SkillTarget { skill, member };
                     } else {
@@ -2839,7 +2953,8 @@ impl Battle {
             Phase::Scan(_) => {}
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
             Phase::Show(_) => {
-                if self.targets().next().is_none() {
+                // Weak points needn't be beaten.
+                if !self.enemies.iter().any(|e| e.hp > 0 && !e.weak) {
                     sound = Some(self.win(party, gold, inventory));
                 } else if party.iter().all(|s| s.hp == 0) {
                     self.say(format_args!("The party has fallen..."));
@@ -3352,17 +3467,26 @@ impl Battle {
                     target,
                 } => {
                     // Battles see no money or items, nor divide by 0.
-                    let turns = self.enemies[e].turns;
-                    let leaf = |n: Num| match n {
-                        Num::Int(n) => n,
-                        Num::Turn => u32::from(turns),
-                        _ => 0,
-                    };
+                    let leaf = self.leaf(e);
                     let (a, b) = (left.value(&leaf), right.value(&leaf));
                     let yes = cmp.holds(a.unwrap_or(0), b.unwrap_or(0));
                     jump(&mut pc, yes, value, target);
                 }
                 Op::EndBattle => ending = true,
+                // A weak point passes a blow on to its boss.
+                Op::Hurt { monster, damage } => {
+                    let damage = damage.value(&self.leaf(e)).unwrap_or(0);
+                    let damage = damage.min(u32::from(u16::MAX)) as u16;
+                    let kind = &MONSTERS[usize::from(monster)];
+                    let hurt = (0..self.enemies.len()).find(|&b| {
+                        b != e && self.enemies[b].hp > 0 && core::ptr::eq(self.enemies[b].def, kind)
+                    });
+                    if let Some(b) = hurt {
+                        let boss = &mut self.enemies[b];
+                        boss.hp = boss.hp.saturating_sub(damage);
+                        self.popup(self.over(Fighter::Enemy(b)), damage, Number::Damage);
+                    }
+                }
                 Op::Trigger(event) => {
                     let _ = self.events.push(event);
                 }
@@ -3944,9 +4068,10 @@ impl Battle {
                     Blow::Spell(spell) => def.casts[spell as usize],
                     Blow::Other => None,
                 };
+                // With no answer, any its script felled falls.
                 match self.decide(e, section.or(def.attacked)) {
                     Some(deed) => self.deed(e, deed, Some(m), party, npcs),
-                    None => (self.after_act(), None),
+                    None => self.next_fall(who, party, npcs),
                 }
             }
             _ => (self.after_act(), None),
@@ -4218,7 +4343,7 @@ impl Battle {
                 self.practise(party, counted.min(u16::MAX.into()) as u16);
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
-                enemy.overkilled |= overkill;
+                (enemy.overkilled, enemy.hit) = (enemy.overkilled | overkill, damage);
                 // An overkill says so over a first strike.
                 let kind = match () {
                     _ if overkill => Number::Overkill,
@@ -4231,6 +4356,11 @@ impl Battle {
             Fighter::Party(m) => {
                 party[m].hp = party[m].hp.saturating_sub(damage);
                 self.popup(self.spots[m], damage, Number::Damage);
+                // Struck, Scan★'s holder may lose hold of it.
+                if self.focus == Some(m) && self.roll() % 100 < FOCUS_LOST {
+                    self.focus = None;
+                    self.say(format_args!("{} loses focus!", party[m].name));
+                }
                 Sfx::Hit
             }
         }
@@ -4299,6 +4429,10 @@ impl Battle {
                 d.y * LUNGE * amount / (len * of),
             )
         };
+        // A weak point shows only through Scan★.
+        if self.weak(who) && self.focus.is_none() {
+            look.visible = false;
+        }
         if let Fighter::Party(m) = who {
             let down = party.get(m).is_some_and(|s| s.hp == 0);
             if down {

@@ -281,6 +281,12 @@ fn main() {
             let n = ctx.monsters.iter().position(|other| other.id == *kind);
             (n.expect("checked by the script crate"), *chance)
         });
+        let weak_point = (m.weak_point.as_ref()).map(|kind| {
+            ctx.monsters
+                .iter()
+                .position(|other| other.id == *kind)
+                .expect("checked")
+        });
         let items: Vec<(usize, usize)> = (script.items.iter())
             .map(|(item, at)| (ctx.item_index(item), *at))
             .collect();
@@ -309,7 +315,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,

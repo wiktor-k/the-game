@@ -42,6 +42,8 @@ pub enum Num {
     Count(u16),
     /// A monster's: its turn, from 1.
     Turn,
+    /// A monster's, in `(on hit …)`: the damage of the blow that hit it.
+    Damage,
     Calc(Calc, &'static Num, &'static Num),
 }
 
@@ -235,6 +237,11 @@ pub enum Op {
     },
     /// Another monster comes, beside it.
     Summon(u16),
+    /// The monster of this kind in the battle, if any, loses so much HP.
+    Hurt {
+        monster: u16,
+        damage: Num,
+    },
     /// Another of its kind comes beside it, each with half its HP, or
     /// `full`, the new one with all.
     Split {
@@ -748,7 +755,7 @@ impl World<'_> {
             Num::Money => *self.gold,
             Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
             // A monster's, never in an NPC's script.
-            Num::Turn | Num::Calc(..) => 0,
+            Num::Turn | Num::Damage | Num::Calc(..) => 0,
         };
         n.value(&leaf).unwrap_or_else(|| {
             let _ = self.traps.push("division by 0");
@@ -1353,6 +1360,7 @@ impl Npc {
                 | Op::Aim(_)
                 | Op::Become { .. }
                 | Op::Summon(_)
+                | Op::Hurt { .. }
                 | Op::Split { .. }
                 | Op::UseOwn(_)
                 | Op::Attack

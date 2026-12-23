@@ -509,7 +509,19 @@ no ring around it: where the swaying rows leave gaps, by the circle and
 at the screen's sides, what's there unswayed shows through. Scan★ again, from Y with nothing else ahead, lets it
 go at 0 MP (`CastAt::Dispel`): something revealed might be in the way. Revealed so far: a hatch in
 the Burrow's corner down to an old cellar (`burrow-cellar.tmx`, the
-Study Tome and the AP x3 Scroll), and a chest in Ben's house.
+Study Tome and the AP x3 Scroll), and a chest in Ben's house. Its look
+comes in by degrees (`SCAN_RAMP`): the wave first, then the grey; let
+go, the other way round.
+
+In battle Scan★ is in the Skill list: held (`Battle::focus`), the same
+look plays, centred halfway from the party to the weak points (or the
+monsters), which show in colour and can be struck; it takes 1 MP at each
+of its holder's turns, ends when they're out, and a blow on them makes
+them let go 1 time in 5 (`FOCUS_LOST`), said; chosen again, it's let go
+for nothing. A boss's `(weak-point id)` comes into the battle with it,
+halfway to the party, unseen and unstruck without Scan★, never taking a
+turn and not to be beaten to win: Kagemaru's passes blows on five times
+over, `(hurt kagemaru (* (damage) 5))`.
 
 ## Action hints
 
