@@ -189,7 +189,7 @@
   (about "The dojo master, testing, not hating."))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and brings them back on its third turn.
-(monster cyclops "Cyclops" "DemonCyclop" (hp 400) (attack 26) (defense 12) (speed 6) (ap 300) (gold 400)
+(monster cyclops "Cyclops" "DemonCyclop" (hp 360) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
   (about "Its Flams guard it, and it calls them back.")
   (music "34  - Fight") (boss) (immune fire)
   (on turn
