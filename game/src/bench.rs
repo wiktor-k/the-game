@@ -9,7 +9,7 @@
 //! Journeys from the start to bosses: `just journeys Bear,Kagemaru 200`.
 //!
 //! - `BENCH_MONSTER`: a monster's name, or several: `Slime,Bat,Snake`.
-//! - `BENCH_SAVE=~/.the-game/save1.bin`: that save's party and bag; else
+//! - `BENCH_SAVE=~/.starcube/save1.bin`: that save's party and bag; else
 //!   `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
 //! - `BENCH_RUNS` (1000), `BENCH_SEED` (the first seed, 1).
 //! - `BENCH_CSV=bench.csv`: a row a run.
@@ -18,7 +18,7 @@
 //!   single fights): see [`Player`].
 //! - `BENCH_TWEAK=laps=2,mp=2,without=spring-water`: a strategy changed
 //!   for each player, see [`Player::tweaked`].
-//! - `BENCH_SAVE_OUT=~/.the-game/save3.bin`: the first journey's party at
+//! - `BENCH_SAVE_OUT=~/.starcube/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
 //! The same seed with the same party and game data plays out the same.

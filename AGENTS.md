@@ -1,4 +1,4 @@
-# Working on the-game
+# Working on StarCube
 
 Instructions for coding agents (and people) working in this repository.
 What the code does is in the READMEs: [`README.md`](README.md) (layout,

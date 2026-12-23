@@ -1,4 +1,4 @@
-# the-game
+# StarCube
 
 A small RPG for a DIY handheld: an RP2350 board with 16 MB of flash (a
 Raspberry Pi Pico 2 fits in its 4 MB for now), the Waveshare

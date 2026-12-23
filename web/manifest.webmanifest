@@ -1,6 +1,6 @@
 {
-  "name": "the-game",
-  "short_name": "the-game",
+  "name": "StarCube",
+  "short_name": "StarCube",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

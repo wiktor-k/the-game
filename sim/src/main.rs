@@ -7,7 +7,7 @@
 //! A game controller (Xbox and others SDL knows): d-pad or left stick =
 //! joystick, stick press = joystick press, A/B/X/Y = A/B/X/Y, Start = X.
 //!
-//! Saves go to `~/.the-game/save1.bin` … `save3.bin`.
+//! Saves go to `~/.starcube/save1.bin` … `save3.bin`.
 
 use std::{
     fs,
@@ -35,7 +35,7 @@ fn main() {
 
     let mut display = SimulatorDisplay::<Rgb565>::new(size);
     let settings = OutputSettingsBuilder::new().scale(2).build();
-    let mut window = Window::new("the-game", &settings);
+    let mut window = Window::new("StarCube", &settings);
     window.set_max_fps(60);
 
     let mixer = Arc::new(Mutex::new(Mixer::new()));
@@ -140,11 +140,16 @@ fn set_key(buttons: &mut Buttons, key: Keycode, pressed: bool) {
     *button = pressed;
 }
 
+/// `~/.starcube`, where saves go: moved there from `~/.the-game`, as the
+/// game was called, the first time.
 fn saves_dir() -> PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    home.map(PathBuf::from)
-        .unwrap_or_default()
-        .join(".the-game")
+    let home = home.map(PathBuf::from).unwrap_or_default();
+    let (dir, old) = (home.join(".starcube"), home.join(".the-game"));
+    if !dir.exists() && old.is_dir() {
+        let _ = std::fs::rename(&old, &dir);
+    }
+    dir
 }
 
 fn save_file(dir: &Path, slot: usize) -> PathBuf {

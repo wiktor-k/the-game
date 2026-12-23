@@ -6,7 +6,7 @@
 //! Keys, as in the simulator: arrows = joystick, Space = joystick press,
 //! Z/X/A/S = buttons A/B/X/Y, Enter = X (menu), Esc = quit. No sound yet.
 //!
-//! Saves go to `~/.the-game/save1.bin` … `save3.bin`, like the simulator's.
+//! Saves go to `~/.starcube/save1.bin` … `save3.bin`, like the simulator's.
 
 use std::{
     error::Error,
@@ -213,9 +213,17 @@ impl Oled {
     }
 }
 
+/// `~/.starcube`, where saves go: moved there from `~/.the-game`, as the
+/// game was called, the first time.
 fn saves_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    home.unwrap_or_default().join(".the-game")
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let (dir, old) = (home.join(".starcube"), home.join(".the-game"));
+    if !dir.exists() && old.is_dir() {
+        let _ = std::fs::rename(&old, &dir);
+    }
+    dir
 }
 
 fn save_file(dir: &Path, slot: usize) -> PathBuf {

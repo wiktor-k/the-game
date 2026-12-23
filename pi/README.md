@@ -46,7 +46,7 @@ From the repository's root, on the Pi:
 Keys, as in the simulator: arrows = joystick, Space = joystick press, Z/X/A/S
 = A/B/X/Y, Enter = X (menu), Esc = quit. The keyboard is taken over while the
 game runs, so keys don't go to the terminal too. Saves go to
-`~/.the-game/`, like the simulator's. No sound yet.
+`~/.starcube/`, like the simulator's. No sound yet.
 
 The simulator shows the same at that size: `cargo run -- 128x128`.
 

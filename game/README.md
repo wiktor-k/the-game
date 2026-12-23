@@ -722,7 +722,8 @@ where the player stands, naming things by hashes of their names, so it still loa
 out). Each frontend stores it its own way: the device in the last three 4K
 sectors of the flash (`memory.x` keeps the program out of them), the web
 version in the browser's local storage, the simulator in
-`~/.the-game/save1.bin` … `save3.bin`.
+`~/.starcube/save1.bin` … `save3.bin` (moved there from `~/.the-game`,
+the game's old name, the first time it runs).
 
 ## Sound
 
@@ -773,7 +774,7 @@ lost, turns, HP and MP left, items used. Same seed, party and data, same
 fight.
 
 ```
-BENCH_MONSTER=Kagemaru BENCH_SAVE=~/.the-game/save1.bin \
+BENCH_MONSTER=Kagemaru BENCH_SAVE=~/.starcube/save1.bin \
   cargo test -q -p game --release bench -- --ignored --nocapture
 ```
 
@@ -799,7 +800,7 @@ healing HP) and expert (slotted weapons on the way, the most attack for
 the boss, everything fought twice, the strike and foe that hurt most,
 elements counting, keeps 5 things healing HP and 5 MP). Monsters come in groups as the game makes them: touching one,
 those within `JOIN_DISTANCE` join (the boss's too).
-`BENCH_SAVE_OUT=~/.the-game/save3.bin` writes the first journey's party
+`BENCH_SAVE_OUT=~/.starcube/save3.bin` writes the first journey's party
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
 `BENCH_TWEAK=laps=2,mp=2,without=spring-water` changes a strategy for

@@ -2,7 +2,7 @@
 // refresh always gets the latest build, and from the cache when there isn't.
 // The cache keeps the last page and wasm fetched, without the query that
 // versions the wasm, so there's one of each.
-const CACHE = 'the-game';
+const CACHE = 'starcube';
 
 // Where something is kept: a page by the start page, the rest without its
 // query.
@@ -32,7 +32,12 @@ self.addEventListener('install', event => {
   event.waitUntil(Promise.all([fresh(start, start), fresh(wasm, wasm)]).then(() => self.skipWaiting()));
 });
 
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+// Caches by other names, like the game's old one, go.
+self.addEventListener('activate', event => event.waitUntil(
+  caches.keys()
+    .then(names => Promise.all(names.filter(name => name !== CACHE).map(name => caches.delete(name))))
+    .then(() => self.clients.claim())
+));
 
 self.addEventListener('fetch', event => {
   const request = event.request;

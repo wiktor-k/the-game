@@ -8,7 +8,7 @@ other screen sizes. Sound starts with the first key press or tap. It plays
 offline too: `web/sw.js`, a service worker, fetches everything from the
 network while there is one (so a refresh gets the latest build) and keeps
 the last page and wasm for when there isn't. With
-`web/manifest.webmanifest` and the icons (the hero, facing down) it can be
+`web/manifest.webmanifest` and the icons (the star cube) it can be
 put on a phone's home screen. Phones that can vibrate do for the big blasts
 (`AudioEvent::buzz`). What scripts `trap` goes to the console as errors,
 what they `log` as info, and the last of either shows on the line under

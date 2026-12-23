@@ -1,9 +1,9 @@
 {
   "name": "game-script",
-  "displayName": "The game's scripts",
+  "displayName": "StarCube scripts",
   "description": "Highlighting, errors as you type, completion and formatting for the game's .lisp scripts, with script-lsp.",
   "version": "0.1.0",
-  "publisher": "the-game",
+  "publisher": "starcube",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
