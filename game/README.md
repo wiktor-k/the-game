@@ -122,6 +122,13 @@ item teaching that skill: in the bag, noted after the battle, the slot
 empty; the blow lands all the same. The Ink Charm is in a chest on a
 pillar in the mine; the Burrow's snake sells Empty Scrolls.
 
+An accessory with `(bait)` is a fishing rod: its slot (picker slot
+`BAIT`) takes items with `(bait)` only, the bait to fish with while it's
+worn (see Fishing). Any gear with `(only id)` is for that character
+alone: it's not among the others' gear to put on, and using it on them
+from the bag says "Only Hero can wear it." The Fishing Rod is the
+Hero's only.
+
 An accessory may have one or two scrolls burned in too, of a gain to
 attack, defense or speed (`script::burn_in`): their gains are its own
 stats while it's worn, lent and never learnt, so the item list, the
@@ -663,12 +670,16 @@ darker, through a fish's shape turned the way it swims (`Shade`, as
 people's shadows), under ice hidden. They swim about on their own dice,
 so the game's don't change; one caught comes back after `RESPAWN`.
 
-With the `fishing-rod` item, facing water in a `fishing` rectangle, A
-held charges a cast, a bar under the leader (as a party member's HP bar
-in battle) filling and emptying again (`CHARGE`); let go, the float flies
-out, the fuller the farther, from the nearest water `NEAREST` up to
-`FARTHEST` pixels out, where there's water. Without `BAIT`
-(in `game/build.rs`), `NO_BAIT_SAY` is said instead. A fish within
+With a rod (an accessory with `(bait)`, the Fishing Rod) in the bag or
+worn, facing water in a `fishing` rectangle, A held charges a cast, a
+bar under the leader (as a party member's HP bar in battle) filling and
+emptying again (`CHARGE`); let go, the float flies out, the fuller the
+farther, from the nearest water `NEAREST` up to `FARTHEST` pixels out,
+where there's water. The bait is what's in the slot of a rod worn, else
+`BAIT` (worms, in `game/build.rs`), from the bag, the one in the slot
+staying there; with none of it in the bag, `NO_BAIT_SAY` is said
+instead, or for the slot's, `NO_SLOTTED_BAIT_SAY`. `(bait big)`, the
+Shrimp, brings only big fish, from farther (`NOTICE`). A fish within
 `NOTICE` pixels of the float may notice it (one tick in `NOTICES`, twice
 as often in the rain), comes over, nibbles 0 to 2 times (the float dips;
 A then scares it off) and bites: a "!", a splash, and the bait's taken.

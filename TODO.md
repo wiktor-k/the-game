@@ -7,12 +7,8 @@
 
 ## Next
 
-- Fishing, part 2 (agreed 2026-12-23): the Fishing Rod an accessory with
-  a bait slot, only the Hero can wear it. The slot shows the bait to use
-  (Shrimp, say), taken from the bag at a bite; empty, worms; with none of
-  the slotted bait left, casting warns and suggests changing it or buying
-  some. Unworn, fishing stays as it is. A better rod replaces the old one;
-  stats possible from `items.lisp`.
+- Fishing: a better rod, when there is one, replaces the old (only the
+  best kept), stats on it from `items.lisp`.
 
 - A song of the player's own on the flute is graded (`melody.rs`), only
   logged: what a grade does is still to decide.

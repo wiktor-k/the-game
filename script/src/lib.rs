@@ -1318,6 +1318,16 @@ fn beside(
     })
 }
 
+/// Which fish go for a bait, `(bait)` or `(bait big)`; the names match
+/// the game's `items::Bait`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bait {
+    /// Any fish.
+    Any,
+    /// Only big ones, from farther.
+    Big,
+}
+
 /// What a cooked dish does in battle besides healing, for a few turns;
 /// the names match the game's `items::Boost`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1536,6 +1546,13 @@ pub struct Item {
     /// An accessory whose slot takes only the Empty Scroll, `(accessory
     /// (catches))`.
     pub catches: bool,
+    /// Bait for fishing, `(bait)`, and which fish go for it.
+    pub bait: Option<Bait>,
+    /// A rod, an accessory whose slot takes only bait, `(accessory
+    /// (bait))`.
+    pub rod: bool,
+    /// Gear only one character can wear, `(only id)`, by id.
+    pub only: Option<String>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into, by id.
     pub bad: Option<Bad>,
@@ -1682,8 +1699,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (curse (blood n)) or (curse (recoil n)), for a bad one, \
                  (bad (leak n)) or (bad (speed -n)) (or attack, defense) and \
                  (purifies scroll), for one giving more AP, (ap-times n), for a passive \
-                 one, (passive (hp n)) or (passive (mp n)), and, for what heals, \
-                 (boost haste|guard|power|regen|focus)"
+                 one, (passive (hp n)) or (passive (mp n)), for what heals, \
+                 (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big)"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
@@ -1691,9 +1708,13 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
-        let mut empty = false;
+        let (mut empty, mut bait) = (false, None);
         for option in rest {
             match form(option)? {
+                ("bait", [], _) if bait.is_none() => bait = Some(Bait::Any),
+                ("bait", [which], _) if bait.is_none() && symbol(which)? == "big" => {
+                    bait = Some(Bait::Big);
+                }
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
                 ("teaches", [skill], _) if teaches.is_none() => {
                     teaches = Some(symbol(skill)?.to_owned());
@@ -1751,14 +1772,15 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (and luck for an accessory); \
                  a weapon may add (critical n), (kill n), (slots 1 or 2) and (burned scroll …), \
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
-                 or (slots 1), to purify a bad scroll in, \
-                 any gear (counter n) \
+                 or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
+                 Scroll, or (bait), a rod's, for bait, \
+                 any gear (counter n), (only character) \
                  and another stat, up or down, like (speed -1)",
                 effect.pos()
             )
         };
         let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
-        let mut catches = false;
+        let (mut catches, mut rod, mut only) = (false, false, None);
         let mut burned = Vec::new();
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
@@ -1813,11 +1835,15 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     // An accessory may have no stat of its own, its burned
                     // scrolls' gains its stats: see `burn_in`; or a slot.
                     let (raised, own, extra) = match form(first)? {
-                        ("burned" | "slots" | "catches", _, _) if slot == Slot::Accessory => (
-                            Stat::Defense,
-                            0,
-                            core::slice::from_ref(first).iter().chain(extra),
-                        ),
+                        ("burned" | "slots" | "catches" | "bait", _, _)
+                            if slot == Slot::Accessory =>
+                        {
+                            (
+                                Stat::Defense,
+                                0,
+                                core::slice::from_ref(first).iter().chain(extra),
+                            )
+                        }
                         (raised, [n], _) => (
                             stat(raised).ok_or_else(wrong)?,
                             int(n, 1..=999)? as u16,
@@ -1842,6 +1868,13 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                             // A slot for the Empty Scroll only.
                             (Slot::Accessory, ("catches", [], _)) if slots == 0 => {
                                 (slots, catches) = (1, true);
+                            }
+                            // A rod's, for bait only.
+                            (Slot::Accessory, ("bait", [], _)) if slots == 0 => {
+                                (slots, rod) = (1, true);
+                            }
+                            (_, ("only", [who], _)) if only.is_none() => {
+                                only = Some(symbol(who)?.to_owned());
                             }
                             (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
                                 if !scrolls.is_empty() && burned.is_empty() =>
@@ -1949,6 +1982,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             passive,
             empty,
             catches,
+            bait,
+            rod,
+            only,
             bad,
             purifies,
             burned,
@@ -7185,6 +7221,27 @@ mod tests {
         assert!(
             super::items(r#"(item r "R" "r.png" (armor (defense 2) (critical 5)) "")"#).is_err()
         );
+    }
+
+    /// Bait, for any fish or big ones; a rod, an accessory with a slot for
+    /// it, that only one character wears.
+    #[test]
+    fn bait_and_rods() {
+        let items = super::items(
+            r#"(item worms "Worms" "w.png" (heal 1) "Wriggly." (bait))
+               (item shrimp "Shrimp" "s.png" (heal 12) "Fresh." (bait big))
+               (item rod "Rod" "r.png" (accessory (bait) (only hiro)) "Long.")"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (items[0].bait, items[1].bait),
+            (Some(Bait::Any), Some(Bait::Big))
+        );
+        assert!(items[2].rod && items[2].slots == 1 && items[2].bait.is_none());
+        assert_eq!(items[2].only.as_deref(), Some("hiro"));
+        assert!(super::items(r#"(item w "W" "w.png" key "" (bait small))"#).is_err());
+        let both = r#"(item r "R" "r.png" (accessory (bait) (catches)) "")"#;
+        assert!(super::items(both).is_err(), "two slots");
     }
 
     #[test]

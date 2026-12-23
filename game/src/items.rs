@@ -46,6 +46,13 @@ pub struct ItemDef {
     pub empty: bool,
     /// An accessory whose slot takes only the Empty Scroll.
     pub catches: bool,
+    /// Bait for fishing, and which fish go for it.
+    pub bait: Option<Bait>,
+    /// A rod: an accessory whose slot takes only bait, which it fishes
+    /// with, worn.
+    pub rod: bool,
+    /// Gear only one character can wear, an index into `CHARACTERS`.
+    pub only: Option<u16>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into.
     pub bad: Option<Bad>,
@@ -56,6 +63,16 @@ pub struct ItemDef {
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// Which fish go for a bait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // which are made depends on items.lisp
+pub enum Bait {
+    /// Any fish.
+    Any,
+    /// Only big ones, from farther.
+    Big,
 }
 
 /// What a dark scroll does to whoever wears it, burned into their weapon.
@@ -342,6 +359,7 @@ impl ItemDef {
             Effect::Equip(Slot::Accessory, _, 0) if self.catches => {
                 w.write_str("Catches a foe's skill")
             }
+            Effect::Equip(Slot::Accessory, _, 0) if self.rod => w.write_str("Bait in its slot"),
             Effect::Equip(Slot::Accessory, _, 0) => w.write_str("Purifies bad scrolls"),
             // With another stat, no room for the slot.
             Effect::Equip(_, stat, n) if let Some((other, m)) = self.also => {
@@ -731,6 +749,12 @@ impl Stats {
             inventory[item] -= 1;
             let _ = write!(message, "{} +{n} for good!", growth.label());
         } else if let Effect::Equip(slot, ..) = ITEMS[item].effect {
+            // Some gear is for one of them only.
+            if let Some(only) = ITEMS[item].only.filter(|&only| only != self.character) {
+                let name = CHARACTERS[usize::from(only)].name;
+                let _ = write!(message, "Only {name} can wear it.");
+                return message;
+            }
             // What was on goes back in the bag, unless it's cursed.
             if !self.unequip(inventory, slot) && self.worn(slot).is_some() {
                 let _ = message.push_str("It won't come off!");

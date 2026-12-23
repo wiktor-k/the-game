@@ -45,8 +45,8 @@ one. A script file is found from its map's folder: beside it, or
   on stairs leading both ways: it waits until the player steps off.
   `cargo test` checks that no arrival is in a wall, and that every map, warp
   and chest can be walked to from the start, up ladders and over bridges.
-- Rectangle objects named `fishing` mark water to fish in: with the
-  `fishing-rod` item, A casts while facing one. A `catches` property
+- Rectangle objects named `fishing` mark water to fish in: with a rod
+  (the `fishing-rod`), A held casts while facing one. A `catches` property
   says what bites there and how often, out of the sum: items or cards,
   e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). See
   Fishing in [`game/README.md`](../README.md).

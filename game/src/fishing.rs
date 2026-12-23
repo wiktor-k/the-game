@@ -8,7 +8,8 @@
 //! leader filling, slowly while the fish is calm, fast while it thrashes;
 //! let go, it empties, and a thrashing fish runs with the line. Full, the
 //! line snaps; brought in near the bank, it's caught. B before a bite
-//! reels in, the bait kept.
+//! reels in, the bait kept. A bait for big fish only brings big ones,
+//! from farther.
 
 use embedded_graphics::{
     pixelcolor::Rgb565,
@@ -53,8 +54,9 @@ const RUN_PAST: i32 = 10;
 const FULL: u16 = 1000;
 const EASE: u16 = 16;
 /// A fish within this many pixels of the float may notice it, one tick
-/// in this many (in the rain, twice as often); small and big.
-const NOTICE: (i32, i32) = (16, 22);
+/// in this many (in the rain, twice as often); small and big, and a big
+/// one at bait for big fish only.
+const NOTICE: (i32, i32, i32) = (16, 22, 32);
 const NOTICES: (u32, u32) = (50, 25);
 /// Fish at most in a water, and one for so many square pixels of it.
 const PER_WATER: usize = 4;
@@ -425,6 +427,10 @@ pub struct Fishing {
     out: i32,
     /// The nearest water out from `from`, in pixels.
     near: i32,
+    /// The bait on the hook, an item, taken by a fish biting; whether only
+    /// big fish go for it.
+    pub bait: usize,
+    big_bait: bool,
     phase: Phase,
     /// Whether A's held, reeling in.
     held: bool,
@@ -465,14 +471,17 @@ impl Fishing {
         (NEAREST..=FARTHEST).find(|&d| map.fishing_at(from + dir.delta() * d).is_some())
     }
 
-    /// A held facing water: charging a cast, if there's water to fish.
-    pub fn charge(map: &Map, feet: Point, dir: Dir) -> Option<Self> {
+    /// A held facing water: charging a cast with `bait` on the hook, if
+    /// there's water to fish.
+    pub fn charge(map: &Map, feet: Point, dir: Dir, bait: usize) -> Option<Self> {
         let near = Self::water(map, feet, dir)?;
         Some(Fishing {
             from: line_from(feet, dir),
             dir,
             out: near * SUB,
             near,
+            bait,
+            big_bait: assets::ITEMS[bait].bait == Some(items::Bait::Big),
             phase: Phase::Charging(0),
             held: true,
             tick: 0,
@@ -598,11 +607,17 @@ impl Fishing {
             }
             // One nearby noticing it: the nearest, at once, for the cup.
             None => {
+                let big_bait = self.big_bait;
                 let near = |f: &&Fish| {
-                    let reach = if f.big { NOTICE.1 } else { NOTICE.0 };
+                    let reach = match (f.big, big_bait) {
+                        (false, _) => NOTICE.0,
+                        (true, false) => NOTICE.1,
+                        (true, true) => NOTICE.2,
+                    };
                     let d = f.at / SUB - float;
                     f.state == Swim::About
                         && Some(usize::from(f.water)) == here
+                        && (f.big || !big_bait || cup)
                         && (cup || d.x.abs().max(d.y.abs()) <= reach)
                 };
                 let chance = if eager { NOTICES.1 } else { NOTICES.0 };

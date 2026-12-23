@@ -1787,7 +1787,7 @@ impl Game {
                         self.strike_first(npc, monster, Strike::Attack);
                     } else if let Some(npc) = self.npc_in_front() {
                         self.npcs[npc].talk();
-                    } else if self.inventory[assets::FISHING_ROD] > 0 {
+                    } else if self.has_rod() {
                         self.cast();
                     }
                 }
@@ -2605,15 +2605,36 @@ impl Game {
         self.pond = fishing::Pond::stock(&self.map, case, self.rng);
     }
 
-    /// Facing water, A held charges a cast, with a worm or the like to put
-    /// on; with none left, it says so.
+    /// Whether the party has a rod to fish with: in the bag, or worn.
+    fn has_rod(&self) -> bool {
+        let rod = |item: usize| assets::ITEMS[item].rod;
+        menu::owned(&self.inventory).any(rod)
+            || (self.party.iter()).any(|s| s.worn(Slot::Accessory).is_some_and(rod))
+    }
+
+    /// The bait to fish with: what's in the slot of a rod worn, else worms.
+    fn bait(&self) -> usize {
+        let worn = |s: &Stats| {
+            s.worn(Slot::Accessory)
+                .is_some_and(|item| assets::ITEMS[item].rod)
+        };
+        let slotted = self.party.iter().filter(|s| worn(s)).find_map(|s| s.charm);
+        slotted.map_or(assets::BAIT, |bait| usize::from(bait.scroll))
+    }
+
+    /// Facing water, A held charges a cast, with the bait to put on; with
+    /// none of it left, it says so.
     fn cast(&mut self) {
         let (feet, dir) = (self.player.feet(), self.player.dir);
-        let Some(fishing) = Fishing::charge(&self.map, feet, dir) else {
+        let bait = self.bait();
+        let Some(fishing) = Fishing::charge(&self.map, feet, dir, bait) else {
             return;
         };
-        match self.inventory[assets::BAIT] {
-            0 => self.dialogue = Some(Dialogue::new(assets::NO_BAIT_SAY, None)),
+        match self.inventory[bait] {
+            0 if bait == assets::BAIT => {
+                self.dialogue = Some(Dialogue::new(assets::NO_BAIT_SAY, None))
+            }
+            0 => self.dialogue = Some(Dialogue::new(assets::NO_SLOTTED_BAIT_SAY, None)),
             _ => self.fishing = Some(fishing),
         }
     }
@@ -2631,7 +2652,7 @@ impl Game {
             fishing::Step::Nothing => {}
             fishing::Step::Sound(sfx) => self.play(sfx),
             fishing::Step::Bite => {
-                let bait = &mut self.inventory[assets::BAIT];
+                let bait = &mut self.inventory[fishing.bait];
                 *bait = bait.saturating_sub(1);
                 self.play(Sfx::Hit);
             }
@@ -3434,7 +3455,7 @@ impl Game {
         let talks = self
             .npc_in_front()
             .is_some_and(|i| self.npcs[i].def.talk.is_some());
-        let fish = self.inventory[assets::FISHING_ROD] > 0
+        let fish = self.has_rod()
             && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
         self.monster_ahead().is_some() || talks || fish
     }
@@ -10813,6 +10834,47 @@ mod npc_tests {
         assert!(game.fishing.is_none());
         let text = game.dialogue.as_ref().map(|d| d.text);
         assert_eq!(text, Some("The line snapped!"));
+    }
+
+    /// The rod worn by the Hero, bait in its slot: fishing with it, from
+    /// the bag, shrimp bringing only big fish; none of it left, it says
+    /// so. Worms unused.
+    #[test]
+    fn fishing_with_bait_in_the_rod() {
+        use crate::tests::{item_index, said};
+        let mut game = by_the_water(false);
+        let (rod, worms, shrimp) = (
+            item_index("fishing-rod"),
+            item_index("worms"),
+            item_index("shrimp"),
+        );
+        (game.inventory[rod], game.inventory[shrimp]) = (1, 2);
+        game.inventory[assets::FIRST_CATCH] = 1;
+        game.party[0].use_item(&mut game.inventory, rod);
+        game.party[0].purify(&mut game.inventory, Some(shrimp));
+        assert_eq!((game.inventory[rod], game.inventory[shrimp]), (0, 1));
+        game.pond.clear();
+        let (_, float) = cast_for(&mut game, 30);
+        assert!(game.fishing.is_some(), "no fishing with the rod worn");
+        game.pond
+            .put(float + Point::new(3, 0), 0, Gain::Item(0), false);
+        game.pond
+            .put(float + Point::new(-20, 0), 0, Gain::Item(1), true);
+        wait_for_a_bite(&mut game);
+        let at: Vec<Point> = game.pond.fish().map(|(at, _)| at).collect();
+        assert_eq!(
+            at,
+            [float + Point::new(3, 0), float + Point::new(0, 2)],
+            "not the big one"
+        );
+        assert_eq!((game.inventory[shrimp], game.inventory[worms]), (0, 10));
+        game.update(A);
+        assert!(game.fishing.as_ref().is_some_and(Fishing::fighting));
+        game.fishing = None;
+        game.update(NONE);
+        game.update(A);
+        assert!(game.fishing.is_none(), "cast without the bait");
+        assert!(said(&mut game, 3).contains("rod's bait"));
     }
 
     /// Fish far from the float don't come.

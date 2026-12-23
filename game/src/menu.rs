@@ -917,7 +917,8 @@ impl Menu {
             Asking::Gear(slot) => match self.target {
                 Some(target) => self.use_on_target(inventory, party, target),
                 None => {
-                    let any = fitting(inventory, slot).next().is_some();
+                    let who = party.get(self.member).map_or(0, |s| s.character);
+                    let any = fitting(inventory, slot, who).next().is_some();
                     self.pick = Some(usize::from(any));
                     Action::Play(Sfx::Open)
                 }
@@ -1093,7 +1094,9 @@ impl Menu {
                     self.confirm = Some((Asking::Gear(SLOTS[slot]), false));
                 } else {
                     // On the first piece that fits, if any, not on Remove.
-                    let any = fitting(inventory, SLOTS[slot]).next().is_some();
+                    let any = fitting(inventory, SLOTS[slot], stats.character)
+                        .next()
+                        .is_some();
                     self.pick = Some(usize::from(any));
                 }
                 Action::Play(Sfx::Open)
@@ -1238,14 +1241,15 @@ impl Menu {
             (self.slot, self.pick) = (None, None);
             return Action::Play(Sfx::Close);
         }
-        let chosen = ui::step(pick, pressed, 1 + fitting(inventory, slot).count());
+        let who = stats.character;
+        let chosen = ui::step(pick, pressed, 1 + fitting(inventory, slot, who).count());
         self.pick = Some(chosen);
         if pressed.a {
             let sound = match chosen.checked_sub(1) {
                 None if stats.unequip(inventory, slot) => Sfx::Close,
                 None => return Action::Play(Sfx::Denied),
                 Some(n) => {
-                    let item = fitting(inventory, slot).nth(n);
+                    let item = fitting(inventory, slot, who).nth(n);
                     match item {
                         // A cursed one says so.
                         Some(item) if items::cursed(item) => {
@@ -2221,7 +2225,7 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     // if what comes off raised another stat, that too, with its icon.
     let picked = pick
         .checked_sub(1)
-        .and_then(|n| fitting(inventory, slot).nth(n));
+        .and_then(|n| fitting(inventory, slot, stats.character).nth(n));
     let change = match picked {
         Some(item) => stats.effect_of(item),
         None => stats.worn(slot).and_then(|item| {
@@ -2238,7 +2242,7 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     // Under them, the piece's description.
     let footer = line + 6 + others.len() as i32 * EXTRA + if others.is_empty() { 0 } else { 2 };
     let footer = footer + line + 3;
-    let entries = 1 + fitting(inventory, slot).count();
+    let entries = 1 + fitting(inventory, slot, stats.character).count();
     let room = menu.size.height as i32 - 22 - header - footer - 8;
     let visible = ((room / ROW).max(1) as usize).min(entries);
     let area = Rectangle::new(
@@ -2256,7 +2260,7 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     divider(d, &area, top + line + 1)?;
 
     let first = (pick + 1).saturating_sub(visible);
-    let rows = core::iter::once(None).chain(fitting(inventory, slot).map(Some));
+    let rows = core::iter::once(None).chain(fitting(inventory, slot, stats.character).map(Some));
     for (i, item) in rows.enumerate().skip(first).take(visible) {
         let y = top + header + (i - first) as i32 * ROW;
         match item {
@@ -2362,19 +2366,18 @@ enum EquipRow {
 }
 
 /// The charm's slot, in the scroll picker, after the weapon's; or one for
-/// the Empty Scroll.
+/// the Empty Scroll; or a rod's, for bait.
 const CHARM: usize = skills::MAX_SLOTS;
 const CATCHER: usize = CHARM + 1;
+const BAIT: usize = CATCHER + 1;
 
-/// Their accessory's slot, in the scroll picker: [`CHARM`] or
-/// [`CATCHER`].
+/// Their accessory's slot, in the scroll picker: [`CHARM`], [`CATCHER`]
+/// or [`BAIT`].
 fn charm_slot(stats: &Stats) -> usize {
-    match stats
-        .worn(Slot::Accessory)
-        .is_some_and(|item| ITEMS[item].catches)
-    {
-        true => CATCHER,
-        false => CHARM,
+    match stats.worn(Slot::Accessory).map(|item| &ITEMS[item]) {
+        Some(def) if def.catches => CATCHER,
+        Some(def) if def.rod => BAIT,
+        _ => CHARM,
     }
 }
 
@@ -2417,11 +2420,12 @@ fn skilled(party: &[Stats]) -> impl Iterator<Item = usize> + '_ {
 
 /// The scrolls in the bag for weapon slot `slot`, those that teach a
 /// skill (some may not go in, see [`Stats::takes`]); or for [`CHARM`],
-/// the bad ones.
+/// the bad ones; [`CATCHER`], the Empty Scroll; [`BAIT`], bait.
 fn scrolls(inventory: &[u8], slot: usize) -> impl Iterator<Item = usize> + '_ {
     owned(inventory).filter(move |&item| match slot {
         CHARM => ITEMS[item].bad.is_some(),
         CATCHER => ITEMS[item].empty,
+        BAIT => ITEMS[item].bait.is_some(),
         _ => skills::taught(item).is_some(),
     })
 }
@@ -3274,13 +3278,14 @@ fn draw_gear_warning<D: DrawTarget<Color = Rgb565>>(
 
 /// The gear in the bag that goes in `slot`, the best first: what raises
 /// its stat most, the later in the list of items of two the same.
-fn fitting(inventory: &[u8], slot: Slot) -> impl Iterator<Item = usize> {
+fn fitting(inventory: &[u8], slot: Slot, who: u16) -> impl Iterator<Item = usize> {
     let raise = |item: usize| match ITEMS[item].effect {
         Effect::Equip(s, _, n) if s == slot => Some(n),
         _ => None,
     };
+    let theirs = |item: usize| ITEMS[item].only.is_none_or(|only| only == who);
     let mut gear: heapless::Vec<usize, ITEM_COUNT> = owned(inventory)
-        .filter(|&item| raise(item).is_some())
+        .filter(|&item| raise(item).is_some() && theirs(item))
         .collect();
     gear.sort_unstable_by_key(|&item| core::cmp::Reverse((raise(item), item)));
     gear.into_iter()
@@ -3563,7 +3568,8 @@ mod tests {
             Effect::Equip(_, _, n) => n,
             _ => 0,
         };
-        let weapons: std::vec::Vec<u16> = fitting(&inventory, Slot::Weapon).map(attack).collect();
+        let weapons: std::vec::Vec<u16> =
+            fitting(&inventory, Slot::Weapon, 0).map(attack).collect();
         assert_eq!(weapons.len(), 5);
         assert!(weapons.is_sorted_by(|a, b| a >= b), "{weapons:?}");
     }
@@ -3743,6 +3749,38 @@ mod tests {
         inventory[band] = 1;
         party[0].use_item(&mut inventory, band);
         assert_eq!(party[0].leak(), Some(3));
+    }
+
+    /// The Fishing Rod, the Hero's only: worn, a slot for bait, the bait
+    /// in the bag to choose from, which stays in the bag but the one put
+    /// in; others can't put it on, nor see it among their gear.
+    #[test]
+    fn a_rod_with_a_slot_for_bait() {
+        let (rod, worms, shrimp) = (item("fishing-rod"), item("worms"), item("shrimp"));
+        let mut message = Message::new();
+        ITEMS[rod].write_effect(&mut message);
+        assert_eq!(message, "Bait in its slot");
+        let mut inventory = [0; ITEM_COUNT];
+        (inventory[rod], inventory[worms], inventory[shrimp]) = (1, 5, 3);
+        inventory[item("apple")] = 1;
+        let rin = crate::assets::CHARACTERS
+            .iter()
+            .position(|c| c.name == "Rin");
+        let mut rin = Stats::new(rin.unwrap() as u16);
+        assert!(fitting(&inventory, Slot::Accessory, rin.character).all(|i| i != rod));
+        assert_eq!(rin.use_item(&mut inventory, rod), "Only Hero can wear it.");
+        assert_eq!(inventory[rod], 1);
+        let mut hero = Stats::new(0);
+        assert!(fitting(&inventory, Slot::Accessory, 0).any(|i| i == rod));
+        hero.use_item(&mut inventory, rod);
+        assert_eq!(charm_slot(&hero), BAIT);
+        assert_eq!(equip_rows(&hero).last(), Some(&EquipRow::Charm));
+        let baits: Vec<usize> = scrolls(&inventory, BAIT).collect();
+        assert!(baits.contains(&worms) && baits.contains(&shrimp) && baits.len() == 2);
+        hero.purify(&mut inventory, Some(shrimp));
+        assert_eq!(hero.charm.map(|c| usize::from(c.scroll)), Some(shrimp));
+        assert_eq!(inventory[shrimp], 2, "the one in the slot");
+        assert_eq!(hero.cleanse(9999), None, "bait isn't purified");
     }
 
     /// The Lotus Charm's slot, under it: A lists only bad scrolls; one in,

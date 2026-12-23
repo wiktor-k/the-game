@@ -18,7 +18,7 @@ use crate::{
     cards::CardDef,
     flute::{OnMap, SongDef, SongEffect},
     items::{
-        Bad, Boost, CharacterDef, Curse, Effect, Gain, Growth, ItemDef, Passive, Poses, Slot,
+        Bad, Bait, Boost, CharacterDef, Curse, Effect, Gain, Growth, ItemDef, Passive, Poses, Slot,
         Spell, Stat,
     },
     npc::{Aim, Calc, Cmp, Idle, NpcDef, Num, Op, Plot},

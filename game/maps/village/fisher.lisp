@@ -37,8 +37,9 @@
               (say "Mmm! I feel alive again. Thank you!"
                    "Here, take my rod. I've had enough fishing for a while.")
               (give (worms 10) fishing-rod)
-              (say "Face the water and press A. When the float dips, pull, quick!"
-                   "A worm a cast. When they run out, I've got more.")
+              (say "Face the water, hold A and let go to cast. When it bites, A, quick!"
+                   "Hold A to reel in, and ease off when it thrashes."
+                   "A worm a bite. When they run out, I've got more.")
               (set fed-fisher))))
         ("No" (say "Oh... I'll just sit here and starve, then.")))))
   (face down))

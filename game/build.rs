@@ -63,6 +63,8 @@ const ICE_SPELL: &str = "ice";
 const LIGHT_SPELL: &str = "fire";
 const BAIT: &str = "worms";
 const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
+/// Said casting with bait in the rod's slot and none of it in the bag.
+const NO_SLOTTED_BAIT_SAY: &str = "None of the rod's bait left. Change it, or buy some.";
 const FIRST_CATCH: &str = "silver-cup";
 const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 /// Bubbles over the player: waiting for a bite, and a bite.
@@ -561,7 +563,8 @@ fn main() {
     }
     writeln!(
         code,
-        "pub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};",
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};\n\
+         pub const NO_SLOTTED_BAIT_SAY: &str = {NO_SLOTTED_BAIT_SAY:?};",
         item(FISHING_ROD),
         item(BAIT)
     )
@@ -621,12 +624,20 @@ fn main() {
             }
             effect => effect.to_rust(),
         };
+        // Gear only one character wears: which.
+        let only = item.only.as_ref().map(|who| {
+            let n = ctx.characters.iter().position(|c| c.id == *who);
+            n.unwrap_or_else(|| panic!("items.lisp: {} only for {who}, not in party.lisp", item.id))
+        });
+        let bait = item
+            .bait
+            .map_or("None".into(), |bait| format!("Some(Bait::{bait:?})"));
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
-             curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bad: {}, purifies: {:?}, \
-             burned: &{:?}, boost: {} }},",
+             curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
+             only: {only:?}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
             item.description,
@@ -644,6 +655,7 @@ fn main() {
                 .map_or("None".into(), |p| format!("Some(Passive::{p:?})")),
             item.empty,
             item.catches,
+            item.rod,
             item.bad.map_or("None".into(), |bad| match bad {
                 script::Bad::Leak(n) => format!("Some(Bad::Leak({n}))"),
                 script::Bad::Stat(stat, n) => format!("Some(Bad::Stat(Stat::{stat:?}, {n}))"),

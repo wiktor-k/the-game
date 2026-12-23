@@ -43,7 +43,9 @@
 ;   slot instead, nothing burned: a bad scroll in it is purified by the
 ;   wearer's battle AP, all of it, as much as learning what it purifies
 ;   into takes, its penalty on meanwhile; then the clean scroll goes in
-;   the bag.
+;   the bag. (accessory (bait)) is a fishing rod: its slot holds bait,
+;   fished with while it's worn. Any gear may be for one character only:
+;   (only hiro).
 ;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
@@ -62,6 +64,8 @@
 ;   turns in battle. The Empty Scroll, (empty), goes in the slot of an
 ;   accessory that catches, (accessory (catches)), and nowhere else.
 ;   Shops don't sell or buy items without one, like key items.
+; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
+;   for it, from farther.
 
 ; Food heals, and brings back the fallen: healing items are always food,
 ; from Items/Food, never potions or the like.
@@ -118,7 +122,7 @@
 
 (item shrimp "Shrimp" "Food/Shrimp.png" (heal 12)
   "Tiny, but tasty."
-  (price 8))
+  (price 8) (bait big))
 
 (item fish "Fish" "Food/Fish.png" (heal 25)
   "Still wriggling."
@@ -383,15 +387,16 @@
 (item permit "Permit" "Other/Letter.png" key
   "The elder's seal: into the mine.")
 
-(item fishing-rod "Fishing Rod" "WeaponCharacter/Fishing Rod/Sprite.png" key
-  "The fisher's. Face the water and press A.")
+(item fishing-rod "Fishing Rod" "WeaponCharacter/Fishing Rod/Sprite.png"
+  (accessory (bait) (only hiro))
+  "The fisher's. Face the water and hold A.")
 
 (item pan-flute "Pan Flute" "Object/PanFlute.png" key
   "Seven reeds, a note on each button. Use it to play.")
 
 (item worms "Worms" "Food/Worms.png" (heal 1)
-  "Fishing bait, one a cast. Edible, just about."
-  (price 8))
+  "Fishing bait, one a bite. Edible, just about."
+  (price 8) (bait))
 
 (item ninjaku "Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A ninja's blade."
