@@ -65,8 +65,6 @@ const BAIT: &str = "worms";
 const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 /// Said casting with bait in the rod's slot and none of it in the bag.
 const NO_SLOTTED_BAIT_SAY: &str = "None of the rod's bait left. Change it, or buy some.";
-const FIRST_CATCH: &str = "silver-cup";
-const FIRST_CATCH_SAY: &str = "Oh, so that's where it is!";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "Ui/Emote/emote22.png";
@@ -569,12 +567,6 @@ fn main() {
         item(BAIT)
     )
     .unwrap();
-    writeln!(
-        code,
-        "pub const FIRST_CATCH: usize = {};\npub const FIRST_CATCH_SAY: &str = {FIRST_CATCH_SAY:?};",
-        item(FIRST_CATCH)
-    )
-    .unwrap();
     writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
     let mut held_code = String::new();
     for item in ctx.items.clone() {
@@ -816,7 +808,7 @@ fn main() {
         "/// The start screen's map: nothing on it but its script, `{START_SCRIPT}`'s.\n\
          pub static TITLE: MapData = MapData {{ width: 1, height: 1, \
          levels: &[Level {{ layers: &[&[0]], collision: &[0], ground: 0 }}], above: &[], zones: &[], \
-         fishing: &[], flowing: &[], plates: &[], gaps: &[], warps: &[], npcs: &[{}], birds: &[], \
+         fishing: &[], lying: &[], flowing: &[], plates: &[], gaps: &[], warps: &[], npcs: &[{}], birds: &[], \
          leaves: 0, clouds: 0, rain: false, overworld: false, dark: false, torches: &[], music: None, \
          exit: None, id: \"\", name: \"\" }};",
         hidden_npc(":start", &start, &mut ctx)
@@ -1375,6 +1367,9 @@ struct MapParts {
     /// Water to fish in: x, y, width, height.
     /// Area and what's caught there, as code.
     fishing: Vec<(i32, i32, u32, u32, String)>,
+    /// What lies in the water, `catch` points: where, what as code, the
+    /// flag set once it's caught, and what's said then, as code.
+    lying: Vec<(i32, i32, String, u16, String)>,
     /// Named point objects: position and facing, if given.
     points: HashMap<String, ((i32, i32), Option<String>)>,
     /// Named polylines, for `(spark …)`: their points.
@@ -1485,6 +1480,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         above: Vec::new(),
         zones: Vec::new(),
         fishing: Vec::new(),
+        lying: Vec::new(),
         flowing: Vec::new(),
         gaps: Vec::new(),
         plates: Vec::new(),
@@ -1638,6 +1634,22 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
             format!("Zone {{ area: Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), level: {level} }}")
         })
         .collect();
+    // What lies in the water lies in a fishing rectangle.
+    let lying: Vec<String> = (parts.lying.iter())
+        .map(|(x, y, catch, flag, say)| {
+            let wet = (parts.fishing.iter()).any(|&(fx, fy, w, h, _)| {
+                (fx..fx + w as i32).contains(x) && (fy..fy + h as i32).contains(y)
+            });
+            if !wet {
+                fail(&format!(
+                    "the catch at ({x}, {y}) isn't in a fishing rectangle"
+                ));
+            }
+            format!(
+                "Lying {{ at: Point::new({x}, {y}), catch: {catch}, flag: {flag}, say: {say} }}"
+            )
+        })
+        .collect();
     let fishing: Vec<String> = parts
         .fishing
         .iter()
@@ -1683,6 +1695,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     above: {},
     zones: &[{}],
     fishing: &[{}],
+    lying: &[{}],
     flowing: &[{}],
     plates: &[{}],
     gaps: &[{}],
@@ -1708,6 +1721,7 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         layers(&parts.above),
         zones.join(", "),
         fishing.join(", "),
+        lying.join(", "),
         flowing.join(", "),
         plates.join(", "),
         gaps.join(", "),
@@ -1932,6 +1946,10 @@ fn add_layer(
                     parts
                         .flowing
                         .push((x, y, width as u32, height as u32, flow));
+                } else if object.properties.contains_key("catch") {
+                    let lying = convert_lying(&object, &parts.name, ctx)
+                        .map_err(|e| format!("catch \"{}\": {e}", object.name))?;
+                    parts.lying.push(lying);
                 } else if object.name == "fishing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());
@@ -2277,6 +2295,34 @@ fn convert_warp(object: &tiled::Object) -> Result<WarpParts, String> {
         to.clone(),
         secret,
     ))
+}
+
+/// Something lying in the water, caught once: a point object with a
+/// `catch` property naming an item or a card, and an optional `say`, said
+/// on catching it; a flag remembers it's been caught.
+fn convert_lying(
+    object: &tiled::Object,
+    map: &str,
+    ctx: &mut Context,
+) -> Result<(i32, i32, String, u16, String), String> {
+    use tiled::PropertyValue::StringValue;
+    let Some(StringValue(id)) = object.properties.get("catch") else {
+        return Err("catch must name an item or a card".into());
+    };
+    let gain = if let Some(card) = ctx.cards.iter().position(|c| c.id == *id) {
+        format!("Gain::Card({card})")
+    } else if let Some(item) = ctx.items.iter().position(|i| i.id == *id) {
+        format!("Gain::Item({item})")
+    } else {
+        return Err(format!("unknown item or card {id}"));
+    };
+    let say = match object.properties.get("say") {
+        Some(StringValue(line)) => format!("Some({line:?})"),
+        None => "None".into(),
+        _ => return Err("say must be a string".into()),
+    };
+    let flag = ctx.flags.id(&format!("catch:{map}:{}", object.id()));
+    Ok((object.x as i32, object.y as i32, gain, flag, say))
 }
 
 /// A `fishing` rectangle's `catches`, e.g. "fish 50, shrimp 30, fish-card

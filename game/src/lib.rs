@@ -2602,7 +2602,7 @@ impl Game {
     fn stock_pond(&mut self) {
         let case = self.inventory[assets::CARD_CASE] > 0;
         // Seeded by the game's dice, not rolling them.
-        self.pond = fishing::Pond::stock(&self.map, case, self.rng);
+        self.pond = fishing::Pond::stock(&self.map, case, &self.flags, self.rng);
     }
 
     /// Whether the party has a rod to fish with: in the bag, or worn.
@@ -2646,9 +2646,8 @@ impl Game {
         let Some(fishing) = &mut self.fishing else {
             return;
         };
-        let cup = self.inventory[assets::FIRST_CATCH] == 0;
         let eager = self.map.rain() && self.flags[usize::from(assets::RAINING)];
-        match fishing.update(&mut self.pond, &self.map, held, pressed, cup, eager) {
+        match fishing.update(&mut self.pond, &self.map, held, pressed, eager) {
             fishing::Step::Nothing => {}
             fishing::Step::Sound(sfx) => self.play(sfx),
             fishing::Step::Bite => {
@@ -2656,14 +2655,18 @@ impl Game {
                 *bait = bait.saturating_sub(1);
                 self.play(Sfx::Hit);
             }
-            fishing::Step::Caught(what) => {
+            fishing::Step::Snag => self.play(Sfx::Hit),
+            fishing::Step::Caught(what, lying) => {
                 match what {
                     Gain::Item(item) => items::add(&mut self.inventory[item], 1),
                     Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
                     Gain::Cards => {}
                 }
-                if what == Gain::Item(assets::FIRST_CATCH) {
-                    self.dialogue = Some(Dialogue::new(assets::FIRST_CATCH_SAY, None));
+                if let Some(lying) = lying {
+                    self.flags[usize::from(lying.flag)] = true;
+                    if let Some(say) = lying.say {
+                        self.dialogue = Some(Dialogue::new(say, None));
+                    }
                 }
             }
             fishing::Step::GotAway => {
@@ -3767,7 +3770,7 @@ impl Game {
                 }
                 // Fish in the water: the water again, darker, through their
                 // shapes; under ice, the ice over them.
-                for (at, shape) in self.pond.shadows() {
+                for (at, size, shape) in self.pond.shadows() {
                     let mut shade = Shade {
                         inner: &mut world,
                         at,
@@ -3775,7 +3778,7 @@ impl Game {
                         light: fishing::SHADOW_LIGHT,
                         dark: true,
                     };
-                    let area = Rectangle::new(at, Size::new(10, 10));
+                    let area = Rectangle::new(at, size);
                     self.map.draw_shadow(&mut shade, 0..=0, &area, time_ms)?;
                     for npc in flat.clone() {
                         npc.actor.draw(&mut shade)?;
@@ -5529,6 +5532,7 @@ mod battle_tests {
             above,
             zones: &[],
             fishing: &[],
+            lying: &[],
             flowing: &[],
             plates: &[],
             gaps: &[],
@@ -9957,6 +9961,7 @@ mod level_tests {
         above: &[],
         zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
         fishing: &[],
+        lying: &[],
         flowing: &[],
         plates: &[],
         gaps: &[],
@@ -10057,6 +10062,7 @@ mod npc_tests {
         above: &[],
         zones: &[],
         fishing: &[],
+        lying: &[],
         flowing: &[],
         plates: &[],
         gaps: &[],
@@ -10624,10 +10630,9 @@ mod npc_tests {
         let noticing = |rain: bool| {
             let mut game = by_water(false, rain);
             game.flags[usize::from(assets::RAINING)] = true;
-            game.inventory[assets::FIRST_CATCH] = 1;
             (1..60u32)
                 .map(|seed| {
-                    game.pond = fishing::Pond::stock(&game.map, false, seed);
+                    game.pond = fishing::Pond::stock(&game.map, false, &game.flags, seed);
                     game.pond.clear();
                     let (_, float) = cast_for(&mut game, 0);
                     game.pond
@@ -10744,32 +10749,37 @@ mod npc_tests {
         assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
     }
 
-    /// The first catch is the Silver Cup: the nearest fish comes at once,
-    /// bites at once, and reeled in all the way the line doesn't snap.
-    /// Held up with a note, the hero in the item pose, saying so.
+    /// The Silver Cup lies in the village's river by the fisher, the only
+    /// thing to catch there: cast short of it, nothing comes; cast onto it,
+    /// the hook catches on it, the worm kept, and reeled in all the way the
+    /// line doesn't snap. Held up with a note, saying so; gone for good.
     #[test]
     fn fishing_up_the_silver_cup() {
-        use crate::tests::{said, tap};
-        let mut game = by_the_water(false);
+        use crate::tests::{item_index, press, said, tap};
+        let lying = &assets::VILLAGE.lying[0];
+        let (cup, worms) = (item_index("silver-cup"), item_index("worms"));
+        assert_eq!(lying.catch, Gain::Item(cup));
+        // On the bank above it.
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(lying.at.x, 364));
+        game.inventory[worms] = 10;
         tap(&mut game, A);
         assert!(game.fishing.is_none(), "fished without a rod");
         game.inventory[assets::FISHING_ROD] = 1;
-        game.player.dir = Dir::Down;
+        game.player.dir = Dir::Up;
         tap(&mut game, A);
         assert!(game.fishing.is_none(), "fished in the grass");
-        game.player.dir = Dir::Up;
-        cast_for(&mut game, 30);
-        let feet = game.player.feet();
-        for _ in 0..200 {
-            if game.fishing.as_ref().is_some_and(|f| f.biting()) {
-                break;
-            }
-            game.update(NONE);
-        }
+        game.player.dir = Dir::Down;
+        cast_for(&mut game, 0);
+        press(&mut game, NONE, 300);
         assert!(
-            game.fishing.as_ref().is_some_and(|f| f.biting()),
-            "slow to bite"
+            game.fishing.as_ref().is_some_and(|f| !f.noticed()),
+            "a fish came"
         );
+        let (_, float) = cast_for(&mut game, 24);
+        assert!((float - lying.at).y.abs() <= 3, "cast to {float}");
+        let feet = game.player.feet();
+        wait_for_a_bite(&mut game);
+        assert_eq!(game.inventory[worms], 10, "the worm taken");
         game.update(A);
         assert!(game.fishing.as_ref().is_some_and(Fishing::fighting));
         for _ in 0..1000 {
@@ -10779,20 +10789,17 @@ mod npc_tests {
             game.update(A);
         }
         assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
-        assert_eq!(game.inventory[assets::FIRST_CATCH], 1);
-        assert_eq!(
-            game.notes.front(),
-            Some(&Note::Got(Gain::Item(assets::FIRST_CATCH), 1))
-        );
+        assert_eq!(game.inventory[cup], 1);
+        assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Item(cup), 1)));
         assert_eq!(game.player.feet(), feet, "walked off fishing");
         // Held up while saying so, A let go first.
         game.update(NONE);
         assert!(said(&mut game, 3).contains("that's where it is"));
         assert!(game.fishing.is_some(), "put away before reading");
-        for _ in 0..70 {
-            game.update(NONE);
-        }
+        press(&mut game, NONE, 70);
         assert!(game.fishing.is_none(), "still holding it up");
+        game.stock_pond();
+        assert!(game.pond.fish().all(|(at, _)| at != lying.at), "back");
     }
 
     /// A fish hooked and reeled in while calm, let go while it thrashes or
@@ -10801,7 +10808,6 @@ mod npc_tests {
     #[test]
     fn reeling_in_a_fish() {
         let land = |game: &mut Game, steady: bool| {
-            game.inventory[assets::FIRST_CATCH] = 1;
             game.pond.clear();
             let (_, float) = cast_for(game, 30);
             game.pond
@@ -10849,7 +10855,6 @@ mod npc_tests {
             item_index("shrimp"),
         );
         (game.inventory[rod], game.inventory[shrimp]) = (1, 2);
-        game.inventory[assets::FIRST_CATCH] = 1;
         game.party[0].use_item(&mut game.inventory, rod);
         game.party[0].purify(&mut game.inventory, Some(shrimp));
         assert_eq!((game.inventory[rod], game.inventory[shrimp]), (0, 1));
@@ -10881,7 +10886,6 @@ mod npc_tests {
     #[test]
     fn far_fish_dont_come() {
         let mut game = by_the_water(false);
-        game.inventory[assets::FIRST_CATCH] = 1;
         game.pond.clear();
         let (_, float) = cast_for(&mut game, 0);
         game.pond
@@ -10902,20 +10906,24 @@ mod npc_tests {
         assert!(game.fishing.is_none());
         let text = game.dialogue.as_ref().map(|d| d.text);
         assert_eq!(text, Some("It got away..."));
-        assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
     }
 
-    /// Fish swim about their own waters, the village's, and stay in them.
+    /// Fish swim about their own waters, the village's, and stay in them,
+    /// away from the Silver Cup lying in the river.
     #[test]
     fn fish_stay_in_their_water() {
         let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(350, 256));
         let waters = assets::VILLAGE.fishing;
+        let cup = assets::VILLAGE.lying[0].at;
         assert!(game.pond.fish().count() >= waters.len(), "no fish");
         for _ in 0..1000 {
             game.update(NONE);
             for (at, water) in game.pond.fish() {
                 let area = waters[usize::from(water)].area;
                 assert!(area.contains(at), "{at} out of {area:?}");
+                let d = at - cup;
+                let far = d.x.abs().max(d.y.abs()) >= fishing::KEEP;
+                assert!(at == cup || far, "{at} by the cup");
             }
         }
     }
@@ -11209,6 +11217,7 @@ mod item_tests {
         above: &[],
         zones: &[],
         fishing: &[],
+        lying: &[],
         flowing: &[],
         plates: &[],
         gaps: &[],

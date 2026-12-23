@@ -899,12 +899,17 @@ fn walk(world: &World) -> Have {
             let fishing = [assets::FISHING_ROD, assets::BAIT]
                 .iter()
                 .all(|&i| have.items.contains_key(&(i as u16)));
-            if fishing && !assets::MAPS[m].fishing.is_empty() {
-                have.got(
-                    Need::Item(assets::FIRST_CATCH as u16),
-                    round,
-                    Src::Fishing(m),
-                );
+            for lying in assets::MAPS[m].lying.iter().filter(|_| fishing) {
+                match lying.catch {
+                    crate::items::Gain::Item(i) => {
+                        have.got(Need::Item(i as u16), round, Src::Fishing(m));
+                    }
+                    crate::items::Gain::Card(c) => {
+                        have.cards.entry(c as u16).or_insert(round);
+                    }
+                    crate::items::Gain::Cards => {}
+                }
+                have.got(Need::Flag(lying.flag), round, Src::Fishing(m));
             }
             for water in assets::MAPS[m].fishing.iter().filter(|_| fishing) {
                 for (catch, _) in water.catches {
@@ -959,8 +964,11 @@ fn unused(world: &World) -> Vec<u16> {
         }));
     }
     for map in assets::MAPS {
+        given.extend(map.lying.iter().filter_map(|lying| match lying.catch {
+            Got::Item(i) => Some(i as u16),
+            _ => None,
+        }));
         for water in map.fishing {
-            given.insert(assets::FIRST_CATCH as u16);
             given.extend(water.catches.iter().filter_map(|(catch, _)| match *catch {
                 Got::Item(i) => Some(i as u16),
                 _ => None,

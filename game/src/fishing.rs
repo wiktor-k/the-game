@@ -9,7 +9,10 @@
 //! let go, it empties, and a thrashing fish runs with the line. Full, the
 //! line snaps; brought in near the bank, it's caught. B before a bite
 //! reels in, the bait kept. A bait for big fish only brings big ones,
-//! from farther.
+//! from farther. A shadow is the shape of what it is. Things lying in the
+//! water (a map's `catch` points) don't swim: the float landing on one,
+//! the hook catches on it, no bait taken, and it comes in without a
+//! fight, once. Fish keep away from them.
 
 use embedded_graphics::{
     pixelcolor::Rgb565,
@@ -20,7 +23,7 @@ use embedded_graphics::{
 use crate::{
     Buttons,
     actor::{Actor, Dir},
-    assets::{self, Sfx, Water},
+    assets::{self, Lying, Sfx, Water},
     items::{self, Gain},
     map::Map,
     npc::roll,
@@ -69,8 +72,17 @@ const RESPAWN: u16 = 600;
 /// the float, faster; fleeing.
 const SWIM: (i32, i32) = (12, 7);
 const FLEE: i32 = 38;
-/// How light the water is in a fish's shadow, in eighths.
+/// How light the water is in a fish's shadow, in eighths; how big a
+/// shadow is at most, pixels.
 pub const SHADOW_LIGHT: u8 = 6;
+const SHADOW: u32 = 10;
+/// The hook catches on something lying in the water within this many
+/// pixels of the float, this many ticks after it lands.
+const SNAG: i32 = 6;
+const SNAGGING: u16 = 20;
+/// Fish keep this far from what's lying in the water, pixels: by it, it's
+/// all there is to catch.
+pub const KEEP: i32 = 64;
 pub const MAX_FISH: usize = 12;
 
 /// How a fish fights: how fast it's reeled in and runs, sub-pixels a
@@ -100,8 +112,8 @@ const BIG: Fight = Fight {
     tug: 4,
     pull: 24,
 };
-/// The Silver Cup, the first catch: heavy, but it doesn't fight.
-const CUP: Fight = Fight {
+/// Something lying in the water: heavy, but it doesn't fight.
+const STILL: Fight = Fight {
     reel: 8,
     run: 0,
     calm: (u16::MAX, u16::MAX),
@@ -128,17 +140,7 @@ const SPLASH: [(i32, i32); 7] = [
     (-1, -1),
     (1, -1),
 ];
-/// Fish shadows, head to the left: small and big.
-const SMALL_SHAPE: [&str; 3] = [".###.#", "######", ".###.#"];
-const BIG_SHAPE: [&str; 5] = [
-    "..####...#",
-    ".######.##",
-    "##########",
-    ".######.##",
-    "..####...#",
-];
-
-/// A fish, its shadow swimming in a water.
+/// A fish, its shadow swimming in a water; or something lying there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Fish {
     /// Where it is, and where it's going, in sub-pixels on the map.
@@ -152,8 +154,10 @@ struct Fish {
     catch: Gain,
     big: bool,
     state: Swim,
-    /// Which way it swims, head first.
-    dir: Dir,
+    /// Which way it faces: left, as its icon, or mirrored.
+    left: bool,
+    /// What it is if it's lying in the water: it doesn't swim.
+    lying: Option<&'static Lying>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,25 +187,56 @@ fn pick(catches: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<(Gain, u8)>
     catches.iter().copied().find(|&(gain, _)| gain == choice)
 }
 
-/// A point in `water` that's water, in sub-pixels, if one's found.
-fn somewhere(map: &Map, water: &Water, rng: &mut u32) -> Option<Point> {
+/// A point in `water` that's water, away from what lies `still` there, in
+/// sub-pixels, if one's found.
+fn somewhere(map: &Map, water: &Water, still: &[Point], rng: &mut u32) -> Option<Point> {
     let area = water.area.offset(-4);
     (0..8).find_map(|_| {
         let x = area.top_left.x + (roll(rng) % area.size.width.max(1)) as i32;
         let y = area.top_left.y + (roll(rng) % area.size.height.max(1)) as i32;
         let at = Point::new(x, y);
-        map.fishing_at(at).map(|_| at * SUB)
+        let wet = map.fishing_at(at).is_some();
+        (wet && !by(still, at * SUB)).then_some(at * SUB)
+    })
+}
+
+/// Whether `at` is by what lies `still` in the water, in sub-pixels.
+fn by(still: &[Point], at: Point) -> bool {
+    still.iter().any(|&s| {
+        let d = (at - s) / SUB;
+        d.x.abs().max(d.y.abs()) < KEEP
     })
 }
 
 impl Pond {
-    /// Fish in each of `map`'s waters, by its size: what each is from its
-    /// catches (a card only with the Cards, `case`).
-    pub fn stock(map: &Map, case: bool, seed: u32) -> Self {
+    /// What's lying in `map`'s waters, unless caught (its flag set in
+    /// `flags`), and fish in each, by its size, away from it: what each is
+    /// from its catches. A card only with the Cards, `case`.
+    pub fn stock(map: &Map, case: bool, flags: &[bool], seed: u32) -> Self {
         let mut pond = Pond {
             rng: seed | 1,
             ..Pond::default()
         };
+        for lying in map.lying() {
+            let water = map.waters().iter().position(|w| w.area.contains(lying.at));
+            let card = matches!(lying.catch, Gain::Card(_));
+            if let Some(w) = water
+                && !flags[usize::from(lying.flag)]
+                && (case || !card)
+            {
+                let _ = pond.fish.push(Fish {
+                    at: lying.at * SUB,
+                    to: lying.at * SUB,
+                    wait: 0,
+                    water: w as u8,
+                    catch: lying.catch,
+                    big: false,
+                    state: Swim::About,
+                    left: true,
+                    lying: Some(lying),
+                });
+            }
+        }
         for (w, water) in map.waters().iter().enumerate() {
             let size = water.area.size;
             let count = ((size.width * size.height / FISH_AREA) as usize).clamp(1, PER_WATER);
@@ -220,9 +255,10 @@ impl Pond {
         let Some((catch, weight)) = pick(water.catches, case, &mut self.rng) else {
             return;
         };
+        let still = self.still();
         let (Some(at), Some(to)) = (
-            somewhere(map, water, &mut self.rng),
-            somewhere(map, water, &mut self.rng),
+            somewhere(map, water, &still, &mut self.rng),
+            somewhere(map, water, &still, &mut self.rng),
         ) else {
             return;
         };
@@ -234,27 +270,40 @@ impl Pond {
             catch,
             big: weight < BIG_BELOW,
             state: Swim::About,
-            dir: Dir::Left,
+            left: true,
+            lying: None,
         });
     }
 
+    /// Where things lie in the water, in sub-pixels.
+    fn still(&self) -> heapless::Vec<Point, MAX_FISH> {
+        let lying = self.fish.iter().filter_map(|fish| fish.lying);
+        lying.map(|lying| lying.at * SUB).collect()
+    }
+
     /// A tick: each fish swims on, about its water, to the float or away
-    /// from it; with no line in (`fishing` not), those at it swim off.
-    /// One caught comes back after a while.
+    /// from it, turning back short of what's lying there; with no line in
+    /// (`fishing` not), those at it swim off. One caught comes back after
+    /// a while.
     pub fn swim(&mut self, map: &Map, case: bool, fishing: bool) {
+        let still = self.still();
         let rng = &mut self.rng;
         for fish in &mut self.fish {
             let speed = if fish.big { SWIM.1 } else { SWIM.0 };
             if !fishing && matches!(fish.state, Swim::Coming | Swim::AtFloat | Swim::Hooked) {
                 fish.state = Swim::About;
             }
+            if fish.lying.is_some() {
+                continue;
+            }
+            let was = fish.at;
             match fish.state {
                 Swim::About if fish.wait > 0 => fish.wait -= 1,
                 Swim::About => {
-                    if fish.step(speed)
+                    if (fish.step(speed) || fish.shy(was, &still))
                         && let Some(water) = map.waters().get(usize::from(fish.water))
                     {
-                        fish.to = somewhere(map, water, rng).unwrap_or(fish.at);
+                        fish.to = somewhere(map, water, &still, rng).unwrap_or(fish.at);
                         fish.wait = 20 + (roll(rng) % 70) as u16;
                     }
                 }
@@ -262,7 +311,7 @@ impl Pond {
                     fish.step(speed * 3 / 2);
                 }
                 Swim::Fleeing => {
-                    if fish.step(FLEE) {
+                    if fish.step(FLEE) || fish.shy(was, &still) {
                         fish.state = Swim::About;
                     }
                 }
@@ -280,16 +329,20 @@ impl Pond {
 
     /// Fish `i` off to somewhere else in its water, away from the float.
     fn flee(&mut self, map: &Map, i: usize) {
+        let still = self.still();
         let water = map.waters().get(usize::from(self.fish[i].water));
-        let to = water.and_then(|water| somewhere(map, water, &mut self.rng));
+        let to = water.and_then(|water| somewhere(map, water, &still, &mut self.rng));
         let fish = &mut self.fish[i];
         (fish.state, fish.to) = (Swim::Fleeing, to.unwrap_or(fish.at));
     }
 
-    /// Fish `i`, caught: gone, another coming in its water in a while.
+    /// Fish `i`, caught: gone, another coming in its water in a while;
+    /// something lying there, gone for good.
     fn caught(&mut self, i: usize) {
         let fish = self.fish.remove(i);
-        let _ = self.coming.push((fish.water, RESPAWN));
+        if fish.lying.is_none() {
+            let _ = self.coming.push((fish.water, RESPAWN));
+        }
     }
 
     /// No fish, for tests.
@@ -310,7 +363,8 @@ impl Pond {
             catch,
             big,
             state: Swim::About,
-            dir: Dir::Left,
+            left: true,
+            lying: None,
         });
     }
 
@@ -320,18 +374,18 @@ impl Pond {
         self.fish.iter().map(|f| (f.at / SUB, f.water))
     }
 
-    /// The shadows: for each fish, its top left on the map and its shape,
-    /// a row of pixels each, the leftmost the highest bit.
-    pub fn shadows(&self) -> impl Iterator<Item = (Point, heapless::Vec<u16, 10>)> + '_ {
+    /// The shadows: for each fish, its top left on the map, its size and
+    /// its shape, its catch's icon's: a row of pixels each, the leftmost
+    /// the highest bit.
+    pub fn shadows(&self) -> impl Iterator<Item = (Point, Size, heapless::Vec<u16, 16>)> + '_ {
         self.fish.iter().map(|fish| {
-            let rows: &[&str] = if fish.big { &BIG_SHAPE } else { &SMALL_SHAPE };
-            let shape = turned(rows, fish.dir);
-            let (w, h) = match fish.dir {
-                Dir::Left | Dir::Right => (rows[0].len(), rows.len()),
-                Dir::Up | Dir::Down => (rows.len(), rows[0].len()),
+            let icon = match fish.catch {
+                Gain::Item(item) => assets::ITEMS[item].icon,
+                Gain::Card(_) | Gain::Cards => &assets::CARD_ICON,
             };
-            let at = fish.at / SUB - Point::new(w as i32 / 2, h as i32 / 2);
-            (at, shape)
+            let (size, shape) = icon.shape(Size::new(SHADOW, SHADOW), !fish.left);
+            let at = fish.at / SUB - size / 2;
+            (at, size, shape)
         })
     }
 }
@@ -346,37 +400,22 @@ impl Fish {
             self.at = self.to;
             return true;
         }
-        self.dir = Dir::towards(self.at, self.to);
+        if d.x != 0 {
+            self.left = d.x < 0;
+        }
         self.at += Point::new(d.x * speed / len, d.y * speed / len);
         false
     }
-}
 
-/// A shadow's `rows` (head to the left), turned to swim `dir`, head
-/// first: a row of pixels each, the leftmost the highest bit.
-fn turned(rows: &[&str], dir: Dir) -> heapless::Vec<u16, 10> {
-    let (w, h) = (rows[0].len(), rows.len());
-    let set = |x: usize, y: usize| rows[y].as_bytes()[x] == b'#';
-    let bit = |x: usize| 0x8000u16 >> x;
-    let mut out = heapless::Vec::new();
-    match dir {
-        Dir::Left | Dir::Right => {
-            for y in 0..h {
-                let row = (0..w)
-                    .filter(|&x| set(if dir == Dir::Left { x } else { w - 1 - x }, y))
-                    .fold(0, |row, x| row | bit(x));
-                let _ = out.push(row);
-            }
+    /// Back where it `was` and stopping there, if it's just come by what
+    /// lies `still` in the water: whether it has.
+    fn shy(&mut self, was: Point, still: &[Point]) -> bool {
+        let shy = by(still, self.at) && !by(still, was);
+        if shy {
+            (self.at, self.to) = (was, was);
         }
-        Dir::Up | Dir::Down => {
-            for along in 0..w {
-                let x = if dir == Dir::Up { along } else { w - 1 - along };
-                let row = (0..h).filter(|&y| set(x, y)).fold(0, |row, y| row | bit(y));
-                let _ = out.push(row);
-            }
-        }
+        shy
     }
-    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -444,8 +483,10 @@ pub enum Step {
     Sound(Sfx),
     /// A fish took the bait: it's biting.
     Bite,
-    /// Brought in: what, held up now.
-    Caught(Gain),
+    /// The hook caught on something lying in the water, the bait kept.
+    Snag,
+    /// Brought in: what, held up now, and what was lying there if it was.
+    Caught(Gain, Option<&'static Lying>),
     /// It got away: scared off, not hooked in time, or ran off with the
     /// line; or the line snapped.
     GotAway,
@@ -501,17 +542,13 @@ impl Fishing {
     }
 
     /// A tick, A `held` or not, buttons just `pressed`; fish in `pond`.
-    /// While `cup` (the Silver Cup not got yet), the nearest fish comes at
-    /// once, bites at once and doesn't fight: it's the cup. Fish notice
-    /// the float sooner while `eager` (in the rain).
-    #[allow(clippy::too_many_arguments)]
+    /// Fish notice the float sooner while `eager` (in the rain).
     pub fn update(
         &mut self,
         pond: &mut Pond,
         map: &Map,
         held: bool,
         pressed: Buttons,
-        cup: bool,
         eager: bool,
     ) -> Step {
         (self.tick, self.held) = (self.tick.wrapping_add(1), held);
@@ -545,7 +582,7 @@ impl Fishing {
                 };
                 Step::Nothing
             }
-            Phase::Waiting { .. } => self.wait(pond, map, pressed, cup, eager),
+            Phase::Waiting { .. } => self.wait(pond, map, pressed, eager),
             Phase::Fighting { .. } => self.fight(pond, map, held),
             Phase::Caught { what, left } => {
                 self.phase = Phase::Caught {
@@ -557,17 +594,11 @@ impl Fishing {
         }
     }
 
-    /// The float in the water: a fish nearby notices it and comes, nibbles
-    /// and bites; A hooks it then, scares it off before, reels in with
-    /// none at it; B reels in.
-    fn wait(
-        &mut self,
-        pond: &mut Pond,
-        map: &Map,
-        pressed: Buttons,
-        cup: bool,
-        eager: bool,
-    ) -> Step {
+    /// The float in the water: the hook catches on something lying by it,
+    /// or a fish nearby notices it and comes, nibbles and bites; A hooks it
+    /// then, scares a fish off before, reels in with none at it; B reels
+    /// in.
+    fn wait(&mut self, pond: &mut Pond, map: &Map, pressed: Buttons, eager: bool) -> Step {
         let Phase::Waiting {
             mut fish,
             mut left,
@@ -592,20 +623,30 @@ impl Fishing {
                     return Step::Done;
                 };
                 if biting && pressed.a {
-                    return self.hook(pond, i, cup);
+                    return self.hook(pond, i);
                 }
-                let at = pond.fish[i].state == Swim::AtFloat;
-                match at {
+                // A fish at it is scared off; what's lying there stays.
+                let scared = pond.fish[i].state == Swim::AtFloat && pond.fish[i].lying.is_none();
+                match scared {
                     true => pond.flee(map, i),
                     false => pond.fish[i].state = Swim::About,
                 }
-                return if at && pressed.a {
+                return if scared && pressed.a {
                     Step::GotAway
                 } else {
                     Step::Done
                 };
             }
-            // One nearby noticing it: the nearest, at once, for the cup.
+            // Something lying by it caught on the hook, after a moment.
+            None if let Some(i) = pond.fish.iter().position(|f| {
+                let d = f.at / SUB - float;
+                f.lying.is_some() && f.state == Swim::About && d.x.abs().max(d.y.abs()) <= SNAG
+            }) =>
+            {
+                pond.fish[i].state = Swim::AtFloat;
+                (fish, left, nibbles) = (Some(i), SNAGGING, 0);
+            }
+            // A fish nearby noticing it.
             None => {
                 let big_bait = self.big_bait;
                 let near = |f: &&Fish| {
@@ -616,22 +657,15 @@ impl Fishing {
                     };
                     let d = f.at / SUB - float;
                     f.state == Swim::About
+                        && f.lying.is_none()
                         && Some(usize::from(f.water)) == here
-                        && (f.big || !big_bait || cup)
-                        && (cup || d.x.abs().max(d.y.abs()) <= reach)
+                        && (f.big || !big_bait)
+                        && d.x.abs().max(d.y.abs()) <= reach
                 };
                 let chance = if eager { NOTICES.1 } else { NOTICES.0 };
-                let noticed = match cup {
-                    true => pond.fish.iter().filter(near).min_by_key(|f| {
-                        let d = f.at / SUB - float;
-                        d.x.abs() + d.y.abs()
-                    }),
-                    false => pond
-                        .fish
-                        .iter()
-                        .filter(near)
-                        .find(|_| roll(&mut pond.rng).is_multiple_of(chance)),
-                };
+                let noticed = (pond.fish.iter())
+                    .filter(near)
+                    .find(|_| roll(&mut pond.rng).is_multiple_of(chance));
                 if let Some(noticed) = noticed {
                     let i = pond.fish.iter().position(|f| f == noticed);
                     if let Some(i) = i {
@@ -644,18 +678,19 @@ impl Fishing {
                 Swim::Coming if pond.fish[i].at == at_float => {
                     pond.fish[i].state = Swim::AtFloat;
                     left = 40 + (roll(&mut pond.rng) % 30) as u16;
-                    nibbles = if cup {
-                        0
-                    } else {
-                        (roll(&mut pond.rng) % 3) as u8
-                    };
+                    nibbles = (roll(&mut pond.rng) % 3) as u8;
                 }
                 Swim::AtFloat => {
+                    let lying = pond.fish[i].lying.is_some();
                     left = left.saturating_sub(1);
                     if left == 0 {
-                        if biting {
+                        if biting && lying {
+                            // Caught on the hook, it waits to be pulled in.
+                        } else if biting {
                             pond.flee(map, i);
                             return Step::GotAway;
+                        } else if lying {
+                            (biting, step) = (true, Step::Snag);
                         } else if nibbles > 0 {
                             nibbles -= 1;
                             left = 30 + (roll(&mut pond.rng) % 30) as u16;
@@ -680,20 +715,21 @@ impl Fishing {
         step
     }
 
-    /// Fish `i` hooked: the cup while it's not got yet, else what the fish
-    /// is; it runs off with the line first.
-    fn hook(&mut self, pond: &mut Pond, i: usize, cup: bool) -> Step {
+    /// Fish `i` hooked: it runs off with the line first; something lying
+    /// in the water doesn't fight.
+    fn hook(&mut self, pond: &mut Pond, i: usize) -> Step {
         let fish = &mut pond.fish[i];
         fish.state = Swim::Hooked;
-        let (what, fight) = match (cup, fish.big) {
-            (true, _) => (Gain::Item(assets::FIRST_CATCH), &CUP),
-            (false, true) => (fish.catch, &BIG),
-            (false, false) => (fish.catch, &SMALL),
+        let (fight, run) = match (fish.lying, fish.big) {
+            (Some(_), _) => (&STILL, 0),
+            (None, big) => (
+                if big { &BIG } else { &SMALL },
+                (self.out + RUN * SUB).max((self.near + LAND + RUN_PAST) * SUB),
+            ),
         };
-        let run = (self.out + RUN * SUB).max((self.near + LAND + RUN_PAST) * SUB);
         self.phase = Phase::Fighting {
             fish: i,
-            what,
+            what: fish.catch,
             fight,
             mood: Mood::Calm,
             left: between(fight.calm, &mut pond.rng),
@@ -765,9 +801,10 @@ impl Fishing {
             return Step::GotAway;
         }
         if run == 0 && self.out <= (self.near + LAND) * SUB {
+            let lying = pond.fish[fish].lying;
             pond.caught(fish);
             self.phase = Phase::Caught { what, left: HOLD };
-            return Step::Caught(what);
+            return Step::Caught(what, lying);
         }
         self.phase = Phase::Fighting {
             fish,
@@ -1025,17 +1062,23 @@ fn sag<D: DrawTarget<Color = Rgb565>>(
 mod tests {
     use super::*;
 
+    /// A shadow is the outline of what's caught: its icon's, cropped,
+    /// shrunk to fit, and mirrored swimming right.
     #[test]
-    fn shapes_turn_head_first() {
-        let left = turned(&SMALL_SHAPE, Dir::Left);
-        assert_eq!(left[1], 0xfc00, "a row of six");
-        assert_eq!(left[0], 0b0111_0100_0000_0000);
-        let right = turned(&SMALL_SHAPE, Dir::Right);
-        assert_eq!(right[0], 0b1011_1000_0000_0000);
-        let up = turned(&SMALL_SHAPE, Dir::Up);
-        assert_eq!((up.len(), up[0]), (6, 0b0100_0000_0000_0000));
-        let down = turned(&SMALL_SHAPE, Dir::Down);
-        assert_eq!(down[0], 0b1110_0000_0000_0000, "the tail on top");
+    fn shadows_are_what_is_caught() {
+        let mut pond = Pond::default();
+        let cup = Gain::Item(crate::tests::item_index("silver-cup"));
+        pond.put(Point::new(40, 40), 0, cup, false);
+        let (at, size, left) = pond.shadows().next().unwrap();
+        // Drawn 9 by 11 in its icon.
+        assert_eq!((at, size), (Point::new(36, 35), Size::new(8, 10)));
+        assert!(left.iter().all(|row| row & 0x00ff == 0), "wider than drawn");
+        assert!(left.iter().any(|row| row & 0x8000 != 0), "not cropped");
+        pond.fish[0].left = false;
+        let (_, _, right) = pond.shadows().next().unwrap();
+        for (l, r) in left.iter().zip(&right) {
+            assert_eq!(l.reverse_bits() << 8, *r, "not mirrored");
+        }
     }
 
     /// The cast bar fills, then empties again.

@@ -4,7 +4,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::Dir,
-    assets::{self, Level, MapData, Warp, Water},
+    assets::{self, Level, Lying, MapData, Warp, Water},
     flow::Glints,
     scaled::Shade,
 };
@@ -88,6 +88,11 @@ impl Map {
     /// The waters to fish in, its `fishing` rectangles.
     pub fn waters(&self) -> &'static [Water] {
         self.data.fishing
+    }
+
+    /// What lies in its waters, caught once.
+    pub fn lying(&self) -> &'static [Lying] {
+        self.data.lying
     }
 
     /// The water to fish in at `at`, if any and not frozen over.

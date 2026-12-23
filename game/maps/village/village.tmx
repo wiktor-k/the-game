@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="73">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="74">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="4 - Village"/>
@@ -349,6 +349,13 @@
    <properties>
     <property name="catches" value="fish 55, shrimp 33, calamari 12"/>
    </properties>
+  </object>
+  <object id="73" name="silver cup" x="296" y="389">
+   <properties>
+    <property name="catch" value="silver-cup"/>
+    <property name="say" value="Oh, so that's where it is!"/>
+   </properties>
+   <point/>
   </object>
   <object id="44" name="fishing" x="312" y="202" width="76" height="42">
    <properties>

@@ -666,9 +666,18 @@ Fish swim in a map's `fishing` rectangles (`fishing.rs`, `Pond`): one
 for every `FISH_AREA` square pixels of a rectangle, at most `PER_WATER`,
 each one of its `catches` by weight (cards only with the `card-case`),
 big if rarer than `BIG_BELOW`. Their shadows are the water drawn again,
-darker, through a fish's shape turned the way it swims (`Shade`, as
-people's shadows), under ice hidden. They swim about on their own dice,
-so the game's don't change; one caught comes back after `RESPAWN`.
+darker, through the outline of what each is (its icon's, `Sheet::shape`,
+cropped and shrunk to fit in `SHADOW`, mirrored swimming right; `Shade`,
+as people's shadows), under ice hidden. They swim about on their own
+dice, so the game's don't change; one caught comes back after `RESPAWN`.
+
+A map's `catch` points lie in its waters (`Lying`), shadows that don't
+move, each caught once (a flag, `catch:{map}:{object id}`, remembers it):
+the float landing within `SNAG` pixels of one, the hook catches on it
+after `SNAGGING` ticks (a "!", no bait taken, no hurry), and A pulls it
+in without a fight (`STILL`), its `say` said then. Fish keep `KEEP`
+pixels from it, turning back short, so by it it's all there is to catch:
+the Silver Cup in the village's river, by the fisher, the first catch.
 
 With a rod (an accessory with `(bait)`, the Fishing Rod) in the bag or
 worn, facing water in a `fishing` rectangle, A held charges a cast, a
@@ -694,10 +703,7 @@ the float dips, the rings widen); the line goes yellow past half, red
 past three quarters, slack and bowed while let go. Full (`FULL`), the
 line snaps; out past `GONE`, it's gone; brought in to `LAND` pixels past
 the nearest water, it's caught, held up in the item pose. Small and big
-fish fight as `SMALL` and `BIG` say. The first catch, while the player
-hasn't got it, is the Silver Cup (`FIRST_CATCH`, with a line,
-`FIRST_CATCH_SAY`): the nearest fish comes at once, bites at once, and
-doesn't fight (`CUP`).
+fish fight as `SMALL` and `BIG` say.
 
 ## Cards
 

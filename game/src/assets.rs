@@ -116,24 +116,53 @@ impl Sheet {
     /// The size of the image shrunk to fit in `max`, keeping its
     /// proportions; its own size if it fits.
     pub fn fit_size(&self, max: Size) -> Size {
-        let size = self.size();
-        // The side that needs shrinking the most decides.
-        let (from, to) = if size.width * max.height > max.width * size.height {
-            (size.width, size.width.min(max.width))
-        } else {
-            (size.height, size.height.min(max.height))
+        fit(self.size(), max)
+    }
+
+    /// Whether anything's drawn at `p`.
+    fn drawn(&self, p: Point) -> bool {
+        let i = (p.y as usize * self.width as usize + p.x as usize) * 2;
+        u16::from_le_bytes([self.data[i], self.data[i + 1]]) != TRANSPARENT
+    }
+
+    /// The outline of what's drawn, cropped to it and shrunk to fit in
+    /// `max` (16 by 16 at most) like [`Sheet::draw_fit`], mirrored left to
+    /// right if `flip`: its size, and a row of pixels each, the leftmost
+    /// the highest bit. A shadow, say.
+    pub fn shape(&self, max: Size, flip: bool) -> (Size, heapless::Vec<u16, 16>) {
+        let all = Rectangle::new(Point::zero(), self.size());
+        let mut drawn = all.points().filter(|&p| self.drawn(p));
+        let Some(first) = drawn.next() else {
+            return (Size::zero(), heapless::Vec::new());
         };
-        Size::new(size.width * to / from, size.height * to / from)
+        let (lo, hi) = drawn.fold((first, first), |(lo, hi), p| {
+            (lo.component_min(p), hi.component_max(p))
+        });
+        let size = Size::new((hi.x - lo.x + 1) as u32, (hi.y - lo.y + 1) as u32);
+        let shrunk = fit(size, max.component_min(Size::new(16, 16)));
+        let rows = (0..shrunk.height).map(|y| {
+            (0..shrunk.width)
+                .filter(|&x| {
+                    // The nearest pixel, as drawn shrunk.
+                    let from = Point::new(
+                        (x * size.width / shrunk.width) as i32,
+                        (y * size.height / shrunk.height) as i32,
+                    );
+                    self.drawn(lo + from)
+                })
+                .fold(0, |row, x| {
+                    row | 0x8000 >> if flip { shrunk.width - 1 - x } else { x }
+                })
+        });
+        (shrunk, rows.collect())
     }
 
     /// The first row of `src` with anything drawn in it, counted from its
     /// top; 0 if it's empty.
     pub fn top(&self, src: Rectangle) -> i32 {
         let drawn = |y: i32| {
-            (src.top_left.x..src.top_left.x + src.size.width as i32).any(|x| {
-                let i = (y as usize * self.width as usize + x as usize) * 2;
-                u16::from_le_bytes([self.data[i], self.data[i + 1]]) != TRANSPARENT
-            })
+            (src.top_left.x..src.top_left.x + src.size.width as i32)
+                .any(|x| self.drawn(Point::new(x, y)))
         };
         let rows = src.top_left.y..src.top_left.y + src.size.height as i32;
         rows.clone()
@@ -153,6 +182,18 @@ impl Sheet {
     }
 }
 
+/// `size` shrunk to fit in `max`, keeping its proportions; as it is if it
+/// fits.
+fn fit(size: Size, max: Size) -> Size {
+    // The side that needs shrinking the most decides.
+    let (from, to) = if size.width * max.height > max.width * size.height {
+        (size.width, size.width.min(max.width))
+    } else {
+        (size.height, size.height.min(max.height))
+    };
+    Size::new(size.width * to / from, size.height * to / from)
+}
+
 /// A Tiled map. Tiles index [`TILES`], 0 is empty.
 pub struct MapData {
     pub width: u32,
@@ -166,6 +207,8 @@ pub struct MapData {
     pub zones: &'static [Zone],
     /// Water to fish in.
     pub fishing: &'static [Water],
+    /// What lies in it, caught once.
+    pub lying: &'static [Lying],
     /// Where water flows, a river say, and which way: Ice doesn't freeze
     /// it, glints and now and then a leaf drift along it.
     pub flowing: &'static [(Rectangle, Dir)],
@@ -222,6 +265,16 @@ pub struct Zone {
 pub struct Water {
     pub area: Rectangle,
     pub catches: &'static [(Gain, u8)],
+}
+
+/// Something lying in the water at `at`, caught once: what it is, the flag
+/// set once it's caught, and what's said then.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Lying {
+    pub at: Point,
+    pub catch: Gain,
+    pub flag: u16,
+    pub say: Option<&'static str>,
 }
 
 /// When the player's feet enter `area`, the game moves them to `to` (feet,
