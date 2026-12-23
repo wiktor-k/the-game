@@ -1040,18 +1040,37 @@ impl Npc {
     }
 
     /// Whether Y at it would do something: it has an `(on cast …)`
-    /// section, and one asking for a spell has an `(on cast else …)`, or
-    /// one of its spells is `castable`, or the `flute` is of use.
-    pub fn takes(&self, castable: impl Fn(usize) -> bool, flute: bool) -> bool {
+    /// section that, its flag checks gone through as the `flags` stand,
+    /// does something before it ends (a plot with nothing growing doesn't);
+    /// one asking for a spell has an `(on cast else …)`, or one of its
+    /// spells is `castable`, or the `flute` is of use. Other checks count
+    /// as doing something.
+    pub fn takes(&self, flags: &[bool], castable: impl Fn(usize) -> bool, flute: bool) -> bool {
         let Some(&(_, start)) = self.def.events.iter().find(|&&(e, _)| e == CAST_EVENT) else {
             return false;
         };
-        match self.def.ops.get(usize::from(start)) {
-            Some(Op::AskCast {
-                spells, otherwise, ..
-            }) => otherwise.is_some() || flute || spells.iter().any(|&s| castable(usize::from(s))),
-            _ => true,
+        let mut at = usize::from(start);
+        // Each op once at most: a jump back would go round for ever.
+        for _ in 0..self.def.ops.len() {
+            match self.def.ops.get(at) {
+                Some(&Op::JumpIf {
+                    flag,
+                    value,
+                    target,
+                }) if flags.get(usize::from(flag)) == Some(&value) => at = usize::from(target),
+                Some(Op::JumpIf { .. }) => at += 1,
+                Some(&Op::Jump(target)) => at = usize::from(target),
+                Some(Op::End) | None => return false,
+                Some(Op::AskCast {
+                    spells, otherwise, ..
+                }) => {
+                    let can = spells.iter().any(|&s| castable(usize::from(s)));
+                    return otherwise.is_some() || flute || can;
+                }
+                Some(_) => return true,
+            }
         }
+        true
     }
 
     /// Runs its `(on event name …)` section if it has one, like talking.

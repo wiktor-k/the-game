@@ -3395,7 +3395,7 @@ impl Game {
             let castable = |s| npc::can_cast(&self.party, &self.inventory, s);
             self.npcs.iter().position(|npc| {
                 npc.present()
-                    && npc.takes(castable, flute)
+                    && npc.takes(&self.flags, castable, flute)
                     && npc.actor.level == p.level
                     && npc.actor.hitbox().offset(4).contains(at)
             })
@@ -6351,6 +6351,54 @@ mod battle_tests {
             game.update(Buttons::default());
         }
         assert_eq!((game.hints.a, game.hints.fade), (false, 0));
+    }
+
+    /// Y lights up only at what casting would do something at: an
+    /// `(on cast …)` asking for a spell only while a flag's set, as the
+    /// village's empty plot once something's planted in it.
+    #[test]
+    fn y_only_where_casting_does_something() {
+        let first = arena(0);
+        static OPS: [npc::Op; 3] = [
+            npc::Op::JumpIf {
+                flag: 0,
+                value: false,
+                target: 2,
+            },
+            npc::Op::AskCast {
+                spells: &[],
+                scrolls: &[],
+                otherwise: Some(2),
+            },
+            npc::Op::End,
+        ];
+        let plot = NpcDef {
+            monster: None,
+            events: &[(npc::CAST_EVENT, 0)],
+            ops: &OPS,
+            ..first.npcs[0]
+        };
+        let npcs: &'static [NpcDef] = Box::leak(Box::new([plot]));
+        let map = Box::leak(Box::new(MapData { npcs, ..*first }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+        game.player.dir = Dir::Right;
+        game.inventory[usize::from(assets::ICE_SCROLLS[0])] = 1;
+        assert!(game.y_does().is_none(), "nothing growing");
+        game.flags[0] = true;
+        assert!(matches!(game.y_does(), Some(YDoes::Npc(0))));
+        // The village's empty plot, then a seed planted in it.
+        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(200, 94));
+        game.player.dir = Dir::Up;
+        game.inventory[usize::from(assets::ICE_SCROLLS[0])] = 1;
+        assert!(game.y_does().is_none(), "nothing planted");
+        let planted = (assets::FLAG_NAMES.iter())
+            .position(|n| {
+                n.strip_prefix("plot:village:49:")
+                    .is_some_and(|s| s.contains("seed"))
+            })
+            .expect("no seed for the plot");
+        game.flags[planted] = true;
+        assert!(matches!(game.y_does(), Some(YDoes::Npc(_))));
     }
 
     /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
