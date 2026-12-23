@@ -188,6 +188,10 @@ pub struct MapData {
     /// Whether it's an overworld, from `overworld`: drawn a scale smaller,
     /// the leader walking alone.
     pub overworld: bool,
+    /// Whether it's dark, from `dark`: black but around lights, its
+    /// `torches` (where their flames are) and the party.
+    pub dark: bool,
+    pub torches: &'static [Point],
     /// Index into [`TRACKS`]; `None` keeps the music that's playing.
     pub music: Option<u8>,
     /// Where a smoke bomb takes the party out of it, for dungeons.

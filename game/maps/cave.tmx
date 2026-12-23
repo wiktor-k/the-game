@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="49">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="67">
  <properties>
+  <property name="dark" type="bool" value="true"/>
   <property name="exit" value="village cave-door"/>
   <property name="music" value="2 - The Cave"/>
   <property name="name" value="Old Mine"/>
@@ -243,6 +244,60 @@
    <properties>
     <property name="flag" value="here:pipe-east"/>
    </properties>
+  </object>
+  <object id="49" name="torch" x="72" y="228">
+   <point/>
+  </object>
+  <object id="50" name="torch" x="200" y="228">
+   <point/>
+  </object>
+  <object id="51" name="torch" x="296" y="228">
+   <point/>
+  </object>
+  <object id="52" name="torch" x="264" y="312">
+   <point/>
+  </object>
+  <object id="53" name="torch" x="120" y="312">
+   <point/>
+  </object>
+  <object id="54" name="torch" x="392" y="68">
+   <point/>
+  </object>
+  <object id="55" name="torch" x="456" y="68">
+   <point/>
+  </object>
+  <object id="56" name="torch" x="376" y="296">
+   <point/>
+  </object>
+  <object id="57" name="torch" x="456" y="216">
+   <point/>
+  </object>
+  <object id="58" name="torch" x="552" y="212">
+   <point/>
+  </object>
+  <object id="59" name="torch" x="632" y="212">
+   <point/>
+  </object>
+  <object id="60" name="torch" x="600" y="312">
+   <point/>
+  </object>
+  <object id="61" name="torch" x="728" y="296">
+   <point/>
+  </object>
+  <object id="62" name="torch" x="856" y="196">
+   <point/>
+  </object>
+  <object id="63" name="torch" x="888" y="300">
+   <point/>
+  </object>
+  <object id="64" name="torch" x="584" y="68">
+   <point/>
+  </object>
+  <object id="65" name="torch" x="744" y="68">
+   <point/>
+  </object>
+  <object id="66" name="torch" x="872" y="68">
+   <point/>
   </object>
  </objectgroup>
  <objectgroup id="9" name="npcs">

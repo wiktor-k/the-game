@@ -15,6 +15,7 @@ mod bench;
 mod birds;
 mod cards;
 mod case;
+mod dark;
 mod dialogue;
 mod duel;
 mod fishing;
@@ -122,8 +123,9 @@ enum YDoes {
     Npc(usize),
     /// Ice at water ahead, on this tile.
     Water(Point),
-    /// Around the leader: Scan★, if it's known, or the flute.
-    Around { reveal: bool },
+    /// Around the leader: Scan★, if it's known; Fire, on a dark map not
+    /// yet lit, if someone can cast it; or the flute.
+    Around { reveal: bool, light: bool },
 }
 
 /// The action buttons' hint in the corner, see [`Game::draw_hints`].
@@ -483,6 +485,8 @@ pub struct Game {
     /// The item a script gave last, held up when it comes in: the last of
     /// several given at once.
     given: Option<usize>,
+    /// Fire cast on a dark map: light round the party till it's left.
+    lantern: bool,
     /// The wares of a shop a script opened, while it's open.
     shop: Option<npc::Shop>,
     /// A script waits for the Cards opened to give cards away, `give`, to
@@ -828,6 +832,7 @@ impl Game {
             notes: heapless::Deque::new(),
             recent: None,
             given: None,
+            lantern: false,
             note_ticks: 0,
             shop: None,
             giving: false,
@@ -1482,13 +1487,14 @@ impl Game {
                 Action::Cast(member, skill) => {
                     self.menu = None;
                     let caster = &mut self.party[member];
+                    // Scan★ let go is free; Fire for light isn't.
                     let free = matches!(
                         self.pick,
                         Pick::Casting {
                             at: CastAt::Dispel,
                             ..
                         }
-                    );
+                    ) && !assets::LIGHT_SPELLS.contains(&(skill as u16));
                     caster.mp -= if free { 0 } else { caster.cost(skill, None) };
                     caster.lean_with(skill, skills::CAST_STEP);
                     self.cast_spell(skill, member);
@@ -2594,7 +2600,7 @@ impl Game {
         self.emotes.clear();
         self.notes_up.clear();
         self.scene_light = (8, 8);
-        (self.slide, self.reveal, self.scan.1) = (None, None, 0);
+        (self.slide, self.reveal, self.scan.1, self.lantern) = (None, None, 0, false);
         (self.leaning, self.pushing) = (None, None);
         (self.brink, self.jump) = (None, None);
         self.pose = None;
@@ -3084,10 +3090,15 @@ impl Game {
             // A look around for what's hidden; once revealed, Scan★ again
             // lets it go, for nothing, in case it's in the way. And the
             // Pan Flute, first of the items, where it'd do something.
-            Some(YDoes::Around { reveal }) => {
+            Some(YDoes::Around { reveal, light }) => {
                 self.pick = Pick::Casting {
-                    spells: if reveal { assets::REVEAL_SPELLS } else { &[] },
-                    scrolls: &[],
+                    spells: match (reveal, light) {
+                        (true, true) => assets::REVEAL_LIGHT_SPELLS,
+                        (true, false) => assets::REVEAL_SPELLS,
+                        (false, true) => assets::LIGHT_SPELLS,
+                        (false, false) => &[],
+                    },
+                    scrolls: if light { assets::LIGHT_SCROLLS } else { &[] },
                     at: match self.reveal {
                         Some(_) => CastAt::Dispel,
                         None => CastAt::Reveal,
@@ -3101,7 +3112,8 @@ impl Game {
     /// What Y would do here, see [`Game::cast_ahead`]: nothing unless
     /// someone can cast or has a scroll or the flute's of use; at someone
     /// ahead who takes spells; else at water ahead not yet frozen, for
-    /// Ice, if anyone can cast it; else around, with Scan★ or the flute.
+    /// Ice, if anyone can cast it; else around, with Scan★, Fire on a dark
+    /// map not yet lit, or the flute.
     fn y_does(&self) -> Option<YDoes> {
         let scroll = |(item, &n): (usize, &u8)| {
             n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
@@ -3144,7 +3156,9 @@ impl Game {
             (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
         };
         let reveal = assets::REVEAL_SPELLS.iter().any(knows);
-        (reveal || flute).then_some(YDoes::Around { reveal })
+        let fire = assets::LIGHT_SPELLS.iter().any(ice) || assets::LIGHT_SCROLLS.iter().any(scroll);
+        let light = fire && self.map.dark().is_some() && !self.lantern;
+        (reveal || light || flute).then_some(YDoes::Around { reveal, light })
     }
 
     /// Whether the Y hint is lit: Y would do something here, Scan★
@@ -3152,7 +3166,8 @@ impl Game {
     /// that; Scan★ still works anywhere.
     fn y_lit(&self) -> bool {
         match self.y_does() {
-            Some(YDoes::Around { reveal }) => {
+            Some(YDoes::Around { light: true, .. }) => true,
+            Some(YDoes::Around { reveal, .. }) => {
                 let feet = self.player.feet();
                 let near = |at: Point| within(at, feet, REVEAL);
                 let secret =
@@ -3392,6 +3407,20 @@ impl Game {
             .collect();
         let mut actors = under.into_iter().peekable();
         let mut moved = screen.translated(-view.top_left);
+        // Black away from the lights, in the dark.
+        let torches = self.map.dark();
+        let lights = dark::lights(
+            torches.unwrap_or_default(),
+            &view,
+            self.player.feet() - Point::new(0, 6),
+            self.lantern,
+            time_ms,
+        );
+        let mut moved = dark::Dark {
+            inner: &mut moved,
+            on: torches.is_some(),
+            lights: &lights,
+        };
         // Swaying outside what Scan★ reveals, then grey but for what it
         // reveals, as its look comes in.
         let (at, scan) = (self.scan.0, i32::from(self.scan.1));
@@ -3432,6 +3461,9 @@ impl Game {
             }
             if level == 0 {
                 flow::draw_leaves(&mut world, self.map.flows(), time_ms)?;
+                for (n, &at) in torches.unwrap_or_default().iter().enumerate() {
+                    dark::draw_torch(&mut world, at, n, time_ms)?;
+                }
             }
             // Shadows on it, under everyone: the ground again, darker, and
             // what stands on it over them.
@@ -3800,7 +3832,16 @@ impl Game {
             self.spell_fx = Some((skill, at, t + 1, caster));
         } else {
             self.spell_fx = None;
+            let light = assets::LIGHT_SPELLS.contains(&(skill as u16));
             self.pick = match self.pick {
+                // Fire around, in the dark: the lantern.
+                Pick::Casting {
+                    at: CastAt::Reveal | CastAt::Dispel,
+                    ..
+                } if light => {
+                    self.lantern = true;
+                    Pick::None
+                }
                 Pick::Casting {
                     at: CastAt::Water(tile),
                     ..
@@ -4652,6 +4693,39 @@ mod tests {
         game.map = Map::new(&assets::BRIDGE);
         assert_eq!(iced(&game), 0);
         assert!(!game.map.freeze(18, 4), "the river froze");
+    }
+
+    /// In the dark mine, Y with nothing ahead offers Fire: cast, it lights
+    /// the party's way, for its MP, till the map's left.
+    #[test]
+    fn fire_lights_the_dark() {
+        let mut game = Game::with_map(Map::new(&assets::CAVE), Point::new(264, 340));
+        (game.sleep, game.dialogue) = (None, None);
+        assert!(game.map.dark().is_some(), "the mine isn't dark");
+        let y = Buttons {
+            y: true,
+            ..Buttons::default()
+        };
+        tap(&mut game, y);
+        assert!(game.menu.is_none(), "cast without Fire");
+        let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
+        game.party[0].learnt[fire] = 1;
+        assert!(game.y_lit(), "Y not lit for Fire");
+        let mp = game.party[0].mp;
+        tap(&mut game, y);
+        assert!(game.menu.is_some(), "no picker");
+        tap(&mut game, PRESS_A);
+        until_cast(&mut game);
+        assert!(game.lantern, "no light");
+        assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
+        assert!(!game.y_lit(), "Y lit, the light on");
+        let stairs = game
+            .map
+            .warps()
+            .iter()
+            .find(|w| assets::MAPS[usize::from(w.map)].id == "cave2");
+        game.enter(stairs.expect("no stairs down"));
+        assert!(!game.lantern, "still lit on another map");
     }
 
     /// Care grows the bamboo shoot by the mine into bamboo up the cliff,
@@ -7288,6 +7362,8 @@ mod battle_tests {
             clouds: 0,
             rain: false,
             overworld: false,
+            dark: false,
+            torches: &[],
         }))
     }
 
@@ -11542,6 +11618,8 @@ mod level_tests {
         clouds: 0,
         rain: false,
         overworld: false,
+        dark: false,
+        torches: &[],
     };
 
     fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {
@@ -11614,6 +11692,8 @@ mod npc_tests {
         clouds: 0,
         rain: false,
         overworld: false,
+        dark: false,
+        torches: &[],
         width: 8,
         height: 8,
         levels: &[Level {
@@ -11836,6 +11916,8 @@ mod item_tests {
         clouds: 0,
         rain: false,
         overworld: false,
+        dark: false,
+        torches: &[],
         width: 8,
         height: 8,
         levels: &[Level {
@@ -12182,6 +12264,8 @@ mod item_tests {
         clouds: 0,
         rain: false,
         overworld: false,
+        dark: false,
+        torches: &[],
         npcs: &[NpcDef {
             name: "shopkeeper",
             sprite: Sprite::Character(assets::NINJA),
@@ -12206,6 +12290,8 @@ mod item_tests {
         clouds: 0,
         rain: false,
         overworld: false,
+        dark: false,
+        torches: &[],
         npcs: &[NpcDef {
             name: "door",
             sprite: Sprite::Tile(1),

@@ -1,0 +1,148 @@
+//! Dark maps, the `dark` property: black but around lights, as in a cave in
+//! Link to the Past. Torches on the walls light a circle round them, the
+//! leader a small one; Fire cast on the map lights a wide one round the
+//! party, the lantern, till the map's left.
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{assets::FX_EMBER, scaled::dim};
+
+/// How far a torch lights, give or take a flicker; the lantern; the
+/// leader's own glow without it; and the dimmer band at the edge of each.
+pub const TORCH_LIGHT: i32 = 48;
+pub const LANTERN: i32 = 72;
+pub const GLOW: i32 = 16;
+const EDGE: i32 = 6;
+/// Most lights counted at once: those nearest the view first.
+pub const MAX_LIGHTS: usize = 12;
+/// A frame of `FX_EMBER`, a flame; the frames of it burning tall, and how
+/// long each shows.
+const FLAME: i32 = 12;
+const BURNING: core::ops::Range<u32> = 2..6;
+const FLAME_MS: u32 = 110;
+const STICK: Rgb565 = Rgb565::new(18, 30, 8);
+const OUTLINE: Rgb565 = Rgb565::new(3, 6, 3);
+
+/// Lights: their middle and how far they reach.
+pub type Lights = heapless::Vec<(Point, i32), MAX_LIGHTS>;
+
+/// The lights on a dark map at `time_ms`: the `torches` near `view`
+/// flickering, and round the `leader` the lantern if it's lit, else a glow.
+pub fn lights(
+    torches: &[Point],
+    view: &Rectangle,
+    leader: Point,
+    lantern: bool,
+    time_ms: u32,
+) -> Lights {
+    let mut lights = Lights::new();
+    let _ = lights.push((leader, if lantern { LANTERN } else { GLOW }));
+    let near = view.offset(TORCH_LIGHT + EDGE + 2);
+    for (i, &at) in torches
+        .iter()
+        .enumerate()
+        .filter(|(_, at)| near.contains(**at))
+    {
+        let flicker = ((time_ms / 90 + i as u32 * 7) % 3) as i32 - 1;
+        let _ = lights.push((at, TORCH_LIGHT + flicker));
+    }
+    lights
+}
+
+/// How light `p` is among `lights`: in eighths, all, dimmed at an edge, or
+/// none.
+fn light_at(p: Point, lights: &[(Point, i32)]) -> u8 {
+    let mut light = 0;
+    for &(at, reach) in lights {
+        let d = p - at;
+        // Most pixels are well away from most lights: no sums for those.
+        if d.x.abs() > reach + EDGE || d.y.abs() > reach + EDGE {
+            continue;
+        }
+        let far = d.x * d.x + d.y * d.y;
+        if far <= reach * reach {
+            return 8;
+        }
+        if far <= (reach + EDGE) * (reach + EDGE) {
+            light = 3;
+        }
+    }
+    light
+}
+
+/// Draw target that blacks out what's away from `lights`, when `on`.
+pub struct Dark<'a, D> {
+    pub inner: &'a mut D,
+    pub on: bool,
+    pub lights: &'a [(Point, i32)],
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Dark<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        if !self.on {
+            return self.inner.draw_iter(pixels);
+        }
+        let lights = self.lights;
+        let pixels = (pixels.into_iter()).map(|Pixel(p, c)| Pixel(p, dim(c, light_at(p, lights))));
+        self.inner.draw_iter(pixels)
+    }
+}
+
+impl<D: Dimensions> Dimensions for Dark<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.inner.bounding_box()
+    }
+}
+
+/// A torch on a wall, its flame's middle at `at`: a stick, and the flame
+/// burning on it, the `n`th torch out of step with the others.
+pub fn draw_torch<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    n: usize,
+    time_ms: u32,
+) -> Result<(), D::Error> {
+    d.fill_solid(
+        &Rectangle::new(at + Point::new(-2, 2), Size::new(4, 8)),
+        OUTLINE,
+    )?;
+    d.fill_solid(
+        &Rectangle::new(at + Point::new(-1, 3), Size::new(2, 6)),
+        STICK,
+    )?;
+    let frames = BURNING.end - BURNING.start;
+    let frame = BURNING.start + (time_ms / FLAME_MS + n as u32 * 3) % frames;
+    let src = Rectangle::new(
+        Point::new(frame as i32 * FLAME, 0),
+        Size::new(FLAME as u32, FLAME as u32),
+    );
+    FX_EMBER.draw(d, src, at - Point::new(FLAME / 2, FLAME / 2 + 2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lit near a light, dimmer at its edge, black beyond; the lantern
+    /// reaches further than the glow; torches far off don't count.
+    #[test]
+    fn light_falls_off() {
+        let one = [(Point::new(100, 100), 20)];
+        assert_eq!(light_at(Point::new(110, 100), &one), 8);
+        assert_eq!(light_at(Point::new(123, 100), &one), 3);
+        assert_eq!(light_at(Point::new(140, 100), &one), 0);
+        let view = Rectangle::new(Point::zero(), Size::new(240, 240));
+        let torches = [Point::new(50, 50), Point::new(900, 50)];
+        let lit = lights(&torches, &view, Point::new(120, 120), false, 0);
+        assert_eq!(lit.len(), 2, "the far torch counted");
+        assert_eq!(lit[0], (Point::new(120, 120), GLOW));
+        let lantern = lights(&[], &view, Point::new(120, 120), true, 0);
+        assert_eq!(lantern[0].1, LANTERN);
+    }
+}

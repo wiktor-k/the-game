@@ -53,6 +53,8 @@ const PAN_FLUTE: &str = "pan-flute";
 const FISHING_ROD: &str = "fishing-rod";
 /// The spell that freezes water on the map.
 const ICE_SPELL: &str = "ice";
+/// The spell that lights a dark map round the party, cast there.
+const LIGHT_SPELL: &str = "fire";
 const BAIT: &str = "worms";
 const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
 const FIRST_CATCH: &str = "silver-cup";
@@ -701,6 +703,21 @@ fn main() {
         .map(|(i, _)| i)
         .collect();
     writeln!(code, "/// Scan★, which reveals what's hidden on the map.\npub static REVEAL_SPELLS: &[u16] = &{reveal:?};").unwrap();
+    // What lights a dark map: Fire, or a scroll of it; with Scan★, what Y
+    // offers there.
+    let light: Vec<usize> = (ctx.skills.iter().position(|s| s.id == LIGHT_SPELL))
+        .into_iter()
+        .collect();
+    let scrolls: Vec<usize> = (ctx.items.iter().enumerate())
+        .filter(|(_, item)| item.teaches.as_deref() == Some(LIGHT_SPELL))
+        .map(|(i, _)| i)
+        .collect();
+    let both: Vec<usize> = reveal.iter().chain(&light).copied().collect();
+    writeln!(
+        code,
+        "/// What lights a dark map round the party: spells, scrolls; and with\n/// Scan★.\npub static LIGHT_SPELLS: &[u16] = &{light:?};\npub static LIGHT_SCROLLS: &[u16] = &{scrolls:?};\npub static REVEAL_LIGHT_SPELLS: &[u16] = &{both:?};"
+    )
+    .unwrap();
     // What can be used in battle: food, scrolls' spells and smoke bombs,
     // and whatever a monster does something with.
     let given = |id: &str| {
@@ -1288,6 +1305,9 @@ struct MapParts {
     rain: bool,
     /// Whether it's an overworld: the world from further away, no battles.
     overworld: bool,
+    /// Whether it's dark, seen only by lights; its torches' points.
+    dark: bool,
+    torches: Vec<(i32, i32)>,
 }
 
 impl MapParts {
@@ -1411,6 +1431,12 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             None => false,
             _ => fail("overworld must be a bool"),
         },
+        dark: match map.properties.get("dark") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("dark must be a bool"),
+        },
+        torches: Vec::new(),
     };
     parts.level(0);
     ctx.map.clone_from(&parts.name);
@@ -1533,6 +1559,8 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     clouds: {},
     rain: {},
     overworld: {},
+    dark: {},
+    torches: &[{}],
     music: {:?},
     exit: {},
     id: {:?},
@@ -1556,6 +1584,11 @@ fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.clouds,
         parts.rain,
         parts.overworld,
+        parts.dark,
+        (parts.torches.iter())
+            .map(|(x, y)| format!("Point::new({x}, {y})"))
+            .collect::<Vec<_>>()
+            .join(", "),
         parts.music,
         exit,
         parts.name,
@@ -1744,6 +1777,11 @@ fn add_layer(
                     };
                     let (x, y) = (object.x as i32, object.y as i32);
                     parts.gaps.push((x, y, width as u32, height as u32));
+                } else if object.name == "torch" {
+                    let tiled::ObjectShape::Point(..) = object.shape else {
+                        return Err("torch must be a point, where its flame is".into());
+                    };
+                    parts.torches.push((object.x as i32, object.y as i32));
                 } else if object.name == "flowing" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("flowing must be a rectangle".into());

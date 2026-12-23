@@ -163,6 +163,11 @@ impl Map {
         self.data.rain
     }
 
+    /// Whether it's dark, and where its torches' flames are.
+    pub fn dark(&self) -> Option<&'static [Point]> {
+        self.data.dark.then_some(self.data.torches)
+    }
+
     pub fn overworld(&self) -> bool {
         self.data.overworld
     }

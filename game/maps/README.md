@@ -104,6 +104,13 @@ one, and a script file is found next to its map.
   windows out in the map's pixels: the build rejects monsters there.
   `overworld.tmx`, an island with Grod, the village and a port town, is
   one; Grod's south edge leads out to it.
+- A map property `dark`, a bool, makes it dark (`dark.rs`), as caves in
+  Link to the Past: black, battles too, but for circles of light round
+  its torches (point objects named `torch`, where the flame burns; a
+  stick and a flame are drawn there) and a small one round the leader,
+  each with a dimmer edge. Fire cast there from Y with nothing ahead
+  lights a wide circle round the party, the lantern, until the map is
+  left, its MP paid once. The mine's first two levels are dark.
 - Not supported: infinite maps, flipped or rotated tiles, image collection
   tilesets.
 

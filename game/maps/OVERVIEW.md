@@ -26,6 +26,7 @@ examples: [`README.md`](README.md).
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
 | `rain` | bool | Rain |
 | `overworld` | bool | Drawn a scale smaller, the leader alone; no monsters |
+| `dark` | bool | Black but around torches and the party (`dark.rs`) |
 
 ## Tile layers
 
@@ -70,6 +71,7 @@ An object's properties decide what it is, checked in this order:
 | name `fishing` (rectangle) | Water to fish in |
 | name `flowing` (rectangle), `flow` | Water Ice doesn't freeze, a river's; which way it flows, glints and a leaf showing it |
 | name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |
+| name `torch`, as a point | A torch on a wall, its flame there, lighting a dark map |
 | name `level N` (rectangle) | Level zone, see above |
 | a name, as a point | Named point: warp target, `facing` optional; `spawn` is the start |
 
