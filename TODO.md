@@ -21,6 +21,15 @@ Well defined: each is built once the owner says go.
   do). Run them with the Pan Flute got, the song learnt (its flag) and
   the NPC within `SONG_REACH`; `(on song else …)` with any song learnt.
   Only the miner's Iron Anklet comes from one now.
+- Mom's hum (agreed 2026-12-23): a `(hum (notes …))` script command,
+  the notes played with the flute's note sounds at a steady beat, the
+  script waiting till they're done; no visual hint. At home Mom hums
+  `(hum (a right down))` (D B G, the G major chord falling, sol-mi-do)
+  on her own, every 8 to 14 seconds, picked at random, no talking needed.
+  Played back on the Pan Flute nearby (`(on song (a right down) …)`),
+  she says "That tune... your grandfather hummed it, walking me home along
+  the river." and stops humming for good: one flag for that only, no
+  item. A test in `mom.test.lisp` with `(play (a right down))`.
 
 ## Next
 
