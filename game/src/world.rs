@@ -512,6 +512,19 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                         false => path.needs.insert(need),
                     };
                 }
+                // Worn, it's had.
+                Op::JumpIfWorn {
+                    item,
+                    value,
+                    target,
+                } => {
+                    let need = Need::Item(item);
+                    jump(target, Some((need, value)), picked);
+                    match value {
+                        true => path.nots.insert(need),
+                        false => path.needs.insert(need),
+                    };
+                }
                 Op::JumpIfMember {
                     member,
                     value,

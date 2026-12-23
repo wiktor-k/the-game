@@ -80,6 +80,13 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if someone in the party wearing `item` equals
+    /// `value`.
+    JumpIfWorn {
+        item: u16,
+        value: bool,
+        target: usize,
+    },
     /// Jump to `target` if the item picked by the last `Use` being `item`
     /// equals `value`.
     JumpIfPicked {
@@ -411,6 +418,11 @@ impl Op {
             } => {
                 format!("Op::JumpIfMember {{ member: {member}, value: {value}, target: {target} }}")
             }
+            Op::JumpIfWorn {
+                item,
+                value,
+                target,
+            } => format!("Op::JumpIfWorn {{ item: {item}, value: {value}, target: {target} }}"),
             Op::JumpIfPicked {
                 item,
                 value,
@@ -2507,7 +2519,9 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         });
     };
     Some(match (head, n) {
-        ("take" | "has" | "picked" | "drop" | "steal" | "use", 0) | ("give", _) => Arg::Item,
+        ("take" | "has" | "worn" | "picked" | "drop" | "steal" | "use", 0) | ("give", _) => {
+            Arg::Item
+        }
         ("shop" | "shop-scales" | "pick-item" | "take-items", _) => Arg::Item,
         (
             "set" | "clear" | "tomorrow" | "when" | "unless" | "if" | "not" | "and" | "or" | "flag",
@@ -2871,6 +2885,9 @@ pub enum TestDoes {
     LearnSong(String),
     /// The monsters on the map gone, for a test that's not about them.
     NoMonsters,
+    /// The game's random numbers started from this, for chance to come out
+    /// the same each time.
+    Seed(u32),
     /// What was said, or thought, since the last step that wasn't an
     /// `expect`, has this in it; or, `false`, doesn't.
     Said(String, bool),
@@ -3032,12 +3049,13 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             },
             ("learn-song", [song]) => TestDoes::LearnSong(symbol(song)?.to_owned()),
             ("no-monsters", []) => TestDoes::NoMonsters,
+            ("seed", [n]) => TestDoes::Seed(int(n, 1..=999_999)? as u32),
             ("expect", [cond]) => {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
                 "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
-                | "master" | "learn-song" | "no-monsters" | "expect",
+                | "master" | "learn-song" | "no-monsters" | "seed" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),
@@ -3125,6 +3143,7 @@ fn compile_with(
         | Op::JumpIfHas { target, .. }
         | Op::JumpIfCompare { target, .. }
         | Op::JumpIfMember { target, .. }
+        | Op::JumpIfWorn { target, .. }
         | Op::JumpIfPicked { target, .. }
         | Op::Use {
             otherwise: Some(target),
@@ -4781,6 +4800,15 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
+            ("worn", [item]) => {
+                let item = self.item(item)?;
+                self.ops.push(Op::JumpIfWorn {
+                    item,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
             ("in-party", [member]) => {
                 let member = self.character(member)?;
                 self.ops.push(Op::JumpIfMember {
@@ -5056,8 +5084,9 @@ mod tests {
         /// Which of `(one-of …)` happens.
         one_of: usize,
         gold: u32,
-        /// Whether anyone wears something cursed.
+        /// Whether anyone wears something cursed; what's worn.
         cursed: bool,
+        worn: Vec<u16>,
     }
 
     /// What `n` comes to in `state`.
@@ -5109,6 +5138,11 @@ mod tests {
                     value,
                     target,
                 } => (state.party.contains(member) == *value).then_some(*target),
+                Op::JumpIfWorn {
+                    item,
+                    value,
+                    target,
+                } => (state.worn.contains(item) == *value).then_some(*target),
                 Op::JumpIfPicked {
                     item,
                     value,
@@ -5816,6 +5850,16 @@ mod tests {
         let other = r#"(on interact (say "{hello}"))"#;
         let err = compile(other, &mut Flags::default(), defs()).unwrap_err();
         assert!(err.contains("unknown name {hello}"));
+    }
+
+    /// `(worn item)`: someone wears it.
+    #[test]
+    fn worn_gear() {
+        let src = r#"(on interact (if (worn potion) (say "Worn") (say "Not")))"#;
+        let mut state = State::default();
+        assert_eq!(talk(src, &mut state), ["Not"]);
+        state.worn = vec![0];
+        assert_eq!(talk(src, &mut state), ["Worn"]);
     }
 
     /// A choice offered only (when …) or (unless …): the question once for

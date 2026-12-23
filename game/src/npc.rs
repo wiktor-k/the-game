@@ -149,6 +149,13 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Jump to `target` if someone in the party wearing `item` equals
+    /// `value`.
+    JumpIfWorn {
+        item: u16,
+        value: bool,
+        target: u16,
+    },
     JumpIfPicked {
         item: u16,
         value: bool,
@@ -1236,6 +1243,16 @@ impl Npc {
                     target,
                 } => {
                     if world.party.iter().any(|s| s.character == member) == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfWorn {
+                    item,
+                    value,
+                    target,
+                } => {
+                    let worn = |s: &crate::items::Stats| s.gear.contains(&Some(item));
+                    if world.party.iter().any(worn) == value {
                         thread.pc = target;
                     }
                 }

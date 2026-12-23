@@ -8,3 +8,19 @@
           (give question-seed))
         (say "You feel a little luckier.")))
     ("No")))
+
+(test "rubbed, it brings luck"
+  (seed 1)
+  (at statue)
+  (interact)
+  (answer "Yes")
+  (expect (said "luckier"))
+  (expect (not (has question-seed))))
+
+(test "once in a long while a seed falls out"
+  (seed 546)
+  (at statue)
+  (interact)
+  (answer "Yes")
+  (expect (said "falls out"))
+  (expect (has question-seed)))

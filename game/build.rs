@@ -2514,6 +2514,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             }
             TestDoes::LearnSong(id) => Ok(format!("Does::LearnSong({})", song(id))),
             TestDoes::NoMonsters => Ok("Does::NoMonsters".into()),
+            TestDoes::Seed(n) => Ok(format!("Does::Seed({n})")),
             TestDoes::Said(text, want) => Ok(format!("Does::Said({text:?}, {want})")),
             TestDoes::Thought(text, want) => Ok(format!("Does::Thought({text:?}, {want})")),
             TestDoes::OnMap(id, want) => Ok(format!("Does::OnMap({id:?}, {want})")),

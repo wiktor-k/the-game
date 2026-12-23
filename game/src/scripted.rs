@@ -60,6 +60,7 @@ pub enum Does {
     },
     LearnSong(usize),
     NoMonsters,
+    Seed(u32),
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
@@ -249,6 +250,10 @@ impl Play {
             }
             Does::NoMonsters => {
                 self.game.npcs.retain(|n| n.monster.is_none());
+                Ok(())
+            }
+            Does::Seed(n) => {
+                self.game.rng = n;
                 Ok(())
             }
             Does::Said(text, want) | Does::Thought(text, want) => {

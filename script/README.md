@@ -1279,6 +1279,7 @@ Map:
 - `(party-full)`.
 - `(knows-song id)`: the song's learnt, see `teach-song`.
 - `(cursed)`: someone in the party wears something cursed.
+- `(worn item)`: someone in the party wears it.
 - `(picked item)`: what the last `pick-item` got.
 - `(can-cast spell)`: someone has learnt it, or a scroll teaching it is in
   the bag.
@@ -1319,7 +1320,7 @@ Where a number is compared or given:
 (when (>= (money) (* 2 (count apple))) …)
 ```
 
-## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`
+## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`
 
 ```
 (test "name" step …)
@@ -1357,6 +1358,8 @@ file [name]` runs only a file's tests, or the one named. Steps:
   the leader, or by someone in the party; mastered.
 - `(learn-song song)`.
 - `(no-monsters)`: the map's monsters gone, for a test not about them.
+- `(seed n)`: the game's random numbers start from `n` (1 to 999999), so
+  what's left to chance comes out the same each time.
 
 Before each step but an `expect`, the leader's let finish getting
 somewhere or holding something up, and the notes of what came in go.

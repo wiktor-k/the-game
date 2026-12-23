@@ -5508,28 +5508,6 @@ mod tests {
         assert!((10..=45).contains(&rainy), "{rainy} rainy days in 100");
     }
 
-    /// Rubbing Mitsu's statue brings luck, once in a long while a ? Seed.
-    #[test]
-    fn the_statue_can_be_rubbed_for_luck() {
-        let mut game = next_to(&assets::VILLAGE, "statue", Dir::Down, Dir::Up);
-        let seed = item_index("question-seed");
-        let mut seeds = 0;
-        for _ in 0..300 {
-            tap(&mut game, PRESS_A);
-            until_choosing(&mut game, 10);
-            tap(&mut game, PRESS_A); // Yes
-            let said = said(&mut game, 5);
-            seeds += u32::from(game.inventory[seed]);
-            assert!(
-                said.contains("luckier") || game.inventory[seed] == 1,
-                "{said}"
-            );
-            game.inventory[seed] = 0;
-            game.notes.clear();
-        }
-        assert!((1..15).contains(&seeds), "{seeds} seeds");
-    }
-
     /// Ben's wife keeps the player there until she's done, cards and all;
     /// then they can go.
     #[test]
