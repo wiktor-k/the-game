@@ -2208,6 +2208,17 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// The window of a picker over the `menu`: from the top of its tabs' text
+/// down a little past its bottom border, as tall as it gets, so it's plain
+/// when there's more to pick from.
+fn picker(menu: &Rectangle) -> Rectangle {
+    let bottom = menu.bottom_right().map_or(menu.top_left.y, |p| p.y);
+    Rectangle::with_corners(
+        menu.top_left + Point::new(3, 5),
+        Point::new(menu.top_left.x + menu.size.width as i32 - 4, bottom + 2),
+    )
+}
+
 /// The window over the status screen listing what can go in `slot`:
 /// Remove, then the pieces in the bag that fit, the cursor on `pick`, and
 /// at the bottom, as in the item list, the piece's description and under
@@ -2243,15 +2254,9 @@ fn draw_gear<D: DrawTarget<Color = Rgb565>>(
     let footer = line + 6 + others.len() as i32 * EXTRA + if others.is_empty() { 0 } else { 2 };
     let footer = footer + line + 3;
     let entries = 1 + fitting(inventory, slot, stats.character).count();
-    let room = menu.size.height as i32 - 22 - header - footer - 8;
-    let visible = ((room / ROW).max(1) as usize).min(entries);
-    let area = Rectangle::new(
-        menu.top_left + Point::new(3, 18),
-        Size::new(
-            menu.size.width.saturating_sub(6),
-            (header + visible as i32 * ROW + footer + 4) as u32,
-        ),
-    );
+    let area = picker(menu);
+    let room = area.size.height as i32 - header - footer - 4;
+    let visible = (room / ROW).max(1) as usize;
     ui::window(d, &area)?;
     let left = area.top_left.x + 9;
     let right = area.top_left.x + area.size.width as i32 - 5;
@@ -3138,15 +3143,9 @@ fn draw_scrolls<D: DrawTarget<Color = Rgb565>>(
     let header = line + 6;
     let footer = ROW + 6;
     let entries = 1 + scrolls(inventory, slot).count();
-    let room = menu.size.height as i32 - 22 - header - footer - 8;
-    let visible = ((room / ROW).max(1) as usize).min(entries);
-    let area = Rectangle::new(
-        menu.top_left + Point::new(3, 18),
-        Size::new(
-            menu.size.width.saturating_sub(6),
-            (header + visible as i32 * ROW + footer + 4) as u32,
-        ),
-    );
+    let area = picker(menu);
+    let room = area.size.height as i32 - header - footer - 4;
+    let visible = (room / ROW).max(1) as usize;
     ui::window(d, &area)?;
     let left = area.top_left.x + 9;
     let right = area.top_left.x + area.size.width as i32 - 5;
@@ -3753,6 +3752,21 @@ mod tests {
 
     /// The Fishing Rod, the Hero's only: worn, a slot for bait, the bait
     /// in the bag to choose from, which stays in the bag but the one put
+    /// A picker reaches from the top of the tabs' text, where they're drawn,
+    /// to a little past the menu's bottom border, on the whole screen.
+    #[test]
+    fn pickers_are_tall() {
+        // As `window` on the 120 by 120 screen.
+        let menu = Rectangle::new(Point::new(2, 2), Size::new(116, 116));
+        let area = picker(&menu);
+        assert_eq!(area.top_left.y, menu.top_left.y + 5);
+        let (bottom, end) = (
+            menu.bottom_right().unwrap().y,
+            area.bottom_right().unwrap().y,
+        );
+        assert_eq!((end - bottom, end), (2, 119));
+    }
+
     /// in; others can't put it on, nor see it among their gear.
     #[test]
     fn a_rod_with_a_slot_for_bait() {
