@@ -1,0 +1,1188 @@
+//! Tests of NPCs, scripts, fishing and the flute, on small maps.
+
+use super::*;
+use crate::{
+    actor::overlaps,
+    assets::{Level, MapData},
+    days::SLEEP_TICKS,
+    items::Slot,
+    npc::{NpcDef, Op},
+    pastimes::SONG_REACH,
+};
+
+static OPEN: [u8; 64] = [0; 64];
+
+static NPC_MAP: MapData = MapData {
+    birds: &[],
+    leaves: 0,
+    clouds: 0,
+    rain: false,
+    overworld: false,
+    dark: false,
+    torches: &[],
+    width: 8,
+    height: 8,
+    levels: &[Level {
+        layers: &[],
+        collision: &OPEN,
+        ground: 0,
+    }],
+    above: &[],
+    zones: &[],
+    fishing: &[],
+    lying: &[],
+    flowing: &[],
+    plates: &[],
+    gaps: &[],
+    warps: &[],
+    music: None,
+    exit: None,
+    id: "test",
+    name: "Test",
+    npcs: &[
+        NpcDef {
+            name: "talker",
+            sprite: Sprite::Character(NINJA),
+            poses: None,
+            chest: None,
+            opened: None,
+            plot: None,
+            monster: None,
+            feet: Point::new(40, 30),
+            level: 0,
+            dir: Dir::Left,
+            ops: &[Op::FacePlayer, Op::Say("Hello there, traveller!"), Op::End],
+            start: None,
+            talk: Some(0),
+            touch: None,
+            when: None,
+            unless: None,
+            defeated: None,
+            reach: 0,
+            ambush: false,
+            random: false,
+            push: false,
+            secret: false,
+            events: &[],
+            away: None,
+        },
+        NpcDef {
+            name: "walker",
+            sprite: Sprite::Character(NINJA),
+            poses: None,
+            chest: None,
+            opened: None,
+            plot: None,
+            monster: None,
+            feet: Point::new(8, 14),
+            level: 0,
+            dir: Dir::Down,
+            ops: &[Op::Walk(Dir::Down, 4), Op::End],
+            start: Some(0),
+            talk: None,
+            touch: None,
+            when: None,
+            unless: None,
+            defeated: None,
+            reach: 0,
+            ambush: false,
+            random: false,
+            push: false,
+            secret: false,
+            events: &[],
+            away: None,
+        },
+    ],
+    // Right below the talker, facing up.
+};
+
+const NONE: Buttons = Buttons {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    center: false,
+    a: false,
+    b: false,
+    x: false,
+    y: false,
+    repeat: false,
+};
+const A: Buttons = Buttons { a: true, ..NONE };
+
+fn game() -> Game {
+    let mut game = Game::with_map(Map::new(&NPC_MAP), Point::new(40, 38));
+    game.player.dir = Dir::Up;
+    game
+}
+
+/// The test map with the talker doing `ops` instead, the player below
+/// facing them.
+fn talking(ops: &'static [Op]) -> Game {
+    alone_with(NpcDef {
+        ops,
+        ..NPC_MAP.npcs[0]
+    })
+}
+
+/// The test map with only someone running `ops` from the start on it;
+/// `restart` them once the test's set.
+pub(crate) fn starting(ops: &'static [Op]) -> Game {
+    alone_with(NpcDef {
+        ops,
+        start: Some(0),
+        talk: None,
+        ..NPC_MAP.npcs[0]
+    })
+}
+
+/// An open map `size` tiles square with only `npc` on it, the player
+/// at `feet`.
+fn roomy(size: u32, npc: NpcDef, feet: Point) -> Game {
+    let cells = (size * size) as usize;
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        width: size,
+        height: size,
+        levels: Box::leak(Box::new([Level {
+            layers: &[],
+            collision: vec![0; cells].leak(),
+            ground: 0,
+        }])),
+        npcs: Box::leak(Box::new([npc])),
+        ..NPC_MAP
+    }));
+    Game::with_map(Map::new(map), feet)
+}
+
+/// Someone wandering, `(wander 4)` and waits, in the middle of a
+/// roomy map, the player in a corner.
+fn wanderer() -> Game {
+    static OPS: [Op; 5] = [
+        Op::Wander(4),
+        Op::Wait(15),
+        Op::Wander(4),
+        Op::Wait(40),
+        Op::Jump(0),
+    ];
+    let npc = NpcDef {
+        ops: &OPS,
+        start: Some(0),
+        talk: None,
+        feet: Point::new(128, 128),
+        ..NPC_MAP.npcs[0]
+    };
+    roomy(16, npc, Point::new(8, 14))
+}
+
+/// A wanderer never goes more than its tiles from where it started,
+/// but it does get about.
+#[test]
+fn wanderers_stay_near_home() {
+    let mut game = wanderer();
+    let home = game.npcs[0].actor.feet();
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..3000 {
+        game.update(NONE);
+        let away = game.npcs[0].actor.feet() - home;
+        assert!(away.x.abs() <= 4 * map::TILE && away.y.abs() <= 4 * map::TILE);
+        seen.insert((away.x / map::TILE, away.y / map::TILE));
+    }
+    assert!(seen.len() > 4, "hardly moved: {seen:?}");
+}
+
+/// Someone in a wanderer's way doesn't hold it up for good: it gives
+/// way and wanders elsewhere, so neither waits on the other.
+#[test]
+fn wanderers_give_way() {
+    use crate::tests::press;
+    let mut game = wanderer();
+    // Once it sets off, the player steps right in front of it.
+    for _ in 0..3000 {
+        game.update(NONE);
+        if game.npcs[0].actor.walk > 0 {
+            break;
+        }
+    }
+    let actor = game.npcs[0].actor;
+    assert!(actor.walk > 0, "it never set off");
+    game.player.pos = actor.pos + actor.dir.delta() * (12 * actor::SUBPX);
+    game.player.dir = actor.dir;
+    // Bumped into the player by now.
+    press(&mut game, NONE, 40);
+    let stopped = game.npcs[0].actor.pos;
+    let mut moved = false;
+    for _ in 0..600 {
+        game.update(NONE);
+        moved |= game.npcs[0].actor.pos != stopped;
+    }
+    assert!(moved, "it waits for the player for good");
+}
+
+/// Overlapping someone, as after changing levels at a bridge's end,
+/// isn't stuck: they walk apart, the player from something that never
+/// moves, and someone walking from the player.
+#[test]
+fn overlapping_isnt_stuck() {
+    let chest = NpcDef {
+        sprite: Sprite::Chest { open: false },
+        ops: &[Op::End],
+        ..NPC_MAP.npcs[0]
+    };
+    let feet = chest.feet;
+    let mut game = alone_with(chest);
+    game.player.pos = Actor::pos_for(feet + Point::new(0, 6));
+    assert!(overlaps(
+        &game.player.hitbox(),
+        &game.npcs[0].actor.hitbox()
+    ));
+    let at = game.player.pos;
+    for _ in 0..10 {
+        game.update(Buttons { down: true, ..NONE });
+    }
+    assert_ne!(game.player.pos, at, "stuck");
+    // Someone on top of the player, walking off.
+    let mut game = wanderer();
+    game.npcs[0].actor.pos = game.player.pos + Point::new(3, 4) * actor::SUBPX;
+    for _ in 0..200 {
+        game.update(NONE);
+    }
+    let (them, player) = (game.npcs[0].actor.hitbox(), game.player.hitbox());
+    assert!(!overlaps(&them, &player), "they didn't walk off");
+}
+
+/// Facing someone with something to say, a marker over them, as in
+/// Sea of Stars; not facing away, nor while they talk.
+#[test]
+fn a_marker_over_what_a_starts() {
+    use crate::tests::tap;
+    let mut game = talking(&[Op::Say("Hi."), Op::End]);
+    assert_eq!(game.actionable(), Some(0));
+    game.player.dir = Dir::Down;
+    assert_eq!(game.actionable(), None, "facing away");
+    game.player.dir = Dir::Up;
+    tap(&mut game, A);
+    assert!(game.dialogue.is_some());
+    assert_eq!(game.actionable(), None, "while talking");
+}
+
+/// Walking into a doorway a few pixels off slips the player in: a
+/// tile-wide door, six pixels right of it (three into the wall
+/// beside it), not nine.
+#[test]
+fn slipping_into_a_doorway() {
+    use crate::tests::press;
+    let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
+    let door = assets::Warp {
+        area: Rectangle::new(Point::new(32, 16), Size::new(16, 16)),
+        map: house.unwrap() as u8,
+        to: Point::new(72, 110),
+        facing: None,
+        secret: false,
+    };
+    // A wall but for the door.
+    let wall: Vec<u8> = (0..64)
+        .map(|i| u8::from(i / 8 == 1 && i % 8 != 2))
+        .collect();
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        levels: Box::leak(Box::new([Level {
+            layers: &[],
+            collision: wall.leak(),
+            ground: 0,
+        }])),
+        warps: Box::leak(Box::new([door])),
+        ..open_map()
+    }));
+    for (dx, enters) in [(6, true), (9, false)] {
+        let mut game = Game::with_map(Map::new(map), Point::new(40 + dx, 62));
+        press(&mut game, Buttons { up: true, ..NONE }, 40);
+        press(&mut game, NONE, TRANSITION.into());
+        let inside = assets::MAPS[game.map.index()].id == "house-ben";
+        assert_eq!(inside, enters, "{dx} px off");
+    }
+}
+
+/// Arriving on an exit, like stairs that lead both ways, doesn't take
+/// the player straight back: only stepping off and on again does.
+#[test]
+fn arriving_on_an_exit_waits_until_stepped_off() {
+    use crate::tests::press;
+    let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
+    let stairs = assets::Warp {
+        area: Rectangle::new(Point::new(32, 32), Size::new(16, 16)),
+        map: house.unwrap() as u8,
+        to: Point::new(72, 110),
+        facing: None,
+        secret: false,
+    };
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        warps: Box::leak(Box::new([stairs])),
+        ..open_map()
+    }));
+    let on = stairs.area.center();
+    let mut game = Game::with_map(Map::new(map), on);
+    press(&mut game, NONE, 20);
+    assert!(game.transition.is_none(), "taken straight back");
+    let place = |game: &mut Game, feet| {
+        game.player = Actor::new(Sprite::Character(NINJA), &game.map, feet, 0, Dir::Down);
+        press(game, NONE, 2);
+    };
+    place(&mut game, on + Point::new(0, 64));
+    place(&mut game, on);
+    assert!(game.transition.is_some(), "stepping on again does nothing");
+}
+
+/// The test map with no one on it, to change and leak.
+pub(crate) fn open_map() -> MapData {
+    MapData {
+        npcs: &[],
+        ..NPC_MAP
+    }
+}
+
+/// The test map with no one on it, the player in the middle: for what's
+/// not about any map.
+pub(crate) fn open_ground() -> Game {
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        npcs: &[],
+        ..NPC_MAP
+    }));
+    Game::with_map(Map::new(map), Point::new(64, 70))
+}
+
+/// The test map with only `npc` on it, the player right below where the
+/// talker stands, facing up.
+fn alone_with(npc: NpcDef) -> Game {
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        npcs: Box::leak(Box::new([npc])),
+        ..NPC_MAP
+    }));
+    let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+    game.player.dir = Dir::Up;
+    game
+}
+
+/// Rained on for a while, what's planted ripens; dry, it waits for the
+/// night.
+#[test]
+fn rain_ripens_what_is_planted() {
+    use crate::tests::press;
+    let plot = assets::PLOTS[0];
+    let ripe = |rain: bool| {
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: Box::leak(Box::new([NpcDef {
+                plot: Some(plot),
+                ops: &[Op::End],
+                start: None,
+                talk: None,
+                ..NPC_MAP.npcs[0]
+            }])),
+            rain,
+            ..NPC_MAP
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+        game.flags[usize::from(assets::RAINING)] = true;
+        // Whatever was there cleared, and a seed planted.
+        if let Some((_, gone)) = plot.start {
+            game.flags[usize::from(gone)] = true;
+        }
+        game.flags[usize::from(plot.seeds[0].0)] = true;
+        press(&mut game, NONE, u32::from(npc::RAIN_RIPENS) - 2);
+        let early = game.flags[usize::from(plot.ripe)];
+        press(&mut game, NONE, 4);
+        (early, game.flags[usize::from(plot.ripe)])
+    };
+    assert_eq!(ripe(true), (false, true), "rained on");
+    assert_eq!(ripe(false), (false, false), "dry");
+}
+
+/// A song is heard by those within `SONG_REACH` of the player: their
+/// `(on song …)` runs. Not by those farther off.
+#[test]
+fn songs_heard_nearby() {
+    use crate::tests::press;
+    let event = assets::SONGS[assets::LULLABY].event;
+    let heard = |off: i32| {
+        let mut game = alone_with(NpcDef {
+            ops: &[Op::Say("Zzz..."), Op::End],
+            talk: None,
+            events: Box::leak(Box::new([(event, 0)])),
+            ..NPC_MAP.npcs[0]
+        });
+        game.player.pos += Point::new(0, off) * SUBPX;
+        game.sing(assets::LULLABY);
+        press(&mut game, NONE, 5);
+        game.dialogue.is_some()
+    };
+    assert!(heard(0), "not heard nearby");
+    assert!(!heard(SONG_REACH), "heard from afar");
+}
+
+/// A tune someone nearby listens for, `(on song (notes …))`: with no
+/// song learnt the flute's of use there; played, the last notes the
+/// tune, it's heard, the flute put away and their section run. Other
+/// notes, nothing.
+#[test]
+fn a_tune_heard_nearby() {
+    use crate::tests::{press, tap};
+    let mut game = alone_with(NpcDef {
+        ops: &[Op::Say("Open!"), Op::End],
+        talk: None,
+        events: &[("song:133", 0)],
+        ..NPC_MAP.npcs[0]
+    });
+    game.inventory[assets::PAN_FLUTE] = 1;
+    assert!(game.flute_useful(), "of no use");
+    let note = |n: usize| {
+        let mut b = NONE;
+        *[&mut b.down, &mut b.left, &mut b.right, &mut b.up][n] = true;
+        b
+    };
+    game.flute_up(flute::Flute::new());
+    for n in [0, 1, 3] {
+        tap(&mut game, note(n));
+    }
+    press(&mut game, NONE, 60);
+    assert!(game.dialogue.is_none() && game.flute.is_some(), "heard");
+    for n in [1, 3, 3] {
+        tap(&mut game, note(n));
+    }
+    assert!(game.flute.is_some(), "put away at once");
+    press(&mut game, NONE, 60);
+    assert!(game.flute.is_none(), "still up");
+    assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Open!"));
+}
+
+/// The Pan Flute from the bag: the menu closed, the Lullaby, the one
+/// song learnt, there to play at once, its notes on the buttons; played
+/// to the end it puts the monster nearby to sleep: still, and no fight
+/// on touching it.
+#[test]
+fn lullaby_puts_monsters_to_sleep() {
+    use crate::tests::{press, tap};
+    let mut game = alone_with(NpcDef {
+        monster: Some(0),
+        ops: &[
+            Op::Walk(Dir::Left, 1),
+            Op::Wait(20),
+            Op::Walk(Dir::Right, 1),
+            Op::Wait(20),
+            Op::Jump(0),
+        ],
+        start: Some(0),
+        talk: None,
+        ..NPC_MAP.npcs[0]
+    });
+    // Out of its reach.
+    game.player.pos += Point::new(0, 3 * map::TILE) * SUBPX;
+    game.inventory[assets::PAN_FLUTE] = 1;
+    game.flags[usize::from(assets::SONGS[assets::LULLABY].flag)] = true;
+    game.menu = Some(Menu::new(None));
+    let at = (0..assets::ITEM_COUNT).filter(|&i| game.inventory[i] > 0);
+    let flute = at.clone().position(|i| i == assets::PAN_FLUTE).unwrap();
+    for _ in 0..flute {
+        tap(&mut game, Buttons { down: true, ..NONE });
+    }
+    tap(&mut game, A);
+    assert!(game.menu.is_none() && game.flute.is_some(), "no flute");
+    for &n in assets::SONGS[assets::LULLABY].notes {
+        let mut b = NONE;
+        *[
+            &mut b.down,
+            &mut b.left,
+            &mut b.right,
+            &mut b.up,
+            &mut b.a,
+            &mut b.x,
+            &mut b.y,
+        ][usize::from(n)] = true;
+        tap(&mut game, b);
+    }
+    for _ in 0..1000 {
+        if game.flute.is_none() {
+            break;
+        }
+        game.update(NONE);
+    }
+    assert!(game.flute.is_none(), "still playing");
+    assert!(game.npcs[0].asleep, "awake");
+    let at = game.npcs[0].actor.pos;
+    press(&mut game, Buttons { up: true, ..NONE }, 60);
+    assert_eq!(game.npcs[0].actor.pos, at, "moved in its sleep");
+    assert!(game.battle.is_none(), "a fight with a sleeping one");
+}
+
+/// A `(lock)`ed talk keeps the player there, no walking off nor menu,
+/// till it's done.
+#[test]
+fn a_locked_talk_keeps_the_player_there() {
+    use crate::tests::{press, tap};
+    static OPS: [Op; 4] = [Op::Lock, Op::Say("One"), Op::Say("Two"), Op::End];
+    let mut game = talking(&OPS);
+    let start = game.player.pos;
+    let down = Buttons { down: true, ..NONE };
+    tap(&mut game, A);
+    press(&mut game, down, 30);
+    assert_eq!(game.player.pos, start, "walked away");
+    assert!(game.dialogue.is_some(), "stopped talking");
+    tap(&mut game, Buttons { x: true, ..NONE });
+    assert!(game.menu.is_none(), "opened the menu");
+    for _ in 0..20 {
+        if game.dialogue.is_some() {
+            tap(&mut game, A);
+        }
+    }
+    assert!(game.dialogue.is_none());
+    press(&mut game, down, 30);
+    assert_ne!(game.player.pos, start, "still held");
+}
+
+/// `(sleep)` in a bed, a rectangle over it, talked to from its side:
+/// the leader sleeps in it, alone, the head at its top, while the
+/// screen and the music fade out and back in, a chime in between, then
+/// gets up where they stood; a `(heal)` after, all well. No marker
+/// over the bed meanwhile.
+#[test]
+fn sleeping_in_a_bed() {
+    use crate::tests::press;
+    let tap = |game: &mut Game, b: Buttons| {
+        game.update(b);
+        press(game, Buttons::default(), 2);
+    };
+    let a = Buttons {
+        a: true,
+        ..Default::default()
+    };
+    static OPS: [Op; 4] = [Op::Sleep, Op::Heal, Op::Say("Rested."), Op::End];
+    // A bed a tile wide and two long, its top-left at (48, 32); the
+    // player beside its foot, facing it.
+    let bed = NpcDef {
+        sprite: Sprite::Hidden(Size::new(16, 32)),
+        feet: Point::new(56, 62),
+        ops: &OPS,
+        ..NPC_MAP.npcs[0]
+    };
+    let mut game = roomy(8, bed, Point::new(40, 56));
+    game.player.dir = Dir::Right;
+    assert_eq!(game.actionable(), Some(0), "the bed's out of reach");
+    let _ = game.party.push(Stats::new(1));
+    for stats in game.party.iter_mut() {
+        (stats.hp, stats.mp) = (1, 0);
+    }
+    let stood = game.player.pos;
+    game.take_audio();
+    tap(&mut game, a);
+    assert!(game.in_bed(), "not in bed");
+    assert_eq!(game.player.px(), Point::new(48, 32 + TUCK));
+    assert_eq!(game.actionable(), None, "a marker over the bed");
+    let mut darkest = 8;
+    let mut heard = std::vec::Vec::new();
+    for _ in 0..SLEEP_TICKS {
+        darkest = darkest.min(game.light());
+        heard.extend(game.take_audio().into_iter().filter(|e| match e {
+            AudioEvent::Sfx(sfx) => *sfx == Sfx::Rest,
+            _ => matches!(e, AudioEvent::MusicVolume { .. }),
+        }));
+        game.update(Buttons::default());
+    }
+    assert_eq!(darkest, 0, "never dark");
+    // The music fades out, the chime, the music fades back in.
+    let volume = |e: &AudioEvent| match e {
+        AudioEvent::MusicVolume { volume, .. } => Some(*volume),
+        _ => None,
+    };
+    let heard: std::vec::Vec<_> = heard.iter().map(volume).collect();
+    assert_eq!(heard, [Some(0), None, Some(255)]);
+    assert!(game.sleep.is_none() && game.light() == 8, "still asleep");
+    assert_eq!(game.player.pos, stood);
+    assert!(
+        game.party
+            .iter()
+            .all(|s| s.hp == s.max_hp && s.mp == s.max_mp)
+    );
+}
+
+/// Cards given with the Cards are in them: one note, for the Cards,
+/// held up.
+#[test]
+fn cards_come_in_the_cards() {
+    use crate::tests::tap;
+    static OPS: [Op; 4] = [
+        Op::Give(assets::CARD_CASE as u16, 1),
+        Op::GiveCard(0, 1),
+        Op::GiveCard(1, 2),
+        Op::End,
+    ];
+    let mut game = talking(&OPS);
+    tap(&mut game, A);
+    assert_eq!(game.cards.total(), 3);
+    let notes: Vec<_> = (game.notes.iter())
+        .filter_map(|n| match n {
+            Note::Got(gain, _) => Some(*gain),
+            Note::Line(..) => None,
+        })
+        .collect();
+    assert_eq!(notes, [Gain::Item(assets::CARD_CASE)]);
+    assert_eq!(game.holding.map(|(item, _)| item), Some(assets::CARD_CASE));
+}
+
+/// The test map with water along its top two rows to fish in, the
+/// player below it facing it, with 10 worms; `flowing` water flows.
+/// In the rain, fish notice the float twice as soon.
+#[test]
+fn fish_notice_sooner_in_the_rain() {
+    let noticing = |rain: bool| {
+        let mut game = by_water(false, rain);
+        game.flags[usize::from(assets::RAINING)] = true;
+        (1..60u32)
+            .map(|seed| {
+                game.pond = fishing::Pond::stock(&game.map, false, &game.flags, seed);
+                game.pond.clear();
+                let (_, float) = cast_for(&mut game, 0);
+                game.pond
+                    .put(float + Point::new(4, 0), 0, Gain::Item(0), false);
+                (0..1000)
+                    .position(|_| {
+                        game.update(NONE);
+                        game.fishing.as_ref().is_some_and(Fishing::noticed)
+                    })
+                    .unwrap()
+            })
+            .sum::<usize>()
+    };
+    let (wet, dry) = (noticing(true), noticing(false));
+    assert!(wet * 3 < dry * 2, "in the rain {wet}, dry {dry}");
+}
+
+fn by_the_water(flowing: bool) -> Game {
+    by_water(flowing, false)
+}
+
+/// By the water, on a map where it rains or not.
+fn by_water(flowing: bool, rain: bool) -> Game {
+    static CATCHES: [(Gain, u8); 2] = [(Gain::Item(0), 9), (Gain::Card(0), 1)];
+    let water = (1..u16::MAX)
+        .find(|&t| assets::frozen(t).is_some())
+        .unwrap();
+    let layer: Vec<u16> = (0..64).map(|i| if i < 16 { water } else { 0 }).collect();
+    let collision: Vec<u8> = (0..64).map(|i| u8::from(i < 16)).collect();
+    let top = Rectangle::new(Point::zero(), Size::new(128, 32));
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        npcs: &[],
+        levels: Box::leak(Box::new([Level {
+            layers: Box::leak(Box::new([&*Box::leak(layer.into_boxed_slice())])),
+            collision: Box::leak(collision.into_boxed_slice()),
+            ground: 1,
+        }])),
+        fishing: Box::leak(Box::new([assets::Water {
+            area: top,
+            catches: &CATCHES,
+        }])),
+        flowing: if flowing {
+            Box::leak(Box::new([(top, Dir::Down)]))
+        } else {
+            &[]
+        },
+        rain,
+        ..NPC_MAP
+    }));
+    let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+    game.player.dir = Dir::Up;
+    game.inventory[crate::tests::item_index("worms")] = 10;
+    game
+}
+
+/// Casts, A held `ticks` ticks first, till the float's in the water:
+/// how far out it is and where.
+fn cast_for(game: &mut Game, ticks: u32) -> (i32, Point) {
+    game.fishing = None;
+    game.inventory[assets::FISHING_ROD] = 1;
+    crate::tests::press(game, A, ticks + 1);
+    game.update(NONE);
+    while game.fishing.as_ref().is_some_and(|f| !f.waiting()) {
+        game.update(NONE);
+    }
+    game.fishing.as_ref().map(Fishing::out).expect("no cast")
+}
+
+/// Waits for a bite, at most as long as one can take.
+fn wait_for_a_bite(game: &mut Game) {
+    for _ in 0..1000 {
+        if game.fishing.as_ref().is_some_and(|f| f.biting()) {
+            return;
+        }
+        game.update(NONE);
+    }
+    panic!("nothing bit");
+}
+
+/// Held longer, the cast goes farther, as far as the bar was full;
+/// past full, it comes back.
+#[test]
+fn casting_farther_the_longer_a_is_held() {
+    let mut game = by_the_water(false);
+    let (short, _) = cast_for(&mut game, 10);
+    let (long, _) = cast_for(&mut game, 45);
+    let (back, _) = cast_for(&mut game, 90);
+    assert!(short < long && back < long, "{short} {long} {back}");
+}
+
+/// The bait's taken only by a fish biting: reeled in before, it's
+/// kept; without any, there's no casting.
+#[test]
+fn a_worm_a_bite() {
+    use crate::tests::{item_index, said, tap};
+    let mut game = by_the_water(false);
+    let worms = item_index("worms");
+    game.inventory[worms] = 1;
+    cast_for(&mut game, 10);
+    tap(&mut game, Buttons { b: true, ..NONE });
+    assert!(game.fishing.is_none());
+    assert_eq!(game.inventory[worms], 1, "reeled in, the worm gone");
+    cast_for(&mut game, 10);
+    wait_for_a_bite(&mut game);
+    assert_eq!(game.inventory[worms], 0, "a bite, the worm kept");
+    game.fishing = None;
+    tap(&mut game, A);
+    assert!(game.fishing.is_none(), "cast without bait");
+    assert!(said(&mut game, 3).contains("sells worms"));
+    // They can be eaten, just about.
+    game.inventory[worms] = 1;
+    game.party[0].hp = 1;
+    let said = items::use_on(&mut game.party, 0, &mut game.inventory, worms);
+    assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
+}
+
+/// The Silver Cup lies in the village's river by the fisher, the only
+/// thing to catch there: cast short of it, nothing comes; cast onto it,
+/// the hook catches on it, the worm kept, and reeled in all the way the
+/// line doesn't snap. Held up with a note, saying so; gone for good.
+#[test]
+fn fishing_up_the_silver_cup() {
+    use crate::tests::{item_index, press, said, tap};
+    let lying = &assets::VILLAGE.lying[0];
+    let (cup, worms) = (item_index("silver-cup"), item_index("worms"));
+    assert_eq!(lying.catch, Gain::Item(cup));
+    // On the bank above it.
+    let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(lying.at.x, 364));
+    game.inventory[worms] = 10;
+    tap(&mut game, A);
+    assert!(game.fishing.is_none(), "fished without a rod");
+    game.inventory[assets::FISHING_ROD] = 1;
+    game.player.dir = Dir::Up;
+    tap(&mut game, A);
+    assert!(game.fishing.is_none(), "fished in the grass");
+    game.player.dir = Dir::Down;
+    cast_for(&mut game, 0);
+    press(&mut game, NONE, 300);
+    assert!(
+        game.fishing.as_ref().is_some_and(|f| !f.noticed()),
+        "a fish came"
+    );
+    let (_, float) = cast_for(&mut game, 24);
+    assert!((float - lying.at).y.abs() <= 3, "cast to {float}");
+    let feet = game.player.feet();
+    wait_for_a_bite(&mut game);
+    assert_eq!(game.inventory[worms], 10, "the worm taken");
+    game.update(A);
+    assert!(game.fishing.as_ref().is_some_and(Fishing::fighting));
+    for _ in 0..1000 {
+        if game.fishing.as_ref().is_none_or(Fishing::holding_up) {
+            break;
+        }
+        game.update(A);
+    }
+    assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
+    assert_eq!(game.inventory[cup], 1);
+    assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Item(cup), 1)));
+    assert_eq!(game.player.feet(), feet, "walked off fishing");
+    // Held up while saying so, A let go first.
+    game.update(NONE);
+    assert!(said(&mut game, 3).contains("that's where it is"));
+    assert!(game.fishing.is_some(), "put away before reading");
+    press(&mut game, NONE, 70);
+    assert!(game.fishing.is_none(), "still holding it up");
+    game.stock_pond();
+    assert!(game.pond.fish().all(|(at, _)| at != lying.at), "back");
+}
+
+/// A fish hooked and reeled in while calm, let go while it thrashes or
+/// the line's strained, is landed: what it is, gone from the water,
+/// another coming later. Reeled in all along, the line snaps.
+#[test]
+fn reeling_in_a_fish() {
+    let land = |game: &mut Game, steady: bool| {
+        game.pond.clear();
+        let (_, float) = cast_for(game, 30);
+        game.pond
+            .put(float + Point::new(2, 0), 0, Gain::Item(0), true);
+        wait_for_a_bite(game);
+        game.update(A);
+        for _ in 0..3000 {
+            let Some(fishing) = &game.fishing else {
+                break;
+            };
+            if fishing.holding_up() {
+                break;
+            }
+            let reel = !steady || fishing.calm();
+            game.update(if reel { A } else { NONE });
+        }
+    };
+    let mut game = by_the_water(false);
+    land(&mut game, true);
+    assert!(
+        game.fishing.as_ref().is_some_and(Fishing::holding_up),
+        "not landed"
+    );
+    assert_eq!(game.inventory[0], 1);
+    assert_eq!(game.pond.fish().count(), 0, "still in the water");
+    crate::tests::press(&mut game, NONE, 700);
+    assert_eq!(game.pond.fish().count(), 1, "none came back");
+    let mut game = by_the_water(false);
+    land(&mut game, false);
+    assert!(game.fishing.is_none());
+    let text = game.dialogue.as_ref().map(|d| d.text);
+    assert_eq!(text, Some("The line snapped!"));
+}
+
+/// The rod worn by the Hero, bait in its slot: fishing with it, from
+/// the bag, shrimp bringing only big fish; none of it left, it says
+/// so. Worms unused.
+#[test]
+fn fishing_with_bait_in_the_rod() {
+    use crate::tests::{item_index, said};
+    let mut game = by_the_water(false);
+    let (rod, worms, shrimp) = (
+        item_index("fishing-rod"),
+        item_index("worms"),
+        item_index("shrimp"),
+    );
+    (game.inventory[rod], game.inventory[shrimp]) = (1, 2);
+    game.party[0].use_item(&mut game.inventory, rod);
+    game.party[0].purify(&mut game.inventory, Some(shrimp));
+    assert_eq!((game.inventory[rod], game.inventory[shrimp]), (0, 1));
+    game.pond.clear();
+    let (_, float) = cast_for(&mut game, 30);
+    assert!(game.fishing.is_some(), "no fishing with the rod worn");
+    game.pond
+        .put(float + Point::new(3, 0), 0, Gain::Item(0), false);
+    game.pond
+        .put(float + Point::new(-20, 0), 0, Gain::Item(1), true);
+    wait_for_a_bite(&mut game);
+    let at: Vec<Point> = game.pond.fish().map(|(at, _)| at).collect();
+    assert_eq!(
+        at,
+        [float + Point::new(3, 0), float + Point::new(0, 2)],
+        "not the big one"
+    );
+    assert_eq!((game.inventory[shrimp], game.inventory[worms]), (0, 10));
+    game.update(A);
+    assert!(game.fishing.as_ref().is_some_and(Fishing::fighting));
+    game.fishing = None;
+    game.update(NONE);
+    game.update(A);
+    assert!(game.fishing.is_none(), "cast without the bait");
+    assert!(said(&mut game, 3).contains("rod's bait"));
+}
+
+/// Fish far from the float don't come.
+#[test]
+fn far_fish_dont_come() {
+    let mut game = by_the_water(false);
+    game.pond.clear();
+    let (_, float) = cast_for(&mut game, 0);
+    game.pond
+        .put(float + Point::new(60, 0), 0, Gain::Item(0), true);
+    crate::tests::press(&mut game, NONE, 1000);
+    assert!(game.fishing.as_ref().is_some_and(|f| !f.noticed()));
+}
+
+/// A bite left too long gets away, and says so.
+#[test]
+fn a_slow_hand_loses_the_fish() {
+    let mut game = by_the_water(false);
+    cast_for(&mut game, 10);
+    wait_for_a_bite(&mut game);
+    for _ in 0..40 {
+        game.update(NONE);
+    }
+    assert!(game.fishing.is_none());
+    let text = game.dialogue.as_ref().map(|d| d.text);
+    assert_eq!(text, Some("It got away..."));
+}
+
+/// Fish swim about their own waters, the village's, and stay in them,
+/// away from the Silver Cup lying in the river.
+#[test]
+fn fish_stay_in_their_water() {
+    let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(350, 256));
+    let waters = assets::VILLAGE.fishing;
+    let cup = assets::VILLAGE.lying[0].at;
+    assert!(game.pond.fish().count() >= waters.len(), "no fish");
+    for _ in 0..1000 {
+        game.update(NONE);
+        for (at, water) in game.pond.fish() {
+            let area = waters[usize::from(water)].area;
+            assert!(area.contains(at), "{at} out of {area:?}");
+            let d = at - cup;
+            let far = d.x.abs().max(d.y.abs()) >= fishing::KEEP;
+            assert!(at == cup || far, "{at} by the cup");
+        }
+    }
+}
+
+/// No casting on ice: the water ahead frozen over, A doesn't cast.
+/// Flowing water doesn't freeze.
+#[test]
+fn no_fishing_on_ice() {
+    use crate::tests::tap;
+    let mut game = by_the_water(false);
+    game.inventory[assets::FISHING_ROD] = 1;
+    let near = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
+    let at = map::tile_of(game.player.feet() + Point::new(10, -near));
+    assert!(game.map.freeze(at.x, at.y), "no water to freeze at {at}");
+    assert!(Fishing::water(&game.map, game.player.feet(), Dir::Up).is_none());
+    tap(&mut game, A);
+    assert!(game.fishing.is_none());
+    let mut game = by_the_water(true);
+    assert!(!game.map.freeze(at.x, at.y), "flowing water froze at {at}");
+}
+
+/// A scene's commands: the camera on someone and back to the party,
+/// the screen dimmed and lit again, a flash; the party side by side,
+/// then turned to one of them, who faces the leader.
+#[test]
+fn scene_commands() {
+    use crate::tests::tap;
+    static OPS: [Op; 11] = [
+        Op::Camera(Some("talker")),
+        Op::Fade(6),
+        Op::Flash,
+        Op::Say("Look!"),
+        Op::Camera(None),
+        Op::Fade(8),
+        Op::Spread,
+        Op::TurnTo(2),
+        Op::Say("Hi."),
+        Op::End,
+        Op::End,
+    ];
+    let mut game = talking(&OPS);
+    let _ = game.party.push(Stats::new(1));
+    let _ = game.party.push(Stats::new(2));
+    game.update(A);
+    let mut flashed = false;
+    for _ in 0..100 {
+        flashed |= game.flash > 0;
+        if game.dialogue.is_some() {
+            break;
+        }
+        game.update(NONE);
+    }
+    assert!(game.dialogue.as_ref().is_some_and(|d| d.text == "Look!"));
+    assert_eq!((game.camera_on, game.light()), (Some("talker"), 6));
+    assert!(flashed, "no flash");
+    let text = |game: &Game| game.dialogue.as_ref().map(|d| d.text);
+    for _ in 0..100 {
+        match text(&game) {
+            Some("Hi.") => break,
+            Some(_) => tap(&mut game, A),
+            None => game.update(NONE),
+        }
+    }
+    assert_eq!(text(&game), Some("Hi."));
+    assert_eq!((game.camera_on, game.light()), (None, 8));
+    let to = |from: Point| Dir::towards(from, game.followers[1].pos);
+    assert_eq!(game.player.dir, to(game.player.pos));
+    assert_eq!(game.followers[0].dir, to(game.followers[0].pos));
+    let back = Dir::towards(game.followers[1].pos, game.player.pos);
+    assert_eq!(game.followers[1].dir, back);
+}
+
+/// A smoke bomb from the menu, asked first, takes the party out to
+/// the map's exit; where there's none, it does nothing.
+#[test]
+fn smoke_bombs_leave_dungeons() {
+    use crate::tests::tap;
+    let bomb = (assets::ITEMS.iter())
+        .position(|item| item.effect == items::Effect::Flee)
+        .unwrap();
+    let x = Buttons { x: true, ..NONE };
+    let mut game = talking(&[Op::End]);
+    game.inventory[bomb] = 2;
+    tap(&mut game, x);
+    tap(&mut game, A);
+    assert!(game.transition.is_none(), "escaped from no dungeon");
+    assert_eq!(game.inventory[bomb], 2);
+    tap(&mut game, x);
+    tap(&mut game, x);
+    let village = assets::MAPS.iter().position(|m| m.id == "village").unwrap();
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        exit: Some(assets::Warp {
+            area: Rectangle::zero(),
+            map: village as u8,
+            to: Point::new(72, 110),
+            facing: None,
+            secret: false,
+        }),
+        ..NPC_MAP
+    }));
+    let mut game = Game::with_map(Map::new(map), Point::new(40, 70));
+    game.inventory[bomb] = 2;
+    tap(&mut game, x);
+    tap(&mut game, A);
+    assert!(game.transition.is_none(), "escaped unconfirmed");
+    tap(&mut game, A);
+    for _ in 0..TRANSITION {
+        game.update(NONE);
+    }
+    assert_eq!(assets::MAPS[game.map.index()].id, "village");
+    assert_eq!(game.inventory[bomb], 1);
+}
+
+/// `(give-cards)`: a kind's copies, the worst chosen, asked first, given
+/// for its strength in Scales and a point for each level; the last
+/// one's kept. B closes the Cards and the talk goes on.
+#[test]
+fn cards_for_scales() {
+    use crate::tests::tap;
+    static OPS: [Op; 3] = [Op::GiveCards, Op::Say("Thanks."), Op::End];
+    let mut game = talking(&OPS);
+    game.inventory[assets::CARD_CASE] = 1;
+    let bear = assets::CARD_IDS.iter().position(|&c| c == "bear-card");
+    let bear = bear.unwrap();
+    game.cards.set(bear, 2);
+    tap(&mut game, A);
+    assert!(game.give.is_some(), "the Cards didn't open");
+    // To the bear, its copies, the worst chosen; asked: no, then yes.
+    game.give.as_mut().unwrap().grid.cursor = bear;
+    for _ in 0..3 {
+        tap(&mut game, A);
+    }
+    assert_eq!(game.cards.count(bear), 2, "given on no");
+    tap(&mut game, A);
+    tap(&mut game, Buttons { down: true, ..NONE });
+    tap(&mut game, A);
+    let scales = game.inventory[assets::SCALE];
+    assert_eq!((game.cards.count(bear), scales), (1, 7));
+    // The last one is kept.
+    tap(&mut game, A);
+    assert_eq!(game.cards.count(bear), 1, "gave the last one");
+    // A card's worth its kind's strength and a point for each level.
+    game.cards.add(cards::Card {
+        exp: cards::LEVELS[1],
+        ..cards::Card::plain(bear)
+    });
+    let best = game.cards.of(bear)[0];
+    assert_eq!(case::worth(&game.cards, best), 7 + 2);
+    tap(&mut game, Buttons { b: true, ..NONE });
+    assert!(game.give.is_none());
+    let text = game.dialogue.as_ref().map(|d| d.text);
+    assert_eq!(text, Some("Thanks."));
+}
+
+/// `(leave …)` takes anyone but the last one out of the party, gear
+/// into the bag; the next one leads. `(join …)` brings them back as
+/// they were.
+#[test]
+fn leaving_the_party_and_coming_back() {
+    static OPS: [Op; 6] = [
+        Op::Leave(0),
+        Op::Leave(1),
+        Op::Wait(10),
+        Op::Join(0),
+        Op::Join(1),
+        Op::End,
+    ];
+    let map: &'static MapData = Box::leak(Box::new(MapData {
+        npcs: Box::leak(Box::new([NpcDef {
+            ops: &OPS,
+            ..NPC_MAP.npcs[0]
+        }])),
+        ..NPC_MAP
+    }));
+    let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+    game.player.dir = Dir::Up;
+    game.party[0].attack = 99;
+    let _ = game.party.push(Stats::new(1));
+    let gear = game.party[0]
+        .worn(Slot::Weapon)
+        .expect("the hero comes armed");
+    let had = game.inventory[gear];
+    game.update(NONE);
+    assert_eq!(game.followers.len(), 1);
+    game.update(A);
+    game.update(NONE);
+    assert_eq!(game.party.len(), 1, "the hero didn't leave, or Rin did");
+    assert_eq!(game.party[0].character, 1);
+    let rin = assets::CHARACTERS[1].sprite;
+    let leads = matches!(game.player.sprite, Sprite::Character(s) if core::ptr::eq(s, rin));
+    assert!(leads, "Rin leads");
+    assert_eq!(game.inventory[gear], had + 1, "his gear's gone");
+    assert!(game.followers.is_empty(), "still following");
+    for _ in 0..12 {
+        game.update(NONE);
+    }
+    let party: Vec<_> = game.party.iter().map(|s| (s.character, s.attack)).collect();
+    let rin = assets::CHARACTERS[1].attack;
+    assert_eq!(
+        party,
+        [(1, rin), (0, 99)],
+        "back as he was, Rin still leading"
+    );
+    assert_eq!(
+        game.party[1].worn(Slot::Weapon),
+        None,
+        "his gear's in the bag"
+    );
+    assert!(game.bench.is_empty());
+}
+
+#[test]
+fn a_talks_and_closes_the_text() {
+    let mut game = game();
+    game.update(A);
+    assert_eq!(
+        game.dialogue.as_ref().map(|d| d.text),
+        Some("Hello there, traveller!")
+    );
+    assert_eq!(game.npcs[0].actor.dir, Dir::Down, "should face the player");
+    game.update(NONE);
+    game.update(A); // shows the whole text
+    game.update(NONE);
+    game.update(A); // closes it
+    assert!(game.dialogue.is_none());
+}
+
+#[test]
+fn walking_away_closes_the_text() {
+    let mut game = game();
+    game.update(A);
+    assert!(game.dialogue.is_some());
+    let start = game.player.feet();
+    for _ in 0..60 {
+        game.update(Buttons { down: true, ..NONE });
+    }
+    assert!(
+        game.player.feet().y > start.y + 40,
+        "the player should keep walking"
+    );
+    assert!(game.dialogue.is_none());
+}
+
+#[test]
+fn npcs_stop_for_the_player() {
+    let mut game = game();
+    let start = game.npcs[1].actor.feet();
+    // Stand in the walker's way.
+    game.player.pos = (Point::new(8, 54) - Point::new(8, 14)) * SUBPX;
+    for _ in 0..600 {
+        game.update(NONE);
+    }
+    let walker = &game.npcs[1].actor;
+    assert!(walker.feet().y > start.y, "should have walked");
+    assert!(
+        !overlaps(&walker.hitbox(), &game.player.hitbox()),
+        "walked into the player"
+    );
+}

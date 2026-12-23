@@ -269,7 +269,7 @@ fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
                 let wall =
                     |x: i32, y: i32| !inside(x, y) || classes[at(x, y, level)] == Class::Wall;
                 let (x, y) = match wall(x + dx, y + dy) && over(x + dx, y + dy) {
-                    true => (1..=crate::MAX_JUMP / STEP)
+                    true => (1..=crate::walking::MAX_JUMP / STEP)
                         .map(|k| (x + dx * k, y + dy * k))
                         .find(|&(x, y)| !inside(x, y) || !over(x, y) && !wall(x, y))?,
                     false => (x + dx, y + dy),

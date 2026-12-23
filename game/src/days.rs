@@ -1,0 +1,224 @@
+//! From map to map and from day to day: entering, sleeping, waking, the
+//! light, the weather and the music.
+
+use embedded_graphics::prelude::*;
+
+use crate::{
+    DAWN, FADE, Game, TICKS_PER_SECOND,
+    actor::{self, Actor, Dir, Sprite},
+    assets::{self, NINJA, Sfx, Warp},
+    audio::AudioEvent,
+    birds, leaves,
+    map::Map,
+    npc::{self, Pick},
+    npcs, weather,
+};
+
+/// Asleep: a moment in bed, the fade out, dark while the chime plays, the
+/// fade in, a moment in bed, getting up, in ticks.
+const IN_BED: u16 = 30;
+const DARK: u16 = 120;
+const GET_UP: u16 = 16;
+pub(crate) const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_UP;
+/// Waking up, a script's `(wake)`: in bed, dark, about to fade in.
+pub(crate) const WAKE: u16 = IN_BED + FADE + DARK;
+/// How long the music takes to come back after a night's sleep, in ticks.
+const MUSIC_BACK: u16 = 2 * TICKS_PER_SECOND as u16;
+/// It rains one day in so many, after a night's sleep.
+const RAINY_DAYS: u32 = 4;
+
+impl Game {
+    /// The music just started silent, and coming up over `ticks`.
+    pub(crate) fn music_up(&mut self, ticks: u16) {
+        let ms = (u32::from(ticks) * 1000 / TICKS_PER_SECOND) as u16;
+        let _ = self
+            .audio
+            .push(AudioEvent::MusicVolume { volume: 0, ms: 0 });
+        let _ = self.audio.push(AudioEvent::MusicVolume { volume: 255, ms });
+    }
+
+    /// The leader lies in bed, the screen fades out to the chime and back in,
+    /// and they get up and walk back where they got in from.
+    pub(crate) fn update_sleep(&mut self) {
+        let Some(sleep) = &mut self.sleep else {
+            return;
+        };
+        sleep.ticks += 1;
+        let (t, from, dir) = (sleep.ticks, sleep.from, sleep.dir);
+        // Tucked in, the head on the pillow above the foot of the bed.
+        let pillow = sleep.pillow * actor::SUBPX;
+        let up = SLEEP_TICKS - GET_UP;
+        (self.player.pos, self.player.dir, self.player.walk) = if t < up {
+            (pillow, Dir::Down, 0)
+        } else {
+            let walked = i32::from(t - up);
+            let pos = pillow + (from - pillow) * walked / i32::from(GET_UP);
+            (pos, Dir::towards(pillow, from), u32::from(t - up) + 1)
+        };
+        // The music fades out to the chime, and back in after it.
+        let ms = |ticks: u16| (u32::from(ticks) * 1000 / TICKS_PER_SECOND) as u16;
+        if t == 1 {
+            let fade = AudioEvent::MusicVolume {
+                volume: 0,
+                ms: ms(IN_BED + FADE),
+            };
+            let _ = self.audio.push(fade);
+        }
+        if t == WAKE + 1 {
+            let fade = AudioEvent::MusicVolume {
+                volume: 255,
+                ms: ms(MUSIC_BACK),
+            };
+            let _ = self.audio.push(fade);
+        }
+        if t == IN_BED + FADE {
+            self.play(Sfx::Rest);
+            for plot in assets::PLOTS {
+                plot.grow(&mut self.flags);
+            }
+            // Some days it rains.
+            let raining = npc::roll(&mut self.rng).is_multiple_of(RAINY_DAYS);
+            self.flags[usize::from(assets::RAINING)] = raining;
+            self.weather = self.weather_here();
+            self.leaves = leaves::Leaves::new(self.map.leaves());
+            // The map's own script decides the weather again.
+            if let Some(init) = self.npcs.iter_mut().find(|n| n.def.name == ":init") {
+                init.restart();
+            }
+            // Who's away is back.
+            for &flag in assets::AWAY {
+                self.flags[usize::from(flag)] = false;
+            }
+            // What a script left for tomorrow, like an egg.
+            for &(tonight, tomorrow) in assets::TOMORROW {
+                if core::mem::take(&mut self.flags[usize::from(tonight)]) {
+                    self.flags[usize::from(tomorrow)] = true;
+                }
+            }
+        }
+        if t >= SLEEP_TICKS {
+            (self.player.pos, self.player.dir, self.player.walk) = (from, dir, 0);
+            self.sleep = None;
+        }
+    }
+
+    /// How light the screen is, in eighths: darker while asleep, or a
+    /// game loaded lighting up.
+    pub(crate) fn light(&self) -> u8 {
+        let dawn = 8 - (8 * self.dawn / DAWN) as u8;
+        let Some(sleep) = &self.sleep else {
+            return self.scene_light.0.min(dawn);
+        };
+        // In bed, fading out, dark, fading in, in bed again.
+        let t = sleep.ticks.saturating_sub(IN_BED);
+        let dark = if t < FADE {
+            t
+        } else if t < FADE + DARK {
+            FADE
+        } else {
+            (2 * FADE + DARK).saturating_sub(t)
+        };
+        (8 - 8 * dark / FADE) as u8
+    }
+
+    /// Whether the leader lies in bed, tucked in.
+    pub(crate) fn in_bed(&self) -> bool {
+        self.sleep.is_some_and(|s| s.ticks < SLEEP_TICKS - GET_UP)
+    }
+
+    /// Starts the map's music, unless it's playing already.
+    pub(crate) fn start_music(&mut self) {
+        self.play_music(self.map.music());
+    }
+
+    /// Starts `track`, unless it's playing already.
+    pub(crate) fn play_music(&mut self, track: Option<u8>) {
+        if let Some(track) = track
+            && self.music != Some(track)
+        {
+            self.music = Some(track);
+            let _ = self.audio.push(AudioEvent::Music(track));
+        }
+    }
+
+    /// The weather on this map today.
+    pub(crate) fn weather_here(&self) -> weather::Weather {
+        weather::Weather::new(self.map.clouds(), self.raining_here())
+    }
+
+    /// Whether it's raining on this map: a rainy day, and a map where it
+    /// rains.
+    pub(crate) fn raining_here(&self) -> bool {
+        self.map.rain() && self.flags[usize::from(assets::RAINING)]
+    }
+
+    /// Moves the player through `warp` to another map.
+    pub(crate) fn enter(&mut self, warp: &Warp) {
+        // Off the start screen's map, it's gone.
+        self.title = None;
+        // What lasts only while the player's there, like ice, is gone.
+        for &flag in assets::HERE {
+            self.flags[usize::from(flag)] = false;
+        }
+        self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
+        self.npcs = npcs(&self.map);
+        self.rare_monsters();
+        self.birds = birds::spawn(self.map.birds());
+        self.leaves = leaves::Leaves::new(self.map.leaves());
+        self.weather = self.weather_here();
+        let dir = warp.facing.unwrap_or(self.player.dir);
+        self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
+        self.arrived = self.map.warp_at(self.player.feet());
+        self.scatter_monsters();
+        self.puffs.clear();
+        self.spark = None;
+        self.emotes.clear();
+        self.notes_up.clear();
+        self.scene_light = (8, 8);
+        (self.slide, self.reveal, self.scan.1, self.lantern) = (None, None, 0, false);
+        (self.leaning, self.pushing) = (None, None);
+        (self.brink, self.jump) = (None, None);
+        self.pose = None;
+        // A new game's morning in bed doesn't come along to a save.
+        (self.dialogue, self.sleep) = (None, None);
+        (self.shift, self.shift_to) = (Point::zero(), Point::zero());
+        (self.camera_on, self.panning) = (None, false);
+        self.staged.clear();
+        (self.pick, self.bumped, self.fishing) = (Pick::None, None, None);
+        self.stock_pond();
+        self.start_music();
+        self.reset_trail();
+        self.settle();
+    }
+
+    /// Taken to `warp`'s map in the dark, the leader lying in the bed
+    /// nearest its point (an NPC whose script has `(sleep)`): the screen
+    /// fades in, and they get up to the point. See [`npc::Op::WakeAt`].
+    pub(crate) fn wake_at(&mut self, warp: &Warp) {
+        self.enter(warp);
+        // Its music silent till the screen fades in, see [`Game::update_sleep`].
+        let _ = self
+            .audio
+            .push(AudioEvent::MusicVolume { volume: 0, ms: 0 });
+        let (feet, from, dir) = (self.player.feet(), self.player.pos, self.player.dir);
+        let bed = (self.npcs.iter())
+            .filter(|n| n.def.ops.iter().any(|op| matches!(op, npc::Op::Sleep)))
+            .min_by_key(|n| {
+                let d = n.actor.feet() - feet;
+                d.x * d.x + d.y * d.y
+            });
+        match bed {
+            Some(bed) => {
+                self.sleep = Some(npc::Sleep {
+                    pillow: bed.pillow(),
+                    from,
+                    dir,
+                    ticks: WAKE,
+                })
+            }
+            None => {
+                let _ = self.traps.push("wake: no bed there, nothing with (sleep)");
+            }
+        }
+    }
+}

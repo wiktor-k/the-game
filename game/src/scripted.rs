@@ -334,7 +334,7 @@ impl Play {
                     dir: player.dir,
                     ticks: 0,
                 });
-                for _ in 0..crate::SLEEP_TICKS + 2 {
+                for _ in 0..crate::days::SLEEP_TICKS + 2 {
                     self.tick(Buttons::default());
                 }
                 Ok(())
@@ -659,7 +659,7 @@ impl Play {
         let to = Actor::pos_for(feet);
         let mut last = (self.game.player.pos, 0);
         for _ in 0..PATIENCE {
-            let d = (to - self.game.player.pos) / crate::SPEED;
+            let d = (to - self.game.player.pos) / crate::walking::SPEED;
             let dir = match (d.x.signum(), d.y.signum()) {
                 (1, _) => Dir::Right,
                 (-1, _) => Dir::Left,

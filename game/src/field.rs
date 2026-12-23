@@ -1,0 +1,460 @@
+//! What A and Y do on the map: who or what's ahead, casting there, the hint
+//! in the corner, and the spark.
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+
+use crate::{
+    Game, Note, REVEAL,
+    assets::{self, Sfx},
+    battle, cards,
+    fishing::Fishing,
+    items::{self, Gain},
+    map, menu,
+    npc::{self, CastAt, Npc, Pick},
+    scaled::Dim,
+    skills, spell_fx, ui, within,
+};
+
+/// How fast a spark runs, in pixels a tick, how far apart the glints it
+/// leaves are, in ticks, and how long they last.
+const SPARK_SPEED: i32 = 2;
+const SPARK_GLINTS: u16 = 2;
+const SPARK_FADE: u16 = 7 * SPARK_GLINTS;
+/// How long the arc behind a spark is, in ticks of its run, and the
+/// colour it glows.
+const SPARK_ARC: u16 = 14;
+const SPARK_GLOW: Rgb565 = Rgb565::new(31, 56, 6);
+
+/// What Y does here, see [`Game::y_does`].
+pub(crate) enum YDoes {
+    /// Casts at someone ahead who takes spells.
+    Npc(usize),
+    /// Ice at water ahead, on this tile.
+    Water(Point),
+    /// Around the leader: Scan★, if it's known; Fire, on a dark map not
+    /// yet lit, if someone can cast it; or the flute.
+    Around { reveal: bool, light: bool },
+}
+
+/// The action buttons' hint in the corner, see [`Game::draw_hints`].
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Hints {
+    /// Whether A, and Y, would do something here; X, open the bag on what
+    /// just came, see [`Game::recent`].
+    pub(crate) a: bool,
+    pub(crate) y: bool,
+    pub(crate) x: bool,
+    /// How far it's faded in, to `HINT_FADE`.
+    pub(crate) fade: u8,
+}
+
+/// A spark running along a line on the map ([`npc::Op::Spark`]), leaving
+/// glints behind it: its points, ticks since it set off and when it
+/// stopped, at a plate with nothing on it or the end.
+pub struct Spark {
+    line: &'static [Point],
+    ticks: u16,
+    stopped: Option<u16>,
+}
+
+impl Spark {
+    pub fn new(line: &'static [Point]) -> Self {
+        Self {
+            line,
+            ticks: 0,
+            stopped: None,
+        }
+    }
+
+    /// Where it is `ticks` after setting off; `None` past the end.
+    fn at(&self, ticks: u16) -> Option<Point> {
+        let mut left = i32::from(ticks) * SPARK_SPEED;
+        for pair in self.line.windows(2) {
+            let d = pair[1] - pair[0];
+            let len = d.x.abs().max(d.y.abs());
+            if left <= len {
+                return Some(pair[0] + d * left / len.max(1));
+            }
+            left -= len;
+        }
+        None
+    }
+
+    /// A crackling arc along the line just behind it, while it runs, and
+    /// glints where it's been lately, each through its frames.
+    pub(crate) fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        use embedded_graphics::primitives::{Line, PrimitiveStyle};
+        let head = self.stopped.unwrap_or(self.ticks);
+        if self.stopped.is_none() {
+            // Kinks every couple of pixels, jumping about every other tick.
+            let jitter = |t: u16| {
+                let h =
+                    u32::from(t).wrapping_mul(2_654_435_761) ^ (u32::from(self.ticks / 2) * 40_503);
+                let h = h ^ (h >> 13);
+                Point::new((h % 7) as i32 - 3, ((h >> 8) % 7) as i32 - 3)
+            };
+            let kinks = (head.saturating_sub(SPARK_ARC)..=head).rev();
+            let kinks = kinks.filter_map(|t| Some(self.at(t)? + jitter(t) * i32::from(t != head)));
+            let mut last = None;
+            for at in kinks {
+                if let Some(from) = last {
+                    for (color, width) in [(SPARK_GLOW, 3), (ui::WHITE, 1)] {
+                        let style = PrimitiveStyle::with_stroke(color, width);
+                        Line::new(from, at).into_styled(style).draw(d)?;
+                    }
+                }
+                last = Some(at);
+            }
+        }
+        let since = self.ticks.saturating_sub(SPARK_FADE - 1);
+        for t in (since..=head).filter(|t| t % SPARK_GLINTS == 0) {
+            if let Some(at) = self.at(t) {
+                let age = (self.ticks - t) / SPARK_GLINTS * battle::FX_FRAME;
+                battle::draw_effect(d, &assets::FX_GLINT, 10, at, age)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How far ahead Y casts on the field, in pixels from the feet: three
+/// tiles, like Golden Sun's Psynergy.
+const CAST_REACH: i32 = 48;
+
+impl Game {
+    /// Opens one of `item`, which turns into one of what it holds, by how
+    /// often (a card only with the Cards), with a note: "Got Honey".
+    pub(crate) fn open(&mut self, item: usize) {
+        let items::Effect::Random(choices) = assets::ITEMS[item].effect else {
+            return;
+        };
+        let Some(gain) = self.pick(choices) else {
+            return;
+        };
+        self.inventory[item] -= 1;
+        match gain {
+            Gain::Item(got) => {
+                items::add(&mut self.inventory[got], 1);
+            }
+            Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
+            Gain::Cards => return,
+        }
+        let _ = self.notes.push_back(Note::Got(gain, 1));
+        if let Some(menu) = &mut self.menu {
+            menu.fit_cursor(&self.inventory);
+        }
+        self.play(Sfx::Item);
+    }
+
+    /// One of `choices` by how often, out of their sum; a card only with
+    /// the Cards to keep it in.
+    pub(crate) fn pick(&mut self, choices: &[(Gain, u8)]) -> Option<Gain> {
+        let case = self.inventory[assets::CARD_CASE] > 0;
+        items::pick(choices, case, &mut self.rng)
+    }
+
+    /// A tick of a spark's run: on along its line, out at a plate with
+    /// nothing on it (in a puff), or at the line's end; gone once its
+    /// glints have faded.
+    pub(crate) fn update_spark(&mut self) {
+        let Some(spark) = &mut self.spark else {
+            return;
+        };
+        spark.ticks += 1;
+        if let Some(end) = spark.stopped {
+            if spark.ticks > end + SPARK_FADE {
+                self.spark = None;
+            }
+            return;
+        }
+        let Some(at) = spark.at(spark.ticks) else {
+            spark.stopped = Some(spark.ticks - 1);
+            return;
+        };
+        let (plates, flags) = (self.map.plates(), &self.flags);
+        if (plates.iter()).any(|&(area, flag)| area.contains(at) && !flags[usize::from(flag)]) {
+            spark.stopped = Some(spark.ticks);
+            let _ = self.puffs.push((at, 0));
+            self.play(Sfx::Denied);
+        }
+    }
+
+    /// Y on the field: casts at the first thing ahead, up to three tiles
+    /// off, with an `(on cast …)` section, if anyone knows a spell or the
+    /// bag holds a scroll of one.
+    pub(crate) fn cast_ahead(&mut self) {
+        match self.y_does() {
+            Some(YDoes::Npc(npc)) => {
+                if !self.npcs[npc].busy() {
+                    self.npcs[npc].trigger(npc::CAST_EVENT);
+                }
+            }
+            Some(YDoes::Water(tile)) => {
+                self.pick = Pick::Casting {
+                    spells: assets::ICE_SPELLS,
+                    scrolls: assets::ICE_SCROLLS,
+                    at: CastAt::Water(tile),
+                };
+            }
+            // A look around for what's hidden; once revealed, Scan★ again
+            // lets it go, for nothing, in case it's in the way. And the
+            // Pan Flute, first of the items, where it'd do something.
+            Some(YDoes::Around { reveal, light }) => {
+                self.pick = Pick::Casting {
+                    spells: match (reveal, light) {
+                        (true, true) => assets::REVEAL_LIGHT_SPELLS,
+                        (true, false) => assets::REVEAL_SPELLS,
+                        (false, true) => assets::LIGHT_SPELLS,
+                        (false, false) => &[],
+                    },
+                    scrolls: if light { assets::LIGHT_SCROLLS } else { &[] },
+                    at: match self.reveal {
+                        Some(_) => CastAt::Dispel,
+                        None => CastAt::Reveal,
+                    },
+                };
+            }
+            None => {}
+        }
+    }
+
+    /// What Y would do here, see [`Game::cast_ahead`]: nothing unless
+    /// someone can cast or has a scroll or the flute's of use; at someone
+    /// ahead who takes spells; else at water ahead not yet frozen, for
+    /// Ice, if anyone can cast it; else around, with Scan★, Fire on a dark
+    /// map not yet lit, or the flute.
+    pub(crate) fn y_does(&self) -> Option<YDoes> {
+        let scroll = |(item, &n): (usize, &u8)| {
+            n > 0 && skills::taught(item).is_some_and(|s| assets::SKILLS[s].cast())
+        };
+        let flute = self.flute_useful();
+        if menu::casts(&self.party, false).is_empty()
+            && !self.inventory.iter().enumerate().any(scroll)
+            && !flute
+        {
+            return None;
+        }
+        let p = &self.player;
+        let target = (2..=CAST_REACH / 4).find_map(|k| {
+            let at = p.feet() + p.dir.delta() * (k * 4);
+            let castable = |s| npc::can_cast(&self.party, &self.inventory, s);
+            self.npcs.iter().position(|npc| {
+                npc.present()
+                    && npc.takes(&self.flags, castable, flute)
+                    && npc.actor.level == p.level
+                    && npc.actor.hitbox().offset(4).contains(at)
+            })
+        });
+        if let Some(npc) = target {
+            return Some(YDoes::Npc(npc));
+        }
+        let ice = |&s: &u16| self.party.iter().any(|m| m.learnt[usize::from(s)] > 0);
+        let scroll = |&i: &u16| self.inventory[usize::from(i)] > 0;
+        let can = assets::ICE_SPELLS.iter().any(ice) || assets::ICE_SCROLLS.iter().any(scroll);
+        let water = (1..=CAST_REACH / map::TILE)
+            .map(|k| map::tile_of(p.feet() + p.dir.delta() * (k * map::TILE)))
+            .find(|t| self.map.freezable(t.x, t.y) && !self.map.iced(t.x, t.y));
+        if let Some(tile) = water
+            && can
+            && p.level == 0
+        {
+            return Some(YDoes::Water(tile));
+        }
+        let knows = |&s: &u16| {
+            let s = usize::from(s);
+            (self.party.iter()).any(|m| m.spells().iter().any(|&(k, _)| k == s))
+        };
+        let reveal = assets::REVEAL_SPELLS.iter().any(knows);
+        let fire = assets::LIGHT_SPELLS.iter().any(ice) || assets::LIGHT_SCROLLS.iter().any(scroll);
+        let light = fire && self.map.dark().is_some() && !self.lantern;
+        (reveal || light || flute).then_some(YDoes::Around { reveal, light })
+    }
+
+    /// Where Scan★'s look is centred: in a battle, where whoever holds it
+    /// there looks; else where it was cast on the map.
+    pub(crate) fn scan_centre(&self) -> Option<Point> {
+        match &self.battle {
+            Some(battle) => battle.scan_at(&self.party),
+            None => self.reveal,
+        }
+    }
+
+    /// Whether the Y hint is lit: Y would do something here, Scan★
+    /// around only with a secret thing or way within its reach. A hint,
+    /// that; Scan★ still works anywhere.
+    pub(crate) fn y_lit(&self) -> bool {
+        match self.y_does() {
+            Some(YDoes::Around { light: true, .. }) => true,
+            Some(YDoes::Around { reveal, .. }) => {
+                let feet = self.player.feet();
+                let near = |at: Point| within(at, feet, REVEAL);
+                let secret =
+                    (self.npcs.iter()).any(|n| n.def.secret && !n.hidden && near(n.actor.feet()));
+                let way = (self.map.warps().iter()).any(|w| w.secret && near(w.area.center()));
+                self.flute_useful() || reveal && (secret || way)
+            }
+            other => other.is_some(),
+        }
+    }
+
+    /// Whether A would do something here: strike a monster ahead first,
+    /// talk to someone ahead, or fish in water ahead with the rod.
+    pub(crate) fn a_does(&self) -> bool {
+        let talks = self
+            .npc_in_front()
+            .is_some_and(|i| self.npcs[i].def.talk.is_some());
+        let fish = self.has_rod()
+            && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
+        self.monster_ahead().is_some() || talks || fish
+    }
+
+    /// The action buttons in the corner: A, Y and X lit while they'd do
+    /// something here, the rest faded in with them; out of the way while
+    /// anything else is up.
+    pub(crate) fn draw_hints<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        view: Size,
+    ) -> Result<(), D::Error> {
+        use embedded_graphics::primitives::{Circle, PrimitiveStyle};
+        if self.hints.fade == 0 {
+            return Ok(());
+        }
+        let mut d = Dim {
+            inner: d,
+            light: self.hints.fade,
+        };
+        let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
+        // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
+        // and A when lit, with their letters, three pixels by five, a row
+        // a number.
+        let buttons = [
+            (0, -7, self.hints.x, Some([5, 5, 2, 5, 5])),
+            (-7, 0, self.hints.y, Some([5, 5, 2, 2, 2])),
+            (7, 0, self.hints.a, Some([2, 5, 7, 5, 5])),
+            (0, 7, false, None),
+        ];
+        for (x, y, lit, letter) in buttons {
+            let centre = middle + Point::new(x, y);
+            let Some(letter) = letter.filter(|_| lit) else {
+                Circle::with_center(centre, 7)
+                    .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
+                    .draw(&mut d)?;
+                continue;
+            };
+            Circle::with_center(centre, 7)
+                .into_styled(PrimitiveStyle::with_fill(ui::WHITE))
+                .draw(&mut d)?;
+            let pixels = (0..5).flat_map(|row| {
+                (0..3)
+                    .filter(move |col| letter[row] & (4 >> col) != 0)
+                    .map(move |col| {
+                        Pixel(centre + Point::new(col - 1, row as i32 - 2), Rgb565::BLACK)
+                    })
+            });
+            d.draw_iter(pixels)?;
+        }
+        Ok(())
+    }
+
+    /// What A would start now, see [`Game::npc_in_front`]: an NPC with
+    /// something to say, not saying it yet, when nothing else is up.
+    pub(crate) fn actionable(&self) -> Option<usize> {
+        let busy = self.dialogue.is_some()
+            || self.menu.is_some()
+            || self.battle.is_some()
+            || self.fishing.is_some()
+            || self.slide.is_some()
+            || self.jump.is_some()
+            || self.sleep.is_some()
+            || self.npcs.iter().any(Npc::locks);
+        let i = self.npc_in_front().filter(|_| !busy)?;
+        let npc = &self.npcs[i];
+        (npc.def.talk.is_some() && !npc.busy()).then_some(i)
+    }
+
+    /// NPC the player faces and is close enough to talk to.
+    /// Who the player would talk to: right in front, or across something
+    /// solid a tile wide, like a shopkeeper behind a counter.
+    pub(crate) fn npc_in_front(&self) -> Option<usize> {
+        let p = &self.player;
+        let ahead = |distance: i32| p.feet() + p.dir.delta() * distance;
+        let at = |reach: Point| {
+            self.npcs.iter().position(|npc| {
+                npc.solid()
+                    && npc.actor.level == p.level
+                    && npc.actor.hitbox().offset(4).contains(reach)
+            })
+        };
+        at(ahead(8)).or_else(|| {
+            let counter = Rectangle::new(ahead(8), Size::new(1, 1));
+            self.map
+                .is_blocked(&counter, p.level)
+                .then(|| at(ahead(8 + map::TILE)))
+                .flatten()
+        })
+    }
+
+    /// Party member `caster` casts `skill` at the NPC that asked for it,
+    /// see [`Pick::Casting`]: its look plays there, then the script goes
+    /// on.
+    pub(crate) fn cast_spell(&mut self, skill: usize, caster: usize) {
+        let Pick::Casting { at, .. } = self.pick else {
+            return;
+        };
+        let at = match at {
+            CastAt::Npc(npc) => self.npcs[npc].actor.px(),
+            CastAt::Water(tile) => tile * map::TILE,
+            CastAt::Reveal | CastAt::Dispel => self.player.px(),
+        } + Point::new(8, 8);
+        self.spell_fx = Some((skill, at, 0, caster));
+        self.play(spell_fx(skill).2);
+    }
+
+    /// A tick of a spell cast on the map; once it's played, the script
+    /// that asked for it has it.
+    pub(crate) fn update_spell_fx(&mut self) {
+        let Some((skill, at, t, caster)) = self.spell_fx else {
+            return;
+        };
+        let (sheet, width, _) = spell_fx(skill);
+        let frames = (sheet.size().width / width) as u16;
+        if t + 1 < frames * battle::FX_FRAME {
+            self.spell_fx = Some((skill, at, t + 1, caster));
+        } else {
+            self.spell_fx = None;
+            let light = assets::LIGHT_SPELLS.contains(&(skill as u16));
+            self.pick = match self.pick {
+                // Fire around, in the dark: the lantern.
+                Pick::Casting {
+                    at: CastAt::Reveal | CastAt::Dispel,
+                    ..
+                } if light => {
+                    self.lantern = true;
+                    Pick::None
+                }
+                Pick::Casting {
+                    at: CastAt::Water(tile),
+                    ..
+                } => {
+                    self.map.freeze(tile.x, tile.y);
+                    Pick::None
+                }
+                Pick::Casting {
+                    at: CastAt::Reveal, ..
+                } => {
+                    self.reveal = Some(self.player.feet());
+                    Pick::None
+                }
+                Pick::Casting {
+                    at: CastAt::Dispel, ..
+                } => {
+                    self.reveal = None;
+                    self.hide_by_flags();
+                    Pick::None
+                }
+                _ => Pick::Picked(Some(skill as u16)),
+            };
+        }
+    }
+}

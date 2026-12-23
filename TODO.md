@@ -9,14 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Split `game/src/lib.rs` (12k lines; about 8k of them tests), no
-  behaviour changed: its five test modules (`tests`, `battle_tests`,
-  `level_tests`, `npc_tests`, `item_tests`) into files of their own, and
-  `impl Game` into `impl Game` blocks in files by concern (drawing;
-  battles and duels; fishing, the flute and songs; the field's A and Y,
-  casting, hints; saving and loading; sleep, days and transitions),
-  `lib.rs` keeping the struct, setting up and `update`'s dispatch. Every
-  later change reads less.
 - Animations as data (agreed 2026-12-18 as "shows"; the name's too
   generic, "anims" for now): `anims.lisp`, top-level `(anim name step …)`
   shared by skills and monsters, which name theirs, e.g. `(anim slash)`;

@@ -401,7 +401,7 @@ pub enum Op {
     /// The leader walks to `SCRIPT_WARPS[n]`'s point on this map; waits
     /// until they're there.
     Lead(u16),
-    /// A spark runs along `SCRIPT_LINES[n]`, see [`crate::Spark`]; waits
+    /// A spark runs along `SCRIPT_LINES[n]`, see [`crate::field::Spark`]; waits
     /// until it's done.
     Spark(u16),
     /// Takes one of what was picked, see [`Op::Use`].
@@ -744,7 +744,7 @@ pub struct World<'a> {
     /// Where a script leads the party, see [`Op::Lead`].
     pub lead: &'a mut Option<&'static Warp>,
     /// A spark on its way, see [`Op::Spark`].
-    pub spark: &'a mut Option<crate::Spark>,
+    pub spark: &'a mut Option<crate::field::Spark>,
     /// A song being taught, see [`Op::Teach`].
     pub teach: &'a mut Option<u16>,
     /// Whether the Pan Flute would do something here, offered when a spell
@@ -1585,7 +1585,7 @@ impl Npc {
                     thread.wait = Wait::Lead;
                 }
                 Op::Spark(n) => {
-                    *world.spark = Some(crate::Spark::new(
+                    *world.spark = Some(crate::field::Spark::new(
                         crate::assets::SCRIPT_LINES[usize::from(n)],
                     ));
                     thread.wait = Wait::Spark;
@@ -1619,7 +1619,7 @@ impl Npc {
                         pillow: self.pillow(),
                         from: world.player.pos,
                         dir: world.player.dir,
-                        ticks: crate::WAKE,
+                        ticks: crate::days::WAKE,
                     });
                 }
                 Op::TakePicked => {

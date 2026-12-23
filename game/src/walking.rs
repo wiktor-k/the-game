@@ -1,0 +1,411 @@
+//! Walking about: the leader's steps, jumps and slides, blocks pushed, and
+//! those following.
+
+use embedded_graphics::{prelude::*, primitives::Rectangle};
+
+use crate::{
+    Buttons, FOLLOW_GAP, Game, Step,
+    actor::{self, Actor, Dir, SUBPX, Sprite, overlaps},
+    assets::{self, Sfx},
+    items::MAX_PARTY,
+    map,
+    npc::Npc,
+};
+
+/// Walking speed in sub-pixels per tick (1 px per tick).
+pub(crate) const SPEED: i32 = SUBPX;
+/// Pixels a tick on ice.
+const SLIDE: usize = 2;
+/// Ticks leaning on a block before it moves.
+const PUSH_LEAN: u16 = 20;
+/// Ticks leaning over a gap before jumping it, see [`MapData::gaps`].
+const JUMP_LEAN: u16 = 16;
+/// The farthest a jump goes, in pixels, and how fast.
+pub(crate) const MAX_JUMP: i32 = 48;
+const JUMP_SPEED: u8 = 2;
+/// How high a jump goes over the middle of a gap, in pixels.
+pub(crate) const JUMP_HEIGHT: i32 = 10;
+/// How many pixels off a wall in the way can be to still slip past it.
+const SLIP: i32 = 4;
+/// How fast someone out of line catches up, in sub-pixels per tick: twice
+/// the walking speed.
+const CATCH_UP: i32 = 2 * SPEED;
+
+impl Game {
+    /// Everyone following gathers on the player, e.g. after a warp.
+    pub(crate) fn reset_trail(&mut self) {
+        self.trail.clear();
+        self.followers.clear();
+        self.record_step();
+        self.update_followers(false);
+    }
+
+    /// After getting away from a battle: everyone runs back the way they
+    /// came, two steps a tick, as far as the trail goes.
+    pub(crate) fn retreat(&mut self) {
+        let before: heapless::Vec<Point, MAX_PARTY> = core::iter::once(&self.player)
+            .chain(&self.followers)
+            .map(|a| a.pos)
+            .collect();
+        for _ in 0..2 {
+            if self.trail.len() < 2 {
+                break;
+            }
+            self.trail.pop_front();
+        }
+        if let Some(step) = self.trail.front() {
+            (self.player.pos, self.player.level) = (step.pos, step.level);
+        }
+        self.player.walk += 1;
+        self.update_followers(true);
+        // Facing where they run; standing where the trail ran out.
+        let actors = core::iter::once(&mut self.player).chain(&mut self.followers);
+        for (actor, from) in actors.zip(before) {
+            if actor.pos == from {
+                actor.walk = 0;
+            } else {
+                actor.dir = Dir::towards(from, actor.pos);
+            }
+        }
+    }
+
+    pub(crate) fn record_step(&mut self) {
+        if self.trail.is_full() {
+            self.trail.pop_back();
+        }
+        let p = &self.player;
+        let _ = self.trail.push_front(Step {
+            pos: p.pos,
+            dir: p.dir,
+            level: p.level,
+        });
+    }
+
+    /// Puts each party member after the first a few steps behind the one
+    /// before, walking if the player is. The first is the player.
+    pub(crate) fn update_followers(&mut self, walking: bool) {
+        if let Some(leader) = self.party.first() {
+            let sheet = assets::CHARACTERS[usize::from(leader.character)].sprite;
+            self.player.sprite = Sprite::Character(sheet);
+        }
+        // On an overworld the leader walks alone; the others come back,
+        // gathered on the leader, with the next map.
+        let members = match self.map.overworld() {
+            true => 0,
+            false => self.party.len().saturating_sub(1),
+        };
+        self.followers.truncate(members);
+        // Staged for a scene till the player walks.
+        if walking {
+            self.staged.clear();
+        }
+        let here = Step {
+            pos: self.player.pos,
+            dir: self.player.dir,
+            level: self.player.level,
+        };
+        for i in 0..members {
+            let step = (self.trail.iter().nth((i + 1) * FOLLOW_GAP))
+                .or(self.trail.back())
+                .copied()
+                .unwrap_or(here);
+            let step = self.staged.get(i).copied().unwrap_or(step);
+            let character = usize::from(self.party[i + 1].character);
+            let sprite = Sprite::Character(assets::CHARACTERS[character].sprite);
+            if i >= self.followers.len() {
+                // Out of the NPC that had them join, if one did.
+                let _ = self.followers.push(Actor {
+                    pos: self.joined_at.take().unwrap_or(step.pos),
+                    level: step.level,
+                    dir: step.dir,
+                    walk: 0,
+                    sprite,
+                });
+            }
+            let f = &mut self.followers[i];
+            (f.level, f.sprite) = (step.level, sprite);
+            // Out of line, like after a battle: walk back into it.
+            let d = step.pos - f.pos;
+            if d.x.abs().max(d.y.abs()) > CATCH_UP {
+                f.dir = Dir::towards(f.pos, step.pos);
+                f.pos += Point::new(
+                    d.x.clamp(-CATCH_UP, CATCH_UP),
+                    d.y.clamp(-CATCH_UP, CATCH_UP),
+                );
+                f.walk += 1;
+            } else {
+                (f.pos, f.dir) = (step.pos, step.dir);
+                f.walk = if walking { f.walk + 1 } else { 0 };
+            }
+        }
+    }
+
+    /// Whether `actor` (NPC `me`, if it is one) can walk in a straight line
+    /// from `from` to `to` (top left corners of its sprite) and stand there
+    /// in plain sight: no walls, props or other NPCs in the way, nothing
+    /// drawn over it.
+    pub(crate) fn can_walk(
+        &self,
+        actor: &Actor,
+        me: Option<usize>,
+        from: Point,
+        to: Point,
+    ) -> bool {
+        let level = actor.level;
+        if self.map.is_covered(&actor.bounds_at(to), level) {
+            return false;
+        }
+        let others = |hitbox: &Rectangle| {
+            self.npcs.iter().enumerate().any(|(j, other)| {
+                Some(j) != me
+                    && other.solid()
+                    && other.actor.level == level
+                    && overlaps(&other.actor.hitbox(), hitbox)
+            })
+        };
+        let d = to - from;
+        let steps = d.x.abs().max(d.y.abs()) / 4 + 1;
+        (0..=steps).all(|k| {
+            let hitbox = actor.hitbox_at((from + d * k / steps) * actor::SUBPX);
+            !self.map.is_blocked(&hitbox, level) && !others(&hitbox)
+        })
+    }
+
+    /// Runs the NPCs' scripts once on a new map, before it's drawn, so what
+    /// they do right away, like Rin hiding when she's in the party, never
+    /// shows.
+    pub(crate) fn settle(&mut self) {
+        self.update_npcs();
+    }
+
+    pub(crate) fn move_player(&mut self, input: Buttons) {
+        let delta = Point::new(
+            input.right as i32 - input.left as i32,
+            input.down as i32 - input.up as i32,
+        ) * SPEED;
+        self.walk_player(delta);
+    }
+
+    /// A step towards where a script leads the party, see
+    /// [`npc::Op::Lead`]; whether the leader is there, facing the point's
+    /// way, or can't get closer.
+    pub(crate) fn lead_step(&mut self, to: &assets::Warp) -> bool {
+        let from = self.player.pos;
+        let d = Actor::pos_for(to.to) - from;
+        self.walk_player(Point::new(
+            d.x.clamp(-SPEED, SPEED),
+            d.y.clamp(-SPEED, SPEED),
+        ));
+        if self.player.pos != from {
+            self.record_step();
+            return false;
+        }
+        self.player.walk = 0;
+        self.player.dir = to.facing.unwrap_or(self.player.dir);
+        true
+    }
+
+    /// Whether the leader stands on ice.
+    pub(crate) fn on_ice(&self) -> bool {
+        let tile = map::tile_of(self.player.feet());
+        self.player.level == 0 && self.map.iced(tile.x, tile.y)
+    }
+
+    /// A tick of sliding on ice, `dir` as it started, down the middle of
+    /// its tiles: until something's in the way, or off the ice and square
+    /// on a tile. Then the leader may walk, or slide another way.
+    pub(crate) fn slide_step(&mut self, dir: Dir) {
+        let d = dir.delta();
+        let along = |at: Point| at.x * d.x.abs() + at.y * d.y.abs();
+        for _ in 0..SLIDE {
+            let px = self.player.px();
+            let square = map::tile_of(self.player.feet()) * map::TILE;
+            if !self.on_ice() && along(px) == along(square) {
+                self.slide = None;
+                return;
+            }
+            let across = Point::new(
+                (square.x - px.x).signum() * d.y.abs(),
+                (square.y - px.y).signum() * d.x.abs(),
+            );
+            let from = self.player.pos;
+            self.walk_player((d + across) * SPEED);
+            (self.player.dir, self.player.walk) = (dir, 0);
+            if along(self.player.pos) == along(from) {
+                self.slide = None;
+                return;
+            }
+            self.record_step();
+        }
+    }
+
+    /// Leaning over the edge of a gap (`leaning`, the way the leader
+    /// faces) for a moment jumps it, to the nearest spot past it with
+    /// room, within `MAX_JUMP` pixels.
+    pub(crate) fn leap(&mut self, leaning: bool) {
+        let (dir, level) = (self.player.dir, self.player.level);
+        let hitbox = self.player.hitbox();
+        let gaps = self.map.gaps();
+        let over = |area: &Rectangle| gaps.iter().any(|gap| overlaps(gap, area));
+        let brink = leaning && self.jump.is_none() && over(&hitbox.translate(dir.delta()));
+        self.brink = match (brink, self.brink) {
+            (true, Some((d, t))) if d == dir => Some((dir, t + 1)),
+            (true, _) => Some((dir, 1)),
+            (false, _) => None,
+        };
+        if self.brink.is_none_or(|(_, t)| t < JUMP_LEAN) {
+            return;
+        }
+        self.brink = None;
+        let room = |area: &Rectangle| {
+            !over(area)
+                && !self.map.is_blocked(area, level)
+                && !(self.npcs.iter()).any(|npc| {
+                    npc.solid() && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
+                })
+        };
+        if let Some(d) = (1..=MAX_JUMP).find(|&d| room(&hitbox.translate(dir.delta() * d))) {
+            self.jump = Some((dir, d as u8));
+            self.play(Sfx::Jump);
+        }
+    }
+
+    /// A tick of jumping over a gap, `left` pixels to go: up and over
+    /// whatever's in the way. Landed, with none to go, the others jump
+    /// after, onto where the leader landed, before anyone moves on.
+    pub(crate) fn jump_step(&mut self, dir: Dir, left: u8) {
+        if left == 0 {
+            for _ in 0..JUMP_SPEED {
+                self.record_step();
+            }
+            let behind = self.followers.iter().any(|f| f.pos != self.player.pos);
+            self.jump = behind.then_some((dir, 0));
+            return;
+        }
+        let step = left.min(JUMP_SPEED);
+        for _ in 0..step {
+            self.player.pos += dir.delta() * SPEED;
+            self.record_step();
+        }
+        (self.player.dir, self.player.walk) = (dir, 0);
+        self.jump = Some((dir, left - step));
+    }
+
+    /// How high `actor` is over a gap it's jumping (its hitbox over it,
+    /// where no one walks), by how far across, from touching the gap's
+    /// near edge to clearing the far one. `None` on the ground.
+    pub(crate) fn airborne(&self, actor: &Actor) -> Option<i32> {
+        let hitbox = actor.hitbox();
+        let gap = (self.map.gaps().iter()).find(|gap| overlaps(gap, &hitbox))?;
+        let (gap_at, at, gap_size, size) = match actor.dir.delta().x {
+            0 => (
+                gap.top_left.y,
+                hitbox.top_left.y,
+                gap.size.height,
+                hitbox.size.height,
+            ),
+            _ => (
+                gap.top_left.x,
+                hitbox.top_left.x,
+                gap.size.width,
+                hitbox.size.width,
+            ),
+        };
+        let (t, span) = (at - gap_at + size as i32, (gap_size + size) as i32);
+        Some(4 * JUMP_HEIGHT * t * (span - t) / (span * span))
+    }
+
+    /// Walks the player `delta` sub-pixels, as far as they can.
+    fn walk_player(&mut self, delta: Point) {
+        let p = &mut self.player;
+        p.dir = match (delta.x.signum(), delta.y.signum()) {
+            (-1, _) => Dir::Left,
+            (1, _) => Dir::Right,
+            (_, -1) => Dir::Up,
+            (_, 1) => Dir::Down,
+            _ => p.dir,
+        };
+        p.walk = if delta == Point::zero() {
+            0
+        } else {
+            p.walk + 1
+        };
+        let (map, npcs, level, at) = (&self.map, &self.npcs, p.level, p.hitbox());
+        // Whoever the player already overlaps, changing levels at a
+        // bridge's end, doesn't block them: they walk apart.
+        let blocked = |area: &Rectangle| {
+            map.is_blocked(area, level)
+                || npcs.iter().any(|npc| {
+                    let other = npc.actor.hitbox();
+                    npc.solid()
+                        && npc.actor.level == level
+                        && overlaps(&other, area)
+                        && !overlaps(&other, &at)
+                })
+        };
+        let moved = p.move_by(map, delta, blocked);
+        // Walking straight into the edge of a wall or the water by only a
+        // few pixels slips past it, a pixel sideways at a time; along a
+        // slope that's sliding. Not around people and chests, though.
+        let forward = Point::new(delta.x.signum(), delta.y.signum());
+        let ahead = p.hitbox_at(p.pos + forward * actor::SUBPX);
+        if moved == 0 && (delta.x == 0) != (delta.y == 0) && map.is_blocked(&ahead, level) {
+            let side = Point::new(forward.y.abs(), forward.x.abs());
+            for k in 1..=SLIP {
+                for s in [-1, 1] {
+                    let shift = side * (s * k * actor::SUBPX);
+                    if !blocked(&p.hitbox_at(p.pos + shift + forward * actor::SUBPX)) {
+                        p.move_by(map, side * (s * SPEED), blocked);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Leaning on a block (`leaning`) for a moment slides it a tile away,
+    /// a pixel a tick, if there's room there; and plates under blocks
+    /// have their flags set, the others cleared.
+    pub(crate) fn push_blocks(&mut self, leaning: bool) {
+        let level = self.player.level;
+        let block = leaning
+            .then(|| self.npc_in_front())
+            .flatten()
+            .filter(|&i| self.npcs[i].def.push && self.pushing.is_none());
+        self.leaning = match (block, self.leaning) {
+            (Some(i), Some((j, t))) if i == j => Some((i, t + 1)),
+            (Some(i), _) => Some((i, 1)),
+            (None, _) => None,
+        };
+        if let Some((i, t)) = self.leaning
+            && t >= PUSH_LEAN
+        {
+            let dir = self.player.dir;
+            let to = self.npcs[i]
+                .actor
+                .hitbox()
+                .translate(dir.delta() * map::TILE);
+            let others = (self.npcs.iter().enumerate()).any(|(j, npc)| {
+                j != i
+                    && npc.solid()
+                    && npc.actor.level == level
+                    && overlaps(&npc.actor.hitbox(), &to)
+            });
+            if !self.map.is_blocked(&to, level) && !others {
+                self.pushing = Some((i, dir, map::TILE as u8));
+            }
+            self.leaning = None;
+        }
+        if let Some((i, dir, left)) = self.pushing {
+            self.npcs[i].actor.pos += dir.delta() * SPEED;
+            self.pushing = (left > 1).then_some((i, dir, left - 1));
+            if left == 1 {
+                self.play(Sfx::Rock);
+            }
+        }
+        for &(area, flag) in self.map.plates() {
+            let on = |npc: &Npc| npc.def.push && npc.present() && area.contains(npc.actor.feet());
+            self.flags[usize::from(flag)] = self.npcs.iter().any(on);
+        }
+    }
+}
