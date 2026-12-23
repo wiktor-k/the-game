@@ -1,3 +1,5 @@
+(const meat "Meat")
+
 (on interact
   (face player)
   (unless met-hunter
@@ -9,7 +11,7 @@
     (say "I've got fresh meat now, if you want it raw. Excellent for cooking!"))
 
     (ask "Buy some, or a game of cards by the fire?"
-      ("Meat"
+      ("{meat}"
         (if bear-beaten (shop roast-meat raw-meat) (shop roast-meat)))
       ("Cards"
         (if (has card-case)
@@ -29,7 +31,7 @@
   (at hunter)
   (interact)
   (expect (said "bear"))
-  (answer "Meat")
+  (answer "{meat}")
   (expect (sells roast-meat))
   (expect (not (sells raw-meat)))
   (press b)
@@ -37,7 +39,7 @@
   (at hunter)
   (interact)
   (expect (said "fresh meat"))
-  (answer "Meat")
+  (answer "{meat}")
   (expect (sells raw-meat)))
 
 (test "a game of cards with the Cards, else not"
