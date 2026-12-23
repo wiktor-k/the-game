@@ -133,8 +133,12 @@ Well defined: each is built once the owner says go.
   into each other inside, so they don't all look alike; every
   multi-tile thing whole, none cut in half (the mock-up has some).
   - Map: 60×60 tiles; north the gate to the overworld, south the sea. An
-    upper town on a cliff whose edge wanders, a lower town at the water,
-    stairs and a ramp between (levels). Houses packed unevenly, crooked
+    upper town on a cliff whose edge wanders, a lower town at the water.
+    Between them a band of stone cliffs three tiles tall, stepping up and
+    down: broad stairs where the road comes down, narrower ones west and
+    east, a ladder in a quiet corner, and a cave mouth halfway along, a
+    smugglers' passage under the upper town coming out by the warehouses
+    (second mock-up). Houses packed unevenly, crooked
     alleys, no grid. Music "31 - Sunny"; the ship "39 - Boat"; the sea
     cave "18 - Aquatic". Overworld: the village's spot becomes forest, no
     way in; the two houses and the pier in the south are Shiohama, walked
