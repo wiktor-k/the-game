@@ -95,6 +95,32 @@ Well defined: each is built once the owner says go.
   web, the file dropped on the page) runs it fast to its end or that
   tick, then hands over the controls: any moment can be gone back to,
   past the three saves.
+- Journal (agreed 2026-12-23, mocked up): a menu tab after Status.
+  Rows: the icon of the item an entry is about, its title (12 letters at
+  most, checked), open ones newest first, done ones at the bottom grey,
+  their icons dimmed; the main goal pinned on top, yellow, with a "!".
+  Under the list the selected entry's text, two lines at most (checked).
+  A on an entry: its details, who gave it and where, taken at build time
+  from the script's NPC (its object's name, so some want tidying: Ben's
+  is "old man") and its map's name, with the NPC's faceset when its
+  sprite has one; B back. Scripts: `(errand id "Title" item "Text.")`,
+  `(done id)`, `(goal "Title" "Text.")`; a "New in the journal" note on
+  one added. Saved, at the end of the format. First a list of every
+  favour and goal in the scripts with draft titles and texts for the
+  owner to reword; then the scripts get their lines.
+- Stage in the Burrow (agreed 2026-12-23, sketched): painted in the top
+  right beside the Mole's counter, where the hatch is now: a plank floor
+  (house tileset 18-19, 18), curtains at its sides (22-23, 16-18), two
+  banners on the wall behind (24 and 26, 20-21). The hatch and its
+  secret hole move to the bottom-right corner, past the owl, as the
+  Mole's thought says. A song of the player's own played standing on it
+  is performed: new, `(on song own …)` for NPCs within reach, `(grade)`
+  its letter as a number (D 0 … S 4), and `(player-on)`, whether the
+  leader stands on the object. A hidden object over the stage tips by
+  grade once a day (S 50, A 30, B 15, C 5 gold; `tomorrow:` flags); the
+  owl, the axolot and the mouse turn to it and react with a bubble (S
+  hearts, A and B smiles, C and D sleepy); the first S, the Kappa gives a
+  new Kappa card (stats to fit the set).
 
 ## Next
 

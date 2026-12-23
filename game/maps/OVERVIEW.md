@@ -71,6 +71,7 @@ An object's properties decide what it is, checked in this order:
 | `sign` | Text read on interact |
 | `map` + `to` (rectangle) | Warp to point `to` in map `map` |
 | `when`, `unless` or `away` only | Tile there only sometimes (a herb) |
+| `catch` (point in a `fishing` rectangle) | Something lying in the water, caught once (`say` said then) |
 | name `fishing` (rectangle) | Water to fish in |
 | name `flowing` (rectangle), `flow` | Water Ice doesn't freeze, a river's; which way it flows, glints and a leaf showing it |
 | name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |
