@@ -63,6 +63,9 @@ pub enum Does {
     Seed(u32),
     /// An item, by index.
     Pick(usize),
+    Wear(usize),
+    Wound(u16),
+    FullHp(bool),
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
@@ -126,6 +129,8 @@ fn run(test: &'static TestDef) -> Result<(), (Option<&'static Step>, String)> {
 /// A test being played.
 struct Play {
     game: Game,
+    /// The test's own NPC, put back on each map the party comes to.
+    probe: &'static NpcDef,
     /// What was said since the last step but an `expect`, and whether as
     /// a thought.
     heard: Vec<(&'static str, bool)>,
@@ -181,6 +186,7 @@ impl Play {
             .ok_or("its NPC isn't on the map")?;
         let mut play = Play {
             game: Game::with_map(Map::new(data), me.feet),
+            probe: &test.probe,
             heard: Vec::new(),
         };
         let game = &mut play.game;
@@ -201,7 +207,12 @@ impl Play {
     fn step(&mut self, step: &Step) -> Result<(), String> {
         if !matches!(
             step.does,
-            Does::Said(..) | Does::Thought(..) | Does::OnMap(..) | Does::Sells(..) | Does::Up(..)
+            Does::Said(..)
+                | Does::Thought(..)
+                | Does::OnMap(..)
+                | Does::Sells(..)
+                | Does::Up(..)
+                | Does::FullHp(_)
         ) {
             self.settle();
             self.heard.clear();
@@ -261,6 +272,28 @@ impl Play {
                 self.game.rng = n;
                 Ok(())
             }
+            Does::Wear(item) => {
+                let game = &mut self.game;
+                if game.inventory[item] == 0 {
+                    return Err("not in the bag".into());
+                }
+                game.party[0].use_item(&mut game.inventory, item);
+                Ok(())
+            }
+            Does::Wound(hp) => {
+                for stats in self.game.party.iter_mut() {
+                    stats.hp = stats.hp.min(hp);
+                }
+                Ok(())
+            }
+            Does::FullHp(want) => {
+                let hp: Vec<(u16, u16)> =
+                    self.game.party.iter().map(|s| (s.hp, s.max_hp)).collect();
+                match hp.iter().all(|&(hp, max)| hp == max) == want {
+                    true => Ok(()),
+                    false => Err(format!("HP {hp:?}")),
+                }
+            }
             Does::Pick(item) => {
                 let inventory = &self.game.inventory;
                 let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
@@ -293,6 +326,7 @@ impl Play {
                     "menu" => game.menu.is_some(),
                     "fight" => game.battle.is_some(),
                     "cards" => game.duel.is_some(),
+                    "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
                 };
                 match up == want {
@@ -374,11 +408,15 @@ impl Play {
                         || game.menu.is_some()
                         || game.battle.is_some()
                         || game.duel.is_some()
-                        || game.shop.is_some();
+                        || game.shop.is_some()
+                        || game.slots.is_some();
                     if busy || idle > 30 {
                         return Ok(());
                     }
-                    idle += 1;
+                    // Someone still at it, waiting a while say: not idle.
+                    if !game.npcs.iter().any(Npc::busy) {
+                        idle += 1;
+                    }
                     self.tick(Buttons::default());
                 }
             }
@@ -388,9 +426,18 @@ impl Play {
 
     /// The probe's section `event` run to its end.
     fn script(&mut self, event: &str) -> Result<(), String> {
-        let probe = (self.game.npcs.iter())
-            .position(|n| n.def.name == NpcDef::PROBE.name)
-            .ok_or("the test's NPC is gone")?;
+        let here = (self.game.npcs.iter()).position(|n| n.def.name == NpcDef::PROBE.name);
+        let probe = match here {
+            Some(probe) => probe,
+            // On another map now: there too.
+            None => {
+                let mut probe = Npc::new(self.probe, &self.game.map);
+                probe.hidden = true;
+                (self.game.npcs.push(probe))
+                    .map_err(|_| "no room on the map for the test's NPC")?;
+                self.game.npcs.len() - 1
+            }
+        };
         self.game.npcs[probe].trigger(event);
         for _ in 0..PATIENCE {
             if !self.game.npcs[probe].busy() {
@@ -567,6 +614,16 @@ impl Play {
 
     /// The choice so named in the question up, then on.
     fn answer(&mut self, choice: &str) -> Result<(), String> {
+        // Through what's still said, to the question.
+        let width = self.game.view.get().width;
+        if !self
+            .game
+            .dialogue
+            .as_ref()
+            .is_some_and(|d| d.choosing(width))
+        {
+            self.read_on()?;
+        }
         let d = self.game.dialogue.as_ref().ok_or("nothing asked")?;
         let to = (d.choices().iter())
             .position(|c| c.contains(choice))

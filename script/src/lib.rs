@@ -2920,6 +2920,12 @@ pub enum TestDoes {
     Seed(u32),
     /// This item picked from the bag, as a script's `pick-item` asks.
     Pick(String),
+    /// The leader wears this item, from the bag.
+    Wear(String),
+    /// Everyone's HP down to at most this.
+    Wound(u16),
+    /// Everyone at full HP, or not.
+    FullHp(bool),
     /// What was said, or thought, since the last step that wasn't an
     /// `expect`, has this in it; or, `false`, doesn't.
     Said(String, bool),
@@ -2934,8 +2940,8 @@ pub enum TestDoes {
 
 /// The buttons `(press …)` names, in [`TestDoes::Press`]'s order.
 /// What a test's `(up what)` can see up: a shop, the menu, a battle, a
-/// game of cards, the flute.
-pub const TEST_UPS: &[&str] = &["shop", "menu", "fight", "cards", "flute"];
+/// game of cards, the flute, the save slots.
+pub const TEST_UPS: &[&str] = &["shop", "menu", "fight", "cards", "flute", "save"];
 
 pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
 
@@ -3012,7 +3018,7 @@ impl Test {
                     }
                 }
                 TestDoes::Play(id) | TestDoes::LearnSong(id) => named(songs(), "song", id)?,
-                TestDoes::Sells(id, _) | TestDoes::Pick(id) => {
+                TestDoes::Sells(id, _) | TestDoes::Pick(id) | TestDoes::Wear(id) => {
                     named(
                         defs.items.iter().map(|i| i.id.as_str()).collect(),
                         "item",
@@ -3098,12 +3104,15 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             ("no-monsters", []) => TestDoes::NoMonsters,
             ("seed", [n]) => TestDoes::Seed(int(n, 1..=999_999)? as u32),
             ("pick", [item]) => TestDoes::Pick(symbol(item)?.to_owned()),
+            ("wear", [item]) => TestDoes::Wear(symbol(item)?.to_owned()),
+            ("wound", [hp]) => TestDoes::Wound(int(hp, 1..=999)? as u16),
             ("expect", [cond]) => {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
                 "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
-                | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "expect",
+                | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "wear" | "wound"
+                | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),
@@ -3129,6 +3138,7 @@ fn expected(cond: &Expr, want: bool) -> Result<Option<TestDoes>, String> {
         ("thought", [text]) => TestDoes::Thought(string(text)?.to_owned(), want),
         ("on-map", [id]) => TestDoes::OnMap(symbol(id)?.to_owned(), want),
         ("sells", [item]) => TestDoes::Sells(symbol(item)?.to_owned(), want),
+        ("full-hp", []) => TestDoes::FullHp(want),
         ("up", [what]) if TEST_UPS.contains(&symbol(what)?) => {
             TestDoes::Up(symbol(what)?.to_owned(), want)
         }

@@ -1318,8 +1318,9 @@ A test's `expect`, besides the map's (see Tests):
   the last step but an `expect`, has `text` in it.
 - `(on-map id)`: the party's on the map `id`.
 - `(sells item)`: a shop's up, selling `item`.
-- `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them) or
-  `flute` is up.
+- `(full-hp)`: everyone in the party at full HP.
+- `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them),
+  `flute` or `save` (the slots) is up.
 
 ```lisp
 (when (alone 3) (say "Two..."))
@@ -1343,7 +1344,7 @@ Where a number is compared or given:
 (when (>= (money) (* 2 (count apple))) …)
 ```
 
-## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`
+## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`
 
 ```
 (test "name" step …)
@@ -1387,6 +1388,8 @@ file [name]` runs only a file's tests, or the one named. Steps:
   what's left to chance comes out the same each time.
 - `(pick item)`: with the bag up for a `pick-item`, the item picked, then
   on as `interact`.
+- `(wear item)`: the leader puts it on, from the bag.
+- `(wound n)`: everyone's HP down to `n`, if it's more.
 
 Before each step but an `expect`, the leader's let finish getting
 somewhere or holding something up, and the notes of what came in go.
