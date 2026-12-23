@@ -80,14 +80,12 @@
   (give silver-cup)
   (at Elder)
   (interact)
-  (press a)
-  (interact)
+  (pick silver-cup)
   (expect (said "Yes, yes"))
   (give card-case mouse-card slime-card larva-card mushroom-card bat-card)
   (at Elder)
   (interact)
-  (press a)
-  (interact)
+  (pick silver-cup)
   (expect (said "a friendly game?")))
 
 (test "shown the Gold Cup, his trial"
@@ -95,9 +93,7 @@
   (give silver-cup gold-cup card-case mouse-card slime-card larva-card mushroom-card bat-card)
   (at Elder)
   (interact)
-  (press down)
-  (press a)
-  (interact)
+  (pick gold-cup)
   (expect (said "earned my trial")))
 
 (test "the fallen tree on the forest trail, gone once the Gold Cup's brought"

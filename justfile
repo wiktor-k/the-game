@@ -25,6 +25,11 @@ world:
 journeys bosses="Bear,Master,Cyclops,Kagemaru" runs="200":
     BENCH_MONSTER={{bosses}} BENCH_RUNS={{runs}} cargo test -q -p game --release journeys -- --ignored --nocapture
 
+# Plays campaigns of cards against each opponent, a bot for the party (see game/src/card_bench.rs)
+[group('check')]
+cards runs="20" games="60" who="":
+    CARDS_RUNS={{runs}} CARDS_GAMES={{games}} CARDS_WHO={{who}} cargo test -q -p game --release card_campaigns -- --ignored --nocapture
+
 # Builds the web version into web/ (serve it with `python3 -m http.server -d web`)
 [group('build')]
 web *args:

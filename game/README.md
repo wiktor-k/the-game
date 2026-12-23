@@ -808,3 +808,20 @@ each player (`Player::tweaked`), to see what one's worth.
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture
 ```
+
+## Card bench
+
+`src/card_bench.rs` (an ignored test, `just cards [runs] [games] [who]`)
+plays campaigns of cards against each opponent the world check meets
+(`world::card_games`): from the round they're first played, with the
+cards the party has by then (given, in chests, fished; not monsters',
+won by chance), one of each, game after game as a player would: wins
+growing the opponent's window, bonus and skill, cards changing hands
+both ways, the party's levelling with play, the strongest five picked
+each time. A bot plays for the party as an opponent at skill 1 (casual)
+or 3 (expert) would. For each, the share of games won in games 1–10,
+11–30 and after, the game by which the opponent is grown all the way
+(the median, and in how many campaigns), how often the party ends up
+with too few cards for a hand, and its cards at the start and the end.
+`CARDS_RUNS` (20), `CARDS_GAMES` (60), `CARDS_WHO=snake,bear`,
+`BENCH_SEED` (1).

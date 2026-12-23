@@ -13,6 +13,8 @@ mod battle;
 #[cfg(test)]
 mod bench;
 mod birds;
+#[cfg(test)]
+mod card_bench;
 mod cards;
 mod case;
 mod dark;

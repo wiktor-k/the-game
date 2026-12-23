@@ -344,6 +344,22 @@ impl Duel {
         duel
     }
 
+    /// For the card bench: whether the player's to choose a move.
+    #[cfg(test)]
+    pub(crate) fn your_move(&self) -> bool {
+        self.phase == Phase::Choose
+    }
+
+    /// For the card bench: the player's move, as an opponent playing at
+    /// `skill` would make it.
+    #[cfg(test)]
+    pub(crate) fn play_as(&mut self, skill: Skill) {
+        let (board, (yours, theirs)) = (&self.board, (&self.yours, &self.theirs));
+        let (i, at) = cards::choose(board, yours, theirs, skill, false, &mut self.rng);
+        let card = self.yours.remove(i);
+        self.play(card, at);
+    }
+
     /// The player's cards of `card` not in the hand, best first, by their
     /// places in `owned`.
     fn unused(&self, owned: &Collection, card: usize) -> heapless::Vec<u8, MAX_CARDS> {

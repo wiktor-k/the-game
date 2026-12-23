@@ -61,6 +61,10 @@ enum Gain {
     Warp(u16),
     Fight(u16),
     Event(&'static str),
+    /// A card for the Cards.
+    Card(u16),
+    /// A game of cards with someone: who, and whether it's friendly.
+    Duel(&'static str, bool),
 }
 
 /// One way through a script section.
@@ -459,6 +463,8 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.clears.insert(f);
                 }
                 Op::Give(item, _) => path.gains.push(Gain::Item(item)),
+                Op::GiveCard(card, _) => path.gains.push(Gain::Card(card)),
+                Op::Cards { who, friendly, .. } => path.gains.push(Gain::Duel(who, friendly)),
                 Op::GiveGold(n) => {
                     path.gains.push(Gain::Gold);
                     if let crate::npc::Num::Int(n) = n {
@@ -688,6 +694,8 @@ struct Have {
     items: BTreeMap<u16, usize>,
     members: BTreeMap<u16, usize>,
     fought: BTreeMap<u16, usize>,
+    /// Cards, from scripts, chests and fishing: not monsters', by chance.
+    cards: BTreeMap<u16, usize>,
     events: BTreeMap<(usize, &'static str), usize>,
     /// Rules that ran, and in which round first.
     ran: BTreeMap<usize, usize>,
@@ -824,7 +832,10 @@ fn walk(world: &World) -> Have {
                 Gain::Flag(f) => have.got(Need::Flag(f), round, Src::Rule(r)),
                 Gain::Item(i) => have.got(Need::Item(i), round, Src::Rule(r)),
                 Gain::Member(c) => have.got(Need::Member(c), round, Src::Rule(r)),
-                Gain::Gold => {}
+                Gain::Gold | Gain::Duel(..) => {}
+                Gain::Card(c) => {
+                    have.cards.entry(c).or_insert(round);
+                }
                 Gain::Event(e) => {
                     have.events.entry((map, e)).or_insert(round);
                 }
@@ -884,8 +895,14 @@ fn walk(world: &World) -> Have {
             }
             for water in assets::MAPS[m].fishing.iter().filter(|_| fishing) {
                 for (catch, _) in water.catches {
-                    if let crate::items::Gain::Item(i) = *catch {
-                        have.got(Need::Item(i as u16), round, Src::Fishing(m));
+                    match *catch {
+                        crate::items::Gain::Item(i) => {
+                            have.got(Need::Item(i as u16), round, Src::Fishing(m));
+                        }
+                        crate::items::Gain::Card(c) => {
+                            have.cards.entry(c as u16).or_insert(round);
+                        }
+                        crate::items::Gain::Cards => {}
                     }
                 }
             }
@@ -1031,6 +1048,65 @@ pub(crate) struct Way {
     pub wares: Vec<(u16, u16)>,
     /// Gold given by then, each giving once.
     pub gold: u32,
+}
+
+/// A game of cards met on the way, for the card bench.
+pub(crate) struct CardGame {
+    pub who: &'static str,
+    pub deck: &'static [u16],
+    /// How well they play at first, and at most.
+    pub skill: (u8, u8),
+    pub friendly: bool,
+    /// The round it's first played in.
+    pub round: usize,
+    /// The cards the party has by then, one of each kind: given, found in
+    /// chests or fished, not won from monsters by chance.
+    pub cards: Vec<u16>,
+}
+
+/// Every game of cards in the scripts, friendly or not, as first met, in
+/// the order they're met.
+pub(crate) fn card_games() -> Vec<CardGame> {
+    let world = build();
+    let have = walk(&world);
+    let mut games: Vec<CardGame> = Vec::new();
+    for (r, rule) in world.rules.iter().enumerate() {
+        let Some(&round) = have.ran.get(&r) else {
+            continue;
+        };
+        for gain in &rule.path.gains {
+            let &Gain::Duel(who, friendly) = gain else {
+                continue;
+            };
+            let ops = assets::MAPS[rule.map].npcs[rule.npc].ops;
+            let Some(&Op::Cards { deck, skill, .. }) = ops.iter().find(
+                |op| matches!(op, Op::Cards { who: w, friendly: f, .. } if *w == who && *f == friendly),
+            ) else {
+                continue;
+            };
+            match games
+                .iter_mut()
+                .find(|g| (g.who, g.friendly) == (who, friendly))
+            {
+                Some(game) if game.round <= round => {}
+                Some(game) => game.round = round,
+                None => games.push(CardGame {
+                    who,
+                    deck,
+                    skill,
+                    friendly,
+                    round,
+                    cards: Vec::new(),
+                }),
+            }
+        }
+    }
+    for game in &mut games {
+        let had = have.cards.iter().filter(|&(_, &got)| got <= game.round);
+        game.cards = had.map(|(&c, _)| c).collect();
+    }
+    games.sort_by_key(|g| (g.round, g.who, g.friendly));
+    games
 }
 
 /// The way to `boss`, if it's ever fought.
