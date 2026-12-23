@@ -202,7 +202,11 @@ impl Play {
         game.npcs
             .push(probe)
             .map_err(|_| "no room on the map for the test's NPC")?;
-        play.at(&Target::Npc(test.me))?;
+        // Beside them, unless they're not there yet: then where they'd be.
+        let there = (play.game.npcs.iter()).any(|n| n.def.name == test.me && n.present());
+        if there {
+            play.at(&Target::Npc(test.me))?;
+        }
         Ok(play)
     }
 

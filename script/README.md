@@ -1352,7 +1352,8 @@ Where a number is compared or given:
 
 At the end of an NPC's script, a test of it, run with the game's tests
 (`scripted.rs`): it starts on the NPC's map, the leader beside them facing
-them (or across a counter, not shut in behind one), and plays the steps
+them (or across a counter, not shut in behind one; where they'd stand, if
+they're not there yet), and plays the steps
 in turn; a step that fails fails the test, its file, line and step
 named. A script on several maps is tested on the first, unless the test
 starts with `(map id)`. None of it is in the game. `just script-test
