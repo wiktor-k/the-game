@@ -255,6 +255,10 @@ const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_UP;
 pub(crate) const WAKE: u16 = IN_BED + FADE + DARK;
 /// How long the music takes to come back after a night's sleep, in ticks.
 const MUSIC_BACK: u16 = 2 * TICKS_PER_SECOND as u16;
+/// A game loaded starts dark and silent: ticks the screen takes to light
+/// up, and the music to come up.
+const DAWN: u16 = TICKS_PER_SECOND as u16;
+const DAWN_MUSIC: u16 = 2 * TICKS_PER_SECOND as u16;
 /// How far down from a bed's top the leader lies, and how much of them
 /// shows: the head.
 pub(crate) const TUCK: i32 = 3;
@@ -577,6 +581,8 @@ pub struct Game {
     scene_light: (u8, u8),
     /// Ticks the screen is white, see [`npc::Op::Flash`].
     flash: u8,
+    /// Ticks left of a game loaded lighting up, see [`DAWN`].
+    dawn: u16,
     /// Bubbles over heads, see [`npc::Op::Emote`]: whose, which, and ticks
     /// since.
     emotes: heapless::Vec<(npc::Bubbler, u8, u16), 4>,
@@ -752,8 +758,20 @@ impl Game {
             });
             self.player.level = save.level;
             self.reset_trail();
+            // Dark and silent, and coming up.
+            self.dawn = DAWN;
+            self.music_up(DAWN_MUSIC);
         }
         self.play(Sfx::Open);
+    }
+
+    /// The music just started silent, and coming up over `ticks`.
+    fn music_up(&mut self, ticks: u16) {
+        let ms = (u32::from(ticks) * 1000 / TICKS_PER_SECOND) as u16;
+        let _ = self
+            .audio
+            .push(AudioEvent::MusicVolume { volume: 0, ms: 0 });
+        let _ = self.audio.push(AudioEvent::MusicVolume { volume: 255, ms });
     }
 
     /// The leader lies in bed, the screen fades out to the chime and back in,
@@ -821,10 +839,12 @@ impl Game {
         }
     }
 
-    /// How light the screen is, in eighths: darker while asleep.
+    /// How light the screen is, in eighths: darker while asleep, or a
+    /// game loaded lighting up.
     fn light(&self) -> u8 {
+        let dawn = 8 - (8 * self.dawn / DAWN) as u8;
         let Some(sleep) = &self.sleep else {
-            return self.scene_light.0;
+            return self.scene_light.0.min(dawn);
         };
         // In bed, fading out, dark, fading in, in bed again.
         let t = sleep.ticks.saturating_sub(IN_BED);
@@ -949,6 +969,7 @@ impl Game {
             teach: None,
             hints: Hints::default(),
             scene_light: (8, 8),
+            dawn: 0,
             holding: None,
             slide: None,
             brink: None,
@@ -1280,6 +1301,7 @@ impl Game {
             *light = if *light < *to { *light + 1 } else { *light - 1 };
         }
         self.flash = self.flash.saturating_sub(1);
+        self.dawn = self.dawn.saturating_sub(1);
         let was = self.scan.1;
         self.scan = match self.scan_centre() {
             Some(at) => (at, (self.scan.1 + 1).min(2 * SCAN_RAMP)),
@@ -2745,6 +2767,10 @@ impl Game {
     /// fades in, and they get up to the point. See [`npc::Op::WakeAt`].
     fn wake_at(&mut self, warp: &Warp) {
         self.enter(warp);
+        // Its music silent till the screen fades in, see [`Game::update_sleep`].
+        let _ = self
+            .audio
+            .push(AudioEvent::MusicVolume { volume: 0, ms: 0 });
         let (feet, from, dir) = (self.player.feet(), self.player.pos, self.player.dir);
         let bed = (self.npcs.iter())
             .filter(|n| n.def.ops.iter().any(|op| matches!(op, npc::Op::Sleep)))
@@ -4329,7 +4355,8 @@ mod tests {
         assert_eq!(game.party.len(), party);
     }
 
-    /// Loading a save plays the music of the map it was made on.
+    /// Loading a save plays the music of the map it was made on, from
+    /// silence, coming up as the screen lights up from dark.
     #[test]
     fn loading_plays_the_maps_music() {
         let mut game = Game::new();
@@ -4351,12 +4378,25 @@ mod tests {
         assert_eq!(game.map.index(), cave2);
         game.take_audio();
         game.start(game.saves[0].clone());
-        let music = game.take_audio().into_iter().rev().find_map(|e| match e {
-            AudioEvent::Music(track) => Some(track),
-            _ => None,
-        });
-        assert_eq!(music, assets::CAVE2.music);
+        let heard = game.take_audio();
+        let music = heard
+            .iter()
+            .rposition(|e| matches!(e, AudioEvent::Music(_)));
+        let music = music.expect("no music");
+        assert_eq!(
+            heard[music],
+            AudioEvent::Music(assets::CAVE2.music.unwrap())
+        );
         assert_eq!(assets::CAVE2.music, assets::CAVE.music);
+        let volume = |e: &AudioEvent| match *e {
+            AudioEvent::MusicVolume { volume, ms } => Some((volume, ms > 0)),
+            _ => None,
+        };
+        let volumes: std::vec::Vec<_> = heard[music..].iter().filter_map(volume).collect();
+        assert_eq!(volumes, [(0, false), (255, true)], "not from silence");
+        assert_eq!(game.light(), 0, "not dark");
+        press(&mut game, Buttons::default(), DAWN.into());
+        assert_eq!(game.light(), 8, "still dark");
     }
 
     #[test]
@@ -4485,7 +4525,8 @@ mod tests {
 
     /// A new game: the start screen fades out, the hero joins, the good
     /// morning's said in the dark; then the Hero wakes in bed where the
-    /// game begins and gets up beside it; not again on coming back in.
+    /// game begins, its music silent till then, and gets up beside it; not
+    /// again on coming back in.
     #[test]
     fn a_new_game_starts_with_a_good_morning() {
         let mut game = Game::boot([&[], &[], &[]]);
@@ -4498,9 +4539,14 @@ mod tests {
             game.dialogue.as_ref().map(|d| d.text),
             Some("Good morning, Hero!")
         );
+        game.take_audio();
         assert!(said(&mut game, 5).contains("elder is waiting"));
         assert!(game.title.is_none() && game.in_bed(), "not in bed");
         assert_eq!(assets::MAPS[game.map.index()].id, "home");
+        let heard = game.take_audio();
+        let music = heard.iter().position(|e| matches!(e, AudioEvent::Music(_)));
+        let silent = AudioEvent::MusicVolume { volume: 0, ms: 0 };
+        assert_eq!(heard.get(music.expect("no music") + 1), Some(&silent));
         press(&mut game, Buttons::default(), SLEEP_TICKS.into());
         assert!(game.sleep.is_none() && game.light() == 8, "still in bed");
         assert_eq!(game.player.pos, Game::new().player.pos);

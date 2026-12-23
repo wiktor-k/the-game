@@ -24,7 +24,7 @@ pub enum AudioEvent {
     Music(u8),
     Sfx(Sfx),
     /// Bring the music's volume to `volume` (of 255, all of it) over `ms`
-    /// milliseconds; a new track plays at full volume.
+    /// milliseconds, at once for 0; a new track plays at full volume.
     MusicVolume {
         volume: u8,
         ms: u16,
@@ -150,6 +150,10 @@ impl Mixer {
             }
             AudioEvent::MusicVolume { volume, ms } => {
                 self.target = FULL * i32::from(volume) / 255;
+                // So a new track can start silent and come up.
+                if ms == 0 {
+                    self.gain = self.target;
+                }
                 let samples = (u32::from(ms) * SAMPLE_RATE / 1000).max(1) as i32;
                 self.step = ((self.target - self.gain).abs() / samples).max(1);
             }
@@ -261,6 +265,24 @@ mod tests {
         mixer.handle(fade(0));
         mixer.handle(AudioEvent::Music(1));
         assert!(loudness(&mut mixer, 16_000) > 0, "a new track silent");
+    }
+
+    /// A track can start silent, at once, and come up.
+    #[test]
+    fn music_comes_up_from_silence() {
+        let mut mixer = Mixer::new();
+        mixer.handle(AudioEvent::Music(0));
+        mixer.handle(AudioEvent::MusicVolume { volume: 0, ms: 0 });
+        assert_eq!(loudness(&mut mixer, 16_000), 0, "not at once");
+        mixer.handle(AudioEvent::MusicVolume {
+            volume: 255,
+            ms: 1000,
+        });
+        let start = loudness(&mut mixer, 16_000);
+        for _ in 0..4 {
+            loudness(&mut mixer, 16_000);
+        }
+        assert!(loudness(&mut mixer, 16_000) > 2 * start, "didn't come up");
     }
 
     #[test]
