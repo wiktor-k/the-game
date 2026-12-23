@@ -582,7 +582,8 @@ impl Play {
         let path = (goals.iter())
             .find_map(|goals| path(from, goals, |t| open(goals, t)))
             .ok_or_else(|| format!("no way there from {:?}", self.game.player.feet()))?;
-        for t in path {
+        // From the middle of a tile, not clipping a corner on the way.
+        for t in [from].into_iter().chain(path) {
             self.go(middle(t))?;
         }
         if who.is_some() {
@@ -622,7 +623,17 @@ impl Play {
             self.tick(walk(dir));
             last = match self.game.player.pos == last.0 {
                 true if last.1 > 20 => {
-                    return Err(format!("stuck at {:?}", self.game.player.feet()));
+                    let near = self.game.player.hitbox().offset(2);
+                    let by = (self.game.npcs.iter())
+                        .filter(|n| n.present() && n.solid())
+                        .find(|n| near.intersection(&n.actor.hitbox()).size != Size::zero())
+                        .map(|n| n.def.name);
+                    let by = match self.game.battle {
+                        Some(_) => Some("a fight"),
+                        None => by,
+                    };
+                    let at = self.game.player.feet();
+                    return Err(format!("stuck at {at:?}, by {}", by.unwrap_or("the map")));
                 }
                 true => (last.0, last.1 + 1),
                 false => (self.game.player.pos, 0),

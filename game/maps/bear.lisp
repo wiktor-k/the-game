@@ -16,3 +16,16 @@
     (say "The bear licks the honey jar clean and lumbers off into the trees, happy."))
   (vanish)
   (set bear-away))
+
+(test "beaten, it's away till a night's sleep, then back"
+  (press up 10)
+  (expect (up fight))
+  (fight win)
+  (expect (and bear-beaten bear-away))
+  (sleep)
+  (expect (not bear-away))
+  (warp forest bridge)
+  (wait 40)
+  (at bear)
+  (press up 10)
+  (expect (up fight)))

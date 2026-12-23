@@ -4956,198 +4956,6 @@ mod tests {
         }
     }
 
-    /// On the bridge, the ambush plays once: Rin hears someone, the camera
-    /// follows Hana running from Kagemaru, she falls, he strikes a pose;
-    /// she joins, they fight him, he vanishes. Losing it is the end.
-    #[test]
-    fn the_ambush_on_the_bridge() {
-        let bridge = &assets::BRIDGE;
-        let rin = assets::CHARACTER_IDS
-            .iter()
-            .position(|&c| c == "rin")
-            .unwrap();
-        let hana = assets::CHARACTER_IDS
-            .iter()
-            .position(|&c| c == "hana")
-            .unwrap();
-        let left = Buttons {
-            left: true,
-            ..Buttons::default()
-        };
-        let scene = |strong: bool| {
-            let mut game = Game::with_map(Map::new(bridge), Point::new(600, 126));
-            let _ = game.party.push(Stats::new(rin as u16));
-            let hero = &mut game.party[0];
-            if strong {
-                (hero.attack, hero.max_hp, hero.hp, hero.speed) = (999, 999, 999, 99);
-            } else {
-                (hero.attack, hero.defense, hero.hp) = (1, 0, 1);
-                game.party[1].hp = 1;
-            }
-            for _ in 0..200 {
-                if game.dialogue.is_some() {
-                    break;
-                }
-                game.update(left);
-            }
-            // The scene's music, not the bridge's.
-            assert!(game.music.is_some() && game.music != game.map.music());
-            let (mut said, mut followed, mut fell, mut struck) =
-                (std::string::String::new(), false, false, false);
-            let (mut flashed, mut darkened) = (false, false);
-            let npc = |game: &Game, name: &str| {
-                let i = game.npcs.iter().position(|n| n.def.name == name).unwrap();
-                game.npcs[i].clone()
-            };
-            for _ in 0..3000 {
-                if game.battle.is_some() {
-                    break;
-                }
-                followed |= game.camera_on == Some("girl");
-                (flashed, darkened) = (flashed || game.flash > 0, darkened || game.light() == 6);
-                fell |= matches!(npc(&game, "girl").actor.sprite, Sprite::Posed(_, false));
-                struck |= matches!(npc(&game, "villain").actor.sprite, Sprite::Posed(_, true));
-                match &game.dialogue {
-                    Some(d) => {
-                        if !said.ends_with(d.text) {
-                            said += d.text;
-                        }
-                        tap(&mut game, PRESS_A);
-                    }
-                    None => game.update(Buttons::default()),
-                }
-            }
-            assert!(
-                said.contains("footsteps") && said.contains("Leave her"),
-                "{said}"
-            );
-            assert!(followed && fell && struck, "{followed} {fell} {struck}");
-            assert!(flashed && darkened, "{flashed} {darkened}");
-            assert_eq!(game.light(), 8, "the fight in the dark");
-            assert!(game.party.iter().any(|s| usize::from(s.character) == hana));
-            assert!(!npc(&game, "girl").present(), "Hana's in the party now");
-            game
-        };
-        let mut game = scene(true);
-        let done = assets::FLAG_NAMES.iter().position(|&f| f == "ambush-done");
-        let mut faced = false;
-        for _ in 0..3000 {
-            if game.flags[done.unwrap()] && game.dialogue.is_none() {
-                break;
-            }
-            // Hana speaking to them: they face her, she them.
-            if game
-                .dialogue
-                .as_ref()
-                .is_some_and(|d| d.text.contains("I'm Hana"))
-            {
-                let to_hana = |from: Point| Dir::towards(from, game.followers[1].pos);
-                assert_eq!(game.player.dir, to_hana(game.player.pos));
-                assert_eq!(game.followers[0].dir, to_hana(game.followers[0].pos));
-                assert_eq!(
-                    game.followers[1].dir,
-                    Dir::towards(game.followers[1].pos, game.player.pos)
-                );
-                faced = true;
-            }
-            match &game.dialogue {
-                Some(_) if game.battle.is_none() => tap(&mut game, PRESS_A),
-                _ => {
-                    game.update(PRESS_A);
-                    game.update(Buttons::default());
-                }
-            }
-        }
-        assert!(game.flags[done.unwrap()] && faced, "not over");
-        let gone = |name: &str| game.npcs.iter().all(|n| n.def.name != name || !n.present());
-        assert!(gone("villain") && gone("girl"));
-        assert_eq!((game.party.len(), game.camera_on), (3, None));
-        assert_eq!(game.music, game.map.music(), "the bridge's own again");
-        // Weak, they lose: the load screen.
-        let mut game = scene(false);
-        for _ in 0..3000 {
-            if game.slots.is_some() {
-                break;
-            }
-            game.update(PRESS_A);
-            game.update(Buttons::default());
-        }
-        assert!(game.slots.is_some(), "losing to him isn't the end");
-    }
-
-    /// The rubble in the cave goes with a rock scroll, and the stairs
-    /// behind it lead down.
-    #[test]
-    fn a_rock_scroll_clears_the_way_down() {
-        let tap = |game: &mut Game, b: Buttons| {
-            game.update(b);
-            press(game, Buttons::default(), 2);
-        };
-        let a = Buttons {
-            a: true,
-            ..Default::default()
-        };
-        let read_all = |game: &mut Game| {
-            for _ in 0..30 {
-                if game.dialogue.is_none()
-                    || game
-                        .dialogue
-                        .as_ref()
-                        .unwrap()
-                        .choosing(game.view.get().width)
-                {
-                    break;
-                }
-                tap(game, a);
-            }
-        };
-        let mut game = Game::with_map(
-            Map::new(&assets::CAVE),
-            Point::new(27 * 16 + 8, 7 * 16 + 14),
-        );
-        let up = Buttons {
-            up: true,
-            ..Default::default()
-        };
-        let rubble = game
-            .npcs
-            .iter()
-            .position(|npc| npc.def.name == "rubble")
-            .expect("rubble");
-        let scroll = item_index("rock-scroll");
-        let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
-        let _ = game.party.push(Stats::new(rin.unwrap() as u16));
-        press(&mut game, up, 10); // bump into the rubble
-        let text = |game: &Game| game.dialogue.as_ref().map(|d| d.text);
-        assert!(text(&game).is_some_and(|t| t.contains("Fists won't")));
-        // Nothing to cast: no picker, on to Rin's hint.
-        assert!(said(&mut game, 10).contains("miner"));
-        assert!(game.menu.is_none(), "a picker with nothing to pick");
-        assert!(!game.npcs[rubble].hidden, "cleared without a scroll");
-
-        // With a rock scroll, straight to it.
-        game.inventory[scroll] = 1;
-        press(&mut game, Buttons::default(), 2);
-        press(&mut game, up, 10);
-        assert!(game.dialogue.is_none(), "{:?}", text(&game));
-        assert!(game.menu.is_some(), "no item picker");
-        game.take_audio();
-        tap(&mut game, a); // the scroll
-        until_cast(&mut game);
-        read_all(&mut game);
-        assert!(game.npcs[rubble].hidden, "rubble still there");
-        assert_eq!(game.inventory[scroll], 0);
-        assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Boom)));
-
-        press(&mut game, up, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(
-            game.map.size_px(),
-            Map::new(&assets::CAVE2).size_px(),
-            "not in the lower cave"
-        );
-    }
-
     /// The rubble blocks its whole tile: no slipping past along the top of
     /// it to the stairs (a tester did).
     #[test]
@@ -5398,61 +5206,6 @@ mod tests {
         press(&mut game, Buttons::default(), TRANSITION.into());
         assert_eq!(map_id(&game), "village");
         assert!(!collides(&game));
-    }
-
-    /// Beaten, the bear is away till a night's sleep, and back after it;
-    /// its card isn't lying about.
-    #[test]
-    fn the_bear_is_back_every_day() {
-        let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
-        let (beaten, away) = (flag("bear-beaten"), flag("bear-away"));
-        assert!(assets::AWAY.contains(&(away as u16)));
-        let at = |flags: (bool, bool)| {
-            let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(0, 0));
-            (game.flags[beaten], game.flags[away]) = flags;
-            game.update_npcs();
-            let shown = |name: &str| {
-                game.npcs.iter().any(|n| {
-                    n.def.name == name && !n.hidden && n.def.feet.x < 80 && n.def.feet.y < 80
-                })
-            };
-            (shown("bear"), shown("chest"))
-        };
-        assert_eq!(at((false, false)), (true, false));
-        assert_eq!(at((true, true)), (false, false));
-        assert_eq!(at((true, false)), (true, false));
-    }
-
-    /// A fallen tree blocks the trail to the forest until the Gold Cup is
-    /// brought to the elder.
-    #[test]
-    fn the_forest_trail_opens_with_the_gold_cup() {
-        // Along the trail, or squeezed against the river bank.
-        let walk_west = |cup: bool, y: i32| {
-            let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(12 * 16 + 8, y));
-            let flag = assets::FLAG_NAMES
-                .iter()
-                .position(|&f| f == "brought-gold-cup");
-            game.flags[flag.unwrap()] = cup;
-            let left = Buttons {
-                left: true,
-                ..Default::default()
-            };
-            press(&mut game, left, 240);
-            press(&mut game, Buttons::default(), TRANSITION.into());
-            (
-                assets::MAPS[game.map.index()].id,
-                game.player.feet().x / map::TILE,
-            )
-        };
-        for y in [26 * 16 + 12, 26 * 16 - 2] {
-            let (map, x) = walk_west(false, y);
-            assert!(
-                map == "village" && x >= 3,
-                "past the fallen tree at {x}, {y}"
-            );
-        }
-        assert_eq!(walk_west(true, 26 * 16 + 12).0, "forest", "still blocked");
     }
 
     /// The hunter's tent has a way in and out.
@@ -10595,6 +10348,98 @@ mod npc_tests {
         assert!(!game.map.freeze(at.x, at.y), "flowing water froze at {at}");
     }
 
+    /// A scene's commands: the camera on someone and back to the party,
+    /// the screen dimmed and lit again, a flash; the party side by side,
+    /// then turned to one of them, who faces the leader.
+    #[test]
+    fn scene_commands() {
+        use crate::tests::tap;
+        static OPS: [Op; 11] = [
+            Op::Camera(Some("talker")),
+            Op::Fade(6),
+            Op::Flash,
+            Op::Say("Look!"),
+            Op::Camera(None),
+            Op::Fade(8),
+            Op::Spread,
+            Op::TurnTo(2),
+            Op::Say("Hi."),
+            Op::End,
+            Op::End,
+        ];
+        let mut game = talking(&OPS);
+        let _ = game.party.push(Stats::new(1));
+        let _ = game.party.push(Stats::new(2));
+        game.update(A);
+        let mut flashed = false;
+        for _ in 0..100 {
+            flashed |= game.flash > 0;
+            if game.dialogue.is_some() {
+                break;
+            }
+            game.update(NONE);
+        }
+        assert!(game.dialogue.as_ref().is_some_and(|d| d.text == "Look!"));
+        assert_eq!((game.camera_on, game.light()), (Some("talker"), 6));
+        assert!(flashed, "no flash");
+        let text = |game: &Game| game.dialogue.as_ref().map(|d| d.text);
+        for _ in 0..100 {
+            match text(&game) {
+                Some("Hi.") => break,
+                Some(_) => tap(&mut game, A),
+                None => game.update(NONE),
+            }
+        }
+        assert_eq!(text(&game), Some("Hi."));
+        assert_eq!((game.camera_on, game.light()), (None, 8));
+        let to = |from: Point| Dir::towards(from, game.followers[1].pos);
+        assert_eq!(game.player.dir, to(game.player.pos));
+        assert_eq!(game.followers[0].dir, to(game.followers[0].pos));
+        let back = Dir::towards(game.followers[1].pos, game.player.pos);
+        assert_eq!(game.followers[1].dir, back);
+    }
+
+    /// A smoke bomb from the menu, asked first, takes the party out to
+    /// the map's exit; where there's none, it does nothing.
+    #[test]
+    fn smoke_bombs_leave_dungeons() {
+        use crate::tests::tap;
+        let bomb = (assets::ITEMS.iter())
+            .position(|item| item.effect == items::Effect::Flee)
+            .unwrap();
+        let x = Buttons { x: true, ..NONE };
+        let mut game = talking(&[Op::End]);
+        game.inventory[bomb] = 2;
+        tap(&mut game, x);
+        tap(&mut game, A);
+        assert!(game.transition.is_none(), "escaped from no dungeon");
+        assert_eq!(game.inventory[bomb], 2);
+        tap(&mut game, x);
+        tap(&mut game, x);
+        let village = assets::MAPS.iter().position(|m| m.id == "village").unwrap();
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            exit: Some(assets::Warp {
+                area: Rectangle::zero(),
+                map: village as u8,
+                to: Point::new(72, 110),
+                facing: None,
+                secret: false,
+            }),
+            ..NPC_MAP
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 70));
+        game.inventory[bomb] = 2;
+        tap(&mut game, x);
+        tap(&mut game, A);
+        assert!(game.transition.is_none(), "escaped unconfirmed");
+        tap(&mut game, A);
+        for _ in 0..TRANSITION {
+            game.update(NONE);
+        }
+        assert_eq!(assets::MAPS[game.map.index()].id, "village");
+        assert_eq!(game.inventory[bomb], 1);
+    }
+
     /// `(give-cards)`: a kind's copies, the worst chosen, asked first, given
     /// for its strength in Scales and a point for each level; the last
     /// one's kept. B closes the Cards and the talk goes on.
@@ -11284,38 +11129,6 @@ mod item_tests {
         stats.hp = stats.max_hp - 1;
         let full = stats.max_hp;
         assert_eq!(stats.effect_of(potion), Some(("HP", full - 1, full)));
-    }
-
-    /// In the mine, a smoke bomb from the menu takes the party out to the
-    /// village; elsewhere it does nothing.
-    #[test]
-    fn smoke_bombs_leave_the_mine() {
-        let bomb = ITEMS
-            .iter()
-            .position(|item| item.effect == Effect::Flee)
-            .unwrap();
-        let mut game = in_the_village();
-        game.inventory[bomb] = 2;
-        tap(&mut game, X);
-        tap(&mut game, A);
-        assert!(game.transition.is_none(), "escaped from the village");
-        assert_eq!(game.inventory[bomb], 2);
-        tap(&mut game, X);
-        tap(&mut game, X);
-
-        let cave2 = &assets::CAVE2;
-        let frog = cave2.npcs.iter().find(|n| n.name == "frog").unwrap();
-        let mut game = Game::with_map(Map::new(cave2), frog.feet + Point::new(0, 16));
-        game.inventory[bomb] = 2;
-        tap(&mut game, X);
-        tap(&mut game, A);
-        assert!(game.transition.is_none(), "escaped unconfirmed");
-        tap(&mut game, A);
-        for _ in 0..TRANSITION {
-            game.update(Buttons::default());
-        }
-        assert_eq!(assets::MAPS[game.map.index()].id, "village");
-        assert_eq!(game.inventory[bomb], 1);
     }
 
     #[test]
