@@ -581,7 +581,7 @@ impl Play {
         let from = tile(self.game.player.feet());
         let path = (goals.iter())
             .find_map(|goals| path(from, goals, |t| open(goals, t)))
-            .ok_or("no way there")?;
+            .ok_or_else(|| format!("no way there from {:?}", self.game.player.feet()))?;
         for t in path {
             self.go(middle(t))?;
         }
