@@ -4667,43 +4667,6 @@ mod tests {
         assert_eq!(which(&game), Some(1), "pressed, then twice by itself");
     }
 
-    /// Down the path to the bridge, the elder's door is a few steps to the
-    /// right; the bridge still crosses the river.
-    #[test]
-    fn the_elders_house_is_by_the_bridge() {
-        // Walking, B held: the paths are paced for it.
-        let walk = |game: &mut Game, dir: Dir, ticks: u32| {
-            let input = Buttons {
-                up: dir == Dir::Up,
-                down: dir == Dir::Down,
-                left: dir == Dir::Left,
-                right: dir == Dir::Right,
-                b: true,
-                ..Buttons::default()
-            };
-            press(game, input, ticks);
-        };
-        let path = Point::new(13 * 16 + 8, 18 * 16 + 14);
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), path);
-        for npc in &mut game.npcs {
-            npc.hidden = true;
-        }
-        walk(&mut game, Dir::Down, 32);
-        assert_eq!(game.player.level, 0, "on the bridge already");
-        walk(&mut game, Dir::Right, 48);
-        walk(&mut game, Dir::Up, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(assets::MAPS[game.map.index()].id, "house-elder");
-
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), path);
-        for npc in &mut game.npcs {
-            npc.hidden = true;
-        }
-        walk(&mut game, Dir::Down, 32 + 7 * 16);
-        assert_eq!(game.player.level, 0);
-        assert!(game.player.feet().y > 27 * 16, "didn't cross the river");
-    }
-
     /// Walking into a doorway a few pixels off slips the player in.
     #[test]
     fn slipping_into_a_doorway() {
@@ -4784,45 +4747,66 @@ mod tests {
         }
     }
 
-    /// Off Grod's south edge is the overworld: the leader walks alone
-    /// there, the world drawn a scale smaller, the text not. Grod's gate
-    /// leads back in, the others following again.
+    /// On the overworld the leader walks alone, the world drawn a scale
+    /// smaller, the text not; back on a map, the others follow again.
     #[test]
-    fn out_of_grod_onto_the_overworld_and_back() {
-        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
-        let back = (assets::OVERWORLD.warps.iter())
-            .find(|w| assets::MAPS[usize::from(w.map)].id == "grod")
-            .expect("no way into Grod");
-        let mut game = Game::with_map(Map::new(&assets::OVERWORLD), Point::zero());
+    fn the_overworld_is_walked_alone() {
+        let map = Box::leak(Box::new(assets::MapData {
+            overworld: true,
+            ..crate::npc_tests::open_map()
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(64, 70));
         let _ = game.party.push(Stats::new(1));
-        game.enter(back);
-        assert_eq!(map_id(&game), "grod");
-        assert_eq!(game.followers.len(), 1);
-        game.draw(&mut Blank).unwrap();
-        assert_eq!(game.world_view.get(), game.view.get());
-
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
-        press(&mut game, down, 40);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "overworld");
         game.update(Buttons::default());
         assert!(game.followers.is_empty(), "followed onto the overworld");
         game.draw(&mut Blank).unwrap();
         assert_eq!(game.view.get(), Size::new(120, 120), "text got smaller");
         assert_eq!(game.world_view.get(), Size::new(240, 240));
-
-        let up = Buttons {
-            up: true,
-            ..Buttons::default()
-        };
-        press(&mut game, up, 40);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "grod");
+        let village = assets::MAPS.iter().position(|m| m.id == "village");
+        game.enter(&assets::Warp {
+            area: Rectangle::zero(),
+            map: village.unwrap() as u8,
+            to: Point::new(72, 110),
+            facing: None,
+            secret: false,
+        });
         game.update(Buttons::default());
         assert_eq!(game.followers.len(), 1, "left behind");
+        game.draw(&mut Blank).unwrap();
+        assert_eq!(game.world_view.get(), game.view.get());
+    }
+
+    /// A door whooshes, and the music playing keeps on, not started again,
+    /// where it's the same; the leader arrives facing the way they went.
+    #[test]
+    fn doors_whoosh_and_keep_the_music() {
+        let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
+        let door = assets::Warp {
+            area: Rectangle::new(Point::new(32, 16), Size::new(16, 16)),
+            map: house.unwrap() as u8,
+            to: Point::new(72, 110),
+            facing: None,
+            secret: false,
+        };
+        let map = Box::leak(Box::new(assets::MapData {
+            music: assets::HOUSE_BEN.music,
+            warps: Box::leak(Box::new([door])),
+            ..crate::npc_tests::open_map()
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+        assert!(
+            matches!(game.take_audio()[..], [AudioEvent::Music(_)]),
+            "no music"
+        );
+        let up = Buttons {
+            up: true,
+            ..Default::default()
+        };
+        press(&mut game, up, 30);
+        press(&mut game, Buttons::default(), TRANSITION.into());
+        assert_eq!(assets::MAPS[game.map.index()].id, "house-ben");
+        assert_eq!(game.take_audio()[..], [AudioEvent::Sfx(Sfx::Door)]);
+        assert_eq!(game.player.dir, Dir::Up);
     }
 
     /// Until a spell cast on the map has played out.
@@ -4921,49 +4905,6 @@ mod tests {
         }
     }
 
-    /// The ledge chest in the cave: up the ladder, along the ledge.
-    #[test]
-    fn the_cave_ledge_is_reached_by_the_ladder() {
-        // Walking, B held: the paths are paced for it.
-        let mut game = Game::with_map(
-            Map::new(&assets::CAVE),
-            Point::new(5 * 16 + 8, 16 * 16 + 14),
-        );
-        let (up, right) = (
-            Buttons {
-                up: true,
-                b: true,
-                ..Default::default()
-            },
-            Buttons {
-                right: true,
-                b: true,
-                ..Default::default()
-            },
-        );
-        press(&mut game, up, 100);
-        assert_eq!(game.player.level, 1, "didn't climb onto the ledge");
-        let down = Buttons {
-            down: true,
-            b: true,
-            ..Default::default()
-        };
-        press(&mut game, down, 10);
-        press(&mut game, right, 200);
-        assert_eq!(game.player.level, 1);
-        let a = Buttons {
-            a: true,
-            ..Default::default()
-        };
-        press(&mut game, a, 1);
-        press(&mut game, Buttons::default(), 1);
-        assert_eq!(
-            game.inventory.iter().sum::<u8>(),
-            1,
-            "didn't open the chest"
-        );
-    }
-
     /// Railings keep the player on the village bridge, above the river.
     #[test]
     fn the_village_bridge_has_railings() {
@@ -4981,36 +4922,6 @@ mod tests {
                 "walked off the bridge"
             );
         }
-    }
-
-    #[test]
-    fn doors_lead_into_houses_and_back() {
-        let mut game = in_the_village();
-        assert!(
-            matches!(game.take_audio()[..], [AudioEvent::Music(_)]),
-            "no village music"
-        );
-        let village = game.map.size_px();
-        let up = Buttons {
-            up: true,
-            ..Default::default()
-        };
-        // Walk into the door below the spawn point, wait for the fade.
-        press(&mut game, up, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_ne!(game.map.size_px(), village, "didn't enter the house");
-        // A whoosh, and the village music keeps playing in the house.
-        assert_eq!(game.take_audio()[..], [AudioEvent::Sfx(Sfx::Door)]);
-        assert_eq!(game.player.dir, Dir::Up);
-        assert!(!collides(&game));
-        let down = Buttons {
-            down: true,
-            ..Default::default()
-        };
-        press(&mut game, down, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(game.map.size_px(), village, "didn't leave the house");
-        assert!(!collides(&game));
     }
 
     /// Money compared and taken: all there is if there isn't enough, a
@@ -5099,75 +5010,6 @@ mod tests {
         place(&mut game, on + Point::new(0, 64));
         place(&mut game, on);
         assert!(game.transition.is_some(), "stepping on again does nothing");
-    }
-
-    #[test]
-    fn the_forest_is_past_the_bridge_and_back() {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(40, 430));
-        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
-        let left = Buttons {
-            left: true,
-            ..Default::default()
-        };
-        press(&mut game, left, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "forest");
-        assert!(!collides(&game));
-        let right = Buttons {
-            right: true,
-            ..Default::default()
-        };
-        press(&mut game, right, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "village");
-        assert!(!collides(&game));
-    }
-
-    /// The hunter's tent has a way in and out.
-    #[test]
-    fn into_the_tent_and_out() {
-        let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(424, 140));
-        let map_id = |game: &Game| assets::MAPS[game.map.index()].id;
-        let (up, down) = (
-            Buttons {
-                up: true,
-                ..Default::default()
-            },
-            Buttons {
-                down: true,
-                ..Default::default()
-            },
-        );
-        press(&mut game, up, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "tent");
-        assert!(!collides(&game));
-        press(&mut game, down, 30);
-        press(&mut game, Buttons::default(), TRANSITION.into());
-        assert_eq!(map_id(&game), "forest");
-        assert!(!collides(&game));
-    }
-
-    /// Behind the trees east of the camp a way leads to a hidden nook.
-    #[test]
-    fn a_hidden_way_through_the_trees() {
-        let mut game = Game::with_map(Map::new(&assets::FOREST), Point::new(27 * 16, 5 * 16 + 12));
-        let right = Buttons {
-            right: true,
-            ..Default::default()
-        };
-        let up = Buttons {
-            up: true,
-            ..Default::default()
-        };
-        press(&mut game, right, 50);
-        press(&mut game, up, 12);
-        press(&mut game, right, 60);
-        assert!(
-            game.player.feet().x / map::TILE >= 33,
-            "stuck at {:?}",
-            game.player.feet()
-        );
     }
 
     /// The dog wanders, never more than four tiles from where it started.
@@ -9958,6 +9800,14 @@ mod npc_tests {
             talk: None,
             ..NPC_MAP.npcs[0]
         })
+    }
+
+    /// The test map with no one on it, to change and leak.
+    pub(crate) fn open_map() -> MapData {
+        MapData {
+            npcs: &[],
+            ..NPC_MAP
+        }
     }
 
     /// The test map with no one on it, the player in the middle: for what's

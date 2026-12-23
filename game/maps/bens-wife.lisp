@@ -101,3 +101,14 @@
   (interact)
   (expect (said "ripe already"))
   (expect (not (has heal-scroll))))
+
+(test "the door from the village, and out again"
+  (map village)
+  (at house-ben-door)
+  (press up 30)
+  (wait 40)
+  (expect (on-map house-ben))
+  (walk-to 4 7)
+  (press down 30)
+  (wait 40)
+  (expect (on-map village)))
