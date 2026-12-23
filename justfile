@@ -74,3 +74,9 @@ size *args: (firmware args)
     if [ -f web/web.wasm ]; then
         printf 'web   %8.0f KB\n' "$(($(wc -c < web/web.wasm) / 1024))"
     fi
+
+# Saves pictures of the game's screens in target/shots, or only of those a script's tests take (`(shot name)`)
+[group('check')]
+shots $SCRIPT_TEST_FILE="" $SCRIPT_TEST_NAME="":
+    mkdir -p target/shots
+    SHOTS_DIR={{justfile_directory()}}/target/shots cargo test -q -p game -- tests_in_scripts title_shot

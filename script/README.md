@@ -1459,6 +1459,8 @@ one named. Steps:
 - `(answer "choice")`: the choice with that in it, then on as `interact`.
 - `(enter (up down a))`: these buttons on the keypad up, then on as
   `interact`.
+- `(shot name)`: a picture of the screen, `name.png`, for `just shots`
+  (in `target/shots`); else nothing.
 - `(press button)`, `(press button ticks)`: down, left, right, up, a, b, x
   or y, held for a tick or so many.
 - `(push dir)`: walking into a block that way till it slides.

@@ -3072,6 +3072,8 @@ pub enum TestDoes {
     Tune(Vec<u8>),
     /// These buttons pressed on the keypad up, a code.
     Enter(Vec<u8>),
+    /// A picture of the screen so named saved, when they're asked for.
+    Shot(String),
     /// The skill learnt, mastered or not, by the leader or a party member.
     Learn {
         skill: String,
@@ -3296,6 +3298,7 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             ("cast", [skill]) => TestDoes::Cast(symbol(skill)?.to_owned()),
             ("play", [Expr::List(list, at)]) => TestDoes::Tune(notes(list, *at)?),
             ("enter", [Expr::List(list, at)]) => TestDoes::Enter(code(list, *at)?),
+            ("shot", [name]) => TestDoes::Shot(symbol(name)?.to_owned()),
             ("play", [song]) => TestDoes::Play(symbol(song)?.to_owned()),
             ("learn" | "master", [skill, who @ ..]) if who.len() <= 1 => TestDoes::Learn {
                 skill: symbol(skill)?.to_owned(),
@@ -3319,8 +3322,8 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             }
             (
                 "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "enter"
-                | "learn" | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "wear"
-                | "wound" | "sleep" | "fight" | "expect",
+                | "shot" | "learn" | "master" | "learn-song" | "no-monsters" | "seed" | "pick"
+                | "wear" | "wound" | "sleep" | "fight" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),

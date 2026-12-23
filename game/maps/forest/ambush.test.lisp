@@ -7,6 +7,8 @@
   (interact)
   (expect (said "Leave her"))
   (expect (up fight))
+  (wait 90)
+  (shot battle)
   (fight win)
   (expect (said "I'm Hana"))
   (expect (and (in-party hana) ambush-done))

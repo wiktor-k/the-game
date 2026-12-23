@@ -52,4 +52,6 @@
   (at hunter)
   (interact)
   (answer "{cards}")
-  (expect (up cards)))
+  (expect (up cards))
+  (wait 90)
+  (shot cards))

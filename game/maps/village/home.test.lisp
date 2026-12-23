@@ -1,0 +1,48 @@
+; Pictures of the game's screens, for `just shots`. They're tests too: each
+; scene has to come about.
+
+(test "the menu, each tab, and a picker"
+  (join rin)
+  (give card-case)
+  (give apple onigiri sword fishing-rod shrimp fire-scroll pan-flute amulet)
+  (give slime-card bat-card snake-card)
+  (learn fire)
+  (press x)
+  (wait 20)
+  (shot items)
+  (press right)
+  (wait 10)
+  (shot equip)
+  (press a)
+  (press a)
+  (wait 10)
+  (shot picker)
+  (press b)
+  (press b)
+  (press right)
+  (wait 10)
+  (shot skills)
+  (press right)
+  (wait 10)
+  (shot status))
+
+(test "a talk, and a question"
+  (at Mom)
+  (press a)
+  (wait 60)
+  (shot talk)
+  (give gold-cup)
+  (set got-allowance)
+  (interact)
+  (shot question))
+
+(test "the flute, a song chosen"
+  (give pan-flute)
+  (learn-song lullaby)
+  (learn-song joy)
+  (press x)
+  (press a)
+  (press a)
+  (wait 20)
+  (expect (up flute))
+  (shot flute))

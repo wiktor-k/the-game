@@ -51,6 +51,8 @@ mod scaled;
 mod scene;
 #[cfg(test)]
 mod scripted;
+#[cfg(test)]
+mod shots;
 mod skills;
 mod sweep;
 #[cfg(test)]

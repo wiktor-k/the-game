@@ -12,6 +12,10 @@ heapless = "0.9"
 # Float maths without std, for the start screen's cube.
 libm = "0.2"
 
+[dev-dependencies]
+# Pictures of the screen, see src/shots.rs.
+png = "0.18"
+
 [build-dependencies]
 hound = "3.5.1"
 lewton = "0.10.2"

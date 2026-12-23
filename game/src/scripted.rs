@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons, Game, actor::Actor, actor::Dir, assets, flute, map, map::Map, menu, npc::Npc,
-    npc::NpcDef, npc::Shop,
+    npc::NpcDef, npc::Shop, shots::shot,
 };
 
 /// A test from an NPC's script.
@@ -65,6 +65,8 @@ pub enum Does {
     Tune(&'static [u8]),
     /// These buttons on the keypad up, a code.
     Enter(&'static [u8]),
+    /// The screen saved, see [`crate::shots`].
+    Shot(&'static str),
     Learn {
         skill: usize,
         mastered: bool,
@@ -248,6 +250,7 @@ impl Play {
                 | Does::FullHp(_)
                 | Does::Foes(..)
                 | Does::Offers(..)
+                | Does::Shot(_)
         ) {
             self.settle();
             self.heard.clear();
@@ -283,6 +286,10 @@ impl Play {
             Does::Play(song) => self.play(Some(song), assets::SONGS[song].notes),
             Does::Tune(notes) => self.play(None, notes),
             Does::Enter(code) => self.enter(code),
+            Does::Shot(name) => {
+                shot(&mut self.game, name);
+                Ok(())
+            }
             Does::Learn {
                 skill,
                 mastered,

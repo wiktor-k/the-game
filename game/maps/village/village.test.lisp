@@ -73,6 +73,7 @@
   (expect (not (has dew-ring)))
   (interact)
   (press up)
+  (shot keypad)
   (press b)
   (expect (not (has dew-ring)))
   (interact)
@@ -123,3 +124,11 @@
   (interact)
   (expect (said "no Silver Cup"))
   (expect (has-card larva-card)))
+
+(test "a line cast in the river"
+  (give fishing-rod worms)
+  (at 20 22)
+  (press down 20)
+  (press a 40)
+  (wait 60)
+  (shot fishing))

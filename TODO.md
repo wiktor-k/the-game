@@ -9,12 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- `just shots` (agreed 2026-12-23): a `shots` binary in `sim` rendering a
-  fixed set of scenes to PNGs in `target/shots/`, never committed: the
-  title, the menu's tabs and pickers, a dialogue, a battle, fishing, the
-  flute, a game of cards. Scenes the public API doesn't reach set up by
-  functions behind a `shots` feature of `game`, instead of the temporary
-  `pub fn`s; AGENTS.md's Screenshots section to match.
 - Record and replay (agreed 2026-12-23): a development tool in the
   simulator and the web version, recording only when asked (`--record
   run.rec` in the simulator; `?record` in the web version's address, a

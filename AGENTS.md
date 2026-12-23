@@ -103,9 +103,9 @@ Text in the game:
 
 ## Screenshots
 
-The game draws into any `embedded-graphics` target, so a screenshot is a
-small binary, outside the repository, that depends on `game` and
-`embedded-graphics-simulator`, sets up a `Game`, runs `update` and saves
-a `SimulatorDisplay` as PNG. To set up a scene the public API doesn't
-reach, add a temporary `pub fn` to `game/src/lib.rs`, and remove it
-before committing. The simulator (`cargo run`) is for playing.
+`just shots` saves pictures of the screens in `target/shots/` (never
+committed): those of the tests' `(shot name)` steps. For a new one, set
+the scene up in a test, `(give …)`, `(at …)`, `(press x)`, and end it
+with `(shot name)`; keep it if it's worth looking at again, the menus'
+are in `game/maps/village/home.test.lisp`. `just shots file.lisp "test"`
+takes only that test's. The simulator (`cargo run`) is for playing.
