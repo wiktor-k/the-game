@@ -335,10 +335,10 @@ pub fn own_const_at(src: &str, name: &str) -> Option<(usize, usize)> {
     })
 }
 
-/// What `{name}` says, to show: the script `src`'s own const first.
-pub fn describe_name(name: &str, src: &str, data: &Data) -> Option<String> {
-    if let Some((_, text)) = own_consts(src).iter().find(|(id, _)| id == name) {
-        return Some(format!("**{text}** (this file)"));
+/// What `{name}` says, to show: the script's `own` consts first.
+pub fn describe_name(name: &str, own: &[(String, String)], data: &Data) -> Option<String> {
+    if let Some((_, text)) = own.iter().find(|(id, _)| id == name) {
+        return Some(format!("**{text}** (this script)"));
     }
     if let Some((_, text)) = data.consts.iter().find(|(id, _)| id == name) {
         return Some(format!("**{text}** (`consts.lisp`)"));
@@ -347,21 +347,79 @@ pub fn describe_name(name: &str, src: &str, data: &Data) -> Option<String> {
     Some(format!("**{}** (a character's name)", c.name))
 }
 
-/// What could go in `{…}` in the script `src`: its own consts, the
-/// consts, then the characters' names.
-pub fn names(src: &str, data: &Data) -> Vec<CompletionItem> {
+/// What could go in `{…}` in a script: its `own` consts, the consts,
+/// then the characters' names.
+pub fn names(own: &[(String, String)], data: &Data) -> Vec<CompletionItem> {
     let item = |label: &str, detail: &str, k| CompletionItem {
         label: label.to_owned(),
         kind: Some(k),
         detail: Some(detail.to_owned()),
         ..CompletionItem::default()
     };
-    let own = own_consts(src);
     let consts = (own.iter().chain(&data.consts))
         .map(|(id, text)| item(id, text, CompletionItemKind::CONSTANT));
     let characters =
         (data.characters.iter()).map(|c| item(&c.id, &c.name, CompletionItemKind::CLASS));
     consts.chain(characters).collect()
+}
+
+/// The text of the string `at` bytes into `src` is in, between its
+/// quotes, from and to (bytes): if it's something said or a choice, not a
+/// name, a file, a test's name or just a `{name}`.
+pub fn text_at(src: &str, at: usize) -> Option<(usize, usize)> {
+    let (head, n, parent, word) = context(src, at);
+    if !word.starts_with('"') {
+        return None;
+    }
+    if let Some(head) = head.as_deref() {
+        let named = script::arg(Some(head), n, parent.as_deref()).is_some();
+        if named || matches!((head, n), ("include" | "const", _) | ("test", 0)) {
+            return None;
+        }
+    }
+    let start = at - word.len() + 1;
+    let end = at + src[at..].find(['"', '\n'])?;
+    let text = &src[start..end];
+    let name = text.starts_with('{') && text.find('}') == Some(text.len() - 1);
+    (src[end..].starts_with('"') && !text.is_empty() && !name).then_some((start, end))
+}
+
+/// An id for a const with `text`: its first words in lowercase, joined
+/// with `-`, and a number after if `taken`.
+pub fn const_id(text: &str, taken: impl Fn(&str) -> bool) -> String {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .take(3)
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let id = match words.join("-") {
+        id if id.is_empty() => "text".to_owned(),
+        id => id,
+    };
+    (1..)
+        .map(|n| match n {
+            1 => id.clone(),
+            n => format!("{id}-{n}"),
+        })
+        .find(|id| !taken(id))
+        .unwrap_or(id)
+}
+
+/// Where a new `(const …)` line goes in the script `src`, in bytes, and
+/// what to put there for it, `line`: after its consts, else after the
+/// comment at its top, a blank line between it and the rest.
+pub fn add_const(src: &str, line: &str) -> (usize, String) {
+    let lines: Vec<&str> = src.split_inclusive('\n').collect();
+    let at = |n: usize| lines[..n].iter().map(|l| l.len()).sum::<usize>();
+    let blank = |n: usize| lines.get(n).is_some_and(|l| l.trim().is_empty());
+    if let Some(last) = lines.iter().rposition(|l| l.starts_with("(const ")) {
+        return (at(last + 1), format!("{line}\n"));
+    }
+    let top = lines.iter().take_while(|l| l.starts_with(';')).count();
+    let before = if top > 0 { "\n" } else { "" };
+    let after = if blank(top) { "" } else { "\n" };
+    (at(top), format!("{before}{line}\n{after}"))
 }
 
 /// Where `{name}` is in `src`: line and column (bytes) of the name, from 0.
@@ -817,6 +875,68 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
         let (path, ..) = name_definition(&root, "rin").unwrap();
         assert!(path.ends_with("party.lisp"));
+    }
+
+    /// Something said or a choice is text to make a const of; a name, a
+    /// file, a test's name, a `{name}` or what's outside a string isn't.
+    #[test]
+    fn texts_to_make_consts_of() {
+        let text = |src: &str| {
+            let at = src.find('|').unwrap();
+            let src = src.replace('|', "");
+            text_at(&src, at).map(|(from, to)| src[from..to].to_owned())
+        };
+        assert_eq!(text("(say \"Hel|lo\" \"x\")"), Some("Hello".into()));
+        assert_eq!(text("(say \"x\" \"|Bye\")"), Some("Bye".into()));
+        assert_eq!(
+            text("(ask \"?\" (\"Le|ave\" (break)))"),
+            Some("Leave".into())
+        );
+        assert_eq!(text("(answer \"Hi, {rin}|\")"), Some("Hi, {rin}".into()));
+        for src in [
+            "(music \"22 - Dr|eam\")",
+            "(include \"a.l|isp\")",
+            "(test \"na|me\" (answer \"x\"))",
+            "(answer \"{le|ave}\")",
+            "(say \"x\") |",
+        ] {
+            assert_eq!(text(src), None, "{src}");
+        }
+    }
+
+    /// A const's id: the text's first words; numbered if taken.
+    #[test]
+    fn const_ids() {
+        assert_eq!(const_id("Give cards", |_| false), "give-cards");
+        assert_eq!(
+            const_id("Cards, wares, or a game?", |_| false),
+            "cards-wares-or"
+        );
+        assert_eq!(const_id("Yes!", |id| id == "yes"), "yes-2");
+        assert_eq!(const_id("...", |_| false), "text");
+    }
+
+    /// A new const goes after the others, else after the comment at the
+    /// top, with a blank line before the rest.
+    #[test]
+    fn where_consts_go() {
+        let add = |src: &str| {
+            let (at, text) = add_const(src, "(const b \"B\")");
+            format!("{}{text}{}", &src[..at], &src[at..])
+        };
+        assert_eq!(
+            add("(const a \"A\")\n\n(on start)\n"),
+            "(const a \"A\")\n(const b \"B\")\n\n(on start)\n"
+        );
+        assert_eq!(
+            add("; Hi.\n(on start)\n"),
+            "; Hi.\n\n(const b \"B\")\n\n(on start)\n"
+        );
+        assert_eq!(
+            add("; Hi.\n\n(on start)\n"),
+            "; Hi.\n\n(const b \"B\")\n\n(on start)\n"
+        );
+        assert_eq!(add("(on start)\n"), "(const b \"B\")\n\n(on start)\n");
     }
 
     /// A flag read that nothing sets; not one that's set, nor the game's.

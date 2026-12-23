@@ -3,8 +3,8 @@
 //! with the game's data), completion (commands, and the game's ids where
 //! they go, see [`complete`]), hover (a command's section of the README,
 //! an id's name and stats), go to definition, references (an id's or
-//! flag's uses in the scripts and maps) and formatting (as `script`'s
-//! `fmt`).
+//! flag's uses in the scripts and maps), "Extract const" and formatting
+//! (as `script`'s `fmt`).
 //!
 //! It speaks LSP over standard input and output; see `README.md` for
 //! editors.
@@ -112,7 +112,7 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                         let at = params.text_document_position_params;
                         let found = (open.get(&at.text_document.uri))
                             .zip(at.text_document.uri.to_file_path().ok())
-                            .and_then(|(src, path)| definition(&path, src, at.position));
+                            .and_then(|(src, path)| definition(&path, src, at.position, &open));
                         Response::new_ok(request.id, found.map(GotoDefinitionResponse::Scalar))
                     }
                     References::METHOD => {
@@ -130,7 +130,15 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                             (open.get(&uri))
                                 .zip(uri.to_file_path().ok())
                                 .map(|(src, path)| {
-                                    fixes(&path, &uri, src, &params.context.diagnostics, &open)
+                                    let mut found =
+                                        fixes(&path, &uri, src, &params.context.diagnostics, &open);
+                                    found.extend(extract_const(
+                                        &path,
+                                        src,
+                                        params.range.start,
+                                        &open,
+                                    ));
+                                    found
                                 });
                         Response::new_ok(request.id, found)
                     }
@@ -254,7 +262,9 @@ fn completions(
     // In text, after a `{`: the names it can be.
     if complete::placeholder_begun(src, at).is_some() {
         return root.map_or_else(Vec::new, |root| {
-            complete::names(src, &data(root, &files(open)))
+            let files = files(open);
+            let own = own_consts(&script_files(root, path, src, &files));
+            complete::names(&own, &data(root, &files))
         });
     }
     let (head, n, parent, _) = complete::context(src, at);
@@ -281,9 +291,13 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
     let root = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())?;
-    let data = data(root, &files(open));
+    let files = files(open);
+    let data = data(root, &files);
     let text = match complete::placeholder(src, at) {
-        Some((_, name)) => complete::describe_name(name, src, &data)?,
+        Some((_, name)) => {
+            let own = own_consts(&script_files(root, path, src, &files));
+            complete::describe_name(name, &own, &data)?
+        }
         None => {
             let (start, word) = complete::word_at(src, at)?;
             // Where a form starts: a command.
@@ -301,8 +315,13 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
 }
 
 /// Where the word at `position` in `src` is defined, see
-/// [`complete::definition`].
-fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
+/// [`complete::definition`]; a `{name}`, in the script's own files first.
+fn definition(
+    path: &Path,
+    src: &str,
+    position: Position,
+    open: &HashMap<Url, String>,
+) -> Option<Location> {
     let at = offset(src, position);
     // An included file: it, from the top.
     if complete::context(src, at).0.as_deref() == Some("include") {
@@ -320,10 +339,15 @@ fn definition(path: &Path, src: &str, position: Position) -> Option<Location> {
     let root = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())?;
-    let own =
-        complete::placeholder(src, at).and_then(|(_, name)| complete::own_const_at(src, name));
+    let own = complete::placeholder(src, at).and_then(|(_, name)| {
+        let files = script_files(root, path, src, &files(open));
+        files.into_iter().find_map(|(file, text)| {
+            let (n, i) = complete::own_const_at(&text, name)?;
+            Some((file, n, i))
+        })
+    });
     let (file, n, i) = match complete::placeholder(src, at) {
-        Some(_) if let Some((n, i)) = own => (path.to_path_buf(), n, i),
+        Some(_) if let Some(own) = own => own,
         Some((_, name)) => complete::name_definition(root, name)?,
         None => {
             let (start, word) = complete::word_at(src, at)?;
@@ -1228,17 +1252,131 @@ fn includer(
     let mut found = Vec::new();
     scripts(root, &mut found);
     found.into_iter().filter(|p| !same(p, path)).find_map(|p| {
-        let src = open
-            .get(&p)
-            .cloned()
-            .or_else(|| std::fs::read_to_string(&p).ok())?;
+        let src = text_of(&p, open)?;
         let dir = p.parent()?;
-        let includes = src.split("(include \"").skip(1);
-        let mut files = includes.filter_map(|rest| rest.split('"').next());
-        files
-            .any(|file| same(&dir.join(file), path))
-            .then_some((p, src))
+        let included = includes(&src).any(|file| same(&dir.join(file), path));
+        included.then_some((p, src))
     })
+}
+
+/// The text of `file`: as it's open if it is, else as saved.
+fn text_of(file: &Path, open: &HashMap<PathBuf, String>) -> Option<String> {
+    let opened = open.get(file).or_else(|| {
+        let mut all = open.iter();
+        all.find_map(|(path, text)| same(path, file).then_some(text))
+    });
+    opened
+        .cloned()
+        .or_else(|| std::fs::read_to_string(file).ok())
+}
+
+/// The files `(include "…")` in `src` names.
+fn includes(src: &str) -> impl Iterator<Item = &str> {
+    let after = src.split("(include \"").skip(1);
+    after.filter_map(|rest| rest.split('"').next())
+}
+
+/// The files of the script the file at `path`, `src`, is part of, each
+/// with its text (an open one's as edited): the script including it if
+/// one does, else it, then what that includes.
+fn script_files(
+    root: &Path,
+    path: &Path,
+    src: &str,
+    open: &HashMap<PathBuf, String>,
+) -> Vec<(PathBuf, String)> {
+    let top = includer(root, path, open).unwrap_or_else(|| (path.to_path_buf(), src.to_owned()));
+    let mut found = vec![top];
+    let mut next = 0;
+    // As deep as the compiler goes, and no further on a loop.
+    while next < found.len() && found.len() < 16 {
+        let (file, text) = found[next].clone();
+        next += 1;
+        let dir = file.parent().unwrap_or(Path::new(""));
+        for name in includes(&text) {
+            let file = dir.join(name);
+            if found.iter().any(|(f, _)| same(f, &file)) {
+                continue;
+            }
+            let text = match same(&file, path) {
+                true => Some(src.to_owned()),
+                false => text_of(&file, open),
+            };
+            found.extend(text.map(|text| (file, text)));
+        }
+    }
+    found
+}
+
+/// The `(const …)` of a script's `files`, see [`script_files`].
+fn own_consts(files: &[(PathBuf, String)]) -> Vec<(String, String)> {
+    (files.iter())
+        .flat_map(|(_, text)| complete::own_consts(text))
+        .collect()
+}
+
+/// "Extract const" on the text `at` in `src`, the file at
+/// `path`: a `(const id "text")` at the top of the script it's part of,
+/// and `{id}` for the text wherever it's said or a choice in the script's
+/// files, its tests too; the const already there if one has the text.
+fn extract_const(
+    path: &Path,
+    src: &str,
+    at: Position,
+    open: &HashMap<Url, String>,
+) -> Option<CodeActionOrCommand> {
+    let root = path
+        .ancestors()
+        .find(|dir| dir.join("items.lisp").is_file())?;
+    let (from, to) = complete::text_at(src, offset(src, at))?;
+    let text = &src[from..to];
+    let opened = files(open);
+    let files = script_files(root, path, src, &opened);
+    let own = own_consts(&files);
+    let data = data(root, &opened);
+    let have = own
+        .iter()
+        .find(|(_, t)| t == text)
+        .map(|(id, _)| id.clone());
+    let id = have.clone().unwrap_or_else(|| {
+        complete::const_id(text, |id| {
+            (own.iter().chain(&data.consts)).any(|(n, _)| n == id)
+                || data.characters.iter().any(|c| c.id == id)
+        })
+    });
+    let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
+    for (n, (file, content)) in files.iter().enumerate() {
+        let mut edits = Vec::new();
+        if n == 0 && have.is_none() {
+            let (at, line) = complete::add_const(content, &format!("(const {id} \"{text}\")"));
+            let at = position(content, at);
+            edits.push(TextEdit::new(Range::new(at, at), line));
+        }
+        let quoted = format!("\"{text}\"");
+        for (at, _) in content.match_indices(&quoted) {
+            if complete::text_at(content, at + 1) == Some((at + 1, at + quoted.len() - 1)) {
+                let range = Range::new(
+                    position(content, at + 1),
+                    position(content, at + quoted.len() - 1),
+                );
+                edits.push(TextEdit::new(range, format!("{{{id}}}")));
+            }
+        }
+        // As the editor has it, if it's open.
+        let uri = (open.keys())
+            .find(|uri| uri.to_file_path().is_ok_and(|p| same(&p, file)))
+            .cloned()
+            .or_else(|| Url::from_file_path(file.canonicalize().unwrap_or(file.clone())).ok())?;
+        if !edits.is_empty() {
+            changes.entry(uri).or_default().extend(edits);
+        }
+    }
+    Some(CodeActionOrCommand::CodeAction(CodeAction {
+        title: format!("Extract const {id}"),
+        kind: Some(CodeActionKind::REFACTOR_EXTRACT),
+        edit: Some(WorkspaceEdit::new(changes)),
+        ..CodeAction::default()
+    }))
 }
 
 #[cfg(test)]
@@ -1346,7 +1484,7 @@ mod tests {
         // Ctrl+click on the name.
         let line = src.lines().count() - 1;
         let at = Position::new(line as u32, 12);
-        let to = definition(&monsters, &src, at).unwrap();
+        let to = definition(&monsters, &src, at, &HashMap::new()).unwrap();
         assert_eq!(
             to.uri.to_file_path().unwrap(),
             extra.canonicalize().unwrap()
@@ -1462,7 +1600,8 @@ mod tests {
     #[test]
     fn goes_to_definitions() {
         let path = game("maps/new.lisp");
-        let found = definition(&path, "(give apple)", Position::new(0, 8)).unwrap();
+        let found =
+            definition(&path, "(give apple)", Position::new(0, 8), &HashMap::new()).unwrap();
         assert!(
             found.uri.path().ends_with("game/items.lisp"),
             "{}",
@@ -1493,12 +1632,83 @@ mod tests {
         assert!(references(&path, "(say \"x\")", Position::new(0, 2), &HashMap::new()).is_empty());
     }
 
+    /// In a test file, `{name}` is the script's own: completed, shown and
+    /// found where the script that includes it defines it.
+    #[test]
+    fn test_files_complete_their_scripts_consts() {
+        let path = game("maps/forest/snake.test.lisp");
+        let src = "(test \"x\" (answer \"{le";
+        let found = completions(&path, src, Position::new(0, 24), &HashMap::new());
+        assert!(found.iter().any(|c| c.label == "leave"), "not completed");
+        let src = "(test \"x\" (answer \"{leave}\"))";
+        let shown =
+            match hover(&path, src, Position::new(0, 22), &HashMap::new()).map(|h| h.contents) {
+                Some(HoverContents::Markup(m)) => m.value,
+                _ => String::new(),
+            };
+        assert_eq!(shown, "**Leave** (this script)");
+        let found = definition(&path, src, Position::new(0, 22), &HashMap::new()).unwrap();
+        assert!(
+            found.uri.path().ends_with("forest/snake.lisp"),
+            "{}",
+            found.uri
+        );
+    }
+
+    /// "Extract const" in a test file: the const at the top of its script,
+    /// `{id}` for the text there and in the tests; on a name, none.
+    #[test]
+    fn extracting_a_const() {
+        let (script, tests) = (
+            game("maps/forest/snake.lisp"),
+            game("maps/forest/snake.test.lisp"),
+        );
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        // As if `leave` weren't one yet.
+        let in_script = read(&script)
+            .replace("(const leave \"Leave\")\n", "")
+            .replace("{leave}", "Leave");
+        let in_tests = read(&tests).replace("{leave}", "Leave");
+        let uri = |path: &Path| Url::from_file_path(path.canonicalize().unwrap()).unwrap();
+        let open = HashMap::from([
+            (uri(&script), in_script.clone()),
+            (uri(&tests), in_tests.clone()),
+        ]);
+        let at = position(&in_tests, in_tests.find("\"Leave\"").unwrap() + 2);
+        let Some(CodeActionOrCommand::CodeAction(action)) =
+            extract_const(&tests, &in_tests, at, &open)
+        else {
+            panic!("no action");
+        };
+        assert_eq!(action.title, "Extract const leave");
+        let changes = action.edit.unwrap().changes.unwrap();
+        let apply = |path: &Path, src: &str| {
+            let mut edits = changes[&uri(path)].clone();
+            edits.sort_by_key(|e| (e.range.start.line, e.range.start.character));
+            let mut out = src.to_owned();
+            for edit in edits.iter().rev() {
+                let range = offset(&out, edit.range.start)..offset(&out, edit.range.end);
+                out.replace_range(range, &edit.new_text);
+            }
+            out
+        };
+        // The new one after the others.
+        let leave = "(const leave \"Leave\")\n";
+        let wares = "(const wares \"Wares\")\n";
+        let expected =
+            (read(&script).replace(leave, "")).replace(wares, &format!("{wares}{leave}"));
+        assert_eq!(apply(&script, &in_script), expected);
+        assert_eq!(apply(&tests, &in_tests), read(&tests));
+        let on_name = position(&in_tests, in_tests.find("card-case").unwrap());
+        assert!(extract_const(&tests, &in_tests, on_name, &open).is_none());
+    }
+
     /// `{rin}` in text: the name, from party.lisp.
     #[test]
     fn names_in_text() {
         let path = game("maps/new.lisp");
         let src = "(say \"Hey, {rin}!\")";
-        let found = definition(&path, src, Position::new(0, 13)).unwrap();
+        let found = definition(&path, src, Position::new(0, 13), &HashMap::new()).unwrap();
         assert!(
             found.uri.path().ends_with("game/party.lisp"),
             "{}",

@@ -14,6 +14,11 @@ A language server for the game's scripts, the `.lisp` files under `game/`
 - Quick fixes: "Did you mean …?" for an unknown item, monster, character,
   sound, card, skill or command, or a flag never set: the nearest real
   ones of its kind.
+- Extract const, on something said or a choice: `(const id "Text")` at
+  the top of the script (the one including the file, for a test file),
+  after its other consts, and `"{id}"` for that text wherever it's said,
+  a choice or answered in the script and what it includes; the id from
+  the text's first words, the const already there if one has that text.
 - Completion: commands where a form starts (from `script/README.md`'s
   sections, shown alongside), and the game's ids where commands take them:
   items after `(give `, flags after `(set `, monsters in `(fight npc `,
@@ -29,9 +34,10 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   `script/README.md`.
 - References: everywhere an id or flag is used, whole, in the scripts and
   maps (`.tmx` too), open files as they're being written.
-- Names in text, `{rin}`: go to their definition (the file's own
-  `(const …)`, `consts.lisp`, else a character in `party.lisp`, as the
-  compiler looks), what they say on hover, their uses as references, and
+- Names in text, `{rin}`: go to their definition (the script's own
+  `(const …)`, in what it includes too, and in the script including a test
+  file; `consts.lisp`, else a character in `party.lisp`, as the compiler
+  looks), what they say on hover, their uses as references, and
   completion after a `{`. An inlay hint after a const's name shows its
   text, cut short.
 - Outline: a file's forms, `on start`, `on event chase`, or the id each
