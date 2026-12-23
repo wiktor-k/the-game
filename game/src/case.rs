@@ -180,6 +180,21 @@ pub struct Case {
 }
 
 impl Case {
+    /// The Cards opened on a `card`'s kind, index into `CARDS`.
+    pub fn at(card: usize) -> Self {
+        let grid = Grid {
+            cursor: card,
+            ..Grid::default()
+        };
+        Self { grid, which: None }
+    }
+
+    /// The kind with the cursor, index into `CARDS`.
+    #[cfg(test)]
+    pub fn card(&self) -> usize {
+        self.grid.cursor
+    }
+
     /// Whether the cards of a kind are being browsed: B goes back to the
     /// grid then, not out.
     pub fn browsing(&self) -> bool {

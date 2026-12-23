@@ -377,17 +377,13 @@ enum Note {
 }
 
 impl Note {
-    /// What X opens the bag on while it's up, or a moment after: the item
-    /// it's about, the Cards for cards.
-    fn item(&self) -> Option<usize> {
-        let gain = match self {
+    /// What X opens the bag on while it's up, or a moment after: what
+    /// it's about, see [`Game::recent`].
+    fn gain(&self) -> Option<Gain> {
+        match self {
             Note::Got(gain, _) => Some(*gain),
             Note::Line(.., gain) => *gain,
-        };
-        gain.map(|gain| match gain {
-            Gain::Item(item) => item,
-            Gain::Card(_) | Gain::Cards => assets::CARD_CASE,
-        })
+        }
     }
 
     /// How long it stays up on a view `width` wide: a line, long enough
@@ -510,11 +506,10 @@ pub struct Game {
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
     note_ticks: u32,
-    /// The item of a note like "Got Big Sword" (the Cards for a card), or
-    /// the first a battle won brought, while it's up or a moment after,
-    /// for X to open the bag on, and ticks left after it's gone, see
-    /// [`Note::item`].
-    recent: Option<(usize, u16)>,
+    /// What a note like "Got Big Sword" is about, or the first a battle
+    /// won brought, while it's up or a moment after, and ticks left after
+    /// it's gone: X opens the bag on the item, or the Cards on a card.
+    recent: Option<(Gain, u16)>,
     /// The item a script gave last, held up when it comes in: the last of
     /// several given at once.
     given: Option<usize>,
@@ -1371,9 +1366,9 @@ impl Game {
         }
 
         // A quarter of the way each tick, at least a pixel.
-        self.recent = match (self.notes.front().and_then(Note::item), self.recent) {
-            (Some(item), _) => Some((item, RECENT_TICKS)),
-            (_, Some((item, left))) => left.checked_sub(1).map(|left| (item, left)),
+        self.recent = match (self.notes.front().and_then(Note::gain), self.recent) {
+            (Some(gain), _) => Some((gain, RECENT_TICKS)),
+            (_, Some((gain, left))) => left.checked_sub(1).map(|left| (gain, left)),
             _ => None,
         };
         if let Some(note) = self.notes.front() {
@@ -1684,9 +1679,20 @@ impl Game {
             menu.escape = self.map.exit().is_some();
             // Just got something: the bag opens on it, and its note, if
             // still up, goes; the cursor shows what came.
-            if let Some((item, _)) = self.recent.take() {
+            if let Some((gain, _)) = self.recent.take() {
+                let item = match gain {
+                    Gain::Item(item) => item,
+                    Gain::Card(_) | Gain::Cards => assets::CARD_CASE,
+                };
                 menu.point_at(item, &self.inventory);
-                if self.notes.front().and_then(Note::item).is_some() {
+                // Cards: the Cards open, on the card's kind if it's one; B
+                // back to the bag, on the Cards.
+                menu.case = match gain {
+                    Gain::Item(_) => None,
+                    Gain::Card(card) => Some(case::Case::at(card)),
+                    Gain::Cards => Some(case::Case::default()),
+                };
+                if self.notes.front().and_then(Note::gain).is_some() {
                     self.notes.pop_front();
                     self.note_ticks = 0;
                 }
@@ -4919,6 +4925,33 @@ mod tests {
         assert_eq!((Some(cursor), lit), (at, true), "a moment after");
         let (cursor, _, lit) = open_after(RECENT_TICKS + 10);
         assert_eq!((cursor, lit), (0, false), "long after");
+    }
+
+    /// X on a note like "Got Slime card": the Cards open on its kind, B
+    /// back to the bag on the Cards.
+    #[test]
+    fn x_after_a_card_opens_the_cards_on_it() {
+        let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+        (
+            game.inventory[item_index("apple")],
+            game.inventory[assets::CARD_CASE],
+        ) = (1, 1);
+        game.cards.add(cards::Card::plain(3));
+        let _ = game.notes.push_back(Note::Got(Gain::Card(3), 1));
+        tap(&mut game, Buttons::default());
+        assert!(game.hints.x, "X not lit");
+        tap(
+            &mut game,
+            Buttons {
+                x: true,
+                ..Buttons::default()
+            },
+        );
+        let menu = game.menu.as_ref().expect("no bag");
+        assert_eq!(menu.case.as_ref().map(case::Case::card), Some(3));
+        let at = menu::owned(&game.inventory).position(|i| i == assets::CARD_CASE);
+        assert_eq!(Some(menu.cursor()), at);
+        assert!(game.notes.is_empty(), "the note's still up");
     }
 
     /// Left held along a kind's copies, given away, moves on by itself
