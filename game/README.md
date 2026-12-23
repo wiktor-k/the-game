@@ -522,7 +522,10 @@ for nothing. A boss's `(weak-point id)` comes into the battle with it,
 halfway to the party, unseen and unstruck without Scan★, never taking a
 turn and not to be beaten to win: Kagemaru's passes blows on five times
 over, `(on hurt (hurt kagemaru (* (damage) 5)))`: any blow, strike,
-spell, technique or blast.
+spell, technique or blast. Once the look is all in, for a second
+(`HINT_TICKS`), what a monster would take, `(on item …)`, blinks over it
+in colour: one monster and one item, picked at random when Scan★ is
+first held, for the whole fight (`Battle::hint`).
 
 ## Action hints
 

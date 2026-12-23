@@ -793,6 +793,10 @@ pub struct Battle {
     /// Who in the party holds Scan★: the battle grey but for weak points,
     /// seen now; MP for each of their turns.
     focus: Option<usize>,
+    /// What Scan★ shows a monster would take, `(on item …)`: one for the
+    /// fight, the monster (an index into `enemies`) and the item, picked
+    /// when it's first held.
+    hint: Option<(usize, u16)>,
     rng: u32,
     /// Ticks left of a critical hit's flash.
     flash: u16,
@@ -941,6 +945,7 @@ impl Battle {
             drops: heapless::Vec::new(),
             dying: None,
             focus: None,
+            hint: None,
             rng: seed | 1,
         };
         // No two quite alike.
@@ -2328,9 +2333,35 @@ impl Battle {
             let price = party[member].price(skill, progress);
             self.pay(party, member, price);
             self.focus = Some(member);
+            if self.hint.is_none() {
+                self.hint = self.pick_hint();
+            }
         }
         self.message.clear();
         self.phase = Phase::Show(SHOW_TICKS);
+    }
+
+    /// A monster that would take something, at random, and one of the
+    /// items it would.
+    fn pick_hint(&mut self) -> Option<(usize, u16)> {
+        let takers = (0..self.enemies.len())
+            .filter(|&e| self.enemies[e].hp > 0 && !self.enemies[e].def.items.is_empty());
+        let takers: heapless::Vec<usize, MAX_ENEMIES> = takers.collect();
+        if takers.is_empty() {
+            return None;
+        }
+        let e = takers[self.roll() as usize % takers.len()];
+        let items = self.enemies[e].def.items;
+        let (item, _) = items[self.roll() as usize % items.len()];
+        Some((e, item))
+    }
+
+    /// The NPC that Scan★ shows would take an item, and the item, while
+    /// it's still in the fight.
+    pub fn hint(&self) -> Option<(usize, usize)> {
+        let (e, item) = self.hint?;
+        let enemy = &self.enemies[e];
+        (enemy.hp > 0).then_some((enemy.npc, usize::from(item)))
     }
 
     /// Monster `e`'s weak points, which go when it does.

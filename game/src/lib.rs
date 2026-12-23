@@ -94,6 +94,9 @@ const RUN: [usize; 2] = [1, 2];
 const SLIDE: usize = 2;
 /// How far around Scan★ reveals what's hidden, in pixels.
 const REVEAL: i32 = 56;
+/// Ticks Scan★ shows in battle what a monster would take, once its look
+/// is all in.
+const HINT_TICKS: u16 = TICKS_PER_SECOND as u16;
 
 /// Whether `a` is within `r` pixels of `b`.
 fn within(a: Point, b: Point, r: i32) -> bool {
@@ -516,6 +519,9 @@ pub struct Game {
     /// `2 * SCAN_RAMP`: the wave first, then the grey; back out once
     /// it's dispelled.
     scan: (Point, u8),
+    /// Ticks since Scan★'s look came all in, in battle, while it shows
+    /// what a monster would take, see [`battle::Battle::hint`].
+    scan_hint: Option<u16>,
     /// An item a script asks the player to pick, like a key for a door.
     pick: Pick,
     /// The NPC the player is walking into, to run its `touch` section once
@@ -864,6 +870,7 @@ impl Game {
             jump: None,
             reveal: None,
             scan: (Point::zero(), 0),
+            scan_hint: None,
             flash: 0,
             emotes: heapless::Vec::new(),
             notes_up: heapless::Vec::new(),
@@ -1175,9 +1182,16 @@ impl Game {
             *light = if *light < *to { *light + 1 } else { *light - 1 };
         }
         self.flash = self.flash.saturating_sub(1);
+        let was = self.scan.1;
         self.scan = match self.scan_centre() {
             Some(at) => (at, (self.scan.1 + 1).min(2 * SCAN_RAMP)),
             None => (self.scan.0, self.scan.1.saturating_sub(1)),
+        };
+        let all_in = self.scan.1 == 2 * SCAN_RAMP;
+        self.scan_hint = match self.scan_hint {
+            _ if all_in && was < self.scan.1 && self.battle.is_some() => Some(0),
+            Some(t) if all_in && t + 1 < HINT_TICKS => Some(t + 1),
+            _ => None,
         };
         self.holding = (self.holding)
             .map(|(item, t)| (item, t + 1))
@@ -3537,6 +3551,24 @@ impl Game {
             self.draw_actor(&mut world, actor, fighter)?;
         }
         grey.set(grey_all);
+        // What a monster would take, blinking over it in colour, still.
+        let hint = self.battle.as_ref().and_then(|b| b.hint());
+        if let (Some(t), Some((npc, item))) = (self.scan_hint, hint)
+            && (t / 6).is_multiple_of(2)
+        {
+            let actor = &self.npcs[npc].actor;
+            let icon = assets::ITEMS[item].icon;
+            let size = icon.size();
+            let at = Point::new(
+                actor.px().x + 8 - size.width as i32 / 2,
+                actor.top() - 2 - size.height as i32,
+            );
+            let looking = still.replace(Some((at + size / 2, size.width as i32)));
+            grey.set(0);
+            icon.draw_all(&mut world, at)?;
+            grey.set(grey_all);
+            still.set(looking);
+        }
         if let Some(fishing) = &self.fishing {
             fishing.draw(&mut world, &self.player)?;
         }
@@ -8685,6 +8717,42 @@ mod battle_tests {
             game.battle.as_ref().unwrap().commanding()
         });
         assert_eq!(game.party[0].hp, hp, "struck in its sleep");
+    }
+
+    /// Once Scan★'s look is all in, for a second, it shows what a monster
+    /// would take: one of them, the same each time in the fight; none
+    /// for monsters that take nothing.
+    #[test]
+    fn scan_star_shows_what_a_monster_would_take() {
+        let star = skill_index("scan-star");
+        let hint = |monster: &str| {
+            let mut game = fight(monster_index(monster));
+            let hero = &mut game.party[0];
+            (hero.learnt[skill_index("scan")], hero.mp, hero.max_mp) = (2, 50, 50);
+            (hero.hp, hero.max_hp) = (9999, 9999);
+            let at = battle::skill_list(&game.party, 0)
+                .iter()
+                .position(|&(s, ..)| s == star);
+            let down = Buttons {
+                down: true,
+                ..PRESS_NONE
+            };
+            let mut choose: std::vec::Vec<Buttons> = vec![down, A];
+            choose.extend(std::iter::repeat_n(down, at.unwrap()));
+            choose.push(A);
+            fight_until(&mut game, &choose, |game| game.scan_hint.is_some());
+            let shown = game.battle.as_ref().and_then(|b| b.hint());
+            for _ in 0..HINT_TICKS {
+                game.update(PRESS_NONE);
+            }
+            assert!(game.scan_hint.is_none(), "shown for more than a second");
+            shown
+        };
+        let racoon = &assets::MONSTERS[usize::from(monster_index("Racoon"))];
+        let (npc, item) = hint("Racoon").expect("nothing shown");
+        assert_eq!(npc, 0);
+        assert!(racoon.items.iter().any(|&(i, _)| usize::from(i) == item));
+        assert_eq!(hint("Slime"), None);
     }
 
     /// Kagemaru's weak point is there unseen till Scan★: held, it shows,
