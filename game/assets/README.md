@@ -9,16 +9,16 @@ what the game names ends up in the builds.
 
 The [Ninja Adventure asset pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
 by Pixel-boy and AAA, released under CC0 (see `ninja-adventure/LICENSE.txt`
-and `ninja-adventure/README.md`), as it comes, nothing changed or added.
-To update it, replace the folder with the new pack's.
-`Items/Projectile/Bomb.png` is missing from it: only the changed one in
-`starcube/` was kept, and the pack's comes back with the next update.
+and `ninja-adventure/README.md`), as it comes, nothing changed or added:
+Update #9 (December 2026). To update it, replace the folder with the new
+pack's; the build names any picture the game uses that's gone.
 
 ## `starcube/`
 
 Drawn or changed for this game, in the pack's style:
 
-- `Items/Gear/Armor.png`, `Boot.png` and `Ring.png`, `Items/Object/Card.png`
+- `Items/Gear/Armor.png`, `Boot.png`, `Ring.png` and `Charm.png`,
+  `Items/WeaponCharacter/Stick/Staff.png`, `Items/Object/Card.png`
   and `Cards.png`, `Actor/Character/Slime2`, `Actor/Monster/GoldTurnip`,
   `Items/Food/Cabbage.png`, `QuestionSeed.png`, `Okonomiyaki.png`,
   `Stew.png` and `Worms.png`.
@@ -36,9 +36,13 @@ Drawn or changed for this game, in the pack's style:
 - `Backgrounds/Animated/Campfire`: put together from the camp tileset's
   fire pit, `FX/Particle/Fire.png` and `FX/Smoke/Smoke`.
 - `Items/Projectile/Bomb.png`: the pack's, changed.
-- `Items/Scroll/ScrollWritten.png`: `ScrollEmpty.png` with lines of
+- `Items/Object/ScrollWritten.png`: `ScrollEmpty.png` with lines of
   writing, for scrolls without a picture of their own.
-- `Items/Scroll/ScrollDark.png` (`ScrollEmpty.png` darkened, a black orb on
-  it) and `Items/Weapons/NightFang` (`Katana` recoloured): the cursed gear.
+- `Items/Object/ScrollDark.png` (`ScrollEmpty.png` darkened, a black orb on
+  it) and `Items/WeaponCharacter/NightFang` (`Katana` recoloured): the
+  cursed gear.
 - `Items/Gear/Lotus.png`: `Charm.png` recoloured white and pink, for the
   Lotus Charm.
+- `Backgrounds/Tilesets/Interior/TilesetInterior.png`: the pack's own,
+  from before Update #9 dropped it, for the maps that use it (the wells,
+  the tent, the burrow).

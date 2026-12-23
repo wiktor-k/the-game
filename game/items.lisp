@@ -4,7 +4,7 @@
 ; - Name: up to 11 letters, what fits in the item list.
 ; - icon: image in Items in the assets (ours, else the pack's). A
 ;   scroll whose skill has no picture of its own (like Fire's
-;   ScrollFire.png) is Scroll/ScrollWritten.png; ScrollEmpty.png is the
+;   ScrollFire.png) is Object/ScrollWritten.png; ScrollEmpty.png is the
 ;   Empty Scroll's.
 ; - effect: (heal hp), (heal full): all of one's HP, (heal-all hp): hp to
 ;   everyone in the party, (revive hp): a fallen one back up with hp (other
@@ -216,139 +216,139 @@
 ; stronger than the spell's base: more than it's cast with no affinity,
 ; less than at home in its element.
 
-(item fire-scroll "Fire Scroll" "Scroll/ScrollFire.png" (fire 50)
+(item fire-scroll "Fire Scroll" "Object/ScrollFire.png" (fire 50)
   "Warm to the touch."
   (price 40) (teaches fire))
 
-(item ice-scroll "Ice Scroll" "Scroll/ScrollIce.png" (ice 60)
+(item ice-scroll "Ice Scroll" "Object/ScrollIce.png" (ice 60)
   "Frost on the edges."
   (price 60) (teaches ice))
 
-(item thunder-scroll "Bolt Scroll" "Scroll/ScrollThunder.png" (thunder 75)
+(item thunder-scroll "Bolt Scroll" "Object/ScrollThunder.png" (thunder 75)
   "It crackles."
   (price 80) (teaches bolt))
 
-(item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 55)
+(item rock-scroll "Rock Scroll" "Object/ScrollRock.png" (rock 55)
   "Heavy as a stone."
   (price 70) (teaches rock))
 
 ; Its id stays heal-scroll, for saves.
-(item heal-scroll "Care Scroll" "Scroll/ScrollPlant.png" (heal 40)
+(item heal-scroll "Care Scroll" "Object/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
   (price 50) (teaches heal))
 
 ; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
 ; often as one is learnt. Never sold; monsters drop them.
 
-(item fury-scroll "Fury Scroll" "Scroll/ScrollFire.png" scroll
+(item fury-scroll "Fury Scroll" "Object/ScrollFire.png" scroll
   "Hot, and it makes the grip tighten."
   (teaches fury))
 
-(item wall-scroll "Wall Scroll" "Scroll/ScrollRock.png" scroll
+(item wall-scroll "Wall Scroll" "Object/ScrollRock.png" scroll
   "Sturdy as a castle wall."
   (teaches wall))
 
-(item dash-scroll "Dash Scroll" "Scroll/ScrollThunder.png" scroll
+(item dash-scroll "Dash Scroll" "Object/ScrollThunder.png" scroll
   "Quick as a lightning flash."
   (teaches dash))
 
-(item mind-scroll "Mind Scroll" "Scroll/ScrollIce.png" scroll
+(item mind-scroll "Mind Scroll" "Object/ScrollIce.png" scroll
   "Cool and clear as a winter morning."
   (teaches mind))
 
-(item life-scroll "Life Scroll" "Scroll/ScrollPlant.png" scroll
+(item life-scroll "Life Scroll" "Object/ScrollPlant.png" scroll
   "Green, and somehow warm."
   (teaches life))
 
 ; Techniques' scrolls are plain: no element. The master's quick draw, for
 ; Rin; the rest found behind a puzzle, sold dear, or dropped rarely.
-(item draw-scroll "Draw Scroll" "Scroll/ScrollWritten.png" scroll
+(item draw-scroll "Draw Scroll" "Object/ScrollWritten.png" scroll
   "The master's own brushwork."
   (teaches quick-draw))
 
-(item cut-scroll "Cut Scroll" "Scroll/ScrollWritten.png" scroll
+(item cut-scroll "Cut Scroll" "Object/ScrollWritten.png" scroll
   "One long stroke across the paper."
   (teaches passing-cut))
 
-(item thief-scroll "Thief Scroll" "Scroll/ScrollWritten.png" scroll
+(item thief-scroll "Thief Scroll" "Object/ScrollWritten.png" scroll
   "Light fingers, in ink."
   (teaches steal))
 
-(item card-scroll "Card Scroll" "Scroll/ScrollWritten.png" scroll
+(item card-scroll "Card Scroll" "Object/ScrollWritten.png" scroll
   "A blank card, pressed flat."
   (teaches card))
 
-(item mirror-scroll "Glass Scroll" "Scroll/ScrollIce.png" scroll
+(item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll
   "It shows your face back."
   (teaches mirror))
 
-(item sap-scroll "Sap Scroll" "Scroll/ScrollIce.png" scroll
+(item sap-scroll "Sap Scroll" "Object/ScrollIce.png" scroll
   "Thirsty paper, cold to the touch."
   (teaches sap))
 
-(item haste-scroll "Haste Scroll" "Scroll/ScrollThunder.png" scroll
+(item haste-scroll "Haste Scroll" "Object/ScrollThunder.png" scroll
   "The ink looks still wet."
   (teaches haste))
 
 ; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
-(item blood-scroll "Blood Scroll" "Scroll/ScrollDark.png" scroll
+(item blood-scroll "Blood Scroll" "Object/ScrollDark.png" scroll
   "Written in something red."
   (curse (blood 2)))
 
-(item bane-scroll "Bane Scroll" "Scroll/ScrollDark.png" scroll
+(item bane-scroll "Bane Scroll" "Object/ScrollDark.png" scroll
   "The letters have thorns."
   (curse (recoil 8)))
 
 ; Bad scrolls: burned into bad gear beside a good one, a penalty while
 ; it's worn.
-(item leak-scroll "Leak Scroll" "Scroll/ScrollIce.png" scroll
+(item leak-scroll "Leak Scroll" "Object/ScrollIce.png" scroll
   "Damp, and it drips."
   (bad (leak 3)) (purifies sap-scroll))
 
-(item sloth-scroll "Sloth Scroll" "Scroll/ScrollWritten.png" scroll
+(item sloth-scroll "Sloth Scroll" "Object/ScrollWritten.png" scroll
   "Heavy as a wet blanket."
   (bad (speed -3)) (purifies haste-scroll))
 
-(item skip-scroll "Skip Scroll" "Scroll/ScrollWritten.png" scroll
+(item skip-scroll "Skip Scroll" "Object/ScrollWritten.png" scroll
   "Ripples drawn in a row."
   (teaches stone-skip))
 
-(item wheel-scroll "Wheel Scroll" "Scroll/ScrollWritten.png" scroll
+(item wheel-scroll "Wheel Scroll" "Object/ScrollWritten.png" scroll
   "A circle drawn in one turn of the brush."
   (teaches pinwheel))
 
-(item scan-scroll "Scan Scroll" "Scroll/ScrollWritten.png" scroll
+(item scan-scroll "Scan Scroll" "Object/ScrollWritten.png" scroll
   "Eyes in the margins."
   (teaches scan))
 
-(item petal-scroll "Petal Scroll" "Scroll/ScrollWritten.png" scroll
+(item petal-scroll "Petal Scroll" "Object/ScrollWritten.png" scroll
   "Pressed petals between the lines."
   (teaches falling-petals))
 
 ; Burned into a weapon: its other slot gets twice or three times the
 ; battles' AP.
-(item double-scroll "AP x2 Scroll" "Scroll/ScrollWritten.png" scroll
+(item double-scroll "AP x2 Scroll" "Object/ScrollWritten.png" scroll
   "Two hands copied it."
   (ap-times 2))
 
-(item triple-scroll "AP x3 Scroll" "Scroll/ScrollWritten.png" scroll
+(item triple-scroll "AP x3 Scroll" "Object/ScrollWritten.png" scroll
   "Three hands copied it."
   (ap-times 3))
 
 ; Burned into an accessory: at each of the wearer's turns in battle, a
 ; tenth of their most HP or MP back.
-(item regen-scroll "Regen Scroll" "Scroll/ScrollWritten.png" scroll
+(item regen-scroll "Regen Scroll" "Object/ScrollWritten.png" scroll
   "Smells of spring."
   (passive (hp 10)))
 
-(item dew-scroll "Dew Scroll" "Scroll/ScrollIce.png" scroll
+(item dew-scroll "Dew Scroll" "Object/ScrollIce.png" scroll
   "Cool to the touch."
   (passive (mp 10)))
 
 ; In an accessory that catches, (accessory (catches)): a monster's spell
 ; or technique hitting its wearer turns it into the scroll of that, in
 ; the bag after the battle, the slot empty again.
-(item empty-scroll "Empty Scroll" "Scroll/ScrollEmpty.png" scroll
+(item empty-scroll "Empty Scroll" "Object/ScrollEmpty.png" scroll
   "Waiting for words."
   (empty))
 
@@ -383,7 +383,7 @@
 (item permit "Permit" "Other/Letter.png" key
   "The elder's seal: into the mine.")
 
-(item fishing-rod "Fishing Rod" "Weapons/Fishing Rod/Sprite.png" key
+(item fishing-rod "Fishing Rod" "WeaponCharacter/Fishing Rod/Sprite.png" key
   "The fisher's. Face the water and press A.")
 
 (item pan-flute "Pan Flute" "Object/PanFlute.png" key
@@ -393,26 +393,26 @@
   "Fishing bait, one a cast. Edible, just about."
   (price 8))
 
-(item ninjaku "Ninjaku" "Weapons/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
+(item ninjaku "Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png" (weapon (attack 3) (critical 8))
   "A ninja's blade."
   (price 80))
 
-(item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4) (critical 15))
+(item katana "Katana" "WeaponCharacter/Katana/Sprite.png" (weapon (attack 4) (critical 15))
   "A samurai sword."
   (price 120))
 
-(item big-sword "Big Sword" "Weapons/BigSword/Sprite.png" (weapon (attack 8))
+(item big-sword "Big Sword" "WeaponCharacter/BigSword/Sprite.png" (weapon (attack 8))
   "Heavy, hits hard."
   (price 400))
 
-(item dojo-blade "Dojo Blade" "Weapons/Sword2/Sprite.png" (weapon (attack 6) (critical 12) (slots 1))
+(item dojo-blade "Dojo Blade" "WeaponCharacter/Sword2/Sprite.png" (weapon (attack 6) (critical 12) (slots 1))
   "The master's own sword.")
 
-(item sword "Sword" "Weapons/Sword/Sprite.png" (weapon (attack 5) (critical 10) (slots 1))
+(item sword "Sword" "WeaponCharacter/Sword/Sprite.png" (weapon (attack 5) (critical 10) (slots 1))
   "Plain and sturdy, with room for a scroll."
   (price 160))
 
-(item bo-staff "Bo Staff" "Weapons/Stick/Staff.png" (weapon (attack 2) (slots 2))
+(item bo-staff "Bo Staff" "WeaponCharacter/Stick/Staff.png" (weapon (attack 2) (slots 2))
   "A light staff with room for two scrolls."
   (price 60))
 
@@ -421,21 +421,21 @@
   "A family heirloom. It wards off status effects.")
 
 ; A scholar's: what's in its other slot is learnt twice as fast.
-(item study-tome "Study Tome" "Weapons/Book/Sprite.png"
+(item study-tome "Study Tome" "WeaponCharacter/Book/Sprite.png"
   (weapon (attack 1) (slots 2) (burned double-scroll))
   "Margins full of notes.")
 
 ; Hana's, from the lotus shrine.
-(item prayer-wand "Prayer Wand" "Weapons/MagicWand/Sprite.png"
+(item prayer-wand "Prayer Wand" "WeaponCharacter/MagicWand/Sprite.png"
   (weapon (attack 3) (slots 2) (burned heal-scroll))
   "A shrine maiden's wand.")
 
 ; Cursed: once worn, they won't come off until the frog lifts the curse.
-(item night-fang "Night Fang" "Weapons/NightFang/Sprite.png"
+(item night-fang "Night Fang" "WeaponCharacter/NightFang/Sprite.png"
   (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll))
   "A black blade. It thirsts.")
 
-(item thorn-blade "Thorn Blade" "Weapons/Rapier/Sprite.png"
+(item thorn-blade "Thorn Blade" "WeaponCharacter/Rapier/Sprite.png"
   (weapon (attack 10) (slots 2) (burned bane-scroll))
   "Thorns on the grip, too.")
 

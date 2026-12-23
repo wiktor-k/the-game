@@ -62,7 +62,7 @@ or `speed`, and for an accessory `luck`, shown as LUK on the Status
 screen):
 
 ```lisp
-(item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4)) "A samurai's sword.")
+(item katana "Katana" "WeaponCharacter/Katana/Sprite.png" (weapon (attack 4)) "A samurai's sword.")
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1)) "Iron rings.")
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3)) "Light boots.")
 ```

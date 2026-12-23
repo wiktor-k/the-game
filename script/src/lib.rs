@@ -1657,7 +1657,7 @@ pub enum Curse {
 ///
 /// ```text
 /// (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP.")
-/// (item katana "Katana" "Weapons/Katana/Sprite.png" (weapon (attack 4) (critical 15)) "A fine blade.")
+/// (item katana "Katana" "WeaponCharacter/Katana/Sprite.png" (weapon (attack 4) (critical 15)) "A fine blade.")
 /// (item mail "Mail" "Gear/Armor.png" (armor (defense 4) (speed -1)) "Heavy.")
 /// (item sushi "Sushi" "Food/Sushi.png" (heal 80) "Fresh." (price 120) (boost haste))
 /// ```
