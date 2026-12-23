@@ -125,6 +125,25 @@ Well defined: each is built once the owner says go.
 
 ## Next
 
+- Shiohama, the port town (design agreed 2026-12-23; "Shio" to those
+  living there): 60×60 tiles, north the gate to the overworld, south the
+  sea. An upper town on a cliff whose edge wanders, a lower town at the
+  water, stairs and a ramp between (levels). Upper: the inn, the plaza
+  and fountain, the frog statue on a square of its own (the plot around
+  it to tweak), the harbourmaster, houses packed unevenly with crooked
+  alleys, a path over the rooftops (level 1). Lower: the market street's
+  stalls, the tavern (cards, an old sailor), warehouses (one behind a
+  keypad), a shipyard with a hull in dry dock, a canal with two bridges.
+  The water: three piers fished from, a fishing boat, a ship to board at
+  the long pier, a lighthouse on the breakwater, a sea cave behind the
+  beach. Overworld: the village's spot becomes forest, no way in; the two
+  houses and the pier in the south are Shiohama, walked near, entered.
+  Secrets across both towns: the old sailor knows Mom's tune (D B G), her
+  father's, and gives his compass, which opens something in Grandpa's
+  study under the Burrow; a logbook page there holds the warehouse's
+  code; a message in a bottle lies in the harbour (a `catch`), its note
+  pointing back to the village; a shanty learnt in the tavern opens the
+  sea cave. Who paints it: to settle.
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 
@@ -231,8 +250,6 @@ What the game can do that no map or list uses yet, to use where it fits:
     loop whose volume follows the player's distance to a marked area.
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
-  - Overworld: the village has no way out to it yet (entering the village
-    from it lands by the frog); the port town has no map behind it.
 
 
 - Skills, more of them:

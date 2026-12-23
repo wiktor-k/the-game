@@ -109,7 +109,7 @@ one. A script file is found from its map's folder: beside it, or
   leader walks alone, the others gathering on them again on the next
   map. It has no battles, since they spread the party out and lay their
   windows out in the map's pixels: the build rejects monsters there.
-  `overworld.tmx`, an island with Grod, the village and a port town, is
+  `overworld.tmx`, an island with Grod, the village and Shiohama, the port town, is
   one; Grod's south edge leads out to it.
 - A map property `dark`, a bool, makes it dark (`dark.rs`), as caves in
   Link to the Past: black, battles too, but for circles of light round
