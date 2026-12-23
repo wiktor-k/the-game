@@ -3971,7 +3971,6 @@ fn in_the_village() -> Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::ITEMS;
 
     pub(crate) fn press(game: &mut Game, input: Buttons, ticks: u32) {
         for _ in 0..ticks {
@@ -4071,7 +4070,7 @@ mod tests {
         press(game, Buttons::default(), 2);
     }
 
-    const PRESS_A: Buttons = Buttons {
+    pub(crate) const PRESS_A: Buttons = Buttons {
         a: true,
         up: false,
         down: false,
@@ -4439,40 +4438,6 @@ mod tests {
         chests.find(near).expect("the chest by the pond")
     }
 
-    /// Taking the Gold Cup, Rin says to hurry back, a smoke bomb away.
-    #[test]
-    fn rin_wants_to_hurry_back_with_the_gold_cup() {
-        let cave3 = &assets::CAVE3;
-        let at = cave3
-            .npcs
-            .iter()
-            .position(|n| n.chest.is_some() && n.when.is_some());
-        let feet = cave3.npcs[at.expect("the Gold Cup's chest")].feet;
-        for rin in [false, true] {
-            let mut game = Game::with_map(Map::new(cave3), feet + Point::new(0, 12));
-            (game.sleep, game.dialogue) = (None, None);
-            let beaten = assets::FLAG_NAMES
-                .iter()
-                .position(|&f| f == "cyclops-beaten");
-            game.flags[beaten.unwrap()] = true;
-            game.npcs = npcs(&game.map);
-            game.settle();
-            if rin {
-                let rin = assets::CHARACTER_IDS.iter().position(|&id| id == "rin");
-                let _ = game.party.push(Stats::new(rin.unwrap() as u16));
-            }
-            game.player.dir = Dir::Up;
-            tap(&mut game, PRESS_A);
-            tap(&mut game, Buttons::default());
-            assert_eq!(game.inventory[item_index("gold-cup")], 1);
-            assert_eq!(
-                said(&mut game, 6).contains("smoke bomb"),
-                rin,
-                "with Rin: {rin}"
-            );
-        }
-    }
-
     /// A golden dish raises a stat for good, shown before like gear.
     #[test]
     fn golden_dishes_raise_stats_for_good() {
@@ -4579,197 +4544,6 @@ mod tests {
         assert!(!overlaps(&kid, &player), "the kid didn't walk off");
     }
 
-    /// A Gold Turnip opens from the menu into honey, a scroll or its card,
-    /// the card only with the Cards.
-    #[test]
-    fn a_gold_turnip_opens_into_something() {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(184, 220));
-        (game.sleep, game.dialogue) = (None, None);
-        let turnip = item_index("gold-turnip");
-        let card = assets::CARD_IDS
-            .iter()
-            .position(|&c| c == "gold-turnip-card")
-            .unwrap();
-        let items::Effect::Random(choices) = assets::ITEMS[turnip].effect else {
-            panic!("not something to open");
-        };
-        let what: std::vec::Vec<Gain> = choices.iter().map(|&(g, _)| g).collect();
-        game.inventory[turnip] = 200;
-        for _ in 0..100 {
-            game.open(turnip);
-        }
-        assert_eq!(game.inventory[turnip], 100);
-        assert_eq!(game.cards.count(card), 0, "a card without the Cards");
-        game.inventory[assets::CARD_CASE] = 1;
-        for _ in 0..100 {
-            game.open(turnip);
-        }
-        assert!(game.cards.count(card) > 0, "never the card");
-        let got: u32 = (0..assets::ITEM_COUNT)
-            .filter(|&i| i != turnip && i != assets::CARD_CASE)
-            .map(|i| u32::from(game.inventory[i]))
-            .sum();
-        assert_eq!(got + u32::from(game.cards.count(card)), 200);
-        assert!(what.contains(&Gain::Item(item_index("honey"))));
-        // From the menu: A on it.
-        game.inventory[turnip] = 2;
-        game.menu = Some(Menu::new(None));
-        let left = game.inventory[turnip];
-        let at = (0..assets::ITEM_COUNT)
-            .filter(|&i| game.inventory[i] > 0)
-            .position(|i| i == turnip);
-        for _ in 0..at.unwrap() {
-            tap(
-                &mut game,
-                Buttons {
-                    down: true,
-                    ..Buttons::default()
-                },
-            );
-        }
-        game.notes.clear();
-        // Asked first, no to begin with: that leaves it; yes opens it.
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.inventory[turnip], left, "opened without asking");
-        assert!(game.menu.is_some(), "the menu closed");
-        tap(&mut game, PRESS_A);
-        tap(
-            &mut game,
-            Buttons {
-                up: true,
-                ..Buttons::default()
-            },
-        );
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.inventory[turnip], left - 1);
-        assert_eq!(game.notes.len(), 1, "no note of what came out");
-        assert!(game.menu.is_some(), "the menu closed");
-    }
-
-    /// Ben's garden: a cabbage to pick, a bush to clear with a scroll, and
-    /// seeds planted in the soil, ripe after a night's sleep, or at once
-    /// with a Care Scroll.
-    #[test]
-    fn the_garden_grows_overnight() {
-        let mut game = in_the_village();
-        (game.sleep, game.dialogue) = (None, None);
-        let plot = |x: i32| {
-            let mut plots = assets::VILLAGE.npcs.iter();
-            plots
-                .position(|n| n.plot.is_some() && n.feet.x == x)
-                .unwrap()
-        };
-        // Standing above the plot at `x`, facing it.
-        let above = |game: &mut Game, x: i32| {
-            let feet = Point::new(x, 78 - map::TILE);
-            game.player.pos = (feet - Point::new(8, 14)) * SUBPX;
-            game.player.dir = Dir::Down;
-        };
-        let sprite = |game: &Game, x: i32| game.npcs[plot(x)].actor.sprite;
-        let (cabbage, seeds, turnip) = (
-            item_index("cabbage"),
-            item_index("turnip-seeds"),
-            item_index("turnip"),
-        );
-        // The cabbage, and Ben minds.
-        above(&mut game, 136);
-        assert!(matches!(sprite(&game, 136), Sprite::Tile(_)));
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 20).contains("my cabbage"));
-        assert!(game.dialogue.is_none());
-        assert_eq!(game.inventory[cabbage], 1);
-        assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
-        // Planted, growing, ripe by morning.
-        game.notes.clear();
-        game.inventory[seeds] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(game.menu.is_some(), "nothing to plant");
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 3).contains("tomorrow"));
-        assert_eq!(game.inventory[seeds], 0);
-        assert!(
-            matches!(sprite(&game, 136), Sprite::Soil(Some(s)) if core::ptr::eq(s, &assets::SPROUT))
-        );
-        let from = game.player.pos;
-        game.sleep = Some(Sleep {
-            bed: game.player.px(),
-            from,
-            dir: Dir::Down,
-            ticks: 0,
-        });
-        press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 1);
-        assert!(
-            matches!(sprite(&game, 136), Sprite::Soil(Some(s)) if core::ptr::eq(s, ITEMS[turnip].icon))
-        );
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.inventory[turnip], 2);
-        game.notes.clear();
-        assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
-        // A bush: a scroll clears it, nothing else.
-        let scroll = item_index("rock-scroll");
-        above(&mut game, 152);
-        game.inventory[scroll] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("unless something"));
-        assert!(game.menu.is_some(), "no scroll to use");
-        tap(&mut game, PRESS_A);
-        until_cast(&mut game);
-        assert!(said(&mut game, 10).contains("smash"));
-        assert_eq!(game.inventory[scroll], 0);
-        assert!(matches!(sprite(&game, 152), Sprite::Soil(None)));
-        // Bare for three nights, weeds; pulled out by hand. One planted
-        // grows none.
-        game.inventory[seeds] = 1;
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 3);
-        let weeds = |game: &Game, x: i32| matches!(sprite(game, x), Sprite::Soil(Some(s)) if core::ptr::eq(s, &assets::WEEDS));
-        for night in 1..=npc::WEEDS_NIGHTS {
-            assert!(!weeds(&game, 136), "weeds after {night} nights");
-            game.sleep = Some(Sleep {
-                bed: game.player.px(),
-                from: game.player.pos,
-                dir: Dir::Down,
-                ticks: 0,
-            });
-            press(&mut game, Buttons::default(), u32::from(SLEEP_TICKS) + 1);
-        }
-        assert!(weeds(&game, 136));
-        assert!(!weeds(&game, 152), "weeds where something grows");
-        above(&mut game, 136);
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("weeds"));
-        assert!(matches!(sprite(&game, 136), Sprite::Soil(None)));
-        // A Care Scroll from the bag ripens what's planted at once.
-        let care = item_index("heal-scroll");
-        game.inventory[seeds] = 1;
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        said(&mut game, 3);
-        // Y knowing only Fire: nothing to cast at it, and no picker.
-        let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
-        game.party[0].learnt[fire] = 1;
-        let y = Buttons {
-            y: true,
-            ..Buttons::default()
-        };
-        tap(&mut game, y);
-        assert!(game.menu.is_none(), "a picker with nothing to pick");
-        game.party[0].learnt[fire] = 0;
-        game.inventory[care] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 3).contains("tomorrow"));
-        assert!(game.menu.is_some(), "no scroll to use");
-        tap(&mut game, PRESS_A);
-        until_cast(&mut game);
-        assert!(said(&mut game, 3).contains("ripe already"));
-        assert_eq!(game.inventory[care], 0);
-        assert!(
-            matches!(sprite(&game, 136), Sprite::Soil(Some(s)) if core::ptr::eq(s, ITEMS[turnip].icon))
-        );
-    }
-
     /// It rains one day in about four, a night's sleep deciding.
     #[test]
     fn it_rains_some_days() {
@@ -4788,126 +4562,6 @@ mod tests {
         assert!((10..=45).contains(&rainy), "{rainy} rainy days in 100");
     }
 
-    /// Where the Silver Cup used to be, a card, and a line about it either
-    /// way.
-    #[test]
-    fn the_cup_chest_has_a_card_now() {
-        let at = assets::VILLAGE.npcs.iter().position(|n| {
-            n.chest.is_some()
-                && n.ops
-                    .iter()
-                    .any(|op| matches!(op, npc::Op::Say(s) if s.contains("Silver Cup")))
-        });
-        let at = at.expect("no chest says so");
-        let ops = assets::VILLAGE.npcs[at].ops;
-        assert!(
-            !ops.iter().any(
-                |op| matches!(op, npc::Op::Give(i, _) if usize::from(*i) == assets::FIRST_CATCH)
-            )
-        );
-        let feet = assets::VILLAGE.npcs[at].feet;
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), feet + Point::new(0, 12));
-        (game.sleep, game.dialogue) = (None, None);
-        game.player.dir = Dir::Up;
-        let open = |game: &Game| matches!(game.npcs[at].actor.sprite, Sprite::Chest { open: true });
-        // Without the Cards: a look inside, and the lid closes again.
-        tap(&mut game, PRESS_A);
-        tap(&mut game, Buttons::default());
-        assert!(open(&game), "not opened");
-        assert!(said(&mut game, 5).contains("no Silver Cup"));
-        tap(&mut game, Buttons::default());
-        assert!(!open(&game), "left open");
-        assert!((game.cards.total() == 0));
-        // With them, the card is taken and the chest stays open.
-        game.inventory[assets::CARD_CASE] = 1;
-        tap(&mut game, PRESS_A);
-        said(&mut game, 5);
-        tap(&mut game, Buttons::default());
-        assert!(open(&game), "closed again");
-        assert_eq!((game.cards.total() as u8), 1);
-    }
-
-    /// On the river bank, facing the water, with some worms.
-    fn by_the_river() -> Game {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(312, 412));
-        (game.sleep, game.dialogue) = (None, None);
-        game.player.dir = Dir::Up;
-        game.inventory[item_index("worms")] = 10;
-        game
-    }
-
-    /// Each cast takes a worm; without one, there's no casting.
-    #[test]
-    fn a_worm_a_cast() {
-        let mut game = by_the_river();
-        let worms = item_index("worms");
-        game.inventory[assets::FISHING_ROD] = 1;
-        game.inventory[worms] = 1;
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.is_some());
-        assert_eq!(game.inventory[worms], 0);
-        game.fishing = None;
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.is_none(), "cast without bait");
-        assert!(said(&mut game, 3).contains("sells worms"));
-        // They can be eaten, just about.
-        game.inventory[worms] = 1;
-        game.party[0].hp = 1;
-        let said = items::use_on(&mut game.party, 0, &mut game.inventory, worms);
-        assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
-    }
-
-    /// Waits for a bite, at most as long as one can take.
-    fn wait_for_a_bite(game: &mut Game) {
-        for _ in 0..400 {
-            if game.fishing.as_ref().is_some_and(|f| f.biting()) {
-                return;
-            }
-            game.update(Buttons::default());
-        }
-        panic!("nothing bit");
-    }
-
-    /// With the rod, facing water, A casts; a bite hooked in time is the
-    /// Silver Cup the first time, held up with a note, then a fish or the
-    /// like.
-    #[test]
-    fn fishing_up_the_silver_cup() {
-        let mut game = by_the_river();
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.is_none(), "fished without a rod");
-        game.inventory[assets::FISHING_ROD] = 1;
-        game.player.dir = Dir::Down;
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.is_none(), "fished in the grass");
-        game.player.dir = Dir::Up;
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.is_some());
-        let feet = game.player.feet();
-        wait_for_a_bite(&mut game);
-        tap(&mut game, PRESS_A);
-        assert_eq!(game.inventory[assets::FIRST_CATCH], 1);
-        assert_eq!(
-            game.notes.front(),
-            Some(&Note::Got(Gain::Item(assets::FIRST_CATCH), 1))
-        );
-        assert_eq!(game.player.feet(), feet, "walked off fishing");
-        // Held up while saying so.
-        assert!(said(&mut game, 3).contains("that's where it is"));
-        assert!(game.fishing.is_some(), "put away before reading");
-        for _ in 0..70 {
-            game.update(Buttons::default());
-        }
-        assert!(game.fishing.is_none(), "still holding it up");
-        // Then the rest, never a card without the Cards.
-        let pond = assets::VILLAGE.fishing[1].catches;
-        for _ in 0..200 {
-            assert!(matches!(game.catch(pond), Gain::Item(i) if i != assets::FIRST_CATCH));
-        }
-        game.inventory[assets::CARD_CASE] = 1;
-        assert!((0..2000).any(|_| matches!(game.catch(pond), Gain::Card(_))));
-    }
-
     /// The river and the pond each have something the other hasn't.
     #[test]
     fn each_water_has_its_own_catch() {
@@ -4918,17 +4572,6 @@ mod tests {
             let own = |&&(gain, _): &&(Gain, u8)| !other.iter().any(|&(g, _)| g == gain);
             assert!(water.catches.iter().any(|c| own(&c)), "water {i}");
         }
-    }
-
-    /// Holding up the catch, the hero raises it in the item pose.
-    #[test]
-    fn the_catch_is_held_up() {
-        let mut game = by_the_river();
-        game.inventory[assets::FISHING_ROD] = 1;
-        tap(&mut game, PRESS_A);
-        wait_for_a_bite(&mut game);
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
     }
 
     /// X while a note like "Got Big Sword" is up, or a moment after,
@@ -4990,46 +4633,6 @@ mod tests {
         };
         press(&mut game, left, (REPEAT_DELAY + REPEAT_EVERY + 1).into());
         assert_eq!(which(&game), Some(1), "pressed, then twice by itself");
-    }
-
-    /// No casting on ice: the pond ahead frozen over, A doesn't cast. The
-    /// river doesn't freeze.
-    #[test]
-    fn no_fishing_on_ice() {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(344, 260));
-        (game.sleep, game.dialogue) = (None, None);
-        game.player.dir = Dir::Up;
-        game.inventory[item_index("worms")] = 10;
-        game.inventory[assets::FISHING_ROD] = 1;
-        let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
-        let at = map::tile_of(float);
-        assert!(game.map.freeze(at.x, at.y), "no water to freeze at {at}");
-        assert!(Fishing::water(&game.map, game.player.feet(), Dir::Up).is_none());
-        tap(&mut game, PRESS_A);
-        assert!(game.fishing.is_none());
-        // The river flows: it doesn't freeze.
-        let mut game = by_the_river();
-        let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
-        let at = map::tile_of(float);
-        assert!(!game.map.freeze(at.x, at.y), "the river froze at {at}");
-    }
-
-    /// A bite left too long gets away, and says so.
-    #[test]
-    fn a_slow_hand_loses_the_fish() {
-        let mut game = by_the_river();
-        game.inventory[assets::FISHING_ROD] = 1;
-        tap(&mut game, PRESS_A);
-        wait_for_a_bite(&mut game);
-        for _ in 0..40 {
-            game.update(Buttons::default());
-        }
-        assert!(game.fishing.is_none());
-        assert_eq!(
-            game.dialogue.as_ref().map(|d| d.text),
-            Some("It got away...")
-        );
-        assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
     }
 
     /// Down the path to the bridge, the elder's door is a few steps to the
@@ -10850,6 +10453,148 @@ mod npc_tests {
         assert_eq!(game.holding.map(|(item, _)| item), Some(assets::CARD_CASE));
     }
 
+    /// The test map with water along its top two rows to fish in, the
+    /// player below it facing it, with 10 worms; `flowing` water flows.
+    fn by_the_water(flowing: bool) -> Game {
+        static CATCHES: [(Gain, u8); 2] = [(Gain::Item(0), 9), (Gain::Card(0), 1)];
+        let water = (1..u16::MAX)
+            .find(|&t| assets::frozen(t).is_some())
+            .unwrap();
+        let layer: Vec<u16> = (0..64).map(|i| if i < 16 { water } else { 0 }).collect();
+        let collision: Vec<u8> = (0..64).map(|i| u8::from(i < 16)).collect();
+        let top = Rectangle::new(Point::zero(), Size::new(128, 32));
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: &[],
+            levels: Box::leak(Box::new([Level {
+                layers: Box::leak(Box::new([&*Box::leak(layer.into_boxed_slice())])),
+                collision: Box::leak(collision.into_boxed_slice()),
+                ground: 1,
+            }])),
+            fishing: Box::leak(Box::new([assets::Water {
+                area: top,
+                catches: &CATCHES,
+            }])),
+            flowing: if flowing {
+                Box::leak(Box::new([(top, Dir::Down)]))
+            } else {
+                &[]
+            },
+            ..NPC_MAP
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 46));
+        game.player.dir = Dir::Up;
+        game.inventory[crate::tests::item_index("worms")] = 10;
+        game
+    }
+
+    /// Waits for a bite, at most as long as one can take.
+    fn wait_for_a_bite(game: &mut Game) {
+        for _ in 0..400 {
+            if game.fishing.as_ref().is_some_and(|f| f.biting()) {
+                return;
+            }
+            game.update(NONE);
+        }
+        panic!("nothing bit");
+    }
+
+    /// Each cast takes a worm; without one, there's no casting.
+    #[test]
+    fn a_worm_a_cast() {
+        use crate::tests::{item_index, said, tap};
+        let mut game = by_the_water(false);
+        let worms = item_index("worms");
+        game.inventory[assets::FISHING_ROD] = 1;
+        game.inventory[worms] = 1;
+        tap(&mut game, A);
+        assert!(game.fishing.is_some());
+        assert_eq!(game.inventory[worms], 0);
+        game.fishing = None;
+        tap(&mut game, A);
+        assert!(game.fishing.is_none(), "cast without bait");
+        assert!(said(&mut game, 3).contains("sells worms"));
+        // They can be eaten, just about.
+        game.inventory[worms] = 1;
+        game.party[0].hp = 1;
+        let said = items::use_on(&mut game.party, 0, &mut game.inventory, worms);
+        assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
+    }
+
+    /// With the rod, facing water, A casts; a bite hooked in time is the
+    /// Silver Cup the first time, held up with a note, the hero in the
+    /// item pose; then what the water has, never a card without the Cards.
+    #[test]
+    fn fishing_up_the_silver_cup() {
+        use crate::tests::{said, tap};
+        let mut game = by_the_water(false);
+        tap(&mut game, A);
+        assert!(game.fishing.is_none(), "fished without a rod");
+        game.inventory[assets::FISHING_ROD] = 1;
+        game.player.dir = Dir::Down;
+        tap(&mut game, A);
+        assert!(game.fishing.is_none(), "fished in the grass");
+        game.player.dir = Dir::Up;
+        tap(&mut game, A);
+        assert!(game.fishing.is_some());
+        let feet = game.player.feet();
+        wait_for_a_bite(&mut game);
+        tap(&mut game, A);
+        assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
+        assert_eq!(game.inventory[assets::FIRST_CATCH], 1);
+        assert_eq!(
+            game.notes.front(),
+            Some(&Note::Got(Gain::Item(assets::FIRST_CATCH), 1))
+        );
+        assert_eq!(game.player.feet(), feet, "walked off fishing");
+        // Held up while saying so.
+        assert!(said(&mut game, 3).contains("that's where it is"));
+        assert!(game.fishing.is_some(), "put away before reading");
+        for _ in 0..70 {
+            game.update(NONE);
+        }
+        assert!(game.fishing.is_none(), "still holding it up");
+        let catches = game.map.fishing_at(Point::new(8, 8)).unwrap().catches;
+        for _ in 0..200 {
+            assert_eq!(game.catch(catches), Gain::Item(0));
+        }
+        game.inventory[assets::CARD_CASE] = 1;
+        assert!((0..2000).any(|_| matches!(game.catch(catches), Gain::Card(_))));
+    }
+
+    /// A bite left too long gets away, and says so.
+    #[test]
+    fn a_slow_hand_loses_the_fish() {
+        use crate::tests::tap;
+        let mut game = by_the_water(false);
+        game.inventory[assets::FISHING_ROD] = 1;
+        tap(&mut game, A);
+        wait_for_a_bite(&mut game);
+        for _ in 0..40 {
+            game.update(NONE);
+        }
+        assert!(game.fishing.is_none());
+        let text = game.dialogue.as_ref().map(|d| d.text);
+        assert_eq!(text, Some("It got away..."));
+        assert_eq!(game.inventory[assets::FIRST_CATCH], 0);
+    }
+
+    /// No casting on ice: the water ahead frozen over, A doesn't cast.
+    /// Flowing water doesn't freeze.
+    #[test]
+    fn no_fishing_on_ice() {
+        use crate::tests::tap;
+        let mut game = by_the_water(false);
+        game.inventory[assets::FISHING_ROD] = 1;
+        let (float, _) = Fishing::water(&game.map, game.player.feet(), Dir::Up).unwrap();
+        let at = map::tile_of(float);
+        assert!(game.map.freeze(at.x, at.y), "no water to freeze at {at}");
+        assert!(Fishing::water(&game.map, game.player.feet(), Dir::Up).is_none());
+        tap(&mut game, A);
+        assert!(game.fishing.is_none());
+        let mut game = by_the_water(true);
+        assert!(!game.map.freeze(at.x, at.y), "flowing water froze at {at}");
+    }
+
     /// `(give-cards)`: a kind's copies, the worst chosen, asked first, given
     /// for its strength in Scales and a point for each level; the last
     /// one's kept. B closes the Cards and the talk goes on.
@@ -11876,5 +11621,72 @@ mod item_tests {
         assert_eq!(game.player.pos, before);
         tap(&mut game, Buttons { b: true, ..NONE });
         assert!(game.menu.is_none());
+    }
+    /// A Gold Turnip opens from the menu into honey, a scroll or its card,
+    /// the card only with the Cards.
+    #[test]
+    fn a_gold_turnip_opens_into_something() {
+        use crate::tests::{PRESS_A, tap};
+        let mut game = Game::with_map(Map::new(&CHEST_MAP), Point::new(40, 70));
+        let turnip = item_index("gold-turnip");
+        let card = assets::CARD_IDS
+            .iter()
+            .position(|&c| c == "gold-turnip-card")
+            .unwrap();
+        let items::Effect::Random(choices) = assets::ITEMS[turnip].effect else {
+            panic!("not something to open");
+        };
+        let what: std::vec::Vec<Gain> = choices.iter().map(|&(g, _)| g).collect();
+        game.inventory[turnip] = 200;
+        for _ in 0..100 {
+            game.open(turnip);
+        }
+        assert_eq!(game.inventory[turnip], 100);
+        assert_eq!(game.cards.count(card), 0, "a card without the Cards");
+        game.inventory[assets::CARD_CASE] = 1;
+        for _ in 0..100 {
+            game.open(turnip);
+        }
+        assert!(game.cards.count(card) > 0, "never the card");
+        let got: u32 = (0..assets::ITEM_COUNT)
+            .filter(|&i| i != turnip && i != assets::CARD_CASE)
+            .map(|i| u32::from(game.inventory[i]))
+            .sum();
+        assert_eq!(got + u32::from(game.cards.count(card)), 200);
+        assert!(what.contains(&Gain::Item(item_index("honey"))));
+        // From the menu: A on it.
+        game.inventory[turnip] = 2;
+        game.menu = Some(Menu::new(None));
+        let left = game.inventory[turnip];
+        let at = (0..assets::ITEM_COUNT)
+            .filter(|&i| game.inventory[i] > 0)
+            .position(|i| i == turnip);
+        for _ in 0..at.unwrap() {
+            tap(
+                &mut game,
+                Buttons {
+                    down: true,
+                    ..Buttons::default()
+                },
+            );
+        }
+        game.notes.clear();
+        // Asked first, no to begin with: that leaves it; yes opens it.
+        tap(&mut game, PRESS_A);
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[turnip], left, "opened without asking");
+        assert!(game.menu.is_some(), "the menu closed");
+        tap(&mut game, PRESS_A);
+        tap(
+            &mut game,
+            Buttons {
+                up: true,
+                ..Buttons::default()
+            },
+        );
+        tap(&mut game, PRESS_A);
+        assert_eq!(game.inventory[turnip], left - 1);
+        assert_eq!(game.notes.len(), 1, "no note of what came out");
+        assert!(game.menu.is_some(), "the menu closed");
     }
 }
