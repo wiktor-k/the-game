@@ -66,6 +66,7 @@ pub enum Does {
     Wear(usize),
     Wound(u16),
     Sleep,
+    Fight(bool),
     FullHp(bool),
     Said(&'static str, bool),
     Thought(&'static str, bool),
@@ -280,6 +281,24 @@ impl Play {
                 }
                 game.party[0].use_item(&mut game.inventory, item);
                 Ok(())
+            }
+            Does::Fight(win) => {
+                if self.game.battle.is_none() {
+                    return Err("no fight".into());
+                }
+                for stats in self.game.party.iter_mut() {
+                    (stats.attack, stats.defense, stats.max_hp, stats.hp) = match win {
+                        true => (999, 999, 9999, 9999),
+                        false => (1, 0, stats.max_hp, 1),
+                    };
+                }
+                for _ in 0..PATIENCE * 10 {
+                    if self.game.battle.is_none() {
+                        return self.read_on();
+                    }
+                    self.tap(button(A));
+                }
+                Err("the fight never ended".into())
             }
             Does::Sleep => {
                 let player = &self.game.player;

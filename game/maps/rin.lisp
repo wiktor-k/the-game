@@ -22,3 +22,23 @@
             (hide))))
     ("Not now."
       (say "Suit yourself. I'll be here, punching wood."))))
+
+(test "joins when asked, and only then"
+  (at Rin)
+  (interact)
+  (answer "Not now.")
+  (expect (not (in-party rin)))
+  (at Rin)
+  (interact)
+  (answer "Yes, join me!")
+  (expect (said "old times"))
+  (expect (in-party rin)))
+
+(test "not with a full party"
+  (join hana)
+  (join MIKSEN)
+  (at Rin)
+  (interact)
+  (answer "Yes, join me!")
+  (expect (said "party's full"))
+  (expect (not (in-party rin))))

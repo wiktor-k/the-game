@@ -2926,6 +2926,9 @@ pub enum TestDoes {
     Wound(u16),
     /// A night's sleep where the leader stands.
     Sleep,
+    /// The battle that's up fought out, the party much too strong for it
+    /// (won), or too weak (lost).
+    Fight(bool),
     /// Everyone at full HP, or not.
     FullHp(bool),
     /// What was said, or thought, since the last step that wasn't an
@@ -3109,13 +3112,18 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             ("wear", [item]) => TestDoes::Wear(symbol(item)?.to_owned()),
             ("wound", [hp]) => TestDoes::Wound(int(hp, 1..=999)? as u16),
             ("sleep", []) => TestDoes::Sleep,
+            ("fight", [how]) => match symbol(how)? {
+                "win" => TestDoes::Fight(true),
+                "lose" => TestDoes::Fight(false),
+                _ => return Err(usage("(fight win) or (fight lose)")),
+            },
             ("expect", [cond]) => {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
                 "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
                 | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "wear" | "wound"
-                | "sleep" | "expect",
+                | "sleep" | "fight" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),

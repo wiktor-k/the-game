@@ -2526,6 +2526,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Wear(id) => Ok(format!("Does::Wear({})", ctx.item_index(id))),
             TestDoes::Wound(hp) => Ok(format!("Does::Wound({hp})")),
             TestDoes::Sleep => Ok("Does::Sleep".into()),
+            TestDoes::Fight(win) => Ok(format!("Does::Fight({win})")),
             TestDoes::FullHp(want) => Ok(format!("Does::FullHp({want})")),
             TestDoes::Said(text, want) => Ok(format!("Does::Said({text:?}, {want})")),
             TestDoes::Thought(text, want) => Ok(format!("Does::Thought({text:?}, {want})")),
