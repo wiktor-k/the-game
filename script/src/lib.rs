@@ -642,6 +642,9 @@ pub struct Script {
     /// [`Spell`]: instead of `(on attacked …)`.
     pub hit: Option<usize>,
     pub casts: [Option<usize>; 4],
+    /// A monster's: what it does at once whenever a blow hurts it, any
+    /// blow, `(on hurt …)`; no actions, those are its answers' sections'.
+    pub hurt: Option<usize>,
     /// A monster's: deciding its turn, what it does when attacked, and as
     /// it falls.
     pub turn: Option<usize>,
@@ -2915,6 +2918,8 @@ pub enum TestDoes {
     /// The game's random numbers started from this, for chance to come out
     /// the same each time.
     Seed(u32),
+    /// This item picked from the bag, as a script's `pick-item` asks.
+    Pick(String),
     /// What was said, or thought, since the last step that wasn't an
     /// `expect`, has this in it; or, `false`, doesn't.
     Said(String, bool),
@@ -3007,7 +3012,7 @@ impl Test {
                     }
                 }
                 TestDoes::Play(id) | TestDoes::LearnSong(id) => named(songs(), "song", id)?,
-                TestDoes::Sells(id, _) => {
+                TestDoes::Sells(id, _) | TestDoes::Pick(id) => {
                     named(
                         defs.items.iter().map(|i| i.id.as_str()).collect(),
                         "item",
@@ -3092,12 +3097,13 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
             ("learn-song", [song]) => TestDoes::LearnSong(symbol(song)?.to_owned()),
             ("no-monsters", []) => TestDoes::NoMonsters,
             ("seed", [n]) => TestDoes::Seed(int(n, 1..=999_999)? as u32),
+            ("pick", [item]) => TestDoes::Pick(symbol(item)?.to_owned()),
             ("expect", [cond]) => {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
                 "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "learn"
-                | "master" | "learn-song" | "no-monsters" | "seed" | "expect",
+                | "master" | "learn-song" | "no-monsters" | "seed" | "pick" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),
@@ -3532,11 +3538,12 @@ impl<'a> Compiler<'a> {
                     ("on", Some("turn"), true) => &mut script.turn,
                     ("on", Some("attacked"), true) => &mut script.attacked,
                     ("on", Some("hit"), true) => &mut script.hit,
+                    ("on", Some("hurt"), true) => &mut script.hurt,
                     ("on", Some("dead"), true) => &mut script.dead,
                     (.., true) => {
                         return Err(format!(
                             "line {line}: expected (on turn …), (on attacked …), (on hit …), \
-                             (on cast element …), (on dead …) or (on item id …)"
+                             (on hurt …), (on cast element …), (on dead …) or (on item id …)"
                         ));
                     }
                     _ => {

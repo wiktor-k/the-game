@@ -4259,37 +4259,6 @@ mod tests {
         );
     }
 
-    /// The hunter by the campfire sells meat; with the Cards, he plays too.
-    #[test]
-    fn the_hunter_sells_meat_and_plays_cards() {
-        let mut game = next_to(&assets::FOREST, "hunter", Dir::Right, Dir::Left);
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 10).contains("bear"));
-        tap(&mut game, Buttons::default());
-        assert!(game.menu.is_some(), "no shop");
-
-        let mut game = next_to(&assets::FOREST, "hunter", Dir::Right, Dir::Left);
-        game.inventory[assets::CARD_CASE] = 1;
-        game.cards.set(0, 5);
-        tap(&mut game, PRESS_A);
-        until_choosing(&mut game, 10);
-        // Down to Cards, A.
-        tap(
-            &mut game,
-            Buttons {
-                down: true,
-                ..Default::default()
-            },
-        );
-        tap(&mut game, PRESS_A);
-        tap(&mut game, Buttons::default());
-        assert!(
-            matches!(game.fight, Fight::Cards { who: "hunter", .. }),
-            "no game: {:?}",
-            game.fight
-        );
-    }
-
     /// Fire, once learnt, burns the bush over the snake's burrow too: cast
     /// from the picker for the caster's MP, its flames playing on the bush
     /// before the bush goes; no scroll needed.
@@ -5038,81 +5007,6 @@ mod tests {
         );
         hero.use_item(&mut inventory, stew);
         assert_eq!((hero.max_hp, hero.hp), (max_hp + 10, hp + 10));
-    }
-
-    /// Once the elder has the Gold Cup, Mom cooks two things into one;
-    /// before, she says to come back then.
-    #[test]
-    fn mom_cooks_after_the_errand() {
-        let mut game = next_to(&assets::HOME, "Mom", Dir::Down, Dir::Up);
-        let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
-        for done in ["got-allowance", "asked-for-help"] {
-            game.flags[flag(done)] = true;
-        }
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 6).contains("errand is done"));
-        // Once the Gold Cup is found, straight to cooking.
-        game.inventory[item_index("gold-cup")] = 1;
-        tap(&mut game, PRESS_A);
-        let asking = game.dialogue.as_ref().map(|d| d.text);
-        assert!(
-            asking.is_some_and(|t| t.starts_with("Hungry")),
-            "{asking:?}"
-        );
-        until_choosing(&mut game, 3);
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
-        tap(&mut game, down);
-        tap(&mut game, PRESS_A); // Not now
-        assert!(game.dialogue.is_none());
-        for (first, second, dish) in [
-            ("fish", "onigiri", "sushi"),
-            ("egg", "octopus", "takoyaki"),
-            ("cabbage", "egg", "okonomiyaki"),
-            ("turnip", "carrot", "veggie-stew"),
-            ("raw-meat", "carrot", "meat-stew"),
-            ("gold-turnip", "carrot", "gold-stew"),
-            ("golden-egg", "onigiri", "gold-tamago"),
-        ] {
-            let (first, second, dish) = (item_index(first), item_index(second), item_index(dish));
-            (game.inventory[first], game.inventory[second]) = (1, 1);
-            tap(&mut game, PRESS_A);
-            until_choosing(&mut game, 10);
-            tap(&mut game, PRESS_A); // I have an idea
-            assert!(game.menu.is_some(), "nothing to cook with");
-            tap(&mut game, PRESS_A); // whichever comes first
-            tap(&mut game, Buttons::default());
-            assert!(game.menu.is_some(), "nothing to go with it");
-            tap(&mut game, PRESS_A);
-            said(&mut game, 12);
-            assert!(game.dialogue.is_none(), "still talking");
-            assert_eq!(game.inventory[dish], 1, "no dish");
-            assert_eq!((game.inventory[first], game.inventory[second]), (0, 0));
-            game.notes.clear();
-        }
-        // A cookie: not before the main dish, and it stays in the bag.
-        let cookie = item_index("cookie");
-        game.inventory[cookie] = 1;
-        tap(&mut game, PRESS_A);
-        until_choosing(&mut game, 10);
-        tap(&mut game, PRESS_A);
-        tap(&mut game, PRESS_A);
-        assert!(said(&mut game, 6).contains("Sweets after"));
-        assert_eq!(game.inventory[cookie], 1);
-        // Onigiri without anything to go with it is greyed out.
-        (
-            game.inventory[cookie],
-            game.inventory[item_index("onigiri")],
-        ) = (0, 1);
-        tap(&mut game, PRESS_A);
-        until_choosing(&mut game, 10);
-        tap(&mut game, PRESS_A);
-        let menu = game.menu.as_ref().expect("nothing to cook with");
-        assert_eq!(menu.usable(&game.inventory), 0, "onigiri alone");
-        tap(&mut game, PRESS_A);
-        assert!(game.menu.is_some(), "picked a greyed out one");
     }
 
     /// Every card but those one of a kind can be had again and again:
@@ -10510,14 +10404,19 @@ mod battle_tests {
     #[test]
     fn scan_star_shows_a_weak_point() {
         let mut game = fight(monster_index("Kagemaru"));
-        let (scan, star) = (skill_index("scan"), skill_index("scan-star"));
+        let (scan, star, fire) = (
+            skill_index("scan"),
+            skill_index("scan-star"),
+            skill_index("fire"),
+        );
         let hero = &mut game.party[0];
-        (hero.learnt[scan], hero.mp, hero.max_mp) = (2, 50, 50);
+        (hero.learnt[scan], hero.learnt[fire], hero.mp, hero.max_mp) = (2, 1, 50, 50);
         (hero.hp, hero.max_hp, hero.attack) = (9999, 9999, 30);
         fn battle(game: &Game) -> &battle::Battle {
             game.battle.as_ref().unwrap()
         }
         let seen = |game: &Game| battle(game).look(Fighter::Enemy(1), &game.party).visible;
+        let held = |game: &Game| game.scan_centre().is_some();
         assert_eq!(game.npcs.len(), 2, "no weak point came");
         assert!(!seen(&game), "the weak point seen without Scan★");
         let down = Buttons {
@@ -10548,10 +10447,31 @@ mod battle_tests {
             battle(&game).enemy_hp(1),
             assets::MONSTERS[usize::from(monster_index("Weak Point"))].hp - hit / 5
         );
-        // MP each of the holder's turns; chosen again, let go.
-        let mp = game.party[0].mp;
-        fight_until(&mut game, &choose, |game| !seen(game));
-        assert!(game.party[0].mp < mp, "no MP for holding it");
+        // A spell passes on too.
+        let (boss, weak) = (battle(&game).enemy_hp(0), battle(&game).enemy_hp(1));
+        let at = battle::skill_list(&game.party, 0)
+            .iter()
+            .position(|&(s, ..)| s == fire);
+        let mut cast: std::vec::Vec<Buttons> = vec![down, A];
+        cast.extend(std::iter::repeat_n(down, at.expect("no Fire")));
+        cast.extend([A, right, A]);
+        fight_until(&mut game, &cast, |game| battle(game).enemy_hp(1) < weak);
+        let taken = weak - battle(&game).enemy_hp(1);
+        assert!(
+            battle(&game).enemy_hp(0) <= boss - 5 * taken,
+            "the spell not passed on"
+        );
+        // Chosen again, let go.
+        fight_until(&mut game, &choose, |game| !held(game));
+        assert!(!seen(&game), "seen, let go");
+        // MP each of the holder's turns: out of it, it fades, unless a
+        // blow made them let go first.
+        game.party[0].mp = 50;
+        fight_until(&mut game, &choose, held);
+        game.party[0].mp = 1;
+        fight_until(&mut game, &[], |game| !held(game));
+        let lost = battle(&game).message().contains("loses focus");
+        assert!(game.party[0].mp == 0 || lost, "no MP for holding it");
         // Kagemaru gone, his weak point goes with him.
         game.battle.as_mut().unwrap().set_enemy_hp(0, 1);
         fight_until(&mut game, &[A, A], |game| {

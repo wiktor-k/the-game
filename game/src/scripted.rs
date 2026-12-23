@@ -61,6 +61,8 @@ pub enum Does {
     LearnSong(usize),
     NoMonsters,
     Seed(u32),
+    /// An item, by index.
+    Pick(usize),
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
@@ -258,6 +260,16 @@ impl Play {
             Does::Seed(n) => {
                 self.game.rng = n;
                 Ok(())
+            }
+            Does::Pick(item) => {
+                let inventory = &self.game.inventory;
+                let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
+                if inventory[item] == 0 {
+                    return Err("not in the bag".into());
+                }
+                menu.point_at(item, inventory);
+                self.tap(button(A));
+                self.read_on()
             }
             Does::Said(text, want) | Does::Thought(text, want) => {
                 let thought = matches!(step.does, Does::Thought(..));

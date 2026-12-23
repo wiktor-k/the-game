@@ -24,3 +24,29 @@
             (say "Oh, it seems you don't know how to play yet."
               "Ask in the village.")))
       ("Leave")))
+
+(test "meat for sale, raw once the bear's beaten"
+  (at hunter)
+  (interact)
+  (expect (said "bear"))
+  (answer "Meat")
+  (expect (sells roast-meat))
+  (expect (not (sells raw-meat)))
+  (press b)
+  (set bear-beaten)
+  (at hunter)
+  (interact)
+  (expect (said "fresh meat"))
+  (answer "Meat")
+  (expect (sells raw-meat)))
+
+(test "a game of cards with the Cards, else not"
+  (at hunter)
+  (interact)
+  (answer "Cards")
+  (expect (said "don't know how to play"))
+  (give card-case (mouse-card 5))
+  (at hunter)
+  (interact)
+  (answer "Cards")
+  (expect (up cards)))

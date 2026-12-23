@@ -73,6 +73,8 @@ pub struct MonsterDef {
     /// when each element's spell does, `(on cast fire …)`, by [`Spell`].
     pub hit: Option<u16>,
     pub casts: [Option<u16>; 4],
+    /// At once whenever any blow hurts it, `(on hurt …)`: no actions.
+    pub hurt: Option<u16>,
     pub dead: Option<u16>,
 }
 
@@ -4362,6 +4364,11 @@ impl Battle {
                 let enemy = &mut self.enemies[e];
                 enemy.hp = enemy.hp.saturating_sub(damage);
                 (enemy.overkilled, enemy.hit) = (enemy.overkilled | overkill, damage);
+                // Any blow: its (on hurt …) at once, a weak point's passing
+                // it on; what it'd do in answer is for its other sections.
+                if let Some(hurt) = enemy.def.hurt.filter(|_| damage > 0) {
+                    let _ = self.decide(e, Some(hurt));
+                }
                 // An overkill says so over a first strike.
                 let kind = match () {
                     _ if overkill => Number::Overkill,

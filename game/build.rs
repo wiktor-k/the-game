@@ -315,7 +315,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, sprite: {sprite}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -336,6 +336,7 @@ fn main() {
             script.attacked,
             script.hit,
             script.casts,
+            script.hurt,
             script.dead,
         )
         .unwrap();
@@ -2521,6 +2522,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::LearnSong(id) => Ok(format!("Does::LearnSong({})", song(id))),
             TestDoes::NoMonsters => Ok("Does::NoMonsters".into()),
             TestDoes::Seed(n) => Ok(format!("Does::Seed({n})")),
+            TestDoes::Pick(id) => Ok(format!("Does::Pick({})", ctx.item_index(id))),
             TestDoes::Said(text, want) => Ok(format!("Does::Said({text:?}, {want})")),
             TestDoes::Thought(text, want) => Ok(format!("Does::Thought({text:?}, {want})")),
             TestDoes::OnMap(id, want) => Ok(format!("Does::OnMap({id:?}, {want})")),

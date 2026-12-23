@@ -127,6 +127,9 @@ Sections:
   instead of `attacked`, after a spell of that element hits it, a scroll's
   too. Spells and techniques that reach several foes at once don't count
   for any of these.
+- `(on hurt …)`: at once whenever any blow hurts it, a strike, a spell,
+  a technique or a blast, those reaching several too; no actions, only
+  what it does then, like `hurt`.
 - `(on dead …)`: as it falls, with its `drop`s. An action is one last
   thing before it's gone.
 - `(on item id …)`, once per item: when the party gives it that item in
@@ -1215,7 +1218,7 @@ falls once the script's done. A weak point (`weak-point` in
 `monsters.lisp`) passes blows on to its boss so.
 
 ```lisp
-(on hit (hurt kagemaru (* (damage) 5)))
+(on hurt (hurt kagemaru (* (damage) 5)))
 ```
 
 ## `drop`
@@ -1330,7 +1333,8 @@ Where a number is compared or given:
 - `(money)`: the money there is. Map.
 - `(count item)`: how many are in the bag. Map.
 - `(turn)`: the monster's turn, from 1 (a lost turn counts). Battle.
-- `(damage)`: in `(on hit …)`, the damage of the blow that landed. Battle.
+- `(damage)`: in `(on hit …)` or `(on hurt …)`, the damage of the blow
+  that landed. Battle.
 - `(+ a b)`, `(- a b)`, `(* a b)`, `(/ a b)`, `(% a b)`: two of them worked
   out, `%` what's left after dividing; more than two, from the left. Never
   below 0; a division rounds down, and by 0 it traps and is 0.
@@ -1339,7 +1343,7 @@ Where a number is compared or given:
 (when (>= (money) (* 2 (count apple))) …)
 ```
 
-## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`
+## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`
 
 ```
 (test "name" step …)
@@ -1381,6 +1385,8 @@ file [name]` runs only a file's tests, or the one named. Steps:
 - `(no-monsters)`: the map's monsters gone, for a test not about them.
 - `(seed n)`: the game's random numbers start from `n` (1 to 999999), so
   what's left to chance comes out the same each time.
+- `(pick item)`: with the bag up for a `pick-item`, the item picked, then
+  on as `interact`.
 
 Before each step but an `expect`, the leader's let finish getting
 somewhere or holding something up, and the notes of what came in go.

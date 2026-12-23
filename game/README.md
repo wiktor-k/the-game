@@ -521,7 +521,8 @@ them let go 1 time in 5 (`FOCUS_LOST`), said; chosen again, it's let go
 for nothing. A boss's `(weak-point id)` comes into the battle with it,
 halfway to the party, unseen and unstruck without Scan★, never taking a
 turn and not to be beaten to win: Kagemaru's passes blows on five times
-over, `(hurt kagemaru (* (damage) 5))`.
+over, `(on hurt (hurt kagemaru (* (damage) 5)))`: any blow, strike,
+spell, technique or blast.
 
 ## Action hints
 

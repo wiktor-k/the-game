@@ -398,10 +398,16 @@ impl Menu {
         }
     }
 
-    /// The bag's cursor on `item`, if it's still in the bag.
+    /// The bag's cursor on `item`, if it's still in the bag: in the list
+    /// to pick from, if one's up.
     pub fn point_at(&mut self, item: usize, inventory: &[u8]) {
-        if let Some(at) = owned(inventory).position(|i| i == item) {
-            (self.tab, self.cursor) = (Tab::Items, at);
+        let was = self.tab;
+        if was != Tab::Use {
+            self.tab = Tab::Items;
+        }
+        match (0..self.rows(inventory)).position(|n| self.row(inventory, n) == Some(item)) {
+            Some(at) => self.cursor = at,
+            None => self.tab = was,
         }
     }
 

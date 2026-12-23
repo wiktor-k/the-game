@@ -19,8 +19,8 @@
 ;   the target's, from 25 to 95 times in a hundred.
 ; - (weak-point id): optional, monster id comes with it into battle,
 ;   halfway to the party: seen and struck only through Scan★, never taking
-;   a turn, not to be beaten to win. Its (on hit (hurt it (* (damage) 5)))
-;   passes blows on.
+;   a turn, not to be beaten to win, gone when it goes. Its
+;   (on hurt (hurt it (* (damage) 5))) passes blows on.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
 ;   placed without a `reach`.
 ; - (routine [name] …): optional, what it does on the map, over and over,
@@ -44,6 +44,8 @@
 ;   An overkill gives each two goes.
 ;   Cards drop only with the Cards. An action is one last thing before it's
 ;   gone.
+; - (on hurt …): at once whenever any blow hurts it, a strike, spell,
+;   technique or blast; no actions, they're for the sections above.
 ; - (on hit …): instead of (on attacked …), after a strike lands on it;
 ;   (on cast fire …), and ice, thunder and rock, after the party's spell of
 ;   that element hits it.
@@ -75,7 +77,7 @@
 ; and heal: last (the last to attack it), giver (the last to give it an
 ; item) or random; (heal 20 giver) heals that one of the party.
 ; (hurt id n), not an action: monster id in the battle loses n HP, where
-; (damage) in (on hit …) is the blow's damage.
+; (damage) in (on hit …) or (on hurt …) is the blow's damage.
 ; (become id), turning into that monster, keeping its share of HP, or
 ; (become id full) all; (summon id), another beside it; (split), another
 ; of its kind, each with half its HP, or (split full), the new one with
@@ -202,7 +204,7 @@
 ; five times as much.
 (monster kagemaru-heart "Weak Point" "HeartRed" (hp 999) (attack 0) (defense 0) (speed 1) (ap 0) (gold 0)
   (about "His weak point: a blow here hurts him five times over.")
-  (on hit (hurt kagemaru (* (damage) 5))))
+  (on hurt (hurt kagemaru (* (damage) 5))))
 
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
 ; than the Cyclops, but softer, so the party's blows tell. A Mirror for
