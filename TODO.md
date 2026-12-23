@@ -28,8 +28,7 @@ Well defined: each is built once the owner says go.
   on her own, every 8 to 14 seconds, picked at random, no talking needed.
   Played back on the Pan Flute nearby (`(on song (a right down) …)`),
   she says "That tune... your grandfather hummed it, walking me home along
-  the river." and stops humming for good: one flag for that only, no
-  item. A test in `mom.test.lisp` with `(play (a right down))`.
+  the river." each time, and hums on: no flag, no item. A test in `mom.test.lisp` with `(play (a right down))`.
 
 ## Next
 
