@@ -58,14 +58,31 @@ scripts use them. What each command does is in [`README.md`](README.md).
   ambush-done (hide)))` (`ambush.lisp`). The others in it act on its
   events (`girl.lisp`, `villain.lisp`).
 
+## Brief
+
+Write as if the cartridge were full. Final Fantasy IV's script came out
+four times what the ROM could hold, and Takashi Tokita cut it to a
+quarter; rereading it for the GBA port, he found it better for the cuts
+and kept it as it was, while gestures and poses showed what the words no
+longer said ([interview](https://shmuplations.com/takashitokita/)). Yuji
+Horii writes Dragon Quest's text to be easy to read and as short as it
+can be, like a manga's speech bubbles
+([interview](https://www.waseda.jp/inst/weekly/feature-en/2017/05/15/25797/)).
+
+- Write it, then cut it to a quarter. What a pose, an emote or someone
+  walking off can say, they say.
+- A text box shows three lines of about 18 letters. One thought a box;
+  a question fits on one page beside its choices.
+- No greetings to get through, no "as you know", no recap of what was
+  just seen.
+
 ## Talking
 
 - Someone who turns to the player does it first: `(face player)`. Things
   don't.
 - Things describe, never in the first person: "A tough bush. Something
   rustles under it."
-- Brief, and about what the player can do next; no recaps, nothing the
-  player just saw (see Design in `AGENTS.md`).
+- About what the player can do next (see Design in `AGENTS.md`).
 - Choices that depend on something are guarded, `(when cond ("Play" …))`,
   in one `ask`, not two asks.
 - A line that's said and tested: `(const id "text")` at the top, `{id}` in
