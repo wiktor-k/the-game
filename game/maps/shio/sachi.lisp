@@ -1,7 +1,7 @@
 ; Sachi, keeping the inn Nami-ya: a bed for 20 gold.
 (on interact
   (face player)
-  (ask "Welcome to the Nami-ya. A bed and breakfast, 20 gold?"
+  (ask "The Nami-ya. Bed and breakfast, 20 gold?"
     ("A bed, please."
       (if (>= (money) 20)
         (do

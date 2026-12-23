@@ -2,7 +2,7 @@
 (on interact
   (face player)
   (if (enough-cards)
-    (ask "The mask? So you can't see me enjoying this. A game?"
+    (ask "The mask? So you don't see me smile. A game?"
       ("Yes."
         (cards ran (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card cat-card) (skill 3))
         (if (won)

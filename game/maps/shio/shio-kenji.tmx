@@ -124,7 +124,7 @@
   <object id="5" name="Hisa" x="152" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (face player) (say "He counts everything. Spoons. Stairs. Me."))'/>
+    <property name="script" value='(on interact (face player) (say "He counts it all. Spoons. Stairs. Me."))'/>
     <property name="sprite" value="Village6"/>
    </properties>
    <point/>

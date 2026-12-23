@@ -3,5 +3,5 @@
   (face player)
   (one-of
     (say "Nine days, nine fish. Eight went to the frog.")
-    (say "The young ones reel. I wait. The fish gets bored first."))
+    (say "The young reel. I wait. The fish gets bored first."))
   (face right))

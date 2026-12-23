@@ -144,7 +144,7 @@
   <object id="8" name="grandpa" x="88" y="78">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value='(on interact (face player) (one-of (say "What? No, Tuesday.") (say "Speak up! ...Oh, you did.") (say "The fish? A light took it. In the cliff. Nobody listens.")))'/>
+    <property name="script" value='(on interact (face player) (one-of (say "What? No, Tuesday.") (say "Speak up! ...Oh, you did.") (say "A light took the fish! Into the cliff!")))'/>
     <property name="sprite" value="OldMan"/>
    </properties>
    <point/>

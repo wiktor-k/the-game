@@ -8,7 +8,7 @@
           (sound item)
           (if (chance 5)
             (do
-              (say "It skips, bounces off the stone and comes back with friends.")
+              (say "It skips off the stone and comes back with friends.")
               (give-money 30))
             (say "Plink.")))
         (say "Not a coin to your name.")))

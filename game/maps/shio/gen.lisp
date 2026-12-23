@@ -2,6 +2,6 @@
 (on interact
   (face player)
   (one-of
-    (say "The Kamome, finest house in Shio. The only one, but still.")
-    (say "Buy the old man a drink and he'll tell you about the strong room. Buy the bird one and it'll tell you more."))
+    (say "The finest house in Shio. The only one, but still.")
+    (say "Buy Isao a drink, he'll tell of the strong room. Buy the bird one, it'll tell more."))
   (shop yakitori sushi noodles spring-water))

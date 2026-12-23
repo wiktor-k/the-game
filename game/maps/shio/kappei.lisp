@@ -2,7 +2,7 @@
 (on interact
   (face player)
   (if (enough-cards)
-    (ask "Kappei: My cousin plays the flute. I play this. For keeps?"
+    (ask "Kappei: Cousin has his flute, I've these. For keeps?"
       ("For keeps."
         (cards kappei (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card) (skill 2))
         (if (won)

@@ -8,6 +8,6 @@
 (on interact
   (face player)
   (one-of
-    (say "Bites are good off the end. Octopus, if you've the arms for it.")
-    (say "No music out here. My uncle hummed once. We found his hat."))
+    (say "Good bites off the end. Octopus, if you've the arms.")
+    (say "No music here. Uncle hummed once. We found his hat."))
   (face left))

@@ -2,7 +2,7 @@
 (on interact
   (face player)
   (if shio-brothers-done
-    (say "Nine years over a net. Don't tell anyone how it ended.")
+    (say "Nine years over a net. Don't tell how it ended.")
     (if shio-tide-at-six
       (do
         (say "Six? ...That's when we used to go out.")
@@ -15,7 +15,7 @@
         (do
           (say "A net? It had a hole in it when he LENT it to me! Tell him that!")
           (set shio-net-hole))
-        (say "That's my brother there. I've nothing to say to him."))))
+        (say "That's my brother. I've nothing to say to him."))))
   (face right))
 
 (test "back and forth, till they go fishing"

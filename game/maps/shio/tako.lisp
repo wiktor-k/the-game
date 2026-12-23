@@ -7,7 +7,7 @@
       (say "Tako: Eight arms, and I still burn the rice.")
       (say "Tako: Nori's calamari? We... don't buy the calamari."))
     (do
-      (say "Tako: Nori's fish, the best in Shio! We fetch it every night."
+      (say "Tako: Nori's fish! Best in Shio. We fetch it nightly."
            "Tako: Steal? We leave a pearl in the bucket for every one!"
            "Tako: ...He never got them? Tell him! Oh, tell him.")
       (set met-tako)))

@@ -3,11 +3,11 @@
 (on interact
   (face player)
   (if shio-brothers-done
-    (say "Fishing tomorrow, the two of us. He's bringing the net.")
+    (say "Fishing tomorrow, us two. He brings the net.")
     (if shio-net-hole
       (do
         (say "He said THAT? ...Well. It did have a hole."
-             "Tell him the tide's at six. He'll know what I mean.")
+             "Tell him the tide's at six. He'll know.")
         (set shio-tide-at-six))
       (do
         (say "My brother's over there. We don't speak. Nine years."

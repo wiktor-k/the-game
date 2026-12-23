@@ -138,7 +138,7 @@
   </object>
   <object id="6" name="lamp" gid="195" x="64" y="80" width="16" height="16">
    <properties>
-    <property name="script" value='(on interact (say "The lamp of Misaki. Every ship for ten miles sees it."))'/>
+    <property name="script" value='(on interact (say "The lamp of Misaki. Ships see it ten miles out."))'/>
     <property name="when" value="shio-lamp-lit"/>
    </properties>
   </object>

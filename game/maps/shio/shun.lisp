@@ -7,7 +7,7 @@
   (face player)
   (if (not (has card-case))
     (say "Cards of the sea! Oh, you've nothing to keep them in. Ask about in Hinoki.")
-    (ask "Cards of the sea, 80 gold each. Whichever's on top."
+    (ask "Sea cards, 80 gold each. The top one."
       ("{a-card}"
         (if (>= (money) 80)
           (do

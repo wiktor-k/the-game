@@ -152,7 +152,7 @@
   <object id="8" name="monk" x="152" y="94">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value='(on interact (face player) (say "No music on the piers, they say. So I hum in the bath."))'/>
+    <property name="script" value='(on interact (face player) (say "No music on the piers. So I hum in the bath."))'/>
     <property name="sprite" value="Monk2"/>
    </properties>
    <point/>

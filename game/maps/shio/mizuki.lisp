@@ -2,7 +2,7 @@
 ; game of cards for her card.
 (on event wind
   (emote star)
-  (say "Mizuki: A wind! ...And gone. Not enough to fill a sock."))
+  (say "Mizuki: A wind! ...Gone. Not a sockful."))
 
 (on interact
   (face player)

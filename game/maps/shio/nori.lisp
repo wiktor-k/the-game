@@ -13,7 +13,7 @@
         (done fish))
       (do
         (say "Fresh this morning! What's left of it. Somebody helps himself, every night."
-             "The cats, says everyone. Cats don't carry a light.")
+             "The cats, they say. Cats don't carry a light.")
         (errand fish "Missing fish" fish "Nori's fish vanish at night. Who?"))))
   (shop fish shrimp calamari octopus))
 

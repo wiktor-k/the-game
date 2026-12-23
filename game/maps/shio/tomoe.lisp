@@ -4,8 +4,8 @@
   (face player)
   (if (not shio-lamp-lit)
     (do
-      (say "The lamp's out, and my tinder's wet. Nine nights dark."
-           "From up here I see everything. A light goes in at the cliff and comes out by the warehouses. Not mine!")
+      (say "The lamp's out, my tinder's wet. Nine nights dark."
+           "I see it all from here. A light goes in at the cliff and out by the warehouses. Not mine!")
       (errand lamp "The lamp" fire-scroll "Light Misaki's lamp for Tomoe."))
     (do
       (unless shio-lamp-thanked

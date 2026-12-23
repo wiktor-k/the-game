@@ -1173,7 +1173,7 @@
   <object id="105" name="porter" x="744" y="606">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on start (loop (walk right 6) (face up) (wait 100) (walk left 6) (face up) (wait 100))) (on interact (face player) (say "Fish in, ice out. My back knows every stair in Shio."))'/>
+    <property name="script" value='(on start (loop (walk right 6) (face up) (wait 100) (walk left 6) (face up) (wait 100))) (on interact (face player) (say "Fish in, ice out. My back knows every stair."))'/>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>
@@ -1269,7 +1269,7 @@
   </object>
   <object id="120" name="sign" x="512" y="48" width="16" height="16">
    <properties>
-    <property name="sign" value="Shiohama. The sea is straight ahead. So is everything else."/>
+    <property name="sign" value="Shiohama. Straight on, the sea."/>
    </properties>
   </object>
   <object id="121" name="sign" x="176" y="160" width="16" height="16">
@@ -1279,7 +1279,7 @@
   </object>
   <object id="122" name="sign" x="592" y="272" width="16" height="16">
    <properties>
-    <property name="sign" value="The harbourmaster's. Knock, then count to nine."/>
+    <property name="sign" value="Harbourmaster. Knock, then count to nine."/>
    </properties>
   </object>
   <object id="123" name="sign" x="304" y="656" width="16" height="16">

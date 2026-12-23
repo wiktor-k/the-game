@@ -10,7 +10,7 @@
     (say "We gave the pearls back. Most of them.")
     (one-of
       (say "Ren's a sea monster. I'm a bigger one.")
-      (say "We find pearls in Nori's fish bucket! Don't tell Grandma."))))
+      (say "Pearls! In Nori's fish bucket! Don't tell Grandma."))))
 
 (on cast scan
   (think "If I hold my breath, I'm invisible."))

@@ -137,7 +137,7 @@
   <object id="5" name="Riki" x="88" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value='(on interact (face player) (say "Crates in, crates out. I looked in one once. Smaller crates."))'/>
+    <property name="script" value='(on interact (face player) (say "Crates in, crates out. Inside one: smaller crates."))'/>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>
