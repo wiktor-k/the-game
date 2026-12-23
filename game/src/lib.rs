@@ -879,6 +879,8 @@ impl Game {
             fight: Fight::None,
             dialogue_top: None,
         };
+        // Started on an exit, as if arrived there.
+        game.arrived = game.map.warp_at(game.player.feet());
         game.start_music();
         game.reset_trail();
         game.settle();
@@ -4241,21 +4243,6 @@ mod tests {
         panic!("no choices");
     }
 
-    /// Standing next to `name` on `map`, off to its `side`, facing it; a
-    /// new game's morning in bed over.
-    fn next_to(map: &'static assets::MapData, name: &str, side: Dir, facing: Dir) -> Game {
-        let npc = map.npcs.iter().find(|n| n.name == name).unwrap();
-        let mut game = Game::with_map(Map::new(map), npc.feet + side.delta() * 12);
-        // Whatever is said on coming in, like the morning's, said.
-        for _ in 0..4 {
-            (game.sleep, game.dialogue) = (None, None);
-            game.update_npcs();
-        }
-        (game.sleep, game.dialogue) = (None, None);
-        game.player.dir = facing;
-        game
-    }
-
     /// A new game: in the dark, Mom's good morning, then the Hero gets out
     /// of bed; not again on coming back in.
     #[test]
@@ -4288,21 +4275,6 @@ mod tests {
             game.sleep.is_none() && game.dialogue.is_none(),
             "morning again"
         );
-    }
-
-    /// Facing someone with something to say, a marker over them, as in
-    /// Sea of Stars; not facing away, nor while they talk.
-    #[test]
-    fn a_marker_over_what_a_starts() {
-        let mut game = next_to(&assets::VILLAGE, "fisher", Dir::Right, Dir::Left);
-        let fisher = game.npcs.iter().position(|n| n.def.name == "fisher");
-        assert_eq!(game.actionable(), fisher);
-        game.player.dir = Dir::Right;
-        assert_eq!(game.actionable(), None, "facing away");
-        game.player.dir = Dir::Left;
-        tap(&mut game, PRESS_A);
-        assert!(game.dialogue.is_some());
-        assert_eq!(game.actionable(), None, "while talking");
     }
 
     /// The Sun Song on a rainy day, where it rains: dry for the day.
@@ -4538,44 +4510,6 @@ mod tests {
         assert!(once.is_empty(), "not unique, but only so many of: {once:?}");
     }
 
-    /// Overlapping someone, as after changing levels at a bridge's end,
-    /// isn't stuck: they walk apart, the player and an NPC alike.
-    #[test]
-    fn overlapping_isnt_stuck() {
-        // A chest, which never moves, with room in front.
-        let in_front = |map, feet| Game::with_map(Map::new(map), feet + Point::new(0, 6));
-        let chests = assets::MAPS.iter().flat_map(|&map| {
-            let chests = map.npcs.iter().filter(|n| n.chest.is_some());
-            chests.map(move |n| (map, n.feet))
-        });
-        let mut open = chests.map(|(map, feet)| (feet, in_front(map, feet)));
-        let roomy = |(_, game): &(Point, Game)| !game.map.is_blocked(&game.player.hitbox(), 0);
-        let (feet, mut game) = open.find(roomy).expect("a chest with room in front");
-        (game.sleep, game.dialogue) = (None, None);
-        let chest = game.npcs.iter().position(|n| n.def.feet == feet);
-        let chest = &game.npcs[chest.unwrap()].actor;
-        assert!(overlaps(&game.player.hitbox(), &chest.hitbox()));
-        let at = game.player.pos;
-        let down = Buttons {
-            down: true,
-            ..Buttons::default()
-        };
-        for _ in 0..10 {
-            game.update(down);
-        }
-        assert_ne!(game.player.pos, at, "stuck");
-        // The kid on top of the player, walking off.
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(234, 432));
-        (game.sleep, game.dialogue) = (None, None);
-        let kid = game.npcs.iter().position(|n| n.def.name == "kid").unwrap();
-        game.npcs[kid].actor.pos = game.player.pos + Point::new(-3, 4) * actor::SUBPX;
-        for _ in 0..200 {
-            game.update(Buttons::default());
-        }
-        let (kid, player) = (game.npcs[kid].actor.hitbox(), game.player.hitbox());
-        assert!(!overlaps(&kid, &player), "the kid didn't walk off");
-    }
-
     /// It rains one day in about four, a night's sleep deciding.
     #[test]
     fn it_rains_some_days() {
@@ -4665,27 +4599,6 @@ mod tests {
         };
         press(&mut game, left, (REPEAT_DELAY + REPEAT_EVERY + 1).into());
         assert_eq!(which(&game), Some(1), "pressed, then twice by itself");
-    }
-
-    /// Walking into a doorway a few pixels off slips the player in.
-    #[test]
-    fn slipping_into_a_doorway() {
-        let up = Buttons {
-            up: true,
-            ..Buttons::default()
-        };
-        // Ben's door is a tile wide: six pixels right of it, the player is
-        // three pixels into the wall beside it, nine pixels right six.
-        for (dx, enters) in [(6, true), (9, false)] {
-            let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(72 + dx, 110));
-            for npc in &mut game.npcs {
-                npc.hidden = true;
-            }
-            press(&mut game, up, 40);
-            press(&mut game, Buttons::default(), TRANSITION.into());
-            let inside = assets::MAPS[game.map.index()].id == "house-ben";
-            assert_eq!(inside, enters, "{dx} px off");
-        }
     }
 
     /// Standing below the stone frog of `map`, facing it.
@@ -4982,78 +4895,6 @@ mod tests {
         game.update(Buttons::default());
         assert_eq!(game.take_traps()[..], ["here", "join: the party is full"]);
         assert!(game.take_traps().is_empty());
-    }
-
-    /// Arriving on an exit, like stairs that lead both ways, doesn't take
-    /// the player straight back: only stepping off and on again does.
-    #[test]
-    fn arriving_on_an_exit_waits_until_stepped_off() {
-        let village = assets::MAPS.iter().position(|m| m.id == "village").unwrap();
-        let exit = &assets::VILLAGE.warps[0];
-        let on = exit.area.center();
-        let mut game = in_the_village();
-        let arrive = Warp {
-            area: Rectangle::zero(),
-            map: village as u8,
-            to: on,
-            facing: None,
-            secret: false,
-        };
-        game.enter(&arrive);
-        (game.sleep, game.dialogue) = (None, None);
-        press(&mut game, Buttons::default(), 20);
-        assert!(game.transition.is_none(), "taken straight back");
-        let place = |game: &mut Game, feet| {
-            game.player = Actor::new(Sprite::Character(NINJA), &game.map, feet, 0, Dir::Down);
-            press(game, Buttons::default(), 2);
-        };
-        place(&mut game, on + Point::new(0, 64));
-        place(&mut game, on);
-        assert!(game.transition.is_some(), "stepping on again does nothing");
-    }
-
-    /// The dog wanders, never more than four tiles from where it started.
-    #[test]
-    fn the_dog_wanders_near_home() {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(8, 8));
-        let dog = game.npcs.iter().position(|n| n.def.name == "dog").unwrap();
-        let home = game.npcs[dog].actor.feet();
-        let mut seen = std::collections::HashSet::new();
-        for _ in 0..3000 {
-            game.update(Buttons::default());
-            let away = game.npcs[dog].actor.feet() - home;
-            assert!(away.x.abs() <= 4 * map::TILE && away.y.abs() <= 4 * map::TILE);
-            seen.insert((away.x / map::TILE, away.y / map::TILE));
-        }
-        assert!(seen.len() > 4, "hardly moved: {seen:?}");
-    }
-
-    /// Someone in a wanderer's way doesn't hold it up for good: it gives
-    /// way and wanders elsewhere, so neither waits on the other.
-    #[test]
-    fn wanderers_give_way() {
-        let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(8, 8));
-        let dog = game.npcs.iter().position(|n| n.def.name == "dog").unwrap();
-        // Once it sets off, the player steps right in front of it.
-        for _ in 0..3000 {
-            game.update(Buttons::default());
-            if game.npcs[dog].actor.walk > 0 {
-                break;
-            }
-        }
-        let actor = game.npcs[dog].actor;
-        assert!(actor.walk > 0, "the dog never set off");
-        game.player.pos = actor.pos + actor.dir.delta() * (12 * actor::SUBPX);
-        game.player.dir = actor.dir;
-        // Bumped into the player by now.
-        press(&mut game, Buttons::default(), 40);
-        let stopped = game.npcs[dog].actor.pos;
-        let mut moved = false;
-        for _ in 0..600 {
-            game.update(Buttons::default());
-            moved |= game.npcs[dog].actor.pos != stopped;
-        }
-        assert!(moved, "the dog waits for the player for good");
     }
 
     /// Those following keep their distance, walking or running.
@@ -9800,6 +9641,201 @@ mod npc_tests {
             talk: None,
             ..NPC_MAP.npcs[0]
         })
+    }
+
+    /// An open map `size` tiles square with only `npc` on it, the player
+    /// at `feet`.
+    fn roomy(size: u32, npc: NpcDef, feet: Point) -> Game {
+        let cells = (size * size) as usize;
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            width: size,
+            height: size,
+            levels: Box::leak(Box::new([Level {
+                layers: &[],
+                collision: vec![0; cells].leak(),
+                ground: 0,
+            }])),
+            npcs: Box::leak(Box::new([npc])),
+            ..NPC_MAP
+        }));
+        Game::with_map(Map::new(map), feet)
+    }
+
+    /// Someone wandering, `(wander 4)` and waits, in the middle of a
+    /// roomy map, the player in a corner.
+    fn wanderer() -> Game {
+        static OPS: [Op; 5] = [
+            Op::Wander(4),
+            Op::Wait(15),
+            Op::Wander(4),
+            Op::Wait(40),
+            Op::Jump(0),
+        ];
+        let npc = NpcDef {
+            ops: &OPS,
+            start: Some(0),
+            talk: None,
+            feet: Point::new(128, 128),
+            ..NPC_MAP.npcs[0]
+        };
+        roomy(16, npc, Point::new(8, 14))
+    }
+
+    /// A wanderer never goes more than its tiles from where it started,
+    /// but it does get about.
+    #[test]
+    fn wanderers_stay_near_home() {
+        let mut game = wanderer();
+        let home = game.npcs[0].actor.feet();
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..3000 {
+            game.update(NONE);
+            let away = game.npcs[0].actor.feet() - home;
+            assert!(away.x.abs() <= 4 * map::TILE && away.y.abs() <= 4 * map::TILE);
+            seen.insert((away.x / map::TILE, away.y / map::TILE));
+        }
+        assert!(seen.len() > 4, "hardly moved: {seen:?}");
+    }
+
+    /// Someone in a wanderer's way doesn't hold it up for good: it gives
+    /// way and wanders elsewhere, so neither waits on the other.
+    #[test]
+    fn wanderers_give_way() {
+        use crate::tests::press;
+        let mut game = wanderer();
+        // Once it sets off, the player steps right in front of it.
+        for _ in 0..3000 {
+            game.update(NONE);
+            if game.npcs[0].actor.walk > 0 {
+                break;
+            }
+        }
+        let actor = game.npcs[0].actor;
+        assert!(actor.walk > 0, "it never set off");
+        game.player.pos = actor.pos + actor.dir.delta() * (12 * actor::SUBPX);
+        game.player.dir = actor.dir;
+        // Bumped into the player by now.
+        press(&mut game, NONE, 40);
+        let stopped = game.npcs[0].actor.pos;
+        let mut moved = false;
+        for _ in 0..600 {
+            game.update(NONE);
+            moved |= game.npcs[0].actor.pos != stopped;
+        }
+        assert!(moved, "it waits for the player for good");
+    }
+
+    /// Overlapping someone, as after changing levels at a bridge's end,
+    /// isn't stuck: they walk apart, the player from something that never
+    /// moves, and someone walking from the player.
+    #[test]
+    fn overlapping_isnt_stuck() {
+        let chest = NpcDef {
+            sprite: Sprite::Chest { open: false },
+            ops: &[Op::End],
+            ..NPC_MAP.npcs[0]
+        };
+        let feet = chest.feet;
+        let mut game = alone_with(chest);
+        game.player.pos = Actor::pos_for(feet + Point::new(0, 6));
+        assert!(overlaps(
+            &game.player.hitbox(),
+            &game.npcs[0].actor.hitbox()
+        ));
+        let at = game.player.pos;
+        for _ in 0..10 {
+            game.update(Buttons { down: true, ..NONE });
+        }
+        assert_ne!(game.player.pos, at, "stuck");
+        // Someone on top of the player, walking off.
+        let mut game = wanderer();
+        game.npcs[0].actor.pos = game.player.pos + Point::new(3, 4) * actor::SUBPX;
+        for _ in 0..200 {
+            game.update(NONE);
+        }
+        let (them, player) = (game.npcs[0].actor.hitbox(), game.player.hitbox());
+        assert!(!overlaps(&them, &player), "they didn't walk off");
+    }
+
+    /// Facing someone with something to say, a marker over them, as in
+    /// Sea of Stars; not facing away, nor while they talk.
+    #[test]
+    fn a_marker_over_what_a_starts() {
+        use crate::tests::tap;
+        let mut game = talking(&[Op::Say("Hi."), Op::End]);
+        assert_eq!(game.actionable(), Some(0));
+        game.player.dir = Dir::Down;
+        assert_eq!(game.actionable(), None, "facing away");
+        game.player.dir = Dir::Up;
+        tap(&mut game, A);
+        assert!(game.dialogue.is_some());
+        assert_eq!(game.actionable(), None, "while talking");
+    }
+
+    /// Walking into a doorway a few pixels off slips the player in: a
+    /// tile-wide door, six pixels right of it (three into the wall
+    /// beside it), not nine.
+    #[test]
+    fn slipping_into_a_doorway() {
+        use crate::tests::press;
+        let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
+        let door = assets::Warp {
+            area: Rectangle::new(Point::new(32, 16), Size::new(16, 16)),
+            map: house.unwrap() as u8,
+            to: Point::new(72, 110),
+            facing: None,
+            secret: false,
+        };
+        // A wall but for the door.
+        let wall: Vec<u8> = (0..64)
+            .map(|i| u8::from(i / 8 == 1 && i % 8 != 2))
+            .collect();
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            levels: Box::leak(Box::new([Level {
+                layers: &[],
+                collision: wall.leak(),
+                ground: 0,
+            }])),
+            warps: Box::leak(Box::new([door])),
+            ..open_map()
+        }));
+        for (dx, enters) in [(6, true), (9, false)] {
+            let mut game = Game::with_map(Map::new(map), Point::new(40 + dx, 62));
+            press(&mut game, Buttons { up: true, ..NONE }, 40);
+            press(&mut game, NONE, TRANSITION.into());
+            let inside = assets::MAPS[game.map.index()].id == "house-ben";
+            assert_eq!(inside, enters, "{dx} px off");
+        }
+    }
+
+    /// Arriving on an exit, like stairs that lead both ways, doesn't take
+    /// the player straight back: only stepping off and on again does.
+    #[test]
+    fn arriving_on_an_exit_waits_until_stepped_off() {
+        use crate::tests::press;
+        let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
+        let stairs = assets::Warp {
+            area: Rectangle::new(Point::new(32, 32), Size::new(16, 16)),
+            map: house.unwrap() as u8,
+            to: Point::new(72, 110),
+            facing: None,
+            secret: false,
+        };
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            warps: Box::leak(Box::new([stairs])),
+            ..open_map()
+        }));
+        let on = stairs.area.center();
+        let mut game = Game::with_map(Map::new(map), on);
+        press(&mut game, NONE, 20);
+        assert!(game.transition.is_none(), "taken straight back");
+        let place = |game: &mut Game, feet| {
+            game.player = Actor::new(Sprite::Character(NINJA), &game.map, feet, 0, Dir::Down);
+            press(game, NONE, 2);
+        };
+        place(&mut game, on + Point::new(0, 64));
+        place(&mut game, on);
+        assert!(game.transition.is_some(), "stepping on again does nothing");
     }
 
     /// The test map with no one on it, to change and leak.
