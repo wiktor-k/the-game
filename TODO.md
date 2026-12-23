@@ -70,6 +70,21 @@ Well defined: each is built once the owner says go.
   a", and his Scan thought gives it: "My Dew Ring's locked away beside the
   dresser at home. Up, down, A, like hoeing. Safe from the cabbages." The
   keypad to the debug room is the owner's to place, the room too.
+- CI checks (agreed 2026-12-23): `.github/workflows/check.yml`, on
+  pushes to `main` and on pull requests, beside the Pages workflow: the
+  toolchain from `rust-toolchain.toml` plus `wasm32-unknown-unknown`, a
+  cargo cache, then `just ci` (as `check`, but `cargo fmt --all --check`
+  instead of formatting), `just firmware` and `just web`.
+- `just size` (agreed 2026-12-23): builds the firmware and prints its
+  flash use (`.text`, `.rodata`, `.data`) and RAM use (`.data`, `.bss`),
+  each of what the RP2350 has (16 MB flash, 4 MB with `flash-4m`; 520 KB
+  RAM), with `llvm-size` (rustup's `llvm-tools`); and `web.wasm`'s size.
+- `just shots` (agreed 2026-12-23): a `shots` binary in `sim` rendering a
+  fixed set of scenes to PNGs in `target/shots/`, never committed: the
+  title, the menu's tabs and pickers, a dialogue, a battle, fishing, the
+  flute, a game of cards. Scenes the public API doesn't reach set up by
+  functions behind a `shots` feature of `game`, instead of the temporary
+  `pub fn`s; AGENTS.md's Screenshots section to match.
 
 ## Next
 
