@@ -3973,7 +3973,7 @@ mod tests {
     use super::*;
     use crate::assets::ITEMS;
 
-    fn press(game: &mut Game, input: Buttons, ticks: u32) {
+    pub(crate) fn press(game: &mut Game, input: Buttons, ticks: u32) {
         for _ in 0..ticks {
             game.update(input);
         }
@@ -4066,7 +4066,7 @@ mod tests {
         assert!(rin.hidden, "Rin is still there with Rin in the party");
     }
 
-    fn tap(game: &mut Game, button: Buttons) {
+    pub(crate) fn tap(game: &mut Game, button: Buttons) {
         game.update(button);
         press(game, Buttons::default(), 2);
     }
@@ -4257,45 +4257,6 @@ mod tests {
             game.sleep.is_none() && game.dialogue.is_none(),
             "morning again"
         );
-    }
-
-    /// Ben's wife gives the Cards with five cards in them, once, and
-    /// offers a friendly game.
-    #[test]
-    fn bens_wife_deals_cards() {
-        let mut game = next_to(&assets::HOUSE_BEN, "Ben's wife", Dir::Down, Dir::Up);
-        tap(&mut game, PRESS_A);
-        for _ in 0..20 {
-            if game.inventory[assets::CARD_CASE] == 0 {
-                tap(&mut game, PRESS_A);
-            }
-        }
-        assert_eq!((game.cards.total() as u8), 5);
-        let notes: Vec<_> = (game.notes.iter())
-            .filter_map(|n| match n {
-                Note::Got(gain, _) => Some(*gain),
-                Note::Line(..) => None,
-            })
-            .collect();
-        assert_eq!(
-            notes,
-            [Gain::Item(assets::CARD_CASE)],
-            "the cards are in it"
-        );
-        said(&mut game, 20);
-        tap(&mut game, Buttons::default());
-        let Some(duel) = &game.duel else {
-            panic!("no game after saying yes");
-        };
-        assert_eq!(duel.hand(), &[] as &[(u8, u8)], "not picked yet");
-        assert!(matches!(
-            game.fight,
-            Fight::Cards {
-                friendly: true,
-                skill: (0, 0),
-                ..
-            }
-        ));
     }
 
     /// The hunter by the campfire sells meat; with the Cards, he plays too.
@@ -5079,70 +5040,6 @@ mod tests {
         assert_eq!((hero.max_hp, hero.hp), (max_hp + 10, hp + 10));
     }
 
-    /// Errands: carrots for Ben's wife's soup, a stew for the fisher, takoyaki
-    /// for the kid; each asked once the item is in the bag, and done once.
-    #[test]
-    fn errands_for_the_villagers() {
-        let flag = |name: &str| assets::FLAG_NAMES.iter().position(|&f| f == name).unwrap();
-        let fish = assets::CARD_IDS
-            .iter()
-            .position(|&c| c == "fish-card")
-            .unwrap();
-        for (map, who, side, item, count) in [
-            (&assets::HOUSE_BEN, "Ben's wife", Dir::Down, "carrot", 3),
-            (&assets::VILLAGE, "fisher", Dir::Right, "veggie-stew", 1),
-            (&assets::VILLAGE, "kid", Dir::Down, "takoyaki", 1),
-        ] {
-            let facing = match side {
-                Dir::Right => Dir::Left,
-                _ => Dir::Up,
-            };
-            let mut game = next_to(map, who, side, facing);
-            game.inventory[assets::CARD_CASE] = 1;
-            game.flags[flag("fed-fisher")] = true;
-            game.inventory[item_index(item)] = count;
-            // Everything said until it's over, B backing out of questions.
-            fn heard(game: &mut Game) -> std::string::String {
-                let b = Buttons {
-                    b: true,
-                    ..Buttons::default()
-                };
-                let mut words = std::string::String::new();
-                for _ in 0..30 {
-                    let Some(dialogue) = &game.dialogue else {
-                        break;
-                    };
-                    words += dialogue.text;
-                    let asking = dialogue.choosing(game.view.get().width);
-                    tap(game, if asking { b } else { PRESS_A });
-                }
-                words
-            }
-            let gold = game.gold;
-            tap(&mut game, PRESS_A);
-            until_choosing(&mut game, 10);
-            tap(&mut game, PRESS_A); // Here you go.
-            heard(&mut game);
-            assert!(game.duel.is_none() && game.menu.is_none() || who == "fisher");
-            assert_eq!(game.inventory[item_index(item)], 0, "{who}: not given");
-            let reward = match who {
-                "Ben's wife" => game.inventory[item_index("question-seed")] == 1,
-                "fisher" => game.gold == gold + 150,
-                _ => game.cards.count(fish) == 1,
-            };
-            assert!(reward, "{who}: no reward");
-            // Done: not asked again.
-            game.inventory[item_index(item)] = count;
-            (game.menu, game.shop) = (None, None);
-            game.notes.clear();
-            tap(&mut game, Buttons::default());
-            tap(&mut game, PRESS_A);
-            let words = heard(&mut game);
-            assert!(!words.is_empty(), "{who} said nothing");
-            assert!(!words.contains(&item[..4]), "{who} asks again: {words}");
-        }
-    }
-
     /// Once the elder has the Gold Cup, Mom cooks two things into one;
     /// before, she says to come back then.
     #[test]
@@ -5512,56 +5409,6 @@ mod tests {
             rainy += u32::from(game.flags[usize::from(assets::RAINING)]);
         }
         assert!((10..=45).contains(&rainy), "{rainy} rainy days in 100");
-    }
-
-    /// Ben's wife keeps the player there until she's done, cards and all;
-    /// then they can go.
-    #[test]
-    fn some_talks_keep_the_player_there() {
-        let mut game = next_to(&assets::HOUSE_BEN, "Ben's wife", Dir::Down, Dir::Up);
-        let start = game.player.pos;
-        let (down, x) = (
-            Buttons {
-                down: true,
-                ..Buttons::default()
-            },
-            Buttons {
-                x: true,
-                ..Buttons::default()
-            },
-        );
-        tap(&mut game, PRESS_A);
-        press(&mut game, down, 30);
-        assert_eq!(game.player.pos, start, "walked away");
-        assert!(game.dialogue.is_some(), "stopped talking");
-        tap(&mut game, x);
-        assert!(game.menu.is_none(), "opened the menu");
-        for _ in 0..30 {
-            if game.dialogue.is_none() {
-                break;
-            }
-            // "Not now" to the game.
-            if game
-                .dialogue
-                .as_ref()
-                .unwrap()
-                .choosing(game.view.get().width)
-            {
-                tap(&mut game, down);
-            }
-            tap(&mut game, PRESS_A);
-        }
-        assert!(game.dialogue.is_none());
-        // The Cards she gave, with cards in them, held up.
-        assert_eq!(game.holding.map(|(item, _)| item), Some(assets::CARD_CASE));
-        for _ in 0..600 {
-            if game.holding.is_none() {
-                break;
-            }
-            tap(&mut game, Buttons::default());
-        }
-        press(&mut game, down, 30);
-        assert_ne!(game.player.pos, start, "still held");
     }
 
     /// Where the Silver Cup used to be, a card, and a line about it either
@@ -11818,6 +11665,70 @@ mod npc_tests {
         game
     }
 
+    /// The test map with the talker doing `ops` instead, the player below
+    /// facing them.
+    fn talking(ops: &'static [Op]) -> Game {
+        let map: &'static MapData = Box::leak(Box::new(MapData {
+            npcs: Box::leak(Box::new([NpcDef {
+                ops,
+                ..NPC_MAP.npcs[0]
+            }])),
+            ..NPC_MAP
+        }));
+        let mut game = Game::with_map(Map::new(map), Point::new(40, 38));
+        game.player.dir = Dir::Up;
+        game
+    }
+
+    /// A `(lock)`ed talk keeps the player there, no walking off nor menu,
+    /// till it's done.
+    #[test]
+    fn a_locked_talk_keeps_the_player_there() {
+        use crate::tests::{press, tap};
+        static OPS: [Op; 4] = [Op::Lock, Op::Say("One"), Op::Say("Two"), Op::End];
+        let mut game = talking(&OPS);
+        let start = game.player.pos;
+        let down = Buttons { down: true, ..NONE };
+        tap(&mut game, A);
+        press(&mut game, down, 30);
+        assert_eq!(game.player.pos, start, "walked away");
+        assert!(game.dialogue.is_some(), "stopped talking");
+        tap(&mut game, Buttons { x: true, ..NONE });
+        assert!(game.menu.is_none(), "opened the menu");
+        for _ in 0..20 {
+            if game.dialogue.is_some() {
+                tap(&mut game, A);
+            }
+        }
+        assert!(game.dialogue.is_none());
+        press(&mut game, down, 30);
+        assert_ne!(game.player.pos, start, "still held");
+    }
+
+    /// Cards given with the Cards are in them: one note, for the Cards,
+    /// held up.
+    #[test]
+    fn cards_come_in_the_cards() {
+        use crate::tests::tap;
+        static OPS: [Op; 4] = [
+            Op::Give(assets::CARD_CASE as u16, 1),
+            Op::GiveCard(0, 1),
+            Op::GiveCard(1, 2),
+            Op::End,
+        ];
+        let mut game = talking(&OPS);
+        tap(&mut game, A);
+        assert_eq!(game.cards.total(), 3);
+        let notes: Vec<_> = (game.notes.iter())
+            .filter_map(|n| match n {
+                Note::Got(gain, _) => Some(*gain),
+                Note::Line(..) => None,
+            })
+            .collect();
+        assert_eq!(notes, [Gain::Item(assets::CARD_CASE)]);
+        assert_eq!(game.holding.map(|(item, _)| item), Some(assets::CARD_CASE));
+    }
+
     /// `(leave …)` takes anyone but the last one out of the party, gear
     /// into the bag; the next one leads. `(join …)` brings them back as
     /// they were.
@@ -12217,7 +12128,7 @@ mod item_tests {
         }
     }
 
-    fn tap(game: &mut Game, button: Buttons) {
+    pub(crate) fn tap(game: &mut Game, button: Buttons) {
         game.update(button);
         game.update(Buttons::default());
     }

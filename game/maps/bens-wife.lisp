@@ -23,3 +23,28 @@
       (cards bens-wife (deck mouse-card slime-card larva-card mushroom-card bat-card) (skill 0) friendly)
       (if (won) (say "My, you're a natural!") (say "Ha! I've still got it.")))
     ("Not now")))
+
+(test "the Cards with five cards in them"
+  (interact)
+  (expect (said "take my old ones"))
+  (answer "Not now")
+  (expect
+    (and (has card-case) (has-card mouse-card) (has-card slime-card) (has-card larva-card)
+      (has-card mushroom-card) (has-card bat-card))))
+
+(test "a friendly game"
+  (interact)
+  (answer "Yes")
+  (expect (up cards)))
+
+(test "three carrots for her soup, once"
+  (give card-case (carrot 3))
+  (interact)
+  (answer "Yes")
+  (expect (said "strange seed"))
+  (answer "Not now")
+  (expect (and (has question-seed) (not (has carrot))))
+  (give (carrot 3))
+  (interact)
+  (expect (not (said "carrots")))
+  (answer "Not now"))

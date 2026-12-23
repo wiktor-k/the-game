@@ -1356,7 +1356,9 @@ file [name]` runs only a file's tests, or the one named. Steps:
 - Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
   run as an NPC's would be, nowhere to be seen.
 - `(expect cond)`: `cond` holds, a script condition or one of the test's
-  (see Conditions).
+  (see Conditions). A script condition is checked once nothing's asked or
+  up (a shop, a game): answer or close it first; `said` is for right
+  after what said it, before any other step.
 - `(at name)`, `(at x y)`: beside someone, facing them, or on a point or a
   tile, at once.
 - `(walk-to name)`, `(walk-to x y)`: walked there, the way found around

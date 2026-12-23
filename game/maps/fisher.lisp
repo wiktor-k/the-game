@@ -51,3 +51,17 @@
   (at fisher)
   (interact)
   (expect (said "shiny")))
+
+(test "a warm stew for gold, once"
+  (set fed-fisher)
+  (give veggie-stew)
+  (at fisher)
+  (interact)
+  (answer "Here you go.")
+  (expect (said "Warm at last"))
+  (press b)
+  (expect (and (>= (money) 150) (not (has veggie-stew))))
+  (give veggie-stew)
+  (at fisher)
+  (interact)
+  (expect (not (said "veggie stew"))))

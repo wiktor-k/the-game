@@ -351,6 +351,11 @@ impl Play {
                     idle = 0;
                     self.tap(button(A));
                 }
+                // Holding up something given, the talk goes on after.
+                None if self.game.holding.is_some() => {
+                    idle = 0;
+                    self.tick(Buttons::default());
+                }
                 None => {
                     let game = &self.game;
                     let busy = game.flute.is_some()
@@ -452,8 +457,11 @@ impl Play {
             .find(|&at| room(at) >= ROOM)
             .or_else(|| sides.iter().copied().max_by_key(|&at| room(at)))
             .ok_or("no room beside them")?;
-        self.game.player.pos = Actor::pos_for(beside);
-        self.game.player.dir = Dir::towards(beside, feet);
+        // A couple of pixels nearer than a tile, so one on the move is
+        // still in reach.
+        let dir = Dir::towards(beside, feet);
+        self.game.player.pos = Actor::pos_for(beside + dir.delta() * 2);
+        self.game.player.dir = dir;
         Ok(())
     }
 

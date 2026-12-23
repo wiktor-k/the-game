@@ -41,3 +41,17 @@
                  "Unless you beat me next time. Rematch!")
             (say "Scared? Ha!"))))
       ("Not now"))))
+
+(test "takoyaki for his lucky card, once"
+  (give card-case takoyaki)
+  (at kid)
+  (interact)
+  (answer "Here you go.")
+  (expect (said "lucky card"))
+  (answer "Not now")
+  (expect (and (has-card fish-card) (not (has takoyaki))))
+  (give takoyaki)
+  (at kid)
+  (interact)
+  (expect (not (said "takoyaki")))
+  (answer "Not now"))
