@@ -578,8 +578,17 @@ lasts as long as a song's beat for it. A staff along the bottom, a treble clef a
 its start, shows them on its lines and between by pitch, G on the second
 line up, each an eighth note (its button the head, a stem and a flag),
 over the song chosen's faint ones; notes that begin another
-song learnt bring that one on top instead. B, or `MAX_NOTES` (13) notes
-of no song, goes back to choosing. Once the notes played end as any
+song learnt bring that one on top instead. B goes back to choosing.
+Notes of no song are a song of the player's own: after `melody::FEWEST`
+(4) of them, a pause of two seconds (`PAUSE`), or `MAX_NOTES` (13) a
+moment after the last, ends it, graded (`melody::grade`, logged for now,
+`Step::Free`), and goes back to choosing. Its grade: shape (mostly
+steps; turning up and down, a leap wider than a fifth turning back at
+once; no note thrice in a row, three different at least), intervals (how
+sweet its moves sound on average, by their size: steps and thirds best,
+the tritone and the seventh worst) and ending (the last note, as it came
+to it: where it began, a third or fifth above, or by a step), each 0 to
+3, and a letter for the total, S for all 9, A, B, C, D. Once the notes played end as any
 song learnt's, it plays back in its rhythm (its `(beats …)`, tenths of
 a second each), lit on the staff, and the flute's put away: NPCs within
 `SONG_REACH` pixels run their `(on song id …)`, or `(on song else …)`

@@ -27,6 +27,7 @@ mod flute;
 mod items;
 mod leaves;
 mod map;
+mod melody;
 mod menu;
 mod npc;
 mod save;
@@ -296,6 +297,8 @@ const SCAN_RAMP: u8 = 30;
 const RECENT_TICKS: u16 = 2 * TICKS_PER_SECOND as u16;
 /// Room left between fighters, in pixels.
 const GAP: i32 = 3;
+/// A line for the console, see [`Game::take_logs`].
+pub type Log = heapless::String<96>;
 /// Size of a character's sprite.
 const SPRITE: Size = Size::new(16, 16);
 const TRAIL: usize = FOLLOW_GAP * (MAX_PARTY - 1) + 1 + RETREAT;
@@ -464,8 +467,8 @@ pub struct Game {
     audio: heapless::Vec<AudioEvent, 8>,
     /// What scripts trapped, see [`Game::take_traps`].
     traps: heapless::Vec<&'static str, 4>,
-    /// What scripts noted, see [`Game::take_logs`].
-    logs: heapless::Vec<&'static str, 4>,
+    /// What was noted for the console, see [`Game::take_logs`].
+    logs: heapless::Vec<Log, 4>,
     /// Music track playing.
     music: Option<u8>,
     /// Index into [`SCALES`].
@@ -1192,10 +1195,17 @@ impl Game {
         core::mem::take(&mut self.traps)
     }
 
-    /// What scripts noted with `(log …)` since the last call: nothing
-    /// wrong, for the console.
-    pub fn take_logs(&mut self) -> heapless::Vec<&'static str, 4> {
+    /// What was noted since the last call, nothing wrong, for the console:
+    /// by scripts with `(log …)`, and a song of the player's own's grade.
+    pub fn take_logs(&mut self) -> heapless::Vec<Log, 4> {
         core::mem::take(&mut self.logs)
+    }
+
+    /// Logs `text`, for the frontend to show where it can.
+    fn log(&mut self, text: core::fmt::Arguments) {
+        let mut line = Log::new();
+        let _ = line.write_fmt(text);
+        let _ = self.logs.push(line);
     }
 
     /// Music and sound effects since the last call, for an [`audio::Mixer`].
@@ -2927,6 +2937,11 @@ impl Game {
             flute::Step::Note(n) => return self.play(assets::NOTE_SFX[usize::from(n)]),
             flute::Step::Cursor => return self.play(Sfx::Cursor),
             flute::Step::Turn => return self.play(Sfx::Page),
+            // Only logged, for now.
+            flute::Step::Free(grade) => {
+                self.log(format_args!("{grade}"));
+                return self.play(Sfx::Cursor);
+            }
             _ => {}
         }
         // Put away: the music back up.
@@ -4925,6 +4940,37 @@ mod tests {
         assert_eq!((Some(cursor), lit), (at, true), "a moment after");
         let (cursor, _, lit) = open_after(RECENT_TICKS + 10);
         assert_eq!((cursor, lit), (0, false), "long after");
+    }
+
+    /// A song of the player's own on the flute, a pause after it: its
+    /// grade logged, the flute still up.
+    #[test]
+    fn a_song_of_ones_own_is_graded() {
+        let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+        game.flute_up(flute::Flute::new());
+        let none = Buttons::default();
+        // G A B A G.
+        for b in [
+            Buttons { down: true, ..none },
+            Buttons { left: true, ..none },
+            Buttons {
+                right: true,
+                ..none
+            },
+            Buttons { left: true, ..none },
+            Buttons { down: true, ..none },
+        ] {
+            tap(&mut game, b);
+        }
+        game.take_logs();
+        press(&mut game, none, 3 * TICKS_PER_SECOND);
+        let logs = game.take_logs();
+        let logs: Vec<&str> = logs.iter().map(|l| l.as_str()).collect();
+        assert_eq!(
+            logs,
+            ["free song G A B A G: shape 3, intervals 3, ending 3 = S"]
+        );
+        assert!(game.flute.is_some(), "put away");
     }
 
     /// X on a note like "Got Slime card": the Cards open on its kind, B

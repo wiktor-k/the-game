@@ -990,7 +990,8 @@ on the line under the web page's links), nothing on the console
 hardware. Joining a full party, `cards` without enough cards, taking more
 money than there is and dividing by 0 trap too; a test fails on a trap.
 `log`: a note, nothing wrong, to follow what a script does: the same, but
-as info, and in the line's usual colour.
+as info, and in the line's usual colour. A song of the player's own on
+the flute logs its grade there too.
 
 ## `expect`
 

@@ -7,6 +7,9 @@
 
 ## Next
 
+- A song of the player's own on the flute is graded (`melody.rs`), only
+  logged: what a grade does is still to decide.
+
 - Engine tests on map fixtures (ready to be built, deferred until a go
   signal is given): small maps made for the tests, one thing each, built
   once and never changed, for the engine tests still on real maps:

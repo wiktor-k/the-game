@@ -702,7 +702,7 @@ pub struct World<'a> {
     /// What `(trap …)` and mistakes like joining a full party told.
     pub traps: &'a mut heapless::Vec<&'static str, 4>,
     /// What `(log …)` noted.
-    pub logs: &'a mut heapless::Vec<&'static str, 4>,
+    pub logs: &'a mut heapless::Vec<crate::Log, 4>,
     /// A shop a script opened, while it's open.
     pub shop: &'a mut Option<Shop>,
     /// The Cards a script opened to give them away, while they're open.
@@ -1495,7 +1495,9 @@ impl Npc {
                     let _ = world.traps.push(text);
                 }
                 Op::Log(text) => {
-                    let _ = world.logs.push(text);
+                    let mut line = crate::Log::new();
+                    let _ = line.push_str(text);
+                    let _ = world.logs.push(line);
                 }
                 Op::Join(member) => {
                     if world.party.is_full() {

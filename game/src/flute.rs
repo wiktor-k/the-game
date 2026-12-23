@@ -1,7 +1,9 @@
 //! The Pan Flute: a note on each button but B, low to high ↓ ← → ↑ A X Y
 //! (G A B C D E F),
 //! and the songs from `songs.lisp` once learnt, played by their notes in
-//! a row; learnt by playing them after their notes shown.
+//! a row; learnt by playing them after their notes shown. Any other notes
+//! are a song of the player's own, over after a pause, and graded (see
+//! [`melody`]).
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
@@ -9,7 +11,7 @@ use crate::{
     Buttons,
     assets::{EMOTE_SLOW, EMOTES, SLEEPY, SONGS},
     items::Boost,
-    ui,
+    melody, ui,
 };
 
 /// A song for the Pan Flute, from `songs.lisp`.
@@ -63,6 +65,8 @@ const LEAD: u16 = 24;
 const AFTER: u16 = 40;
 /// Taught a song, ticks a wrong note stays up, to see what went wrong.
 const MISSED: u16 = 100;
+/// Ticks without a note that end a song of the player's own.
+const PAUSE: u16 = 2 * crate::TICKS_PER_SECOND as u16;
 const TENTH: u16 = (crate::TICKS_PER_SECOND / 10) as u16;
 /// How many songs under the one on top show an edge.
 const STACKED: usize = 3;
@@ -147,6 +151,9 @@ pub struct Flute {
     /// Ticks since no more notes could come: the staff full, or the song
     /// taught played, right or not; in battle, a note missed.
     over: Option<u16>,
+    /// Ticks since the last note played, for a pause to end a song of
+    /// the player's own.
+    quiet: u16,
     /// In battle: a note that begins no song learnt misses, and the turn
     /// with it; the songs show what they do.
     battle: bool,
@@ -168,6 +175,9 @@ pub enum Step {
     Turn,
     /// Another song on top of the stack, one chosen, or back to choosing.
     Cursor,
+    /// A song of the player's own over, a pause after its notes or the
+    /// staff full: how it went; back to choosing.
+    Free(melody::Grade),
 }
 
 /// The songs `learnt`, in `songs.lisp`'s order.
@@ -225,8 +235,9 @@ impl Flute {
     /// no choosing, and B there puts it away. Playing, a button `pressed` plays
     /// its note; the notes being any song learnt, it plays back in its
     /// rhythm and the flute's put away; the notes shown are of the song
-    /// they begin, if any; B, or a full staff a moment later, goes back to
-    /// choosing. Taught a song, its last note puts it away a moment later,
+    /// they begin, if any; B goes back to choosing, and a pause after
+    /// enough notes, or a full staff a moment later, too, the notes graded
+    /// as a song of the player's own. Taught a song, its last note puts it away a moment later,
     /// a wrong one a longer moment later, to see it, and B at once. In
     /// battle, so does a note that begins no song: it misses.
     pub fn update(&mut self, pressed: Buttons, learnt: impl Fn(usize) -> bool) -> Step {
@@ -243,8 +254,9 @@ impl Flute {
                 (true, Some(song)) => Step::Taught(self.played == SONGS[song].notes),
                 (true, None) if self.battle => Step::Missed,
                 (true, None) => {
+                    let grade = melody::grade(&self.played);
                     self.choose();
-                    Step::Cursor
+                    Step::Free(grade)
                 }
             };
         }
@@ -282,6 +294,14 @@ impl Flute {
                 false => Step::Nothing,
             };
         }
+        // A song of the player's own, over with a pause.
+        self.quiet = self.quiet.saturating_add(1);
+        let own = !self.battle && self.taught.is_none();
+        if own && self.quiet >= PAUSE && self.played.len() >= melody::FEWEST {
+            let grade = melody::grade(&self.played);
+            self.choose();
+            return Step::Free(grade);
+        }
         if pressed.b {
             return match (self.taught, known.len()) {
                 (Some(_), _) => Step::Taught(false),
@@ -296,6 +316,7 @@ impl Flute {
             return Step::Nothing;
         };
         let _ = self.played.push(n);
+        self.quiet = 0;
         if let Some(song) = self.taught {
             let notes = SONGS[song].notes;
             if !notes.starts_with(&self.played) || self.played.len() == notes.len() {
@@ -699,7 +720,7 @@ mod tests {
     }
 
     /// Played freely, `MAX_NOTES` of no song go back to choosing a moment
-    /// later.
+    /// later, graded.
     #[test]
     fn a_full_staff_goes_back_to_choosing() {
         let (lullaby, sun) = (crate::assets::LULLABY, crate::assets::SUN_SONG);
@@ -709,7 +730,43 @@ mod tests {
         for _ in 0..MAX_NOTES {
             assert_eq!(flute.update(press(0), learnt), Step::Note(0));
         }
-        assert_eq!(away(&mut flute), Step::Cursor);
+        assert!(matches!(away(&mut flute), Step::Free(g) if g.letter() == 'D'));
         assert!(flute.choosing && flute.played.is_empty());
+    }
+
+    /// A song of the player's own: over with a pause after enough notes,
+    /// graded, back to choosing; not after too few, nor in battle, nor
+    /// taught.
+    #[test]
+    fn a_pause_ends_a_song_of_ones_own() {
+        let (lullaby, sun) = (crate::assets::LULLABY, crate::assets::SUN_SONG);
+        let learnt = |s| s == lullaby || s == sun;
+        // Ticks till something happens, at most a while.
+        let wait = |flute: &mut Flute| {
+            (0..3 * PAUSE).find_map(|t| match flute.update(Buttons::default(), learnt) {
+                Step::Nothing => None,
+                step => Some((t + 1, step)),
+            })
+        };
+        let play = |flute: &mut Flute, notes: &[u8]| {
+            for &n in notes {
+                flute.update(press(n), learnt);
+            }
+        };
+        let mut flute = Flute::new();
+        flute.update(only(|b| b.a = true), learnt);
+        play(&mut flute, &[0, 1, 2]);
+        assert_eq!(wait(&mut flute), None, "three notes ended");
+        play(&mut flute, &[1, 0]);
+        let Some((t, Step::Free(grade))) = wait(&mut flute) else {
+            panic!("not over");
+        };
+        assert_eq!((t, grade.ending, grade.letter()), (PAUSE, 3, 'S'));
+        assert!(flute.choosing && flute.played.is_empty());
+        for mut flute in [Flute::battle(), Flute::teaching(lullaby)] {
+            flute.update(only(|b| b.a = true), learnt);
+            play(&mut flute, &[3, 3, 3, 3]);
+            assert!(!matches!(wait(&mut flute), Some((_, Step::Free(_)))));
+        }
     }
 }
