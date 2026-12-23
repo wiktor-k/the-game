@@ -18,8 +18,10 @@ exports.activate = (context) => {
   client.start();
   context.subscriptions.push(
     vscode.commands.registerCommand('gameScript.runTest', (file, name) => {
-      const run = new vscode.ShellExecution('just', ['script-test', file, name], { cwd: folder });
-      const task = new vscode.Task({ type: 'shell' }, vscode.TaskScope.Workspace, name, 'game', run);
+      // `just` itself, no shell in between: a name like "Ben's garden"
+      // needs no quoting then.
+      const run = new vscode.ProcessExecution('just', ['script-test', file, name], { cwd: folder });
+      const task = new vscode.Task({ type: 'process' }, vscode.TaskScope.Workspace, name, 'game', run);
       vscode.tasks.executeTask(task);
     }),
   );
