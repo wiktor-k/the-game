@@ -122,6 +122,18 @@ Well defined: each is built once the owner says go.
   owl, the axolot and the mouse turn to it and react with a bubble (S
   hearts, A and B smiles, C and D sleepy); the first S, the Kappa gives a
   new Kappa card (stats to fit the set).
+- Leaf refuses cursed weapons (agreed 2026-12-23): whoever's Status
+  screen shows the leaf icon (`skills::leaning` has `LEAF`, a tie too)
+  won't put on a cursed weapon. It stays in the bag and in the pickers,
+  not hidden as `(only id)` gear is; picked, the denied sound and a line
+  of theirs, one at random from a list in `party.lisp`, their name put
+  before it: `(refuses "I don't want this!" "This stinks!")`, "Hana: I
+  don't want this!". Without a list (the Hero, he's silent): "Hero
+  refuses to equip it." The build checks each line, name and all, fits
+  the menu's message. `Stats::use_item` has no dice yet: it needs them
+  for the pick. One already worn stays on, even if they turn to leaf
+  later. Cursed weapons only, not bad gear. Lines for Hana and Rin are
+  drafted for the owner to reword.
 - Shiohama, the port town (design agreed 2026-12-23; "Shio" to those
   living there; mocked up: a sketch and a tile mock-up, shared in chat,
   not in the repository). Claude paints it, last: once everything else
@@ -241,9 +253,9 @@ Well defined: each is built once the owner says go.
       open, `(awakens id)`.
   - Cursed gear, later: Saint's Ashes (steal-only, from the Skull) lift a
     curse into an awakened form (Night Fang → Dawn Fang: techs at half
-    MP); Prayer Beads suppress a curse without lifting it; the conflict
-    between dark and leaf drawn out (maybe no leaf spells for whoever
-    wears a dark scroll).
+    MP); Prayer Beads suppress a curse without lifting it; dark against
+    leaf drawn out further than leaf refusing cursed weapons (see Ready),
+    maybe no leaf spells for whoever wears a dark scroll.
   - Debug room behind a rock-breakable wall in the village (`here:`
     flag): bad gear, the Night Fang, a Lotus Charm, Triple AP and
     triple-mastering accessories (plain properties, not refinable), the
