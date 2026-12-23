@@ -28,6 +28,8 @@ mod duel;
 mod field;
 mod fights;
 mod fishing;
+#[cfg(test)]
+mod fixtures;
 mod flow;
 mod flute;
 #[cfg(test)]
@@ -1616,10 +1618,4 @@ fn spell_fx(skill: usize) -> (&'static anim::Fx, Sfx) {
 
 fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {
     map.npcs().iter().map(|def| Npc::new(def, map)).collect()
-}
-
-/// A game in the village, outside Ben's house, without the morning at home.
-#[cfg(test)]
-fn in_the_village() -> Game {
-    Game::with_map(Map::new(&assets::VILLAGE), Point::new(72, 110))
 }

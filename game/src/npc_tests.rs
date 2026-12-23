@@ -5,6 +5,7 @@ use crate::{
     actor::overlaps,
     assets::{Level, MapData},
     days::SLEEP_TICKS,
+    fixtures::BARE,
     items::Slot,
     npc::{NpcDef, Op},
     pastimes::SONG_REACH,
@@ -13,13 +14,6 @@ use crate::{
 static OPEN: [u8; 64] = [0; 64];
 
 static NPC_MAP: MapData = MapData {
-    birds: &[],
-    leaves: 0,
-    clouds: 0,
-    rain: false,
-    overworld: false,
-    dark: false,
-    torches: &[],
     width: 8,
     height: 8,
     levels: &[Level {
@@ -27,18 +21,6 @@ static NPC_MAP: MapData = MapData {
         collision: &OPEN,
         ground: 0,
     }],
-    above: &[],
-    zones: &[],
-    fishing: &[],
-    lying: &[],
-    flowing: &[],
-    plates: &[],
-    gaps: &[],
-    warps: &[],
-    music: None,
-    exit: None,
-    id: "test",
-    name: "Test",
     npcs: &[
         NpcDef {
             name: "talker",
@@ -94,6 +76,7 @@ static NPC_MAP: MapData = MapData {
         },
     ],
     // Right below the talker, facing up.
+    ..BARE
 };
 
 const NONE: Buttons = Buttons {

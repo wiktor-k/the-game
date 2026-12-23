@@ -9,14 +9,6 @@
 
 Well defined: each is built once the owner says go.
 
-- Engine tests on map fixtures: small maps made for the tests, one thing
-  each, built once and never changed, for the engine tests still on real
-  maps: bridges (going under, those behind going under too, railings),
-  the ice slide, fire lighting the dark, music on loading, saving only
-  where there are no monsters, the party following in the leader's
-  steps, and those on a new game's home (walls, the zoom, the camera
-  inside the map, the joystick's scale, Card★ from the menu, losing to
-  the load screen, deleting a save).
 - Balance, from the playtest of 2026-12-12: stat scrolls were rare, so
   the party's blows barely grew from boss to boss (they drop about three
   times as often now, Kagemaru has 1000 HP and DEF 4); MP ran out (Spring

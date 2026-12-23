@@ -3,6 +3,7 @@
 use super::*;
 use crate::{
     assets::{ITEMS, Level, MapData},
+    fixtures::BARE,
     items::{Effect, Slot, Stat},
     npc::{NpcDef, Op},
     tests::item_index,
@@ -13,13 +14,6 @@ static OPEN: [u8; 64] = [0; 64];
 /// A chest with two of item 0 that flag 0 remembers as open, like the
 /// ones `build.rs` makes.
 static CHEST_MAP: MapData = MapData {
-    birds: &[],
-    leaves: 0,
-    clouds: 0,
-    rain: false,
-    overworld: false,
-    dark: false,
-    torches: &[],
     width: 8,
     height: 8,
     levels: &[Level {
@@ -27,18 +21,6 @@ static CHEST_MAP: MapData = MapData {
         collision: &OPEN,
         ground: 0,
     }],
-    above: &[],
-    zones: &[],
-    fishing: &[],
-    lying: &[],
-    flowing: &[],
-    plates: &[],
-    gaps: &[],
-    warps: &[],
-    music: None,
-    exit: None,
-    id: "test",
-    name: "Test",
     npcs: &[NpcDef {
         name: "chest",
         sprite: Sprite::Chest { open: false },
@@ -77,6 +59,7 @@ static CHEST_MAP: MapData = MapData {
         events: &[],
         away: None,
     }],
+    ..BARE
 };
 
 /// Someone who hands over a card.

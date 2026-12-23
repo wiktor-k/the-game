@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::assets::{Level, MapData, Zone};
+use crate::fixtures::BARE;
 use crate::walking::SPEED;
 
 // 5×5 tiles: a wall across row 2 on level 0, a bridge over it in column 2
@@ -43,26 +44,8 @@ static BRIDGE_MAP: MapData = MapData {
             ground: 0,
         },
     ],
-    above: &[],
     zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],
-    fishing: &[],
-    lying: &[],
-    flowing: &[],
-    plates: &[],
-    gaps: &[],
-    warps: &[],
-    music: None,
-    exit: None,
-    id: "test",
-    name: "Test",
-    npcs: &[],
-    birds: &[],
-    leaves: 0,
-    clouds: 0,
-    rain: false,
-    overworld: false,
-    dark: false,
-    torches: &[],
+    ..BARE
 };
 
 fn walk(actor: &mut Actor, map: &Map, delta: Point, ticks: u32) {

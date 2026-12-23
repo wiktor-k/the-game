@@ -44,7 +44,8 @@ plans: [`TODO.md`](TODO.md).
 - Every change comes with tests; prefer ones that play the real maps and
   scripts. Tests of content go at the end of the NPC's script, `(test …)`
   (see Tests in `script/README.md`), where the owner can adjust them;
-  Rust tests are for mechanics, on maps made in the test. Keep the
+  Rust tests are for mechanics, on maps made in the test, drawn in
+  letters (`game/src/fixtures.rs`). Keep the
   READMEs in step with the code: they're technical only, no story or
   advertising. Deferred work goes in `TODO.md`.
 

@@ -7,6 +7,7 @@ use crate::{
     battle::{Fighter, MAX_ENEMIES},
     field::YDoes,
     fights::{BACK, SCATTER_AWAY, SPREAD, SPRITE},
+    fixtures::BARE,
     flute::OnMap,
     items::{Slot, Stat},
     npc::NpcDef,
@@ -92,25 +93,8 @@ fn arena_with(
         height: 8,
         levels: &LEVELS,
         above,
-        zones: &[],
-        fishing: &[],
-        lying: &[],
-        flowing: &[],
-        plates: &[],
-        gaps: &[],
-        warps: &[],
-        music: None,
-        exit: None,
-        id: "test",
-        name: "Test",
         npcs,
-        birds: &[],
-        leaves: 0,
-        clouds: 0,
-        rain: false,
-        overworld: false,
-        dark: false,
-        torches: &[],
+        ..BARE
     }))
 }
 
@@ -1599,7 +1583,7 @@ fn card_star_in_battle() {
 /// 1 MP each time; B back to the menu.
 #[test]
 fn card_star_from_the_menu() {
-    let mut game = Game::new();
+    let mut game = crate::fixtures::room();
     game.party[0].learnt[skill_index("card")] = 2;
     game.party[0].mp = 5;
     let star = skill_index("card-star");

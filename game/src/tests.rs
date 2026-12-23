@@ -1,7 +1,14 @@
 //! Tests of the game as a whole, and what other tests use.
 
 use super::*;
-use crate::{days::SLEEP_TICKS, flute::OnMap, scene::Actors, walking::SPEED};
+use crate::{
+    assets::MapData,
+    days::SLEEP_TICKS,
+    fixtures::{door, drawn, game_on, leak, on, room, tile},
+    flute::OnMap,
+    scene::Actors,
+    walking::SPEED,
+};
 use embedded_graphics::pixelcolor::Rgb565;
 
 pub(crate) fn press(game: &mut Game, input: Buttons, ticks: u32) {
@@ -22,7 +29,7 @@ fn start_position_is_free() {
 
 #[test]
 fn walls_stop_the_player() {
-    let mut game = Game::new();
+    let mut game = room();
     // Walk left for a long time: the border must stop us.
     press(
         &mut game,
@@ -38,7 +45,7 @@ fn walls_stop_the_player() {
 
 #[test]
 fn holding_the_joystick_press_cycles_scale() {
-    let mut game = Game::new();
+    let mut game = room();
     let center = Buttons {
         center: true,
         ..Default::default()
@@ -65,7 +72,7 @@ fn holding_the_joystick_press_cycles_scale() {
 /// Zoomed in as far as still shows 120 pixels each way.
 #[test]
 fn the_zoom_fits_the_screen() {
-    let mut game = Game::new();
+    let mut game = room();
     for (side, scale) in [(240, 2), (128, 1), (100, 1), (360, 3), (320, 2)] {
         game.fit(Size::new(side + 80, side));
         assert_eq!(SCALES[game.scale], scale, "{side}");
@@ -161,23 +168,10 @@ fn a_save_comes_back() {
 /// silence, coming up as the screen lights up from dark.
 #[test]
 fn loading_plays_the_maps_music() {
+    // On whichever map a new game starts.
     let mut game = Game::new();
-    let cave2 = assets::MAPS.iter().position(|m| m.id == "cave2").unwrap();
-    let frog = assets::CAVE2
-        .npcs
-        .iter()
-        .find(|n| n.name == "frog")
-        .unwrap();
-    game.map = Map::new(&assets::CAVE2);
-    game.player = Actor::new(
-        Sprite::Character(NINJA),
-        &game.map,
-        frog.feet + Point::new(0, 16),
-        0,
-        Dir::Up,
-    );
     game.save_to(0);
-    assert_eq!(game.map.index(), cave2);
+    let track = game.map.music();
     game.take_audio();
     game.start(game.saves[0].clone());
     let heard = game.take_audio();
@@ -185,11 +179,7 @@ fn loading_plays_the_maps_music() {
         .iter()
         .rposition(|e| matches!(e, AudioEvent::Music(_)));
     let music = music.expect("no music");
-    assert_eq!(
-        heard[music],
-        AudioEvent::Music(assets::CAVE2.music.unwrap())
-    );
-    assert_eq!(assets::CAVE2.music, assets::CAVE.music);
+    assert_eq!(heard[music], AudioEvent::Music(track.unwrap()));
     let volume = |e: &AudioEvent| match *e {
         AudioEvent::MusicVolume { volume, ms } => Some((volume, ms > 0)),
         _ => None,
@@ -203,10 +193,8 @@ fn loading_plays_the_maps_music() {
 
 #[test]
 fn saving_from_the_menu_only_where_there_are_no_monsters() {
-    assert!(Map::new(&assets::VILLAGE).safe());
-    assert!(Map::new(&assets::HOUSE_BEN).safe());
-    assert!(!Map::new(&assets::CAVE).safe());
-    assert!(!Map::new(&assets::CAVE2).safe());
+    assert!(room().map.safe());
+    assert!(!Map::new(crate::battle_tests::arena(0)).safe());
 }
 
 /// Y deletes a save, after asking; No is the answer at first.
@@ -417,10 +405,10 @@ fn rain_songs_bring_rain() {
     }
 }
 
-/// Ice at the still water off the bridge, by the island, freezes the
-/// 3×3 tiles around the one ahead; on it the leader slides till
-/// something's in the way, then may turn, and slides off it square on
-/// a tile. Further along, the river flows and doesn't freeze.
+/// Ice at still water freezes the 3×3 tiles around the one ahead; on it
+/// the leader slides till something's in the way, then may turn, and
+/// slides off it square on a tile. Where the water flows, it doesn't
+/// freeze.
 #[test]
 fn ice_freezes_water_to_slide_on() {
     let go = |dir: fn(&mut Buttons)| {
@@ -433,7 +421,11 @@ fn ice_freezes_water_to_slide_on() {
         go(|b| b.down = true),
         go(|b| b.y = true),
     );
-    let mut game = Game::with_map(Map::new(&assets::BRIDGE), Point::new(168, 94));
+    let map = || MapData {
+        flowing: leak([(tile(6, 0), Dir::Right)]),
+        ..drawn(&[&["~~~~~~~", "~~~~~~~", "~~~~~~~", ".......", "......."]])
+    };
+    let mut game = game_on(map(), 2, 3);
     game.player.dir = Dir::Up;
     let water = map::tile_of(game.player.feet()) - Point::new(0, 1);
     assert!(game.map.freezable(water.x, water.y), "no water at {water}");
@@ -452,7 +444,7 @@ fn ice_freezes_water_to_slide_on() {
             .filter(|&(x, y)| game.map.iced(x, y))
             .count()
     };
-    // Two rows of water; the deck's row doesn't freeze.
+    // Two rows of water; the land doesn't freeze, nor the row beyond.
     assert_eq!(iced(&game), 6);
     assert!(
         !game
@@ -465,24 +457,29 @@ fn ice_freezes_water_to_slide_on() {
     press(&mut game, Buttons::default(), 30);
     assert!(game.slide.is_none() && game.on_ice());
     assert_eq!(map::tile_of(game.player.feet()), water - Point::new(0, 1));
-    // Down, off it, square on the deck.
+    // Down, off it, square on the land.
     tap(&mut game, down);
     press(&mut game, Buttons::default(), 30);
     assert!(game.slide.is_none() && !game.on_ice());
     assert_eq!(game.player.px(), (water + Point::new(0, 1)) * map::TILE);
     // A new map, no ice.
-    game.map = Map::new(&assets::BRIDGE);
+    game.map = Map::new(leak(map()));
     assert_eq!(iced(&game), 0);
-    assert!(!game.map.freeze(18, 4), "the river froze");
+    game.map.freeze(5, 1);
+    assert!(game.map.iced(5, 0) && game.map.iced(6, 1));
+    assert!(!game.map.iced(6, 0), "flowing water froze");
 }
 
-/// In the dark mine, Y with nothing ahead offers Fire: cast, it lights
+/// On a dark map, Y with nothing ahead offers Fire: cast, it lights
 /// the party's way, for its MP, till the map's left.
 #[test]
 fn fire_lights_the_dark() {
-    let mut game = Game::with_map(Map::new(&assets::CAVE), Point::new(264, 340));
-    (game.sleep, game.dialogue) = (None, None);
-    assert!(game.map.dark().is_some(), "the mine isn't dark");
+    let map = MapData {
+        dark: true,
+        warps: leak([door(0, 0)]),
+        ..drawn(&[&["......"; 6]])
+    };
+    let mut game = game_on(map, 3, 3);
     let y = Buttons {
         y: true,
         ..Buttons::default()
@@ -500,69 +497,70 @@ fn fire_lights_the_dark() {
     assert!(game.lantern, "no light");
     assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
     assert!(!game.y_lit(), "Y lit, the light on");
-    let stairs = game
-        .map
-        .warps()
-        .iter()
-        .find(|w| assets::MAPS[usize::from(w.map)].id == "cave2");
-    game.enter(stairs.expect("no stairs down"));
+    let out = &game.map.warps()[0];
+    game.enter(out);
     assert!(!game.lantern, "still lit on another map");
 }
 
-/// Only whoever stands under the bridge or a tree top goes under it;
-/// beside the bridge, the bridge doesn't cut anyone in half.
+/// Only whoever stands under a bridge goes under it; beside it, it
+/// doesn't cut anyone in half. A tree top is over those with their feet
+/// under it, not those in front of it.
 #[test]
 fn only_those_under_a_bridge_go_under_it() {
-    let at = |x, y| {
-        let game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(x, y));
+    let ground: [&str; 5] = [".........."; 5];
+    let bridge = [
+        "..==......",
+        "..==......",
+        "..==......",
+        "..==......",
+        "..==......",
+    ];
+    let mut tree: Vec<u16> = vec![0; 50];
+    tree[2 * 10 + 7] = 1;
+    let map = || MapData {
+        above: leak([&*tree.clone().leak()]),
+        ..drawn(&[&ground, &bridge])
+    };
+    let under = |feet: Point| {
+        let game = Game::with_map(Map::new(leak(map())), feet);
         game.stands_under(&game.player)
     };
-    assert!(at(244, 412), "beside the bridge, its sprite under it");
-    assert!(!at(252, 412), "clear of the bridge");
-    assert!(at(226, 412), "under the bridge");
-    assert!(at(280, 446), "under the trees");
-    assert!(!at(280, 430), "in front of the trees");
-    // Under it on the road, the top of the head too: the bridge's end
-    // over the fence is on its level, not drawn under whoever is below.
-    let game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(226, 356));
-    assert!(game.stands_under(&game.player));
+    let edge = on(2, 2) - Point::new(8, 0);
+    assert!(under(on(2, 2)), "under the bridge");
+    assert!(
+        under(edge - Point::new(7, 0)),
+        "beside, its sprite under it"
+    );
+    assert!(!under(edge - Point::new(8, 0)), "clear of the bridge");
+    assert!(under(on(7, 2)), "under the tree");
+    assert!(!under(on(7, 3)), "in front of the tree");
+    // Under it, the top of the head too.
+    let game = Game::with_map(Map::new(leak(map())), on(2, 2));
     let head = Rectangle::new(game.player.px(), Size::new(16, 1));
     assert!(game.map.is_covered(&head, 0), "the head pokes out");
 }
 
-/// A follower in front of a chest, feet under a bush, goes under the
+/// Someone in front of a chest, their feet under a bush, goes under the
 /// bush, and the chest behind them with them, drawn first.
 #[test]
 fn whoever_is_behind_someone_under_goes_under_too() {
-    let feet = pond_chest().feet;
-    let mut game = Game::with_map(Map::new(&assets::VILLAGE), feet + Point::new(-18, 4));
-    let chest = game.npcs.iter().position(|n| n.def.feet == feet).unwrap();
-    let rin = Actor::new(
-        Sprite::Character(NINJA),
-        &game.map,
-        feet + Point::new(0, 6),
-        0,
-        Dir::Up,
-    );
+    // The bush over the bottom of the tile the chest is on, and below.
+    let mut bush: Vec<u16> = vec![0; 25];
+    bush[3 * 5 + 2] = 1;
+    let map = MapData {
+        above: leak([&*bush.leak()]),
+        ..drawn(&[&["....."; 5]])
+    };
+    let game = game_on(map, 0, 0);
+    let actor = |feet| Actor::new(Sprite::Character(NINJA), &game.map, feet, 0, Dir::Up);
+    let chest = actor(on(2, 2));
+    let rin = actor(on(2, 2) + Point::new(0, 6));
     assert!(game.stands_under(&rin), "not under the bush");
-    game.followers.clear();
-    let _ = game.followers.push(rin);
-    let actors: Actors = [(&game.followers[0], None), (&game.npcs[chest].actor, None)]
-        .into_iter()
-        .collect();
+    assert!(!game.stands_under(&chest), "under it by itself");
+    let actors: Actors = [(&rin, None), (&chest, None)].into_iter().collect();
     let (under, front) = game.layered(actors);
     assert!(front.is_empty(), "the chest stayed in front");
-    assert!(
-        core::ptr::eq(under[0].0, &game.npcs[chest].actor),
-        "the chest not first"
-    );
-}
-
-/// The village chest by the pond, under a bush.
-fn pond_chest() -> &'static npc::NpcDef {
-    let near = |n: &&npc::NpcDef| (n.feet - Point::new(448, 292)).x.abs() < 24;
-    let mut chests = assets::VILLAGE.npcs.iter().filter(|n| n.chest.is_some());
-    chests.find(near).expect("the chest by the pond")
+    assert!(core::ptr::eq(under[0].0, &chest), "the chest not first");
 }
 
 /// A golden dish raises a stat for good, shown before like gear.
@@ -1005,20 +1003,21 @@ fn no_sneaking_past_the_rubble() {
     }
 }
 
-/// Railings keep the player on the village bridge, above the river.
+/// Railings keep the player on a bridge, though what's under it is open.
 #[test]
-fn the_village_bridge_has_railings() {
-    let map = Map::new(&assets::VILLAGE);
-    let start = Point::new(14 * 16, 23 * 16 + 14); // between the planks
+fn a_bridge_has_railings() {
+    let ground: [&str; 5] = ["......"; 5];
+    let bridge: [&str; 5] = [".#==#."; 5];
+    let map = Map::new(leak(drawn(&[&ground, &bridge])));
     for dx in [-1, 1] {
-        let mut player = Actor::new(Sprite::Character(NINJA), &map, start, 1, Dir::Down);
+        let mut player = Actor::new(Sprite::Character(NINJA), &map, on(2, 2), 1, Dir::Down);
         for _ in 0..64 {
             player.move_by(&map, Point::new(dx, 0) * SPEED, |area| {
                 map.is_blocked(area, 1)
             });
         }
         assert!(
-            (13..=14).contains(&(player.feet().x / 16)),
+            (2..=3).contains(&(player.feet().x / 16)),
             "walked off the bridge"
         );
     }
@@ -1095,12 +1094,13 @@ fn traps_tell_the_console() {
 /// Those following keep their distance, walking or running.
 #[test]
 fn the_party_follows_in_the_players_steps() {
-    let mut game = in_the_village();
+    // A door above where they start, to another map.
+    let map = MapData {
+        warps: leak([door(1, 0)]),
+        ..drawn(&[&["........"; 5]])
+    };
+    let mut game = game_on(map, 1, 1);
     let _ = game.party.push(Stats::new(1));
-    // Nobody wandering into the way.
-    for npc in &mut game.npcs {
-        npc.hidden = true;
-    }
     game.update(Buttons::default());
     assert_eq!(
         game.followers[0].pos, game.player.pos,
@@ -1155,13 +1155,13 @@ fn the_party_follows_in_the_players_steps() {
         30,
     );
     press(&mut game, Buttons::default(), TRANSITION.into());
-    assert_ne!(game.map.size_px(), Map::new(&assets::VILLAGE).size_px());
+    assert_eq!(game.map.size_px(), Map::new(assets::MAPS[0]).size_px());
     assert_eq!(game.followers[0].pos, game.player.pos);
 }
 
 #[test]
 fn camera_stays_inside_map() {
-    let game = Game::new();
+    let game = room();
     let cam = game.camera(Size::new(120, 120));
     assert!(cam.x >= 0 && cam.y >= 0);
     // A view larger than the map is centred.
