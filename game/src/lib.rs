@@ -139,9 +139,11 @@ enum YDoes {
 /// The action buttons' hint in the corner, see [`Game::draw_hints`].
 #[derive(Clone, Copy, Default)]
 struct Hints {
-    /// Whether A, and Y, would do something here.
+    /// Whether A, and Y, would do something here; X, open the bag on what
+    /// just came, see [`Game::recent`].
     a: bool,
     y: bool,
+    x: bool,
     /// How far it's faded in, to `HINT_FADE`.
     fade: u8,
 }
@@ -1799,15 +1801,16 @@ impl Game {
             && self.pick == Pick::None
             && self.fishing.is_none()
             && self.holding.is_none();
-        let (a, y) = match free {
-            true => (self.a_does(), self.y_lit()),
-            false => (false, false),
+        let (a, y, x) = match free {
+            true => (self.a_does(), self.y_lit(), self.recent.is_some()),
+            false => (false, false, false),
         };
         let fade = self.hints.fade;
         self.hints = Hints {
             a,
             y,
-            fade: match a || y {
+            x,
+            fade: match a || y || x {
                 true => (fade + 1).min(HINT_FADE),
                 false => fade.saturating_sub(1),
             },
@@ -3403,7 +3406,7 @@ impl Game {
         self.monster_ahead().is_some() || talks || fish
     }
 
-    /// The action buttons in the corner: A and Y lit while they'd do
+    /// The action buttons in the corner: A, Y and X lit while they'd do
     /// something here, the rest faded in with them; out of the way while
     /// anything else is up.
     fn draw_hints<D: DrawTarget<Color = Rgb565>>(
@@ -3420,11 +3423,11 @@ impl Game {
             light: self.hints.fade,
         };
         let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
-        // As on a pad: X up, Y left, A right, B down: empty rings, but Y
+        // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
         // and A when lit, with their letters, three pixels by five, a row
         // a number.
         let buttons = [
-            (0, -7, false, None),
+            (0, -7, self.hints.x, Some([5, 5, 2, 5, 5])),
             (-7, 0, self.hints.y, Some([5, 5, 2, 2, 2])),
             (7, 0, self.hints.a, Some([2, 5, 7, 5, 5])),
             (0, 7, false, None),
@@ -4861,8 +4864,9 @@ mod tests {
         }
     }
 
-    /// X while a note like "Got Big Sword" is up, or a moment after,
-    /// opens the bag on that item, the note gone; later, on the first.
+    /// X while a note like "Got Big Sword" is up, or a moment after, lit
+    /// in the action buttons' hint, opens the bag on that item, the note
+    /// gone; later, on the first.
     #[test]
     fn x_after_got_opens_the_bag_on_it() {
         let (apple, sword) = (item_index("apple"), item_index("big-sword"));
@@ -4870,7 +4874,8 @@ mod tests {
             x: true,
             ..Buttons::default()
         };
-        // The bag's cursor after X, `after` ticks after the note's gone.
+        // The bag's cursor after X, `after` ticks after the note's gone,
+        // and whether X was lit.
         let open_after = |after: u16| {
             let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
             (game.inventory[apple], game.inventory[sword]) = (1, 1);
@@ -4882,20 +4887,20 @@ mod tests {
                 }
                 press(&mut game, Buttons::default(), after.into());
             }
+            let lit = game.hints.x;
             tap(&mut game, x);
             assert!(game.notes.is_empty(), "the note's gone");
             let menu = game.menu.as_ref().unwrap();
-            (
-                menu.cursor(),
-                menu::owned(&game.inventory).position(|i| i == sword),
-            )
+            let at = menu::owned(&game.inventory).position(|i| i == sword);
+            (menu.cursor(), at, lit)
         };
-        let (cursor, at) = open_after(0);
+        let (cursor, at, lit) = open_after(0);
         assert!(at > Some(0), "the sword first");
-        assert_eq!(Some(cursor), at, "while it's up");
-        let (cursor, at) = open_after(RECENT_TICKS - 10);
-        assert_eq!(Some(cursor), at, "a moment after");
-        assert_eq!(open_after(RECENT_TICKS + 10).0, 0, "long after");
+        assert_eq!((Some(cursor), lit), (at, true), "while it's up");
+        let (cursor, at, lit) = open_after(RECENT_TICKS - 10);
+        assert_eq!((Some(cursor), lit), (at, true), "a moment after");
+        let (cursor, _, lit) = open_after(RECENT_TICKS + 10);
+        assert_eq!((cursor, lit), (0, false), "long after");
     }
 
     /// Left held along a kind's copies, given away, moves on by itself
