@@ -255,9 +255,9 @@ const SLEEP_TICKS: u16 = IN_BED + FADE + DARK + FADE + IN_BED + GET_UP;
 pub(crate) const WAKE: u16 = IN_BED + FADE + DARK;
 /// How long the music takes to come back after a night's sleep, in ticks.
 const MUSIC_BACK: u16 = 2 * TICKS_PER_SECOND as u16;
-/// How far into the bed the leader lies, from the top of its second tile,
-/// and how much of them shows: the head.
-const TUCK: i32 = 3;
+/// How far down from a bed's top the leader lies, and how much of them
+/// shows: the head.
+pub(crate) const TUCK: i32 = 3;
 const HEAD: u32 = 9;
 /// How far the party spreads out for a battle: to the side, and back.
 const SPREAD: i32 = 24;
@@ -765,7 +765,7 @@ impl Game {
         sleep.ticks += 1;
         let (t, from, dir) = (sleep.ticks, sleep.from, sleep.dir);
         // Tucked in, the head on the pillow above the foot of the bed.
-        let pillow = (sleep.bed - Point::new(0, map::TILE - TUCK)) * actor::SUBPX;
+        let pillow = sleep.pillow * actor::SUBPX;
         let up = SLEEP_TICKS - GET_UP;
         (self.player.pos, self.player.dir, self.player.walk) = if t < up {
             (pillow, Dir::Down, 0)
@@ -2750,7 +2750,7 @@ impl Game {
         match bed {
             Some(bed) => {
                 self.sleep = Some(npc::Sleep {
-                    bed: bed.actor.px(),
+                    pillow: bed.pillow(),
                     from,
                     dir,
                     ticks: WAKE,
@@ -3476,6 +3476,7 @@ impl Game {
             || self.fishing.is_some()
             || self.slide.is_some()
             || self.jump.is_some()
+            || self.sleep.is_some()
             || self.npcs.iter().any(Npc::locks);
         let i = self.npc_in_front().filter(|_| !busy)?;
         let npc = &self.npcs[i];
@@ -4786,7 +4787,7 @@ mod tests {
         let mut rainy = 0;
         for _ in 0..100 {
             game.sleep = Some(Sleep {
-                bed: game.player.px(),
+                pillow: game.player.px(),
                 from: game.player.pos,
                 dir: Dir::Down,
                 ticks: 0,
@@ -10286,9 +10287,11 @@ mod npc_tests {
         assert_ne!(game.player.pos, start, "still held");
     }
 
-    /// `(sleep)` in a bed: the leader sleeps in it, alone, while the
-    /// screen and the music fade out and back in, a chime in between,
-    /// then gets up where they stood; a `(heal)` after, all well.
+    /// `(sleep)` in a bed, a rectangle over it, talked to from its side:
+    /// the leader sleeps in it, alone, the head at its top, while the
+    /// screen and the music fade out and back in, a chime in between, then
+    /// gets up where they stood; a `(heal)` after, all well. No marker
+    /// over the bed meanwhile.
     #[test]
     fn sleeping_in_a_bed() {
         use crate::tests::press;
@@ -10301,16 +10304,27 @@ mod npc_tests {
             ..Default::default()
         };
         static OPS: [Op; 4] = [Op::Sleep, Op::Heal, Op::Say("Rested."), Op::End];
-        let mut game = talking(&OPS);
+        // A bed a tile wide and two long, its top-left at (48, 32); the
+        // player beside its foot, facing it.
+        let bed = NpcDef {
+            sprite: Sprite::Hidden(Size::new(16, 32)),
+            feet: Point::new(56, 62),
+            ops: &OPS,
+            ..NPC_MAP.npcs[0]
+        };
+        let mut game = roomy(8, bed, Point::new(40, 56));
+        game.player.dir = Dir::Right;
+        assert_eq!(game.actionable(), Some(0), "the bed's out of reach");
         let _ = game.party.push(Stats::new(1));
         for stats in game.party.iter_mut() {
             (stats.hp, stats.mp) = (1, 0);
         }
-        let (stood, bed) = (game.player.pos, game.npcs[0].actor.px());
+        let stood = game.player.pos;
         game.take_audio();
         tap(&mut game, a);
         assert!(game.in_bed(), "not in bed");
-        assert_eq!(game.player.px(), bed - Point::new(0, map::TILE - TUCK));
+        assert_eq!(game.player.px(), Point::new(48, 32 + TUCK));
+        assert_eq!(game.actionable(), None, "a marker over the bed");
         let mut darkest = 8;
         let mut heard = std::vec::Vec::new();
         for _ in 0..SLEEP_TICKS {

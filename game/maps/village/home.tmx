@@ -109,11 +109,10 @@
    </properties>
    <point/>
   </object>
-  <object id="4" name="bed" x="24" y="46">
+  <object id="4" name="bed" x="16" y="16" width="16" height="32">
    <properties>
     <property name="script" type="file" value="home-bed.lisp"/>
    </properties>
-   <point/>
   </object>
   <object id="15" name="mom-calls" x="16" y="80" width="112" height="16">
    <properties>

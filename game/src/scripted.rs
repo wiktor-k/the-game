@@ -326,7 +326,7 @@ impl Play {
             Does::Sleep => {
                 let player = &self.game.player;
                 self.game.sleep = Some(crate::npc::Sleep {
-                    bed: player.px(),
+                    pillow: player.px(),
                     from: player.pos,
                     dir: player.dir,
                     ticks: 0,

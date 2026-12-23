@@ -625,9 +625,11 @@ Map. Restores everyone's HP and MP.
 (sleep)
 ```
 
-Map. The leader lies down in this bed (the object is at its foot) while
-the others wait out of sight; the screen fades out to a chime and back in,
-then they get up where they were. The script waits until then.
+Map. The leader lies down in this bed while the others wait out of sight;
+the screen fades out to a chime and back in, then they get up where they
+were. The script waits until then. The bed's object is a rectangle over the
+whole bed, so A reaches it from any side; the leader lies in its middle
+across, the head at its top.
 
 ```lisp
 ("Yes, please."

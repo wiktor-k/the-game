@@ -827,8 +827,9 @@ pub enum Bubbler {
 /// out and back in to a chime, and they get up again.
 #[derive(Clone, Copy, Debug)]
 pub struct Sleep {
-    /// The bed: where the NPC with the script stands, at its foot.
-    pub bed: Point,
+    /// Where the leader lies, their sprite's top-left: see
+    /// [`Npc::pillow`].
+    pub pillow: Point,
     /// Where the leader got in from, in sub-pixels, facing which way.
     pub from: Point,
     pub dir: Dir,
@@ -961,6 +962,15 @@ impl Npc {
             won: None,
             wet: 0,
         }
+    }
+
+    /// As a bed, where the leader lies in it, their sprite's top-left: in
+    /// the middle across, the head at its top (a rectangle over the whole
+    /// bed, so A reaches it from any side).
+    pub fn pillow(&self) -> Point {
+        let bed = self.actor.hitbox();
+        let middle = bed.top_left.x + bed.size.width as i32 / 2;
+        Point::new(middle - 8, bed.top_left.y + crate::TUCK)
     }
 
     /// Runs its `start` section again from the top.
@@ -1585,7 +1595,7 @@ impl Npc {
                 }
                 Op::Wake => {
                     *world.sleep = Some(Sleep {
-                        bed: self.actor.px(),
+                        pillow: self.pillow(),
                         from: world.player.pos,
                         dir: world.player.dir,
                         ticks: crate::WAKE,
@@ -1739,7 +1749,7 @@ impl Npc {
                         break;
                     }
                     *world.sleep = Some(Sleep {
-                        bed: self.actor.px(),
+                        pillow: self.pillow(),
                         from: world.player.pos,
                         dir: world.player.dir,
                         ticks: 0,
