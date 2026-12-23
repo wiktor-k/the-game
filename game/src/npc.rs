@@ -327,6 +327,9 @@ pub enum Op {
     /// The leader wakes up in this bed, in the dark until the next words
     /// are read; goes on right away.
     Wake,
+    /// The leader wakes up in the bed nearest a warp's point, taken there
+    /// in the dark, by its index in `SCRIPT_WARPS`; the script ends.
+    WakeAt(u16),
     GiveGold(Num),
     /// Takes this much money, or all there is (a trap then).
     TakeGold(Num),
@@ -719,6 +722,8 @@ pub struct World<'a> {
     pub pick: &'a mut Pick,
     /// Where a script sends the player.
     pub warp: &'a mut Option<&'static Warp>,
+    /// Where a script wakes the leader, see [`Op::WakeAt`].
+    pub wake: &'a mut Option<&'static Warp>,
     /// Set when a script heals the party, to show it.
     pub healed: &'a mut bool,
     /// The item a script gave last, to hold up.
@@ -1538,6 +1543,10 @@ impl Npc {
                 // Away from here: the script's over.
                 Op::Warp(n) => {
                     *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]);
+                    thread.wait = Wait::Done;
+                }
+                Op::WakeAt(n) => {
+                    *world.wake = Some(&SCRIPT_WARPS[usize::from(n)]);
                     thread.wait = Wait::Done;
                 }
                 Op::Lead(n) => {

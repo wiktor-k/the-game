@@ -721,8 +721,8 @@ Card★, take the worst of a kind. A board has two rocks or three.
 
 The game boots to it (`src/title.rs`): black, the star cube far to the
 left, a quarter of it in sight, and the choices bottom right with no
-window behind them, wrapping round from one end to the other: New Game
-(where the `spawn` point is), Continue (with a save: the latest, and then
+window behind them, wrapping round from one end to the other: New Game,
+Continue (with a save: the latest, and then
 it's under the cursor), Load (the save slots without New Game; B goes
 back) and Credits. Each choice has an angle for the cube, which turns
 slowly to it, swaying a little; the angles and the speed are consts at the
@@ -735,11 +735,16 @@ faceted star and bubbles inside. It's painted a row at a time, back to
 front, blending, each pixel covered as much as a shape overlaps it, and
 dithered to the screen's colours; no frame is kept.
 
-`start.lisp` is the start screen's script, run all along by an NPC
-nobody sees: its `(on start …)` plays the screen's `(music …)` (the home
-map's is muted, so without one it's quiet), and its `(on event credits …)`
-is what Credits shows, a `(page …)` read on with A or B, before the
-choices come back. Losing a battle still brings up the slots with New Game.
+The start screen is a map of its own, built by `build.rs` (`TITLE`, not
+among the maps): nothing on it but `start.lisp`'s script, run all along by
+an NPC nobody sees, and a game boots there with nobody in the party. Its
+`(on start …)` plays the screen's `(music …)` (without one it's quiet);
+`(on event credits …)` is what Credits shows, a `(page …)` read on with A
+or B, before the choices come back; `(on event new-game …)` is New Game
+(from the screen, or the slots after losing a battle), the cube still
+behind it and in the scene's light: who joins, what's said, and last
+`(wake map point)`, where the game begins (the build requires it; the
+world check starts there). Leaving the start screen's map ends it.
 
 ## Saving
 
@@ -778,7 +783,8 @@ needs on the way to what it gives. A gate is out of the way once its
 `unless` flag is set, or the flag its start section hides it on (`(on
 start (when rubble-cleared (hide)))`). Water that freezes is walked on
 once Ice can be cast (a scroll of it got), sliding not followed. From
-the start it opens up in
+the start (where `start.lisp`'s new-game wakes the leader, with what it
+gives) it opens up in
 rounds, each item with where it first comes from, and reports what's never
 reached (maps, warps, chests and NPCs), things needed but never got, gates with a way around (not
 switches, whose flag another script reads), things given for nothing

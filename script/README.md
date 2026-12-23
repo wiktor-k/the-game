@@ -640,17 +640,24 @@ then they get up where they were. The script waits until then.
 
 ```
 (wake)
+(wake map point)
 ```
 
 Map. The leader wakes up in this bed: the screen stays dark while what's
 said next is read, then fades in and they get up to where they stand. The
 script goes on right away, so what's said next is said in the dark.
 
+With a map and a point, the leader is taken there in the dark, lying in
+the bed nearest the point (an NPC whose script has `(sleep)`), and gets up
+to the point as the screen fades in; the script ends there, as with
+`warp`. That's how a new game begins, in `start.lisp`.
+
 ```lisp
-(unless woke-up
-  (set woke-up)
-  (wake)
-  (say "Good morning, Hero!"))
+(on event new-game
+  (fade out)
+  (join hiro)
+  (say "Good morning, Hero!")
+  (wake home bed-side))
 ```
 
 ## `sound`

@@ -201,18 +201,15 @@ fn arrival(world: &World, map: usize, to: Point) -> Option<usize> {
     })
 }
 
-/// Every place a map is entered: warps into it, the start.
+/// Every place a map is entered: warps into it, scripts' (where a game
+/// begins too).
 fn entries(map: usize) -> Vec<Point> {
-    let mut at: Vec<Point> = (assets::MAPS.iter().flat_map(|m| m.warps.iter()))
+    (assets::MAPS.iter().flat_map(|m| m.warps.iter()))
         .chain(assets::SCRIPT_WARPS)
         .chain(assets::MAPS.iter().filter_map(|m| m.exit.as_ref()))
         .filter(|w| usize::from(w.map) == map)
         .map(|w| w.to)
-        .collect();
-    if map == assets::START_MAP {
-        at.push(assets::START);
-    }
-    at
+        .collect()
 }
 
 fn build_grid(index: usize, data: &'static MapData, world: &mut World) {
@@ -472,7 +469,7 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     }
                 }
                 Op::Join(c) => path.gains.push(Gain::Member(c)),
-                Op::Warp(n) => path.gains.push(Gain::Warp(n)),
+                Op::Warp(n) | Op::WakeAt(n) => path.gains.push(Gain::Warp(n)),
                 Op::Fight { monster, .. } => path.gains.push(Gain::Fight(monster)),
                 Op::Trigger(e) => path.gains.push(Gain::Event(e)),
                 Op::Shop(wares) | Op::ScaleShop(wares) => {
@@ -753,9 +750,25 @@ impl Have {
 
 fn walk(world: &World) -> Have {
     let mut have = Have::default();
-    have.got(Need::Member(0), 0, Src::Start);
-    if let Some(c) = arrival(world, assets::START_MAP, assets::START) {
-        have.comps.insert(c, 0);
+    // A new game: what the start screen's new-game gives, and where it
+    // wakes the leader.
+    let start = &assets::TITLE.npcs[0];
+    let new_game = start.events.iter().find(|&&(e, _)| e == "new-game");
+    for path in new_game.map_or_else(Vec::new, |&(_, pc)| paths(start.ops, usize::from(pc))) {
+        for gain in path.gains {
+            match gain {
+                Gain::Flag(f) => have.got(Need::Flag(f), 0, Src::Start),
+                Gain::Item(i) => have.got(Need::Item(i), 0, Src::Start),
+                Gain::Member(c) => have.got(Need::Member(c), 0, Src::Start),
+                Gain::Warp(n) => {
+                    let warp = &assets::SCRIPT_WARPS[usize::from(n)];
+                    if let Some(c) = arrival(world, usize::from(warp.map), warp.to) {
+                        have.comps.insert(c, 0);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     let neighbours = {
         let mut n: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -1248,7 +1261,7 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         boss: boss_group,
         flags,
         map: met.map,
-        at: spot.unwrap_or(assets::START),
+        at: spot.unwrap_or(assets::SCRIPT_WARPS[assets::NEW_GAME].to),
         wares,
         gold,
         rest_near,

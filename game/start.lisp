@@ -1,9 +1,20 @@
-; The start screen's script: an NPC nobody sees, on no map.
+; The start screen's script: an NPC nobody sees, alone on the start
+; screen's own map.
 ; - (on start …): runs as the start screen comes up; its (music …) plays
 ;   there, and without one it's quiet.
 ; - (on event credits …): what Credits shows, before the choices come back.
+; - (on event new-game …): New Game, the start screen still behind it: who
+;   joins the party, what's said, and last (wake map point), where the
+;   game begins.
 
 (on start (music "22 - Dream"))
+
+(on event new-game
+  (fade out)
+  (join hiro)
+  (say "Good morning, Hero!"
+       "The elder is waiting for you.")
+  (wake home bed-side))
 
 (on event credits
   (page "StarCube"

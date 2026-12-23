@@ -35,9 +35,10 @@ one. A script file is found from its map's folder: beside it, or
   `collision-shapes.png`. Walking straight into a wall's edge by up to 4
   pixels slips past it (sliding along diagonals), but not around NPCs or
   chests.
-- Named point objects mark places: `spawn` (in exactly one map) is where
-  the game starts, others are where warps arrive. An optional string
-  property `facing` (`up`, `down`, `left`, `right`) turns the player.
+- Named point objects mark places where warps and scripts' `(warp …)` and
+  `(wake …)` arrive (a new game begins at `start.lisp`'s `(wake home
+  bed-side)`). An optional string property `facing` (`up`, `down`,
+  `left`, `right`) turns the player.
 - Warps (doors, cave entrances, exits) are rectangle objects with string
   properties `map` (file name without `.tmx`) and `to` (a point in that map).
   Stepping in fades to the other map. An arrival point may be on a warp, as

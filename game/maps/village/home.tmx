@@ -95,7 +95,7 @@
     <property name="to" value="home-door"/>
    </properties>
   </object>
-  <object id="3" name="spawn" x="24" y="62">
+  <object id="3" name="bed-side" x="24" y="62">
    <properties>
     <property name="facing" value="down"/>
    </properties>

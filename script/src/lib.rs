@@ -227,6 +227,13 @@ pub enum Op {
     /// The leader wakes up in this bed: the screen, dark until what's said
     /// next is read, fades in and they get up.
     Wake,
+    /// The leader wakes up in the bed nearest the point named in a map,
+    /// taken there in the dark, and gets up to the point; the script ends
+    /// there, as with `Warp`. The build resolves the names.
+    WakeAt {
+        map: String,
+        point: String,
+    },
     /// Gold for the party.
     GiveGold(Num),
     /// Takes this much money, or all there is.
@@ -619,7 +626,7 @@ impl Op {
             }
             Op::Open => "Op::Open".into(),
             Op::Lock => "Op::Lock".into(),
-            Op::Warp { .. } | Op::Lead(_) | Op::Spark(_) => {
+            Op::Warp { .. } | Op::WakeAt { .. } | Op::Lead(_) | Op::Spark(_) => {
                 unreachable!("the build numbers warps once it knows the maps")
             }
         }
@@ -4277,10 +4284,21 @@ impl<'a> Compiler<'a> {
                 };
                 self.ops.push(Op::Pose(pose));
             }
-            "sleep" | "wake" => {
+            "sleep" => {
                 arity(0..=0)?;
-                self.ops
-                    .push(if head == "sleep" { Op::Sleep } else { Op::Wake });
+                self.ops.push(Op::Sleep);
+            }
+            // In this bed, or taken to one in another map.
+            "wake" => {
+                arity(0..=2)?;
+                self.ops.push(match args {
+                    [] => Op::Wake,
+                    [map, point] => Op::WakeAt {
+                        map: symbol(map)?.to_owned(),
+                        point: symbol(point)?.to_owned(),
+                    },
+                    _ => return Err(format!("line {line}: (wake) or (wake map point)")),
+                });
             }
             // Asks which spell, as Y does, and goes on to its (on cast …)
             // section; the script ends there. With branches, asks for one of
@@ -5280,7 +5298,7 @@ mod tests {
                     value,
                     target,
                 } => ((state.picked == *item) == *value).then_some(*target),
-                Op::Warp { map, point } => {
+                Op::Warp { map, point } | Op::WakeAt { map, point } => {
                     said.push(format!("warp {map} {point}"));
                     None
                 }

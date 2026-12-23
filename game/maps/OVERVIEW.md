@@ -76,7 +76,7 @@ An object's properties decide what it is, checked in this order:
 | name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |
 | name `torch`, as a point | A torch on a wall, its flame there, lighting a dark map |
 | name `level N` (rectangle) | Level zone, see above |
-| a name, as a point | Named point: warp target, `facing` optional; `spawn` is the start |
+| a name, as a point | Named point: warp target, `facing` optional |
 
 ## NPCs
 

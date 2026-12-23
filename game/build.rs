@@ -773,15 +773,46 @@ fn main() {
     for map in &maps {
         code += &map_code(map, &maps);
     }
-    // The start screen's script: its `(on event credits …)` are the Credits.
+    // The start screen: a map of its own, nothing on it but its script.
     let start = data(START_SCRIPT, |src| ctx.compile(src, Some(Path::new(""))));
-    if !start.events.iter().any(|(event, _)| event == "credits") {
-        panic!("{START_SCRIPT}: (on event credits …) shows the Credits");
-    }
+    let section = |event: &str| {
+        let pc = start
+            .events
+            .iter()
+            .find(|(e, _)| e == event)
+            .map(|&(_, pc)| pc);
+        pc.unwrap_or_else(|| panic!("{START_SCRIPT}: no (on event {event} …)"))
+    };
+    section("credits");
+    // Where a game begins: where new-game's wake takes the leader.
+    let begins = (start.ops[section("new-game")..].iter())
+        .take_while(|op| **op != script::Op::End)
+        .find_map(|op| match op {
+            script::Op::WakeAt { map, point } => Some((map.clone(), point.clone())),
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "{START_SCRIPT}: (on event new-game …) needs (wake map point), where a game begins"
+            )
+        });
     writeln!(
         code,
-        "/// The start screen's script, `{START_SCRIPT}`.\npub static START_SCRIPT: NpcDef = {};",
+        "/// The start screen's map: nothing on it but its script, `{START_SCRIPT}`'s.\n\
+         pub static TITLE: MapData = MapData {{ width: 1, height: 1, \
+         levels: &[Level {{ layers: &[&[0]], collision: &[0], ground: 0 }}], above: &[], zones: &[], \
+         fishing: &[], flowing: &[], plates: &[], gaps: &[], warps: &[], npcs: &[{}], birds: &[], \
+         leaves: 0, clouds: 0, rain: false, overworld: false, dark: false, torches: &[], music: None, \
+         exit: None, id: \"\", name: \"\" }};",
         hidden_npc(":start", &start, &mut ctx)
+    )
+    .unwrap();
+    let new_game = ctx.warps.iter().position(|w| *w == begins).unwrap();
+    writeln!(
+        code,
+        "/// Where a game begins, in `SCRIPT_WARPS`: where the start screen's\n\
+         /// new-game wakes the leader. For tests and the world check.\n\
+         #[cfg(test)]\npub const NEW_GAME: usize = {new_game};"
     )
     .unwrap();
     let cells = maps.iter().map(|m| m.width * m.height).max().unwrap_or(0);
@@ -859,19 +890,6 @@ fn main() {
         code,
         "/// Tests in scripts, `(test …)`: NPCs' and maps' own.\n#[cfg(test)]\npub static TESTS: &[TestDef] = &[{}];",
         ctx.tests.join(", ")
-    )
-    .unwrap();
-    let starts: Vec<(usize, &(i32, i32))> = maps
-        .iter()
-        .enumerate()
-        .filter_map(|(i, m)| m.points.get("spawn").map(|(at, _)| (i, at)))
-        .collect();
-    let [(start, (x, y))] = starts[..] else {
-        panic!("exactly one map needs a point object named \"spawn\", where the game starts");
-    };
-    writeln!(
-        code,
-        "pub const START_MAP: usize = {start};\npub const START: Point = Point::new({x}, {y});"
     )
     .unwrap();
     code += &audio::sfx_code(&out);
@@ -2755,6 +2773,7 @@ fn ops_code(script: &script::Script, ctx: &mut Context) -> Vec<String> {
         .iter()
         .map(|op| match op {
             script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
+            script::Op::WakeAt { map, point } => format!("Op::WakeAt({})", warp(map, point, ctx)),
             script::Op::Lead(point) => format!("Op::Lead({})", warp(&ctx.map.clone(), point, ctx)),
             script::Op::Spark(line) => {
                 let key = (ctx.map.clone(), line.clone());

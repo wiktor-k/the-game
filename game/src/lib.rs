@@ -589,6 +589,7 @@ pub struct Game {
     dialogue_top: Option<bool>,
 }
 
+#[cfg(test)]
 impl Default for Game {
     fn default() -> Self {
         Self::new()
@@ -596,28 +597,37 @@ impl Default for Game {
 }
 
 impl Game {
-    /// A new game, where it starts.
+    /// A new game where it begins, standing there with the hero, without
+    /// its scene: for tests.
+    #[cfg(test)]
     pub fn new() -> Self {
-        Self::with_map(Map::new(assets::MAPS[assets::START_MAP]), assets::START)
+        let begins = &assets::SCRIPT_WARPS[assets::NEW_GAME];
+        Self::with_map(Map::new(assets::MAPS[usize::from(begins.map)]), begins.to)
     }
 
     /// The start screen, with what the frontend stored in each save slot
     /// (empty or anything unreadable is an empty slot).
     pub fn boot(stored: [&[u8]; SLOTS]) -> Self {
-        let mut game = Self::new();
+        let mut game = Self::title_screen();
         game.saves = stored.map(Save::decode);
         game.title = Some(Title::new(save::latest(&game.saves).is_some()));
-        // None of the new game's map, its first words and music included
-        // (starting a game sets it all up again): the start screen's script
-        // alone, and quiet unless it plays something.
-        game.dialogue = None;
-        game.npcs.clear();
-        let _ = game.npcs.push(Npc::new(&assets::START_SCRIPT, &game.map));
-        let _ = game
-            .audio
-            .push(AudioEvent::MusicVolume { volume: 0, ms: 0 });
-        game.music = None;
         game
+    }
+
+    /// Before anything: on the start screen's map, its script running,
+    /// nobody in the party yet.
+    fn title_screen() -> Self {
+        let mut game = Self::with_map(Map::new(&assets::TITLE), Point::zero());
+        game.party.clear();
+        game
+    }
+
+    /// A new game: the start screen's script's new-game, the start screen
+    /// still behind it; it ends taking the leader where the game begins.
+    fn begin(&mut self) {
+        for npc in &mut self.npcs {
+            npc.trigger("new-game");
+        }
     }
 
     /// The start screen: the cube turns; the choices, or the Credits
@@ -649,7 +659,7 @@ impl Game {
         match title.update(pressed) {
             TitleAction::None => {}
             TitleAction::Play(sfx) => self.play(sfx),
-            TitleAction::Pick(Choice::NewGame) => self.start(None),
+            TitleAction::Pick(Choice::NewGame) => self.begin(),
             TitleAction::Pick(Choice::Continue) => {
                 if let Some(slot) = save::latest(&self.saves) {
                     self.start(self.saves[slot].clone());
@@ -716,13 +726,18 @@ impl Game {
         self.play(Sfx::Close);
     }
 
-    /// Starts over from `save`, or a new game; the saves stay.
+    /// Starts over from `save`, or a new game from the start screen; the
+    /// saves stay.
     fn start(&mut self, save: Option<Save>) {
         let saves = core::mem::take(&mut self.saves);
         // Buttons still held from choosing don't press anything again.
         let (scale, prev) = (self.scale, self.prev);
-        *self = Self::new();
+        *self = Self::title_screen();
         (self.saves, self.scale, self.prev) = (saves, scale, prev);
+        if save.is_none() {
+            self.title = Some(Title::new(save::latest(&self.saves).is_some()));
+            self.begin();
+        }
         if let Some(save) = save {
             (self.flags, self.inventory, self.cards) = (save.flags, save.inventory, save.cards);
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
@@ -2684,6 +2699,8 @@ impl Game {
 
     /// Moves the player through `warp` to another map.
     fn enter(&mut self, warp: &Warp) {
+        // Off the start screen's map, it's gone.
+        self.title = None;
         // What lasts only while the player's there, like ice, is gone.
         for &flag in assets::HERE {
             self.flags[usize::from(flag)] = false;
@@ -2716,6 +2733,33 @@ impl Game {
         self.start_music();
         self.reset_trail();
         self.settle();
+    }
+
+    /// Taken to `warp`'s map in the dark, the leader lying in the bed
+    /// nearest its point (an NPC whose script has `(sleep)`): the screen
+    /// fades in, and they get up to the point. See [`npc::Op::WakeAt`].
+    fn wake_at(&mut self, warp: &Warp) {
+        self.enter(warp);
+        let (feet, from, dir) = (self.player.feet(), self.player.pos, self.player.dir);
+        let bed = (self.npcs.iter())
+            .filter(|n| n.def.ops.iter().any(|op| matches!(op, npc::Op::Sleep)))
+            .min_by_key(|n| {
+                let d = n.actor.feet() - feet;
+                d.x * d.x + d.y * d.y
+            });
+        match bed {
+            Some(bed) => {
+                self.sleep = Some(npc::Sleep {
+                    bed: bed.actor.px(),
+                    from,
+                    dir,
+                    ticks: WAKE,
+                })
+            }
+            None => {
+                let _ = self.traps.push("wake: no bed there, nothing with (sleep)");
+            }
+        }
     }
 
     /// Runs the NPCs' scripts once on a new map, before it's drawn, so what
@@ -3073,7 +3117,7 @@ impl Game {
         for npc in &self.npcs {
             let _ = actors.push(presence(npc));
         }
-        let (mut warp, mut healed) = (None, false);
+        let (mut warp, mut wake, mut healed) = (None, None, false);
         let mut events = heapless::Vec::new();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
@@ -3103,6 +3147,7 @@ impl Game {
                 sleep: &mut self.sleep,
                 pick: &mut self.pick,
                 warp: &mut warp,
+                wake: &mut wake,
                 healed: &mut healed,
                 given: &mut self.given,
                 fight: &mut self.fight,
@@ -3167,6 +3212,9 @@ impl Game {
         if let Some(warp) = warp {
             self.player.walk = 0;
             self.transition = Some((warp, 0));
+        }
+        if let Some(warp) = wake {
+            self.wake_at(warp);
         }
         // Gone right away when a script sets the flag, not a tick later.
         self.hide_by_flags();
@@ -3466,7 +3514,12 @@ impl Game {
         }
         if let Some(title) = &self.title {
             let ms = (u64::from(self.tick) * 1000 / u64::from(TICKS_PER_SECOND)) as u32;
-            title.draw_cube(target, ms)?;
+            // In the scene's light: a script can fade it out.
+            let mut dim = Dim {
+                inner: target,
+                light: self.light(),
+            };
+            title.draw_cube(&mut dim, ms)?;
             let mut screen = Scaled::new(target, SCALES[self.scale]);
             self.view.set(screen.size());
             return match &self.dialogue {
@@ -4349,26 +4402,28 @@ mod tests {
         let mut game = Game::boot([&[], &[], &[]]);
         assert!(game.title.is_some() && game.slots.is_none());
         tap(&mut game, PRESS_A);
-        assert!(game.title.is_none(), "still on the start screen");
+        through_the_start(&mut game);
         assert_eq!(game.player.feet(), Game::new().player.feet());
     }
 
-    /// The start screen is quiet but for its script's music: not the home
-    /// map's.
+    /// The start screen plays its script's music, not that of where the
+    /// game begins.
     #[test]
     fn the_start_screen_has_music_of_its_own() {
         let mut game = Game::boot([&[], &[], &[]]);
-        game.update(Buttons::default());
-        let audio = game.take_audio();
-        let muted = audio
-            .iter()
-            .rposition(|e| matches!(e, AudioEvent::MusicVolume { volume: 0, .. }));
-        let played = audio.iter().rev().find_map(|e| match e {
-            AudioEvent::Music(track) => Some(*track),
-            _ => None,
-        });
-        assert!(muted.is_some(), "the home map's music plays on");
-        assert_ne!(played, Map::new(assets::MAPS[assets::START_MAP]).music());
+        let played: Vec<u8> = (game.take_audio().into_iter())
+            .filter_map(|e| match e {
+                AudioEvent::Music(track) => Some(track),
+                _ => None,
+            })
+            .collect();
+        let begins = &assets::SCRIPT_WARPS[assets::NEW_GAME];
+        let home = Map::new(assets::MAPS[usize::from(begins.map)]).music();
+        assert!(!played.is_empty(), "quiet");
+        assert!(
+            home.is_none_or(|home| !played.contains(&home)),
+            "{played:?}"
+        );
     }
 
     /// Load opens the slots without New Game, and B goes back; Credits
@@ -4422,38 +4477,43 @@ mod tests {
         panic!("no choices");
     }
 
-    /// A new game: in the dark, Mom's good morning, then the Hero gets out
-    /// of bed; not again on coming back in.
+    /// A new game: the start screen fades out, the hero joins, the good
+    /// morning's said in the dark; then the Hero wakes in bed where the
+    /// game begins and gets up beside it; not again on coming back in.
     #[test]
     fn a_new_game_starts_with_a_good_morning() {
-        let mut game = Game::new();
-        let spawn = game.player.pos;
-        assert_eq!(assets::MAPS[game.map.index()].id, "home");
+        let mut game = Game::boot([&[], &[], &[]]);
+        assert!(game.party.is_empty(), "someone there before the start");
+        tap(&mut game, PRESS_A); // New Game
+        press(&mut game, Buttons::default(), 120);
         assert_eq!(game.light(), 0, "not dark");
+        assert_eq!(game.party.len(), 1);
         assert_eq!(
             game.dialogue.as_ref().map(|d| d.text),
             Some("Good morning, Hero!")
         );
-        press(&mut game, Buttons::default(), 60);
-        assert_eq!(game.light(), 0, "light before reading");
-        assert!(game.in_bed());
         assert!(said(&mut game, 5).contains("elder is waiting"));
-        assert!(game.dialogue.is_none());
+        assert!(game.title.is_none() && game.in_bed(), "not in bed");
+        assert_eq!(assets::MAPS[game.map.index()].id, "home");
         press(&mut game, Buttons::default(), SLEEP_TICKS.into());
         assert!(game.sleep.is_none() && game.light() == 8, "still in bed");
-        assert_eq!(game.player.pos, spawn);
-        let home = game.map.index() as u8;
-        game.enter(&Warp {
-            area: Rectangle::zero(),
-            map: home,
-            to: assets::START,
-            facing: None,
-            secret: false,
-        });
+        assert_eq!(game.player.pos, Game::new().player.pos);
+        game.enter(&assets::SCRIPT_WARPS[assets::NEW_GAME]);
         assert!(
             game.sleep.is_none() && game.dialogue.is_none(),
             "morning again"
         );
+    }
+
+    /// Through a new game's scene, reading on, till it's begun.
+    pub(crate) fn through_the_start(game: &mut Game) {
+        for _ in 0..1000 {
+            if game.title.is_none() && game.sleep.is_none() {
+                return;
+            }
+            tap(game, PRESS_A);
+        }
+        panic!("the game didn't begin");
     }
 
     /// The Sun Song on a rainy day, where it rains: dry for the day.
@@ -8296,6 +8356,7 @@ mod battle_tests {
         game.update(Buttons::default());
         game.update(A); // New Game
         assert!(game.slots.is_none());
+        crate::tests::through_the_start(&mut game);
         assert_eq!(game.player.feet(), Game::new().player.feet());
         assert_eq!(game.party[0].hp, Stats::new(0).hp);
     }
