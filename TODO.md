@@ -85,6 +85,16 @@ Well defined: each is built once the owner says go.
   flute, a game of cards. Scenes the public API doesn't reach set up by
   functions behind a `shots` feature of `game`, instead of the temporary
   `pub fn`s; AGENTS.md's Screenshots section to match.
+- Record and replay (agreed 2026-12-23): a development tool in the
+  simulator and the web version, recording only when asked (`--record
+  run.rec` in the simulator; `?record` in the web version's address, a
+  download link once stopped). A recording: the save it starts from, or
+  a new game, the game's seed, then the buttons each tick, run-length
+  coded; anything else the game reads besides buttons too, so a replay
+  is the same game. Replaying (`--replay run.rec`, `--to tick`; on the
+  web, the file dropped on the page) runs it fast to its end or that
+  tick, then hands over the controls: any moment can be gone back to,
+  past the three saves.
 
 ## Next
 
