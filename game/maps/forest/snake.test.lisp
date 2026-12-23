@@ -22,10 +22,11 @@
   (give card-case (scale 19) (bear-card 5))
   (set met-snake)
   (interact)
-  (expect (said "or scales for wares?"))
+  (expect (not (offers "Play")))
   (answer "Leave")
   (give scale)
   (interact)
+  (expect (offers "Play"))
   (answer "Play")
   (expect (up cards)))
 

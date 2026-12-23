@@ -30,39 +30,29 @@
     (say "A whole row of them in your Cards! For that, 70 scales.")
     (give (scale 70)))
   (loop
-    ; A game of cards only for those with scales to show: 20, kept.
-    (if (and (has scale 20) (enough-cards))
-      (ask "Cards for scales, scales for wares, or a game?"
-        ("Give cards" (set here:snake-cards))
-        ("Wares" (set here:snake-wares))
+    (ask "Cards, wares, or a game? Show your scales!"
+      ; Cards for scales; a full set wins its prize, once.
+      ("Give cards"
+        (give-cards)
+        (say "Pleasure doing business.")
+        (when (and (all-cards) (not star-qube-given))
+          (set star-qube-given)
+          (say "Wait... every card there is, all of them yours? Sss, a true collector!"
+               "Such a collection deserves my treasure: the Star Qube."
+               "Starlight in a box. Once, in battle, it hits every foe for 999.")
+          (give star-qube)))
+      ("Wares"
+        (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
+                     (heal-scroll 25) (scan-scroll 15) (empty-scroll 20) (card-scroll 50)))
+      ; A game only for those with scales to show: 20, kept.
+      (when (and (has scale 20) (enough-cards))
         ("Play"
           (cards snake (deck zero-card mushroom-card bat-card spider-card snake-card owl-card eye-card) (skill 2))
           (if (won)
             (say "Sss... you play like a snake yourself. Take it.")
             (if (lost)
               (say "Mine now! Win it back, if you can.")
-              (say "Another time, then."))))
-        ("Leave" (break)))
-      (ask "Cards for scales, or scales for wares?"
-        ("Give cards" (set here:snake-cards))
-        ("Wares" (set here:snake-wares))
-        ("Leave" (break))))
-    ; Cards for scales, asked for either way; a full set wins its prize,
-    ; once.
-    (when here:snake-cards
-      (clear here:snake-cards)
-      (give-cards)
-      (say "Pleasure doing business.")
-      (when (and (all-cards) (not star-qube-given))
-        (set star-qube-given)
-        (say "Wait... every card there is, all of them yours? Sss, a true collector!"
-             "Such a collection deserves my treasure: the Star Qube."
-             "Starlight in a box. Once, in battle, it hits every foe for 999.")
-        (give star-qube)))
-    ; The wares, asked for either way.
-    (when here:snake-wares
-      (clear here:snake-wares)
-      (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)
-                   (heal-scroll 25) (scan-scroll 15) (empty-scroll 20) (card-scroll 50)))))
+              (say "Another time, then.")))))
+      ("Leave" (break)))))
 
 (include "snake.test.lisp")

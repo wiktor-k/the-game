@@ -77,6 +77,7 @@ pub enum Does {
     Fight(bool),
     FullHp(bool),
     Foes(u8, bool),
+    Offers(&'static str, bool),
     Said(&'static str, bool),
     Thought(&'static str, bool),
     OnMap(&'static str, bool),
@@ -236,6 +237,7 @@ impl Play {
                 | Does::Up(..)
                 | Does::FullHp(_)
                 | Does::Foes(..)
+                | Does::Offers(..)
         ) {
             self.settle();
             self.heard.clear();
@@ -339,6 +341,15 @@ impl Play {
                     stats.hp = stats.hp.min(hp);
                 }
                 Ok(())
+            }
+            Does::Offers(text, want) => {
+                let width = self.game.view.get().width;
+                let asked = (self.game.dialogue.as_ref()).filter(|d| d.choosing(width));
+                let choices = asked.ok_or("nothing asked")?.choices();
+                match choices.iter().any(|c| c.contains(text)) == want {
+                    true => Ok(()),
+                    false => Err(format!("choices {choices:?}")),
+                }
             }
             Does::Foes(n, want) => {
                 let foes = self.game.battle.as_ref().map(|b| b.enemy_count());

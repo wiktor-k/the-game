@@ -1322,6 +1322,8 @@ A test's `expect`, besides the map's (see Tests):
 - `(sells item)`: a shop's up, selling `item`.
 - `(full-hp)`: everyone in the party at full HP.
 - `(foes n)`: a fight's up, with `n` foes in it.
+- `(offers "choice")`: the question asked has a choice with that in it,
+  as `answer` finds them: for guarded choices.
 - `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them),
   `giving` (the Cards, to give from), `flute` or `save` (the slots) is up.
 

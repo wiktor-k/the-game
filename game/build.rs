@@ -2590,6 +2590,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Fight(win) => Ok(format!("Does::Fight({win})")),
             TestDoes::FullHp(want) => Ok(format!("Does::FullHp({want})")),
             TestDoes::Foes(n, want) => Ok(format!("Does::Foes({n}, {want})")),
+            TestDoes::Offers(text, want) => Ok(format!("Does::Offers({text:?}, {want})")),
             TestDoes::Said(text, want) => Ok(format!("Does::Said({text:?}, {want})")),
             TestDoes::Thought(text, want) => Ok(format!("Does::Thought({text:?}, {want})")),
             TestDoes::OnMap(id, want) => Ok(format!("Does::OnMap({id:?}, {want})")),
