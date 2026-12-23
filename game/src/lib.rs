@@ -1645,9 +1645,14 @@ impl Game {
             let slots = self.map.safe().then(|| Slots::save(&self.saves, self.slot));
             let mut menu = Menu::new(slots);
             menu.escape = self.map.exit().is_some();
-            // Just got something: the bag opens on it.
+            // Just got something: the bag opens on it, and its note, if
+            // still up, goes; the cursor shows what came.
             if let Some((item, _)) = self.recent.take() {
                 menu.point_at(item, &self.inventory);
+                if let Some(Note::Got(..)) = self.notes.front() {
+                    self.notes.pop_front();
+                    self.note_ticks = 0;
+                }
             }
             self.menu = Some(menu);
             self.play(Sfx::Open);
@@ -4811,7 +4816,7 @@ mod tests {
     }
 
     /// X while a note like "Got Big Sword" is up, or a moment after,
-    /// opens the bag on that item; later, on the first.
+    /// opens the bag on that item, the note gone; later, on the first.
     #[test]
     fn x_after_got_opens_the_bag_on_it() {
         let (apple, sword) = (item_index("apple"), item_index("big-sword"));
@@ -4832,6 +4837,7 @@ mod tests {
                 press(&mut game, Buttons::default(), after.into());
             }
             tap(&mut game, x);
+            assert!(game.notes.is_empty(), "the note's gone");
             let menu = game.menu.as_ref().unwrap();
             (
                 menu.cursor(),
