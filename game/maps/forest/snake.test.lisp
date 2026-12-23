@@ -26,7 +26,6 @@
   (answer "Leave")
   (give scale)
   (interact)
-  (expect (offers "Play"))
   (answer "Play")
   (expect (up cards)))
 

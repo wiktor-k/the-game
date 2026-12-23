@@ -10,7 +10,10 @@ network while there is one (so a refresh gets the latest build) and keeps
 the last page and wasm for when there isn't. With
 `web/manifest.webmanifest` and the icons (the hero, facing down) it can be
 put on a phone's home screen. Phones that can vibrate do for the big blasts
-(`AudioEvent::buzz`). To run it locally:
+(`AudioEvent::buzz`). What scripts `trap` goes to the console as errors,
+what they `log` as info, and the last of either shows on the line under
+the links, a trap in red; the line's there when empty, so nothing moves.
+To run it locally:
 
 ```sh
 rustup target add wasm32-unknown-unknown

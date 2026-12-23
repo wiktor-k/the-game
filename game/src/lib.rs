@@ -443,6 +443,8 @@ pub struct Game {
     audio: heapless::Vec<AudioEvent, 8>,
     /// What scripts trapped, see [`Game::take_traps`].
     traps: heapless::Vec<&'static str, 4>,
+    /// What scripts noted, see [`Game::take_logs`].
+    logs: heapless::Vec<&'static str, 4>,
     /// Music track playing.
     music: Option<u8>,
     /// Index into [`SCALES`].
@@ -820,6 +822,7 @@ impl Game {
             rng: 0x2545_f491,
             audio: heapless::Vec::new(),
             traps: heapless::Vec::new(),
+            logs: heapless::Vec::new(),
             music: None,
             scale: DEFAULT_SCALE,
             zoom_hold: 0,
@@ -1074,6 +1077,12 @@ impl Game {
     /// mistake like joining a full party: for a console, where there's one.
     pub fn take_traps(&mut self) -> heapless::Vec<&'static str, 4> {
         core::mem::take(&mut self.traps)
+    }
+
+    /// What scripts noted with `(log …)` since the last call: nothing
+    /// wrong, for the console.
+    pub fn take_logs(&mut self) -> heapless::Vec<&'static str, 4> {
+        core::mem::take(&mut self.logs)
     }
 
     /// Music and sound effects since the last call, for an [`audio::Mixer`].
@@ -2997,6 +3006,7 @@ impl Game {
                 bench: &mut self.bench,
                 sounds: &mut sounds,
                 traps: &mut self.traps,
+                logs: &mut self.logs,
                 shop: &mut self.shop,
                 giving: &mut self.giving,
                 pose: &mut self.pose,
@@ -4884,19 +4894,27 @@ mod tests {
         assert_eq!(game.take_traps()[..], ["division by 0"]);
     }
 
-    /// `(trap "text")` tells the console, as does joining a full party.
+    /// `(trap "text")` tells the console, as does joining a full party;
+    /// `(log "text")` notes something, apart from them.
     #[test]
     fn traps_tell_the_console() {
-        static OPS: [npc::Op; 3] = [npc::Op::Trap("here"), npc::Op::Join(1), npc::Op::End];
+        static OPS: [npc::Op; 4] = [
+            npc::Op::Trap("here"),
+            npc::Op::Log("fine"),
+            npc::Op::Join(1),
+            npc::Op::End,
+        ];
         let mut game = crate::npc_tests::starting(&OPS);
         while !game.party.is_full() {
             let _ = game.party.push(Stats::new(0));
         }
         game.take_traps();
+        game.take_logs();
         game.npcs[0].restart();
         game.update(Buttons::default());
         assert_eq!(game.take_traps()[..], ["here", "join: the party is full"]);
-        assert!(game.take_traps().is_empty());
+        assert_eq!(game.take_logs()[..], ["fine"]);
+        assert!(game.take_traps().is_empty() && game.take_logs().is_empty());
     }
 
     /// Those following keep their distance, walking or running.

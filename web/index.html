@@ -33,16 +33,29 @@
   @media not ((hover: hover) and (pointer: fine)) { .keys { display: none; } }
   .keys { margin: 0 16px; text-align: center; }
   .keys.used { display: block; }
+  /* The last trap (red) or note, one line, there even when empty so
+     nothing moves when one comes. */
+  header { margin-top: 1em; }
+  header p { margin: 0; text-align: center; }
+  #log {
+    height: 1.4em; line-height: 1.4em; margin-top: 4px; max-width: 92vw;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #log.trap { color: #e5534b; }
 </style>
 </head>
 <body>
-<!-- The links on top, so the controls are at the bottom on any screen. -->
-<p>
-  <button id="sound">sound: on</button> ·
-  <button id="zoom">zoom</button> ·
-  <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
-  <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
-</p>
+<!-- The links on top, so the controls are at the bottom on any screen;
+     under them, what scripts last trapped or logged. -->
+<header>
+  <p>
+    <button id="sound">sound: on</button> ·
+    <button id="zoom">zoom</button> ·
+    <a href="https://github.com/wiktor-k/the-game">Source on GitHub</a> ·
+    <span id="build">built from <a id="commit" href="https://github.com/wiktor-k/the-game/commit/__COMMIT__">__COMMIT__</a></span>
+  </p>
+  <p id="log"></p>
+</header>
 <!-- Sized from the start, so the page doesn't jump once the game loads. -->
 <canvas id="screen" width="240" height="240"></canvas>
 <div class="pad">
@@ -72,6 +85,7 @@
   const w = width > 0 && width <= 1024 ? width : 240;
   const h = height > 0 && height <= 1024 ? height : 240;
   const canvas = document.getElementById('screen');
+  const logLine = document.getElementById('log');
   canvas.width = w;
   canvas.height = h;
 
@@ -253,9 +267,18 @@
       const pixels = new Uint8ClampedArray(wasm.memory.buffer, ptr, w * h * 4);
       ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
       storeSaves();
-      // Script mistakes, for whoever's looking.
-      const trapped = wasm.take_traps();
-      if (trapped) console.error(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.traps_ptr(), trapped)));
+      // Script mistakes and notes, for whoever's looking: on the console,
+      // and the last under the links.
+      const logged = wasm.take_log();
+      if (logged) {
+        const text = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.log_ptr(), logged));
+        for (const line of text.split('\n').filter(Boolean)) {
+          const trap = line[0] === '!';
+          (trap ? console.error : console.info)(line.slice(2));
+          logLine.textContent = line.slice(2);
+          logLine.classList.toggle('trap', trap);
+        }
+      }
       // Big blasts shake phones that can.
       const buzz = wasm.take_buzz();
       if (buzz > 0 && navigator.vibrate) navigator.vibrate(buzz);

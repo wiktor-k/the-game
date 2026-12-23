@@ -68,6 +68,9 @@ fn main() {
             for trap in game.take_traps() {
                 eprintln!("trap: {trap}");
             }
+            for log in game.take_logs() {
+                eprintln!("log: {log}");
+            }
             next_tick += tick;
         }
         game.draw(&mut display).unwrap();

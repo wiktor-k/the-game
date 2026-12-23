@@ -206,6 +206,9 @@ pub enum Op {
     /// Something that shouldn't happen: told on the console where there's
     /// one, for finding script mistakes.
     Trap(String),
+    /// A note on the console where there's one, nothing wrong: to follow
+    /// what a script does.
+    Log(String),
     /// Brings it back.
     Show,
     /// Restores everyone's HP and MP.
@@ -549,6 +552,7 @@ impl Op {
             Op::Emote(n, who) => format!("Op::Emote({n}, {who:?})"),
             Op::Notes => "Op::Notes".into(),
             Op::Trap(text) => format!("Op::Trap({text:?})"),
+            Op::Log(text) => format!("Op::Log({text:?})"),
             Op::Show => "Op::Show".into(),
             Op::Heal => "Op::Heal".into(),
             Op::Save => "Op::Save".into(),
@@ -4159,10 +4163,13 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::Vanish);
             }
-            "trap" => {
+            "trap" | "log" => {
                 arity(1..=1)?;
-                let text = ascii(string(&args[0])?, line)?;
-                self.ops.push(Op::Trap(text.to_owned()));
+                let text = ascii(string(&args[0])?, line)?.to_owned();
+                self.ops.push(match head {
+                    "trap" => Op::Trap(text),
+                    _ => Op::Log(text),
+                });
             }
             // A trap naming the condition, unless it holds.
             "expect" => {
@@ -5303,6 +5310,10 @@ mod tests {
                 }
                 Op::Trap(text) => {
                     said.push(format!("trap: {text}"));
+                    None
+                }
+                Op::Log(text) => {
+                    said.push(format!("log: {text}"));
                     None
                 }
                 Op::Leave(member) => {

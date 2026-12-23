@@ -309,6 +309,8 @@ pub enum Op {
     Notes,
     /// Something that shouldn't happen: told on the console, if any.
     Trap(&'static str),
+    /// A note on the console, if any: nothing wrong.
+    Log(&'static str),
     Show,
     Heal,
     /// Opens the save screen; waits until it's closed.
@@ -686,6 +688,8 @@ pub struct World<'a> {
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     /// What `(trap …)` and mistakes like joining a full party told.
     pub traps: &'a mut heapless::Vec<&'static str, 4>,
+    /// What `(log …)` noted.
+    pub logs: &'a mut heapless::Vec<&'static str, 4>,
     /// A shop a script opened, while it's open.
     pub shop: &'a mut Option<Shop>,
     /// The Cards a script opened to give them away, while they're open.
@@ -1450,6 +1454,9 @@ impl Npc {
                 Op::Choice(..) => {}
                 Op::Trap(text) => {
                     let _ = world.traps.push(text);
+                }
+                Op::Log(text) => {
+                    let _ = world.logs.push(text);
                 }
                 Op::Join(member) => {
                     if world.party.is_full() {

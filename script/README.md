@@ -950,16 +950,20 @@ nothing and traps: check `(enough-cards)` first.
 (cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
 ```
 
-## `trap`
+## `trap`, `log`
 
 ```
 (trap "text")
+(log "text")
 ```
 
-Map. Something that shouldn't happen: printed on the console (stderr in
-the simulator, the browser's console), nothing on the console hardware.
-Joining a full party, `cards` without enough cards, taking more money than
-there is and dividing by 0 trap too.
+Map. `trap`: something that shouldn't happen, printed on the console
+(stderr in the simulator, the browser's console as an error, and in red
+on the line under the web page's links), nothing on the console
+hardware. Joining a full party, `cards` without enough cards, taking more
+money than there is and dividing by 0 trap too; a test fails on a trap.
+`log`: a note, nothing wrong, to follow what a script does: the same, but
+as info, and in the line's usual colour.
 
 ## `expect`
 

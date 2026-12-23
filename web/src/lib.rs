@@ -56,10 +56,11 @@ struct State {
     saved: Vec<u8>,
     /// The longest shake asked for since `take_buzz`, in milliseconds.
     buzz: u32,
-    /// What scripts trapped since `take_traps`, a line each.
-    traps: String,
-    /// What `take_traps` handed out.
-    trapped: String,
+    /// What scripts trapped or logged since `take_log`, a line each, `!`
+    /// before a trap, a space before a note.
+    log: String,
+    /// What `take_log` handed out.
+    logged: String,
 }
 
 thread_local! {
@@ -101,8 +102,8 @@ pub extern "C" fn init(width: u32, height: u32) {
         saves: VecDeque::new(),
         saved: Vec::new(),
         buzz: 0,
-        traps: String::new(),
-        trapped: String::new(),
+        log: String::new(),
+        logged: String::new(),
     }));
 }
 
@@ -131,7 +132,7 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
             mixer,
             saves,
             buzz,
-            traps,
+            log,
             ..
         } = state.as_mut().expect("init must be called first");
         for _ in 0..ticks {
@@ -144,8 +145,10 @@ pub extern "C" fn frame(buttons: u32, ticks: u32) -> *const u8 {
                 saves.push_back((slot, bytes.to_vec()));
             }
             for trap in game.take_traps() {
-                traps.push_str(trap);
-                traps.push('\n');
+                *log += &format!("! {trap}\n");
+            }
+            for note in game.take_logs() {
+                *log += &format!("  {note}\n");
             }
         }
         let Ok(()) = game.draw(screen);
@@ -195,25 +198,26 @@ pub extern "C" fn saved_len() -> u32 {
     STATE.with_borrow(|state| state.as_ref().map_or(0, |s| s.saved.len() as u32))
 }
 
-/// What scripts trapped since the last call, a line each at `traps_ptr`,
-/// for the console; its length in bytes, 0 for nothing.
+/// What scripts trapped or logged since the last call, a line each at
+/// `log_ptr`, `!` and a space before a trap, two spaces before a note, for
+/// the console; its length in bytes, 0 for nothing.
 #[unsafe(no_mangle)]
-pub extern "C" fn take_traps() -> u32 {
+pub extern "C" fn take_log() -> u32 {
     STATE.with_borrow_mut(|state| {
         let Some(state) = state.as_mut() else {
             return 0;
         };
-        state.trapped = core::mem::take(&mut state.traps);
-        state.trapped.len() as u32
+        state.logged = core::mem::take(&mut state.log);
+        state.logged.len() as u32
     })
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn traps_ptr() -> *const u8 {
+pub extern "C" fn log_ptr() -> *const u8 {
     STATE.with_borrow(|state| {
         state
             .as_ref()
-            .map_or(std::ptr::null(), |s| s.trapped.as_ptr())
+            .map_or(std::ptr::null(), |s| s.logged.as_ptr())
     })
 }
 
