@@ -1169,3 +1169,78 @@ fn npcs_stop_for_the_player() {
         "walked into the player"
     );
 }
+
+/// A song of the player's own, no song's notes, over after a pause: heard
+/// by who has an `(on song else …)`, the flute put away and its grade
+/// kept; with nobody to hear it, back to choosing.
+#[test]
+fn own_songs_heard_nearby() {
+    use crate::tests::{press, tap};
+    let notes = [0, 1, 2, 1, 0];
+    let play = |event| {
+        let mut game = alone_with(NpcDef {
+            ops: &[Op::Say("Bravo!"), Op::End],
+            talk: None,
+            events: Box::leak(Box::new([(event, 0)])),
+            ..NPC_MAP.npcs[0]
+        });
+        game.inventory[assets::PAN_FLUTE] = 1;
+        game.flute_up(flute::Flute::new());
+        for n in notes {
+            let mut b = NONE;
+            *[&mut b.down, &mut b.left, &mut b.right][n] = true;
+            tap(&mut game, b);
+        }
+        press(&mut game, NONE, 200);
+        game
+    };
+    let heard = play(crate::pastimes::SONG_ELSE);
+    assert!(heard.flute.is_none(), "still up");
+    assert_eq!(heard.dialogue.as_ref().map(|d| d.text), Some("Bravo!"));
+    let grade = crate::melody::grade(&[0, 1, 2, 1, 0]).points();
+    assert!(grade > 0 && heard.grade == grade);
+    let alone = play("else");
+    assert!(alone.flute.is_some() && alone.dialogue.is_none());
+}
+
+/// A place, a rectangle nobody sees with nothing to talk to or bump into:
+/// walked on, and it knows when the leader stands on it.
+#[test]
+fn a_place_is_walked_on() {
+    use crate::tests::press;
+    let mut game = alone_with(NpcDef {
+        sprite: Sprite::Hidden(Size::new(16, 16)),
+        ops: &[
+            Op::JumpIfOn {
+                value: false,
+                target: 2,
+            },
+            Op::Say("On it."),
+            Op::End,
+        ],
+        talk: None,
+        events: &[("ask", 0)],
+        ..NPC_MAP.npcs[0]
+    });
+    game.npcs[0].trigger("ask");
+    press(&mut game, NONE, 5);
+    assert!(game.dialogue.is_none(), "beside it");
+    let at = game.npcs[0].actor.hitbox().center();
+    let way = Dir::towards(game.player.feet(), at);
+    let mut walk = NONE;
+    match way {
+        Dir::Up => walk.up = true,
+        Dir::Down => walk.down = true,
+        Dir::Left => walk.left = true,
+        Dir::Right => walk.right = true,
+    }
+    for _ in 0..60 {
+        if game.npcs[0].actor.hitbox().contains(game.player.feet()) {
+            break;
+        }
+        press(&mut game, walk, 1);
+    }
+    game.npcs[0].trigger("ask");
+    press(&mut game, NONE, 5);
+    assert!(game.dialogue.is_some(), "in the way");
+}

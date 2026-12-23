@@ -9,7 +9,7 @@ use crate::{
     fishing::{self, Fishing},
     flute::{self, OnMap},
     items::{self, Gain, Slot, Stats},
-    menu,
+    melody, menu,
     npc::{self, Npc},
     within,
 };
@@ -106,19 +106,16 @@ impl Game {
     }
 
     /// Whether the Pan Flute would do something here: someone near enough
-    /// to hear it listening for a tune; or with a song learnt, someone
+    /// to hear it listening for a tune, or any song, the player's own too;
+    /// or with a song learnt, someone
     /// who'd react to songs, a monster for a song that lulls or sets
     /// dancing, rain for one that clears it, or a dry day where it can
     /// rain for one that brings it.
     pub(crate) fn flute_useful(&self) -> bool {
         let feet = self.player.feet();
         let near = |npc: &&Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
-        let tune = |npc: &Npc| {
-            npc.def
-                .events
-                .iter()
-                .any(|&(e, _)| flute::tune(e).is_some())
-        };
+        let any = |&(e, _): &(&str, _)| e == SONG_ELSE || flute::tune(e).is_some();
+        let tune = |npc: &Npc| npc.def.events.iter().any(any);
         if self.inventory[assets::PAN_FLUTE] == 0 {
             return false;
         }
@@ -176,10 +173,14 @@ impl Game {
             }
             flute::Step::Cursor => return self.play(Sfx::Cursor),
             flute::Step::Turn => return self.play(Sfx::Page),
-            // Only logged, for now.
-            flute::Step::Free(grade) => {
+            // Nobody to hear it: another, if they like.
+            flute::Step::Free(ref grade) => {
+                let near = |npc: &&Npc| within(npc.actor.feet(), feet, SONG_REACH);
+                let heard = (self.npcs.iter().filter(near)).any(|npc| npc.hears(SONG_ELSE));
                 self.log(format_args!("{grade}"));
-                return self.play(Sfx::Cursor);
+                if !heard {
+                    return self.play(Sfx::Cursor);
+                }
             }
             _ => {}
         }
@@ -199,6 +200,15 @@ impl Game {
         match step {
             flute::Step::Away(Some(song)) => self.sing(song),
             flute::Step::Heard(played) => self.hear(&played),
+            flute::Step::Free(grade) => {
+                self.grade = grade.points();
+                let near = |npc: &&mut Npc| within(npc.actor.feet(), feet, SONG_REACH);
+                for npc in self.npcs.iter_mut().filter(near) {
+                    if npc.hears(SONG_ELSE) {
+                        npc.trigger(SONG_ELSE);
+                    }
+                }
+            }
             flute::Step::Taught(right) => {
                 let song = self.teach.take().map(usize::from);
                 match song.filter(|_| right) {
@@ -250,6 +260,7 @@ impl Game {
         let feet = self.player.feet();
         let heard = |npc: &&mut Npc| npc.present() && within(npc.actor.feet(), feet, SONG_REACH);
         let effect = assets::SONGS[song].map;
+        self.grade = melody::grade(assets::SONGS[song].notes).points();
         for npc in self.npcs.iter_mut().filter(heard) {
             if npc.monster.is_some() {
                 match effect {

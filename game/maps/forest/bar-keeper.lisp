@@ -16,5 +16,5 @@
   (master scan)
   (walk-to hatch)
   (cast scan-star)
-  (press up 40)
+  (press down 40)
   (expect (on-map burrow-cellar)))

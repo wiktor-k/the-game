@@ -40,6 +40,9 @@ const MAX_OPS_PER_TICK: usize = 64;
 pub enum Num {
     Int(u32),
     Money,
+    /// How well the last song on the Pan Flute was played, see
+    /// [`crate::melody::Grade::points`].
+    Grade,
     Count(u16),
     /// A monster's: its turn, from 1.
     Turn,
@@ -188,6 +191,12 @@ pub enum Op {
     /// once the battle's over.
     Trigger(&'static str),
     JumpIfLost {
+        value: bool,
+        target: u16,
+    },
+    /// Jump to `target` if the leader standing on it, a place on the map,
+    /// equals `value`.
+    JumpIfOn {
         value: bool,
         target: u16,
     },
@@ -753,6 +762,8 @@ pub struct World<'a> {
     pub stage: &'a mut Option<Stage>,
     /// Where a script leads the party, see [`Op::Lead`].
     pub lead: &'a mut Option<&'static Warp>,
+    /// How well the last song on the Pan Flute was played.
+    pub grade: u8,
     /// The journal, and what in it is news, of `ERRANDS`.
     pub journal: &'a mut Journal,
     pub news: &'a mut Option<u8>,
@@ -787,6 +798,7 @@ impl World<'_> {
         let leaf = |n: Num| match n {
             Num::Int(n) => n,
             Num::Money => *self.gold,
+            Num::Grade => u32::from(self.grade),
             Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
             // A monster's, never in an NPC's script.
             Num::Turn | Num::Damage | Num::Calc(..) => 0,
@@ -1027,8 +1039,12 @@ impl Npc {
         self.present() && !self.flat()
     }
 
+    /// Whether it's walked over: what lies on the ground, or a place where
+    /// something only listens, nothing to see, talk to or bump into.
     pub fn flat(&self) -> bool {
+        let place = matches!(self.actor.sprite, Sprite::Hidden(_));
         matches!(self.actor.sprite, Sprite::Flat(_))
+            || place && self.def.talk.is_none() && self.def.touch.is_none()
     }
 
     /// Starts the talk section, if there is one and it isn't running.
@@ -1094,6 +1110,11 @@ impl Npc {
         if let Some(&(_, start)) = section {
             self.talk = Some(self.section(Some(start)));
         }
+    }
+
+    /// Whether it's there and does something on `event`.
+    pub fn hears(&self, event: &str) -> bool {
+        self.present() && self.def.events.iter().any(|&(e, _)| e == event)
     }
 
     /// Talking, or handling an event: a monster doesn't attack then.
@@ -1415,6 +1436,13 @@ impl Npc {
                 }
                 Op::JumpIfLost { value, target } => {
                     if (self.won == Some(false)) == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfOn { value, target } => {
+                    let on = self.actor.hitbox().contains(world.player.feet())
+                        && world.player.level == self.actor.level;
+                    if on == value {
                         thread.pc = target;
                     }
                 }

@@ -218,7 +218,10 @@ A point object with a `sign` property is something to read: A while facing
 it shows the text. Draw the sign with tiles and put collision under it;
 the object itself is invisible. A point object with just a `script` is the
 same, with a script instead of a text. A rectangle with just a `script` is
-in the way and there to talk to all over it, so it needs no collision.
+in the way and there to talk to all over it, so it needs no collision;
+unless there's nothing to talk to or bump into (no `(on interact …)` or
+`(on touch …)`): then it's a place, walked on, like a stage hearing what's
+played there.
 
 Facing something solid a tile wide, A talks to whoever stands right behind
 it: a shopkeeper behind a counter needs nothing more than collision under

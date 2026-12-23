@@ -304,6 +304,9 @@ pub struct Game {
     wins: duel::Wins,
     /// Favours asked and the main goal.
     journal: Journal,
+    /// How well the last song on the Pan Flute was played, see
+    /// [`melody::Grade::points`].
+    grade: u8,
     /// Those who left the party, to come back as they were.
     bench: Party,
     party: Party,
@@ -553,6 +556,7 @@ impl Game {
             taken: Taken::new(),
             wins: duel::Wins::new(),
             journal: Journal::default(),
+            grade: 0,
             bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
@@ -1578,6 +1582,7 @@ impl Game {
                 spark: &mut self.spark,
                 teach: &mut self.teach,
                 journal: &mut self.journal,
+                grade: self.grade,
                 news: &mut news,
                 flute,
                 raining,

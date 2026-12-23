@@ -43,7 +43,7 @@
 (test "every card there is wins the Star Qube, once"
   (give card-case zero-card mouse-card slime-card larva-card mushroom-card bat-card spider-card)
   (give snake-card owl-card eye-card skull-card flam-card racoon-card mom-card elder-card)
-  (give rin-card master-card guard-card hunter-card bear-card fish-card gold-turnip-card)
+  (give rin-card master-card guard-card hunter-card bear-card fish-card gold-turnip-card kappa-card)
   (set met-snake)
   (set snake-row-1)
   (set snake-row-2)

@@ -46,6 +46,22 @@
       (music)
       (say "Kappa: My own tune, then."))))
 
+; Someone played on the stage (stage.lisp): for a perfect song, his card,
+; once.
+(on event performed
+  (face right)
+  (if (= (grade) 4)
+    (do
+      (emote star)
+      (notes)
+      (when (and (has card-case) (not got-kappa-card))
+        (set got-kappa-card)
+        (say "Kappa: Now that's a song. Here, my card!")
+        (give kappa-card)))
+    (when (>= (grade) 2) (emote grin)))
+  (wait 90)
+  (face down))
+
 (on cast scan
   (think "Funny how every tune there is fits on seven reeds."))
 
@@ -80,3 +96,12 @@
   (learn scan)
   (cast scan)
   (expect (thought "seven reeds")))
+
+(test "his card for a perfect song on the stage, once"
+  (give pan-flute card-case)
+  (at 12 4)
+  (play (down left right down))
+  (expect (said "my card"))
+  (expect (has-card kappa-card))
+  (play (down left right down))
+  (expect (not (said "my card"))))

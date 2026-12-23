@@ -128,6 +128,12 @@ pub enum Op {
         value: bool,
         target: usize,
     },
+    /// Jump to `target` if the leader standing on the NPC, a place on the
+    /// map, equals `value`.
+    JumpIfOn {
+        value: bool,
+        target: usize,
+    },
     /// Jump to `target` if the party having no room for more equals
     /// `value`.
     JumpIfFull {
@@ -476,6 +482,9 @@ impl Op {
             }
             Op::JumpIfLost { value, target } => {
                 format!("Op::JumpIfLost {{ value: {value}, target: {target} }}")
+            }
+            Op::JumpIfOn { value, target } => {
+                format!("Op::JumpIfOn {{ value: {value}, target: {target} }}")
             }
             Op::JumpIfFull { value, target } => {
                 format!("Op::JumpIfFull {{ value: {value}, target: {target} }}")
@@ -2876,6 +2885,8 @@ fn fill_all(expr: &Expr, names: &[(String, String)]) -> Result<Expr, String> {
 pub enum Num {
     Int(u32),
     Money,
+    /// How well the last song on the Pan Flute was played, 0 to 4.
+    Grade,
     Count(u16),
     /// A monster's: its turn, from 1.
     Turn,
@@ -3465,6 +3476,7 @@ fn compile_with(
             ..
         }
         | Op::JumpIfLost { target, .. }
+        | Op::JumpIfOn { target, .. }
         | Op::JumpIfFull { target, .. }
         | Op::JumpIfCursed { target, .. }
         | Op::JumpIfSelf { target, .. }
@@ -5217,11 +5229,12 @@ impl<'a> Compiler<'a> {
             ("turn", [], _) if self.monster => Ok(Num::Turn),
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
-            (head @ ("money" | "count"), _, line) if self.monster => {
+            (head @ ("money" | "count" | "grade"), _, line) if self.monster => {
                 Err(format!("line {line}: battles don't see ({head} …)"))
             }
             ("turn", [], line) => Err(format!("line {line}: (turn) is a monster's")),
             ("money", [], _) => Ok(Num::Money),
+            ("grade", [], _) => Ok(Num::Grade),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
             (op, [first, rest @ ..], _)
                 if !rest.is_empty()
@@ -5232,8 +5245,8 @@ impl<'a> Compiler<'a> {
                 })
             }
             (_, _, line) => Err(format!(
-                "line {line}: expected a number, (money), (count item), or (+ a b), \
-                 (- a b), (* a b), (/ a b) or (% a b)"
+                "line {line}: expected a number, (money), (count item), (grade), or \
+                 (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
             )),
         }
     }
@@ -5346,6 +5359,13 @@ impl<'a> Compiler<'a> {
                 let (_, flag) = self.song(song)?;
                 self.ops.push(Op::JumpIf {
                     flag,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("player-on", []) if !self.monster => {
+                self.ops.push(Op::JumpIfOn {
                     value: when,
                     target,
                 });
@@ -5604,6 +5624,7 @@ mod tests {
         let leaf = |n: &Num| match *n {
             Num::Int(n) => n,
             Num::Money => state.gold,
+            Num::Grade => 0,
             Num::Count(item) => u32::from(state.items[usize::from(item)]),
             _ => 0,
         };

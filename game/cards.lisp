@@ -124,6 +124,11 @@
   "Grown from a ? Seed. Lucky."
   (becomes gold-turnip turnip-seeds))
 
+(card kappa-card "Kappa" "KappaGreen" (strength 6) (arrows n ne e sw w nw)
+  "Knows every tune there is on seven reeds."
+  unique
+  (becomes sushi spring-water))
+
 ; A blocker: like a rock where it's put, no one's.
 (card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
   "Blocks a square, like a rock."

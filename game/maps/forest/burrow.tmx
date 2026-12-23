@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="20">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="21">
  <properties>
   <property name="music" value="13 - Mystical"/>
   <property name="name" value="Snake's Burrow"/>
@@ -34,8 +34,8 @@
 2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,2227,3119,
 2227,1153,1154,1158,1153,1154,1158,1159,1154,1158,1159,1154,1158,1159,1155,3119,
 2227,1193,1194,1198,1193,1194,1198,1199,1194,1198,1199,1194,1198,1199,1195,3119,
-2227,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3119,
-2227,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3119,
+2227,0,0,0,0,0,0,0,0,0,0,0,2972,2972,0,3119,
+2227,0,0,0,0,0,0,0,0,0,0,2971,2972,2972,2973,3119,
 2227,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3119,
 2227,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3119,
 2227,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3119,
@@ -45,8 +45,8 @@
  <layer id="3" name="decor" width="16" height="9">
   <data encoding="csv">
 0,0,1328,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,1340,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,1352,0,0,0,2777,0,2810,0,2843,0,0,0,0,0,
+0,0,1340,0,0,0,0,0,0,0,0,0,3044,3046,0,0,
+0,0,1352,0,0,0,2777,0,2810,0,2843,0,3077,3079,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -58,9 +58,9 @@
  <layer id="7" name="furniture" width="16" height="9">
   <data encoding="csv">
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,2871,2872,0,0,0,2873,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,2911,0,0,2910,0,
+0,0,0,0,0,0,0,0,0,0,0,2944,0,0,2943,0,
+0,0,0,0,0,2871,2872,0,0,0,2873,2977,0,0,2976,0,
 0,0,0,0,0,0,0,2904,2905,2906,0,0,0,0,0,0,
 0,0,0,0,0,0,0,2937,2938,2939,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,2886,2887,0,0,0,
@@ -86,7 +86,7 @@
 2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
 2335,2335,0,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,2335,
-2335,0,0,0,0,2335,2335,0,0,0,2335,0,0,0,0,2335,
+2335,0,0,0,0,2335,2335,0,0,0,2335,2335,0,0,2335,2335,
 2335,0,0,0,0,0,0,2335,2335,2335,0,0,0,0,0,2335,
 2335,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2335,
 2335,0,0,0,0,0,0,0,0,0,0,2335,2335,0,0,2335,
@@ -101,13 +101,13 @@
    </properties>
    <point/>
   </object>
-  <object id="12" name="hatch" x="232.171" y="66.6413">
+  <object id="12" name="hatch" x="232" y="110">
    <properties>
-    <property name="facing" value="down"/>
+    <property name="facing" value="up"/>
    </properties>
    <point/>
   </object>
-  <object id="13" name="to cellar" x="224.171" y="47.9655" width="16" height="16">
+  <object id="13" name="to cellar" x="224" y="112" width="16" height="16">
    <properties>
     <property name="map" value="burrow-cellar"/>
     <property name="secret" type="bool" value="true"/>
@@ -133,7 +133,7 @@
   <object id="16" name="owl" x="216.602" y="108.854">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;Owl: Hoo. Kappa plays every night. Ask for a song.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Owl: Hoo. Kappa plays every night. Ask for a song.&quot;)) (include &quot;audience.lisp&quot;)"/>
     <property name="sprite" value="Owl"/>
    </properties>
    <point/>
@@ -141,7 +141,7 @@
   <object id="17" name="axolot" x="168.602" y="108.854">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value="(on interact (face player) (say &quot;Axolot: The snake next door? Pays well for cards, they say.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Axolot: The snake next door? Pays well for cards, they say.&quot;)) (include &quot;audience.lisp&quot;)"/>
     <property name="sprite" value="AxolotBlue"/>
    </properties>
    <point/>
@@ -149,12 +149,12 @@
   <object id="18" name="mouse" x="120.602" y="124.854">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;Mouse: Shh. Long day at the barn. Nobody saw me here.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Mouse: Shh. Long day at the barn. Nobody saw me here.&quot;)) (include &quot;audience.lisp&quot;)"/>
     <property name="sprite" value="MouseBlack"/>
    </properties>
    <point/>
   </object>
-  <object id="19" name="hole" gid="1326" x="224" y="64" width="16" height="16">
+  <object id="19" name="hole" gid="1326" x="224" y="128" width="16" height="16">
    <properties>
     <property name="flat" type="bool" value="true"/>
     <property name="secret" type="bool" value="true"/>
@@ -162,6 +162,11 @@
   </object>
  </objectgroup>
  <objectgroup id="6" name="npcs">
+  <object id="20" name="stage" x="176" y="48" width="64" height="32">
+   <properties>
+    <property name="script" type="file" value="stage.lisp"/>
+   </properties>
+  </object>
   <object id="2" name="snake" x="72" y="58">
    <properties>
     <property name="script" type="file" value="snake.lisp"/>

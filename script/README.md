@@ -103,7 +103,8 @@ Sections:
   runs instead of what was running, as talking does.
 - `(on song id …)`: when a song from `songs.lisp` is played on the Pan
   Flute nearby, see `teach-song`; as an event. `(on song else …)`: any
-  song without a section of its own.
+  song without a section of its own, one of the player's own too, over
+  after a pause. `(grade)` is how well it was played, see Numbers.
 - `(on song (left up up down right right) …)`: when these notes are
   played on the Pan Flute nearby, a tune of the player's own, as soon as
   the last one sounds (no song needs learning). Its notes as a song's (see
@@ -1399,6 +1400,8 @@ Map:
 - `(has item n)`: at least `n` (1 if left out) in the bag.
 - `(in-party character)`.
 - `(party-full)`.
+- `(player-on)`: the leader stands on the object, a rectangle, as on a
+  stage.
 - `(knows-song id)`: the song's learnt, see `teach-song`.
 - `(cursed)`: someone in the party wears something cursed.
 - `(worn item)`: someone in the party wears it.
@@ -1442,6 +1445,9 @@ Where a number is compared or given:
 - `5`: a whole number.
 - `(money)`: the money there is. Map.
 - `(count item)`: how many are in the bag. Map.
+- `(grade)`: how well the last song on the Pan Flute was played, 0 to 4,
+  the letters D to S (see the flute in
+  [`game/README.md`](../game/README.md)). Map.
 - `(turn)`: the monster's turn, from 1 (a lost turn counts). Battle.
 - `(damage)`: in `(on hit …)` or `(on hurt …)`, the damage of the blow
   that landed. Battle.

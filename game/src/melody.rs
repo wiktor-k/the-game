@@ -1,5 +1,4 @@
-//! A free-form song played on the Pan Flute, graded on what makes a tune
-//! (only logged for now): its shape, how its intervals sound, and how it
+//! A song played on the Pan Flute, graded on what makes a tune: its shape, how its intervals sound, and how it
 //! ends, each 0 to 3, and a letter for them all.
 
 use core::fmt;
@@ -39,15 +38,20 @@ pub struct Grade {
 }
 
 impl Grade {
-    /// All of it in a letter: S for every point, then A, B, C and D.
-    pub fn letter(&self) -> char {
+    /// All of it, 0 to 4: 4 for every point; a script's `(grade)`.
+    pub fn points(&self) -> u8 {
         match self.shape + self.intervals + self.ending {
-            9 => 'S',
-            7.. => 'A',
-            5.. => 'B',
-            4.. => 'C',
-            _ => 'D',
+            9 => 4,
+            7.. => 3,
+            5.. => 2,
+            4.. => 1,
+            _ => 0,
         }
+    }
+
+    /// The same in a letter, D to S.
+    pub fn letter(&self) -> char {
+        ['D', 'C', 'B', 'A', 'S'][usize::from(self.points())]
     }
 }
 
