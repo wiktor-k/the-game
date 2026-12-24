@@ -320,7 +320,7 @@ impl Duel {
             collection,
             &counts,
             best,
-            |_| false,
+            |_| None,
         )? + 4;
         let card = self.grid.cursor;
         let enough = owned.iter().map(|&n| usize::from(n)).sum::<usize>() >= HAND;

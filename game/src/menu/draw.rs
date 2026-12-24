@@ -326,7 +326,7 @@ impl Menu {
             }
             ui::text(d, name, Point::new(x, top), color)?;
             if tab == Tab::Items && self.unseen.any() {
-                ui::dot(d, Point::new(end, top))?;
+                ui::dot(d, Point::new(end, top), self.unseen.glints())?;
             }
             x = end + char;
         }
@@ -492,7 +492,7 @@ impl Menu {
         let color = if unusable { GREY } else { WHITE };
         draw_icon(d, item, at, ROW, ICON)?;
         if self.tab == Tab::Items && self.unseen.marked(item) {
-            ui::dot(d, at + Point::new(15, 0))?;
+            ui::dot(d, at + Point::new(15, 0), self.unseen.glints())?;
         }
         let mut s = heapless::String::<12>::new();
         match self.tab {

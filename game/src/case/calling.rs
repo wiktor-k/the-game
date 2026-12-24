@@ -101,7 +101,7 @@ impl Calling {
             owned,
             &spare,
             |_| None,
-            |_| false,
+            |_| None,
         )?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;

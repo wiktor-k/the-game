@@ -25,6 +25,8 @@ pub struct Unseen {
     new: Kinds,
     /// What there was some of a tick ago, see [`Unseen::update`].
     had: Kinds,
+    /// Ticks, for the dots' glint.
+    clock: u8,
 }
 
 impl Default for Unseen {
@@ -32,6 +34,7 @@ impl Default for Unseen {
         Self {
             new: Kinds::NONE,
             had: Kinds::NONE,
+            clock: 0,
         }
     }
 }
@@ -40,6 +43,7 @@ impl Unseen {
     /// Every tick: what there was none of till now is new, if it `came` from
     /// somewhere, not from a shop or off someone's back.
     pub fn update(&mut self, items: &[u8; ITEM_COUNT], cards: &[u8; CARD_COUNT], came: bool) {
+        self.clock = self.clock.wrapping_add(1);
         let look = |new: &mut [bool], had: &mut [bool], now: &[u8]| {
             for ((new, had), &now) in new.iter_mut().zip(had).zip(now) {
                 *new = now > 0 && (*new || came && !*had);
@@ -86,6 +90,11 @@ impl Unseen {
             Gain::Card(c) => self.new.cards[c],
             Gain::Cards => self.new.cards.contains(&true),
         }
+    }
+
+    /// Whether the dots glint now, as they do every second or so.
+    pub fn glints(&self) -> bool {
+        self.clock % 64 < 20
     }
 
     /// Whether item `i` has a dot: new, or the Cards with a new one in them.

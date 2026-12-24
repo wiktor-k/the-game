@@ -31,11 +31,27 @@ pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
 
-/// A dot, three pixels wide with its top left at `at`, on something new.
-pub fn dot<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
+/// A dot on something new, three pixels wide with its top left at `at`; it
+/// `glints` now and then.
+pub fn dot<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    glints: bool,
+) -> Result<(), D::Error> {
     let edge = Rectangle::new(at - Point::new(1, 1), Size::new(5, 5));
     d.fill_solid(&edge, Rgb565::BLACK)?;
-    d.fill_solid(&Rectangle::new(at, Size::new(3, 3)), YELLOW)
+    if !glints {
+        return d.fill_solid(&Rectangle::new(at, Size::new(3, 3)), YELLOW);
+    }
+    // A star: rays, and a bright middle.
+    let across = Rectangle::new(at + Point::new(-1, 1), Size::new(5, 1));
+    let down = Rectangle::new(at + Point::new(1, -1), Size::new(1, 5));
+    d.fill_solid(&across, YELLOW)?;
+    d.fill_solid(&down, YELLOW)?;
+    let middle = Rectangle::new(at + Point::new(0, 1), Size::new(3, 1));
+    d.fill_solid(&middle, WHITE)?;
+    let middle = Rectangle::new(at + Point::new(1, 0), Size::new(1, 3));
+    d.fill_solid(&middle, WHITE)
 }
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
 /// How light what's under a popup window is, in eighths.
