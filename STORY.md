@@ -160,6 +160,9 @@ their names: those nobody can place could be anyone's.
 
 Things, signs and chests describe and don't talk.
 
+Monks are Buddhist, in how they talk too: patient and gentle, never a
+strong word like "hate". What troubles them shows in what they do.
+
 ## Going over a line
 
 - Can it be shown? Then show it. (1)

@@ -58,8 +58,8 @@ cd firmware
 cargo run --release
 ```
 
-The game takes about 9 MB of the flash, mostly music (about 480 KB a
-minute), and 156 KB of RAM besides the stack; `just size` builds it and
+The game takes about 12.5 MB of the flash, mostly music (about 480 KB a
+minute), and 169 KB of RAM besides the stack; `just size` builds it and
 says. It no longer fits a board with 4 MB of flash, like the Raspberry Pi
 Pico 2, unless tracks are taken out: then add `--features flash-4m`, as
 the saves go at the end of the flash.

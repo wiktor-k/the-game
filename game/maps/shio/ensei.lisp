@@ -21,7 +21,7 @@
   (if here:met-ensei
     (one-of
       (say "Two of a kind, and they boast. Two is one to keep, and one to... No. You'd only play with it.")
-      (say "It does make them stronger, all that flicking. I hate that.")
+      (say "It does make them stronger, all that flicking. I breathe in. I breathe out. They flick again.")
       (say "Nobody shuffles them, at a temple. You don't shuffle the sleeping."))
     (do
       (set here:met-ensei)
