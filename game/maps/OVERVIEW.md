@@ -33,7 +33,7 @@ examples: [`README.md`](README.md).
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
 | `rain` | bool | Rain, on rainy days |
 | `snow` | bool | Always snow, hard on those days |
-| `overworld` | bool | Drawn a scale smaller, the leader alone; no monsters |
+| `overworld` | bool | Drawn a scale smaller; no monsters |
 | `as` | string | Sprite of who walks there alone, in the party's place; no menu |
 | `faded` | bool | Colours faded, a memory's |
 | `dark` | bool | Black but around torches and the party (`dark.rs`) |

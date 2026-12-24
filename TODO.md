@@ -89,7 +89,7 @@ Well defined: each is built once the owner says go. None now.
   of 70%); the smoke of an ambush and of a smoke bomb, still in
   `battle.rs`.
 - Still in the code, to be data if there's a reason: which status each
-  element leaves (`Status::of`), how long statuses and boosts last, the
+  element leaves (`battle/statuses.rs`), how long statuses and boosts last, the
   Pan Flute's grading (`melody.rs`), what burns or breaks a garden bush.
 
 ## Available, not used yet

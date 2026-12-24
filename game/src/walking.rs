@@ -98,10 +98,9 @@ impl Game {
         if let Some(sprite) = (self.map.played_as()).or(self.party.first().map(leader)) {
             self.player.sprite = sprite;
         }
-        // On an overworld the leader walks alone, or whoever does in their
-        // place; the others come back, gathered on the leader, with the
-        // next map.
-        let members = match self.map.overworld() || self.map.played_as().is_some() {
+        // Someone in the party's place walks alone; the others come back,
+        // gathered on the leader, with the next map.
+        let members = match self.map.played_as().is_some() {
             true => 0,
             false => self.party.len().saturating_sub(1),
         };

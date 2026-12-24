@@ -118,10 +118,9 @@ game draws them without) and of a layer's own properties.
   it comes up again only after another such place, or an overworld.
 - A map property `overworld`, a bool, makes it an overworld, the world
   seen from further away: the map is drawn one scale step smaller (2× is
-  drawn at 1×; 1× stays), text and menus at the scale chosen, and the
-  leader walks alone, the others gathering on them again on the next
-  map. It has no battles, since they spread the party out and lay their
-  windows out in the map's pixels: the build rejects monsters there.
+  drawn at 1×; 1× stays), text and menus at the scale chosen. It has no
+  battles, since they spread the party out and lay their windows out in
+  the map's pixels: the build rejects monsters there.
   `overworld.tmx`, an island with Grod in the north and Shiohama, the
   port town, in the south, is one; Grod's south edge and Shiohama's
   north gate lead out to it.

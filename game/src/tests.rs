@@ -925,10 +925,10 @@ fn someone_else_is_walked_alone() {
     assert!(looks(&game, game.party[0].character));
 }
 
-/// On the overworld the leader walks alone, the world drawn a scale
-/// smaller, the text not; back on a map, the others follow again.
+/// On the overworld the others follow as anywhere, the world drawn a scale
+/// smaller, the text not.
 #[test]
-fn the_overworld_is_walked_alone() {
+fn the_overworld_is_drawn_smaller() {
     let map = Box::leak(Box::new(assets::MapData {
         overworld: true,
         ..crate::npc_tests::open_map()
@@ -936,12 +936,11 @@ fn the_overworld_is_walked_alone() {
     let mut game = Game::with_map(Map::new(map), Point::new(64, 70));
     let _ = game.party.push(Stats::new(1));
     game.update(Buttons::default());
-    assert!(game.followers.is_empty(), "followed onto the overworld");
+    assert_eq!(game.followers.len(), 1, "left behind");
     assert_eq!(game.view(), Size::new(120, 120), "text got smaller");
     assert_eq!(game.world_view(), Size::new(240, 240));
     game.enter(&door(0, 0));
     game.update(Buttons::default());
-    assert_eq!(game.followers.len(), 1, "left behind");
     assert_eq!(game.world_view(), game.view());
 }
 
