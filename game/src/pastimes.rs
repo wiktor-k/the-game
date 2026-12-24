@@ -133,8 +133,8 @@ impl Game {
         let lulls = does(OnMap::Sleep) || does(OnMap::Dance);
         let sleepy = |npc: &Npc| npc.monster.is_some() && !npc.asleep && !npc.danced && lulls;
         let raining = self.flags[usize::from(assets::RAINING)];
-        let weather =
-            (does(OnMap::Clear) && raining) || (does(OnMap::Rain) && !raining && self.map.rain());
+        let falls = self.map.rain() || self.map.snow();
+        let weather = (does(OnMap::Clear) && raining) || (does(OnMap::Rain) && !raining && falls);
         weather
             || self
                 .npcs
@@ -274,14 +274,15 @@ impl Game {
             npc.trigger(if own { event } else { SONG_ELSE });
         }
         let raining = usize::from(assets::RAINING);
+        let falls = self.map.rain() || self.map.snow();
         let rains = match effect {
             Some(OnMap::Clear) if self.flags[raining] => false,
-            Some(OnMap::Rain) if !self.flags[raining] && self.map.rain() => true,
+            Some(OnMap::Rain) if !self.flags[raining] && falls => true,
             _ => return,
         };
         self.flags[raining] = rains;
         self.weather = self.weather_here();
-        // The clouds part in a flash; rain just starts.
+        // The clouds part in a flash; rain, or hard snow, just starts.
         if !rains {
             self.flash = npc::FLASH_TICKS;
         }

@@ -524,7 +524,7 @@ impl Game {
             npcs: npcs(&map),
             birds: birds::spawn(map.birds()),
             leaves: leaves::Leaves::new(map.leaves()),
-            weather: weather::Weather::new(map.clouds(), false),
+            weather: weather::Weather::new(map.clouds(), false, map.snow()),
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],

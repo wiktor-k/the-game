@@ -43,8 +43,11 @@ const LEAF: &str = "FX/Particle/Leaf.png";
 /// its shape the shadow's.
 const RAIN: &str = "FX/Particle/Rain.png";
 const RAIN_FLOOR: &str = "FX/Particle/RainOnFloor.png";
+/// Snowflakes, small to big, then melting.
+const SNOW: &str = "FX/Particle/Snow.png";
 const CLOUD: &str = "FX/Particle/Clouds.png";
-/// Set on the days it rains, on maps with `rain`.
+/// Set on the days it rains, on maps with `rain`; or snows hard, on those
+/// with `snow`.
 const RAINING: &str = "raining";
 /// The item that holds cards, by its name in `items.lisp`.
 const CARD_CASE: &str = "card-case";
@@ -159,7 +162,7 @@ fn main() {
     code += &look::cloud();
     writeln!(
         code,
-        "/// Set on the days it rains.\npub const RAINING: u16 = {};",
+        "/// Set on the days it rains, or snows hard.\npub const RAINING: u16 = {};",
         ctx.flags.id(RAINING)
     )
     .unwrap();

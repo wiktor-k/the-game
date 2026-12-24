@@ -384,10 +384,9 @@ fn rain_songs_bring_rain() {
     assert!(!rainy.is_empty(), "no rain song");
     let raining = usize::from(assets::RAINING);
     for song in rainy {
-        for map in [
-            assets::MAPS.iter().find(|m| m.rain),
-            assets::MAPS.iter().find(|m| !m.rain),
-        ] {
+        let kinds: [fn(&MapData) -> bool; 2] = [|m| m.rain, |m| !m.rain && !m.snow];
+        for kind in kinds {
+            let map = assets::MAPS.iter().copied().find(|m| kind(m));
             let map = map.expect("maps with rain and without");
             let mut game = Game::with_map(Map::new(map), map.npcs[0].feet);
             game.flags[raining] = false;
@@ -402,6 +401,26 @@ fn rain_songs_bring_rain() {
             assert_eq!(game.weather.wanted().1, map.rain);
         }
     }
+}
+
+/// Where it snows, a rain song has it snow hard, and the Sun Song ends
+/// that; what falls there wets nothing.
+#[test]
+fn rain_songs_bring_snow_where_its_cold() {
+    let snowy = leak(MapData {
+        snow: true,
+        ..drawn(&[&["...", "...", "..."]])
+    });
+    let mut game = Game::with_map(Map::new(snowy), on(1, 1));
+    let raining = usize::from(assets::RAINING);
+    let rain = (0..assets::SONGS.len())
+        .find(|&s| assets::SONGS[s].map == Some(OnMap::Rain))
+        .expect("a rain song");
+    game.sing(rain);
+    assert!(game.flags[raining] && game.weather.wanted().1);
+    assert!(!game.raining_here());
+    game.sing(assets::SUN_SONG);
+    assert!(!game.flags[raining] && !game.weather.wanted().1);
 }
 
 /// Ice at still water freezes the 3×3 tiles around the one ahead; on it

@@ -224,6 +224,7 @@ pub struct MapData {
     pub clouds: u8,
     /// Whether it rains there on rainy days, from `rain`.
     pub rain: bool,
+    pub snow: bool,
     /// Whether it's an overworld, from `overworld`: drawn a scale smaller,
     /// the leader walking alone.
     pub overworld: bool,

@@ -1,11 +1,12 @@
 //! Weather over a map: clouds' shadows drifting across it, on maps with the
-//! `clouds` property, and on rainy days rain on maps with `rain`.
+//! `clouds` property, on rainy days rain on maps with `rain`, and snow on
+//! those with `snow`, hard on such days.
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::SUBPX,
-    assets::{CLOUD, CLOUD_CORE, CLOUD_SIZE, RAIN, RAIN_FLOOR},
+    assets::{CLOUD, CLOUD_CORE, CLOUD_SIZE, RAIN, RAIN_FLOOR, SNOW},
     scaled::dim,
 };
 
@@ -14,18 +15,42 @@ pub const MAX_CLOUDS: usize = 4;
 /// How fast clouds drift right, in subpixels a tick: across the view in
 /// half a minute.
 const DRIFT: i32 = 1;
-/// How light it is under a cloud's edge and middle, and in the rain, in
-/// eighths.
+/// How light it is under a cloud's edge and middle, and in the rain or hard
+/// snow, in eighths.
 const EDGE: u8 = 7;
 const SHADE: u8 = 6;
 const RAINY: u8 = 7;
 
-/// Raindrops at once; how fast they fall, a little to the left, in
-/// subpixels a tick; how long a splash shows, in ticks.
-const DROPS: usize = 24;
-const FALL: Point = Point::new(-8, 48);
-const SPLASH: u16 = 15;
-/// A frame of `RAIN` and `RAIN_FLOOR`: three side by side.
+/// What falls: so many at once, how fast, in subpixels a tick, and for how
+/// long one shows where it landed, in ticks.
+struct Falls {
+    count: usize,
+    fall: Point,
+    landed: u16,
+}
+
+/// Rain, a little to the left; snow, slowly; and hard, on the wind.
+const RAINS: Falls = Falls {
+    count: 24,
+    fall: Point::new(-8, 48),
+    landed: 15,
+};
+const SNOWS: Falls = Falls {
+    count: 20,
+    fall: Point::new(-2, 7),
+    landed: 48,
+};
+const SNOWS_HARD: Falls = Falls {
+    count: MAX_DROPS,
+    fall: Point::new(-20, 18),
+    landed: 24,
+};
+/// Most drops or flakes at once.
+const MAX_DROPS: usize = 56;
+/// Flakes of `SNOW` as they fall, by size, and melting after them.
+const FLAKES: u16 = 4;
+const MELTING: u16 = 3;
+/// A frame of `RAIN` and `RAIN_FLOOR`, three side by side, and of `SNOW`.
 const FRAME: Size = Size::new(8, 8);
 
 struct Cloud {
@@ -39,27 +64,32 @@ struct Drop {
     /// Its top left on the map, in subpixels, and the row it lands on.
     at: Point,
     ground: i32,
-    /// Ticks since it landed, while it splashes.
+    /// Ticks since it landed, while it splashes, or melts.
     splash: Option<u16>,
 }
 
 pub struct Weather {
     clouds: heapless::Vec<Cloud, MAX_CLOUDS>,
     count: usize,
-    raining: bool,
-    drops: heapless::Vec<Drop, DROPS>,
+    /// Whether it rains, or snows hard.
+    wet: bool,
+    /// Whether it snows, not rains.
+    cold: bool,
+    drops: heapless::Vec<Drop, MAX_DROPS>,
     /// Their own numbers, so the weather doesn't change the game's.
     rng: u32,
 }
 
 impl Weather {
-    /// `clouds` clouds (at most `MAX_CLOUDS`) and rain if `raining`,
-    /// scattered over the view by the first update.
-    pub fn new(clouds: u8, raining: bool) -> Self {
+    /// `clouds` clouds (at most `MAX_CLOUDS`) and rain if `wet`, or where
+    /// it's `cold` snow, hard if `wet`; scattered over the view by the first
+    /// update.
+    pub fn new(clouds: u8, wet: bool, cold: bool) -> Self {
         Self {
             clouds: heapless::Vec::new(),
             count: usize::from(clouds).min(MAX_CLOUDS),
-            raining,
+            wet,
+            cold,
             drops: heapless::Vec::new(),
             rng: 0x9e37_79b9,
         }
@@ -72,17 +102,25 @@ impl Weather {
         self.clouds.truncate(self.count);
     }
 
-    /// How many clouds, and whether it rains.
+    /// How many clouds, and whether it rains, or snows hard.
     #[cfg(test)]
     pub fn wanted(&self) -> (usize, bool) {
-        (self.count, self.raining)
+        (self.count, self.wet)
     }
 
-    /// Rain from now on, or not.
-    pub fn set_rain(&mut self, raining: bool) {
-        self.raining = raining;
-        if !raining {
-            self.drops.clear();
+    /// Rain, or hard snow, from now on, or not.
+    pub fn set_rain(&mut self, wet: bool) {
+        self.wet = wet;
+        self.drops.clear();
+    }
+
+    /// What falls, if anything.
+    fn falls(&self) -> Option<&'static Falls> {
+        match (self.cold, self.wet) {
+            (false, false) => None,
+            (false, true) => Some(&RAINS),
+            (true, false) => Some(&SNOWS),
+            (true, true) => Some(&SNOWS_HARD),
         }
     }
 
@@ -112,10 +150,10 @@ impl Weather {
                 self.clouds[i] = self.cloud(top_left.x - cw, top_left.y, h);
             }
         }
-        if !self.raining {
+        let Some(falls) = self.falls() else {
             return;
-        }
-        while self.drops.len() < DROPS {
+        };
+        while self.drops.len() < falls.count {
             let roll = self.roll();
             let y = top_left.y - FRAME.height as i32 + (roll % h as u32) as i32;
             let drop = self.drop(top_left.x, w, y, top_left.y + h);
@@ -124,10 +162,10 @@ impl Weather {
         for i in 0..self.drops.len() {
             let drop = &mut self.drops[i];
             match drop.splash {
-                Some(t) if t < SPLASH => drop.splash = Some(t + 1),
+                Some(t) if t < falls.landed => drop.splash = Some(t + 1),
                 Some(_) => self.drops[i] = self.drop(top_left.x, w, top_left.y, top_left.y + h),
                 None => {
-                    drop.at += FALL;
+                    drop.at += falls.fall;
                     let at = drop.at / SUBPX;
                     if at.y < drop.ground {
                     } else if bare(Point::new(at.x, drop.ground)) {
@@ -175,10 +213,11 @@ impl Weather {
 
     /// Whether it does anything to the light.
     fn shades(&self) -> bool {
-        self.raining || !self.clouds.is_empty()
+        self.wet || !self.clouds.is_empty()
     }
 
-    /// How light it is at `p` on the map, in eighths: less in the rain and
+    /// How light it is at `p` on the map, in eighths: less in the rain or
+    /// hard snow and
     /// under a cloud, the most under its middle.
     fn light(&self, p: Point) -> u8 {
         let mut light = 8;
@@ -198,24 +237,34 @@ impl Weather {
                 light = light.min(EDGE);
             }
         }
-        if self.raining {
+        if self.wet {
             light = light * RAINY / 8;
         }
         light
     }
 
-    /// The rain, falling and splashing, `d` in map coordinates.
+    /// What falls, and splashes or melts, `d` in map coordinates.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        let Some(falls) = self.falls() else {
+            return Ok(());
+        };
         for drop in &self.drops {
-            let (sheet, frame, at) = match drop.splash {
+            // Its frame as it falls, and those it goes through landed.
+            let (sheet, falling, landed, frames) = match self.cold {
+                true => (&SNOW, drop.ground as u16 % FLAKES, FLAKES, MELTING),
+                false => match drop.splash {
+                    Some(_) => (&RAIN_FLOOR, 0, 0, 3),
+                    None => (&RAIN, (drop.at.y / SUBPX % 3) as u16, 0, 3),
+                },
+            };
+            let (frame, at) = match drop.splash {
                 Some(t) => (
-                    &RAIN_FLOOR,
-                    t * 3 / SPLASH,
+                    landed + (t * frames / falls.landed).min(frames - 1),
                     Point::new(drop.at.x / SUBPX, drop.ground),
                 ),
-                None => (&RAIN, (drop.at.y / SUBPX % 3) as u16, drop.at / SUBPX),
+                None => (falling, drop.at / SUBPX),
             };
-            let src = Rectangle::new(Point::new(i32::from(frame.min(2)) * 8, 0), FRAME);
+            let src = Rectangle::new(Point::new(i32::from(frame) * 8, 0), FRAME);
             sheet.draw(d, src, at)?;
         }
         Ok(())
@@ -262,7 +311,7 @@ mod tests {
     /// the rain keeps falling and splashing.
     #[test]
     fn clouds_drift_over_and_rain_keeps_falling() {
-        let mut weather = Weather::new(2, true);
+        let mut weather = Weather::new(2, true, false);
         let view = Rectangle::new(Point::new(100, 100), Size::new(120, 120));
         let mut shaded = 0;
         let mut splashes = 0;
@@ -281,7 +330,7 @@ mod tests {
         assert!(shaded > 0, "never a cloud over the view");
         assert!(splashes > 1000, "{splashes} splashes");
         // No clouds, no rain: the same light everywhere.
-        let mut clear = Weather::new(0, false);
+        let mut clear = Weather::new(0, false, false);
         clear.update(&view, |_| true);
         assert!(!clear.shades());
     }
@@ -290,7 +339,7 @@ mod tests {
     /// those they fall again.
     #[test]
     fn rain_splashes_only_on_bare_ground() {
-        let mut weather = Weather::new(0, true);
+        let mut weather = Weather::new(0, true, false);
         let view = Rectangle::new(Point::zero(), Size::new(120, 120));
         let bare = |p: Point| p.x < 60;
         for _ in 0..5_000 {
@@ -299,6 +348,26 @@ mod tests {
                 assert!(bare(Point::new(drop.at.x / SUBPX, drop.ground)));
             }
         }
-        assert_eq!(weather.drops.len(), DROPS, "they keep falling");
+        assert_eq!(weather.drops.len(), RAINS.count, "they keep falling");
+    }
+
+    /// Where it's cold it snows, hard in place of rain, and never clears
+    /// up altogether.
+    #[test]
+    fn it_snows_where_its_cold() {
+        let mut weather = Weather::new(0, false, true);
+        let view = Rectangle::new(Point::zero(), Size::new(120, 120));
+        weather.update(&view, |_| true);
+        assert_eq!(weather.drops.len(), SNOWS.count);
+        assert!(!weather.shades());
+        weather.set_rain(true);
+        weather.update(&view, |_| true);
+        assert_eq!(weather.drops.len(), SNOWS_HARD.count);
+        assert!(weather.shades());
+        weather.set_rain(false);
+        for _ in 0..5_000 {
+            weather.update(&view, |_| true);
+        }
+        assert_eq!(weather.drops.len(), SNOWS.count, "it keeps falling");
     }
 }

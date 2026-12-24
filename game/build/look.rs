@@ -11,6 +11,7 @@ pub fn pictures(ctx: &mut Context) {
         ("LEAF", LEAF),
         ("RAIN", RAIN),
         ("RAIN_FLOOR", RAIN_FLOOR),
+        ("SNOW", SNOW),
         ("CARD_ICON", CARD),
         ("JOURNAL_ICON", JOURNAL),
         ("EMOTE_WAIT", EMOTE_WAIT),

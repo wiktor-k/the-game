@@ -27,6 +27,7 @@ pub(crate) const BARE: MapData = MapData {
     leaves: 0,
     clouds: 0,
     rain: false,
+    snow: false,
     overworld: false,
     dark: false,
     torches: &[],

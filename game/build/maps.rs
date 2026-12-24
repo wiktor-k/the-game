@@ -56,9 +56,10 @@ pub struct MapParts {
     /// How many leaves drift down through the view.
     pub leaves: u8,
     /// How many clouds' shadows drift over it, and whether it rains there
-    /// on rainy days.
+    /// on rainy days; or it always snows, and hard on those.
     pub clouds: u8,
     pub rain: bool,
+    pub snow: bool,
     /// Whether it's an overworld: the world from further away, no battles.
     pub overworld: bool,
     /// Whether it's dark, seen only by lights; its torches' points.
@@ -180,6 +181,14 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
             None => false,
             _ => fail("rain must be a bool"),
+        },
+        snow: match map.properties.get("snow") {
+            Some(tiled::PropertyValue::BoolValue(true)) if map.properties.contains_key("rain") => {
+                fail("snow falls in place of rain, not with it")
+            }
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("snow must be a bool"),
         },
         overworld: match map.properties.get("overworld") {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -349,6 +358,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     leaves: {},
     clouds: {},
     rain: {},
+    snow: {},
     overworld: {},
     dark: {},
     torches: &[{}],
@@ -375,6 +385,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.leaves,
         parts.clouds,
         parts.rain,
+        parts.snow,
         parts.overworld,
         parts.dark,
         (parts.torches.iter())

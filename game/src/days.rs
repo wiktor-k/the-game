@@ -143,7 +143,9 @@ impl Game {
 
     /// The weather on this map today.
     pub(crate) fn weather_here(&self) -> weather::Weather {
-        weather::Weather::new(self.map.clouds(), self.raining_here())
+        let wet = self.flags[usize::from(assets::RAINING)];
+        let map = &self.map;
+        weather::Weather::new(map.clouds(), wet && (map.rain() || map.snow()), map.snow())
     }
 
     /// Whether it's raining on this map: a rainy day, and a map where it

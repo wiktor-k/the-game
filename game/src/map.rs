@@ -173,6 +173,11 @@ impl Map {
         self.data.rain
     }
 
+    /// Whether it snows there, hard on the days it rains elsewhere.
+    pub fn snow(&self) -> bool {
+        self.data.snow
+    }
+
     /// Whether it's dark, and where its torches' flames are.
     pub fn dark(&self) -> Option<&'static [Point]> {
         self.data.dark.then_some(self.data.torches)
