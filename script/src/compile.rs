@@ -1118,6 +1118,7 @@ impl<'a> Compiler<'a> {
             }
             "take-spell" => self.cast_branches(args, line)?,
             "refine" => self.refine(args, line)?,
+            "forge" => self.forge(args, line)?,
             "pick-item" | "take-items" => self.pick(head, args, line)?,
             "fight" => {
                 arity(2..=3)?;

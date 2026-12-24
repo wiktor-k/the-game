@@ -211,6 +211,7 @@ fn walk(dir: Dir) -> Buttons {
     })
 }
 
+const UP: u8 = 3;
 const A: u8 = 4;
 const B: u8 = 5;
 
@@ -397,11 +398,17 @@ impl Play {
             Does::Pick(item) => {
                 let inventory = &self.game.inventory;
                 let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
-                if inventory[item] == 0 {
+                let forge = menu.is_forge();
+                if inventory[item] == 0 && !forge {
                     return Err("not in the bag".into());
                 }
                 menu.point_at(item, inventory);
                 self.tap(button(A));
+                if forge {
+                    // Yes, not No.
+                    self.tap(button(UP));
+                    self.tap(button(A));
+                }
                 self.read_on()
             }
             _ => unreachable!("an expect, looked at above"),

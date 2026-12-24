@@ -139,7 +139,7 @@
   <object id="6" name="Hoto" x="40" y="94">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value="(on start (loop (wander 1) (one-of (wait 60) (wait 120)))) (on interact (say &quot;A tame Flam. It crackles, pleased with itself.&quot;))&#10;(on cast scan (think &quot;Warm. Warm warm. Warm!&quot;))"/>
+    <property name="script" type="file" value="hoto.lisp"/>
     <property name="sprite" value="Flam"/>
    </properties>
    <point/>

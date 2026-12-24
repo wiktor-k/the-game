@@ -160,6 +160,23 @@ pub fn draw_face<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// Card `card` small, to go beside text, `size` square with its top left at
+/// `at`: only its picture on the player's colour, cut to fit.
+pub fn draw_small<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    card: usize,
+    at: Point,
+    size: u32,
+) -> Result<(), D::Error> {
+    let area = Rectangle::new(at, Size::new(size, size));
+    d.fill_solid(&area, INK)?;
+    let inside = area.offset(-1);
+    d.fill_solid(&inside, YOURS)?;
+    let off = (size as i32 - 16) / 2;
+    let sprite = crate::assets::CARDS[card].sprite;
+    sprite.draw_tile(&mut d.clipped(&inside), (0, 0), at + Point::new(off, off))
+}
+
 /// A square for card `card`, not found yet: its picture a silhouette.
 pub fn draw_unknown<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,

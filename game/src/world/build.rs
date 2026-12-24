@@ -305,6 +305,11 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.gains.extend(wares.iter().map(|&(i, _)| Gain::Item(i)));
                     path.takes = true;
                 }
+                // The weapon picked at the forge, for another and a card.
+                Op::Forged { .. } => {
+                    path.gains.extend(picked.map(Gain::Item));
+                    path.takes = true;
+                }
                 Op::Take(..) | Op::TakeGold(_) | Op::TakePicked => path.takes = true,
                 // Cards for scales, on the giving screen or set free.
                 Op::GiveCards | Op::PayFreed => {
@@ -408,6 +413,18 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     }
                     for &item in items {
                         jump(pc as u16 + 1, Some((Need::Item(item), true)), Some(item));
+                    }
+                    break;
+                }
+                Op::Forge { wares, otherwise } => {
+                    if let Some(o) = otherwise {
+                        jump(o, None, None);
+                    }
+                    for &(item, _) in wares {
+                        if let Some(recipe) = assets::ITEMS[usize::from(item)].forged {
+                            let need = Need::Item(recipe.weapon as u16);
+                            jump(pc as u16 + 1, Some((need, true)), Some(item));
+                        }
                     }
                     break;
                 }

@@ -28,12 +28,16 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     Buttons,
     assets::{
-        CARD_CASE, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE, SKILL_COUNT, SKILLS, Sfx,
-        Sheet,
+        CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE,
+        SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
+    cards,
     case::Case,
     dialogue,
-    items::{self, Effect, Gain, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, boost_icon, cursed},
+    items::{
+        self, Effect, Gain, Lack, MAX_PARTY, Message, Recipe, SLOTS, Slot, Stat, Stats, boost_icon,
+        cursed,
+    },
     journal,
     npc::Shop,
     save::{self, Save, SlotAction, Slots},
@@ -93,7 +97,7 @@ const SAVE_TABS: [Tab; 6] = [
     Tab::Save,
 ];
 const SHOP_TABS: [Tab; 4] = [Tab::Buy, Tab::Sell, Tab::Equip, Tab::Status];
-/// The snake's: it doesn't buy.
+/// The snake's and the forge: they don't buy.
 const SCALE_TABS: [Tab; 3] = [Tab::Buy, Tab::Equip, Tab::Status];
 const USE_TABS: [Tab; 1] = [Tab::Use];
 /// Casting, or a scroll for it: without anyone knowing a spell, only
@@ -116,6 +120,8 @@ const MESSAGE_ROOM: u32 = 84;
 enum Asking {
     /// Opening the item at the cursor.
     Open,
+    /// Having the weapon at the cursor forged.
+    Forge,
     /// Changing the scroll in a slot, losing what it taught so far.
     Reset,
     /// Changing the piece in a slot, losing what its scrolls taught, or
@@ -160,6 +166,8 @@ pub enum Action {
 pub struct Menu {
     /// A shop's wares, or `None` for the menu.
     wares: Option<Shop>,
+    /// How many of each card there are, for a forge.
+    cards: [u8; CARD_COUNT],
     /// The items a script asks the player to pick from, see [`Menu::pick`],
     /// and what it asks instead of "Use what?".
     wanted: Option<&'static [u16]>,
@@ -234,6 +242,7 @@ impl Menu {
         Self {
             slots,
             wares: None,
+            cards: [0; CARD_COUNT],
             wanted: None,
             also: None,
             pairs: &[],
@@ -275,6 +284,16 @@ impl Menu {
             wares: Some(wares),
             tab: Tab::Buy,
             ..Self::new(None)
+        }
+    }
+
+    /// A forge: one of these weapons picked, at these prices, is
+    /// [`Action::Picked`]. There are so many of each of the `cards`.
+    pub fn forge(wares: &'static [(u16, u16)], cards: [u8; CARD_COUNT]) -> Self {
+        Self {
+            title: Some("Forge"),
+            cards,
+            ..Self::shop(Shop::Forge(wares))
         }
     }
 
@@ -349,7 +368,7 @@ impl Menu {
         }
         let tabs: &[Tab] = if self.wanted.is_some() {
             &USE_TABS
-        } else if let Some(Shop::Scales(_)) = self.wares {
+        } else if let Some(Shop::Scales(_) | Shop::Forge(_)) = self.wares {
             &SCALE_TABS
         } else if self.wares.is_some() {
             &SHOP_TABS
@@ -435,7 +454,7 @@ impl Menu {
     /// to pick from, if one's up.
     pub fn point_at(&mut self, item: usize, inventory: &[u8]) {
         let was = self.tab;
-        if was != Tab::Use {
+        if !matches!(was, Tab::Use | Tab::Buy) {
             self.tab = Tab::Items;
         }
         match (0..self.rows(inventory)).position(|n| self.row(inventory, n) == Some(item)) {
@@ -717,6 +736,7 @@ impl Menu {
             }
             let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
+                Tab::Buy if self.forges().is_some() => self.ask_forge(item, inventory, *gold),
                 Tab::Buy | Tab::Sell => self.ask_amount(item, inventory, *gold),
                 Tab::Items if item == CARD_CASE => {
                     self.case = Some(Case::default());
@@ -841,6 +861,7 @@ impl Menu {
             Asking::Open => self
                 .row(inventory, self.cursor)
                 .map_or(Action::None, Action::Open),
+            Asking::Forge => Action::Picked(self.row(inventory, self.cursor)),
             Asking::Reset => {
                 let slot = self.equip_slot(party).unwrap_or(0);
                 self.scroll_pick = Some(usize::from(scrolls(inventory, slot).next().is_some()));

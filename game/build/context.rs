@@ -9,6 +9,8 @@ pub struct Context {
     pub images: Images,
     /// Images used, by name of the generated `Sheet` static.
     pub sheets: std::collections::BTreeMap<String, PathBuf>,
+    /// The colours some of them are drawn in instead, see `images::tinted`.
+    pub tints: std::collections::BTreeMap<String, [u32; 3]>,
     pub flags: script::Flags,
     pub items: Vec<script::Item>,
     pub skills: Vec<script::Skill>,

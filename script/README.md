@@ -721,6 +721,29 @@ with a branch for each piece of bad gear, so it needs one in items.lisp.
   (say "There. Two scrolls, as good as new."))
 ```
 
+## `forge`
+
+```
+(forge command … (else …))
+(forge (free cond) command … (else …))
+(forge free command …)
+```
+
+Map. The forge: the player picks one of the weapons `(forged …)` in
+items.lisp, all of them listed; the commands run, for what there's to see
+of it, then it's given and what it's made from is taken, at once, so a
+player who walks away meanwhile loses nothing. `(else …)` runs if nothing
+is picked; without it the script ends. With `(free cond)`, it takes no gold
+if `cond` holds.
+
+```lisp
+(forge (free here:paid-in-songs)
+  (sound rock)
+  (wait 30)
+  (else (end)))
+(say "Mind the edge.")
+```
+
 ## `heal`
 
 ```

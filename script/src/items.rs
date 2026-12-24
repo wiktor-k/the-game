@@ -1,6 +1,6 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
-use defs::{Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Slot, Spell, Stat};
+use defs::{Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Slot, Spell, Stat, Status};
 
 use crate::{
     party::Character,
@@ -31,6 +31,19 @@ pub struct Item {
     pub critical: u8,
     /// Hidden, for weapons: chance in a hundred that a hit kills outright.
     pub kill: u8,
+    /// Hidden, for weapons: the element an Attack's in, `(element fire)`.
+    pub element: Option<Spell>,
+    /// Hidden, for weapons: what an Attack leaves on a monster, and how
+    /// often in a hundred, `(inflicts poison n)`.
+    pub inflicts: Option<(Status, u8)>,
+    /// Hidden, for weapons: how much of an Attack's damage comes back as
+    /// HP, in a hundred, `(drains n)`.
+    pub drains: u8,
+    /// For weapons: the colours its metal and its strike are drawn in
+    /// instead, light, middle and dark, `(tint "ffecaa" "f68c42" "c44236")`.
+    pub tint: Option<[u32; 3]>,
+    /// For weapons: what it's forged from, `(forged katana flam-card 200)`.
+    pub forged: Option<Recipe>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
@@ -72,6 +85,15 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// What a weapon is forged from, all of it used up: another, a card, both
+/// by id, and gold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recipe {
+    pub weapon: String,
+    pub card: String,
+    pub gold: u16,
 }
 
 /// Whom gear is for, if not for everyone.
@@ -214,6 +236,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  resist element, mirror n, boost name or scan, for one only some can learn \
                  from, (only character, girls or boys), for what heals, \
                  (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big); \
+                 for a weapon, (tint \"light\" \"middle\" \"dark\"), each like \"ffecaa\", \
+                 and (forged weapon card gold); \
                  and (most n), how many the bag holds, 250 at most"
             )
         };
@@ -224,6 +248,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut most, mut gives) = (99, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
+        let (mut tint, mut forged) = (None, None);
         once_each(rest, &[])?;
         for option in rest {
             match form(option)? {
@@ -269,6 +294,21 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 }
                 ("ap-times", [n], _) if ap_times.is_none() => ap_times = Some(int(n, 2..=9)? as u8),
                 ("empty", [], _) if !empty => empty = true,
+                ("forged", [weapon, card, gold], _) => {
+                    forged = Some(Recipe {
+                        weapon: symbol(weapon)?.to_owned(),
+                        card: symbol(card)?.to_owned(),
+                        gold: int(gold, 1..=9999)? as u16,
+                    });
+                }
+                ("tint", [light, middle, dark], _) => {
+                    let color = |expr| {
+                        let hex = string(expr)?;
+                        let color = u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 6);
+                        color.ok_or_else(usage)
+                    };
+                    tint = Some([color(light)?, color(middle)?, color(dark)?]);
+                }
                 ("passive", [what], _) if passive.is_none() => {
                     passive = Some(match form(what)? {
                         ("hp", [n], _) => Passive::Hp(int(n, 1..=50)? as u8),
@@ -301,7 +341,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
-                 a weapon may add (critical n), (kill n), (slots 1 or 2) and (burned scroll …), \
+                 a weapon may add (critical n), (kill n), (element fire|ice|thunder|rock), \
+                 (inflicts stun|burn|slow|shock|sleep|poison n), (drains n), \
+                 (slots 1 or 2) and (burned scroll …), \
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
                  or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
                  Scroll, or (bait), a rod's, for bait, \
@@ -312,6 +354,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         };
         let (mut critical, mut kill, mut counter, mut also, mut slots) = (0, 0, 0, None, 0);
         let (mut catches, mut rod, mut only) = (false, false, None);
+        let (mut element, mut inflicts, mut drains) = (None, None, 0);
         let mut burned = Vec::new();
         let effect = match effect {
             Expr::Symbol(key, _) if key == "key" => Effect::Key,
@@ -393,6 +436,16 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 critical = int(n, 0..=100)? as u8;
                             }
                             (Slot::Weapon, ("kill", [n], _)) => kill = int(n, 0..=100)? as u8,
+                            (Slot::Weapon, ("element", [spell], _)) => {
+                                element = Some(Spell::named(symbol(spell)?).ok_or_else(wrong)?);
+                            }
+                            (Slot::Weapon, ("inflicts", [status, n], _)) => {
+                                let status = Status::named(symbol(status)?).ok_or_else(wrong)?;
+                                inflicts = Some((status, int(n, 1..=100)? as u8));
+                            }
+                            (Slot::Weapon, ("drains", [n], _)) => {
+                                drains = int(n, 1..=100)? as u8;
+                            }
                             (Slot::Weapon, ("slots", [n], _)) => slots = int(n, 1..=2)? as u8,
                             // A slot to purify a bad scroll in, nothing
                             // burned.
@@ -461,6 +514,12 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if boost.is_some() && !heals {
             return Err(format!("line {line}: only what heals can boost"));
         }
+        let weapon = matches!(effect, Effect::Equip(Slot::Weapon, ..));
+        if (tint.is_some() || forged.is_some()) && !weapon {
+            return Err(format!(
+                "line {line}: only a weapon has a (tint …) or is (forged …)"
+            ));
+        }
         let kinds = [
             teaches.is_some(),
             cursed.is_some(),
@@ -515,6 +574,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             gives,
             critical,
             kill,
+            element,
+            inflicts,
+            drains,
+            tint,
+            forged,
             counter,
             also,
             slots,
@@ -541,6 +605,20 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 return Err(format!(
                     "{}: purifies into {id}, which isn't a scroll that teaches",
                     item.id
+                ));
+            }
+        }
+    }
+    // Forged from a weapon; the cards are the game's to check.
+    for item in &items {
+        if let Some(recipe) = &item.forged {
+            let from = items
+                .iter()
+                .find(|i| i.id == recipe.weapon && i.id != item.id);
+            if from.is_none_or(|i| !matches!(i.effect, Effect::Equip(Slot::Weapon, ..))) {
+                return Err(format!(
+                    "{}: forged from {}, which isn't another weapon",
+                    item.id, recipe.weapon
                 ));
             }
         }

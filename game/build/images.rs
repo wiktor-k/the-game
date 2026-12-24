@@ -255,6 +255,38 @@ pub fn in_hand(image: &Image) -> Image {
     }
 }
 
+/// `image`, or only its `metal`, a blade's, in the colours of `tint`, light,
+/// middle and dark: the lightest of its own gets the first, the next the
+/// second, all others the third.
+pub fn tinted(image: &Image, tint: [u32; 3], metal: bool) -> Image {
+    let rgb = |c: u16| [c >> 11 << 3, (c >> 5 & 63) << 2, (c & 31) << 3].map(i32::from);
+    let spread = |c: u16| {
+        let rgb = rgb(c);
+        rgb.iter().max().unwrap() - rgb.iter().min().unwrap()
+    };
+    let light = |c: u16| rgb(c).iter().sum::<i32>();
+    let mut colors: Vec<u16> = image.pixels.clone();
+    // Metal is grey, and lighter than the outlines.
+    let is_metal = |c: u16| spread(c) <= 32 && light(c) > 3 * 100;
+    colors.retain(|&c| c != TRANSPARENT && (!metal || is_metal(c)));
+    colors.sort_unstable_by_key(|&c| (std::cmp::Reverse(light(c)), c));
+    colors.dedup();
+    let to = tint.map(|c| {
+        let [r, g, b] = [c >> 16, c >> 8 & 255, c & 255].map(|c| c as u16);
+        r >> 3 << 11 | g >> 2 << 5 | b >> 3
+    });
+    let pixels = (image.pixels.iter())
+        .map(|&c| match colors.iter().position(|&own| own == c) {
+            Some(n) => to[n.min(2)],
+            None => c,
+        })
+        .collect();
+    Image {
+        width: image.width,
+        pixels,
+    }
+}
+
 /// `image` cut down to what's drawn in it.
 pub fn trimmed(image: &Image) -> Image {
     let (width, height) = (image.width, image.pixels.len() as u32 / image.width);
@@ -312,6 +344,9 @@ pub fn sheets(ctx: &mut Context, out: &Path) -> String {
             panic!("{} not found", path.display());
         }
         let mut image = ctx.images.get(path);
+        if let Some(&tint) = ctx.tints.get(name) {
+            image = tinted(&image, tint, name.starts_with("ICON_")).into();
+        }
         // Item icons without their empty edges, so they fit and centre by
         // what's drawn.
         if name.starts_with("ICON_") {

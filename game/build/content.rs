@@ -197,6 +197,14 @@ pub fn fx_sheet(fx: &script::Fx) -> String {
     format!("FX_{}_SHEET", fx.name.to_uppercase().replace('-', "_"))
 }
 
+/// The static `name` for effect `fx`, its sheet `name` and `_SHEET`.
+fn effect(name: &str, fx: &script::Fx) -> String {
+    format!(
+        "pub static {name}: Fx = Fx {{ sheet: &{name}_SHEET, width: {}, pace: {}, frame: {:?} }};\n",
+        fx.width, fx.pace, fx.frame
+    )
+}
+
 /// The effects and animations of `anims.lisp`: a static for each effect,
 /// `FX_SLASH`, all of them in `EFFECTS`; `ANIMS`, and the numbers of those
 /// the game plays by itself.
@@ -206,12 +214,7 @@ pub fn anims_code(anims: &script::Anims) -> String {
     for fx in &anims.effects {
         let sheet = fx_sheet(fx);
         let name = sheet.trim_end_matches("_SHEET");
-        writeln!(
-            code,
-            "pub static {name}: Fx = Fx {{ sheet: &{sheet}, width: {}, pace: {}, frame: {:?} }};",
-            fx.width, fx.pace, fx.frame
-        )
-        .unwrap();
+        code += &effect(name, fx);
         all.push(format!("&{name}"));
     }
     writeln!(code, "pub static EFFECTS: &[&Fx] = &[{}];", all.join(", ")).unwrap();
@@ -413,12 +416,28 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
         let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
         let path = asset(&icon_path);
         ctx.sheets.insert(icon.clone(), path.clone());
+        // Its strike in its colours: the slash's sheet again.
+        let slash = item.tint.map(|tint| {
+            ctx.tints.insert(icon.clone(), tint);
+            let fx = (ctx.anims.effects.iter().find(|fx| fx.name == "slash")).cloned();
+            let fx = fx.expect("anims.lisp needs the effect slash");
+            let name = format!("FX_SLASH_{}", item.id.to_uppercase().replace('-', "_"));
+            let sheet = format!("{name}_SHEET");
+            (ctx.sheets).insert(sheet.clone(), asset(Path::new(FX).join(&fx.file)));
+            ctx.tints.insert(sheet, tint);
+            held_code += &effect(&name, &fx);
+            name
+        });
         // A weapon held when striking, if there's one next to the icon.
         let held = asset(icon_path.with_file_name("SpriteInHand.png"));
         let in_hand = match item.effect {
             script::Effect::Equip(script::Slot::Weapon, ..) if held.exists() => {
                 let name = format!("IN_HAND_{}", item.id.to_uppercase().replace('-', "_"));
-                let image = in_hand(&ctx.images.get(&held));
+                let mut image = ctx.images.get(&held);
+                if let Some(tint) = item.tint {
+                    image = tinted(&image, tint, true).into();
+                }
+                let image = in_hand(&image);
                 let bin = out.join(format!("{name}.bin"));
                 fs::write(&bin, to_bytes(&image.pixels)).unwrap();
                 writeln!(
@@ -468,13 +487,25 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             };
             format!("Some(Only {{ whom: {whom:?}, who: &{who:?} }})")
         });
+        let forged = item.forged.as_ref().map_or("None".into(), |recipe| {
+            let card = ctx.cards.iter().position(|c| c.id == recipe.card);
+            let card = card.unwrap_or_else(|| {
+                panic!(
+                    "items.lisp: {} forged with {}, not in cards.lisp",
+                    item.id, recipe.card
+                )
+            });
+            let (weapon, gold) = (ctx.item_index(&recipe.weapon), recipe.gold);
+            format!("Some(Recipe {{ weapon: {weapon}, card: {card}, gold: {gold} }})")
+        });
         let bait = item
             .bait
             .map_or("None".into(), |bait| format!("Some(Bait::{bait:?})"));
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, most: {}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, slash: {}, forged: {forged}, \
+             counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
@@ -484,6 +515,12 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             item.most,
             item.critical,
             item.kill,
+            item.element
+                .map_or("None".into(), |spell| format!("Some(Spell::{spell:?})")),
+            item.inflicts
+                .map_or("None".into(), |(status, n)| format!("Some((Status::{status:?}, {n}))")),
+            item.drains,
+            slash.map_or("None".into(), |fx| format!("Some(&{fx})")),
             item.counter,
             item.also
                 .map_or("None".into(), |(stat, n)| format!("Some((Stat::{stat:?}, {n}))")),

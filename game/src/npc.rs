@@ -78,18 +78,20 @@ pub enum Fight {
 }
 
 /// A shop a script opened: what it sells and at what prices, for gold or
-/// for Scales.
+/// for Scales; or a forge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shop {
     Gold(&'static [(u16, u16)]),
     Scales(&'static [(u16, u16)]),
+    /// Weapons forged from others and cards, for gold besides.
+    Forge(&'static [(u16, u16)]),
 }
 
 impl Shop {
     /// Its wares and their prices.
     pub fn wares(self) -> &'static [(u16, u16)] {
         match self {
-            Shop::Gold(wares) | Shop::Scales(wares) => wares,
+            Shop::Gold(wares) | Shop::Scales(wares) | Shop::Forge(wares) => wares,
         }
     }
 }
@@ -113,6 +115,9 @@ pub enum Pick {
         scrolls: &'static [u16],
         at: CastAt,
     },
+    /// Waiting for the player to pick a weapon to have forged, at these
+    /// prices, see [`Op::Forge`].
+    Forging(&'static [(u16, u16)]),
     /// The one they picked, if they did: an item, or after `Casting` a
     /// spell.
     Picked(Option<u16>),

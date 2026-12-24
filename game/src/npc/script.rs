@@ -219,7 +219,9 @@ impl Npc {
             Wait::Teach if world.teach.is_some() => return Waits::Still,
             Wait::Fade if world.light.0 != world.light.1 => return Waits::Still,
             Wait::Pick(otherwise) => match *world.pick {
-                Pick::Asking { .. } | Pick::Casting { .. } => return Waits::Still,
+                Pick::Asking { .. } | Pick::Casting { .. } | Pick::Forging(_) => {
+                    return Waits::Still;
+                }
                 Pick::Picked(picked) => {
                     *world.pick = Pick::None;
                     self.picked = picked;
@@ -842,6 +844,32 @@ impl Npc {
                         pairs,
                     };
                     thread.wait = Wait::Pick(otherwise);
+                }
+                Op::Forge { wares, otherwise } => {
+                    if world.dialogue.is_some() || *world.pick != Pick::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.pick = Pick::Forging(wares);
+                    thread.wait = Wait::Pick(otherwise);
+                }
+                Op::Forged { free } => {
+                    let made = self.picked.map(usize::from);
+                    let Some((made, recipe)) = made.and_then(|i| Some((i, ITEMS[i].forged?)))
+                    else {
+                        continue;
+                    };
+                    let gold = if free { 0 } else { u32::from(recipe.gold) };
+                    if recipe
+                        .lacks(world.inventory, &world.cards.counts(), *world.gold, gold)
+                        .is_none()
+                    {
+                        world.inventory[recipe.weapon] -= 1;
+                        world.cards.take_worst(recipe.card);
+                        *world.gold -= gold;
+                        crate::items::add(world.inventory, made, 1);
+                        *world.given = Some(made);
+                    }
                 }
                 Op::AskCast {
                     spells,

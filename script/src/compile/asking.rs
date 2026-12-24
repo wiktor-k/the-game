@@ -69,6 +69,66 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// The forge, `(forge commands… (else commands…))`: one of the weapons
+    /// that are forged picked, the commands run, then it's given and what
+    /// it's made from taken, all at once, so walking away meanwhile costs
+    /// nothing. `(forge free …)` asks for no gold, `(forge (free cond) …)`
+    /// if `cond` holds.
+    pub(super) fn forge(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
+        let (free, args) = match args.split_first() {
+            Some((head, rest)) if symbol(head) == Ok("free") => (true, rest),
+            Some((Expr::List(parts, _), rest))
+                if let [head, cond] = parts.as_slice()
+                    && symbol(head) == Ok("free") =>
+            {
+                let forge = |head: &[Expr]| {
+                    let all = head.iter().chain(rest).cloned();
+                    Expr::List(all.collect(), line)
+                };
+                let (gratis, paid) = (forge(&[sym("forge"), sym("free")]), forge(&[sym("forge")]));
+                return self.stmt(&Expr::List(
+                    vec![sym("if"), cond.clone(), gratis, paid],
+                    line,
+                ));
+            }
+            _ => (false, args),
+        };
+        let (body, otherwise) = match args.split_last() {
+            Some((Expr::List(parts, _), body))
+                if parts.first().is_some_and(|head| symbol(head) == Ok("else")) =>
+            {
+                (body, Some(&parts[1..]))
+            }
+            _ => (args, None),
+        };
+        let wares: Vec<(u16, u16)> = (self.items.iter().zip(0..))
+            .filter_map(|(item, n)| {
+                let gold = item.forged.as_ref()?.gold;
+                Some((n, if free { 0 } else { gold }))
+            })
+            .collect();
+        if wares.is_empty() {
+            return Err(format!(
+                "line {line}: (forge) needs something (forged …) in items.lisp"
+            ));
+        }
+        let (none, end) = (otherwise.map(|_| self.label()), self.label());
+        self.ops.push(Op::Forge {
+            wares: keep_all(wares),
+            otherwise: none,
+        });
+        self.run(body)?;
+        self.ops.push(Op::Forged { free });
+        self.ops.push(Op::Jump(end));
+        if let (Some(none), Some(body)) = (none, otherwise) {
+            self.place(none);
+            self.run(body)?;
+        }
+        self.place(end);
+        Ok(())
+    }
+
     /// `(pick-item …)` and `(take-items …)`, which `take`s what's picked.
     pub(super) fn pick(&mut self, head: &str, args: &[Expr], line: Pos) -> Result<(), String> {
         let take = head == "take-items";

@@ -245,6 +245,17 @@ pub enum Op {
     ScaleShop(&'static [(u16, u16)]),
     /// Opens the Cards to give them away, each for its strength in Scales.
     GiveCards,
+    /// The player picks one of these weapons to have forged, at these
+    /// prices, or nothing: then `otherwise`, or the script ends.
+    Forge {
+        wares: &'static [(u16, u16)],
+        otherwise: Option<u16>,
+    },
+    /// The weapon picked is theirs, what it's forged from used up; `free`,
+    /// but for the gold.
+    Forged {
+        free: bool,
+    },
     /// Gives the Scales the cards set free are worth, as many as fit in the
     /// bag; the rest stay owed.
     PayFreed,
@@ -459,7 +470,9 @@ impl Op {
             | Op::JumpIfCanCast { target, .. }
             | Op::JumpIfOver { target, .. }
             | Op::JumpIfCalm { target, .. } => Some(target),
-            Op::Use { otherwise, .. } | Op::AskCast { otherwise, .. } => otherwise.as_mut(),
+            Op::Use { otherwise, .. }
+            | Op::AskCast { otherwise, .. }
+            | Op::Forge { otherwise, .. } => otherwise.as_mut(),
             _ => None,
         }
     }

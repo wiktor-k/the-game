@@ -2068,6 +2068,54 @@ fn refining_bad_gear() {
     }
 }
 
+/// A forge: what's forged from other weapons, at its price or for free;
+/// the commands before it's given.
+#[test]
+fn forging() {
+    let weapon = |id: &str, more: &str| {
+        format!(r#"(item {id} "{id}" "Sword.png" (weapon (attack 3)) "Sharp." {more})"#)
+    };
+    let more = weapon("dull", "") + &weapon("keen", "(forged dull slime-card 50)");
+    let items = Box::leak(
+        items(&format!("{ITEMS} {more}"))
+            .unwrap()
+            .into_boxed_slice(),
+    );
+    let defs = || Defs { items, ..defs() };
+    let ops = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap().ops;
+    let keen = 7;
+    let made = ops("(on interact (forge (flash) (else (say \"No?\"))) (flash))");
+    assert!(
+        matches!(made[..], [
+            Op::Forge { wares: &[(k, 50)], otherwise: Some(4) },
+            Op::Flash,
+            Op::Forged { free: false },
+            Op::Jump(5),
+            Op::Say("No?"),
+            Op::Flash,
+            Op::End,
+        ] if k == keen),
+        "{made:?}"
+    );
+    let either = ops("(on interact (forge (free (won)) (flash)))");
+    for (free, price) in [(false, 50), (true, 0)] {
+        assert!(either.contains(&Op::Forged { free }));
+        assert!(either.iter().any(|op| match op {
+            Op::Forge { wares, .. } => **wares == [(keen, price)],
+            _ => false,
+        }));
+    }
+    assert!(err("(on interact (forge))").contains("something (forged"));
+    let wrong = |more: &str| crate::items(&format!("{ITEMS} {more}")).unwrap_err();
+    assert!(wrong(&weapon("keen", "(forged potion slime-card 5)")).contains("another weapon"));
+    let tint = r#"(tint "ffecaa" "f68c42" "red")"#;
+    assert!(wrong(&weapon("keen", tint)).contains("tint"));
+    assert!(
+        wrong(r#"(item hat "Hat" "Hat.png" key "A hat." (tint "ffffff" "888888" "000000"))"#)
+            .contains("only a weapon")
+    );
+}
+
 /// A shop sells items at their prices, or (item price) at its own,
 /// even one with none.
 #[test]

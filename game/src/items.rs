@@ -1,10 +1,11 @@
 //! Items (defined in `items.lisp`) and the player's stats.
 
-pub use defs::{Bad, Bait, Boost, Curse, Effect, Gain, Growth, Passive, Slot, Spell, Stat};
+pub use defs::{Bad, Bait, Boost, Curse, Effect, Gain, Growth, Passive, Slot, Spell, Stat, Status};
 
 use core::fmt::Write;
 
 use crate::{
+    anim::Fx,
     assets::{
         BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS,
         SKILL_COUNT, SKILLS, Sheet,
@@ -30,6 +31,16 @@ pub struct ItemDef {
     /// Hidden, for weapons: chance in a hundred that a hit kills outright,
     /// not a boss.
     pub kill: u8,
+    /// Hidden, for weapons: the element an Attack's in, which counts at a
+    /// monster of one; what it leaves, how often in a hundred, not on a
+    /// boss; and how much of its damage comes back as HP, in a hundred.
+    pub element: Option<Spell>,
+    pub inflicts: Option<(Status, u8)>,
+    pub drains: u8,
+    /// A tinted weapon's own slash, for its Attacks.
+    pub slash: Option<&'static Fx>,
+    /// For weapons: what it's forged from.
+    pub forged: Option<Recipe>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
@@ -68,6 +79,37 @@ pub struct ItemDef {
     pub burned: &'static [u16],
     /// For a dish: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// What a weapon is forged from, used up: another, index into `ITEMS`, a
+/// card, index into `CARDS`, and gold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Recipe {
+    pub weapon: usize,
+    pub card: usize,
+    pub gold: u16,
+}
+
+/// What there isn't enough of to forge something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lack {
+    Weapon,
+    /// A card to spare: the last of a kind is kept.
+    Card,
+    Gold,
+}
+
+impl Recipe {
+    /// What's missing of it, the weapon in the bag, not worn, and asking
+    /// for `price`.
+    pub fn lacks(&self, bag: &[u8], cards: &[u8], gold: u32, price: u32) -> Option<Lack> {
+        match () {
+            _ if bag[self.weapon] == 0 => Some(Lack::Weapon),
+            _ if cards[self.card] < 2 => Some(Lack::Card),
+            _ if gold < price => Some(Lack::Gold),
+            _ => None,
+        }
+    }
 }
 
 /// Whether `item` is cursed: a dark scroll burned into it. Worn, it won't

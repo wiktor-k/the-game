@@ -18,7 +18,9 @@ use crate::{
     birds::BirdDef,
     cards::{Calls, CardDef},
     flute::{OnMap, SongDef, SongEffect},
-    items::{Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, Only, Poses, Spell, Stat},
+    items::{
+        Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, Only, Poses, Recipe, Spell, Stat,
+    },
     journal::ErrandDef,
     npc::{NpcDef, Op, Plot},
     skills::SkillDef,

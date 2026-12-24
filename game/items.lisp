@@ -22,7 +22,12 @@
 ;   A weapon may also add a hidden (critical n): n more chances in a hundred
 ;   of a critical hit, double damage, on top of everyone's 5; and a hidden
 ;   (kill n): n chances in a hundred that an Attack that lands kills
-;   outright ("Death" over it), not a boss; else it's a normal hit. Any gear may
+;   outright ("Death" over it), not a boss; else it's a normal hit. Its
+;   Attacks may have more to them, just as hidden: (element fire), or ice,
+;   thunder or rock, counting at a monster of one; (inflicts poison n), or
+;   burn, slow, shock, stun or sleep, left on what they hit, not a boss, n
+;   times in a hundred; (drains n), n in a hundred of the damage back as
+;   HP. Any gear may
 ;   add a hidden (counter n): n chances in a hundred of striking back when
 ;   a monster hits. A weapon may hold scrolls: (slots 1) or (slots 2).
 ;   (burned scroll …) burns scrolls into its first slots: their dots filled
@@ -73,6 +78,11 @@
 ;   scroll giving more AP has (ap-times n) instead, only burned in. The Empty Scroll, (empty), goes in the slot of an
 ;   accessory that catches, (accessory (catches)), and nowhere else.
 ;   Shops don't sell or buy items without one, like key items.
+; - (forged weapon card gold): for a weapon, what a forge, (forge), makes it
+;   from, all used up: another weapon, a card to spare and gold.
+; - (tint "light" "middle" "dark"): for a weapon, the colours of its metal
+;   and its strike, from light to dark, red, green and blue as "ffecaa": one
+;   picture, many blades.
 ; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
 ;   for it, from farther.
 
@@ -543,6 +553,38 @@
 (item thorn-blade "Thorn Blade" "WeaponCharacter/Rapier/Sprite.png"
   (weapon (attack 10) (slots 2) (burned bane-scroll))
   "Thorns on the grip, too.")
+
+; Forged by Yaki in Shiohama (yaki.lisp): what slept in the card is in the
+; blade.
+(item flam-katana "Flam Katana" "WeaponCharacter/Katana/Sprite.png"
+  (weapon (attack 7) (critical 15) (element fire))
+  "Warm to the touch. It never quite goes out."
+  (forged katana flam-card 300)
+  (tint "ffecaa" "f68c42" "c44236"))
+
+(item ink-harpoon "Ink Harpoon" "WeaponCharacter/Fork/Sprite.png"
+  (weapon (attack 9) (critical 14) (slots 1) (inflicts slow 25))
+  "It drips. What it sticks drags its feet."
+  (forged harpoon octopus-card 400)
+  (tint "c8b4f0" "8264be" "503c82"))
+
+(item snake-sword "Snake Sword" "WeaponCharacter/Sword/Sprite.png"
+  (weapon (attack 7) (critical 10) (slots 1) (inflicts poison 30))
+  "The scabbard hisses."
+  (forged sword snake-card 300)
+  (tint "b4e664" "92d65c" "4c8e4e"))
+
+(item bat-ninjaku "Bat Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png"
+  (weapon (attack 6) (critical 8) (drains 25))
+  "What it takes, it shares."
+  (forged ninjaku bat-card 250)
+  (tint "f0a0aa" "c85064" "82283c"))
+
+(item skull-blade "Skull Blade" "WeaponCharacter/BigSword/Sprite.png"
+  (weapon (attack 10) (kill 6))
+  "It grins. The rest of it is teeth."
+  (forged big-sword skull-card 500)
+  (tint "f5f0d2" "b4aa8c" "6e6450"))
 
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
   "Iron-ring armor."

@@ -140,6 +140,7 @@ impl Battle {
                 critical,
                 kill,
                 drain,
+                weapon,
             } => {
                 if part.first() {
                     self.missed = !self.lands(who, target, party);
@@ -162,9 +163,23 @@ impl Battle {
                 if damage == 0 && !part.last() {
                     return None;
                 }
+                let element = weapon.and_then(|w| ITEMS[w].element);
+                let (damage, feeds) = match (element, target) {
+                    (Some(spell), Fighter::Enemy(e)) => {
+                        elemental(self.enemies[e].def, spell, damage)
+                    }
+                    _ => (damage, false),
+                };
+                if feeds {
+                    self.mend(target, damage, party);
+                    return Some(Sfx::Slash);
+                }
                 let sound = self.land(who, target, damage, party);
                 if critical {
                     self.flash = FLASH_TICKS;
+                }
+                if let (Some(weapon), Fighter::Party(m)) = (weapon, who) {
+                    self.weapon_does(weapon, m, target, (damage, part.last()), party);
                 }
                 if let (true, Fighter::Enemy(e)) = (drain, who) {
                     let enemy = &mut self.enemies[e];
@@ -252,6 +267,33 @@ impl Battle {
             | Impact::Vanish
             | Impact::Appear
             | Impact::Trade => None,
+        }
+    }
+
+    /// What party member `m`'s `weapon` does besides, its Attack having
+    /// hit `target` for `damage`, the `last` of it or not.
+    fn weapon_does(
+        &mut self,
+        weapon: usize,
+        m: usize,
+        target: Fighter,
+        (damage, last): (u16, bool),
+        party: &mut Party,
+    ) {
+        let (drains, inflicts) = (ITEMS[weapon].drains, ITEMS[weapon].inflicts);
+        // It heals nothing they have, unlike Care.
+        if drains > 0 && damage > 0 && party[m].hp > 0 {
+            let hp = (u32::from(damage) * u32::from(drains)).div_ceil(100) as u16;
+            party[m].hp = (party[m].hp + hp).min(party[m].most_hp());
+            self.popup(self.spots[m], hp, Number::Hp);
+        }
+        if let (Some((status, chance)), Fighter::Enemy(e)) = (inflicts, target)
+            && last
+            && self.enemies[e].hp > 0
+            && !self.enemies[e].def.boss
+            && self.sticks(chance.into())
+        {
+            self.afflict(target, status);
         }
     }
 

@@ -540,6 +540,7 @@ impl Battle {
                     critical: false,
                     kill: false,
                     drain,
+                    weapon: None,
                 };
                 let def = self.enemies[e].def;
                 let anim = if drain { def.drain_anim } else { def.anim };
@@ -721,6 +722,7 @@ impl Battle {
             critical: critical && !kill,
             kill,
             drain: party[member].called.is_some_and(|called| called.drains),
+            weapon,
         };
         let mut anim = ANIM_SLASH;
         // A monster called strikes as its kind does; one that feeds on an

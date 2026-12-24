@@ -297,7 +297,11 @@ impl Battle {
                 .collect(),
             Fighter::Enemy(_) => self.middles(played.at),
         };
-        Play::new(played.anim, (self.middle(played.who), to), foes)
+        let mut play = Play::new(played.anim, (self.middle(played.who), to), foes);
+        if let Impact::Strike { weapon, .. } = played.impact {
+            play.slash = weapon.and_then(|w| ITEMS[w].slash);
+        }
+        play
     }
 
     /// Party member `m`'s technique's damage to monster `e`: `power` in a

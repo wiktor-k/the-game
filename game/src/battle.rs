@@ -487,12 +487,14 @@ struct Played {
 enum Impact {
     /// A strike, with a flash of the screen if it's a critical hit. One
     /// that kills kills outright, whatever the damage. A monster's bite
-    /// that drains heals it by the damage.
+    /// that drains heals it by the damage. One of the party's Attacks does
+    /// what their `weapon` does besides.
     Strike {
         damage: u16,
         critical: bool,
         kill: bool,
         drain: bool,
+        weapon: Option<usize>,
     },
     /// A theft; or with `card`, turning it into its card. A monster's may
     /// be of the item `snatch`, for good.
@@ -544,6 +546,7 @@ impl Impact {
             critical: false,
             kill: false,
             drain: false,
+            weapon: None,
         }
     }
 

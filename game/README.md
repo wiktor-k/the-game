@@ -74,7 +74,12 @@ A weapon whose icon has a `SpriteInHand.png` next to it (all of the pack's
 `(critical n)` adds n in a hundred to the 5 of a critical hit (twice the
 damage); its hidden `(kill n)` makes n in a hundred of its Attacks that
 land, on anything but a boss, kill outright, with "Death" over the foe in
-violet instead of a number, as in Final Fantasy (no overkill); gear's hidden `(counter n)` strikes back at a monster that hits
+violet instead of a number, as in Final Fantasy (no overkill). Just as
+hidden, an Attack with a weapon of an `(element fire)` counts as fire at a
+monster of one (`elemental`; one that feeds on it heals), one that
+`(inflicts poison n)` leaves the status n times in a hundred, not on a
+boss, and one that `(drains n)` gives n in a hundred of the damage back as
+HP (`Battle::weapon_does`). Gear's hidden `(counter n)` strikes back at a monster that hits
 its wearer, n times in a hundred. Gear may change one more stat, up or
 down, like the chain mail's `(speed -1)`; the item's details and the gear
 picker list every stat a swap changes, the picker under the piece's
@@ -187,6 +192,18 @@ bag, its progress lost. It's saved with the character (`Stats::charm`).
 The stone frog gives the Lotus Charm the first time it lifts a curse
 (`got-lotus-charm`). The Refiner's `(refine)` splits a piece of bad gear
 in the bag into its two scrolls, the piece gone (script/README.md).
+
+A weapon may be `(forged weapon card gold)`: at a forge, `(forge)`
+(script/README.md), a list as a shop's (`Menu::forge`) shows all there
+are, those there isn't all of it for greyed, with the weapon and the card
+each takes, faded if missing, and the gold of what there is. It takes the
+weapon from the bag, not off anyone, and a spare card, the worst one, never
+the last of its kind (`Recipe::lacks`). `(tint "light" "middle" "dark")`
+draws a weapon's metal, on its icon and in the hand, and the slash of its
+Attacks in other colours, done by the build (`tinted` in
+`build/images.rs`): the lightest shade of its own gets the first, the next
+the second, the others the third. The five there are come from Yaki in
+Shiohama.
 
 Sap and Haste, the spells the bad scrolls purify into: Sap, `(sap n)`,
 ice magic for 0 MP, draws n MP (by the caster's ice affinity) out of a

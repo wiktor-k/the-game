@@ -34,6 +34,7 @@ const PAUSES: &[&str] = &[
     "shop",
     "shop-scales",
     "refine",
+    "forge",
     "cards",
     "fight",
     "teach-song",

@@ -287,6 +287,77 @@ fn weapons_may_kill_outright() {
     assert!(game.battle.as_ref().unwrap().enemy_hp(0) > 0);
 }
 
+/// The hero, at 100 HP of 500, having hit `foe`, at 400, once with the first
+/// weapon `that` holds for.
+fn hit_with(that: impl Fn(&items::ItemDef) -> bool, foe: battle::MonsterDef) -> Game {
+    let weapon = (0..assets::ITEM_COUNT).find(|&i| that(&assets::ITEMS[i]));
+    let weapon = weapon.expect("a weapon like that");
+    let mut game = fight(monster("Ice Boss"));
+    game.inventory[weapon] = 1;
+    let hero = &mut game.party[0];
+    hero.use_item(&mut game.inventory, weapon);
+    (hero.hp, hero.max_hp) = (100, 500);
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, Box::leak(Box::new(foe)));
+    battle.set_enemy_hp(0, 400);
+    battle.set_sure_statuses(true);
+    battle.set_steady(true);
+    fight_until(&mut game, &[A, A], |game| {
+        game.battle.as_ref().unwrap().enemy_hp(0) != 400
+    });
+    game
+}
+
+/// A monster that does nothing, of `element`.
+fn idle(element: Option<(battle::Affinity, items::Spell)>) -> battle::MonsterDef {
+    battle::MonsterDef {
+        element,
+        defense: 0,
+        turn: None,
+        attacked: None,
+        hit: None,
+        casts: [None; 4],
+        hurt: None,
+        dead: None,
+        ..*kind_of(monster("Snake"))
+    }
+}
+
+/// An Attack with a weapon in an element counts as its spells do: three
+/// times at a monster that feeds on the opposite one, healing one that
+/// feeds on it.
+#[test]
+fn a_weapon_in_an_element() {
+    let absorbs = |spell| idle(Some((battle::Affinity::Absorb, spell)));
+    let with = |foe| {
+        let game = hit_with(|item| item.element.is_some(), foe);
+        i32::from(game.battle.as_ref().unwrap().enemy_hp(0)) - 400
+    };
+    let weapon = assets::ITEMS.iter().find_map(|item| item.element);
+    let element = weapon.unwrap();
+    let plain = with(idle(None));
+    assert!(plain < 0);
+    assert_eq!(with(absorbs(element.opposite())), 3 * plain);
+    assert_eq!(with(absorbs(element)), -plain);
+}
+
+/// What a weapon inflicts is left on what an Attack hits, but on a boss;
+/// one that drains gives some of the damage back.
+#[test]
+fn weapons_inflict_and_drain() {
+    let inflicts = |item: &items::ItemDef| item.inflicts.is_some();
+    let (status, _) = (assets::ITEMS.iter().find_map(|item| item.inflicts)).unwrap();
+    for (boss, left) in [(false, Some(status)), (true, None)] {
+        let game = hit_with(inflicts, battle::MonsterDef { boss, ..idle(None) });
+        assert_eq!(game.battle.as_ref().unwrap().status_of(0), left);
+    }
+    let drains = |item: &items::ItemDef| item.drains > 0;
+    let n = u32::from(assets::ITEMS.iter().find(|i| drains(i)).unwrap().drains);
+    let game = hit_with(drains, idle(None));
+    let dealt = 400 - u32::from(game.battle.as_ref().unwrap().enemy_hp(0));
+    assert_eq!(u32::from(game.party[0].hp), 100 + (dealt * n).div_ceil(100));
+}
+
 /// While its Flams stand, every hit on the Cyclops brings a Fire back
 /// at the attacker; hits on the Flams don't. On its fifth turn after
 /// they fell, it revives them.

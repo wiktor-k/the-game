@@ -112,6 +112,7 @@ impl Menu {
         }
         match self.confirm {
             Some((Asking::Open, yes)) => ui::question(d, "Open it?", area.center(), yes)?,
+            Some((Asking::Forge, yes)) => ui::question(d, "Forge it?", area.center(), yes)?,
             Some((Asking::Reset, yes)) => {
                 let lines = [
                     "Changing the",
@@ -292,7 +293,7 @@ impl Menu {
         let name = |tab: Tab| match tab {
             // Beside casting, the items.
             Tab::Use if tabs.len() > 1 => "Items",
-            Tab::Use => self.title.unwrap_or(tab.name()),
+            Tab::Use | Tab::Buy => self.title.unwrap_or(tab.name()),
             _ => tab.name(),
         };
         let open = tabs.iter().position(|&tab| tab == self.tab).unwrap_or(0);
@@ -486,10 +487,16 @@ impl Menu {
                     || matches!(def.effect, Effect::Random(_));
                 !def.usable() && !opens
             }
+            Tab::Buy if self.forges().is_some() => self.lacks(item, inventory, gold).is_some(),
             Tab::Buy => gold < u32::from(self.each(item).unwrap_or(0)),
             _ => false,
         };
         let color = if unusable { GREY } else { WHITE };
+        // Too dear, a ware's price is grey; at a forge there's more to lack.
+        let name = match self.forges() {
+            Some(_) => color,
+            None => WHITE,
+        };
         draw_icon(d, item, at, ROW, ICON)?;
         if let Some(star) = self.unseen.item(item).filter(|_| self.tab == Tab::Items) {
             ui::star(d, at + Point::new(16, 1), star)?;
@@ -498,8 +505,11 @@ impl Menu {
         match self.tab {
             // In a shop, the price; how many there are is under the list.
             Tab::Buy => {
-                let _ = write!(s, "{}", self.each(item).unwrap_or(0));
-                draw_name(d, item, at + Point::new(20, 0), WHITE, |_| false)?;
+                // A forge's is with what else it takes.
+                if self.forges().is_none() {
+                    let _ = write!(s, "{}", self.each(item).unwrap_or(0));
+                }
+                draw_name(d, item, at + Point::new(20, 0), name, |_| false)?;
             }
             Tab::Sell => {
                 let _ = write!(s, "{}", def.sell_price().unwrap_or(0));
@@ -515,6 +525,29 @@ impl Menu {
             ui::cursor(d, at + Point::new(3, 4), false)?;
         }
         Ok(())
+    }
+
+    /// What a weapon's forged from, at `at`: the other weapon and the card,
+    /// each faded without one to use up.
+    fn draw_recipe<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        recipe: Recipe,
+        at: Point,
+        inventory: &[u8],
+    ) -> Result<(), D::Error> {
+        let light = |there: bool| if there { 8 } else { 3 };
+        let mut weapon = Dim {
+            inner: d,
+            light: light(inventory[recipe.weapon] > 0),
+        };
+        draw_icon(&mut weapon, recipe.weapon, at - Point::new(3, 0), ROW, ICON)?;
+        ui::text(d, "+", at + Point::new(12, 0), GREY)?;
+        let mut card = Dim {
+            inner: d,
+            light: light(self.cards[recipe.card] > 1),
+        };
+        cards::draw_small(&mut card, recipe.card, at + Point::new(21, -1), ICON)
     }
 
     pub(super) fn draw_list<D: DrawTarget<Color = Rgb565>>(
@@ -609,15 +642,31 @@ impl Menu {
             return Ok(());
         }
         let y = at(2).y;
-        if let (true, Some(item)) = (shop, selected) {
+        if let Some(recipe) = selected.filter(|_| shop && self.forges().is_some())
+            && let Some(recipe) = ITEMS[recipe].forged
+        {
+            self.draw_recipe(d, recipe, at(2), inventory)?;
+        } else if let (true, Some(item)) = (shop, selected) {
             s.clear();
             let _ = write!(s, "Have {}", inventory[item]);
             ui::text(d, &s, at(2), GREY)?;
         }
-        // The gold, or Scales: a coin and the amount, on the right.
+        // The gold, or Scales: a coin and the amount, on the right; at a
+        // forge, after what it asks for.
         s.clear();
-        let _ = write!(s, "{gold}");
-        ui::text_right(d, &s, Point::new(right, y), WHITE)?;
+        let price = (self.forges().and(selected)).and_then(|item| self.each(item));
+        let _ = match price {
+            Some(0) => write!(s, "free"),
+            Some(price) => write!(s, "{price}/{gold}"),
+            None => write!(s, "{gold}"),
+        };
+        let short = price.is_some_and(|price| gold < u32::from(price));
+        ui::text_right(
+            d,
+            &s,
+            Point::new(right, y),
+            if short { GREY } else { WHITE },
+        )?;
         let money = self.money().0;
         let coin_x = right - (s.len() as u32 * CHAR.width + 2 + money.size().width) as i32;
         money.draw_all(d, Point::new(coin_x, y + 2))

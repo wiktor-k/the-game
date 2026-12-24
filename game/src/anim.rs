@@ -150,6 +150,9 @@ pub struct Play {
     to: Point,
     /// Those it's at: their numbers and middles.
     foes: heapless::Vec<(usize, Point), MAX_ENEMIES>,
+    /// What its effects over them look like instead: an Attack's slash with
+    /// a tinted weapon.
+    pub slash: Option<&'static Fx>,
 }
 
 impl Play {
@@ -164,6 +167,7 @@ impl Play {
             from,
             to,
             foes,
+            slash: None,
         }
     }
 
@@ -318,7 +322,7 @@ impl Play {
             let k = t - span.start;
             match (span.beat, &span.course) {
                 (Beat::Effect { effect, pace, own }, _) => {
-                    let fx = EFFECTS[effect];
+                    let fx = self.slash.unwrap_or(EFFECTS[effect]);
                     if own {
                         fx.draw_paced(d, self.from + self.shot(t).offset, k, pace.into())?;
                         continue;

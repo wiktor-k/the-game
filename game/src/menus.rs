@@ -86,6 +86,9 @@ impl Game {
             Action::Play(sfx) => self.play(sfx),
             Action::Close => {
                 (self.menu, self.shop) = (None, None);
+                if let Pick::Forging(_) = self.pick {
+                    self.pick = Pick::Picked(None);
+                }
                 self.play(Sfx::Close);
             }
             // The Pan Flute, from Y where it'd do something: no spell
@@ -231,6 +234,12 @@ impl Game {
             && self.menu.is_none()
         {
             self.menu = Some(Menu::pick(items, title, pairs));
+            self.play(Sfx::Open);
+        }
+        if let Pick::Forging(wares) = self.pick
+            && self.menu.is_none()
+        {
+            self.menu = Some(Menu::forge(wares, self.cards.counts()));
             self.play(Sfx::Open);
         }
         if let Pick::Casting {
