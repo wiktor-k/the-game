@@ -547,7 +547,7 @@ impl Npc {
                 | Op::Hurt { .. }
                 | Op::Split { .. }
                 | Op::UseOwn(_)
-                | Op::Attack
+                | Op::Attack(_)
                 | Op::Drain
                 | Op::Steal
                 | Op::Sap(_)

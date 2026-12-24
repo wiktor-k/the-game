@@ -180,7 +180,8 @@ enum Deed {
     Split(bool),
     /// Using an item on its side: food, or a revive.
     Eat(usize),
-    Attack,
+    /// A strike, so many in a hundred of its attack.
+    Attack(u16),
     Drain,
     /// An item from the party's bag.
     Steal,
@@ -342,6 +343,9 @@ struct Enemy {
     status: Option<(Status, u8)>,
     /// Ticks left of the status bubble.
     bubble: u16,
+    /// What its script has over its head, one of `EMOTES`, till its next
+    /// turn.
+    emote: Option<u8>,
     /// Ran away: nothing for beating it.
     fled: bool,
     /// Gone in a puff of smoke, beaten as if fallen, see [`Deed::Retreat`].
@@ -390,6 +394,7 @@ impl Enemy {
             sprite: body.actor.sprite,
             status: None,
             bubble: 0,
+            emote: None,
             fled: false,
             retreated: false,
             mirror: 0,

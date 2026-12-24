@@ -44,10 +44,15 @@ impl Compiler<'_> {
         };
         let arity = |range| arity(head, args, line, range);
         match head {
-            "attack" | "drain" | "steal" | "revive" | "flee" | "pass" | "retreat" => {
+            // (attack 250): that many in a hundred of its attack.
+            "attack" => {
+                arity(0..=1)?;
+                let hard = args.first().map_or(Ok(100), |n| int(n, 1..=999))?;
+                self.ops.push(Op::Attack(hard as u16));
+            }
+            "drain" | "steal" | "revive" | "flee" | "pass" | "retreat" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
-                    "attack" => Op::Attack,
                     "drain" => Op::Drain,
                     "steal" => Op::Steal,
                     "flee" => Op::Flee,

@@ -882,8 +882,9 @@ for a moment and goes on.
 (emote name character)
 ```
 
-Map. A bubble over the NPC's head for a moment and a half, or over a party
-member's; the script goes on. Names, in the order of the pack's
+Both. On the map, a bubble over the NPC's head for a moment and a half, or
+over a party member's; the script goes on. In battle, over the monster's,
+till its next turn. Names, in the order of the pack's
 `Ui/Emote/emote1.png` to `emote30.png`: `gasp`, `nervous`, `dizzy`,
 `angry`, `blank`, `grin`, `suspicious`, `wink`, `smug`, `annoyed`, `smile`,
 `worried`, `sad`, `bored`, `scared`, `crying`, `upset`, `content`,
@@ -894,6 +895,17 @@ member's; the script goes on. Names, in the order of the pack's
 (emote alert rin)
 (wait 30)
 (say "Rin: Sh! Somebody's running.")
+```
+
+A big blow, warned of a turn before, which fire stops:
+
+```lisp
+(on turn
+  (when self:up (clear self:up) (say "It slams down!") (attack 200))
+  (when (chance 30) (set self:up) (emote alarm) (say "It rears up!") (pass))
+  (attack))
+(on cast fire
+  (when self:up (clear self:up) (emote dizzy) (say "It topples over!")))
 ```
 
 ## `notes`
@@ -1236,9 +1248,13 @@ Battle action. Nothing this turn; what it said shows.
 
 ```
 (attack)
+(attack n)
 ```
 
-Battle action. A strike at one of the party, its luck against theirs.
+Battle action. A strike at one of the party, its luck against theirs; `n`
+in a hundred of its attack, `(attack 200)`, for a blow warned of the turn
+before (see `emote`): whoever defends against it takes no more than from
+any other.
 
 ## `drain`
 

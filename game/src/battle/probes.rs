@@ -178,6 +178,12 @@ impl Battle {
         self.status(e)
     }
 
+    /// What monster `e` has over its head, one of `EMOTES`.
+    #[cfg(test)]
+    pub fn emote_of(&self, e: usize) -> Option<u8> {
+        self.enemies[e].emote
+    }
+
     /// The scroll a monster is casting, while it plays.
     #[cfg(test)]
     pub fn casting(&self) -> Option<usize> {

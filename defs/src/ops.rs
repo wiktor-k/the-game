@@ -337,8 +337,8 @@ pub enum Op {
     /// as much; a spell; healing a hurt one of its side, itself too, or
     /// all of them; bringing the fallen others back. Healing and reviving
     /// only if there's anyone to heal or bring back, else the script goes
-    /// on.
-    Attack,
+    /// on. A strike comes with how hard it is, in a hundred of its attack.
+    Attack(u16),
     Drain,
     /// A monster takes an item from the party's bag, given back if it's
     /// beaten.

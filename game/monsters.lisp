@@ -67,7 +67,8 @@
 ;   HP a turn), ice slows (turns half as often), thunder shocks (defense
 ;   halved).
 ;
-; Actions: (attack); (drain), a weaker bite that heals it as much; (steal),
+; Actions: (attack), or (attack n), n in a hundred as hard, but on whoever
+; defends; (drain), a weaker bite that heals it as much; (steal),
 ; an item from the bag (never a key item, its luck against the target's),
 ; given back when it's beaten, lost if it flees; (sap n),
 ; an ice spell taking n MP from whoever in the party has most; spells,
@@ -87,7 +88,8 @@
 ; of its kind, each with half its HP, or (split full), the new one with
 ; all; up to 4 monsters in all. (use item): food heals its side, a revive
 ; brings one back, a scroll hits the party; shown, and never running out.
-; (say "text") puts up a battle message. (set self:name) and (clear
+; (say "text") puts up a battle message, (emote name) a bubble over it till
+; its next turn. (set self:name) and (clear
 ; self:name): its own flags, up to 8, clear as the battle starts.
 ; Conditions, with if, when, unless, and, or and not: (chance n), n in a
 ; hundred; (alone), the others there were have all fallen; (alone n), and
@@ -183,14 +185,22 @@
   (on dead (drop petal-scroll 30) (drop question-seed 40)))
 ; The bear: back every day. Beaten, it leaves meat; given honey, it stops
 ; fighting and, on the map, plays cards for its own (its NPC's card-game).
-; Hurt, it may eat a fish.
+; Hurt, it may eat a fish. Now and then it rears up, and slams down the
+; turn after, unless a rock or a hard blow, a technique's, topples it.
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (about "Wants honey above all.")
   (anim maul)
   (on item honey (end-battle) (trigger card-game))
   (on turn
+    (when self:up (clear self:up) (say "It slams down!") (attack 200))
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
+    (when (chance 35) (set self:up) (emote alarm) (say "The bear rears up!") (pass))
     (attack))
+  (on hit
+    (when (and self:up (>= (damage) 20))
+      (clear self:up) (emote dizzy) (say "It topples over!")))
+  (on cast rock
+    (when self:up (clear self:up) (emote dizzy) (say "It topples over!")))
   (on dead (drop raw-meat 100) (drop wall-scroll 20)))
 ; Shiohama's: the sea cave and the smugglers' way.
 ; An octopus inks the party's minds dark; rock slides off it, so thunder
@@ -227,12 +237,19 @@
   (absorb ice)
   (on turn (when (chance 25) (ice 35)) (attack))
   (on dead (drop question-seed 1) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
-; A yeti is slow, and hits like a hill; it dozes a lot.
-(monster yeti "Yeti" "Grey Trex" (hp 170) (attack 30) (defense 9) (speed 5) (ap 50) (gold 30)
+; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
+; lifting both fists, for the turn after; fire makes it think again.
+(monster yeti "Yeti" "Grey Trex" (hp 240) (attack 30) (defense 9) (speed 7) (ap 50) (gold 30)
   (about "Slow, strong, and mostly asleep.")
   (anim smash)
   (routine (doze 420) (wander 1) (wait 90))
   (on item hot-pot (say "It sniffs the pot and forgets about you.") (end-battle))
+  (on turn
+    (when self:up (clear self:up) (say "Both fists come down!") (attack 200))
+    (when (= (% (turn) 3) 1) (set self:up) (emote alarm) (say "It lifts both fists!") (pass))
+    (attack))
+  (on cast fire
+    (when self:up (clear self:up) (emote dizzy) (say "It shies from the fire!")))
   (on dead (drop question-seed 1) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Only ever called, by their cards (cards.lisp).
 (monster mouse "Mouse" "Mouse" (hp 16) (attack 7) (defense 2) (speed 18) (ap 4) (gold 2)
@@ -275,9 +292,10 @@
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
 ; than the Cyclops, but softer, so the party's blows tell. A Mirror for
 ; three of his turns, then two without, for spells; the techniques the
-; scrolls teach; Sap now and then. Beaten, he's still on his feet: the
+; scrolls teach; Sap now and then. Long rather than hard, so there's some
+; wind left for what he does after. Beaten, he's still on his feet: the
 ; bridge's scene goes on with him.
-(monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
+(monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 24) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
   (anim two-cuts) (anim sap wisp)
   (music "17 - Fight") (boss) (weak-point kagemaru-heart)
@@ -298,10 +316,16 @@
     (drop leak-scroll 100)
     (say "...Enough.")
     (retreat)))
-(monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
+(monster slime3 "Slime3" "Slime3" (hp 700) (attack 27) (defense 13) (speed 9) (ap 600) (gold 800)
   (about "A slime grown huge.")
   (anim squash)
   (music "34  - Fight") (boss) (absorb ice)
+  (on turn
+    (when self:up (clear self:up) (say "Down it comes!") (attack 200))
+    (when (= (% (turn) 4) 3) (set self:up) (emote alarm) (say "The slime swells up!") (pass))
+    (attack))
+  (on cast thunder
+    (when self:up (clear self:up) (emote dizzy) (say "The lightning lets the air out!")))
   (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)

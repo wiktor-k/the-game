@@ -237,6 +237,7 @@ const MONSTER_COMMANDS: &[&str] = &[
     "split",
     "use",
     "hurt",
+    "emote",
 ];
 
 /// That `head` has as many arguments as it takes.
@@ -985,7 +986,8 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Notes);
             }
             "emote" => {
-                arity(1..=2)?;
+                // A monster's is over itself.
+                arity(1..=if self.monster { 1 } else { 2 })?;
                 let name = symbol(&args[0])?;
                 let Some(n) = EMOTES.iter().position(|&e| e == name) else {
                     return Err(format!(

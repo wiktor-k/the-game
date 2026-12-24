@@ -159,7 +159,7 @@ fn golem() -> &'static crate::battle::MonsterDef {
         Op::SetSelf(0),
         Op::Say("Gathering..."),
         Op::Pass,
-        Op::Attack,
+        Op::Attack(100),
         Op::End,
         // (on cast ice
         Op::JumpIfSelf {
@@ -261,7 +261,7 @@ fn a_monster_aims() {
     }
     static OPS: [Op; 6] = [
         Op::Aim(Aim::Last),
-        Op::Attack,
+        Op::Attack(100),
         Op::End,
         Op::Aim(Aim::Giver),
         Op::HealAlly(20),
@@ -944,6 +944,47 @@ fn monsters_leave_cards_for_the_case() {
     }
 }
 
+/// A monster gathers itself for a turn, a bubble over it all the while, and
+/// strikes three times as hard the next; not on someone defending.
+#[test]
+fn a_big_blow_is_warned_of() {
+    use crate::npc::Op;
+    const BUBBLE: u8 = 21;
+    let foe = doing(vec![
+        Op::JumpIfSelf {
+            flag: 0,
+            value: true,
+            target: 4,
+        },
+        Op::SetSelf(0),
+        Op::Emote(BUBBLE, None),
+        Op::Pass,
+        Op::ClearSelf(0),
+        Op::Attack(300),
+    ]);
+    let down = Buttons {
+        down: true,
+        ..Buttons::default()
+    };
+    let emote = |game: &Game| game.battle.as_ref().unwrap().emote_of(0);
+    for (doing, most, least) in [
+        // Up to half as much again, by luck.
+        (&[A, A][..], 200 - 3 * foe.attack, 0),
+        (&[down, A, A], 199, 200 - foe.attack * 3 / 2),
+    ] {
+        let mut game = fight(monster("Slime"));
+        game.battle.as_mut().unwrap().set_def(0, foe);
+        let hero = &mut game.party[0];
+        (hero.hp, hero.max_hp, hero.attack, hero.defense) = (200, 200, 1, 0);
+        fight_until(&mut game, doing, |game| emote(game).is_some());
+        assert_eq!((emote(&game), game.party[0].hp), (Some(BUBBLE), 200));
+        fight_until(&mut game, doing, |game| game.party[0].hp < 200);
+        assert_eq!(emote(&game), None);
+        let hp = game.party[0].hp;
+        assert!((least..=most).contains(&hp), "{hp}");
+    }
+}
+
 /// A monster can heal everyone hurt on its side at once.
 #[test]
 fn monsters_heal_all() {
@@ -964,7 +1005,7 @@ fn monsters_heal_all() {
         game.update(up);
     }
     // The Cyclops heals all, its two Flams hurt.
-    static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAllies(10), crate::npc::Op::Attack];
+    static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAllies(10), crate::npc::Op::Attack(100)];
     let cyclops = monster("Cyclops");
     let healer = Box::leak(Box::new(crate::battle::MonsterDef {
         ops: &OPS,
@@ -995,7 +1036,7 @@ fn monsters_heal() {
     while game.battle.is_none() {
         game.update(right);
     }
-    static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAlly(10), crate::npc::Op::Attack];
+    static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAlly(10), crate::npc::Op::Attack(100)];
     let healer = Box::leak(Box::new(crate::battle::MonsterDef {
         ops: &OPS,
         turn: Some(0),

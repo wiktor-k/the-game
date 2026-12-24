@@ -387,12 +387,15 @@ impl Battle {
         for (fx, at, t) in effects {
             fx.draw(d, at, t)?;
         }
-        // A status's bubble, up and to the right of the head, out of the
-        // numbers' way.
+        // A status's bubble, or its own, up and to the right of the head,
+        // out of the numbers' way.
         for (e, enemy) in self.enemies.iter().enumerate() {
-            if let (Some(status), true) = (self.status(e), enemy.bubble > 0 && enemy.hp > 0) {
+            let status = self.status(e).filter(|_| enemy.bubble > 0);
+            let own = enemy.emote.map(|n| EMOTES[usize::from(n)]);
+            let bubble = status.map(|status| status.look().1).or(own);
+            if let Some(bubble) = bubble.filter(|_| enemy.hp > 0) {
                 let at = self.over(Fighter::Enemy(e)) + Point::new(9, -11);
-                status.look().1.draw_all(d, at)?;
+                bubble.draw_all(d, at)?;
             }
         }
         // A heart by whoever ate their favorite: beside the head, as

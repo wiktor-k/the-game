@@ -959,11 +959,18 @@ fn monster_flags_turns_and_reactions() {
     for pair in [
         [Op::Aim(Aim::Giver), Op::HealAlly(20)],
         [Op::Aim(Aim::Random), Op::Spell(Spell::Fire, 30)],
-        [Op::Aim(Aim::Last), Op::Attack],
+        [Op::Aim(Aim::Last), Op::Attack(100)],
     ] {
         assert!(ops.windows(2).any(|w| w == pair), "{pair:?}");
     }
     assert!(monsters_of(&monster("(on turn (heal-all 5 giver))")).is_err());
+    // A harder strike, and a bubble, over itself only.
+    let warned = monster("(on turn (when self:up (attack 250 last)) (set self:up) (emote alarm))");
+    let ops = &monsters_of(&warned).unwrap()[0].script.ops;
+    let strike = [Op::Aim(Aim::Last), Op::Attack(250)];
+    assert!(ops.windows(2).any(|w| w == strike), "{ops:?}");
+    assert!(ops.iter().any(|op| matches!(op, Op::Emote(_, None))));
+    assert!(err(&monster("(on turn (emote alarm rin))")).contains("wrong number"));
     // Becoming, summoning and splitting, any monster, defined later too.
     let src = r#"(monster a "A" "A" (hp 1) (speed 1)
               (on turn (become b) (become b full) (summon b) (split) (split full)))

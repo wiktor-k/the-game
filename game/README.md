@@ -411,7 +411,10 @@ has a rank, the wait after it in thirds of their usual one: an attack and
 spells 3 (`NORMAL_RANK`), defending and items 2 (`QUICK_RANK`), a spell
 anything from 1 to 8 with `(rank n)` in `skills.lisp`. While they choose,
 the column shows where their next turn would land, for the command, skill
-or target under the cursor.
+or target under the cursor. Defending doubles their defense till their next
+turn, and makes a monster's big blow, `(attack 200)`, a plain one; it's
+warned of a turn before, by a message and a bubble over it that stays till
+then (`emote` in [`script/README.md`](../script/README.md)).
 
 ### Animations
 

@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// `percent` in a hundred of `attack`.
+fn harder(attack: u16, percent: u16) -> u16 {
+    (u32::from(attack) * u32::from(percent) / 100).min(u16::MAX.into()) as u16
+}
+
 impl Battle {
     /// Monster `i`'s turn, as its script decides; it attacks if there's no
     /// script. Stunned, it loses the turn; burning, it loses HP first.
@@ -9,6 +14,7 @@ impl Battle {
         let alone = self.alone(i);
         let enemy = &mut self.enemies[i];
         enemy.turns = enemy.turns.saturating_add(1);
+        enemy.emote = None;
         enemy.alone = if alone {
             enemy.alone.saturating_add(1)
         } else {
@@ -39,7 +45,7 @@ impl Battle {
         }
         let deed = self
             .decide(i, self.enemies[i].def.turn)
-            .unwrap_or((Deed::Attack, None));
+            .unwrap_or((Deed::Attack(100), None));
         let (phase, sound) = self.deed(i, deed, None, party, npcs);
         self.phase = phase;
         sound
@@ -66,7 +72,7 @@ impl Battle {
             // but does nothing else.
             let action = matches!(
                 op,
-                Op::Attack
+                Op::Attack(_)
                     | Op::Pass
                     | Op::Flee
                     | Op::Drain
@@ -86,7 +92,7 @@ impl Battle {
                 continue;
             }
             let deed = match op {
-                Op::Attack => Some(Deed::Attack),
+                Op::Attack(hard) => Some(Deed::Attack(hard)),
                 Op::Pass => Some(Deed::Pass),
                 Op::Flee => Some(Deed::Flee),
                 Op::Retreat => Some(Deed::Retreat),
@@ -175,6 +181,7 @@ impl Battle {
                     let _ = self.events.push(event);
                 }
                 Op::Say(text) => self.say(format_args!("{text}")),
+                Op::Emote(emote, _) => self.enemies[e].emote = Some(emote),
                 // One thing left behind, the first that comes up (the
                 // rarest), and anything sure on top; cards only with the
                 // Cards to keep them in.
@@ -498,7 +505,7 @@ impl Battle {
                     _ => (100, Reach::One),
                 };
                 let zone = matches!(reach, Reach::Shuriken | Reach::Spin);
-                let attack = (u32::from(attack) * u32::from(hit) / 100).min(u16::MAX.into()) as u16;
+                let attack = harder(attack, hit);
                 self.say(format_args!(
                     "{} uses {}!",
                     self.enemies[e].def.name, SKILLS[skill].name
@@ -527,7 +534,13 @@ impl Battle {
             _ => {
                 // Draining: half the damage, back to it.
                 let drain = deed == Deed::Drain;
-                let damage = self.damage(attack, defense);
+                // Defended against, a hard one's as any other.
+                let hard = match deed {
+                    Deed::Attack(hard) if guard > 1 => hard.min(100),
+                    Deed::Attack(hard) => hard,
+                    _ => 100,
+                };
+                let damage = self.damage(harder(attack, hard), defense);
                 let strike = Impact::Strike {
                     damage: if drain { damage.div_ceil(2) } else { damage },
                     critical: false,
