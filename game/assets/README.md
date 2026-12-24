@@ -11,7 +11,9 @@ The [Ninja Adventure asset pack](https://pixel-boy.itch.io/ninja-adventure-asset
 by Pixel-boy and AAA, released under CC0 (see `ninja-adventure/LICENSE.txt`
 and `ninja-adventure/README.md`), as it comes, nothing changed or added:
 Update #9 (December 2026). To update it, replace the folder with the new
-pack's; the build names any picture the game uses that's gone.
+pack's; the build names any picture the game uses that's gone. Then
+`just terrains`: it writes Tiled's terrain brushes into the tilesets
+again, or says which ground moved, went or is new.
 
 ## `starcube/`
 

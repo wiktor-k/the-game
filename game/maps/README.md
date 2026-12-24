@@ -21,6 +21,14 @@ game draws them without) and of a layer's own properties.
   `Backgrounds/Tilesets` in `game/assets/starcube` and
   `game/assets/ninja-adventure`; add one to a map with
   Map → Add External Tileset. Only tiles used in maps end up in the firmware.
+- Paths, water, boards, cobbles, cliff tops and the world map's land and
+  woods can be painted with Tiled's terrain brush (T), which picks the
+  edges and corners: pick the ground in View → Views and Toolbars →
+  Terrain Sets, `Inside` to paint it, `Around` or the eraser to take it
+  back. `just terrains` writes the sets into the tilesets, from the names
+  in `maptool/src/terrains.rs`; it leaves sets made by hand alone. A test
+  fails when a picture changed and they no longer fit it, and names a
+  ground it finds that has no name yet.
 - Tile layers are drawn in order below the player, except layers whose name
   starts with `above` (tree tops, roofs), which are drawn over whoever
   stands under them (feet on one of their tiles); anyone else, standing in

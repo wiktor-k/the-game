@@ -154,7 +154,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.
-- Tiled terrain brushes for paths and water, so edges are picked while painting.
 - Flipped and rotated tiles from Tiled.
 - Test sound on the hardware: volume, pops when starting, buffer size.
 - Volume setting in the menu.

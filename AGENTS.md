@@ -78,6 +78,8 @@ it fails. Then commit and push to `main`.
   needed, and say what changed.
 - Every cell is painted (a test checks; deliberate gaps are listed in
   it). Map ids are file names, unique, in any folder under `game/maps/`.
+- After changing or updating the assets: `just terrains`, for Tiled's
+  terrain brushes.
 - The world check (`game/src/world.rs`, a test) reports what can't be
   reached, never runs, is never given, and more. The owner likes to fix
   findings in their content themselves: allow them in `game/world.lisp`

@@ -25,11 +25,11 @@ checks: clippy tests scripts typos
 
 [private]
 clippy:
-    cargo clippy -p game -p defs -p script -p replay -p sim -p pi -p script-lsp --all-targets -- -D warnings
+    cargo clippy -p game -p defs -p script -p replay -p sim -p pi -p script-lsp -p maptool --all-targets -- -D warnings
 
 [private]
 tests:
-    cargo test -q -p game -p defs -p script -p replay -p script-lsp
+    cargo test -q -p game -p defs -p script -p replay -p script-lsp -p maptool
 
 [private]
 scripts:
@@ -44,6 +44,11 @@ typos:
 [group('check')]
 script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":
     cargo test -q -p game tests_in_scripts
+
+# Writes Tiled's terrain brushes into the tilesets, from their pictures; run it after an update of the assets
+[group('maps')]
+terrains:
+    cargo run -q -p maptool --bin terrains
 
 # Prints the world check's report: what can't be reached, never runs, is never given
 [group('check')]
