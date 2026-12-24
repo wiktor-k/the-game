@@ -33,13 +33,14 @@
   @media not ((hover: hover) and (pointer: fine)) { .keys { display: none; } }
   .keys { margin: 0 16px; text-align: center; }
   .keys.used { display: block; }
-  /* The last trap (red) or note, one line, there even when empty so
-     nothing moves when one comes. */
+  /* The last trap (red) or note, one line to scroll sideways, there even
+     when empty, with room for the bar, so nothing moves when one comes. */
   header { margin-top: 1em; }
   header p { margin: 0; text-align: center; }
   #log {
-    height: 1.4em; line-height: 1.4em; margin-top: 4px; max-width: 92vw;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    height: calc(1.4em + 10px); line-height: 1.4em; margin-top: 4px; max-width: 92vw;
+    white-space: nowrap; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: #4a4d5c transparent;
+    touch-action: pan-x; user-select: text; -webkit-user-select: text;
   }
   #log.trap { color: #e5534b; }
 </style>
@@ -321,6 +322,7 @@
           (trap ? console.error : console.info)(line.slice(2));
           logLine.textContent = line.slice(2);
           logLine.classList.toggle('trap', trap);
+          logLine.scrollLeft = 0;
         }
       }
       // Big blasts shake phones that can.
