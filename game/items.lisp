@@ -366,8 +366,8 @@
   (teaches card))
 
 ; The shrine's own, for Hana alone: Suzu keeps it (suzu.lisp).
-(item call-scroll "Call Scroll" "Object/ScrollWritten.png" scroll
-  "Names, hundreds of them, no two in the same hand."
+(item call-scroll "Call Scroll" "Object/ScrollPlant.png" scroll
+  "Pressed leaves, hundreds of them, and a name on each."
   (teaches call) (only hana))
 
 (item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll

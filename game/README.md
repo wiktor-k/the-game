@@ -527,13 +527,18 @@ answer at first, No for a `unique` card, which warns it may be gone for
 good. Not without the MP, or without room in the bag for both.
 
 Call, `(call id "Name" (mp n) (learn n) "About.")` (`battle/call.rs`; the
-Call Scroll teaches it, only to Hana), puts a monster in the caster's
+Call Scroll teaches it, only to Hana), is leaf magic: it puts a monster in the caster's
 place by its card, for the rest of a battle. It opens the Cards
 (`case/calling.rs`): those with no `(calls …)` in `cards.lisp` dimmed, and
 those there's only one of, as the last is kept; A on another shows its
 copies, best first, and what comes: its kind's stats and, for each point
-of the copy's strength (its kind's and its level), 20 HP, 3 ATK, 2 MP and
-5 of affinity more, and for each of its arrows, 1 SPD and 1 DEF.
+of the copy's strength (its kind's and its level), 20 HP, 3 ATK and 2 MP
+more, and for each of its arrows, 1 SPD and 1 DEF. Its HP is (100 + a)%
+of that, by the caster's leaf affinity. It's at home in its kind's
+element and what it casts, 5 a point, and as far from the opposite one;
+the icons beside its name show in what. A spell on it counts its element,
+as on the same monster met: what it's immune to does nothing, what it
+absorbs heals it, the opposite hurts it twice or three times over.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
 strikes, in the element it absorbs if any, healing it by half if it
@@ -599,7 +604,7 @@ cheapest first (then in `skills.lisp` order), doubles after the rest.
 
 Affinity: learning a spell adds 10 to its element and takes 10 from the
 opposite one (fire and ice, thunder and rock), each cast that works 1
-(`CAST_STEP`), within ±50. Healing (Care) is leaf magic, the same with no
+(`CAST_STEP`), within ±50. Healing (Care), boosts and Call are leaf magic, the same with no
 opposite (`affinity[LEAF]`, after the four elements; saved at the end, so
 older saves load). Spells learn (100 + a)% as fast and are (100 + 2a)% as
 strong above 0, (100 + a)% below: twice as strong at 50, half at −50. A

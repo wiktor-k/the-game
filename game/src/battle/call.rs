@@ -15,27 +15,30 @@ const CALLED_DEFENSE: u16 = 1;
 const CALLED_SPEED: u16 = 1;
 /// Its MP, and so many more a point.
 const CALLED_MP: (u16, u16) = (4, 2);
-/// How much more at home it is in all it casts, a point.
+/// How much more at home it is in its element and what it casts, a point.
 const CALLED_AFFINITY: i8 = 5;
 
 impl Stats {
-    /// The monster `card` brings, if it does, in the place of `character`:
+    /// The monster `card` brings, if it does, in the place of `caster`:
     /// the stronger the card the harder it hits and to fell, the more
-    /// arrows the quicker and better guarded.
-    pub fn called(character: u16, card: Card) -> Option<Self> {
+    /// arrows the quicker and better guarded. Leaf magic wakes it, so the
+    /// more at home in that they are, the more life it has.
+    pub fn called(caster: &Stats, card: Card) -> Option<Self> {
         let calls = CARDS[usize::from(card.card)].calls?;
         let def = kind_of(calls.monster);
         let strength = card.strength();
         let points = u16::from(strength);
         let arrows = card.arrows.count_ones() as u16;
-        let hp = def.hp + CALLED_HP * points;
+        let hp = u32::from(def.hp + CALLED_HP * points);
+        let leaf = 100 + i32::from(caster.affinity[skills::LEAF]);
+        let hp = (hp * leaf.max(0) as u32 / 100) as u16;
         let mp = CALLED_MP.0 + CALLED_MP.1 * points;
         let mut learnt = [0; SKILL_COUNT];
         for &skill in calls.skills {
             learnt[usize::from(skill)] = 1;
         }
-        Some(Self {
-            character,
+        let mut called = Self {
+            character: caster.character,
             called: Some(calls),
             name: def.name,
             hp,
@@ -49,8 +52,29 @@ impl Stats {
             scrolls: [None; MAX_SLOTS],
             charm: None,
             learnt,
-            affinity: [(CALLED_AFFINITY * strength as i8).min(skills::MAX_AFFINITY); 5],
-        })
+            affinity: [0; 5],
+        };
+        // As far from the opposite element as at home in its own.
+        let by = CALLED_AFFINITY.saturating_mul(strength as i8);
+        for &skill in calls.skills {
+            called.lean_with(skill.into(), by);
+        }
+        if let Some((_, element)) = def.element
+            && called.affinity[element as usize] == 0
+        {
+            called.lean(element, by);
+        }
+        Some(called)
+    }
+
+    /// `damage` of `spell` on them, and whether it heals them instead: on a
+    /// monster called its element counts, as when it's met; on anyone else
+    /// what they wear.
+    pub fn suffers(&self, spell: Spell, damage: u16) -> (u16, bool) {
+        match self.monster() {
+            Some(def) => elemental(def, spell, damage),
+            None => (self.resisted(spell, damage), false),
+        }
     }
 
     /// The monster they are, if they were called.
@@ -77,13 +101,15 @@ impl Battle {
         (skill, progress): (usize, Option<Progress>),
         (cards, card): (&mut cards::Collection, usize),
     ) -> Option<Sfx> {
-        let monster = Stats::called(party[member].character, cards.0[card])?;
+        let monster = Stats::called(&party[member], cards.0[card])?;
         let price = party[member].price(skill, progress);
         self.pay(party, member, price);
         if self.fizzles(skill, progress) {
             return Some(Sfx::Denied);
         }
         cards.remove(card);
+        // A little more at home in leaf magic, as with any spell.
+        party[member].lean_with(skill, skills::CAST_STEP);
         self.away = Some((member, monster));
         Some(self.trade(member))
     }

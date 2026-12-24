@@ -1,7 +1,7 @@
 //! Call: the Cards opened to pick who's called.
 
 use super::*;
-use crate::{assets::SKILLS, items::Stats};
+use crate::{assets::SKILLS, items::Stats, skills};
 
 /// What [`Calling::update`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,13 +73,14 @@ impl Calling {
     }
 
     /// Fills `area`, a window: the grid, those that can't be called dimmed;
-    /// the card with the cursor, and who would come and what they know, or why
-    /// nobody does.
+    /// the card with the cursor, and who would come for `caster`, what
+    /// they're at home in and what they know, or why nobody does.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         area: &Rectangle,
         owned: &Collection,
+        caster: &Stats,
     ) -> Result<(), D::Error> {
         let cards = &owned.counts();
         ui::window(d, area)?;
@@ -106,12 +107,18 @@ impl Calling {
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
-        let at = Point::new(left, bottom + 3 + CHAR.height as i32);
+        let at = Point::new(left, bottom + 4 + CHAR.height as i32);
         let copies = owned.of(card);
         let copy = copies.get(self.which.unwrap_or(0));
-        let comes = copy.and_then(|&i| Stats::called(0, owned.0[usize::from(i)]));
+        let comes = copy.and_then(|&i| Stats::called(caster, owned.0[usize::from(i)]));
         match (refused(card, cards[card]), comes) {
             (None, Some(stats)) => {
+                let name = CARDS[card].name.len() as i32 + 1;
+                let mut x = left + name * CHAR.width as i32;
+                for home in skills::leaning(&stats) {
+                    skills::crisp(d, skills::home_icon(home), Point::new(x, bottom + 1))?;
+                    x += 13;
+                }
                 let mut s = heapless::String::<64>::new();
                 // These fit; what it knows scrolls in after them.
                 let _ = write!(

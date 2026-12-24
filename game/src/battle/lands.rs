@@ -412,7 +412,7 @@ impl Battle {
     }
 
     /// A spell lands, or a part of it. On one of the party, what they wear
-    /// may halve it; on a monster, its element counts. If it hurt, the
+    /// may halve it; on a monster, called or not, its element counts. If it hurt, the
     /// `last` of it may leave a status ([`STATUS_CHANCE`]), but not on a
     /// boss.
     pub(super) fn spell_lands(
@@ -428,8 +428,7 @@ impl Battle {
         let e = match target {
             Fighter::Enemy(e) => e,
             Fighter::Party(m) => {
-                let damage = party[m].resisted(spell, damage);
-                self.land(who, target, damage, party);
+                let damage = self.spell_on(m, who, (spell, damage), party);
                 if last && damage > 0 && party[m].hp > 0 && self.status_sticks(false) {
                     self.afflict(target, statuses::left_by(spell));
                 }
@@ -440,8 +439,7 @@ impl Battle {
         if self.enemies[e].mirror > 0
             && let Fighter::Party(m) = who
         {
-            let damage = party[m].resisted(spell, damage);
-            self.land(target, who, damage, party);
+            self.spell_on(m, target, (spell, damage), party);
             return;
         }
         let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
@@ -462,6 +460,26 @@ impl Battle {
         if self.status_sticks(mastered) {
             self.afflict(target, statuses::left_by(spell));
         }
+    }
+
+    /// So much `damage` of a spell of `who`'s lands on party member `m`, or
+    /// heals a monster called that feeds on it. Gives the damage done.
+    fn spell_on(
+        &mut self,
+        m: usize,
+        who: Fighter,
+        (spell, damage): (Spell, u16),
+        party: &mut Party,
+    ) -> u16 {
+        let target = Fighter::Party(m);
+        let (damage, heals) = party[m].suffers(spell, damage);
+        if !heals {
+            self.land(who, target, damage, party);
+            return damage;
+        }
+        party[m].hp = party[m].hp.saturating_add(damage).min(party[m].most_hp());
+        self.popup(self.over(target), damage, Number::Hp);
+        0
     }
 
     /// A strike lands: the damage, its number, its sound.

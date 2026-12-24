@@ -390,12 +390,12 @@ impl Stats {
                 | Kind::Heal(_)
                 | Kind::Mirror(_)
                 | Kind::Sap(_)
-                | Kind::Boost(_) => self.lean_with(skill, AFFINITY_STEP),
+                | Kind::Boost(_)
+                | Kind::Call => self.lean_with(skill, AFFINITY_STEP),
                 Kind::Tech(..)
                 | Kind::Steal
                 | Kind::Scan
                 | Kind::Card
-                | Kind::Call
                 | Kind::Redeem { .. }
                 | Kind::Reveal { .. }
                 | Kind::Double { .. }
@@ -424,7 +424,7 @@ impl Stats {
         match SKILLS[skill].kind {
             Kind::Spell(spell, _) => self.lean(spell, by),
             Kind::Mirror(_) | Kind::Sap(_) => self.lean(Spell::Ice, by),
-            Kind::Heal(_) | Kind::Boost(_) => self.lean_home(LEAF, by),
+            Kind::Heal(_) | Kind::Boost(_) | Kind::Call => self.lean_home(LEAF, by),
             _ => {}
         }
     }
@@ -719,11 +719,11 @@ impl Stats {
 pub const LEAF: usize = 4;
 
 /// What `skill` is cast in, by its place in `Stats::affinity`: its
-/// element (ice for Sap), or for healing and boosts, leaf magic.
+/// element (ice for Sap), or for healing, boosts and Call, leaf magic.
 fn home(skill: usize) -> Option<usize> {
     match SKILLS[skill].kind {
         Kind::Spell(spell, _) => Some(spell as usize),
-        Kind::Heal(_) | Kind::Boost(_) => Some(LEAF),
+        Kind::Heal(_) | Kind::Boost(_) | Kind::Call => Some(LEAF),
         Kind::Sap(_) => Some(Spell::Ice as usize),
         _ => None,
     }

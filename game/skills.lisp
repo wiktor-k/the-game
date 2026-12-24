@@ -19,7 +19,8 @@
 ;   (twice at first), and it's weaker (half at first) and may fizzle.
 ; - learn: the AP to learn it; faster in an element the character is at
 ;   home in (party.lisp's affinity), which learning it moves their way.
-;   Healing is leaf magic, with an affinity of its own and no opposite.
+;   Healing is leaf magic, with an affinity of its own and no opposite;
+;   so are boosts, and Call, waking what's left of a monster in its card.
 ;   With both of a weapon's slots learning (or mastering), each scroll gets
 ;   three quarters; two of the same skill learn it together, half as fast
 ;   again, and both crumble. Two of the same gain learn one each.
@@ -169,7 +170,7 @@
   "Redeems a card for two items.")
 
 (call call "Call" (mp 0) (learn 120)
-  "A monster steps out of its card, and into your place.")
+  "Wakes what sleeps in a card, in your place.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")

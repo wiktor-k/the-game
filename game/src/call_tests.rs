@@ -3,12 +3,12 @@
 use crate::{
     Buttons, Game,
     assets::{self, CARDS, MONSTERS},
-    battle::{Fighter, MonsterDef, Pose, kind_of},
+    battle::{Fighter, MonsterDef, Pose, elemental, kind_of},
     battle_tests::{A, B, DOWN, fight, fight_until, press_all, skill_index},
     cards::{Card, LEVELS},
     fixtures::monster,
     items::{Spell, Stats},
-    skills::Kind,
+    skills::{CAST_STEP, Kind, LEAF},
 };
 use defs::Affinity;
 
@@ -17,6 +17,13 @@ fn callable(wanted: impl Fn(usize) -> bool) -> usize {
     (0..CARDS.len())
         .find(|&c| CARDS[c].calls.is_some() && wanted(c))
         .expect("a card like that")
+}
+
+/// Whether whoever `card` calls feeds on an element.
+fn feeds(card: usize) -> bool {
+    let calls = CARDS[card].calls.unwrap();
+    let element = MONSTERS[usize::from(calls.monster)].element;
+    matches!(element, Some((Affinity::Absorb, _)))
 }
 
 /// A monster of no element, or this one, that only ever attacks.
@@ -88,7 +95,7 @@ fn a_monster_called_and_sent_home() {
     let called = game.party[0];
     let kind = &MONSTERS[usize::from(CARDS[card].calls.unwrap().monster)];
     assert_eq!(called.name, kind.name);
-    let of = |card: Card| Stats::called(0, card).unwrap();
+    let of = |card: Card| Stats::called(&Stats::new(0), card).unwrap();
     assert_eq!(called.max_hp, of(best).max_hp);
     assert!(of(best).max_hp > of(plain).max_hp && of(best).attack > of(plain).attack);
     assert_eq!(
@@ -119,9 +126,57 @@ fn arrows_make_it_quicker() {
         arrows: 0b1111,
         ..few
     };
-    let [few, many] = [few, many].map(|card| Stats::called(0, card).unwrap());
+    let [few, many] = [few, many].map(|card| Stats::called(&Stats::new(0), card).unwrap());
     assert!(many.speed > few.speed && many.defense > few.defense);
     assert_eq!((many.max_hp, many.attack), (few.max_hp, few.attack));
+}
+
+/// What feeds on an element is at home in it, and as far from its opposite
+/// as that: called, its fire heals it and ice hurts it as when it's met.
+#[test]
+fn its_at_home_in_its_element() {
+    let card = callable(feeds);
+    let called = Stats::called(&Stats::new(0), Card::plain(card)).unwrap();
+    let kind = called.monster().unwrap();
+    let (_, own) = kind.element.unwrap();
+    let away = own.opposite();
+    let at_home = called.affinity[own as usize];
+    assert!(at_home > 0, "{:?}", called.affinity);
+    for (n, &a) in called.affinity.iter().enumerate() {
+        let expected = match n {
+            n if n == own as usize => at_home,
+            n if n == away as usize => -at_home,
+            _ => 0,
+        };
+        assert_eq!(a, expected, "{:?}", called.affinity);
+    }
+    assert_eq!(called.suffers(own, 10), (10, true));
+    assert_eq!(called.suffers(away, 10), elemental(kind, away, 10));
+    assert!(elemental(kind, away, 10).0 > 10);
+}
+
+/// The more at home in leaf magic whoever calls, the more HP it has; and
+/// calling makes them more so.
+#[test]
+fn leaf_magic_wakes_it() {
+    let card = callable(|_| true);
+    let mut leafy = Stats::new(0);
+    leafy.affinity = [0; 5];
+    let plain = Stats::called(&leafy, Card::plain(card)).unwrap();
+    leafy.affinity[LEAF] = 20;
+    let more = Stats::called(&leafy, Card::plain(card)).unwrap();
+    assert_eq!(more.max_hp, plain.max_hp * 120 / 100);
+    assert_eq!((more.hp, more.attack), (more.max_hp, plain.attack));
+
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    let was = game.party[0].affinity[LEAF];
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    game.battle.as_mut().unwrap().break_off();
+    for _ in 0..200 {
+        game.update(Buttons::default());
+    }
+    assert_eq!(game.party[0].affinity[LEAF], was + CAST_STEP);
 }
 
 /// The last of a kind stays in the Cards, and so do those of nobody
@@ -198,13 +253,6 @@ fn whoever_called_is_back_when_it_ends() {
 /// nothing, and what it hurts most, twice.
 #[test]
 fn its_element_is_in_its_blows() {
-    let feeds = |c: usize| {
-        let calls = CARDS[c].calls.unwrap();
-        matches!(
-            MONSTERS[usize::from(calls.monster)].element,
-            Some((Affinity::Absorb, _))
-        )
-    };
     let card = callable(feeds);
     let calls = CARDS[card].calls.unwrap();
     let (_, spell) = MONSTERS[usize::from(calls.monster)].element.unwrap();

@@ -643,10 +643,10 @@ impl Battle {
                 }
             }
             Phase::Call(_) => {
-                if let Some(calling) = &self.calling {
+                if let (Some(calling), Fighter::Party(m)) = (&self.calling, self.turn) {
                     let area =
                         Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
-                    calling.draw(d, &area, cards)?;
+                    calling.draw(d, &area, cards, &party[m])?;
                 }
             }
             _ => {}
