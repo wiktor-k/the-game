@@ -24,4 +24,5 @@
   (expect (done lamp))
   (at Tomoe)
   (interact)
-  (expect (= (money) 200)))
+  (expect (= (money) 200))
+  (expect (has spyglass)))

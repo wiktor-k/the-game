@@ -12,6 +12,10 @@
         (set shio-lamp-thanked)
         (say "Look at it! Ten miles out they'll see that. Here, it's what the harbour pays me.")
         (give-money 200))
+      (unless shio-spyglass
+        (set shio-spyglass)
+        (say "And take my spyglass. I see everything as it is.")
+        (give spyglass))
       (if (enough-cards)
         (ask "Long nights, up here. A game?"
           ("Yes."
@@ -23,3 +27,14 @@
                 (say "I'll be up."))))
           ("Not tonight."))
         (say "They say it calls ships home. Mostly it calls moths.")))))
+
+(test "her spyglass, and the monsters' HP through it"
+  (set shio-lamp-lit)
+  (interact)
+  (wear spyglass)
+  (warp shio-passage entrance)
+  (wait 40)
+  (at 21 5)
+  (wait 90)
+  (expect (foes 1))
+  (shot spyglass))

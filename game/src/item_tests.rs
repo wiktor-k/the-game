@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{
-    assets::{ITEMS, Level, MapData},
+    assets::{ITEM_COUNT, ITEMS, Level, MapData},
     fixtures::BARE,
     items::{Effect, Slot, Stat},
     npc::{NpcDef, Op},
@@ -926,4 +926,48 @@ fn leaf_refuses_cursed_weapons() {
     assert!(hero.refuses(fang), "as much leaf as fire");
     assert_eq!(hero.worn(Slot::Weapon), Some(fang));
     assert_eq!(hero.refusal(3), "Hero refuses to equip it.");
+}
+
+/// A Life or Mind Scroll burned into an accessory: more HP or MP to have
+/// while it's worn, gone with it.
+#[test]
+fn worn_scrolls_give_more_hp_and_mp() {
+    let mut hero = Stats::new(0);
+    let mut bag = [0; ITEM_COUNT];
+    let (coral, pearl) = (item_index("coral-ring"), item_index("pearl-ring"));
+    (bag[coral], bag[pearl]) = (1, 1);
+    let (hp, mp) = (hero.max_hp, hero.max_mp);
+    hero.use_item(&mut bag, coral);
+    assert_eq!((hero.most_hp(), hero.most_mp()), (hp + 15, mp));
+    hero.hp = hp;
+    let honey = item_index("honey");
+    bag[honey] = 1;
+    hero.use_item(&mut bag, honey);
+    assert_eq!(hero.hp, hp + 15, "all of it");
+    hero.use_item(&mut bag, pearl);
+    assert_eq!((hero.hp, hero.most_hp()), (hp, hp));
+    assert_eq!(hero.most_mp(), mp + 5);
+}
+
+/// What accessories say they do: their stats, then what their scrolls
+/// give; all of it fits.
+#[test]
+fn accessories_say_what_they_give() {
+    let says = |id: &str| {
+        let mut s = heapless::String::<48>::new();
+        ITEMS[item_index(id)].write_effect(&mut s);
+        s.as_str().to_owned()
+    };
+    assert_eq!(says("spyglass"), "foes' HP bars");
+    assert_eq!(says("storm-ring"), "SPD +2, half thunder damage");
+    assert_eq!(says("coral-ring"), "half ice damage, HP +15");
+    assert_eq!(says("pearl-ring"), "MP +5, MP +10% a turn");
+    assert_eq!(says("guard-ring"), "Accessory DEF +6");
+    assert_eq!(says("iron-anklet"), "DEF +6, SPD -3");
+    assert_eq!(says("lotus-charm"), "Purifies bad scrolls");
+    for item in ITEMS {
+        let mut s = heapless::String::<256>::new();
+        item.write_effect(&mut s);
+        assert!(s.len() <= 48, "{}: {s}", item.name);
+    }
 }

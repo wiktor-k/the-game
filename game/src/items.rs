@@ -39,7 +39,7 @@ pub struct ItemDef {
     /// Burned into a weapon, so many times the battles' AP for its other
     /// slot; 1 for all but an AP x2 or x3 Scroll.
     pub ap_times: u8,
-    /// Burned into an accessory, what it gives back in battle.
+    /// Burned into an accessory, what it gives whoever wears it.
     pub passive: Option<Passive>,
     /// The Empty Scroll: in a catching accessory's slot, it turns into the
     /// scroll of a monster's spell or technique that hits the wearer.
@@ -85,14 +85,37 @@ pub enum Curse {
     Recoil(u8),
 }
 
-/// What a passive scroll gives whoever wears it, burned into an
-/// accessory: at each of their turns in battle, so much in a hundred of
-/// their most HP or MP.
+/// What a scroll gives whoever wears it, burned into an accessory, where
+/// in a weapon it teaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // which are made depends on items.lisp
 pub enum Passive {
+    /// At each of their turns in battle, so much in a hundred of their
+    /// most HP or MP back.
     Hp(u8),
     Mp(u8),
+    /// This element's damage halved.
+    Resist(Spell),
+    /// A monster's spell bounced back at it, so many times in a hundred.
+    Mirror(u8),
+    /// A dish's boost as a battle starts.
+    Boost(Boost),
+    /// The monsters' HP bars.
+    Scan,
+}
+
+impl Passive {
+    /// In a few words, for the menu.
+    fn write(self, w: &mut impl Write) -> core::fmt::Result {
+        match self {
+            Passive::Hp(n) => write!(w, "HP +{n}% a turn"),
+            Passive::Mp(n) => write!(w, "MP +{n}% a turn"),
+            Passive::Resist(spell) => write!(w, "half {} damage", spell.name()),
+            Passive::Mirror(n) => write!(w, "{n}% of spells bounce"),
+            Passive::Boost(boost) => write!(w, "{} at the start", boost.name()),
+            Passive::Scan => w.write_str("foes' HP bars"),
+        }
+    }
 }
 
 /// What a bad scroll does to whoever wears it, burned into an accessory.
@@ -340,12 +363,6 @@ impl ItemDef {
                 write!(w, "{}x AP for the other slot", self.ap_times)
             }
             Effect::Scroll if self.empty => w.write_str("Takes in a foe's skill"),
-            Effect::Scroll if let Some(Passive::Hp(n)) = self.passive => {
-                write!(w, "HP +{n}% a turn in battle")
-            }
-            Effect::Scroll if let Some(Passive::Mp(n)) = self.passive => {
-                write!(w, "MP +{n}% a turn in battle")
-            }
             Effect::Scroll => match self.teaches.map(|s| SKILLS[usize::from(s)].kind) {
                 Some(Kind::Gain(growth, n)) => write!(w, "Learn {} +{n}", growth.short()),
                 _ => w.write_str("Goes in a weapon"),
@@ -360,7 +377,15 @@ impl ItemDef {
                 w.write_str("Catches a foe's skill")
             }
             Effect::Equip(Slot::Accessory, _, 0) if self.rod => w.write_str("Bait in its slot"),
-            Effect::Equip(Slot::Accessory, _, 0) => w.write_str("Purifies bad scrolls"),
+            Effect::Equip(Slot::Accessory, _, 0) if self.burned.is_empty() => {
+                w.write_str("Purifies bad scrolls")
+            }
+            // Its scrolls' passives after its stats.
+            Effect::Equip(Slot::Accessory, stat, n)
+                if self.lends().next().is_some() || self.also.is_some() =>
+            {
+                self.write_worn((stat, n), w)
+            }
             // With another stat, no room for the slot.
             Effect::Equip(_, stat, n) if let Some((other, m)) = self.also => {
                 write!(w, "{} +{n}, {} {m:+}", stat.label(), other.label())
@@ -368,6 +393,59 @@ impl ItemDef {
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
             Effect::Grow(growth, n) => write!(w, "{} +{n} for good", growth.label()),
         };
+    }
+
+    /// The scrolls burned into an accessory whose gift isn't one of its
+    /// stats: with a passive, or more HP or MP.
+    fn lends(&self) -> impl Iterator<Item = &'static ItemDef> + '_ {
+        let scrolls = self.burned.iter().map(|&s| &ITEMS[usize::from(s)]);
+        scrolls.filter(|scroll| scroll.gives())
+    }
+
+    /// For a scroll teaching more HP or MP: which, and how much.
+    pub fn more(&self) -> Option<(Growth, u16)> {
+        match SKILLS[usize::from(self.teaches?)].kind {
+            Kind::Gain(growth @ (Growth::MaxHp | Growth::MaxMp), n) => Some((growth, n)),
+            _ => None,
+        }
+    }
+
+    /// What an accessory gives, "SPD +2, half thunder damage": a `stat`
+    /// if it's any, another, then its scrolls' gifts.
+    fn write_worn(&self, (stat, n): (Stat, u16), w: &mut impl Write) -> core::fmt::Result {
+        let mut comma = "";
+        let mut next = |w: &mut dyn Write| w.write_str(core::mem::replace(&mut comma, ", "));
+        if n > 0 {
+            next(w)?;
+            write!(w, "{} +{n}", stat.label())?;
+        }
+        if let Some((stat, n)) = self.also {
+            next(w)?;
+            write!(w, "{} {n:+}", stat.label())?;
+        }
+        for scroll in self.lends() {
+            next(w)?;
+            scroll.write_passive(w)?;
+        }
+        Ok(())
+    }
+
+    /// Whether a scroll gives something burned into an accessory besides
+    /// stats: a passive, or more HP or MP.
+    pub fn gives(&self) -> bool {
+        self.passive.is_some() || self.more().is_some()
+    }
+
+    /// What a scroll gives burned into an accessory, if it [`gives`]
+    /// anything.
+    ///
+    /// [`gives`]: Self::gives
+    pub fn write_passive(&self, w: &mut impl Write) -> core::fmt::Result {
+        match (self.passive, self.more()) {
+            (Some(passive), _) => passive.write(w),
+            (None, Some((growth, n))) => write!(w, "{} +{n}", growth.short()),
+            (None, None) => Ok(()),
+        }
     }
 }
 
@@ -538,16 +616,50 @@ impl Stats {
         self.gear[slot as usize].map(usize::from)
     }
 
-    /// What their accessories' passive scrolls give back at each of their
-    /// turns in battle, in a hundred of their most: HP, MP.
-    pub fn passive(&self) -> (u16, u16) {
-        let worn = self.gear.iter().flatten();
-        let burned = worn.flat_map(|&item| ITEMS[usize::from(item)].burned);
-        let passives = burned.filter_map(|&scroll| ITEMS[usize::from(scroll)].passive);
-        passives.fold((0, 0), |(hp, mp), passive| match passive {
+    /// The scrolls burned into the accessory they wear.
+    fn worn_scrolls(&self) -> impl Iterator<Item = &'static ItemDef> {
+        let burned = (self.worn(Slot::Accessory)).map_or(&[][..], |item| ITEMS[item].burned);
+        burned.iter().map(|&scroll| &ITEMS[usize::from(scroll)])
+    }
+
+    /// What those give them.
+    pub fn passives(&self) -> impl Iterator<Item = Passive> {
+        self.worn_scrolls().filter_map(|scroll| scroll.passive)
+    }
+
+    /// What comes back at each of their turns in battle, in a hundred of
+    /// their most: HP, MP.
+    pub fn trickle(&self) -> (u16, u16) {
+        (self.passives()).fold((0, 0), |(hp, mp), passive| match passive {
             Passive::Hp(n) => (hp + u16::from(n), mp),
             Passive::Mp(n) => (hp, mp + u16::from(n)),
+            _ => (hp, mp),
         })
+    }
+
+    /// `damage` of `spell`, halved if what they wear resists it.
+    pub fn resisted(&self, spell: Spell, damage: u16) -> u16 {
+        match self.passives().any(|p| p == Passive::Resist(spell)) {
+            true => damage.div_ceil(2),
+            false => damage,
+        }
+    }
+
+    /// The most HP they can have, with what they wear.
+    pub fn most_hp(&self) -> u16 {
+        self.with_worn(Growth::MaxHp, self.max_hp)
+    }
+
+    /// The most MP they can have, with what they wear.
+    pub fn most_mp(&self) -> u16 {
+        self.with_worn(Growth::MaxMp, self.max_mp)
+    }
+
+    /// `most` of `growth`, and what the scrolls they wear add to it.
+    fn with_worn(&self, growth: Growth, most: u16) -> u16 {
+        let more = self.worn_scrolls().filter_map(|scroll| scroll.more());
+        let more = more.filter(|&(g, _)| g == growth).map(|(_, n)| n);
+        most.saturating_add(more.sum())
     }
 
     /// With a Leak Scroll in what they wear, burned in or being purified,
@@ -611,6 +723,8 @@ impl Stats {
         };
         let count = &mut inventory[usize::from(item)];
         add(count, 1);
+        // The HP and MP it gave go with it.
+        (self.hp, self.mp) = (self.hp.min(self.most_hp()), self.mp.min(self.most_mp()));
         true
     }
 
@@ -644,7 +758,7 @@ impl Stats {
     pub fn heal_of(&self, item: usize) -> Option<u16> {
         let heal = match ITEMS[item].effect {
             Effect::Heal(hp) | Effect::HealAll(hp) | Effect::Revive(hp) => hp,
-            Effect::HealFull => self.max_hp,
+            Effect::HealFull => self.most_hp(),
             _ => return None,
         };
         Some(match self.loves(item) {
@@ -660,7 +774,7 @@ impl Stats {
             Effect::Heal(_) | Effect::HealAll(_) | Effect::HealFull => self.heal_of(item)?,
             Effect::Revive(_) => {
                 let after = match self.hp {
-                    0 => self.heal_of(item)?.min(self.max_hp),
+                    0 => self.heal_of(item)?.min(self.most_hp()),
                     hp => hp,
                 };
                 return Some(("HP", self.hp, after));
@@ -668,7 +782,7 @@ impl Stats {
             Effect::Mp(mp) => {
                 let after = match self.hp {
                     0 => self.mp,
-                    _ => self.mp.saturating_add(mp).min(self.max_mp),
+                    _ => self.mp.saturating_add(mp).min(self.most_mp()),
                 };
                 return Some(("MP", self.mp, after));
             }
@@ -699,7 +813,7 @@ impl Stats {
         // The fallen need reviving first.
         let after = match self.hp {
             0 => 0,
-            hp => hp.saturating_add(heal).min(self.max_hp),
+            hp => hp.saturating_add(heal).min(self.most_hp()),
         };
         Some(("HP", self.hp, after))
     }

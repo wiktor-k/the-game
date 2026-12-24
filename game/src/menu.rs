@@ -1091,11 +1091,12 @@ impl Menu {
                     self.say(format_args!("It won't come out."));
                     return Action::Play(Sfx::Denied);
                 }
-                // A dark one teaches nothing: what it does, as for one that
-                // does; a good one lends its skill.
+                // What it does to them: a dark one, or one worn in an
+                // accessory; a weapon's or a stat's lends its skill.
+                let worn = matches!(row, EquipRow::Burned(..)) && ITEMS[scroll].gives();
                 let about = match skills::taught(scroll) {
-                    None => About::Penalty(scroll),
-                    Some(_) => About::Lent(scroll),
+                    Some(_) if !worn => About::Lent(scroll),
+                    _ => About::Worn(scroll),
                 };
                 (self.details, self.details_first, self.about) = (true, 0, about);
                 Action::Play(Sfx::Open)
@@ -1234,7 +1235,7 @@ impl Menu {
         if all {
             let gives = |s: &Stats| match s.hp {
                 0 => 0,
-                hp => hp.saturating_add(power).min(s.max_hp) - hp,
+                hp => hp.saturating_add(power).min(s.most_hp()) - hp,
             };
             let total: u16 = party.iter().map(gives).sum();
             let why = match () {
@@ -1255,7 +1256,7 @@ impl Menu {
             return Action::Play(Sfx::Heal);
         }
         let healed = &party[chosen];
-        let after = healed.hp.saturating_add(power).min(healed.max_hp);
+        let after = healed.hp.saturating_add(power).min(healed.most_hp());
         let why = match () {
             _ if healer.mp < cost => "Not enough MP.",
             _ if healed.hp == 0 => "Needs reviving first.",
@@ -1693,7 +1694,7 @@ impl Menu {
             Using::Heal { power, .. } => {
                 let after = match stats.hp {
                     0 => 0,
-                    hp => hp.saturating_add(power).min(stats.max_hp),
+                    hp => hp.saturating_add(power).min(stats.most_hp()),
                 };
                 Some(("HP", stats.hp, after))
             }
@@ -1920,7 +1921,7 @@ impl Menu {
             "No items."
         };
         ui::marquee(d, first_line, at(0), width, self.shown_ticks, WHITE)?;
-        let mut s = heapless::String::<24>::new();
+        let mut s = heapless::String::<EFFECT>::new();
         if let Some(item) = selected {
             ITEMS[item].write_effect(&mut s);
             // A dish's boost in battle: its icon after the effect.
@@ -1951,6 +1952,10 @@ impl Menu {
     }
 }
 
+/// Room for what an item does, in letters: an accessory with two scrolls
+/// says the most.
+const EFFECT: usize = 48;
+
 /// Where the menu's window goes on `d`.
 fn window<D: DrawTarget<Color = Rgb565>>(d: &D) -> Rectangle {
     let size = d.bounding_box().size;
@@ -1974,15 +1979,16 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     let width = area.size.width - 6;
     let columns = ((width - 12) / CHAR.width) as usize;
     let description = || dialogue::lines(def.description, columns);
-    let mut effect = heapless::String::<24>::new();
+    let mut effect = heapless::String::<EFFECT>::new();
     def.write_effect(&mut effect);
+    let does = || dialogue::lines(&effect, columns);
     let effects = || {
         party
             .iter()
             .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))))
     };
     // As tall as what's in it, in the middle of the menu.
-    let rows = description().count() as i32 + i32::from(!effect.is_empty());
+    let rows = (description().count() + does().count()) as i32;
     let changes = effects()
         .map(|(.., others)| 1 + others.len() as i32)
         .sum::<i32>();
@@ -2009,16 +2015,16 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
         ui::text(d, text, Point::new(left, y), WHITE)?;
         y += line;
     }
-    if !effect.is_empty() {
-        ui::text(d, &effect, Point::new(left, y), GREY)?;
-        // A dish's boost in battle: its icon after the effect.
-        if let Some(boost) = def.boost {
-            let end = left + effect.len() as i32 * CHAR.width as i32 + 2;
-            boost
-                .icon()
-                .draw_fit(d, Point::new(end, y - 1), Size::new(ICON, ICON))?;
-        }
+    let mut end = left;
+    for text in does() {
+        ui::text(d, text, Point::new(left, y), GREY)?;
+        end = left + text.len() as i32 * CHAR.width as i32 + 2;
         y += line;
+    }
+    // A dish's boost in battle: its icon after the effect.
+    if let Some(boost) = def.boost {
+        let at = Point::new(end, y - line - 1);
+        boost.icon().draw_fit(d, at, Size::new(ICON, ICON))?;
     }
     if changes > 0 {
         divider(d, &window, y + 1)?;
@@ -2245,11 +2251,11 @@ fn draw_status<D: DrawTarget<Color = Rgb565>>(
     // Two columns: HP, MP; attack, defence, speed with gear.
     let rows = [
         (
-            format_args!("HP {}/{}", stats.hp, stats.max_hp),
+            format_args!("HP {}/{}", stats.hp, stats.most_hp()),
             Stat::Attack,
         ),
         (
-            format_args!("MP {}/{}", stats.mp, stats.max_mp),
+            format_args!("MP {}/{}", stats.mp, stats.most_mp()),
             Stat::Defense,
         ),
         (format_args!(""), Stat::Speed),
@@ -2753,7 +2759,7 @@ fn draw_skills<D: DrawTarget<Color = Rgb565>>(
     let mut s = heapless::String::<12>::new();
     let at = Point::new(left + 20, top + 10);
     ui::text(d, "MP", at, GREY)?;
-    let _ = write!(s, "{}/{}", stats.mp, stats.max_mp);
+    let _ = write!(s, "{}/{}", stats.mp, stats.most_mp());
     ui::text(d, &s, at + Point::new(3 * char, 0), WHITE)?;
 
     let lines = skill_lines(party, m);
@@ -2844,20 +2850,20 @@ enum About {
     Lent(usize),
     /// A piece they wear.
     Gear(usize),
-    /// A dark or bad scroll burned into what they wear, teaching nothing:
-    /// what it does to them.
-    Penalty(usize),
+    /// A scroll burned into what they wear, for what it does to them, not
+    /// a skill: dark, bad, or an accessory's.
+    Worn(usize),
     /// The bad scroll in their charm: as for one burned in, and how much
     /// is left of purifying it.
     Charm,
 }
 
-/// All about a dark or bad scroll, teaching nothing, in a window over
-/// `area` as [`draw_skill_details`] has it: its icon and name, its
+/// All about a scroll for what it does to whoever wears it, dark, bad or
+/// an accessory's, in a window over `area` as [`draw_skill_details`] has it: its icon and name, its
 /// description, what it does to whoever wears it, and where a skill's says
 /// how far it's learnt, "Cursed", or what it purifies into; in a charm,
 /// the AP left to purify it, `purifying`, a bar draining as it goes.
-fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
+fn draw_worn_details<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     area: &Rectangle,
     scroll: usize,
@@ -2868,7 +2874,10 @@ fn draw_penalty_details<D: DrawTarget<Color = Rgb565>>(
     let width = area.size.width - 6;
     let columns = ((width - 12) / CHAR.width) as usize;
     let mut effect = heapless::String::<32>::new();
-    def.write_effect(&mut effect);
+    match def.gives() {
+        true => _ = def.write_passive(&mut effect),
+        false => def.write_effect(&mut effect),
+    }
     let mut status = heapless::String::<32>::new();
     let color = match def.purifies {
         Some(clean) => {
@@ -2982,10 +2991,10 @@ fn draw_skill_details<D: DrawTarget<Color = Rgb565>>(
             None => return Ok(()),
         },
         About::Gear(_) => return Ok(()),
-        About::Penalty(scroll) => return draw_penalty_details(d, area, scroll, None),
+        About::Worn(scroll) => return draw_worn_details(d, area, scroll, None),
         About::Charm => {
             return match stats.purifying() {
-                Some((scroll, left)) => draw_penalty_details(d, area, scroll, Some(left)),
+                Some((scroll, left)) => draw_worn_details(d, area, scroll, Some(left)),
                 None => Ok(()),
             };
         }
@@ -3698,7 +3707,7 @@ mod tests {
         // Y: all about it, as for a scroll that teaches.
         press(&mut menu, Y, &mut inventory, &mut party);
         let blood = item("blood-scroll");
-        assert!(menu.details && menu.about == About::Penalty(blood));
+        assert!(menu.details && menu.about == About::Worn(blood));
         let mut does = Message::new();
         ITEMS[blood].write_effect(&mut does);
         assert_eq!(does, "Techs cost 2x MP, in HP");
@@ -3801,7 +3810,7 @@ mod tests {
             press(&mut menu, DOWN, &mut inventory, &mut party);
         }
         press(&mut menu, Y, &mut inventory, &mut party);
-        assert!(menu.details && menu.about == About::Penalty(sloth));
+        assert!(menu.details && menu.about == About::Worn(sloth));
         assert_eq!(ITEMS[sloth].purifies, Some(item("haste-scroll") as u16));
         // The Brawl Band's Leak.
         let band = item("brawl-band");

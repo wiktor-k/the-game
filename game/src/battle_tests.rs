@@ -981,11 +981,77 @@ fn leak_drips_mp() {
     assert_eq!(game.party[0].mp, 0);
 }
 
-/// The Sprout Band's Regen Scroll and the Dew Ring's Dew Scroll: a
-/// tenth of the most HP or MP back at each turn in battle; never more
-/// than the most, nor on the map.
+/// The Hero in battle with a monster that only casts fire at him, `gear`
+/// on, HP enough for long.
+fn burnt_wearing(gear: Option<&str>) -> Game {
+    use crate::{items::Spell, npc::Op};
+    let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
+    if let Some(gear) = gear {
+        let worn = item_index(gear);
+        game.inventory[worn] = 1;
+        game.party[0].use_item(&mut game.inventory, worn);
+    }
+    (game.party[0].hp, game.party[0].max_hp) = (999, 999);
+    game.update(Buttons::default());
+    gather(&mut game);
+    let fighting = game.battle.as_mut().unwrap();
+    fighting.set_def(
+        0,
+        Box::leak(Box::new(crate::battle::MonsterDef {
+            ops: &[Op::Spell(Spell::Fire, 40), Op::End],
+            turn: Some(0),
+            dead: None,
+            ..assets::MONSTERS[0]
+        })),
+    );
+    fighting.set_enemy_hp(0, 999);
+    game
+}
+
+/// Scrolls that teach in a weapon help, burned into an accessory: Fire's
+/// halves fire, no other element.
 #[test]
-fn passive_scrolls_give_back_in_battle() {
+fn a_worn_scroll_halves_its_element() {
+    let lost = |gear| {
+        let mut game = burnt_wearing(gear);
+        fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
+        999 - game.party[0].hp
+    };
+    assert_eq!(lost(None), 40);
+    assert_eq!(lost(Some("ember-ring")), 20);
+    assert_eq!(lost(Some("storm-ring")), 40, "that's for thunder");
+}
+
+/// The Glass Scroll worn: some of a monster's spells come back at it,
+/// others don't.
+#[test]
+fn a_worn_glass_scroll_bounces_some_spells() {
+    let mut game = burnt_wearing(Some("glass-charm"));
+    let left = |game: &Game| (game.party[0].hp, game.battle.as_ref().unwrap().enemy_hp(0));
+    fight_until(&mut game, &DEFEND, |game| {
+        let (hero, monster) = left(game);
+        hero < 999 && monster < 999
+    });
+    let (hero, monster) = left(&game);
+    assert!(hero < monster, "one in four, but {hero} against {monster}");
+}
+
+/// The Haste Scroll worn: hasted as the battle starts, for as long as by a
+/// dish.
+#[test]
+fn a_worn_haste_scroll_starts_hasted() {
+    let boost = |game: &Game| game.battle.as_ref().unwrap().boost(0);
+    assert_eq!(boost(&burnt_wearing(None)), None);
+    let mut game = burnt_wearing(Some("gull-feather"));
+    assert_eq!(boost(&game), Some(crate::items::Boost::Haste));
+    fight_until(&mut game, &DEFEND, |game| boost(game).is_none());
+}
+
+/// The Sprout Band's Care Scroll and the Dew Ring's Sap Scroll: a tenth
+/// of the most HP or MP back at each turn in battle; never more than the
+/// most, nor on the map.
+#[test]
+fn worn_scrolls_give_back_in_battle() {
     for (gear, mp) in [("sprout-band", false), ("dew-ring", true)] {
         let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
         let worn = item_index(gear);

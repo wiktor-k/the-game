@@ -26,11 +26,8 @@ Well defined: each is built once the owner says go. None now.
 
 - Bad gear (designed 2026-12-05; burned scrolls and cursed gear are done):
   - Descriptions warn: plain for good gear, a subtle hint for bad.
-  - Good gear, the rest: Mind and Life (max MP and HP) burned into
-    accessories.
   - Ideas, later: weapons teach, armor guards, accessories change you.
-    Burned spells in accessories give a passive (Care: Regen, Mirror:
-    auto-Reflect, Scan: foes' HP bars), not stacking. Weapons may lend
+    Weapons may lend
     a burned spell or technique (signature moves); one burned and one
     socketed of the same: cast in full now, learnt at its own pace.
     Customizing via recipes at an NPC (Plain Ring, no slots, + Care

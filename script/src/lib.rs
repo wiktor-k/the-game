@@ -1730,8 +1730,8 @@ const MAX_BURNED: usize = 2;
 /// a bad scroll's stat penalty too, after the good ones: with
 /// `sloth-scroll`, SPD -3 besides. A bad scroll's Leak is the game's, in
 /// battle.
-/// Only scrolls of a gain to attack, defense or speed burn into one, two
-/// stats at most with its own; into a weapon, only dark ones, for now.
+/// Scrolls of a gain or with a passive burn into one, two stats at most
+/// with its own; a passive's, and a gain to HP or MP, are the game's.
 pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
     for i in 0..items.len() {
         // Each burned scroll: whether it's dark, its skill or what's bad
@@ -1746,8 +1746,8 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                     .and_then(|scroll| scroll.teaches.as_deref())
                     .and_then(|t| skills.iter().find(|s| s.id == t))
                     .map(|s| s.kind);
-                // Dark, or more AP: into a weapon, teaching nothing; or a
-                // passive one, into an accessory.
+                // Dark, or more AP: into a weapon, teaching nothing; or one
+                // with a passive, into an accessory.
                 let dark = scroll.is_some_and(|s| s.curse.is_some() || s.ap_times.is_some());
                 let passive = scroll.is_some_and(|s| s.passive.is_some());
                 (id.clone(), dark, passive, kind, scroll.and_then(|s| s.bad))
@@ -1768,8 +1768,8 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                 format!(
                     "{gear}: {id} can't be burned in: only dark scrolls, those giving \
                      more AP, and those that teach a spell or technique, go into a weapon, \
-                     and scrolls raising attack, defense or speed, or bad ones, into an \
-                     accessory"
+                     and scrolls raising a stat, bad ones, or those with a (passive …), \
+                     into an accessory"
                 )
             };
             let more = || format!("{gear}: more than two stats");
@@ -1786,6 +1786,7 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                     Some((other, m)) if other == stat => *m += *gain as i16,
                     Some(_) => return Err(more()),
                 },
+                (Slot::Accessory, Some(SkillKind::Gain(..)), _) => {}
                 (Slot::Accessory, _, Some(Bad::Leak(_))) => {}
                 (Slot::Accessory, _, Some(Bad::Stat(stat, by))) => match also {
                     _ if raised == stat && *n > 0 => {
@@ -1798,10 +1799,10 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                 _ => return Err(wrong()),
             }
         }
-        // Bad gear: something good about it too, its own stat or a scroll's.
+        // Bad gear: something good about it too, its own stat or a scroll.
         let bad = burned.iter().any(|(.., bad)| bad.is_some());
-        let passive = burned.iter().any(|&(_, _, passive, ..)| passive);
-        if bad && !passive && matches!(effect, Effect::Equip(_, _, 0)) {
+        let good = burned.iter().any(|(.., bad)| bad.is_none());
+        if bad && !good && matches!(effect, Effect::Equip(_, _, 0)) {
             return Err(format!("{gear}: a bad scroll needs a good one beside it"));
         }
     }
@@ -1818,13 +1819,32 @@ pub enum Bad {
     Stat(Stat, i8),
 }
 
-/// What a passive scroll gives whoever wears it, burned into an
-/// accessory: at each of their turns in battle, so much in a hundred of
-/// their most HP or MP; the names match the game's `items::Passive`.
+/// What a scroll gives whoever wears it, burned into an accessory, where
+/// in a weapon it teaches; the names match the game's `items::Passive`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Passive {
+    /// At each of their turns in battle, so much in a hundred of their
+    /// most HP or MP back.
     Hp(u8),
     Mp(u8),
+    /// This element's damage halved.
+    Resist(Spell),
+    /// A monster's spell bounced back, so many times in a hundred.
+    Mirror(u8),
+    /// A dish's boost as a battle starts.
+    Boost(Boost),
+    /// The monsters' HP bars.
+    Scan,
+}
+
+impl Passive {
+    pub fn to_rust(self) -> String {
+        match self {
+            Passive::Resist(spell) => format!("Passive::Resist(Spell::{spell:?})"),
+            Passive::Boost(boost) => format!("Passive::Boost(Boost::{boost:?})"),
+            other => format!("Passive::{other:?}"),
+        }
+    }
 }
 
 /// What a dark scroll does to whoever wears it, burned into their weapon;
@@ -1855,8 +1875,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  optionally followed by (price n), (teaches skill) or, for a dark scroll, \
                  (curse (blood n)) or (curse (recoil n)), for a bad one, \
                  (bad (leak n)) or (bad (speed -n)) (or attack, defense) and \
-                 (purifies scroll), for one giving more AP, (ap-times n), for a passive \
-                 one, (passive (hp n)) or (passive (mp n)), for what heals, \
+                 (purifies scroll), for one giving more AP, (ap-times n), for one \
+                 that teaches, what it gives in an accessory, (passive what), hp n, mp n, \
+                 resist element, mirror n, boost name or scan, for what heals, \
                  (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big)"
             )
         };
@@ -1910,6 +1931,14 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     passive = Some(match form(what)? {
                         ("hp", [n], _) => Passive::Hp(int(n, 1..=50)? as u8),
                         ("mp", [n], _) => Passive::Mp(int(n, 1..=50)? as u8),
+                        ("mirror", [n], _) => Passive::Mirror(int(n, 1..=100)? as u8),
+                        ("resist", [spell], _) => {
+                            Passive::Resist(Spell::named(symbol(spell)?).ok_or_else(usage)?)
+                        }
+                        ("boost", [name], _) => {
+                            Passive::Boost(Boost::named(symbol(name)?).ok_or_else(usage)?)
+                        }
+                        ("scan", [], _) => Passive::Scan,
                         _ => return Err(usage()),
                     });
                 }
@@ -2085,28 +2114,25 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             cursed.is_some(),
             bad.is_some(),
             ap_times.is_some(),
-            passive.is_some(),
             empty,
         ];
         let one = kinds.iter().filter(|&&k| k).count() == 1;
         if effect == Effect::Scroll && (!one || price.is_some()) {
             return Err(format!(
                 "line {line}: a scroll needs (teaches skill) or, a dark one, (curse …), \
-                 a bad one, (bad …), one giving more AP, (ap-times n), a passive one, \
-                 (passive (hp n)) or (passive (mp n)), or the Empty Scroll, (empty); and \
-                 isn't sold"
+                 a bad one, (bad …), one giving more AP, (ap-times n), or the Empty \
+                 Scroll, (empty); and isn't sold"
             ));
         }
-        let scrolls_only = [
-            cursed.is_some(),
-            bad.is_some(),
-            ap_times.is_some(),
-            passive.is_some(),
-            empty,
-        ];
+        let scrolls_only = [cursed.is_some(), bad.is_some(), ap_times.is_some(), empty];
         if effect != Effect::Scroll && scrolls_only.contains(&true) {
             return Err(format!(
                 "line {line}: only a scroll is dark, bad or gives more AP"
+            ));
+        }
+        if passive.is_some() && teaches.is_none() {
+            return Err(format!(
+                "line {line}: only a scroll that teaches has a (passive …)"
             ));
         }
         if bad.is_some() != purifies.is_some() {
@@ -6312,7 +6338,7 @@ mod tests {
             (item rock-scroll "R" "r.png" scroll "" (teaches rock))
             (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
             (item twice-scroll "T" "t.png" scroll "" (ap-times 2))
-            (item sprout-scroll "S" "s.png" scroll "" (passive (hp 10)))
+            (item heal-scroll "H" "h.png" (heal 40) "" (teaches rock) (passive (hp 10)))
             (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
             (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
         let gear = |gear: &str| {
@@ -6343,7 +6369,11 @@ mod tests {
         assert!(
             err("(accessory (speed 1) (defense 1) (burned fury-scroll))").contains("two stats")
         );
-        assert!(err("(accessory (burned life-scroll))").contains("can't be burned in"));
+        // HP, a passive: nothing of theirs is a stat.
+        for good in ["life-scroll", "heal-scroll"] {
+            let worn = gear(&format!("(accessory (burned {good}))"));
+            assert_eq!(worn, ring(Stat::Defense, 0, None), "{good}");
+        }
         assert!(err("(accessory (burned rock-scroll))").contains("can't be burned in"));
         assert!(
             err("(accessory (burned fury-scroll fury-scroll wall-scroll))").contains("2 at most")
@@ -6357,13 +6387,19 @@ mod tests {
         assert!(err("(accessory (burned twice-scroll))").contains("can't be burned in"));
         let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (ap-times 2))"#).unwrap_err();
         assert!(wrong.contains("only a scroll"), "{wrong}");
-        // Passive: accessories only, even beside a bad one.
-        assert!(gear("(accessory (burned sprout-scroll))").is_ok());
-        assert!(gear("(accessory (burned sprout-scroll leak-scroll))").is_ok());
-        assert!(
-            err("(weapon (attack 1) (slots 1) (burned sprout-scroll))")
-                .contains("can't be burned in")
-        );
+        // One with a passive makes up for a bad one.
+        assert!(gear("(accessory (burned heal-scroll leak-scroll))").is_ok());
+        let passive = |what: &str| {
+            let src = format!(r#"(item a "A" "a.png" scroll "" (teaches x) (passive {what}))"#);
+            items(&src).map(|items| items[0].passive.unwrap())
+        };
+        assert_eq!(passive("(resist fire)"), Ok(Passive::Resist(Spell::Fire)));
+        assert_eq!(passive("(boost haste)"), Ok(Passive::Boost(Boost::Haste)));
+        assert_eq!(passive("(mirror 25)"), Ok(Passive::Mirror(25)));
+        assert_eq!(passive("(scan)"), Ok(Passive::Scan));
+        assert!(passive("(resist leaf)").is_err() && passive("(luck 2)").is_err());
+        let alone = items(r#"(item a "A" "a.png" scroll "" (passive (hp 10)))"#);
+        assert!(alone.is_err(), "teaches nothing");
         // Bad gear: the good scroll's gain, a bad one's penalty besides,
         // whichever is first; a Leak is the game's.
         let anklet = (

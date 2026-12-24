@@ -209,8 +209,8 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
     let share = |a: u16, b: u16| u32::from(a) * 100 / u32::from(b.max(1));
     // Someone low.
     let low = (0..party.len())
-        .filter(|&i| party[i].hp > 0 && share(party[i].hp, party[i].max_hp) < HEAL_BELOW)
-        .min_by_key(|&i| share(party[i].hp, party[i].max_hp));
+        .filter(|&i| party[i].hp > 0 && share(party[i].hp, party[i].most_hp()) < HEAL_BELOW)
+        .min_by_key(|&i| share(party[i].hp, party[i].most_hp()));
     if let Some(i) = low {
         if let Some(&s) = skills
             .iter()
@@ -231,8 +231,8 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
         return Choice::Item(item, Fighter::Party(i));
     }
     // Out of MP.
-    if me.max_mp > 0
-        && share(me.mp, me.max_mp) < DRINK_BELOW
+    if me.most_mp() > 0
+        && share(me.mp, me.most_mp()) < DRINK_BELOW
         && let Some(item) = has(|e| matches!(e, Effect::Mp(_)))
     {
         return Choice::Item(item, Fighter::Party(m));
@@ -348,8 +348,8 @@ fn fight(
         won,
         turns,
         ticks,
-        hp: sum(|s| s.hp) * 100 / sum(|s| s.max_hp),
-        mp: sum(|s| s.mp) * 100 / sum(|s| s.max_mp),
+        hp: sum(|s| s.hp) * 100 / sum(|s| s.most_hp()),
+        mp: sum(|s| s.mp) * 100 / sum(|s| s.most_mp()),
         foe: if won == Some(true) { 0 } else { foe },
         used,
     }
@@ -425,8 +425,8 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
             format!(
                 "{} (HP {}, MP {}, ATK {}, DEF {})",
                 s.name,
-                s.max_hp,
-                s.max_mp,
+                s.most_hp(),
+                s.most_mp(),
                 s.get(Stat::Attack),
                 s.get(Stat::Defense)
             )
@@ -589,7 +589,7 @@ fn shop(
 /// A night's sleep: everyone's HP and MP back.
 fn sleep(party: &mut Party) {
     for stats in party.iter_mut() {
-        (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);
+        (stats.hp, stats.mp) = (stats.most_hp(), stats.most_mp());
     }
 }
 
@@ -677,7 +677,7 @@ fn journey(
     let fights = (0..player.laps).flat_map(|_| way.foes.iter());
     for (k, (map, foes)) in fights.enumerate() {
         let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
-        let most: u32 = party.iter().map(|s| u32::from(s.max_hp)).sum();
+        let most: u32 = party.iter().map(|s| u32::from(s.most_hp())).sum();
         if k > 0 && k % way.foes.len() == 0 {
             rest(None, &mut party, &mut bag, &mut gold);
         } else if hp * 2 < most {
@@ -827,8 +827,8 @@ fn journeys() {
                     out,
                     "{}: HP {}, MP {}, ATK {}, DEF {}",
                     stats.name,
-                    of(|s| s.max_hp),
-                    of(|s| s.max_mp),
+                    of(|s| s.most_hp()),
+                    of(|s| s.most_mp()),
                     of(|s| s.get(Stat::Attack)),
                     of(|s| s.get(Stat::Defense))
                 );

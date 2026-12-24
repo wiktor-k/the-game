@@ -55,3 +55,6 @@ Drawn or changed for this game, in the pack's style:
   `Items/Object/ClubCard.png`: recoloured from the pack's, and from ours.
 - `Actor/Animal/CatWhite`: the pack's two cats, cut to the 32×16 of its
   other animals.
+- `Items/Gear/RingCoral.png`, `RingEmber.png`, `RingPearl.png` and
+  `RingStorm.png`: `Ring.png` recoloured; `CharmGlass.png`: `Charm.png`;
+  `Spyglass.png`: drawn.

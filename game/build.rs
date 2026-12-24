@@ -659,7 +659,7 @@ fn main() {
                 .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
             item.ap_times.unwrap_or(1),
             item.passive
-                .map_or("None".into(), |p| format!("Some(Passive::{p:?})")),
+                .map_or("None".into(), |p| format!("Some({})", p.to_rust())),
             item.empty,
             item.catches,
             item.rod,

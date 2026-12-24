@@ -398,8 +398,12 @@ impl Play {
                 }
             }
             Does::FullHp(want) => {
-                let hp: Vec<(u16, u16)> =
-                    self.game.party.iter().map(|s| (s.hp, s.max_hp)).collect();
+                let hp: Vec<(u16, u16)> = self
+                    .game
+                    .party
+                    .iter()
+                    .map(|s| (s.hp, s.most_hp()))
+                    .collect();
                 match hp.iter().all(|&(hp, max)| hp == max) == want {
                     true => Ok(()),
                     false => Err(format!("HP {hp:?}")),

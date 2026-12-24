@@ -21,7 +21,7 @@ use crate::{
     cards, case,
     dialogue::lines,
     flute::{self, SongEffect},
-    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Slot, Spell, Stat},
+    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Passive, Slot, Spell, Stat},
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Op},
     skills::{self, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, heals, heals_all},
@@ -991,6 +991,14 @@ impl Battle {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
         }
+        // A boost to start with, from a scroll worn.
+        for (m, stats) in party.iter().enumerate() {
+            for passive in stats.passives() {
+                if let Passive::Boost(boost) = passive {
+                    battle.give_boost(m, boost, false);
+                }
+            }
+        }
         // A boss's weak point comes with it, halfway to the party.
         let spots = &battle.spots[..party.len().clamp(1, MAX_PARTY)];
         let party_at = spots.iter().fold(Point::zero(), |sum, &p| sum + p) / spots.len() as i32;
@@ -1249,7 +1257,7 @@ impl Battle {
         let y = area.top_left.y + 4;
         ui::text(d, stats.name, Point::new(left, y), WHITE)?;
         let mut s = heapless::String::<12>::new();
-        let _ = write!(s, "{}/{}", stats.mp, stats.max_mp);
+        let _ = write!(s, "{}/{}", stats.mp, stats.most_mp());
         ui::text_right(d, &s, Point::new(right, y), WHITE)?;
         let label = right - (s.len() as i32 + 1) * CHAR.width as i32;
         ui::text_right(d, "MP", Point::new(label, y), GREY)?;
@@ -1757,12 +1765,20 @@ impl Battle {
     }
 
     /// Who a spell cast by `caster` at party member `m` lands on: behind a
-    /// Mirror, it bounces back to whoever cast it.
-    fn bounce(&mut self, m: usize, caster: Fighter) -> Fighter {
-        if self.mirrors[m] == 0 || caster == Fighter::Party(m) {
-            return Fighter::Party(m);
+    /// Mirror, it bounces back to whoever cast it; a monster's now and then
+    /// off a scroll they wear, too.
+    fn bounce(&mut self, m: usize, caster: Fighter, party: &Party) -> Fighter {
+        let mirror = self.mirrors[m] > 0 && caster != Fighter::Party(m);
+        let worn = party[m].passives().find_map(|passive| match passive {
+            Passive::Mirror(n) => Some(u32::from(n)),
+            _ => None,
+        });
+        let monsters = matches!(caster, Fighter::Enemy(_));
+        if mirror || (monsters && worn.is_some_and(|n| self.roll() % 100 < n)) {
+            caster
+        } else {
+            Fighter::Party(m)
         }
-        caster
     }
 
     /// What a scroll left on monster `e`.
@@ -1877,25 +1893,25 @@ impl Battle {
             let stats = &mut party[m];
             if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp > 0 {
                 let tenth = if self.sung(m) { 20 } else { 10 };
-                let regen = (stats.max_hp / tenth).max(1);
-                stats.hp = stats.hp.saturating_add(regen).min(stats.max_hp);
+                let regen = (stats.most_hp() / tenth).max(1);
+                stats.hp = stats.hp.saturating_add(regen).min(stats.most_hp());
                 self.popup(self.spots[m], regen, Number::Hp);
             }
         }
-        // Passive scrolls worn: HP and MP back.
+        // Scrolls worn in an accessory: HP and MP back.
         if let Fighter::Party(m) = next
             && party[m].hp > 0
         {
-            let (hp, mp) = party[m].passive();
+            let (hp, mp) = party[m].trickle();
             let stats = &mut party[m];
-            let hp = (u32::from(stats.max_hp) * u32::from(hp) / 100) as u16;
-            let mp = (u32::from(stats.max_mp) * u32::from(mp) / 100) as u16;
+            let hp = (u32::from(stats.most_hp()) * u32::from(hp) / 100) as u16;
+            let mp = (u32::from(stats.most_mp()) * u32::from(mp) / 100) as u16;
             if hp > 0 {
-                stats.hp = stats.hp.saturating_add(hp).min(stats.max_hp);
+                stats.hp = stats.hp.saturating_add(hp).min(stats.most_hp());
                 self.popup(self.spots[m], hp, Number::Hp);
             }
             if mp > 0 {
-                stats.mp = stats.mp.saturating_add(mp).min(stats.max_mp);
+                stats.mp = stats.mp.saturating_add(mp).min(stats.most_mp());
                 self.popup(self.spots[m], mp, Number::Mp);
             }
         }
@@ -2151,7 +2167,7 @@ impl Battle {
                 party[member].lean_with(skill, skills::CAST_STEP);
                 let mut healed = 0;
                 for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
-                    stats.hp = stats.hp.saturating_add(power).min(stats.max_hp);
+                    stats.hp = stats.hp.saturating_add(power).min(stats.most_hp());
                     self.popup(self.spots[m], power, Number::Hp);
                     healed |= 1 << m;
                 }
@@ -2177,7 +2193,7 @@ impl Battle {
             (Kind::Boost(boost), Fighter::Party(m)) => {
                 party[member].lean_with(skill, skills::CAST_STEP);
                 party[member].practise(skill, MIRROR_PRACTICE);
-                let Fighter::Party(m) = self.bounce(m, Fighter::Party(member)) else {
+                let Fighter::Party(m) = self.bounce(m, Fighter::Party(member), party) else {
                     return None;
                 };
                 self.give_boost(m, boost, false);
@@ -2189,13 +2205,13 @@ impl Battle {
                 Some(Sfx::Heal)
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
-                let Fighter::Party(m) = self.bounce(m, Fighter::Party(member)) else {
+                let Fighter::Party(m) = self.bounce(m, Fighter::Party(member), party) else {
                     return None;
                 };
                 party[member].lean_with(skill, skills::CAST_STEP);
                 let healed = &mut party[m];
                 let hp = healed.hp;
-                healed.hp = healed.hp.saturating_add(power).min(healed.max_hp);
+                healed.hp = healed.hp.saturating_add(power).min(healed.most_hp());
                 let gave = party[m].hp - hp;
                 self.practise(party, gave);
                 // What it gives, even past their max.
@@ -3091,6 +3107,10 @@ impl Battle {
                             sound = Some(spell_fx(spell).1);
                         }
                         if ticks == REFLECT_LAND {
+                            let damage = match caster {
+                                Fighter::Party(m) => party[m].resisted(spell, damage),
+                                Fighter::Enemy(_) => damage,
+                            };
                             self.land(mirror, caster, damage, party);
                             sound = Some(Sfx::Hit);
                         }
@@ -3105,7 +3125,7 @@ impl Battle {
                     Act::Revive { .. } => {}
                     Act::Mend { member, hp } => {
                         let stats = &mut party[member];
-                        stats.hp = stats.hp.saturating_add(hp).min(stats.max_hp);
+                        stats.hp = stats.hp.saturating_add(hp).min(stats.most_hp());
                         self.popup(self.spots[member], hp, Number::Hp);
                         let heal = Act::Heal {
                             party: 1 << member,
@@ -3119,7 +3139,7 @@ impl Battle {
                     Act::Wheel { hp, .. } if ticks >= WHEEL_TICKS => {
                         let mut healed = 0;
                         for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
-                            stats.hp = stats.hp.saturating_add(hp).min(stats.max_hp);
+                            stats.hp = stats.hp.saturating_add(hp).min(stats.most_hp());
                             self.popup(self.spots[m], hp, Number::Hp);
                             healed |= 1 << m;
                         }
@@ -3358,7 +3378,7 @@ impl Battle {
             // A Mirror on it: nothing.
             (Fighter::Party(m), Fighter::Enemy(e)) if self.enemies[e].mirror == 0 => {
                 let had = party[m].mp;
-                party[m].mp = had.saturating_add(mp).min(party[m].max_mp);
+                party[m].mp = had.saturating_add(mp).min(party[m].most_mp());
                 let drawn = party[m].mp - had;
                 self.practise(party, drawn);
                 self.popup(self.spots[m], mp, Number::Mp);
@@ -3853,7 +3873,7 @@ impl Battle {
                 Some(_) => target,
                 None => most.unwrap_or(target),
             };
-            let target = self.bounce(target, Fighter::Enemy(e));
+            let target = self.bounce(target, Fighter::Enemy(e), party);
             let anim = SPELL_ANIMS[Spell::Ice as usize];
             return self.stage(anim, Fighter::Enemy(e), target, Impact::sap(mp));
         }
@@ -3911,7 +3931,7 @@ impl Battle {
                 // A scroll, an item, goes through a Mirror.
                 let target = match scroll {
                     Some(_) => Fighter::Party(target),
-                    None => self.bounce(target, Fighter::Enemy(e)),
+                    None => self.bounce(target, Fighter::Enemy(e), party),
                 };
                 let anims = match scroll {
                     Some(_) => SCROLL_ANIMS,
@@ -4203,7 +4223,8 @@ impl Battle {
         }
     }
 
-    /// A spell lands, or a part of it. On a monster, its element counts,
+    /// A spell lands, or a part of it. On one of the party, what they wear
+    /// may halve it. On a monster, its element counts,
     /// and if it hurt, the `last` of it may leave a status
     /// ([`STATUS_CHANCE`]), but not on a boss.
     fn spell_lands(
@@ -4216,14 +4237,19 @@ impl Battle {
     ) {
         let damage = self.spread(damage);
         // A monster's own, bounced back, counts its element too.
-        let Fighter::Enemy(e) = target else {
-            self.land(who, target, damage, party);
-            return;
+        let e = match target {
+            Fighter::Enemy(e) => e,
+            Fighter::Party(m) => {
+                let damage = party[m].resisted(spell, damage);
+                self.land(who, target, damage, party);
+                return;
+            }
         };
         // Its Mirror sends the party's back at whoever cast it.
         if self.enemies[e].mirror > 0
-            && let Fighter::Party(_) = who
+            && let Fighter::Party(m) = who
         {
+            let damage = party[m].resisted(spell, damage);
             self.land(target, who, damage, party);
             return;
         }
@@ -4782,25 +4808,28 @@ impl Battle {
         d: &mut D,
         party: &Party,
     ) -> Result<(), D::Error> {
-        // A bar under each of the party: green, yellow below half, red
-        // below a quarter. Not while running off.
+        // A bar under each of the party, and with a Scan Scroll worn, under
+        // the monsters. Not while running off.
         if !matches!(self.phase, Phase::Fled(_)) {
             for (m, stats) in party.iter().enumerate() {
                 let at = self.spots[m] + self.look(Fighter::Party(m), party).offset;
-                // A pixel below the sprite, a pixel in from its sides so
-                // neighbours' bars don't touch.
-                let frame = Rectangle::new(at + Point::new(1, 17), Size::new(14, 4));
-                d.fill_solid(&frame, Rgb565::BLACK)?;
-                let max = u32::from(stats.max_hp.max(1));
-                let hp = u32::from(stats.hp);
-                let color = match hp * 4 / max {
-                    0 => ui::RED,
-                    1 => ui::YELLOW,
-                    _ => ui::GREEN,
-                };
-                let full = (hp * 12).div_ceil(max);
-                let bar = Rectangle::new(frame.top_left + Point::new(1, 1), Size::new(full, 2));
-                d.fill_solid(&bar, color)?;
+                draw_health(d, at + Point::new(8, 17), stats.hp, stats.most_hp())?;
+            }
+            if party
+                .iter()
+                .any(|s| s.passives().any(|p| p == Passive::Scan))
+            {
+                for (e, enemy) in self.enemies.iter().enumerate() {
+                    if enemy.hp > 0 && !enemy.weak {
+                        let who = Fighter::Enemy(e);
+                        let body = self.body(who).translate(self.look(who, party).offset);
+                        let below = Point::new(
+                            body.center().x + 1,
+                            body.top_left.y + body.size.height as i32 + 1,
+                        );
+                        draw_health(d, below, enemy.hp, enemy.max_hp)?;
+                    }
+                }
             }
         }
         let above = |at: Point| at + Point::new(8, -3);
@@ -5184,7 +5213,7 @@ impl Battle {
                     0 => 0,
                     hp => hp
                         .saturating_add(caster.power(skill, progress))
-                        .min(stats.max_hp),
+                        .min(stats.most_hp()),
                 };
                 ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
             }
@@ -5448,6 +5477,28 @@ impl Battle {
         }
         Ok(())
     }
+}
+
+/// A bar of `hp` out of `max`, its top middle `at`: green, yellow below
+/// half, red below a quarter. As wide as a sprite but a pixel at its
+/// sides, so neighbours' don't touch.
+fn draw_health<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    hp: u16,
+    max: u16,
+) -> Result<(), D::Error> {
+    let frame = Rectangle::new(at - Point::new(7, 0), Size::new(14, 4));
+    d.fill_solid(&frame, Rgb565::BLACK)?;
+    let (hp, max) = (u32::from(hp), u32::from(max.max(1)));
+    let color = match hp * 4 / max {
+        0 => ui::RED,
+        1 => ui::YELLOW,
+        _ => ui::GREEN,
+    };
+    let full = (hp * 12).div_ceil(max);
+    let bar = Rectangle::new(frame.top_left + Point::new(1, 1), Size::new(full, 2));
+    d.fill_solid(&bar, color)
 }
 
 /// How a spell looks and sounds outside its animation: given to a

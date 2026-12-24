@@ -110,12 +110,23 @@ into a weapon only, teaching nothing: the scroll in the other slot gets
 battle's own. Y on it says what it does and "Burned in". The Study Tome
 has AP x2; nothing gives it yet.
 
-A passive scroll, `(passive (hp n))` or `(passive (mp n))`, burns into an
-accessory only: at each of the wearer's turns in battle, alive, n% of
-their most HP or MP comes back (`Stats::passive`, popups as healing
-does), never on the map. The Regen and Dew Scrolls give 10%, in the
-Sprout Band (behind the mine's spikes) and the Dew Ring (a secret chest
-in Ben's house, Scan★ shows it).
+A scroll that teaches in a weapon helps, burned into an accessory, while
+that's worn (`Stats::passives`): one of a stat gives as much of it, of HP
+or MP, more to have (`Stats::most_hp`, `most_mp`; `max_hp` is their own,
+as saved), and another what its `(passive …)` in `items.lisp` says:
+
+| `(passive …)` | Scroll | Gives |
+| ------------- | ------ | ----- |
+| `(hp n)`, `(mp n)` | Care, Sap | n% of their most back at each of their turns in battle, alive (`Stats::trickle`) |
+| `(resist element)` | Fire, Ice, Bolt, Rock | the element's damage halved (`Stats::resisted`) |
+| `(mirror n)` | Glass | a monster's spell at them bounces back at it, n times in a hundred (`Battle::bounce`) |
+| `(boost name)` | Haste | the dish's boost as a battle starts |
+| `(scan)` | Scan | a bar of HP under each monster |
+
+Techniques', Steal's and Card's have none, so they can't be burned into
+one. The Sprout Band (Care, behind the mine's spikes) and the Dew Ring
+(Sap, a secret chest in Ben's house, Scan★ shows it) are such, and those
+found in Shiohama. No accessory has an open slot for one.
 
 An accessory with `(catches)` (the Ink Charm) has a slot for the Empty
 Scroll, `(empty)`, only, in the Equip tab as the Lotus Charm's (picker

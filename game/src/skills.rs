@@ -429,11 +429,11 @@ impl Stats {
         match growth {
             Growth::MaxHp => {
                 self.max_hp = change(self.max_hp).max(1);
-                self.hp = change(self.hp).min(self.max_hp);
+                self.hp = change(self.hp).min(self.most_hp());
             }
             Growth::MaxMp => {
                 self.max_mp = change(self.max_mp);
-                self.mp = change(self.mp).min(self.max_mp);
+                self.mp = change(self.mp).min(self.most_mp());
             }
             Growth::Stat(Stat::Attack) => self.attack = change(self.attack),
             Growth::Stat(Stat::Defense) => self.defense = change(self.defense),

@@ -36,7 +36,8 @@
 ;   An accessory may have one or two scrolls raising attack, defense or
 ;   speed (like Wall) burned in, with or without a stat of its own: their
 ;   gains are its stats, lent while it's worn: (accessory (burned wall-scroll))
-;   is DEF +6; with (defense 2) first, DEF +8. Two stats at most. Bad gear
+;   is DEF +6; with (defense 2) first, DEF +8. Two stats at most. Others
+;   help in their own way there, see (passive …). Bad gear
 ;   has a bad scroll burned in beside a good one: its penalty too while
 ;   it's worn, the piece never changing. Only chests and monsters give gear
 ;   with scrolls burned in: no shop sells it. (accessory (slots 1)) has a
@@ -51,17 +52,22 @@
 ;   (about 17 letters fit); the line under it says what the effect does.
 ; - price: optional; what shops ask for it, and they buy it back for half.
 ; - (teaches skill): for a scroll, the skill from skills.lisp it teaches in a
-;   weapon's slot. A dark scroll has a curse instead: (curse (blood n)),
+;   weapon's slot. Burned into an accessory, it helps while that's worn: one
+;   teaching more of a stat, HP or MP gives as much of it, another what its
+;   (passive …) says: (hp n) or (mp n), n% of the wearer's most HP or MP
+;   back at each of their turns in battle; (resist fire), or ice, thunder or
+;   rock, that element's damage halved; (mirror n), a monster's spell at
+;   them bounced back n times in a hundred; (boost haste), or another
+;   dish's, as a battle starts; (scan), the monsters' HP bars. Without
+;   either, it can't be burned into one.
+;   A dark scroll has a curse instead: (curse (blood n)),
 ;   techniques cost n times their MP, in HP (never the last), and no MP;
 ;   (curse (recoil n)), one in n of the HP the wearer's blows take comes
 ;   back at them (never the last). A bad scroll has a penalty instead, and
 ;   the scroll it purifies into: (bad (leak n)), one in n of the wearer's
 ;   turns in battle, 1 MP lost; or (bad (speed -n)), attack or defense
 ;   too, so much less of it; and (purifies scroll), one that teaches. A
-;   scroll giving more AP has (ap-times n) instead, only burned in; a
-;   passive one, (passive (hp n)) or (passive (mp n)), burned into an
-;   accessory, gives n% of the wearer's most HP or MP back at each of their
-;   turns in battle. The Empty Scroll, (empty), goes in the slot of an
+;   scroll giving more AP has (ap-times n) instead, only burned in. The Empty Scroll, (empty), goes in the slot of an
 ;   accessory that catches, (accessory (catches)), and nowhere else.
 ;   Shops don't sell or buy items without one, like key items.
 ; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
@@ -253,24 +259,24 @@
 
 (item fire-scroll "Fire Scroll" "Object/ScrollFire.png" (fire 50)
   "Warm to the touch."
-  (price 40) (teaches fire))
+  (price 40) (teaches fire) (passive (resist fire)))
 
 (item ice-scroll "Ice Scroll" "Object/ScrollIce.png" (ice 60)
   "Frost on the edges."
-  (price 60) (teaches ice))
+  (price 60) (teaches ice) (passive (resist ice)))
 
 (item thunder-scroll "Bolt Scroll" "Object/ScrollThunder.png" (thunder 75)
   "It crackles."
-  (price 80) (teaches bolt))
+  (price 80) (teaches bolt) (passive (resist thunder)))
 
 (item rock-scroll "Rock Scroll" "Object/ScrollRock.png" (rock 55)
   "Heavy as a stone."
-  (price 70) (teaches rock))
+  (price 70) (teaches rock) (passive (resist rock)))
 
 ; Its id stays heal-scroll, for saves.
 (item heal-scroll "Care Scroll" "Object/ScrollPlant.png" (heal 40)
   "Smells of fresh herbs."
-  (price 50) (teaches heal))
+  (price 50) (teaches heal) (passive (hp 10)))
 
 ; Scrolls that only teach, in a weapon's slot: more of a stat for good, as
 ; often as one is learnt. Never sold; monsters drop them.
@@ -315,15 +321,15 @@
 
 (item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll
   "It shows your face back."
-  (teaches mirror))
+  (teaches mirror) (passive (mirror 25)))
 
 (item sap-scroll "Sap Scroll" "Object/ScrollIce.png" scroll
   "Thirsty paper, cold to the touch."
-  (teaches sap))
+  (teaches sap) (passive (mp 10)))
 
 (item haste-scroll "Haste Scroll" "Object/ScrollThunder.png" scroll
   "The ink looks still wet."
-  (teaches haste))
+  (teaches haste) (passive (boost haste)))
 
 ; Dark scrolls: burned into cursed gear, teaching nothing, never coming out.
 (item blood-scroll "Blood Scroll" "Object/ScrollDark.png" scroll
@@ -354,7 +360,7 @@
 
 (item scan-scroll "Scan Scroll" "Object/ScrollWritten.png" scroll
   "Eyes in the margins."
-  (teaches scan))
+  (teaches scan) (passive (scan)))
 
 (item petal-scroll "Petal Scroll" "Object/ScrollWritten.png" scroll
   "Pressed petals between the lines."
@@ -369,16 +375,6 @@
 (item triple-scroll "AP x3 Scroll" "Object/ScrollWritten.png" scroll
   "Three hands copied it."
   (ap-times 3))
-
-; Burned into an accessory: at each of the wearer's turns in battle, a
-; tenth of their most HP or MP back.
-(item regen-scroll "Regen Scroll" "Object/ScrollWritten.png" scroll
-  "Smells of spring."
-  (passive (hp 10)))
-
-(item dew-scroll "Dew Scroll" "Object/ScrollIce.png" scroll
-  "Cool to the touch."
-  (passive (mp 10)))
 
 ; In an accessory that catches, (accessory (catches)): a monster's spell
 ; or technique hitting its wearer turns it into the scroll of that, in
@@ -508,13 +504,43 @@
   "Drinks in what hits you."
   (price 200))
 
-(item sprout-band "Sprout Band" "Gear/Ring.png" (accessory (burned regen-scroll))
+(item sprout-band "Sprout Band" "Gear/Ring.png" (accessory (burned heal-scroll))
   "Wounds close as you fight."
   (price 150))
 
-(item dew-ring "Dew Ring" "Gear/Ring.png" (accessory (burned dew-scroll))
+(item dew-ring "Dew Ring" "Gear/Ring.png" (accessory (burned sap-scroll))
   "The mind clears as you fight."
   (price 150))
+
+; Shiohama's, for favours done and things found: scrolls that teach
+; elsewhere, helping whoever wears them.
+(item spyglass "Spyglass" "Gear/Spyglass.png" (accessory (burned scan-scroll))
+  "Brings the far side near."
+  (price 150))
+
+(item glass-charm "Glass Charm" "Gear/CharmGlass.png" (accessory (burned mirror-scroll))
+  "You can see yourself in it, waving back."
+  (price 200))
+
+(item gull-feather "Gull Feather" "Resource/feather.png" (accessory (burned haste-scroll))
+  "First to the fish, every time."
+  (price 200))
+
+(item coral-ring "Coral Ring" "Gear/RingCoral.png" (accessory (burned ice-scroll life-scroll))
+  "Grew in cold water, and minds it no more."
+  (price 200))
+
+(item storm-ring "Storm Ring" "Gear/RingStorm.png" (accessory (burned thunder-scroll dash-scroll))
+  "It hums before the rain."
+  (price 200))
+
+(item ember-ring "Ember Ring" "Gear/RingEmber.png" (accessory (burned fire-scroll fury-scroll))
+  "Warm, even in the sea."
+  (price 200))
+
+(item pearl-ring "Pearl Ring" "Gear/RingPearl.png" (accessory (burned mind-scroll sap-scroll))
+  "Out of a bucket of fish."
+  (price 200))
 
 (item swift-boots "Swift Boots" "Gear/Boot.png" (accessory (speed 3) (defense -1))
   "Light and quick."

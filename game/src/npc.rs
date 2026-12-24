@@ -1637,7 +1637,7 @@ impl Npc {
                 }
                 Op::Heal => {
                     for stats in world.party.iter_mut() {
-                        (stats.hp, stats.mp) = (stats.max_hp, stats.max_mp);
+                        (stats.hp, stats.mp) = (stats.most_hp(), stats.most_mp());
                     }
                     *world.healed = true;
                 }
