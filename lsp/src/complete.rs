@@ -177,6 +177,8 @@ pub struct Data {
     /// Names for `{id}` in text, from `consts.lisp`.
     pub consts: Vec<(String, String)>,
     pub songs: Vec<script::Song>,
+    /// Who's who, from `cast.lisp`.
+    pub cast: Vec<script::Person>,
 }
 
 /// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
@@ -648,6 +650,48 @@ pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
         }
     }
     Vec::new()
+}
+
+/// The names of the objects that run the script at `path`, on the maps
+/// under `root`.
+pub fn npcs_of(root: &Path, path: &Path) -> Vec<String> {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let path = real(path);
+    let mut names = Vec::new();
+    for map in scripts(root) {
+        let Some(src) = (map.extension().is_some_and(|e| e == "tmx"))
+            .then(|| std::fs::read_to_string(&map).ok())
+            .flatten()
+        else {
+            continue;
+        };
+        let dir = map.parent().unwrap_or(root);
+        for object in src.split("<object ").skip(1) {
+            let runs = |file: &PathBuf| real(file) == path;
+            if script_files(dir, &format!("<object {object}"))
+                .iter()
+                .any(runs)
+            {
+                names.extend(
+                    object
+                        .split('>')
+                        .next()
+                        .and_then(|tag| attribute(tag, "name")),
+                );
+            }
+        }
+    }
+    names
+}
+
+/// The text the cursor's in, `at` bytes into `src`, if someone says or
+/// thinks it.
+pub fn said_at(src: &str, at: usize) -> Option<&str> {
+    let head = context(src, at).0?;
+    if !matches!(head.as_str(), "say" | "ask" | "think") {
+        return None;
+    }
+    text_at(src, at).map(|(from, to)| &src[from..to])
 }
 
 /// What `key="…"` in `tag` says.

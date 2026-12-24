@@ -40,6 +40,11 @@ scripts:
 typos:
     typos
 
+# Shows lines without their names, to guess whose they are: what nobody can place could be anyone's
+[group('check')]
+who-said-it lines="10":
+    cargo run -q -p script-lsp -- who-said-it {{ lines }}
+
 # Runs the tests in a script, or only the one named, e.g. `just script-test game/maps/frog.lisp`
 [group('check')]
 script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":

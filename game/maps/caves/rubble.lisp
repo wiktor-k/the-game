@@ -22,7 +22,7 @@
 (on cast else
   (unless (can-cast rock)
     (when (in-party rin)
-      (say "Rin: Not that, then. Let's ask the miner."))))
+      (say "Rin: I kicked it. It kicked back. Let's ask the miner."))))
 
 (test "fists won't move it; Rin's hint; a Rock Scroll clears the stairs down"
   (join rin)

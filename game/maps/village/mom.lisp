@@ -101,7 +101,7 @@
             (say "Golden tamago! It makes you quicker, for good."))
           (worms (say "Not in my kitchen!"))
           (cookie (say "Sweets after the main dish, dear!"))
-          (else (say "Nothing? Then come back when you have an idea."))))
+          (else (say "Nothing? A cold pot is no use to anyone, dear."))))
       ("{not-now}"))
     (if (not asked-for-help)
       (say "The elder is still waiting for you, dear. Off you go!")

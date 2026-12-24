@@ -3,7 +3,7 @@
 (const leave "Leave")
 
 (on interact
-  (once met-rin (say "Rin sent you?"))
+  (once met-rin (say "Rin sent you?" "Rin: I did!"))
   (ask "Well?"
     ("{wares}" (say "Apples!") (give apple))
     ("{leave}")))

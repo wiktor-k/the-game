@@ -14,10 +14,10 @@
       (say "Hey! Fallen into any ponds lately? That frog's still laughing."
            "The whole village plays cards now. Mine's in the bin. I've got wood to punch!")
       (set met-rin)))
-  (ask "You're going down the old mine? Take me along!"
+  (ask "The old mine? I'm coming! ...I am coming, right?"
     ("{yes-join-me}"
       (if (party-full)
-        (say "Your party's full. Make some room and come back.")
+        (say "All full? Then somebody stays home. Not me!")
         (do (say "Finally, something that hits back!")
             (join rin)
             (hide))))
@@ -41,5 +41,5 @@
   (at Rin)
   (interact)
   (answer "{yes-join-me}")
-  (expect (said "party's full"))
+  (expect (said "stays home"))
   (expect (not (in-party rin))))

@@ -59,7 +59,10 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   music in `(music `…
 - Hover: a command's section of `script/README.md`; an item's name,
   description, price and what it teaches; a monster's, skill's,
-  character's or card's name and numbers.
+  character's or card's name and numbers. Over what's said, asked or
+  thought: the form from `cast.lisp` of whoever says it, by the name
+  before it (`Rin: …`), else by the name of the script's object on a map.
+  `just who-said-it` asks about such lines without their names.
 - Signature help: a command's forms from the code block opening its
   section of `script/README.md`, `(fight npc monster)`, the argument
   being written marked.

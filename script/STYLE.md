@@ -87,7 +87,8 @@ can be, like a manga's speech bubbles
 
 ## Talking
 
-- What to say, and how each of them says it: [`STORY.md`](../STORY.md).
+- What to say: [`STORY.md`](../STORY.md); how each of them says it:
+  [`game/cast.lisp`](../game/cast.lisp).
 - Someone who turns to the player does it first: `(face player)`. Things
   don't.
 - Things describe, never in the first person: "A tough bush. Something

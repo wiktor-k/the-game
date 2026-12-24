@@ -134,9 +134,10 @@ const MAX_ITEM_NAME: usize = 12;
 const TILE: u32 = 16;
 
 /// The lists of the game's content, and the start screen's script.
-const LISTS: [&str; 9] = [
+const LISTS: [&str; 10] = [
     "items.lisp",
     "party.lisp",
+    "cast.lisp",
     "consts.lisp",
     "monsters.lisp",
     "cards.lisp",

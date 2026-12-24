@@ -145,20 +145,18 @@ written in [`script/STYLE.md`](script/STYLE.md).
 
 ## Voices
 
-How each of them talks (tips 10 and 11). The book asks for a page on
-everyone who matters, what they want, like and are bad at, before they
-get a line (Skolnick, 2014, ch. 10, "Character Description Documents";
-Appendix I); this is the short of it.
+Everyone who matters has a form in [`game/cast.lisp`](game/cast.lisp),
+filled in before they get a line: where they come from, what they want,
+like, get wrong and hide, how they change, how they talk, what they'd
+never say, and a few lines only they could say. The book asks for a page
+like it, and has one filled in (Skolnick, 2014, ch. 7, "Character
+Exposition"; ch. 10, "Character Description Documents"; Appendix I). Too
+alike is a fault of the form, not of the line: make one of them more
+themselves, or make them one (ch. 7).
 
-| Who | How they talk |
-|---|---|
-| The Hero | Not at all. What he does speaks: he looks up, holds out a hand, turns away. |
-| Rin | Short. Acts first. Jokes when she's scared, and changes the subject when it gets close. |
-| Hana | Polite and exact, whole sentences. Sorry more often than she should be. |
-| Mom | Food, coats, "dear". Worries by feeding people. |
-| The elder | Laughs at his own jokes, answers beside the question. Owes Tetsu a sword. |
-| Tetsu | Grumbles. Everything is iron, work, or a waste of coal. |
-| Kagemaru | Calm, almost kind. Never raises his voice, never gloats. |
+The editor shows a person's form over what they say (see
+[`lsp/README.md`](lsp/README.md)). `just who-said-it` shows lines without
+their names: those nobody can place could be anyone's.
 
 Things, signs and chests describe and don't talk.
 

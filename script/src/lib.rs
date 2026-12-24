@@ -19,6 +19,7 @@
 
 mod anims;
 mod cards;
+mod cast;
 mod compile;
 mod fmt;
 mod include;
@@ -38,6 +39,7 @@ pub use defs::*;
 
 pub use anims::*;
 pub use cards::*;
+pub use cast::*;
 pub use compile::*;
 pub use fmt::*;
 pub use include::*;

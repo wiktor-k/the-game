@@ -7,7 +7,8 @@ simulator), [`game/README.md`](game/README.md) (rules and systems),
 [`game/maps/OVERVIEW.md`](game/maps/OVERVIEW.md) (maps),
 [`script/README.md`](script/README.md) (the script language). How
 scripts are written: [`script/STYLE.md`](script/STYLE.md); how the story
-is told, and who talks how: [`STORY.md`](STORY.md). Known gaps and plans:
+is told: [`STORY.md`](STORY.md); who's who, and how each of them talks:
+[`game/cast.lisp`](game/cast.lisp). Known gaps and plans:
 [`TODO.md`](TODO.md).
 
 ## Working with the owner
@@ -104,6 +105,8 @@ In this order:
 
 Text in the game, by the tips in [`STORY.md`](STORY.md):
 
+- Read someone's form in `game/cast.lisp` before writing them a line, and
+  keep to it. A "?" there is the owner's to answer: ask, don't make it up.
 - Things (signs, chests, objects looked at) describe; they don't speak
   in the first person.
 - Item and card names fit in 12 letters (the build checks).

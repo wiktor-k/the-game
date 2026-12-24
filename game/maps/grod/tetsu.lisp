@@ -15,7 +15,7 @@
             (emote alert)
             (wait 40)
             (say "Tetsu: That wand. Lotus shrine. I hung the gate up there, forty years back. No lock on it. It listens for the bells.")
-            (say "Hana: The river road's buried. Is there another way?")
+            (say "Hana: The river road is buried, sir. Might there be another way?")
             (say "Tetsu: Over the mountain. Pilgrims' Way, west of town, and snowed in by the look of it."
               "Here. Mind your eyebrows.")
             (give fire-scroll)

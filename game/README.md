@@ -227,6 +227,10 @@ is wins its prize once, the Star Qube (`star-qube-given`).
 
 ## Party
 
+`game/cast.lisp` has a form on everyone who matters, for whoever writes
+what they say; none of it goes into the game, and the build warns of what's
+still to be written.
+
 `game/party.lisp` lists the characters who can be in the party; the first
 one starts in it, scripts add others with `(join id)` and take them out
 with `(leave id)`:

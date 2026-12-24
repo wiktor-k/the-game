@@ -123,6 +123,7 @@ impl Context {
         let case = ctx.items.iter().position(|item| item.id == CARD_CASE);
         case.unwrap_or_else(|| panic!("items.lisp needs the {CARD_CASE}"));
         ctx.characters = data("party.lisp", script::characters);
+        unwritten(&ctx.characters);
         ctx.consts = data("consts.lisp", script::consts);
         ctx.songs = data("songs.lisp", script::songs);
         let defs = script::Defs {
@@ -523,5 +524,24 @@ impl Context {
         let name = format!("SPRITE_ANIMAL_{}", animal.to_uppercase().replace('/', "_"));
         self.sheets.insert(name.clone(), path);
         Ok((name, feet.unwrap_or(15) as u8))
+    }
+}
+
+/// Says what's still to be written of who's who, `cast.lisp`, in one line.
+fn unwritten(characters: &[script::Character]) {
+    let cast = data("cast.lisp", script::cast);
+    let nobody = (characters.iter())
+        .filter(|c| cast.iter().all(|p| p.id != c.id))
+        .map(|c| format!("{} (all of it)", c.id));
+    let unwritten: Vec<String> = (cast.iter())
+        .filter(|p| !p.unwritten().is_empty())
+        .map(|p| format!("{} ({})", p.id, p.unwritten().join(", ")))
+        .chain(nobody)
+        .collect();
+    if !unwritten.is_empty() {
+        println!(
+            "cargo:warning=cast.lisp: still to be written: {}",
+            unwritten.join("; ")
+        );
     }
 }

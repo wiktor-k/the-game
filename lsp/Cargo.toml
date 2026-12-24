@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Lines at random, for who-said-it.
+fastrand = "2"
 lsp-server = "0.7"
 lsp-types = "0.95"
 script = { path = "../script" }

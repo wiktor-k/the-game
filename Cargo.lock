@@ -1779,6 +1779,7 @@ dependencies = [
 name = "script-lsp"
 version = "0.1.0"
 dependencies = [
+ "fastrand",
  "lsp-server",
  "lsp-types",
  "script",

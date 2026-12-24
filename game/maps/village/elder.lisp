@@ -26,7 +26,7 @@
               (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3) friendly)
               (if (won)
                 (say "Ho! I let you win. Bring me the Gold Cup, and I won't.")
-                (say "Practice makes perfect. Come back any time.")))
+                (say "Ho! Come back any time. I'm eighty, I've got all day.")))
             (say "Yes, yes, the Silver Cup. We need the Gold one.")))
         (gold-cup
           (set brought-gold-cup)
@@ -61,7 +61,7 @@
         (if (not (in-party rin))
           (do
             (done river)
-            (say "The Silver Cup! Splendid."
+            (say "The Silver Cup! Ho! I never lost it, mind."
                  "But it's dangerous to go alone. Take Rin with you.")
             (goal "Take Rin along" "She trains at the dojo."))
           (do

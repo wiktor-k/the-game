@@ -12,6 +12,7 @@
 mod complete;
 mod elsewhere;
 mod fixes;
+mod quiz;
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -43,6 +44,12 @@ use lsp_types::{
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("who-said-it") {
+        let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
+        let count = args.next().map_or(Ok(10), |n| n.parse())?;
+        return Ok(quiz::ask(&game, count)?);
+    }
     let (connection, io) = Connection::stdio();
     let capabilities = ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
@@ -299,6 +306,12 @@ fn hover(path: &Path, src: &str, position: Position, open: &HashMap<Url, String>
         Some((_, name)) => {
             let own = own_consts(&script_files(root, path, src, &files));
             complete::describe_name(name, &own, &data)?
+        }
+        // Whoever says it.
+        None if let Some(person) = complete::said_at(src, at)
+            .and_then(|text| script::speaker(&data.cast, text, &complete::npcs_of(root, path))) =>
+        {
+            person.form()
         }
         None => {
             let (start, word) = complete::word_at(src, at)?;
@@ -1111,6 +1124,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
         characters,
         sounds,
         songs,
+        cast: script::cast(&text("cast.lisp")).unwrap_or_default(),
     }
 }
 
@@ -1254,6 +1268,19 @@ const DATA: [&str; 8] = [
     "songs.lisp",
 ];
 
+/// What's still to be written of who's who, a warning on each form.
+fn unwritten(cast: &[script::Person]) -> Vec<script::Warning> {
+    (cast.iter())
+        .filter(|person| !person.unwritten().is_empty())
+        .map(|person| script::Warning {
+            file: String::new(),
+            at: script::Pos::new(person.line, 1),
+            code: "unwritten",
+            what: format!("still to be written: {}", person.unwritten().join(", ")),
+        })
+        .collect()
+}
+
 /// Data file `file` under `root`, its `(include "file")`s in place: open
 /// files as they are in the editor, the rest from disk.
 fn included(
@@ -1307,6 +1334,9 @@ fn check(
     // Made for the game's Rust tests, which say what's wrong in it.
     if name.starts_with("src/") {
         return Ok(Vec::new());
+    }
+    if name == "cast.lisp" {
+        return Ok(unwritten(&script::cast(src)?));
     }
     let mut open = open.clone();
     open.insert(path.to_path_buf(), src.to_owned());
@@ -1756,6 +1786,46 @@ mod tests {
         assert!(shown("(fight villain kagemaru)", 18).contains("a boss"));
         assert!(shown("(say \"Hi\")", 2).starts_with("## `say`"));
         assert_eq!(shown("(say \"Hi\")", 6), "");
+    }
+
+    /// Over what's said: the form of whoever says it, by the name before
+    /// it, else by the NPC on the map; a word in it means nothing else.
+    #[test]
+    fn hovers_over_whoever_talks() {
+        let shown = |file: &str, src: &str, what: &str| {
+            let at = position(src, src.find(what).unwrap() + 1);
+            let found = hover(&game(file), src, at, &HashMap::new());
+            match found.map(|h| h.contents) {
+                Some(HoverContents::Markup(m)) => m.value,
+                _ => String::new(),
+            }
+        };
+        let seller = "maps/meadow/seller.lisp";
+        let src = "(on interact (say \"An apple?\" \"Rin: No.\") (ask \"Hm?\" (\"Yes\")))";
+        let form = shown(seller, src, "apple");
+        assert!(
+            form.contains("**Seller**") && form.contains("Apples, apples."),
+            "{form}"
+        );
+        assert!(shown(seller, src, "Rin: ").contains("**Talks**: Short."));
+        assert!(shown(seller, src, "Hm?").contains("**Seller**"));
+        assert_eq!(shown(seller, src, "Yes"), "");
+        // Nobody wrote a form for the guard.
+        let form = shown("maps/meadow/guard.lisp", src, "apple");
+        assert!(!form.contains("**Seller**"), "{form}");
+    }
+
+    /// What's still to be written of who's who, a warning on the form.
+    #[test]
+    fn warns_of_forms_not_filled_in() {
+        let src = "(cast rin \"Rin\" (talks \"Short.\"))\n(cast hana \"Hana\"\n  (nose \"?\"))\n";
+        let found = diagnostics(&game("cast.lisp"), src, &HashMap::new());
+        assert!(found[0].message.contains("no field nose"), "{found:?}");
+        assert_eq!(found[0].range.start.line, 2);
+        let found = diagnostics(&game("cast.lisp"), &src[..34], &HashMap::new());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].severity, Some(DiagnosticSeverity::WARNING));
+        assert!(found[0].message.contains("grew-up"), "{found:?}");
     }
 
     #[test]
