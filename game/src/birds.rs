@@ -183,37 +183,35 @@ impl Bird {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets;
+    use crate::{
+        assets,
+        fixtures::{leak, on},
+    };
 
-    /// Birds, on the first map with some, fly off when the player comes near, and land
-    /// again, away from the player.
+    /// A bird flies off when the player comes near, and lands again on the
+    /// spot away from them, not the ones close by.
     #[test]
     fn birds_fly_off_and_land_again() {
-        let some = assets::MAPS.iter().find(|m| !m.birds.is_empty());
-        let defs = some.expect("birds on a map").birds;
+        let [home, beside, away] = [on(2, 2), on(4, 2), on(12, 2)];
+        let defs: &[BirdDef] = leak([home, beside, away].map(|feet| BirdDef {
+            feet,
+            sheet: assets::CHARACTERS[0].sprite,
+        }));
         let mut birds = spawn(defs);
         let bird = &mut birds[0];
-        let home = defs[0].feet;
         assert!(
             !bird.update(home + Point::new(0, 3 * TILE), defs),
             "flew off from afar"
         );
-        assert!(bird.update(home + Point::new(0, TILE), defs), "stayed");
         let player = home + Point::new(0, TILE);
-        let mut landed = None;
+        assert!(bird.update(player, defs), "stayed");
         for _ in 0..5000 {
             bird.update(player, defs);
             if matches!(bird.state, State::Pecking) {
-                landed = Some(bird.at / SUBPX);
-                break;
+                assert_eq!(bird.at / SUBPX, away, "landed by the player");
+                return;
             }
         }
-        let landed = landed.expect("never landed");
-        let off = landed - player;
-        assert!(
-            off.x.abs().max(off.y.abs()) >= LAND_AWAY,
-            "landed by the player"
-        );
-        assert!(defs.iter().any(|d| d.feet == landed), "landed off a spot");
+        panic!("never landed");
     }
 }

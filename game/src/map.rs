@@ -427,12 +427,19 @@ mod tests {
     use super::*;
     use crate::actor::{Actor, Dir, Sprite};
 
+    /// Past every edge of a map without walls there's no walking.
     #[test]
     fn outside_is_solid() {
-        let map = Map::new(assets::MAPS[0]);
-        let pixel = |x, y| Rectangle::new(Point::new(x, y), Size::new(1, 1));
-        assert!(map.is_blocked(&pixel(-1, 0), 0));
-        assert!(map.is_blocked(&pixel(0, 1000 * TILE), 0));
+        let data = crate::fixtures::drawn(&[&["...", "..."]]);
+        let map = Map::new(crate::fixtures::leak(data));
+        let blocked = |x, y| {
+            let pixel = Rectangle::new(Point::new(x, y), Size::new(1, 1));
+            map.is_blocked(&pixel, 0)
+        };
+        let (right, bottom) = (3 * TILE, 2 * TILE);
+        assert!(!blocked(0, 0) && !blocked(right - 1, bottom - 1));
+        assert!(blocked(-1, 0) && blocked(right, 0));
+        assert!(blocked(0, -1) && blocked(0, bottom));
     }
 
     /// Every cell of every map is painted: some layer has a tile there.
