@@ -308,6 +308,15 @@ impl Map {
         Ok(())
     }
 
+    /// The colour of the ground at `at`, as someone on `level` stands on it,
+    /// if anything's painted there.
+    pub fn colour(&self, at: Point, level: u8) -> Option<Rgb565> {
+        let mut dot = Dot { at, color: None };
+        let area = dot.bounding_box();
+        let _ = self.draw_levels(&mut dot, ..=usize::from(level), &area, 0);
+        dot.color
+    }
+
     /// Draws `levels` for `area` again through `shade`, dark on the ground
     /// layers, as they are on the rest: a shadow on the ground, under what
     /// stands on it.
@@ -367,6 +376,35 @@ impl Map {
                     }
                     assets::draw_tile(d, tile, Point::new(tx, ty) * TILE, time_ms)?;
                 }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Draw target of one pixel, `at`, keeping the last colour drawn there.
+struct Dot {
+    at: Point,
+    color: Option<Rgb565>,
+}
+
+impl Dimensions for Dot {
+    fn bounding_box(&self) -> Rectangle {
+        Rectangle::new(self.at, Size::new(1, 1))
+    }
+}
+
+impl DrawTarget for Dot {
+    type Color = Rgb565;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        for Pixel(at, color) in pixels {
+            if at == self.at {
+                self.color = Some(color);
             }
         }
         Ok(())

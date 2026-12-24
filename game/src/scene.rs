@@ -423,6 +423,7 @@ impl Game {
             for npc in flat.clone() {
                 npc.actor.draw(&mut world)?;
             }
+            self.prints.draw(&mut world, level)?;
             if level == 0 {
                 flow::draw_leaves(&mut world, self.map.flows(), time_ms)?;
                 for (n, &at) in torches.unwrap_or_default().iter().enumerate() {

@@ -183,6 +183,10 @@ impl Game {
         let walking = self.player.pos != before;
         if walking {
             self.dialogue_top = None;
+            // In the snow, not on its ice, nor in the air.
+            if self.map.snow() && !self.on_ice() && self.airborne(&self.player).is_none() {
+                self.prints.tread(&self.map, &self.player);
+            }
         }
         self.update_hints(locked);
         // Up against something.
@@ -274,6 +278,7 @@ impl Game {
         let bare = |p| !map.is_under_above(&Rectangle::new(p, Size::new(1, 1)));
         self.weather.update(&view, bare);
         self.leaves.update(&view);
+        self.prints.update();
     }
 
     /// A direction held in a list moves on by itself after a moment, until

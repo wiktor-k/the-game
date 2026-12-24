@@ -11,7 +11,7 @@ use crate::{
     birds, leaves,
     map::Map,
     npc::{self, Pick},
-    npcs, weather,
+    npcs, prints, weather,
 };
 
 /// Asleep: a moment in bed, the fade out, dark while the chime plays, the
@@ -176,6 +176,7 @@ impl Game {
         self.birds = birds::spawn(self.map.birds());
         self.leaves = leaves::Leaves::new(self.map.leaves());
         self.weather = self.weather_here();
+        self.prints = prints::Prints::default();
         self.announce(warp.map);
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);

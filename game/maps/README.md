@@ -261,7 +261,8 @@ the Sun Song clears it). Rain falls and splashes
 (`FX/Particle/Rain.png`, `RainOnFloor.png`) and darkens the map a little.
 `snow`, a bool, has it always snow there instead (`FX/Particle/Snow.png`),
 and hard, on the wind, while `raining` is set: what a rain song brings
-there, and the Sun Song ends.
+there, and the Sun Song ends. The leader's steps leave prints there
+(`prints.rs`), on ground of the pack's snow colours, that fill up again.
 Where it rains, fish bite twice as soon, and what's planted ripens in a
 while (see Garden plots).
 The world is drawn through `weather::Shaded`, which does the darkening.

@@ -54,6 +54,7 @@ mod npc;
 #[cfg(test)]
 mod npc_tests;
 mod pastimes;
+mod prints;
 mod rich;
 mod save;
 mod scaled;
@@ -272,6 +273,7 @@ pub struct Game {
     birds: heapless::Vec<birds::Bird, { birds::MAX_BIRDS }>,
     leaves: leaves::Leaves,
     weather: weather::Weather,
+    prints: prints::Prints,
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
@@ -537,6 +539,7 @@ impl Game {
             birds: birds::spawn(map.birds()),
             leaves: leaves::Leaves::new(map.leaves()),
             weather: weather::Weather::new(map.clouds(), false, map.snow()),
+            prints: prints::Prints::default(),
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
