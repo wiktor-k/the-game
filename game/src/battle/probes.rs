@@ -329,6 +329,10 @@ impl Battle {
             },
             Choice::Skill(skill, Fighter::Party(member)) => Phase::SkillTarget { skill, member },
             Choice::Item(item, who) => Phase::ItemTarget { item, who },
+            Choice::Call(skill, card) => {
+                self.calling = Some(case::Calling::on(card));
+                Phase::Call(skill)
+            }
             Choice::Defend => Phase::Defend,
         };
     }

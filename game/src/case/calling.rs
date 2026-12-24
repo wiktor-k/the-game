@@ -33,6 +33,14 @@ fn refused(card: usize, owned: u8) -> Option<&'static str> {
 }
 
 impl Calling {
+    /// The best of the copies of `card` up to be picked.
+    #[cfg(test)]
+    pub fn on(card: usize) -> Self {
+        let mut calling = Self::default();
+        (calling.grid.cursor, calling.which) = (card, Some(0));
+        calling
+    }
+
     /// A tick with the buttons newly `pressed`: what was picked of
     /// `cards`, if anything yet, and a sound.
     pub fn update(&mut self, pressed: Buttons, cards: &Collection) -> (Pick, Option<Sfx>) {

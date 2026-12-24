@@ -684,6 +684,8 @@ pub enum Choice {
     Skill(usize, Fighter),
     /// An item for one of the party, or a foe.
     Item(usize, Fighter),
+    /// Call, this skill, whoever the best of these cards brings.
+    Call(usize, usize),
     Defend,
 }
 
@@ -1136,7 +1138,7 @@ impl Battle {
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
     /// Cards, to keep a card in; and Call, one monster at a time.
-    fn allows(&self, skill: usize) -> bool {
+    pub(crate) fn allows(&self, skill: usize) -> bool {
         match SKILLS[skill].kind {
             Kind::Card | Kind::Redeem { .. } => self.cards,
             Kind::Call => self.cards && self.away.is_none(),

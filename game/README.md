@@ -1014,8 +1014,9 @@ dot -Tsvg world.dot > world.svg
 
 `src/bench.rs` (an ignored test) fights a monster again and again in a
 bare arena, a bot choosing for the party (heal whoever's below 40%, raise
-the fallen, drink below 25% MP, else the strongest strike they can pay
-for, no spell at a mirror), each run its own seed, and sums up: won,
+the fallen, drink below 25% MP, call the strongest monster there's a
+spare card of, else the strongest strike they can pay for, no spell at a
+mirror), each run its own seed, and sums up: won,
 lost, turns, HP and MP left, items used. Same seed, party and data, same
 fight.
 
@@ -1030,7 +1031,8 @@ it's `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
 `BENCH_TRACE=1` (every choice).
 
 `journeys` plays the way to a boss from the start, by the world check's
-rounds (`world::way_to`): the party as it is by then, with the gear and
+rounds (`world::way_to`): the party as it is by then, those of
+`BENCH_PARTY` who joined, with the gear and
 scrolls chests and people give before it, fights each monster on the way
 once (sleeping under half its HP, or beaten), puts on the best gear and
 fills empty weapon slots with scrolls after each fight, then fights the
@@ -1050,7 +1052,10 @@ those within `JOIN_DISTANCE` join (the boss's too).
 and bag at the boss as a save, near it with the flags set by then, to
 play the fight (`{player}` in the path is the player's).
 `BENCH_TWEAK=laps=2,mp=2,without=spring-water` changes a strategy for
-each player (`Player::tweaked`), to see what one's worth.
+each player (`Player::tweaked`), to see what one's worth. The cards
+monsters drop are kept, and with the Call Scroll spent on the boss; as it
+comes after every fight there is, `call=1` gives it and the Cards from the
+start.
 
 ```
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture

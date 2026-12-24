@@ -11,14 +11,17 @@
 //!
 //! - `BENCH_MONSTER`: a monster's name, or several: `Slime,Bat,Snake`.
 //! - `BENCH_SAVE=~/.starcube/save1.bin`: that save's party and bag; else
-//!   `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty.
+//!   `BENCH_PARTY` (`hiro,rin,hana`) as they join, the bag empty. A
+//!   journey's party is of these too, once they've joined.
 //! - `BENCH_RUNS` (1000), `BENCH_SEED` (the first seed, 1).
 //! - `BENCH_CSV=bench.csv`: a row a run.
 //! - `BENCH_TRACE=1`: every choice, with everyone's HP and MP.
 //! - `BENCH_PLAYER=simple,casual,expert` (all, for journeys; casual for
 //!   single fights): see [`Player`].
 //! - `BENCH_TWEAK=laps=2,mp=2,without=spring-water`: a strategy changed
-//!   for each player, see [`Player::tweaked`].
+//!   for each player, see [`Player::tweaked`]. `call=1`: the Call Scroll
+//!   and the Cards from the start, not only once they're given; `call=0`:
+//!   never the scroll.
 //! - `BENCH_SAVE_OUT=~/.starcube/save3.bin`: the first journey's party at
 //!   the boss, as a save to load and play the fight.
 //!
@@ -29,8 +32,9 @@ use std::string::String;
 use std::vec::Vec;
 use std::{format, println};
 
-use crate::assets::{self, ITEM_COUNT, ITEMS, MONSTERS, SKILLS};
+use crate::assets::{self, CARD_COUNT, ITEM_COUNT, ITEMS, MONSTERS, SKILLS};
 use crate::battle::{self, Battle, Choice, Fighter};
+use crate::cards::Collection;
 use crate::items::{Effect, Party, Slot, Stat, Stats};
 use crate::map::Map;
 use crate::save::Save;
@@ -79,6 +83,9 @@ struct Player {
     /// counting; else the strongest strike at the weakest foe.
     weaknesses: bool,
     buying: Buying,
+    /// Whether they have the Call Scroll from the start, or never; else
+    /// once it's given.
+    call: Option<bool>,
 }
 
 impl Player {
@@ -89,6 +96,7 @@ impl Player {
             laps: 1,
             weaknesses: false,
             buying: Buying::Gear,
+            call: None,
         },
         Player {
             name: "casual",
@@ -96,6 +104,7 @@ impl Player {
             laps: 1,
             weaknesses: false,
             buying: Buying::Supplies { heal: 3, mp: 0 },
+            call: None,
         },
         Player {
             name: "expert",
@@ -103,13 +112,14 @@ impl Player {
             laps: 2,
             weaknesses: true,
             buying: Buying::Supplies { heal: 5, mp: 5 },
+            call: None,
         },
     ];
     const CASUAL: Player = Player::ALL[1];
 
     /// `BENCH_TWEAK`'s changes to a strategy: `laps=2`, `heal=3`, `mp=2`,
-    /// `weak=1` (weaknesses), `gear=power|slots|swap`, `without=item` (no
-    /// shop sells it).
+    /// `weak=1` (weaknesses), `gear=power|slots|swap`, `call=1` or `0`
+    /// (see [`Player::call`]), `without=item` (no shop sells it).
     fn tweaked(mut self) -> Player {
         for tweak in std::env::var("BENCH_TWEAK")
             .unwrap_or_default()
@@ -133,6 +143,7 @@ impl Player {
                 "heal" => self.buying = Buying::Supplies { heal: n(), mp },
                 "mp" => self.buying = Buying::Supplies { heal, mp: n() },
                 "weak" => self.weaknesses = n() > 0,
+                "call" => self.call = Some(n() > 0),
                 "gear" => {
                     self.gear = match value {
                         "power" => Gear::Power,
@@ -172,6 +183,28 @@ impl Player {
     }
 }
 
+/// What a party goes about with.
+#[derive(Clone)]
+struct Kit {
+    party: Party,
+    /// How many of each item.
+    bag: [u8; ITEM_COUNT],
+    gold: u32,
+    cards: Collection,
+}
+
+impl Kit {
+    /// `party` with nothing.
+    fn of(party: Party) -> Self {
+        Self {
+            party,
+            bag: [0; ITEM_COUNT],
+            gold: 0,
+            cards: Collection::default(),
+        }
+    }
+}
+
 /// How a run went.
 struct Run {
     seed: u32,
@@ -188,13 +221,17 @@ struct Run {
     foe: u32,
     /// What came out of the bag.
     used: [u8; ITEM_COUNT],
+    /// Monsters called.
+    called: u32,
 }
 
 /// What party member `m` does: heal whoever's low (a spell, else
-/// something to eat), raise the fallen, drink when out of MP; else the
-/// strongest strike they can pay for at the weakest foe, no spell at a
-/// mirror.
-fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Player) -> Choice {
+/// something to eat), raise the fallen, drink when out of MP; call the
+/// strongest monster there's a spare card of, in a fight to `spend` them
+/// on; else the strongest strike they can pay for at the weakest foe, no
+/// spell at a mirror. A monster called does the same, but for the bag.
+fn decide(game: &Game, battle: &Battle, m: usize, player: Player, spend: bool) -> Choice {
+    let (party, inventory) = (&game.party, &game.inventory);
     let me = &party[m];
     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
     let Some(&(weakest, ..)) = foes.iter().min_by_key(|f| f.1) else {
@@ -205,7 +242,8 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
         .map(|(s, ..)| s)
         .collect();
     let has = |effect: fn(&Effect) -> bool| {
-        (0..ITEM_COUNT).find(|&i| inventory[i] > 0 && effect(&ITEMS[i].effect))
+        let bag = me.called.is_none();
+        (0..ITEM_COUNT).find(|&i| bag && inventory[i] > 0 && effect(&ITEMS[i].effect))
     };
     let share = |a: u16, b: u16| u32::from(a) * 100 / u32::from(b.max(1));
     // Someone low.
@@ -238,6 +276,19 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
     {
         return Choice::Item(item, Fighter::Party(m));
     }
+    // Someone to call.
+    let call = skills
+        .iter()
+        .find(|&&s| SKILLS[s].kind == Kind::Call && spend && battle.allows(s));
+    if let Some(&call) = call {
+        let most = (0..CARD_COUNT)
+            .filter(|&c| game.cards.count(c) > 1)
+            .filter_map(|c| Some((c, Stats::called(me, game.cards.best(c)?)?)))
+            .max_by_key(|(_, s)| u32::from(s.max_hp) * u32::from(s.attack));
+        if let Some((card, _)) = most {
+            return Choice::Call(call, card);
+        }
+    }
     // The strongest strike: a spell's damage (an expert's, its element
     // counting at the foe), a technique's share of a plain one; at the
     // weakest foe, or for an expert whichever it hurts most.
@@ -268,47 +319,30 @@ fn decide(battle: &Battle, party: &Party, inventory: &[u8], m: usize, player: Pl
     }
 }
 
-/// One fight against `monster`, from `seed`.
-fn run(monster: u16, party: &Party, bag: &[u8; ITEM_COUNT], seed: u32, player: Player) -> Run {
-    fight(
-        &[monster],
-        &mut party.clone(),
-        &mut bag.clone(),
-        &mut 0,
-        seed,
-        player,
-    )
-}
-
-/// A fight against `monsters` together, the party and bag as it leaves
-/// them: AP learnt, drops taken, items used.
-fn fight(
-    monsters: &[u16],
-    party: &mut Party,
-    bag: &mut [u8; ITEM_COUNT],
-    gold: &mut u32,
-    seed: u32,
-    player: Player,
-) -> Run {
+/// A fight of `kit` against `monsters` together, which it comes out of
+/// changed: AP learnt, drops taken, items used; and cards, if it's one to
+/// `spend` them on.
+fn fight(monsters: &[u16], kit: &mut Kit, seed: u32, player: Player, spend: bool) -> Run {
     let arena = crate::battle_tests::arena_of(monsters);
     let mut game = Game::with_map(Map::new(arena), crate::Point::new(46, 46));
-    (game.party, game.inventory, game.rng, game.gold) = (party.clone(), *bag, seed | 1, *gold);
+    (game.party, game.inventory, game.gold) = (kit.party.clone(), kit.bag, kit.gold);
+    (game.cards, game.rng) = (kit.cards.clone(), seed | 1);
     let a = Buttons {
         a: true,
         ..Buttons::default()
     };
-    let (mut turns, mut ticks, mut foe) = (0, 0, 100);
+    let (mut turns, mut ticks, mut foe, mut called) = (0, 0, 100, 0);
     let most = u32::from(MONSTERS[usize::from(monsters[0])].hp).max(1);
     game.update(Buttons::default());
     while ticks < MAX_TICKS {
-        let Some(battle) = game.battle.as_mut() else {
+        let Some(battle) = game.battle.as_ref() else {
             break;
         };
         foe = u32::from(battle.enemy_hp(0)) * 100 / most;
         // A choice when it's theirs; otherwise A now and then, to read on.
         let pressed = match battle.choosing() {
             Some(m) => {
-                let choice = decide(battle, &game.party, &game.inventory, m, player);
+                let choice = decide(&game, battle, m, player, spend);
                 if std::env::var("BENCH_TRACE").is_ok() {
                     let foes: Vec<(usize, u16, u16, bool)> = battle.foes().collect();
                     let hp: Vec<u16> = game.party.iter().map(|s| s.hp).collect();
@@ -318,7 +352,8 @@ fn fight(
                         game.party[m].name
                     );
                 }
-                battle.choose(choice);
+                called += u32::from(matches!(choice, Choice::Call(..)));
+                game.battle.as_mut().unwrap().choose(choice);
                 turns += 1;
                 a
             }
@@ -341,9 +376,14 @@ fn fight(
     };
     let mut used = [0; ITEM_COUNT];
     for (i, used) in used.iter_mut().enumerate() {
-        *used = bag[i].saturating_sub(game.inventory[i]);
+        *used = kit.bag[i].saturating_sub(game.inventory[i]);
     }
-    (*party, *bag, *gold) = (game.party.clone(), game.inventory, game.gold);
+    *kit = Kit {
+        party: game.party.clone(),
+        bag: game.inventory,
+        gold: game.gold,
+        cards: game.cards.clone(),
+    };
     Run {
         seed,
         won,
@@ -353,25 +393,35 @@ fn fight(
         mp: sum(|s| s.mp) * 100 / sum(|s| s.most_mp()),
         foe: if won == Some(true) { 0 } else { foe },
         used,
+        called,
     }
 }
 
-/// The party and bag to fight with: a save's, or the three as they join.
-fn party_and_bag() -> (Party, [u8; ITEM_COUNT]) {
+/// What to fight with: a save's, or the three as they join.
+fn kit() -> Kit {
     if let Ok(path) = std::env::var("BENCH_SAVE") {
         let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
         let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
         let save = Save::decode(&bytes).unwrap_or_else(|| panic!("{path}: not a save"));
-        return (save.party, save.inventory);
+        return Kit {
+            party: save.party,
+            bag: save.inventory,
+            gold: save.gold,
+            cards: save.cards,
+        };
     }
-    let mut party = Party::new();
+    Kit::of(wanted().into_iter().map(Stats::new).collect())
+}
+
+/// Who the party is of, `BENCH_PARTY`: index into `CHARACTERS`.
+fn wanted() -> Vec<u16> {
     let ids = std::env::var("BENCH_PARTY").unwrap_or_else(|_| "hiro,rin,hana".into());
-    for id in ids.split(',') {
-        let c = (assets::CHARACTER_IDS.iter().position(|&c| c == id))
-            .unwrap_or_else(|| panic!("no character {id}: {:?}", assets::CHARACTER_IDS));
-        let _ = party.push(Stats::new(c as u16));
-    }
-    (party, [0; ITEM_COUNT])
+    (ids.split(','))
+        .map(|id| {
+            let c = assets::CHARACTER_IDS.iter().position(|&c| c == id);
+            c.unwrap_or_else(|| panic!("no character {id}: {:?}", assets::CHARACTER_IDS)) as u16
+        })
+        .collect()
 }
 
 /// The `p`th percentile of `values`, sorted.
@@ -380,6 +430,24 @@ fn percentile(values: &[u32], p: usize) -> u32 {
         .get((values.len().saturating_sub(1)) * p / 100)
         .copied()
         .unwrap_or(0)
+}
+
+/// The bot calls a monster by a card it has a spare one of, in a fight to
+/// spend it on.
+#[test]
+fn bots_call() {
+    let call = (0..SKILLS.len()).find(|&s| SKILLS[s].kind == Kind::Call);
+    let card = (0..CARD_COUNT).find(|&c| assets::CARDS[c].calls.is_some());
+    let (call, card) = (call.unwrap(), card.unwrap());
+    let mut kit = Kit::of([Stats::new(0)].into_iter().collect());
+    kit.party[0].learnt[call] = 1;
+    kit.bag[assets::CARD_CASE] = 1;
+    let mut called = |spend| {
+        kit.cards.add(crate::cards::Card::plain(card));
+        let foe = assets::CARDS[card].calls.unwrap().monster;
+        fight(&[foe], &mut kit.clone(), 1, Player::CASUAL, spend).called
+    };
+    assert_eq!([called(true), called(false), called(true)], [0, 0, 1]);
 }
 
 #[test]
@@ -407,21 +475,16 @@ fn bench() {
 
 /// The runs against `monster`, summed up.
 fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
-    let (party, bag) = party_and_bag();
+    let kit = kit();
     let (runs, first) = (var("BENCH_RUNS", 1000), var("BENCH_SEED", 1));
     let results: Vec<Run> = (first..first + runs)
         .map(|seed| {
-            run(
-                monster,
-                &party,
-                &bag,
-                seed,
-                Player::chosen(&[Player::CASUAL])[0],
-            )
+            let player = Player::chosen(&[Player::CASUAL])[0];
+            fight(&[monster], &mut kit.clone(), seed, player, true)
         })
         .collect();
 
-    let who: Vec<String> = (party.iter())
+    let who: Vec<String> = (kit.party.iter())
         .map(|s| {
             format!(
                 "{} (HP {}, MP {}, ATK {}, DEF {})",
@@ -500,17 +563,18 @@ fn bench_one(monster: u16, var: &dyn Fn(&str, u32) -> u32) {
     }
 }
 
-/// A save of `party` with `bag` before the boss of `way`: where it's met,
-/// the flags set by then, to load and play the fight.
-fn save_at(way: &crate::world::Way, party: &Party, bag: &[u8; ITEM_COUNT]) -> Vec<u8> {
+/// A save of `kit` before the boss of `way`: where it's met, the flags set
+/// by then, to load and play the fight.
+fn save_at(way: &crate::world::Way, kit: &Kit) -> Vec<u8> {
     let mut game = Game::with_map(Map::new(assets::MAPS[way.map]), way.at);
-    (game.party, game.inventory) = (party.clone(), *bag);
+    (game.party, game.inventory) = (kit.party.clone(), kit.bag);
+    (game.gold, game.cards) = (kit.gold, kit.cards.clone());
     for &f in &way.flags {
         game.flags[usize::from(f)] = true;
     }
     game.save_to(0);
     let (_, bytes) = game.to_store.take().expect("saved");
-    assert!(Save::decode(&bytes).is_some_and(|s| s.party.len() == party.len()));
+    assert!(Save::decode(&bytes).is_some_and(|s| s.party.len() == kit.party.len()));
     bytes.to_vec()
 }
 
@@ -522,17 +586,11 @@ fn sold(item: u16) -> bool {
         .any(|t| t.strip_prefix("without=") == Some(assets::ITEM_IDS[usize::from(item)]))
 }
 
-/// What `player` buys with `gold` from `wares`, asleep by the shops:
+/// What `player` buys with `kit`'s gold from `wares`, asleep by the shops:
 /// gear better than what's worn, as they pick it, put on at once; then
 /// enough to keep so many things healing HP, and MP, the most for the
 /// gold first.
-fn shop(
-    party: &mut Party,
-    bag: &mut [u8; ITEM_COUNT],
-    gold: &mut u32,
-    wares: &[(u16, u16)],
-    player: Player,
-) {
+fn shop(kit: &mut Kit, wares: &[(u16, u16)], player: Player) {
     if player.buying == Buying::Nothing {
         return;
     }
@@ -542,22 +600,22 @@ fn shop(
     loop {
         let upgrade = (wares.iter().copied())
             .filter(|&(i, price)| {
-                u32::from(price) <= *gold && !crate::items::cursed(usize::from(i))
+                u32::from(price) <= kit.gold && !crate::items::cursed(usize::from(i))
             })
             .filter(|&(i, _)| {
                 let Effect::Equip(slot, ..) = ITEMS[usize::from(i)].effect else {
                     return false;
                 };
                 let i = Some(usize::from(i));
-                party
+                kit.party
                     .iter()
                     .any(|s| worth(i, slots_first) > worth(s.worn(slot), slots_first))
             })
             .max_by_key(|&(i, _)| worth(Some(usize::from(i)), slots_first));
         let Some((item, price)) = upgrade else { break };
-        *gold -= u32::from(price);
-        crate::items::add(bag, item.into(), 1);
-        outfit(party, bag, slots_first);
+        kit.gold -= u32::from(price);
+        crate::items::add(&mut kit.bag, item.into(), 1);
+        outfit(kit, slots_first);
     }
     let Buying::Supplies { heal, mp } = player.buying else {
         return;
@@ -580,9 +638,9 @@ fn shop(
                 .map(|i| u32::from(bag[i]))
                 .sum::<u32>()
         };
-        while had(bag) < u32::from(keep) && u32::from(price) <= *gold {
-            *gold -= u32::from(price);
-            crate::items::add(bag, item.into(), 1);
+        while had(&kit.bag) < u32::from(keep) && u32::from(price) <= kit.gold {
+            kit.gold -= u32::from(price);
+            crate::items::add(&mut kit.bag, item.into(), 1);
         }
     }
 }
@@ -594,9 +652,11 @@ fn sleep(party: &mut Party) {
     }
 }
 
-/// How a scroll ranks for an empty slot: strikes, then Care, then stats.
+/// How a scroll ranks for an empty slot: Call, strikes, then Care, then
+/// stats.
 fn rank(scroll: usize) -> u8 {
     match crate::skills::taught(scroll).map(|s| SKILLS[s].kind) {
+        Some(Kind::Call) => 4,
         Some(Kind::Spell(..) | Kind::Tech(..)) => 3,
         Some(Kind::Heal(_)) => 2,
         Some(Kind::Gain(..)) => 1,
@@ -617,7 +677,7 @@ fn worth(item: Option<usize>, slots_first: bool) -> (u8, u16) {
 /// Puts on the best gear in the bag, never anything cursed, the Hero
 /// first: weapons with more slots first if `slots_first`; fills empty
 /// weapon slots with scrolls, best first.
-fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT], slots_first: bool) {
+fn outfit(Kit { party, bag, .. }: &mut Kit, slots_first: bool) {
     let bonus = |item: Option<usize>| worth(item, slots_first);
     for stats in party.iter_mut() {
         for i in 0..ITEM_COUNT {
@@ -647,87 +707,76 @@ fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT], slots_first: bool) {
 struct Journey {
     /// The fight with the boss.
     fight: Run,
-    /// The party as it came to it, its bag, the gold left and that spent.
-    party: Party,
-    bag: [u8; ITEM_COUNT],
-    gold: u32,
+    /// What the party came to it with, and the gold spent by then.
+    kit: Kit,
     spent: u32,
     /// How often it was beaten on the way.
     beaten: u32,
 }
 
-/// One journey to `boss`: the party as it'd be, fighting each monster on
+/// One journey to `boss`: the party as it'd be, of those [`wanted`], fighting each monster on
 /// the way once (asleep whenever under half their HP, or beaten), dressed
 /// and slotted after each fight; then, rested, the boss.
 fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
-    let mut party = Party::new();
-    for &c in &way.members {
-        let _ = party.push(Stats::new(c));
-    }
-    let mut bag = [0; ITEM_COUNT];
+    let mut there = wanted();
+    there.retain(|c| way.members.contains(c));
+    let mut kit = Kit::of(there.into_iter().map(Stats::new).collect());
+    kit.gold = way.gold;
     for &i in &way.items {
-        crate::items::add(&mut bag, i.into(), 1);
+        crate::items::add(&mut kit.bag, i.into(), 1);
     }
-    let mut gold = way.gold;
-    let spent = std::cell::Cell::new(0);
+    let calls = |&i: &usize| crate::skills::taught(i).is_some_and(|s| SKILLS[s].kind == Kind::Call);
+    if let (Some(call), Some(scroll)) = (player.call, (0..ITEM_COUNT).find(calls)) {
+        kit.bag[scroll] = call.into();
+        kit.bag[assets::CARD_CASE] |= u8::from(call);
+    }
+    let mut spent = 0;
     let slots_first = player.gear != Gear::Power;
     // Resting on `map`: where there's somewhere to, on it or a warp away,
     // there; else home for a night's sleep, by the shops.
-    let rest =
-        |map: Option<usize>, party: &mut Party, bag: &mut [u8; ITEM_COUNT], gold: &mut u32| {
-            sleep(party);
-            if !map.is_some_and(|m| way.rest_near.contains(&m)) {
-                let had = *gold;
-                shop(party, bag, gold, &way.wares, player);
-                spent.set(spent.get() + had - *gold);
-            }
-        };
-    outfit(&mut party, &mut bag, slots_first);
-    rest(None, &mut party, &mut bag, &mut gold);
+    let mut rest = |map: Option<usize>, kit: &mut Kit| {
+        sleep(&mut kit.party);
+        if !map.is_some_and(|m| way.rest_near.contains(&m)) {
+            let had = kit.gold;
+            shop(kit, &way.wares, player);
+            spent += had - kit.gold;
+        }
+    };
+    outfit(&mut kit, slots_first);
+    rest(None, &mut kit);
     let mut beaten = 0;
     // Each lap from home.
     let fights = (0..player.laps).flat_map(|_| way.foes.iter());
     for (k, (map, foes)) in fights.enumerate() {
-        let hp: u32 = party.iter().map(|s| u32::from(s.hp)).sum();
-        let most: u32 = party.iter().map(|s| u32::from(s.most_hp())).sum();
+        let hp: u32 = kit.party.iter().map(|s| u32::from(s.hp)).sum();
+        let most: u32 = kit.party.iter().map(|s| u32::from(s.most_hp())).sum();
         if k > 0 && k % way.foes.len() == 0 {
-            rest(None, &mut party, &mut bag, &mut gold);
+            rest(None, &mut kit);
         } else if hp * 2 < most {
-            rest(Some(*map), &mut party, &mut bag, &mut gold);
+            rest(Some(*map), &mut kit);
         }
-        let ran = fight(
-            foes,
-            &mut party,
-            &mut bag,
-            &mut gold,
-            seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32),
-            player,
-        );
+        let seed = seed.wrapping_mul(0x9e37_79b9).wrapping_add(k as u32);
+        let ran = fight(foes, &mut kit, seed, player, false);
         // Beaten, from the last save: home, say.
         if ran.won != Some(true) {
             beaten += 1;
-            rest(None, &mut party, &mut bag, &mut gold);
+            rest(None, &mut kit);
         }
-        outfit(&mut party, &mut bag, slots_first);
+        outfit(&mut kit, slots_first);
     }
-    rest(Some(way.map), &mut party, &mut bag, &mut gold);
+    rest(Some(way.map), &mut kit);
     // For the boss, the most attack, if that's how they play.
     if player.gear == Gear::SlotsThenPower {
-        outfit(&mut party, &mut bag, false);
+        outfit(&mut kit, false);
     }
     // Those joining just before it, as they come.
     for &c in &way.late {
-        let _ = party.push(Stats::new(c));
+        let _ = kit.party.push(Stats::new(c));
     }
-    let came = party.clone();
-    let (had, left) = (bag, gold);
-    let ran = fight(&way.boss, &mut party, &mut bag, &mut gold, seed, player);
     Journey {
-        fight: ran,
-        party: came,
-        bag: had,
-        gold: left,
-        spent: spent.get(),
+        fight: fight(&way.boss, &mut kit.clone(), seed, player, true),
+        kit,
+        spent,
         beaten,
     }
 }
@@ -793,8 +842,7 @@ fn journeys() {
                 std::env::var("BENCH_SAVE_OUT").map(|p| p.replace("{player}", player.name))
             {
                 let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
-                let Journey { party, bag, .. } = &results[0];
-                std::fs::write(&path, save_at(&way, party, bag))
+                std::fs::write(&path, save_at(&way, &results[0].kit))
                     .unwrap_or_else(|e| panic!("{path}: {e}"));
                 let _ = writeln!(out, "saved the {} party at {name} to {path}", player.name);
             }
@@ -819,20 +867,26 @@ fn journeys() {
                 out,
                 "beaten on the way: {}; gold at the boss: {}",
                 median(results.iter().map(|j| j.beaten).collect()),
-                median(results.iter().map(|j| j.gold).collect())
+                median(results.iter().map(|j| j.kit.gold).collect())
             );
             let timed_out = results.iter().filter(|j| j.fight.won.is_none()).count();
             let _ = writeln!(
                 out,
-                "the boss: {} turns, party HP left {}%, its HP left {}%; timed out: {timed_out}",
+                "the boss: {} turns, party HP left {}%, its HP left {}%; called {} to it; timed out: {timed_out}",
                 median(results.iter().map(|j| j.fight.turns).collect()),
                 median(results.iter().map(|j| j.fight.hp).collect()),
-                median(results.iter().map(|j| j.fight.foe).collect())
+                median(results.iter().map(|j| j.fight.foe).collect()),
+                median(results.iter().map(|j| j.fight.called).collect())
             );
             // How each came, and what they'd learnt.
-            for (m, stats) in results[0].party.iter().enumerate() {
+            for (m, stats) in results[0].kit.party.iter().enumerate() {
                 let of = |f: fn(&Stats) -> u16| {
-                    median(results.iter().map(|j| u32::from(f(&j.party[m]))).collect())
+                    median(
+                        results
+                            .iter()
+                            .map(|j| u32::from(f(&j.kit.party[m])))
+                            .collect(),
+                    )
                 };
                 let _ = writeln!(
                     out,
@@ -847,7 +901,7 @@ fn journeys() {
                 for skill in 0..SKILLS.len() {
                     let k = results
                         .iter()
-                        .filter(|j| j.party[m].learnt[skill] > 0)
+                        .filter(|j| j.kit.party[m].learnt[skill] > 0)
                         .count();
                     if k > 0 {
                         learnt.push(format!(
@@ -882,11 +936,11 @@ const MEASURES: [Measure; 7] = [
     ("spells known", |all| {
         middle(all, |j| {
             let learnt = |s: &Stats| s.learnt.iter().filter(|&&n| n > 0).count() as u32;
-            j.party.iter().map(learnt).sum()
+            j.kit.party.iter().map(learnt).sum()
         })
     }),
     ("gold spent", |all| middle(all, |j| j.spent)),
-    ("gold left", |all| middle(all, |j| j.gold)),
+    ("gold left", |all| middle(all, |j| j.kit.gold)),
 ];
 
 /// The median of `of` over all journeys.
