@@ -48,7 +48,9 @@ one. A script file is found from its map's folder: beside it, or
 - Rectangle objects named `fishing` mark water to fish in: with a rod
   (the `fishing-rod`), A held casts while facing one. A `catches` property
   says what bites there and how often, out of the sum: items or cards,
-  e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). See
+  e.g. `fish 55, shrimp 33, fish-card 2` (at least one item). Each has a
+  few fish at most, however big: make a big water of several, and keep
+  them off land, stones and boats, as the fish swim straight across. See
   Fishing in [`game/README.md`](../README.md).
 - A point object with `catch` (an item or a card) in a `fishing` rectangle
   lies there, caught once with the rod; an optional `say` is said then.

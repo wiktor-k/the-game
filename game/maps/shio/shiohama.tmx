@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="60" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="127">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="60" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="134">
  <properties>
   <property name="clouds" type="int" value="3"/>
   <property name="music" value="31 - Sunny"/>
@@ -1062,12 +1062,47 @@
     <property name="to" value="entrance"/>
    </properties>
   </object>
-  <object id="91" name="fishing" x="272" y="688" width="416" height="272">
+  <object id="91" name="fishing" x="256" y="768" width="64" height="176">
    <properties>
     <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
    </properties>
   </object>
-  <object id="92" name="fishing" x="0" y="848" width="272" height="112">
+  <object id="127" name="fishing" x="352" y="704" width="80" height="64">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="128" name="fishing" x="352" y="816" width="80" height="128">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="129" name="fishing" x="432" y="704" width="96" height="224">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="130" name="fishing" x="560" y="704" width="64" height="48">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="131" name="fishing" x="560" y="832" width="64" height="112">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="132" name="fishing" x="656" y="832" width="64" height="112">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="133" name="fishing" x="720" y="752" width="96" height="192">
+   <properties>
+    <property name="catches" value="fish 50, shrimp 25, calamari 15, octopus 8, fish-card 2"/>
+   </properties>
+  </object>
+  <object id="92" name="fishing" x="64" y="880" width="192" height="64">
    <properties>
     <property name="catches" value="shrimp 50, fish 30, calamari 20"/>
    </properties>
@@ -1240,7 +1275,7 @@
     <property name="script" type="file" value="pier.lisp"/>
    </properties>
   </object>
-  <object id="116" name="strong-room" x="864" y="544" width="16" height="16">
+  <object id="116" name="strong-room" gid="218" x="864" y="560" width="16" height="16">
    <properties>
     <property name="script" type="file" value="strong-room.lisp"/>
     <property name="unless" value="shio-vault-open"/>

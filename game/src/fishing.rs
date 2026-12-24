@@ -83,7 +83,8 @@ const SNAGGING: u16 = 20;
 /// Fish keep this far from what's lying in the water, pixels: by it, it's
 /// all there is to catch.
 pub const KEEP: i32 = 64;
-pub const MAX_FISH: usize = 12;
+/// The most fish on a map: a harbour's waters, `PER_WATER` each.
+pub const MAX_FISH: usize = 36;
 
 /// How a fish fights: how fast it's reeled in and runs, sub-pixels a
 /// tick; ticks calm and thrashing, at least and at most; and how much the
@@ -1061,6 +1062,16 @@ fn sag<D: DrawTarget<Color = Rgb565>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every map's fish fit, and what lies in its waters: none are left out.
+    #[test]
+    fn a_maps_fish_fit() {
+        for data in assets::MAPS {
+            let map = Map::new(data);
+            let most = map.lying().len() + map.waters().len() * PER_WATER;
+            assert!(most <= MAX_FISH, "{}: {most} fish", data.id);
+        }
+    }
 
     /// A shadow is the outline of what's caught: its icon's, cropped,
     /// shrunk to fit, and mirrored swimming right.
