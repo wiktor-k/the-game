@@ -21,7 +21,7 @@ impl Menu {
         saves: &[Option<Save>; save::SLOTS],
     ) -> Result<(), D::Error> {
         if let Some(case) = &self.case {
-            return case.draw(d, &window(d), cards);
+            return case.draw(d, &window(d), cards, &self.unseen);
         }
         // What's under a popup window is dimmed.
         let asking = self.tab == Tab::Save && self.slots.as_ref().is_some_and(Slots::asking);
@@ -325,6 +325,9 @@ impl Menu {
                 return ui::text(&mut faded, name, Point::new(x, top), color);
             }
             ui::text(d, name, Point::new(x, top), color)?;
+            if tab == Tab::Items && self.unseen.any() {
+                ui::dot(d, Point::new(end, top))?;
+            }
             x = end + char;
         }
         Ok(())
@@ -488,6 +491,9 @@ impl Menu {
         };
         let color = if unusable { GREY } else { WHITE };
         draw_icon(d, item, at, ROW, ICON)?;
+        if self.tab == Tab::Items && self.unseen.marked(item) {
+            ui::dot(d, at + Point::new(15, 0))?;
+        }
         let mut s = heapless::String::<12>::new();
         match self.tab {
             // In a shop, the price; how many there are is under the list.

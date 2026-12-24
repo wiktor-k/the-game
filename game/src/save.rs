@@ -18,11 +18,12 @@ use crate::{
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
-    items::{self, Party, Stats},
+    items::{self, Gain, Party, Stats},
     journal::Journal,
     scaled::Dim,
     skills::{self, Socketed},
     ui::{self, CHAR, GREY, WHITE},
+    unseen::Unseen,
 };
 
 mod old;
@@ -68,7 +69,12 @@ pub struct Save {
     /// Counts saves in any slot: the highest is the latest. Saves from
     /// before it was kept have 0.
     pub order: u32,
+    /// What hasn't been looked at in the bag and the Cards.
+    pub unseen: Unseen,
 }
+
+/// The kinds a save lists, in its order; none for one that's gone since.
+type Listed = heapless::Vec<Option<u8>, 255>;
 
 /// The slot with the latest save, if any.
 pub fn latest(saves: &[Option<Save>; SLOTS]) -> Option<usize> {
@@ -112,6 +118,21 @@ impl Writer {
     }
     fn name(&mut self, name: &str) {
         self.put(&hash(name.as_bytes()).to_le_bytes());
+    }
+    /// A bit for each, eight to a byte, the first lowest.
+    fn marks(&mut self, marks: impl Iterator<Item = bool>) {
+        let (mut bits, mut n) = (0, 0);
+        for mark in marks {
+            bits |= u8::from(mark) << n;
+            n += 1;
+            if n == 8 {
+                self.put(&[bits]);
+                (bits, n) = (0, 0);
+            }
+        }
+        if n > 0 {
+            self.put(&[bits]);
+        }
     }
     /// A scroll in a slot, its AP and what it's gained; or none.
     fn socketed(&mut self, slot: Option<Socketed>) {
@@ -270,16 +291,31 @@ impl Reader<'_> {
         Some(flags)
     }
 
-    /// The bag: how many kinds of item, then each and how many.
-    fn bag(&mut self) -> Option<[u8; ITEM_COUNT]> {
-        let mut bag = [0; ITEM_COUNT];
+    /// The bag: how many kinds of item, then each and how many; and the
+    /// kinds as listed.
+    fn bag(&mut self) -> Option<([u8; ITEM_COUNT], Listed)> {
+        let (mut bag, mut listed) = ([0; ITEM_COUNT], Listed::new());
         for _ in 0..self.u8()? {
-            let (item, count) = (self.u32()?, self.u8()?);
-            if let Some(i) = find(ITEM_IDS, item) {
+            let (item, count) = (find(ITEM_IDS, self.u32()?), self.u8()?);
+            if let Some(i) = item {
                 bag[i] = count.min(ITEMS[i].most);
             }
+            let _ = listed.push(item.map(|i| i as u8));
         }
-        Some(bag)
+        Some((bag, listed))
+    }
+
+    /// See [`Writer::marks`]: the kinds of those `listed` that are marked.
+    /// By their place in the list, so it's no matter where they are in the
+    /// game's lists now, or if they're gone.
+    fn marks(&mut self, listed: &Listed) -> Option<impl Iterator<Item = usize>> {
+        let mut marked = Listed::new();
+        for eight in listed.chunks(8) {
+            let bits = self.u8()?;
+            let set = eight.iter().enumerate().filter(|(n, _)| bits >> n & 1 > 0);
+            marked.extend(set.map(|(_, &kind)| kind));
+        }
+        Some(marked.into_iter().flatten().map(usize::from))
     }
 
     /// Games won against each opponent.
@@ -291,12 +327,13 @@ impl Reader<'_> {
         Some(wins)
     }
 
-    /// The player's cards, each with its arrows and experience, and those
-    /// opponents won; see [`Save::encode`].
-    fn cards(&mut self) -> Option<(Collection, Taken)> {
-        let mut cards = Collection::default();
+    /// The player's cards, each with its arrows and experience, those
+    /// opponents won, and the kinds as listed; see [`Save::encode`].
+    fn cards(&mut self) -> Option<(Collection, Taken, Listed)> {
+        let (mut cards, mut listed) = (Collection::default(), Listed::new());
         for _ in 0..self.u8()? {
             let card = find(CARD_IDS, self.u32()?);
+            let _ = listed.push(card.map(|c| c as u8));
             for _ in 0..self.u8()? {
                 let [arrows, exp] = self.take()?;
                 if let Some(c) = card {
@@ -316,7 +353,7 @@ impl Reader<'_> {
                 let _ = taken.push((who, Card { card, arrows, exp }));
             }
         }
-        Some((cards, taken))
+        Some((cards, taken, listed))
     }
 
     /// The journal; what's no longer in the scripts is left out.
@@ -407,6 +444,9 @@ impl Save {
             w.name(ERRANDS[usize::from(n)].id);
             w.put(&[u8::from(done)]);
         }
+        // What's new in the bag and the Cards.
+        w.marks(items().map(|i| self.unseen.is_new(Gain::Item(i))));
+        w.marks(cards().map(|c| self.unseen.is_new(Gain::Card(c))));
         w.seal()
     }
 
@@ -432,15 +472,24 @@ impl Save {
     fn read(r: &mut Reader) -> Option<Self> {
         let order = r.u32()?;
         let (ticks, map, feet, level, dir, gold) = r.place()?;
-        let (flags, inventory) = (r.flags()?, r.bag()?);
+        let (flags, (inventory, items)) = (r.flags()?, r.bag()?);
         let (party, bench) = (r.party()?, r.party()?);
-        let (cards, taken) = r.cards()?;
+        let (cards, taken, kinds) = r.cards()?;
         let mut hand = heapless::Vec::new();
         for _ in 0..r.u8()? {
             let (card, level) = (r.u32()?, r.u8()?);
             if let Some(c) = find(CARD_IDS, card) {
                 let _ = hand.push((c as u8, level));
             }
+        }
+        let (wins, journal) = (r.wins()?, r.journal()?);
+        // Older saves end here: nothing's new.
+        let mut unseen = Unseen::default();
+        for i in r.marks(&items).into_iter().flatten() {
+            unseen.mark(Gain::Item(i));
+        }
+        for c in r.marks(&kinds).into_iter().flatten() {
+            unseen.mark(Gain::Card(c));
         }
         Some(Self {
             ticks,
@@ -454,11 +503,12 @@ impl Save {
             cards,
             hand,
             taken,
-            wins: r.wins()?,
-            journal: r.journal()?,
+            wins,
+            journal,
             party,
             bench,
             order,
+            unseen,
         })
     }
 }
@@ -785,7 +835,13 @@ pub(super) mod tests {
         inventory[1] = 4;
         let mut flags = [false; FLAG_COUNT];
         flags[FLAG_COUNT - 1] = true;
+        // Its one item new, and the first and last card there's one of.
+        let mut unseen = Unseen::default();
+        unseen.mark(Gain::Item(1));
+        unseen.mark(Gain::Card(1));
+        unseen.mark(Gain::Card((0..CARD_COUNT).rfind(|c| c % 3 > 0).unwrap()));
         Save {
+            unseen,
             ticks: 12345,
             map: 2,
             feet: Point::new(100, -3),
@@ -845,6 +901,8 @@ pub(super) mod tests {
             (2, Point::new(100, -3), Dir::Left)
         );
         assert_eq!(back.party[1].hp, 33);
+        assert!(back.unseen.is_new(Gain::Item(1)) && back.unseen.is_new(Gain::Card(1)));
+        assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (
             back.party[1].scrolls,
             back.party[1].charm,
@@ -943,6 +1001,44 @@ pub(super) mod tests {
         assert!(Save::decode(&[0xff; SAVE_SIZE]).is_none());
         bytes[10] ^= 1;
         assert!(Save::decode(&bytes).is_none());
+    }
+
+    /// What's new stays so by name: the game's lists put in another order,
+    /// or an item gone from them, it's still the same ones. Saves from
+    /// before there was any such thing load too.
+    #[test]
+    fn new_items_stay_new() {
+        let mut save = save();
+        save.inventory = [0; ITEM_COUNT];
+        (save.inventory[3], save.inventory[5], save.inventory[8]) = (1, 2, 1);
+        save.unseen = Unseen::default();
+        save.unseen.mark(Gain::Item(5));
+        save.unseen.mark(Gain::Item(8));
+        // The save's bytes, `from` in them now `to`, sealed again.
+        let changed = |cut: usize, from: &str, to: &str| {
+            let bytes = save.encode();
+            let mut bytes = bytes[..bytes.len() - 4 - cut].to_vec();
+            let from = hash(from.as_bytes()).to_le_bytes();
+            let at = bytes.windows(4).position(|w| w == from).unwrap();
+            bytes[at..at + 4].copy_from_slice(&hash(to.as_bytes()).to_le_bytes());
+            let mut w = Writer(heapless::Vec::new());
+            w.put(&bytes);
+            Save::decode(&w.seal()).unwrap()
+        };
+        let new = |save: &Save| -> std::vec::Vec<usize> {
+            let new = |&i: &usize| save.unseen.is_new(Gain::Item(i));
+            (0..ITEM_COUNT).filter(new).collect()
+        };
+        // Listed by the ids they had: as if 3 were 9 in the lists now.
+        assert_eq!(new(&changed(0, ITEM_IDS[3], ITEM_IDS[9])), [5, 8]);
+        assert_eq!(new(&changed(0, ITEM_IDS[5], ITEM_IDS[0])), [0, 8]);
+        assert_eq!(new(&changed(0, ITEM_IDS[5], "gone")), [8]);
+        // Without the marks: a byte for the items, more for the cards.
+        let kinds = (save.cards.counts().iter()).filter(|&&n| n > 0).count();
+        let old = changed(1 + kinds.div_ceil(8), ITEM_IDS[3], ITEM_IDS[3]);
+        assert_eq!(new(&old), []);
+        assert_eq!(old.inventory, save.inventory);
+        assert_eq!(old.journal.favours, save.journal.favours);
     }
 
     #[test]

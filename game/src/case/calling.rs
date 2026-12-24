@@ -94,9 +94,15 @@ impl Calling {
                 true => 0,
                 false => cards[c],
             });
-        let bottom = self
-            .grid
-            .draw(d, area, top + 16, top + 12, owned, &spare, |_| None)?;
+        let bottom = self.grid.draw(
+            d,
+            area,
+            (top + 16, top + 12),
+            owned,
+            &spare,
+            |_| None,
+            |_| false,
+        )?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;

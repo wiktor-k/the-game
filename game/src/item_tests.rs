@@ -166,6 +166,67 @@ fn a_game_of_cards_from_a_script() {
     );
 }
 
+/// What comes is marked as new till the cursor's been on it in the menu;
+/// not what's there already, bought or taken off. The Cards are while a
+/// card in them is.
+#[test]
+fn new_till_looked_at() {
+    let mut game = Game::with_map(Map::new(&CHEST_MAP), Point::new(40, 38));
+    game.player.dir = Dir::Up;
+    let right = |x| Buttons { right: x, ..NONE };
+    let (x, down) = (Buttons { x: true, ..NONE }, Buttons { down: true, ..NONE });
+    let new = |game: &Game| -> std::vec::Vec<usize> {
+        (0..ITEM_COUNT).filter(|&i| game.unseen.marked(i)).collect()
+    };
+    game.inventory[1] = 1;
+    tap(&mut game, NONE);
+    assert_eq!(new(&game), [1]);
+    // From the chest; and more of what's there is nothing new.
+    tap(&mut game, A);
+    game.inventory[1] = 5;
+    while game.dialogue.is_some() || game.holding.is_some() {
+        tap(&mut game, A);
+    }
+    assert_eq!(new(&game), [0, 1]);
+    // The cursor on the first: still, till it's gone on.
+    game.recent = None;
+    tap(&mut game, x);
+    assert_eq!(new(&game), [0, 1]);
+    tap(&mut game, down);
+    assert_eq!(new(&game), [1]);
+    // Taken off, or bought: into the bag with the menu open.
+    game.inventory[2] = 1;
+    tap(&mut game, NONE);
+    tap(&mut game, x);
+    assert!(game.menu.is_none());
+    assert_eq!(new(&game), []);
+    // Gone and back, it's new again.
+    game.inventory[1] = 0;
+    tap(&mut game, NONE);
+    game.inventory[1] = 1;
+    tap(&mut game, NONE);
+    assert_eq!(new(&game), [1]);
+    // Cards: in the Cards, on the bag's list too, till each is seen.
+    game.inventory = [0; ITEM_COUNT];
+    game.inventory[assets::CARD_CASE] = 1;
+    tap(&mut game, NONE);
+    game.cards.set(0, 1);
+    game.cards.set(1, 1);
+    tap(&mut game, NONE);
+    let card = |game: &Game, c| game.unseen.is_new(Gain::Card(c));
+    assert_eq!(new(&game), [assets::CARD_CASE]);
+    tap(&mut game, x);
+    tap(&mut game, A);
+    assert!(game.menu.as_ref().is_some_and(|m| m.case.is_some()));
+    assert!(card(&game, 0) && card(&game, 1));
+    tap(&mut game, right(true));
+    assert!(!card(&game, 0) && card(&game, 1));
+    assert_eq!(new(&game), [assets::CARD_CASE]);
+    tap(&mut game, Buttons { b: true, ..NONE });
+    assert!(!card(&game, 1));
+    assert_eq!(new(&game), []);
+}
+
 /// A card with no room for it is lost: a trap says so.
 #[test]
 fn no_room_for_a_card_traps() {

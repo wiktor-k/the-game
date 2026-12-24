@@ -21,6 +21,7 @@ impl Game {
         let mut menu = Menu::new(slots);
         menu.escape = self.map.exit().is_some();
         menu.journal = journal::Page::new(self.journal.clone());
+        menu.unseen = self.unseen;
         // Just got something: the bag opens on it, and its note, if
         // still up, goes; the cursor shows what came.
         if let Some((opens, _)) = self.recent.take() {
@@ -56,6 +57,7 @@ impl Game {
         let gold = if scales { &mut purse } else { &mut self.gold };
         let (inventory, party) = (&mut self.inventory, &mut self.party);
         menu.dice = self.rng;
+        let looked = menu.looking(inventory);
         let action = match menu
             .case_update(pressed, &self.cards)
             .filter(|_| !pressed.x)
@@ -67,6 +69,14 @@ impl Game {
             self.inventory[assets::SCALE] = purse as u8;
         }
         self.chosen(action);
+        // Looked at, once the cursor's gone on.
+        let looking = (self.menu.as_ref()).and_then(|menu| menu.looking(&self.inventory));
+        if let Some(gain) = looked.filter(|_| looked != looking) {
+            self.unseen.seen(gain);
+        }
+        if let Some(menu) = &mut self.menu {
+            menu.unseen = self.unseen;
+        }
     }
 
     /// Does what was chosen in the menu.

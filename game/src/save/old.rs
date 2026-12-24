@@ -74,7 +74,7 @@ impl Reader<'_> {
 /// A save of this version, after the length.
 pub fn read(r: &mut Reader) -> Option<Save> {
     let (ticks, map, feet, level, dir, gold) = r.place()?;
-    let (flags, mut inventory) = (r.flags()?, r.bag()?);
+    let (flags, (mut inventory, _)) = (r.flags()?, r.bag()?);
     let mut party = r.old_party()?;
     // From here on, saves older still end somewhere.
     let order = r.u32().unwrap_or(0);
@@ -113,7 +113,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         .old_charms(&mut party)
         .and_then(|()| r.old_charms(&mut bench));
     // Cards' own arrows and experience.
-    if let Some((own, won)) = r.cards() {
+    if let Some((own, won, _)) = r.cards() {
         (cards, taken) = (own, won);
     }
     let wins = r.wins().unwrap_or_default();
@@ -143,6 +143,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         party,
         bench,
         order,
+        unseen: Unseen::default(),
     })
 }
 
@@ -319,10 +320,11 @@ mod tests {
         w.seal()
     }
 
-    /// All of it, read back, is as it was.
+    /// All of it, read back, is as it was; nothing's new, they didn't say.
     #[test]
     fn a_whole_one_comes_back_as_it_was() {
-        let save = save();
+        let mut save = save();
+        save.unseen = Unseen::default();
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
     }

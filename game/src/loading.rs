@@ -104,6 +104,7 @@ impl Game {
             journal: self.journal.clone(),
             bench: self.bench.clone(),
             party: self.party.clone(),
+            unseen: self.unseen,
             order: save::latest(&self.saves)
                 .and_then(|i| self.saves[i].as_ref())
                 .map_or(0, |latest| latest.order + 1),
@@ -137,6 +138,9 @@ impl Game {
             (self.hand, self.taken, self.bench) = (save.hand, save.taken, save.bench);
             self.wins = save.wins;
             self.journal = save.journal;
+            // No news what was there when it was saved.
+            self.unseen = save.unseen;
+            (self.unseen).update(&self.inventory, &self.cards.counts(), false);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
             self.enter(&Warp {
                 area: Rectangle::zero(),

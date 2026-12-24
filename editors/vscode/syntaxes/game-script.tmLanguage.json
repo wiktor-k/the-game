@@ -22,7 +22,7 @@
     },
     {
       "comment": "Branching.",
-      "match": "(?<=\\()\\s*(if|when|unless|do|loop|break|end|one-of|and|or|not)(?=[\\s()])",
+      "match": "(?<=\\()\\s*(if|when|unless|once|do|loop|break|end|one-of|and|or|not)(?=[\\s()])",
       "captures": { "1": { "name": "keyword.control.game-script" } }
     },
     {

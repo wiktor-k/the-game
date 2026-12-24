@@ -42,6 +42,9 @@ impl Game {
         if core::mem::take(&mut self.cards.1) {
             let _ = self.traps.push("cards: no room for another, it's lost");
         }
+        // What the last tick brought; bought or taken off, it's no news.
+        let came = self.menu.is_none();
+        (self.unseen).update(&self.inventory, &self.cards.counts(), came);
         self.drift();
         let mut pressed = input.pressed_since(self.prev);
         self.prev = input;

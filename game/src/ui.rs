@@ -30,6 +30,13 @@ pub const RED: Rgb565 = Rgb565::new(31, 16, 12);
 pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
+
+/// A dot, three pixels wide with its top left at `at`, on something new.
+pub fn dot<D: DrawTarget<Color = Rgb565>>(d: &mut D, at: Point) -> Result<(), D::Error> {
+    let edge = Rectangle::new(at - Point::new(1, 1), Size::new(5, 5));
+    d.fill_solid(&edge, Rgb565::BLACK)?;
+    d.fill_solid(&Rectangle::new(at, Size::new(3, 3)), YELLOW)
+}
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
 /// How light what's under a popup window is, in eighths.
 pub const POPUP_LIGHT: u8 = 5;

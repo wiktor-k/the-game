@@ -464,7 +464,10 @@ others, both MP shown ("4+6"); gains are in their stats. The Journal
 (`src/journal.rs`) lists what scripts note, see `errand` in
 [`script/README.md`](../script/README.md): the main goal on top, then the
 favours asked, the newest first, those done grey at the bottom; A shows
-who asked and where. Status, Equip and
+who asked and where. What came into the bag, and cards, have a yellow dot
+till the cursor's been on them (`src/unseen.rs`), the Items tab while
+there's one in it; not what's bought, taken off, or more of what's
+there. Status, Equip and
 Skills share a top: sprite, name, and which of the party ("1/2"), with a
 small arrow under it on Status (down goes to the next) and arrows either
 side in Equip's and Skills' lists (left and right do). Battles won give
@@ -927,7 +930,8 @@ again at that level if one's left, else the best), the cards opponents won
 and the games won against each, the journal, gold, party (and who left it)
 and where the player stands, naming things by hashes of their names, so it
 still loads after `items.lisp`, the scripts or the maps change (whatever is
-gone is left out). The format has a version, 2: what's added goes at its
+gone is left out). What's still new is at its end, a bit for each item and
+card in the order the save lists them. The format has a version, 2: what's added goes at its
 end. Version 1, which had grown so for long, still loads, whatever its age
 (`src/save/old.rs`). A save fits in a 4K sector; a test checks that the
 fullest does, with room for some 200 flags more. Each frontend stores it its own way: the device in the last three 4K

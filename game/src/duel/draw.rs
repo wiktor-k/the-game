@@ -313,10 +313,15 @@ impl Duel {
         // Each kind's best not in the hand yet; the text goes clear of the
         // more triangle on the grid's bottom.
         let best = |card: usize| self.best_left(collection, card);
-        let bottom = self
-            .grid
-            .draw(d, &area, top + 14, top + 11, collection, &counts, best)?
-            + 4;
+        let bottom = self.grid.draw(
+            d,
+            &area,
+            (top + 14, top + 11),
+            collection,
+            &counts,
+            best,
+            |_| false,
+        )? + 4;
         let card = self.grid.cursor;
         let enough = owned.iter().map(|&n| usize::from(n)).sum::<usize>() >= HAND;
         if !enough {

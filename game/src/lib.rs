@@ -68,6 +68,7 @@ mod sweep;
 mod tests;
 mod title;
 mod ui;
+mod unseen;
 mod update;
 mod walking;
 mod weather;
@@ -274,6 +275,8 @@ pub struct Game {
     flags: [bool; assets::FLAG_COUNT],
     /// How many of each item the player has.
     inventory: [u8; assets::ITEM_COUNT],
+    /// What in it hasn't been looked at yet.
+    unseen: unseen::Unseen,
     /// The player's cards, once there are the Cards to keep them in.
     cards: cards::Collection,
     /// A game of cards going on, if any; the world waits meanwhile.
@@ -537,6 +540,7 @@ impl Game {
             map,
             flags: [false; assets::FLAG_COUNT],
             inventory: [0; assets::ITEM_COUNT],
+            unseen: unseen::Unseen::default(),
             cards: cards::Collection::default(),
             duel: None,
             fishing: None,

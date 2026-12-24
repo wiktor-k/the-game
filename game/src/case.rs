@@ -18,10 +18,11 @@ use crate::{
     Buttons,
     assets::{CARD_COUNT, CARD_ROW, CARDS, ITEMS, SCALE, Sfx},
     cards::{self, Card, Collection, Placed, Side},
-    items,
+    items::{self, Gain},
     menu::divider,
     scaled::Dim,
     ui::{self, CHAR, GREY, WHITE},
+    unseen::Unseen,
 };
 
 /// A row of `cards.lisp`.
@@ -81,11 +82,11 @@ impl Grid {
         &self,
         d: &mut D,
         area: &Rectangle,
-        top: i32,
-        above: i32,
+        (top, above): (i32, i32),
         owned: &Collection,
         left: &[u8],
         best: impl Fn(usize) -> Option<Card>,
+        new: impl Fn(usize) -> bool,
     ) -> Result<i32, D::Error> {
         let counts = owned.counts();
         let face = |i: usize| {
@@ -103,6 +104,9 @@ impl Grid {
         };
         for i in (first * COLUMNS..CARD_COUNT).take(ROWS * COLUMNS) {
             draw_cell(d, face(i), counts[i], left[i], at(i), 8)?;
+            if new(i) {
+                ui::dot(d, at(i) + Point::new(CARD as i32 - 3, 0))?;
+            }
         }
         // What fits of the next row, faded.
         let below = Rectangle::new(
@@ -195,7 +199,6 @@ impl Case {
     }
 
     /// The kind with the cursor, index into `CARDS`.
-    #[cfg(test)]
     pub fn card(&self) -> usize {
         self.grid.cursor
     }
@@ -239,6 +242,7 @@ impl Case {
         d: &mut D,
         area: &Rectangle,
         owned: &Collection,
+        unseen: &Unseen,
     ) -> Result<(), D::Error> {
         let cards = &owned.counts();
         ui::window(d, area)?;
@@ -252,9 +256,15 @@ impl Case {
         ui::text_right(d, &s, Point::new(right, top), GREY)?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self
-            .grid
-            .draw(d, area, top + 16, top + 12, owned, cards, |_| None)?;
+        let bottom = self.grid.draw(
+            d,
+            area,
+            (top + 16, top + 12),
+            owned,
+            cards,
+            |_| None,
+            |c| unseen.is_new(Gain::Card(c)),
+        )?;
         let card = self.grid.cursor;
         draw_name(
             d,
@@ -464,9 +474,15 @@ impl Giving {
         divider(d, area, top + 16 + HEIGHT + 1)?;
         // The last of a kind is kept: dimmed.
         let spare: [u8; CARD_COUNT] = core::array::from_fn(|c| cards[c].saturating_sub(1));
-        let bottom = self
-            .grid
-            .draw(d, area, top + 16, top + 12, owned, &spare, |_| None)?;
+        let bottom = self.grid.draw(
+            d,
+            area,
+            (top + 16, top + 12),
+            owned,
+            &spare,
+            |_| None,
+            |_| false,
+        )?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
@@ -604,9 +620,15 @@ impl Redeeming {
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
-        let bottom = self
-            .grid
-            .draw(d, area, top + 16, top + 12, owned, cards, |_| None)?;
+        let bottom = self.grid.draw(
+            d,
+            area,
+            (top + 16, top + 12),
+            owned,
+            cards,
+            |_| None,
+            |_| false,
+        )?;
         let card = self.grid.cursor;
         let found = cards[card] > 0;
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;

@@ -143,6 +143,7 @@ impl Game {
             return;
         };
         self.inventory[item] -= 1;
+        self.unseen.came(gain);
         match gain {
             Gain::Item(got) => {
                 items::add(&mut self.inventory, got, 1);

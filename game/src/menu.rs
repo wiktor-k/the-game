@@ -33,13 +33,14 @@ use crate::{
     },
     case::Case,
     dialogue,
-    items::{self, Effect, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, boost_icon, cursed},
+    items::{self, Effect, Gain, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, boost_icon, cursed},
     journal,
     npc::Shop,
     save::{self, Save, SlotAction, Slots},
     scaled::Dim,
     skills::{self, Kind, Progress, YELLOW},
     ui::{self, CHAR, GREY, WHITE},
+    unseen::Unseen,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +207,8 @@ pub struct Menu {
     pub(crate) case: Option<Case>,
     /// The Journal tab.
     pub journal: journal::Page,
+    /// What's marked as new, see [`Menu::looking`].
+    pub unseen: Unseen,
     /// The game's dice, for what's said at random.
     pub dice: u32,
     /// In a shop: how many to buy or sell, while asking.
@@ -253,6 +256,7 @@ impl Menu {
             details_most: Cell::new(0),
             case: None,
             journal: journal::Page::default(),
+            unseen: Unseen::default(),
             dice: 0,
             amount: None,
             confirm: None,
@@ -469,6 +473,16 @@ impl Menu {
     /// Whether the Cards are open on the copies of a kind.
     pub fn browsing_cards(&self) -> bool {
         self.case.as_ref().is_some_and(Case::browsing)
+    }
+
+    /// What has the cursor of what may be new: a card in the Cards, or an
+    /// item in the bag.
+    pub fn looking(&self, inventory: &[u8]) -> Option<Gain> {
+        match &self.case {
+            Some(case) => Some(Gain::Card(case.card())),
+            None if self.tab == Tab::Items => self.row(inventory, self.cursor).map(Gain::Item),
+            None => None,
+        }
     }
 
     /// A tick of the Cards, if they're open: B closes them, unless a kind
