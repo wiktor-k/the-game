@@ -6,8 +6,9 @@ simulator), [`game/README.md`](game/README.md) (rules and systems),
 [`game/maps/README.md`](game/maps/README.md) and
 [`game/maps/OVERVIEW.md`](game/maps/OVERVIEW.md) (maps),
 [`script/README.md`](script/README.md) (the script language). How
-scripts are written: [`script/STYLE.md`](script/STYLE.md). Known gaps and
-plans: [`TODO.md`](TODO.md).
+scripts are written: [`script/STYLE.md`](script/STYLE.md); how the story
+is told, and who talks how: [`STORY.md`](STORY.md). Known gaps and plans:
+[`TODO.md`](TODO.md).
 
 ## Working with the owner
 
@@ -97,7 +98,7 @@ In this order:
    locked scenes, where the player can only read. No recaps, no
    explaining what was just seen. Respect the player's time.
 
-Text in the game:
+Text in the game, by the tips in [`STORY.md`](STORY.md):
 
 - Things (signs, chests, objects looked at) describe; they don't speak
   in the first person.

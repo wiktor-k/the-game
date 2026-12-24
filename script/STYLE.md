@@ -78,6 +78,7 @@ can be, like a manga's speech bubbles
 
 ## Talking
 
+- What to say, and how each of them says it: [`STORY.md`](../STORY.md).
 - Someone who turns to the player does it first: `(face player)`. Things
   don't.
 - Things describe, never in the first person: "A tough bush. Something
