@@ -22,6 +22,13 @@ Well defined: each is built once the owner says go. None now.
   flags on `shrine.tmx`, its lotus door opened.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
+- Saves, both for later: room for some 220 more flags is left in a
+  save's 4096 bytes (`everything_fits` in `save.rs` fails 200 short of
+  full). Then two flash sectors a save, or 2-byte hashes for names, the
+  build failing on two that clash. And marking new items till they're
+  looked at: a bit for each kind in the bag, in the bag's order at the
+  save's end, 17 bytes for all 130; not a flag each, which takes 520.
+
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'
