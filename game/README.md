@@ -417,9 +417,11 @@ it passes, missing one or another.
 `anim.rs` (`Play`) works out from the ticks alone where whoever does it
 is, what effects show and when it lands; `battle.rs` keeps what lands
 (`Impact`, `Battle::strikes`). HP a spell heals lands with its `(hit)`;
-food's is there at once. Cast on the map, a spell shows its animation's
-first effect. A Mirror turning a spell back, and monsters vanishing,
-coming and changing, are still in `battle.rs`.
+food's is there at once. A spell a Mirror turns back plays `reflect` on
+whoever's behind it, then its own the other way; monsters beaten, or off
+in smoke, play `vanish`, and those changed or come `appear`, gone or there
+from its `(hit)` on. Cast on the map, a spell shows its animation's first
+effect.
 
 ## Skills
 

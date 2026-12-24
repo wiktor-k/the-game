@@ -8,7 +8,7 @@ use crate::{
     REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION, ZOOM_HOLD,
     actor::Dir,
     assets::{self, Sfx, Warp},
-    battle::{self, Strike},
+    battle::Strike,
     dialogue::Dialogue,
     duel::Duel,
     flute,
@@ -325,8 +325,7 @@ impl Game {
         for (_, t) in &mut self.puffs {
             *t += 1;
         }
-        self.puffs
-            .retain(|&(_, t)| t < battle::SMOKE_FRAMES * battle::FX_FRAME);
+        self.puffs.retain(|&(_, t)| t < assets::FX_SMOKE.lasts());
         for (_, _, t) in &mut self.emotes {
             *t += 1;
         }

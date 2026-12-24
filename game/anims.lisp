@@ -42,9 +42,11 @@
 ; foe; a spell's its element's, a scroll a monster uses fire-scroll and so
 ; on; a technique's dash, stone, shuriken or spin, by how it reaches;
 ; a double's its technique's; and what helps, heal, food too, mirror, boost
-; and revive. On the map, a spell shows its first effect, with its first
-; sound. A Mirror turning a spell back and monsters coming and going
-; aren't here: the game has those.
+; and revive. A Mirror turning a spell back shows reflect, then the
+; element's own plays the other way. A monster beaten, or off in smoke, is
+; gone at the (hit) of vanish; one changed or come is there from the (hit)
+; of appear. On the map, a spell shows its first effect, with its first
+; sound.
 
 (effect slash "Attack/Cut/SpriteSheet.png" 32)
 (effect claw "Attack/Claw/SpriteSheet.png" 32)
@@ -101,6 +103,11 @@
 (anim mirror (pose cheer) (sound ice) (effect shield) (wait))
 (anim boost (pose cheer) (sound heal) (effect spark) (wait))
 (anim revive (sound revive) (effect ring) (wait 24))
+
+; A spell turned back; monsters going, and coming.
+(anim reflect (sound ice) (effect shield) (wait))
+(anim vanish (wait 12) (hit) (effect smoke) (wait))
+(anim appear (sound door) (effect smoke) (wait 8) (hit) (wait))
 
 ; Techniques at a line or a zone.
 (anim dash (dash slash) (wait 10) (back))

@@ -37,8 +37,9 @@ pub struct Anims {
 /// another: the party's plain strike and a monster's, a theft, a bomb's
 /// blast over every foe, the spells by element, a scroll's, used by a
 /// monster, and what helps: healing, food too, a Mirror, a boost, and
-/// coming back from the fallen.
-pub const ANIMS: [&str; 16] = [
+/// coming back from the fallen; a Mirror turning a spell back; and
+/// monsters going and coming.
+pub const ANIMS: [&str; 19] = [
     "slash",
     "claw",
     "steal",
@@ -55,6 +56,9 @@ pub const ANIMS: [&str; 16] = [
     "mirror",
     "boost",
     "revive",
+    "reflect",
+    "vanish",
+    "appear",
 ];
 
 /// What an animation is for, which says what it has to do.
@@ -83,7 +87,7 @@ impl Anims {
     pub fn check(&self, skills: &[Skill], monsters: &[Monster]) -> Result<(), String> {
         for name in ANIMS {
             let what = match name {
-                "mirror" | "boost" | "revive" => For::Show,
+                "mirror" | "boost" | "revive" | "reflect" => For::Show,
                 _ => For::One,
             };
             self.fits(name, what)
