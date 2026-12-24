@@ -1,0 +1,534 @@
+//! What an act does as it plays out: what lands, on whom, what comes of
+//! it, who falls.
+
+use super::*;
+
+impl Battle {
+    /// `played` goes on, `ticks` in: its sounds, what lands, and once it's
+    /// over, what comes of it.
+    pub(super) fn play_on(
+        &mut self,
+        played: Played,
+        ticks: u16,
+        party: &mut Party,
+        (inventory, cards): (&mut [u8], &mut cards::Collection),
+        npcs: &mut [Npc],
+    ) -> Option<Sfx> {
+        let play = self.play(&played);
+        let mut sound = None;
+        for cue in play.cues(ticks) {
+            match cue {
+                Beat::Sound(n) => sound = Some(SFX_ALL[usize::from(n)]),
+                Beat::Shake(ticks) => self.shake = ticks.into(),
+                Beat::Flash => self.flash = FLASH_TICKS,
+                _ => {}
+            }
+        }
+        let (who, target) = (played.who, played.target);
+        let everyone = (0..self.enemies.len())
+            .map(Fighter::Enemy)
+            .chain((0..party.len()).map(Fighter::Party));
+        for (_, part) in play.hits().filter(|&(when, _)| when == ticks) {
+            sound = match played.impact {
+                Impact::Blast { .. } | Impact::Heal { .. } => {
+                    let mut all = None;
+                    for who in everyone.clone().filter(|&who| played.reaches(who)) {
+                        let one = self.strikes(&played, who, part, party, inventory);
+                        all = one.or(all);
+                    }
+                    all.or(sound)
+                }
+                Impact::Vanish => {
+                    for e in (0..self.enemies.len()).filter(|&e| played.reaches(Fighter::Enemy(e)))
+                    {
+                        self.enemies[e].hp = 0;
+                        let npc = &mut npcs[self.enemies[e].npc];
+                        (npc.hidden, npc.beaten) = (true, true);
+                    }
+                    sound
+                }
+                Impact::Trade => {
+                    self.trade_places(party);
+                    sound
+                }
+                _ => self.strikes(&played, target, part, party, inventory),
+            };
+            // A Mirror turned it back: that plays now.
+            if self.phase != Phase::Act(played, ticks) {
+                return sound;
+            }
+        }
+        for cut in everyone.filter(|&who| played.cut(who) == Some(ticks)) {
+            sound = self.strikes(&played, cut, Part::WHOLE, party, inventory);
+            // A Mirror turned it back: that plays now.
+            if self.phase != Phase::Act(played, ticks) {
+                return sound;
+            }
+        }
+        if ticks < played.end {
+            return sound;
+        }
+        let blow = match played.impact {
+            Impact::Heal { .. } | Impact::Aid | Impact::Revive | Impact::Appear | Impact::Trade => {
+                self.phase = self.after_act();
+                return sound;
+            }
+            // What it left behind, in the bag right away.
+            Impact::Vanish => {
+                self.phase = Phase::Show(AFTER);
+                return self.collect(inventory, cards).then_some(Sfx::Item);
+            }
+            Impact::Reflect {
+                spell,
+                caster,
+                damage,
+            } => {
+                let back = Impact::Returned { spell, damage };
+                return self.begin(SPELL_ANIMS[spell as usize], target, caster, back);
+            }
+            // To the one behind the Mirror, it was cast at them all the same.
+            Impact::Returned { spell, .. } => {
+                let (phase, sound) = self.after_hit(target, who, Blow::Spell(spell), party, npcs);
+                self.phase = phase;
+                return sound;
+            }
+            Impact::Blast { .. } | Impact::Tech { .. } => {
+                let (phase, sound) = self.next_fall(who, party, npcs);
+                self.phase = phase;
+                return sound;
+            }
+            // Taken, it's gone as if beaten: nothing else.
+            Impact::Steal { card: true, .. }
+                if let Fighter::Enemy(e) = target
+                    && self.enemies[e].captured =>
+            {
+                self.phase = self.fell(e);
+                return None;
+            }
+            Impact::Strike { .. } if !self.missed => Blow::Landed,
+            Impact::Spell { spell, .. } => Blow::Spell(spell),
+            Impact::Strike { .. } | Impact::Steal { .. } => Blow::Other,
+        };
+        let (phase, sound) = self.after_hit(who, target, blow, party, npcs);
+        self.phase = phase;
+        sound
+    }
+
+    /// A `part` of what `played` does lands on `target`; the sound of it.
+    pub(super) fn strikes(
+        &mut self,
+        played: &Played,
+        target: Fighter,
+        part: Part,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Option<Sfx> {
+        let who = played.who;
+        match played.impact {
+            // Someone beside the target of a monster's zone technique.
+            Impact::Strike { .. } if target != played.target => {
+                let beside = |&&(m, _): &&(usize, u16)| target == Fighter::Party(m);
+                let &(_, damage) = self.splash.iter().find(beside)?;
+                if !self.lands(who, target, party) {
+                    self.popup(self.over(target), 0, Number::Miss);
+                    return None;
+                }
+                Some(self.land(who, target, damage, party))
+            }
+            Impact::Strike {
+                damage,
+                critical,
+                kill,
+                drain,
+            } => {
+                if part.first() {
+                    self.missed = !self.lands(who, target, party);
+                    if self.missed {
+                        self.popup(self.over(target), 0, Number::Miss);
+                    }
+                }
+                if self.missed {
+                    return None;
+                }
+                if let (true, Fighter::Enemy(e)) = (kill, target) {
+                    if part.first() {
+                        self.enemies[e].hp = 0;
+                        self.popup(self.over(target), 0, Number::Death);
+                    }
+                    return Some(Sfx::Slash);
+                }
+                let damage = part.share(damage);
+                // Too little to share out: the last has it all.
+                if damage == 0 && !part.last() {
+                    return None;
+                }
+                let sound = self.land(who, target, damage, party);
+                if critical {
+                    self.flash = FLASH_TICKS;
+                }
+                if let (true, Fighter::Enemy(e)) = (drain, who) {
+                    let enemy = &mut self.enemies[e];
+                    enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
+                    self.popup(self.over(who), damage, Number::Hp);
+                }
+                // One called: half of it.
+                if drain && matches!(who, Fighter::Party(_)) {
+                    self.mend(who, damage.div_ceil(2), party);
+                }
+                Some(sound)
+            }
+            // It's there to take once.
+            Impact::Steal { .. } if !part.first() => None,
+            Impact::Steal { card, snatch } => Some(match (target, snatch) {
+                (Fighter::Enemy(e), _) if card => self.capture(e, party),
+                (_, Some(item)) => self.snatch(who, item.into(), party, inventory),
+                _ => self.steal(who, target, party, inventory),
+            }),
+            Impact::Spell {
+                damage, sap: true, ..
+            } => {
+                self.saps(who, target, part.share(damage), party);
+                Some(Sfx::Hit)
+            }
+            Impact::Spell { spell, damage, .. } => {
+                // A Mirror on it: all of it back at the caster.
+                if let (Fighter::Party(_), Fighter::Enemy(e)) = (who, target)
+                    && self.enemies[e].mirror > 0
+                {
+                    let reflect = Impact::Reflect {
+                        spell,
+                        caster: who,
+                        damage,
+                    };
+                    return self.begin(ANIM_REFLECT, target, target, reflect);
+                }
+                self.spell_lands(spell, who, target, (part.share(damage), part.last()), party);
+                Some(Sfx::Hit)
+            }
+            Impact::Blast { damage, spell } => {
+                let damage = part.share(damage);
+                match spell {
+                    Some(spell) => {
+                        self.spell_lands(spell, who, target, (damage, part.last()), party);
+                    }
+                    None => _ = self.land(who, target, damage, party),
+                }
+                Some(Sfx::Hit)
+            }
+            Impact::Tech { power } => {
+                if let (Fighter::Party(m), Fighter::Enemy(e)) = (who, target) {
+                    let damage = part.share(self.tech_damage(m, e, power, party));
+                    // A double's element counts, as a spell's.
+                    match played.element {
+                        Some(element) => {
+                            self.spell_lands(element, who, target, (damage, part.last()), party);
+                        }
+                        None => _ = self.land(who, target, damage, party),
+                    }
+                }
+                Some(Sfx::Slash)
+            }
+            Impact::Heal { hp } => {
+                self.mend(target, part.share(hp), party);
+                None
+            }
+            Impact::Returned { spell, damage } => {
+                let part = (part.share(damage), part.last());
+                self.spell_lands(spell, who, target, part, party);
+                Some(Sfx::Hit)
+            }
+            Impact::Aid
+            | Impact::Revive
+            | Impact::Reflect { .. }
+            | Impact::Vanish
+            | Impact::Appear
+            | Impact::Trade => None,
+        }
+    }
+
+    /// `hp` HP back to `target`, the number showing what's given: one of
+    /// the party's even past their most. What a spell gives practises it.
+    pub(super) fn mend(&mut self, target: Fighter, hp: u16, party: &mut Party) {
+        match target {
+            Fighter::Party(m) => {
+                let had = party[m].hp;
+                party[m].hp = had.saturating_add(hp).min(party[m].most_hp());
+                let gave = party[m].hp - had;
+                if matches!(self.turn, Fighter::Party(_)) {
+                    self.practise(party, gave);
+                }
+                self.popup(self.spots[m], hp, Number::Hp);
+            }
+            Fighter::Enemy(e) => {
+                let enemy = &mut self.enemies[e];
+                enemy.hp = enemy.hp.saturating_add(hp).min(enemy.max_hp);
+                let shown = hp.min(enemy.max_hp);
+                self.popup(self.over(target), shown, Number::Hp);
+            }
+        }
+    }
+
+    /// `mp` MP drawn out of `target` for `who`: a monster's only taken, the
+    /// party's theirs.
+    pub(super) fn saps(&mut self, who: Fighter, target: Fighter, mp: u16, party: &mut Party) {
+        match (who, target) {
+            (_, Fighter::Party(m)) => {
+                let taken = mp.min(party[m].mp);
+                party[m].mp -= taken;
+                self.popup(self.spots[m], taken, Number::MpLost);
+            }
+            // A Mirror on it: nothing.
+            (Fighter::Party(m), Fighter::Enemy(e)) if self.enemies[e].mirror == 0 => {
+                let had = party[m].mp;
+                party[m].mp = had.saturating_add(mp).min(party[m].most_mp());
+                let drawn = party[m].mp - had;
+                self.practise(party, drawn);
+                self.popup(self.spots[m], mp, Number::Mp);
+            }
+            // Bounced back to a monster, it has none.
+            _ => {}
+        }
+    }
+
+    /// What comes after `who` hits `target` with `blow`, and its sound: a
+    /// monster beaten may do one last thing, then falls; gear may strike
+    /// back at a monster's strike that landed; a monster hit by the party
+    /// may answer.
+    pub(super) fn after_hit(
+        &mut self,
+        who: Fighter,
+        target: Fighter,
+        blow: Blow,
+        party: &Party,
+        npcs: &mut [Npc],
+    ) -> (Phase, Option<Sfx>) {
+        match (who, target) {
+            (_, Fighter::Enemy(e)) if self.enemies[e].hp == 0 => {
+                self.enemies[e].down = true;
+                let killer = match who {
+                    Fighter::Party(m) => Some(m),
+                    Fighter::Enemy(_) => None,
+                };
+                // What it stole, back.
+                for item in core::mem::take(&mut self.enemies[e].stolen) {
+                    self.dropped[usize::from(item)] += 1;
+                }
+                match self.decide(e, self.enemies[e].def.dead) {
+                    Some(deed) => {
+                        self.dying = Some(e);
+                        let (phase, sound) = self.deed(e, deed, killer, party, npcs);
+                        (phase, sound.or(Some(Sfx::Defeat)))
+                    }
+                    None => (self.fell(e), Some(Sfx::Defeat)),
+                }
+            }
+            (Fighter::Enemy(e), Fighter::Party(m))
+                if blow == Blow::Landed
+                    && party[m].hp > 0
+                    && self.enemies[e].hp > 0
+                    && self.roll() % 100 < u32::from(party[m].counter()) =>
+            {
+                let attack = self.attack(m, party);
+                let damage = self.damage(attack, self.defense(e));
+                self.stage(
+                    ANIM_SLASH,
+                    Fighter::Party(m),
+                    Fighter::Enemy(e),
+                    Impact::strike(damage),
+                )
+            }
+            // What it answers with: for a strike landing or a spell of an
+            // element, its own section if it has one.
+            (Fighter::Party(m), Fighter::Enemy(e)) => {
+                self.enemies[e].last = Some(m as u8);
+                let def = self.enemies[e].def;
+                let section = match blow {
+                    Blow::Landed => def.hit,
+                    Blow::Spell(spell) => def.casts[spell as usize],
+                    Blow::Other => None,
+                };
+                // With no answer, any its script felled falls.
+                match self.decide(e, section.or(def.attacked)) {
+                    Some(deed) => self.deed(e, deed, Some(m), party, npcs),
+                    None => self.next_fall(who, party, npcs),
+                }
+            }
+            _ => (self.after_act(), None),
+        }
+    }
+
+    /// After a blast, the next monster it felled whose fall wasn't seen to
+    /// yet falls, as if `who` had struck it; when there's none, on.
+    pub(super) fn next_fall(
+        &mut self,
+        who: Fighter,
+        party: &Party,
+        npcs: &mut [Npc],
+    ) -> (Phase, Option<Sfx>) {
+        let fallen = (0..self.enemies.len()).find(|&e| {
+            let enemy = &self.enemies[e];
+            enemy.hp == 0 && !enemy.down && !enemy.fled
+        });
+        match fallen {
+            Some(e) => self.after_hit(who, Fighter::Enemy(e), Blow::Other, party, npcs),
+            None => (self.after_act(), None),
+        }
+    }
+
+    /// What comes after an act: a monster that did one last thing falls.
+    pub(super) fn after_act(&mut self) -> Phase {
+        self.using = None;
+        match self.dying.take() {
+            Some(e) => self.fell(e),
+            None => Phase::Show(AFTER),
+        }
+    }
+
+    /// Monster `e` falls: it goes up in smoke, but a sparring partner
+    /// stays put.
+    pub(super) fn fell(&self, e: usize) -> Phase {
+        match self.sparring {
+            true => Phase::Show(AFTER),
+            false => self.gone(e),
+        }
+    }
+
+    /// Monster `e` goes up in smoke, its weak points with it.
+    pub(super) fn gone(&self, e: usize) -> Phase {
+        let at = self.gone_with(e).fold(1 << e, |mask, w| mask | 1 << w);
+        let who = Fighter::Enemy(e);
+        self.stage_at(ANIM_VANISH, (who, who), at, Impact::Vanish).0
+    }
+
+    /// A spell lands, or a part of it. On one of the party, what they wear
+    /// may halve it. On a monster, its element counts,
+    /// and if it hurt, the `last` of it may leave a status
+    /// ([`STATUS_CHANCE`]), but not on a boss.
+    pub(super) fn spell_lands(
+        &mut self,
+        spell: Spell,
+        who: Fighter,
+        target: Fighter,
+        (damage, last): (u16, bool),
+        party: &mut Party,
+    ) {
+        let damage = self.spread(damage);
+        // A monster's own, bounced back, counts its element too.
+        let e = match target {
+            Fighter::Enemy(e) => e,
+            Fighter::Party(m) => {
+                let damage = party[m].resisted(spell, damage);
+                self.land(who, target, damage, party);
+                return;
+            }
+        };
+        // Its Mirror sends the party's back at whoever cast it.
+        if self.enemies[e].mirror > 0
+            && let Fighter::Party(m) = who
+        {
+            let damage = party[m].resisted(spell, damage);
+            self.land(target, who, damage, party);
+            return;
+        }
+        let (damage, heals) = elemental(self.enemies[e].def, spell, damage);
+        if heals {
+            let enemy = &mut self.enemies[e];
+            enemy.hp = enemy.hp.saturating_add(damage).min(enemy.max_hp);
+            self.popup(self.over(target), damage, Number::Hp);
+            return;
+        }
+        self.land(who, target, damage, party);
+        let enemy = &self.enemies[e];
+        if !last || damage == 0 || enemy.hp == 0 || enemy.def.boss {
+            return;
+        }
+        let mastered = self
+            .practising
+            .is_some_and(|(m, skill)| party[m].mastered(skill) || party[m].starred(skill));
+        if !self.status_sticks(mastered) {
+            return;
+        }
+        let (status, turns) = Status::of(spell);
+        // Slowed now: what's left of its wait doubles too.
+        if status == Status::Slow && self.status(e) != Some(Status::Slow) {
+            self.wait[Self::slot(target)] *= 2;
+        }
+        let enemy = &mut self.enemies[e];
+        (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
+    }
+
+    /// Whether a spell's status sticks this time, its caster having
+    /// `mastered` it or not.
+    pub(crate) fn status_sticks(&mut self, mastered: bool) -> bool {
+        #[cfg(test)]
+        if self.sure_statuses {
+            return true;
+        }
+        let chance = if mastered {
+            STATUS_CHANCE_MASTERED
+        } else {
+            STATUS_CHANCE
+        };
+        self.roll() % 100 < chance
+    }
+
+    /// A strike lands: the damage, its number, its sound.
+    pub(super) fn land(
+        &mut self,
+        who: Fighter,
+        target: Fighter,
+        damage: u16,
+        party: &mut Party,
+    ) -> Sfx {
+        // A Bane Scroll worn: some of a blow at a monster comes back.
+        if let (Fighter::Party(m), Fighter::Enemy(_)) = (who, target)
+            && let Some(n) = party[m].recoil()
+        {
+            let back = damage.div_ceil(n).min(party[m].hp.saturating_sub(1));
+            if back > 0 {
+                party[m].hp -= back;
+                self.popup(self.spots[m], back, Number::Damage);
+            }
+        }
+        match target {
+            Fighter::Enemy(e) => {
+                let enemy = &self.enemies[e];
+                let taken = damage.min(enemy.hp);
+                let big = u32::from(damage) * 100 >= u32::from(enemy.max_hp) * OVERKILL;
+                let overkill = enemy.hp > 0 && taken == enemy.hp && big;
+                let counted = if overkill {
+                    overkill_bonus(taken.into())
+                } else {
+                    taken.into()
+                };
+                self.practise(party, counted.min(u16::MAX.into()) as u16);
+                let enemy = &mut self.enemies[e];
+                enemy.hp = enemy.hp.saturating_sub(damage);
+                (enemy.overkilled, enemy.hit) = (enemy.overkilled | overkill, damage);
+                // Any blow: its (on hurt …) at once, a weak point's passing
+                // it on; what it'd do in answer is for its other sections.
+                if let Some(hurt) = enemy.def.hurt.filter(|_| damage > 0) {
+                    let _ = self.decide(e, Some(hurt));
+                }
+                // An overkill says so over a first strike.
+                let kind = match () {
+                    _ if overkill => Number::Overkill,
+                    _ if self.first_strike.is_some() => Number::Sneak,
+                    _ => Number::Damage,
+                };
+                self.popup(self.over(target), damage, kind);
+                Sfx::Slash
+            }
+            Fighter::Party(m) => {
+                party[m].hp = party[m].hp.saturating_sub(damage);
+                self.popup(self.spots[m], damage, Number::Damage);
+                // Struck, Scan★'s holder may lose hold of it.
+                if self.focus == Some(m) && self.roll() % 100 < FOCUS_LOST {
+                    self.focus = None;
+                    self.say(format_args!("{} loses focus!", party[m].name));
+                }
+                Sfx::Hit
+            }
+        }
+    }
+}

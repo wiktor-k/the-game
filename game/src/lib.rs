@@ -28,6 +28,8 @@ mod days;
 mod dialogue;
 mod duel;
 mod field;
+#[cfg(test)]
+mod field_tests;
 mod fights;
 mod fishing;
 #[cfg(test)]
