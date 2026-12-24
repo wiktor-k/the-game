@@ -149,8 +149,12 @@
     (becomes ore ore)))
 
 ; Prizes: only ever won.
-(row prize (scales 20)
+(row prize (scales 32)
   (card ryujin-card "Ryujin" "Ryujin" (strength 10) (arrows n ne e se sw w nw)
     "King under the sea. Whoever wins the Shio Cup holds it, and there's only the one."
     unique
-    (becomes mirror-scroll petal-scroll)))
+    (becomes mirror-scroll petal-scroll))
+  (card ponta-card "Ponta" "MaskRacoon" (strength 6) (arrows n e s w)
+    "Does as you do, a moment later."
+    unique
+    (becomes honey honey)))

@@ -14,7 +14,7 @@ use crate::{
     flute,
     items::Gain,
     menu::Menu,
-    npc::Npc,
+    npc::{self, Npc},
     within,
 };
 
@@ -22,6 +22,9 @@ use crate::{
 const MUSIC_TICKS: u16 = 45;
 /// Ticks a script's `(emote …)` bubble shows.
 const EMOTE_TICKS: u16 = 90;
+/// Ticks between two of the buttons Simon shows, so the same twice reads
+/// as two.
+const SIGNAL_GAP: u16 = 10;
 /// How long the party sparkles after a script heals it.
 const HEAL_TICKS: u16 = 48;
 /// Pixels a tick the camera pans at most, following an NPC for a script.
@@ -139,7 +142,11 @@ impl Game {
                 self.dialogue = None;
             } else if let Some(key) = flute::note(pressed) {
                 dialogue.enter(key);
-                self.play(Sfx::Cursor);
+                let sfx = match dialogue.tones {
+                    true => assets::NOTE_SFX[usize::from(key)],
+                    false => Sfx::Cursor,
+                };
+                self.play(sfx);
             }
             pressed = Buttons::default();
         }
@@ -350,7 +357,13 @@ impl Game {
         self.holding = (self.holding)
             .map(|(item, t)| (item, t + 1))
             .filter(|&(_, t)| t < HOLD_TICKS);
-        self.emotes.retain(|&(_, _, t)| t < EMOTE_TICKS);
+        self.emotes.retain(|&(_, emote, t)| {
+            let most = match npc::shown_key(emote) {
+                Some(_) => npc::SIGNAL_TICKS - SIGNAL_GAP,
+                None => EMOTE_TICKS,
+            };
+            t < most
+        });
         for (_, t) in &mut self.notes_up {
             *t += 1;
         }

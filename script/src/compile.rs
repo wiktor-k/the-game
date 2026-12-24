@@ -6,8 +6,8 @@ mod deeds;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_SELF_FLAGS, MESSAGE, Num, Op,
-    PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_SELF_FLAGS, MESSAGE,
+    Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
 use self::deeds::{DEEDS, DEEDS_TOO};
@@ -20,7 +20,7 @@ use crate::{
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
     skills::Skill,
-    songs::{HUM_TICKS, SONG_FLAG, Song, notes, tune_event},
+    songs::{HUM_TICKS, NOTES, SONG_FLAG, Song, notes, tune_event},
 };
 
 /// Most things one `(give …)` gives.
@@ -1061,6 +1061,23 @@ impl<'a> Compiler<'a> {
                 });
             }
             "cards" => self.cards(args, line)?,
+            // (simon "Your turn!" 4 arrows): so many to repeat, any of the
+            // flute's buttons, or the arrows only.
+            "simon" => {
+                arity(2..=3)?;
+                let keys = match args.get(2).map(symbol).transpose()? {
+                    None => NOTES.len(),
+                    Some("arrows") => 4,
+                    Some(_) => {
+                        return Err(format!("line {line}: expected (simon \"text\" n arrows)"));
+                    }
+                };
+                self.ops.push(Op::Simon {
+                    text: keep(ascii(string(&args[0])?, args[0].pos())?),
+                    count: int(&args[1], 1..=MAX_CODE as i64)? as u8,
+                    keys: keys as u8,
+                });
+            }
             "open" | "lock" => {
                 arity(0..=0)?;
                 self.ops

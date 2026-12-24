@@ -9,7 +9,10 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
-    assets::{CARD_CASE, CHATTER, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
+    assets::{
+        CARD_CASE, CHATTER, EMOTES, NOTE_SFX, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS,
+        Warp,
+    },
     battle::Pose,
     dialogue::Dialogue,
     duel::Rules,
@@ -479,6 +482,10 @@ enum Wait {
     Ask(u16),
     /// Until a code's entered; the `Code` op's index.
     Code(u16),
+    /// Showing buttons to repeat, this one, for so many ticks more.
+    Signals(Signals, u8, u16),
+    /// Until they're repeated, or not.
+    Repeat(Signals),
     /// Until the shop closes.
     Shop,
     /// Until the Cards close, given away.
@@ -500,6 +507,34 @@ enum Wait {
     /// Until the battle is over.
     Fight,
     Done,
+}
+
+/// Buttons to repeat, see [`Op::Simon`]: so many of the first `keys`, all
+/// from one random number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Signals {
+    seed: u32,
+    pub count: u8,
+    keys: u8,
+    text: &'static str,
+}
+
+impl Signals {
+    /// The `n`th, as [`crate::flute::note`] has them.
+    pub fn key(self, n: u8) -> u8 {
+        let mixed =
+            (self.seed ^ u32::from(n + 1).wrapping_mul(0x9E37_79B9)).wrapping_mul(0x85EB_CA6B);
+        ((mixed >> 16) % u32::from(self.keys)) as u8
+    }
+}
+
+/// Ticks each button to repeat takes to show.
+pub const SIGNAL_TICKS: u16 = 38;
+
+/// The button a bubble shows, by [`crate::flute::note`], if it's none of
+/// `EMOTES`: those come after them.
+pub fn shown_key(emote: u8) -> Option<usize> {
+    usize::from(emote).checked_sub(EMOTES.len())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -721,6 +756,15 @@ impl Npc {
         self.acting.filter(|_| self.talk.is_some())
     }
 
+    /// What it's waiting to have repeated, see [`Op::Simon`].
+    #[cfg(test)]
+    pub fn signals(&self) -> Option<Signals> {
+        match self.talk?.wait {
+            Wait::Repeat(signals) => Some(signals),
+            _ => None,
+        }
+    }
+
     /// Whether it's there and does something on `event`.
     pub fn hears(&self, event: &str) -> bool {
         self.present() && self.def.events.iter().any(|&(e, _)| e == event)
@@ -881,6 +925,46 @@ impl Npc {
                         *world.dialogue = None;
                     }
                     // Closed: nothing's run.
+                    _ => {
+                        thread.wait = Wait::Done;
+                        break;
+                    }
+                },
+                Wait::Signals(signals, n, left) if left > 0 => {
+                    if left == SIGNAL_TICKS {
+                        let key = signals.key(n);
+                        let _ = (world.emotes).push((Bubbler::Npc(me), EMOTES.len() as u8 + key));
+                        let _ = world.sounds.push(NOTE_SFX[usize::from(key)]);
+                    }
+                    thread.wait = Wait::Signals(signals, n, left - 1);
+                    break;
+                }
+                Wait::Signals(signals, n, _) if n + 1 < signals.count => {
+                    thread.wait = Wait::Signals(signals, n + 1, SIGNAL_TICKS);
+                    continue;
+                }
+                Wait::Signals(signals, ..) => {
+                    if world.dialogue.is_some() {
+                        break;
+                    }
+                    let mut d = Dialogue::code(signals.text, Some(me), signals.count.into());
+                    d.tones = true;
+                    *world.dialogue = Some(d);
+                    thread.wait = Wait::Repeat(signals);
+                    break;
+                }
+                // A wrong one ends it.
+                Wait::Repeat(signals) => match world.dialogue.as_ref() {
+                    Some(d) if d.speaker == Some(me) => {
+                        let typed = d.typed();
+                        let right = typed.iter().zip(0..).all(|(&k, n)| k == signals.key(n));
+                        if right && d.entered().is_none() {
+                            break;
+                        }
+                        self.won = Some(right);
+                        *world.dialogue = None;
+                    }
+                    // Closed: nothing more's run.
                     _ => {
                         thread.wait = Wait::Done;
                         break;
@@ -1204,6 +1288,15 @@ impl Npc {
                     }
                     *world.dialogue = Some(Dialogue::code(text, Some(me), length.into()));
                     thread.wait = Wait::Code(thread.pc - 1);
+                }
+                Op::Simon { text, count, keys } => {
+                    let signals = Signals {
+                        seed: *world.rng,
+                        count,
+                        keys,
+                        text,
+                    };
+                    thread.wait = Wait::Signals(signals, 0, SIGNAL_TICKS);
                 }
                 // Only reached through `Ask` and `Code`.
                 Op::Choice(..) | Op::Key(..) => {}

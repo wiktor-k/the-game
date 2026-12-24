@@ -535,6 +535,23 @@ the script, as walking away from `ask` does.
   (else (say "Nothing happens.")))
 ```
 
+## `simon`
+
+```
+(simon "text" n)
+(simon "text" n arrows)
+```
+
+Map. The NPC shows `n` buttons (1 to 8), picked at random, over their head
+one after another, each with its note of the flute; then the text asks for
+them on the row of keys of `code`. `arrows`: only those, not A, X and Y. It
+goes on after the last one, or the first one wrong; `(won)` tells which.
+
+```lisp
+(simon "Now you!" 4 arrows)
+(if (won) (give cookie) (say "Nope!"))
+```
+
 ## `pick-item`, `take-items`
 
 ```
@@ -1577,6 +1594,8 @@ one named. Steps:
 - `(sleep)`: a night's sleep where the leader stands, as in a bed.
 - `(fight win)`, `(fight lose)`: the battle that's up fought out, the party
   made much too strong for it, or too weak; then on as `interact`.
+- `(simon win)`, `(simon lose)`: the buttons shown by `simon` repeated, or
+  the first one wrong; then on.
 - `(cards win)`, `(cards lose)`, `(cards draw)`: the game of cards that's
   up over, so; then on as `interact`.
 

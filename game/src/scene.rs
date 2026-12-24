@@ -556,7 +556,10 @@ impl Game {
                     .and_then(|k| core::iter::once(&self.player).chain(&self.followers).nth(k)),
             };
             if let Some(actor) = actor {
-                let sheet = assets::EMOTES[usize::from(emote)];
+                let sheet = match npc::shown_key(emote) {
+                    Some(key) => crate::dialogue::KEYS[key],
+                    None => assets::EMOTES[usize::from(emote)],
+                };
                 let size = sheet.size();
                 let at = actor.px() + Point::new(8 - size.width as i32 / 2, -(size.height as i32));
                 sheet.draw_all(&mut world, at)?;

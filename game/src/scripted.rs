@@ -87,6 +87,8 @@ pub enum Does {
     Fight(bool),
     /// The game of cards up is over so; `None`, a draw.
     Cards(Option<bool>),
+    /// What Simon showed, repeated right, or not.
+    Simon(bool),
     FullHp(bool),
     Foes(u8, bool),
     Offers(&'static str, bool),
@@ -362,6 +364,7 @@ impl Play {
                 }
                 Err("the fight never ended".into())
             }
+            Does::Simon(win) => self.simon(win),
             Does::Cards(won) => {
                 let duel = self.game.duel.as_mut().ok_or("no game of cards")?;
                 duel.decide(won);
@@ -873,6 +876,30 @@ impl Play {
             true => Err("the code's longer".into()),
             false => self.read_on(),
         }
+    }
+
+    /// The buttons someone shows, watched, and repeated, or the first one
+    /// wrong; then on.
+    fn simon(&mut self, win: bool) -> Result<(), String> {
+        let width = self.game.view().width;
+        for _ in 0..PATIENCE {
+            let up = (self.game.dialogue.as_ref()).is_some_and(|d| d.entering(width));
+            if up && let Some(signals) = self.game.npcs.iter().find_map(Npc::signals) {
+                for n in 0..if win { signals.count } else { 1 } {
+                    let key = signals.key(n);
+                    self.tap(note_button(if win { key } else { (key + 1) % 7 }));
+                }
+                while self.game.npcs.iter().any(|n| n.signals().is_some()) {
+                    self.tick(Buttons::default());
+                }
+                return self.read_on();
+            }
+            match self.game.dialogue.is_some() && !up {
+                true => self.tap(button(A)),
+                false => self.tick(Buttons::default()),
+            }
+        }
+        Err("nothing to repeat".into())
     }
 
     /// Y, the skill picked and cast, then on.

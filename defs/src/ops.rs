@@ -289,6 +289,14 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Simon says: so many buttons shown over the NPC's head one after
+    /// another, the first `keys` of the flute's notes picked at random,
+    /// then asked for on the keypad with this text; won if they're right.
+    Simon {
+        text: &'static str,
+        count: u8,
+        keys: u8,
+    },
     /// A chest's lid, open until the talk is over.
     Open,
     /// Keeps the player from walking away until the talk is over.

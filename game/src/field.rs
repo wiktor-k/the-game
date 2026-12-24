@@ -364,8 +364,8 @@ impl Game {
         if self.monster_ahead().is_some() {
             return Some("FIGHT");
         }
-        let ahead = self.npc_in_front().map(|i| self.npcs[i].def);
-        if let Some(def) = ahead.filter(|def| def.talk.is_some()) {
+        let ahead = (self.npc_in_front().map(|i| &self.npcs[i])).filter(|npc| !npc.busy());
+        if let Some(def) = ahead.map(|npc| npc.def).filter(|def| def.talk.is_some()) {
             return Some(def.plot.map_or(def.a, |plot| plot.a(&self.flags)));
         }
         let fish = self.has_rod()

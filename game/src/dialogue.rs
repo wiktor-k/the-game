@@ -20,7 +20,7 @@ const MARGIN: u32 = 2;
 /// Ticks a code entered stays up, its last key seen, before it's tried.
 const CODE_TICKS: u8 = 20;
 /// Looks of a code's keys, by [`crate::flute::note`].
-const KEYS: [&Sheet; 7] = [
+pub(crate) const KEYS: [&Sheet; 7] = [
     &assets::KEY_DOWN,
     &assets::KEY_LEFT,
     &assets::KEY_RIGHT,
@@ -52,6 +52,8 @@ pub struct Dialogue {
     code: Option<usize>,
     entered: heapless::Vec<u8, MAX_CODE>,
     entered_ticks: u8,
+    /// The code's keys sound as the flute's notes.
+    pub tones: bool,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
     thought: bool,
     /// Lines on a page: a text box's few, or a big window's.
@@ -118,6 +120,7 @@ impl Dialogue {
             code: None,
             entered: heapless::Vec::new(),
             entered_ticks: 0,
+            tones: false,
             thought: false,
             rows: LINES,
         }
@@ -168,6 +171,14 @@ impl Dialogue {
     pub fn entered(&self) -> Option<&[u8]> {
         let full = self.code == Some(self.entered.len()) && self.entered_ticks >= CODE_TICKS;
         full.then_some(&self.entered)
+    }
+
+    /// The buttons pressed so far, once the last has been seen a moment.
+    pub fn typed(&self) -> &[u8] {
+        match self.entered_ticks >= CODE_TICKS {
+            true => &self.entered,
+            false => &[],
+        }
     }
 
     /// Reveals the next character, or picks the last choice after B.

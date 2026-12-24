@@ -98,6 +98,8 @@ pub enum TestDoes {
     Fight(bool),
     /// The game of cards that's up over, won or lost; neither, a draw.
     Cards(Option<bool>),
+    /// The buttons shown by `(simon …)` repeated, right or wrong.
+    Simon(bool),
     /// Everyone at full HP, or not.
     FullHp(bool),
     /// A fight's up with this many foes in it, or not.
@@ -323,6 +325,11 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
                 "win" => TestDoes::Fight(true),
                 "lose" => TestDoes::Fight(false),
                 _ => return Err(usage("(fight win) or (fight lose)")),
+            },
+            ("simon", [how]) if symbol(how).is_ok() => match symbol(how)? {
+                "win" => TestDoes::Simon(true),
+                "lose" => TestDoes::Simon(false),
+                _ => return Err(usage("(simon win) or (simon lose)")),
             },
             ("cards", [how]) => match symbol(how)? {
                 "win" => TestDoes::Cards(Some(true)),

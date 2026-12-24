@@ -1377,6 +1377,7 @@ pub fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Resu
             TestDoes::Wound(hp) => Ok(format!("Does::Wound({hp})")),
             TestDoes::Sleep => Ok("Does::Sleep".into()),
             TestDoes::Fight(win) => Ok(format!("Does::Fight({win})")),
+            TestDoes::Simon(win) => Ok(format!("Does::Simon({win})")),
             TestDoes::Cards(won) => Ok(format!("Does::Cards({won:?})")),
             TestDoes::FullHp(want) => Ok(format!("Does::FullHp({want})")),
             TestDoes::Foes(n, want) => Ok(format!("Does::Foes({n}, {want})")),
