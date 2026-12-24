@@ -1490,83 +1490,177 @@ pub struct Card {
     pub unique: bool,
     /// The two items it's redeemed for (Card★), by id.
     pub becomes: [String; 2],
+    /// The row of the Cards it's in, by id, and what the snake gives for
+    /// all of that, in Scales.
+    pub row: String,
+    pub scales: u8,
 }
+
+/// Cards in a row of `cards.lisp`, and side by side in the Cards.
+pub const CARD_ROW: usize = 5;
 
 /// Arrow names, clockwise from up, the bit of each its place.
 pub const ARROWS: [&str; 8] = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 
-/// Parses `cards.lisp`: one `(card id "Name" "Sprite" (strength n)
-/// (arrows dir...) "About it.")` per card.
+/// Parses `cards.lisp`: `(row id (scales n) (card …) …)`s of [`CARD_ROW`]
+/// cards each, the last maybe fewer.
 pub fn cards(src: &str) -> Result<Vec<Card>, String> {
     let mut cards: Vec<Card> = Vec::new();
-    for expr in read(src)? {
-        let (head, args, line) = form(&expr)?;
-        let usage = || {
-            format!(
-                "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-15) \
-                 (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
-                 after it; or (strength 0) (arrows) for a blocker"
-            )
-        };
-        let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
+    let rows = read(src)?;
+    for (i, row) in rows.iter().enumerate() {
+        let (head, args, line) = form(row)?;
+        let usage = || format!("line {line}: expected (row id (scales n) (card …) …)");
+        let ("row", [id, scales, row @ ..]) = (head, args) else {
             return Err(usage());
         };
-        let (mut unique, mut becomes) = (false, None);
-        for expr in rest {
-            match expr {
-                Expr::Symbol(word, _) if word == "unique" && !unique => unique = true,
-                _ => match form(expr) {
-                    Ok(("becomes", [a, b], _)) if becomes.is_none() => {
-                        becomes = Some([symbol(a)?.to_owned(), symbol(b)?.to_owned()]);
-                    }
-                    _ => return Err(usage()),
-                },
-            }
+        let ("scales", [n], _) = form(scales)? else {
+            return Err(usage());
+        };
+        let (id, scales) = (symbol(id)?, int(n, 1..=99)? as u8);
+        if cards.iter().any(|card| card.row == id) {
+            return Err(format!("line {line}: row {id} twice"));
         }
-        let Some(becomes) = becomes else {
-            return Err(usage());
-        };
-        let id = symbol(id)?;
-        if cards.iter().any(|card| card.id == id) {
-            return Err(format!("line {line}: card {id} defined twice"));
-        }
-        let ("strength", [n], _) = form(strength)? else {
-            return Err(usage());
-        };
-        let ("arrows", dirs, _) = form(arrows)? else {
-            return Err(usage());
-        };
-        let mut bits = 0u8;
-        for dir in dirs {
-            let name = symbol(dir)?;
-            let Some(bit) = ARROWS.iter().position(|&a| a == name) else {
-                return Err(format!(
-                    "line {}: {name} isn't an arrow: {}",
-                    dir.pos(),
-                    ARROWS.join(" ")
-                ));
-            };
-            bits |= 1 << bit;
-        }
-        // Strength 0 and no arrows: a blocker, nothing else.
-        let strength = int(n, 0..=15)? as u8;
-        if (bits == 0) != (strength == 0) {
+        let last = i + 1 == rows.len();
+        if row.len() != CARD_ROW && !(last && (1..CARD_ROW).contains(&row.len())) {
             return Err(format!(
-                "line {line}: card {id} needs an arrow, or strength 0 and none"
+                "line {line}: row {id} has {} cards, not {CARD_ROW}; only the last may have fewer",
+                row.len()
             ));
         }
-        cards.push(Card {
-            id: id.to_owned(),
-            name: ascii(string(name)?, name.pos())?.to_owned(),
-            sprite: string(sprite)?.to_owned(),
-            strength,
-            arrows: bits,
-            about: ascii(string(about)?, about.pos())?.to_owned(),
-            unique,
-            becomes,
-        });
+        for expr in row {
+            let card = card(expr, id, scales)?;
+            if cards.iter().any(|other| other.id == card.id) {
+                return Err(format!(
+                    "line {}: card {} defined twice",
+                    expr.pos(),
+                    card.id
+                ));
+            }
+            cards.push(card);
+        }
     }
     Ok(cards)
+}
+
+/// `forms` with each `(each-row …)` in them written out, once for each row
+/// of `cards`: in it `{row}` in a name is the row's id, `{cards}` its
+/// cards, one after another, and `{scales}` what the snake gives for it,
+/// in text too.
+fn each_row(forms: &[Expr], cards: &[Card]) -> Result<Vec<Expr>, String> {
+    let mut out = Vec::new();
+    for expr in forms {
+        match expr {
+            Expr::List(..) if let Ok(("each-row", body, line)) = form(expr) => {
+                // Not quietly nothing: a test of it would pass.
+                if cards.is_empty() {
+                    return Err(format!("line {line}: (each-row …) without cards"));
+                }
+                for row in cards.chunk_by(|a, b| a.row == b.row) {
+                    out.extend(each_row(&in_row(body, row), cards)?);
+                }
+            }
+            Expr::List(list, at) => out.push(Expr::List(each_row(list, cards)?, *at)),
+            other => out.push(other.clone()),
+        }
+    }
+    Ok(out)
+}
+
+/// `forms` of an `(each-row …)` for the `row` of these cards.
+fn in_row(forms: &[Expr], row: &[Card]) -> Vec<Expr> {
+    let scales = row[0].scales;
+    let mut out = Vec::new();
+    for expr in forms {
+        match expr {
+            Expr::Symbol(word, at) if word == "{cards}" => {
+                out.extend(row.iter().map(|card| Expr::Symbol(card.id.clone(), *at)));
+            }
+            Expr::Symbol(word, at) if word == "{scales}" => {
+                out.push(Expr::Int(scales.into(), *at));
+            }
+            Expr::Symbol(word, at) => {
+                out.push(Expr::Symbol(word.replace("{row}", &row[0].row), *at));
+            }
+            Expr::Str(text, at) => {
+                out.push(Expr::Str(
+                    text.replace("{scales}", &scales.to_string()),
+                    *at,
+                ));
+            }
+            Expr::List(list, at) => out.push(Expr::List(in_row(list, row), *at)),
+            Expr::Int(..) => out.push(expr.clone()),
+        }
+    }
+    out
+}
+
+/// One `(card id "Name" "Sprite" (strength n) (arrows dir …) "About it."
+/// (becomes item item))` of the `row` worth `scales`.
+fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
+    let (head, args, line) = form(expr)?;
+    let usage = || {
+        format!(
+            "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-15) \
+                 (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
+                 after it; or (strength 0) (arrows) for a blocker"
+        )
+    };
+    let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
+        return Err(usage());
+    };
+    let (mut unique, mut becomes) = (false, None);
+    for expr in rest {
+        match expr {
+            Expr::Symbol(word, _) if word == "unique" && !unique => unique = true,
+            _ => match form(expr) {
+                Ok(("becomes", [a, b], _)) if becomes.is_none() => {
+                    becomes = Some([symbol(a)?.to_owned(), symbol(b)?.to_owned()]);
+                }
+                _ => return Err(usage()),
+            },
+        }
+    }
+    let Some(becomes) = becomes else {
+        return Err(usage());
+    };
+    let id = symbol(id)?;
+    let ("strength", [n], _) = form(strength)? else {
+        return Err(usage());
+    };
+    let ("arrows", dirs, _) = form(arrows)? else {
+        return Err(usage());
+    };
+    let mut bits = 0u8;
+    for dir in dirs {
+        let name = symbol(dir)?;
+        let Some(bit) = ARROWS.iter().position(|&a| a == name) else {
+            return Err(format!(
+                "line {}: {name} isn't an arrow: {}",
+                dir.pos(),
+                ARROWS.join(" ")
+            ));
+        };
+        bits |= 1 << bit;
+    }
+    // Strength 0 and no arrows: a blocker, nothing else.
+    let strength = int(n, 0..=15)? as u8;
+    if (bits == 0) != (strength == 0) {
+        return Err(format!(
+            "line {line}: card {id} needs an arrow, or strength 0 and none"
+        ));
+    }
+    Ok(Card {
+        id: id.to_owned(),
+        name: ascii(string(name)?, name.pos())?.to_owned(),
+        sprite: string(sprite)?.to_owned(),
+        strength,
+        arrows: bits,
+        about: ascii(string(about)?, about.pos())?.to_owned(),
+        unique,
+        becomes,
+        row: row.to_owned(),
+        scales,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3204,18 +3298,19 @@ pub fn tests_as_in(
     defs: Defs,
 ) -> Result<Vec<Test>, String> {
     let names = names(script_consts(script, script_dir, 0)?, defs)?;
-    tests_named(src, dir, &names)
+    tests_named(src, dir, &names, defs.cards)
 }
 
 /// The tests in `src`, a file in `dir`, and in what it includes, `{id}`
-/// in them as `names` has them.
+/// in them as `names` has them, `(each-row …)` for the rows of `cards`.
 fn tests_named(
     src: &str,
     dir: Option<&std::path::Path>,
     names: &[(String, String)],
+    cards: &[Card],
 ) -> Result<Vec<Test>, String> {
     let mut tests = Vec::new();
-    let forms = read(src)?;
+    let forms = each_row(&read(src)?, cards)?;
     for expr in forms {
         let Ok((head, ..)) = form(&expr) else {
             continue;
@@ -3236,8 +3331,8 @@ fn tests_named(
                 };
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
-                let included =
-                    tests_named(&src, Some(dir), names).map_err(|e| format!("{file}: {e}"))?;
+                let included = tests_named(&src, Some(dir), names, cards)
+                    .map_err(|e| format!("{file}: {e}"))?;
                 tests.extend(included.into_iter().map(|test| Test {
                     file: test.file.clone().or_else(|| Some(file.to_owned())),
                     ..test
@@ -3707,7 +3802,7 @@ impl<'a> Compiler<'a> {
         dir: Option<&std::path::Path>,
         depth: usize,
     ) -> Result<(), String> {
-        let forms = read(src)?;
+        let forms = each_row(&read(src)?, self.cards)?;
         let defs = Defs {
             consts: self.consts,
             characters: self.characters,
@@ -3925,6 +4020,9 @@ impl<'a> Compiler<'a> {
                         ));
                     }
                 }
+            }
+            Expr::Symbol(word, line) if word.contains('{') => {
+                return Err(format!("line {line}: {word}: only in (each-row …)"));
             }
             // Outside a file's sections (a monster's), the global names.
             Expr::Str(text, line) if text.contains('{') => {
@@ -5433,6 +5531,13 @@ impl<'a> Compiler<'a> {
                 });
                 Ok(())
             }
+            // Several: all of them.
+            ("has-card", [_, _, ..]) => {
+                let word = |word: &str| Expr::Symbol(word.into(), line);
+                let one = |card: &Expr| Expr::List(vec![word(head), card.clone()], line);
+                let all = [word("and")].into_iter().chain(args.iter().map(one));
+                self.cond(&Expr::List(all.collect(), line), when, target)
+            }
             ("has-card", [card]) => {
                 let Some(card) = self.card(card) else {
                     let name = symbol(card).unwrap_or_default();
@@ -5584,9 +5689,10 @@ mod tests {
         (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6) (speed 13))"#;
 
     const CARDS: &str = r#"
-        (card slime-card "Slime" "Slime" (strength 1) (arrows e s) "Sticky." (becomes potion potion))
-        (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card."
-          unique (becomes potion potion))"#;
+        (row few (scales 14)
+          (card slime-card "Slime" "Slime" (strength 1) (arrows e s) "Sticky." (becomes potion potion))
+          (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card."
+            unique (becomes potion potion)))"#;
 
     const SONGS: &str = r#"
         (song lullaby "Lullaby" (notes a up right a up right) (beats 2 2 4 2 2 4) "Sleepy.")"#;
@@ -7149,6 +7255,7 @@ mod tests {
         assert_eq!(all[0].arrows, 0b0001_0100, "e and s");
         assert_eq!((all[1].strength, all[1].arrows.count_ones()), (6, 6));
         assert_eq!(all[0].becomes, ["potion", "potion"]);
+        let cards = |src: &str| cards(&format!("(row r (scales 1) {src})"));
         let err = |src: &str| cards(&format!("{src} (becomes a b))")).unwrap_err();
         assert!(err(r#"(card a "A" "S" (strength 16) (arrows n) "x""#).contains("0..=15"));
         assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x""#).contains("strength 0"));
@@ -7182,6 +7289,49 @@ mod tests {
         );
         let ops = &slime.unwrap()[0].script.ops;
         assert!(ops.contains(&Op::DropCard { card: 0, chance: 5 }));
+    }
+
+    /// Five cards a row, but the last.
+    #[test]
+    fn cards_in_rows() {
+        let row = |id: &str, from: usize, n: usize| {
+            let card =
+                |i| format!(r#"(card c{i} "C" "S" (strength 1) (arrows n) "x" (becomes a b))"#);
+            let all: String = (from..from + n).map(card).collect();
+            format!("(row {id} (scales {}) {all})", 10 + n)
+        };
+        let two = cards(&(row("one", 0, 5) + &row("two", 5, 2))).unwrap();
+        assert_eq!((two.len(), &two[4].row[..], two[4].scales), (7, "one", 15));
+        assert_eq!((&two[5].row[..], two[5].scales), ("two", 12));
+        let err = |src: String| cards(&src).unwrap_err();
+        assert!(err(row("one", 0, 4) + &row("two", 5, 5)).contains("has 4 cards"));
+        assert!(err(row("one", 0, 6)).contains("has 6 cards"));
+        assert!(err(row("one", 0, 5) + &row("one", 5, 5)).contains("row one twice"));
+        assert!(err(row("one", 0, 5) + &row("two", 4, 5)).contains("c4 defined twice"));
+        assert!(err(row("one", 0, 5) + "(card a)").contains("expected (row"));
+    }
+
+    /// `(each-row …)` is as if written out for each row, in scripts and
+    /// tests alike; what it fills in isn't to be used outside it.
+    #[test]
+    fn each_row_written_out() {
+        let ops = |src: &str| compile(src, &mut Flags::default(), defs());
+        let each = ops(
+            r#"(on interact (each-row (when (and (has-card {cards}) (not got-{row}))
+                 (set got-{row}) (say "{scales} it is.") (give (potion {scales})))))"#,
+        );
+        let by_hand = ops(
+            r#"(on interact (when (and (and (has-card slime-card) (has-card rin-card)) (not got-few))
+                 (set got-few) (say "14 it is.") (give (potion 14))))"#,
+        );
+        assert_eq!(each.unwrap().ops, by_hand.unwrap().ops);
+        let outside = ops("(on interact (set got-{row}))").unwrap_err();
+        assert!(outside.contains("only in (each-row"), "{outside}");
+        let src = r#"(test "t" (each-row (give {cards}) (expect got-{row})))"#;
+        assert!(tests(src, None, Defs::default()).is_err(), "no cards");
+        let test = &tests(src, None, defs()).unwrap()[0];
+        assert_eq!(test.steps.len(), 2);
+        test.compile(&mut Flags::default(), defs()).unwrap();
     }
 
     #[test]

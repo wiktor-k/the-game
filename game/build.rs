@@ -514,6 +514,12 @@ fn main() {
     }
     code += "];\n";
     writeln!(code, "pub const CARD_COUNT: usize = {};", ctx.cards.len()).unwrap();
+    let row = script::CARD_ROW;
+    writeln!(
+        code,
+        "/// Cards in a row.\npub const CARD_ROW: usize = {row};"
+    )
+    .unwrap();
     let ids: Vec<&str> = ctx.cards.iter().map(|c| c.id.as_str()).collect();
     writeln!(code, "pub static CARD_IDS: [&str; CARD_COUNT] = {ids:?};").unwrap();
     writeln!(
@@ -1728,6 +1734,7 @@ fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         let defs = script::Defs {
             consts: &ctx.consts,
             characters: &ctx.characters,
+            cards: &ctx.cards,
             ..script::Defs::default()
         };
         let found = script::tests(&source, Some(dir), defs).map_err(|e| format!("{file}: {e}"));
@@ -2325,6 +2332,7 @@ fn convert_npc(
     let defs = script::Defs {
         consts: &ctx.consts,
         characters: &ctx.characters,
+        cards: &ctx.cards,
         ..script::Defs::default()
     };
     for test in script::tests(&source, Some(dir), defs).map_err(named)? {

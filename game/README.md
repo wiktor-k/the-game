@@ -203,6 +203,8 @@ shows its copies, best first, the worst chosen, left and right for
 another, A asks. Scales are an item (`scale`), never sold. Only spare cards can be given:
 the last of a kind is dimmed and kept. Unique cards given away come back
 into their owners' hands, to be won again.
+It pays for every full row of the Cards (`cards.lisp`), once each, on
+talking to it.
 With 20 Scales to show (kept), it plays cards too, at skill 2, with the
 Zero Rock, unique, in its hand. Closing its Cards with every card there
 is wins its prize once, the Star Qube (`star-qube-given`).
@@ -741,14 +743,21 @@ fish fight as `SMALL` and `BIG` say.
 
 ## Cards
 
-`game/cards.lisp` lists the cards for `(cards …)` games:
+`game/cards.lisp` lists the cards for `(cards …)` games, in rows of five
+(`CARD_ROW`), as the Cards show them; only the last may have fewer:
 
 ```lisp
-(card slime-card "Slime" "Slime" (strength 1) (arrows n e)
-  "Sticky, but harmless." (becomes onigiri apple))
+(row small (scales 14)
+  (card slime-card "Slime" "Slime" (strength 1) (arrows n e)
+    "Sticky, but harmless." (becomes onigiri apple))
+  …)
 ```
 
-The third part is a folder in `Actor/Monster` or `Actor/Character`, an
+A row has an id, and what the snake in the Burrow gives for all five.
+Scripts and their tests go through them with `(each-row …)`, see
+[`script/README.md`](../script/README.md).
+
+A card's third part is a folder in `Actor/Monster` or `Actor/Character`, an
 item's id (its icon), or any picture in the asset pack by its path (or in
 `Items`, as icons are named): the card shows its first 16×16 frame. Arrows, of `n ne e se s
 sw w nw`, are drawn on the card's edges and corners; the strength, 1 to 15 (A to F past 9),

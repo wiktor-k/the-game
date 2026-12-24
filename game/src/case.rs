@@ -12,7 +12,7 @@ use embedded_graphics::{
 
 use crate::{
     Buttons,
-    assets::{CARD_COUNT, CARDS, ITEMS, SCALE, Sfx},
+    assets::{CARD_COUNT, CARD_ROW, CARDS, ITEMS, SCALE, Sfx},
     cards::{self, Card, Collection, Placed, Side},
     items,
     menu::divider,
@@ -20,7 +20,8 @@ use crate::{
     ui::{self, CHAR, GREY, WHITE},
 };
 
-const COLUMNS: usize = 5;
+/// A row of `cards.lisp`.
+const COLUMNS: usize = CARD_ROW;
 /// A card and the gap after it.
 const CELL: i32 = 20;
 const CARD: u32 = 19;

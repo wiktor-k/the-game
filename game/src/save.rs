@@ -85,6 +85,14 @@ pub fn hash(bytes: &[u8]) -> u32 {
     })
 }
 
+/// Flags that older saves have under another name, and what it is now.
+const RENAMED: [(&str, &str); 4] = [
+    ("snake-row-1", "snake-row-small"),
+    ("snake-row-2", "snake-row-dark"),
+    ("snake-row-3", "snake-row-home"),
+    ("snake-row-4", "snake-row-strong"),
+];
+
 /// The one of `names` that hashes to `h`.
 fn find<'a>(names: impl IntoIterator<Item = &'a str>, h: u32) -> Option<usize> {
     names
@@ -429,7 +437,10 @@ impl Save {
         let gold = r.u32()?;
         let mut flags = [false; FLAG_COUNT];
         for _ in 0..r.u16()? {
-            if let Some(f) = find(FLAG_NAMES, r.u32()?) {
+            let name = r.u32()?;
+            let new = RENAMED.iter().find(|(old, _)| hash(old.as_bytes()) == name);
+            let name = new.map_or(name, |(_, new)| hash(new.as_bytes()));
+            if let Some(f) = find(FLAG_NAMES, name) {
                 flags[f] = true;
             }
         }
@@ -966,6 +977,27 @@ mod tests {
         let back = older(&save, journal(&save));
         assert_eq!(back.journal, Journal::default());
         assert_eq!(back.wins, save.wins);
+    }
+
+    /// A flag saved under its older name is the one it's now.
+    #[test]
+    fn renamed_flags_are_kept() {
+        for (old, new) in RENAMED {
+            let flag = FLAG_NAMES.iter().position(|&n| n == new);
+            let flag = flag.unwrap_or_else(|| panic!("no flag {new}"));
+            let mut save = save();
+            save.flags = [false; FLAG_COUNT];
+            save.flags[flag] = true;
+            let mut bytes = save.encode();
+            bytes.truncate(bytes.len() - 4);
+            let name = hash(new.as_bytes()).to_le_bytes();
+            let at = bytes.windows(4).position(|w| w == name).unwrap();
+            bytes[at..at + 4].copy_from_slice(&hash(old.as_bytes()).to_le_bytes());
+            let sum = hash(&bytes);
+            let _ = bytes.extend_from_slice(&sum.to_le_bytes());
+            let back = Save::decode(&bytes).expect("didn't load");
+            assert_eq!(back.flags, save.flags, "{old}");
+        }
     }
 
     /// Saves from before the games won against opponents were kept load

@@ -1098,6 +1098,29 @@ Both. `else` is optional. See Conditions.
 
 Both. Several commands where one goes, as in `if`.
 
+## `each-row`
+
+```
+(each-row …)
+```
+
+Both, and in tests, among their steps. Its commands written out once for
+each row of the Cards (`cards.lisp`), as the build reads the script, one
+row's after another's. In them:
+
+- `{row}`, alone or in a name, is the row's id: `snake-row-{row}`;
+- `{cards}` its cards, one after another, for `(has-card {cards})` or
+  `(give {cards})`;
+- `{scales}` what the snake gives for it, a number, in text too.
+
+```lisp
+(each-row
+  (when (and (has-card {cards}) (not snake-row-{row}))
+    (set snake-row-{row})
+    (say "A whole row of them! For that, {scales} scales.")
+    (give (scale {scales}))))
+```
+
 ## `one-of`
 
 ```
@@ -1411,7 +1434,8 @@ Map:
 - `(won)`, `(lost)`: the last `fight` or `cards`; running away is neither.
 - `(enough-cards)`: the Cards and a hand's worth to play.
 - `(all-cards)`: every card there is.
-- `(has-card card)`: at least one of `card` in the Cards.
+- `(has-card card)`: at least one of `card` in the Cards; of each, if
+  there's more than one.
 
 Battle:
 

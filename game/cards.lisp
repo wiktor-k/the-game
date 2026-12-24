@@ -1,4 +1,10 @@
-; Cards for the card game.
+; Cards for the card game, in rows of five, as the Cards show them; the
+; last may have fewer.
+;
+; (row id (scales n) (card …) …)
+; - id: name used in scripts, as {row} in (each-row …).
+; - scales: what the snake in the Burrow gives for all of it, once: its
+;   cards' strength twice.
 ;
 ; (card id "Name" "Sprite" (strength n) (arrows dir ...) "About it.")
 ; - id: name used in scripts, e.g. (give (slime-card 2)), (drop slime-card 5)
@@ -23,142 +29,121 @@
 ;   player, to be won back.
 
 ; Weak: what Ben's wife starts you with, and what slimes and bats leave.
+(row small (scales 14)
+  (card mouse-card "Mouse" "Mouse" (strength 1) (arrows e s)
+    "Small, and quick to run."
+    (becomes apple apple))
+  (card slime-card "Slime" "Slime" (strength 1) (arrows n e)
+    "Sticky, but harmless."
+    (becomes onigiri apple))
+  (card larva-card "Larva" "Larva" (strength 1) (arrows s w)
+    "It wriggles."
+    (becomes worms worms))
+  (card mushroom-card "Mushroom" "Mushroom" (strength 2) (arrows n s)
+    "Don't eat it."
+    (becomes ginseng onigiri))
+  (card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
+    "Flaps about in the dark, high over falling rocks."
+    (becomes smoke-bomb apple)))
 
-(card mouse-card "Mouse" "Mouse" (strength 1) (arrows e s)
-  "Small, and quick to run."
-  (becomes apple apple))
+; Middling: of the mine and the woods.
+(row dark (scales 30)
+  (card spider-card "Spider" "SpiderRed" (strength 2) (arrows se sw nw)
+    "Eight legs, all of them quick."
+    (becomes yakitori smoke-bomb))
+  (card snake-card "Snake" "Snake" (strength 3) (arrows n e sw)
+    "Hisses at everyone."
+    (becomes egg egg))
+  (card owl-card "Owl" "Owl" (strength 3) (arrows ne se sw nw)
+    "Wise, they say."
+    (becomes cookie mind-scroll))
+  (card eye-card "Eye" "Eye" (strength 3) (arrows n ne e se)
+    "It sees you."
+    (becomes spring-water ice-scroll))
+  (card skull-card "Skull" "Skull" (strength 4) (arrows e s w)
+    "It may bite once more. Frost doesn't bother bones."
+    (becomes smoke-bomb life-scroll)))
 
-(card slime-card "Slime" "Slime" (strength 1) (arrows n e)
-  "Sticky, but harmless."
-  (becomes onigiri apple))
-
-(card larva-card "Larva" "Larva" (strength 1) (arrows s w)
-  "It wriggles."
-  (becomes worms worms))
-
-(card mushroom-card "Mushroom" "Mushroom" (strength 2) (arrows n s)
-  "Don't eat it."
-  (becomes ginseng onigiri))
-
-(card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
-  "Flaps about in the dark, high over falling rocks."
-  (becomes smoke-bomb apple))
-
-(card spider-card "Spider" "SpiderRed" (strength 2) (arrows se sw nw)
-  "Eight legs, all of them quick."
-  (becomes yakitori smoke-bomb))
-
-; Middling.
-
-(card snake-card "Snake" "Snake" (strength 3) (arrows n e sw)
-  "Hisses at everyone."
-  (becomes egg egg))
-
-(card owl-card "Owl" "Owl" (strength 3) (arrows ne se sw nw)
-  "Wise, they say."
-  (becomes cookie mind-scroll))
-
-(card eye-card "Eye" "Eye" (strength 3) (arrows n ne e se)
-  "It sees you."
-  (becomes spring-water ice-scroll))
-
-(card skull-card "Skull" "Skull" (strength 4) (arrows e s w)
-  "It may bite once more. Frost doesn't bother bones."
-  (becomes smoke-bomb life-scroll))
-
-(card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
-  "Burns bright, burns out. Feeds on fire."
-  (becomes fire-scroll roast-meat))
-
-(card racoon-card "Racoon" "Racoon" (strength 3) (arrows n e w nw)
-  "Whatever you dropped, it has it now."
-  (becomes honey cookie))
+; Two more of theirs, and the first who play.
+(row home (scales 46)
+  (card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
+    "Burns bright, burns out. Feeds on fire."
+    (becomes fire-scroll roast-meat))
+  (card racoon-card "Racoon" "Racoon" (strength 3) (arrows n e w nw)
+    "Whatever you dropped, it has it now."
+    (becomes honey cookie))
+  (card mom-card "Mom" "Woman" (strength 5) (arrows n e s w nw)
+    "Always right."
+    unique
+    (becomes meat-stew okonomiyaki))
+  (card elder-card "Elder" "OldMan3" (strength 5) (arrows n ne se sw nw)
+    "Slow, but sees far."
+    unique
+    (becomes mind-scroll ginseng))
+  (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w)
+    "Rin's own card."
+    unique
+    (becomes night-fang katana)))
 
 ; Strong: from the people who play, and the mine's depths.
+(row strong (scales 70)
+  (card master-card "Master" "Monk" (strength 7) (arrows n ne e s w)
+    "The dojo's pride."
+    unique
+    (becomes dojo-blade fury-scroll))
+  (card guard-card "Guard" "Knight" (strength 7) (arrows n ne e se s)
+    "None shall pass. Only the guard has one."
+    unique
+    (becomes chain-mail guard-ring))
+  (card hunter-card "Hunter" "Hunter" (strength 6) (arrows n ne e sw w)
+    "Camps in Hinoki Forest. Never misses."
+    unique
+    (becomes swift-boots roast-meat))
+  (card bear-card "Bear" "Bear" (strength 7) (arrows n ne e se s w)
+    "Hinoki Forest's own. Doesn't share."
+    unique
+    (becomes honey gold-mochi))
+  (card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
+    "The mine's one eye. No fire can hurt it."
+    unique
+    (becomes cyclops-eye gold-sushi)))
 
-(card mom-card "Mom" "Woman" (strength 5) (arrows n e s w nw)
-  "Always right."
-  unique
-  (becomes meat-stew okonomiyaki))
+; Of the water: fished, Shiohama's caves', the Kappa's and the captain's.
+(row water (scales 52)
+  (card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
+    "The one that didn't get away."
+    (becomes fish calamari))
+  (card kappa-card "Kappa" "KappaGreen" (strength 6) (arrows n ne e sw w nw)
+    "Knows every tune there is on seven reeds."
+    unique
+    (becomes sushi spring-water))
+  (card octopus-card "Octopus" "GreenOctopus" (strength 4) (arrows ne e se sw nw)
+    "An arm for every arrow, and three to spare."
+    (becomes octopus takoyaki))
+  (card mollusc-card "Mollusc" "Mollusc" (strength 5) (arrows n s)
+    "Hard to move, harder to open."
+    (becomes kelp wall-scroll))
+  (card captain-card "Mizuki" "NinjaWater" (strength 8) (arrows n ne e se s sw)
+    "Captain of the Hayate. Hates waiting."
+    unique
+    (becomes hot-pot harpoon)))
 
-(card elder-card "Elder" "OldMan3" (strength 5) (arrows n ne se sw nw)
-  "Slow, but sees far."
-  unique
-  (becomes mind-scroll ginseng))
-
-(card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w)
-  "Rin's own card."
-  unique
-  (becomes night-fang katana))
-
-(card master-card "Master" "Monk" (strength 7) (arrows n ne e s w)
-  "The dojo's pride."
-  unique
-  (becomes dojo-blade fury-scroll))
-
-(card guard-card "Guard" "Knight" (strength 7) (arrows n ne e se s)
-  "None shall pass. Only the guard has one."
-  unique
-  (becomes chain-mail guard-ring))
-
-(card hunter-card "Hunter" "Hunter" (strength 6) (arrows n ne e sw w)
-  "Camps in Hinoki Forest. Never misses."
-  unique
-  (becomes swift-boots roast-meat))
-
-(card bear-card "Bear" "Bear" (strength 7) (arrows n ne e se s w)
-  "Hinoki Forest's own. Doesn't share."
-  unique
-  (becomes honey gold-mochi))
-
-(card cyclops-card "Cyclops" "Cyclope" (strength 8) (arrows ne e se sw w nw)
-  "The mine's one eye. No fire can hurt it."
-  unique
-  (becomes cyclops-eye gold-sushi))
-
-(card fish-card "Fish" "Fish" (strength 3) (arrows ne e se w)
-  "The one that didn't get away."
-  (becomes fish calamari))
-
-(card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
-  "Grown from a ? Seed. Lucky."
-  (becomes gold-turnip turnip-seeds))
-
-(card kappa-card "Kappa" "KappaGreen" (strength 6) (arrows n ne e sw w nw)
-  "Knows every tune there is on seven reeds."
-  unique
-  (becomes sushi spring-water))
-
-; Of the sea, from Shiohama: Shun's, dropped in its caves, or won there.
-
-(card octopus-card "Octopus" "GreenOctopus" (strength 4) (arrows ne e se sw nw)
-  "An arm for every arrow, and three to spare."
-  (becomes octopus takoyaki))
-
-(card mollusc-card "Mollusc" "Mollusc" (strength 5) (arrows n s)
-  "Hard to move, harder to open."
-  (becomes kelp wall-scroll))
-
-(card cat-card "Cat" "Actor/Animal/Cat/SpriteSheet.png" (strength 2) (arrows n ne e w nw)
-  "It was never near the fish."
-  (becomes shrimp shrimp))
-
-(card parrot-card "Parrot" "Actor/Animal/Parrot/SpriteSheetRed.png" (strength 3) (arrows n ne se sw nw)
-  "Says everything twice. Everything twice."
-  (becomes cookie cookie))
-
-(card tomoe-card "Tomoe" "OldWoman" (strength 7) (arrows n ne e se w nw)
-  "Sees everything from up there."
-  unique
-  (becomes sea-curry fire-scroll))
-
-(card captain-card "Mizuki" "NinjaWater" (strength 8) (arrows n ne e se s sw)
-  "Captain of the Hayate. Hates waiting."
-  unique
-  (becomes hot-pot harpoon))
-
-; A blocker: like a rock where it's put, no one's.
-(card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
-  "Blocks a square, like a rock."
-  unique
-  (becomes ore ore))
+; Odds and ends; the last a blocker, like a rock where it's put, no one's.
+(row odd (scales 32)
+  (card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
+    "Grown from a ? Seed. Lucky."
+    (becomes gold-turnip turnip-seeds))
+  (card cat-card "Cat" "Actor/Animal/Cat/SpriteSheet.png" (strength 2) (arrows n ne e w nw)
+    "It was never near the fish."
+    (becomes shrimp shrimp))
+  (card parrot-card "Parrot" "Actor/Animal/Parrot/SpriteSheetRed.png" (strength 3) (arrows n ne se sw nw)
+    "Says everything twice. Everything twice."
+    (becomes cookie cookie))
+  (card tomoe-card "Tomoe" "OldWoman" (strength 7) (arrows n ne e se w nw)
+    "Sees everything from up there."
+    unique
+    (becomes sea-curry fire-scroll))
+  (card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
+    "Blocks a square, like a rock."
+    unique
+    (becomes ore ore)))

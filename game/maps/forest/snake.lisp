@@ -18,24 +18,12 @@
     (errand snake "Snake's cards" card-case "The snake pays for cards, in scales.")))
 (on interact
   (face player)
-  ; A full row of the Cards, five kinds, its cards' strength twice in
-  ; scales, once each.
-  (when (and (not snake-row-1) (has-card mouse-card) (has-card slime-card) (has-card larva-card) (has-card mushroom-card) (has-card bat-card))
-    (set snake-row-1)
-    (say "A whole row of them in your Cards! For that, 14 scales.")
-    (give (scale 14)))
-  (when (and (not snake-row-2) (has-card spider-card) (has-card snake-card) (has-card owl-card) (has-card eye-card) (has-card skull-card))
-    (set snake-row-2)
-    (say "A whole row of them in your Cards! For that, 30 scales.")
-    (give (scale 30)))
-  (when (and (not snake-row-3) (has-card flam-card) (has-card racoon-card) (has-card mom-card) (has-card elder-card) (has-card rin-card))
-    (set snake-row-3)
-    (say "A whole row of them in your Cards! For that, 46 scales.")
-    (give (scale 46)))
-  (when (and (not snake-row-4) (has-card master-card) (has-card guard-card) (has-card hunter-card) (has-card bear-card) (has-card cyclops-card))
-    (set snake-row-4)
-    (say "A whole row of them in your Cards! For that, 70 scales.")
-    (give (scale 70)))
+  ; A full row of the Cards, once each (cards.lisp says for how much).
+  (each-row
+    (when (and (has-card {cards}) (not snake-row-{row}))
+      (set snake-row-{row})
+      (say "A whole row of them in your Cards! For that, {scales} scales.")
+      (give (scale {scales}))))
   (loop
     (ask "Cards, wares, or a game? Show your scales!"
       ; Cards for scales; a full set wins its prize, once.

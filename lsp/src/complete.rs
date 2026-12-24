@@ -462,7 +462,8 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             (src.split(head).skip(1))
                 .map(|rest| {
                     rest.chars()
-                        .take_while(|&c| id_char(c) || c == ':')
+                        // `{row}` in a name, for each row of cards.
+                        .take_while(|&c| id_char(c) || ":{}".contains(c))
                         .collect()
                 })
                 .filter(|name: &String| !name.is_empty())
