@@ -1,0 +1,2184 @@
+//! Tests of the compiler and the lists' readers, together.
+
+use super::*;
+
+const ITEMS: &str = r#"
+        (item potion "Potion" "Potion/LifePot.png" (heal 30) "Restores 30 HP." (price 30))
+        (item medipack "Medipack" "Potion/Medipack.png" (heal full) "Restores all HP.")
+        (item key "Key" "Other/Key.png" key "Opens a door.")
+        (item rock-scroll "Rock Scroll" "Scroll/ScrollRock.png" (rock 35) "Rocks." (teaches rock))
+        (item fury-scroll "Fury Scroll" "Scroll/Scroll.png" scroll "Hot." (teaches fury))
+        (item band "Band" "Gear/Ring.png" (accessory (burned fury-scroll)) "Odd." (price 9))"#;
+
+const SKILLS: &str = r#"
+        (spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
+        (spell care "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
+        (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")"#;
+
+const CHARACTERS: &str = r#"
+        (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
+        (character rin "Rin" "Samurai" (hp 90 90) (mp 20 20) (attack 10) (defense 6) (speed 13))"#;
+
+const CARDS: &str = r#"
+        (row few (scales 14)
+          (card slime-card "Slime" "Slime" (strength 1) (arrows e s) "Sticky." (becomes potion potion))
+          (card rin-card "Rin" "Samurai" (strength 6) (arrows n ne e s sw w) "Rin's own card."
+            unique (becomes potion potion)))"#;
+
+const SONGS: &str = r#"
+        (song lullaby "Lullaby" (notes a up right a up right) (beats 2 2 4 2 2 4) "Sleepy.")"#;
+
+/// The test lists, leaked: tests only.
+fn defs() -> Defs<'static> {
+    let defs = Defs {
+        items: Box::leak(items(ITEMS).unwrap().into_boxed_slice()),
+        skills: Box::leak(skills(SKILLS).unwrap().into_boxed_slice()),
+        cards: Box::leak(cards(CARDS).unwrap().into_boxed_slice()),
+        characters: Box::leak(characters(CHARACTERS).unwrap().into_boxed_slice()),
+        sounds: Box::leak(vec!["boom".to_string(), "item".to_string()].into_boxed_slice()),
+        songs: Box::leak(songs(SONGS).unwrap().into_boxed_slice()),
+        monsters: &[],
+        consts: Box::leak(
+            consts(r#"(const town "Ashby")"#)
+                .unwrap()
+                .into_boxed_slice(),
+        ),
+        dir: None,
+        props: &[],
+    };
+    let slime = r#"(monster slime "Slime" "Slime" (hp 5) (speed 3))"#;
+    let monsters = monsters(slime, &mut Flags::default(), defs).unwrap();
+    Defs {
+        monsters: Box::leak(monsters.into_boxed_slice()),
+        ..defs
+    }
+}
+
+fn monsters_of(src: &str) -> Result<Vec<Monster>, String> {
+    monsters(src, &mut Flags::default(), defs())
+}
+
+#[derive(Default)]
+struct State {
+    flags: Vec<bool>,
+    items: [u8; 2],
+    party: Vec<u16>,
+    /// Answer to questions.
+    answer: usize,
+    /// The item picked when asked to.
+    picked: u16,
+    /// Items picked one after the other, before `picked`.
+    picks: Vec<u16>,
+    /// Whether fights are won, or lost.
+    won: bool,
+    lost: bool,
+    /// Which of `(one-of …)` happens.
+    one_of: usize,
+    gold: u32,
+    /// Whether anyone wears something cursed; what's worn.
+    cursed: bool,
+    worn: Vec<u16>,
+}
+
+/// What `n` comes to in `state`.
+fn num(n: &Num, state: &State) -> u32 {
+    let leaf = |n: &Num| match *n {
+        Num::Int(n) => n,
+        Num::Money => state.gold,
+        Num::Grade => 0,
+        Num::Count(item) => u32::from(state.items[usize::from(item)]),
+        _ => 0,
+    };
+    n.value(&leaf).unwrap_or(0)
+}
+
+/// Runs a section, ignoring movement, and returns what was said.
+fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
+    let mut said = Vec::new();
+    let mut pc = entry;
+    for _ in 0..1000 {
+        let jump = match &script.ops[pc] {
+            Op::Say(text) | Op::Think(text) | Op::Page(text) => {
+                said.push(text.clone());
+                None
+            }
+            Op::Set(f) | Op::Clear(f) => {
+                state.flags[*f as usize] = matches!(script.ops[pc], Op::Set(_));
+                None
+            }
+            Op::Give(item, n) => {
+                state.items[*item as usize] += n;
+                None
+            }
+            Op::Take(item, n) => {
+                state.items[*item as usize] -= n;
+                None
+            }
+            Op::JumpIf {
+                flag,
+                value,
+                target,
+            } => (state.flags[*flag as usize] == *value).then_some(*target),
+            Op::JumpIfHas {
+                item,
+                count,
+                value,
+                target,
+            } => ((state.items[*item as usize] >= *count) == *value).then_some(*target),
+            Op::JumpIfMember {
+                member,
+                value,
+                target,
+            } => (state.party.contains(member) == *value).then_some(*target),
+            Op::JumpIfWorn {
+                item,
+                value,
+                target,
+            } => (state.worn.contains(item) == *value).then_some(*target),
+            Op::JumpIfPicked {
+                item,
+                value,
+                target,
+            } => ((state.picked == *item) == *value).then_some(*target),
+            Op::Warp { map, point } | Op::WakeAt { map, point } => {
+                said.push(format!("warp {map} {point}"));
+                None
+            }
+            Op::JumpIfWon { value, target } => (state.won == *value).then_some(*target),
+            Op::JumpIfLost { value, target } => (state.lost == *value).then_some(*target),
+            Op::JumpIfFull { value, target } => {
+                ((state.party.len() >= 3) == *value).then_some(*target)
+            }
+            Op::JumpIfCursed { value, target } => (state.cursed == *value).then_some(*target),
+            Op::LiftCurse => {
+                said.push("curse lifted".into());
+                state.cursed = false;
+                None
+            }
+            Op::OneOf(n) => Some(pc + 1 + state.one_of.min(usize::from(*n) - 1)),
+            Op::TakePicked => {
+                state.items[state.picked as usize] -= 1;
+                None
+            }
+            Op::Fight { npc, .. } => {
+                said.push(format!("fight {npc}"));
+                None
+            }
+            Op::Cards { who, .. } => {
+                said.push(format!("cards {who}"));
+                None
+            }
+            Op::GiveGold(gold) => {
+                let gold = num(gold, state);
+                said.push(format!("{gold} gold"));
+                state.gold += gold;
+                None
+            }
+            Op::TakeGold(gold) => {
+                state.gold = state.gold.saturating_sub(num(gold, state));
+                None
+            }
+            Op::JumpIfCompare {
+                left,
+                cmp,
+                right,
+                value,
+                target,
+            } => (cmp.holds(num(left, state), num(right, state)) == *value).then_some(*target),
+            Op::Ask(text) => {
+                said.push(text.clone());
+                match &script.ops[pc + 1 + state.answer] {
+                    Op::Choice(_, target) => Some(*target),
+                    other => panic!("expected a choice, got {other:?}"),
+                }
+            }
+            Op::Join(member) => {
+                state.party.push(*member);
+                None
+            }
+            Op::Trap(text) => {
+                said.push(format!("trap: {text}"));
+                None
+            }
+            Op::Log(text) => {
+                said.push(format!("log: {text}"));
+                None
+            }
+            Op::Leave(member) => {
+                state.party.retain(|m| m != member);
+                None
+            }
+            Op::Use {
+                items, otherwise, ..
+            } if {
+                if !state.picks.is_empty() {
+                    state.picked = state.picks.remove(0);
+                }
+                !items.contains(&state.picked)
+            } =>
+            {
+                match otherwise {
+                    Some(target) => Some(*target),
+                    None => return said,
+                }
+            }
+            Op::Jump(target) => Some(*target),
+            Op::End => return said,
+            _ => None,
+        };
+        pc = jump.unwrap_or(pc + 1);
+    }
+    panic!("didn't end");
+}
+
+fn talk(src: &str, state: &mut State) -> Vec<String> {
+    let mut names = Flags::default();
+    let script = compile(src, &mut names, defs()).unwrap();
+    state.flags.resize(names.names().len(), false);
+    run(&script, script.talk.unwrap(), state)
+}
+
+fn err(src: &str) -> String {
+    compile(src, &mut Flags::default(), defs()).unwrap_err()
+}
+
+/// `(page …)`: its lines in one big window, each checked to fit.
+#[test]
+fn a_page_is_lines_that_fit() {
+    let mut state = State::default();
+    let said = talk(
+        r#"(on interact (page "Credits" "" "Art: someone"))"#,
+        &mut state,
+    );
+    assert_eq!(said, ["Credits\n\nArt: someone"]);
+    let long = err(r#"(on interact (page "Nineteen letters!!!"))"#);
+    assert!(long.contains("18 letters at most"), "{long}");
+    let lines = (0..=PAGE_LINES)
+        .map(|_| r#""a""#)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(err(&format!("(on interact (page {lines}))")).contains("arguments"));
+}
+
+/// A script and what it includes name each other's `(const …)`: a
+/// test file at the bottom the script's, its tests those of what it
+/// includes; the test file read on its own, as in the script.
+#[test]
+fn tests_name_the_whole_scripts_consts() {
+    let dir = std::env::temp_dir().join(format!("script-consts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let talk = "(const no \"Not now\")\n(on interact (say \"{yes}\"))";
+    std::fs::write(dir.join("talk.lisp"), talk).unwrap();
+    let test = r#"(test "both" (answer "{no}") (answer "{yes}"))"#;
+    std::fs::write(dir.join("x.test.lisp"), test).unwrap();
+    let script = r#"(const yes "Sure")
+(include "talk.lisp")
+(test "mine" (answer "{no}"))
+(include "x.test.lisp")"#;
+    let answers = |tests: Vec<Test>| -> Vec<Vec<TestDoes>> {
+        tests
+            .into_iter()
+            .map(|t| t.steps.into_iter().map(|s| s.does).collect())
+            .collect()
+    };
+    let in_dir = Defs {
+        dir: Some(&dir),
+        ..defs()
+    };
+    assert!(compile(script, &mut Flags::default(), in_dir).is_ok());
+    let (no, yes) = (
+        TestDoes::Answer("Not now".into()),
+        TestDoes::Answer("Sure".into()),
+    );
+    let found = super::tests(script, Some(&dir), Defs::default()).unwrap();
+    assert_eq!(
+        answers(found),
+        [vec![no.clone()], vec![no.clone(), yes.clone()]]
+    );
+    let alone = super::tests(test, Some(&dir), Defs::default());
+    assert!(alone.is_err_and(|e| e.contains("{no}")));
+    let as_in = tests_as_in(test, Some(&dir), script, Some(&dir), Defs::default()).unwrap();
+    assert_eq!(answers(as_in), [vec![no, yes]]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `(test …)`: skipped compiling; read by [`tests`], its steps the
+/// game plays or a script's, an `(expect …)` of what was said one of
+/// the game's.
+#[test]
+fn tests_beside_the_script() {
+    let src = r#"(on interact (say "Hi"))
+(test "says hi"
+  (map village)
+  (give potion)
+  (walk-to 3 4)
+  (interact)
+  (expect (not (said "Bye")))
+  (expect (has potion))
+  (press a 2))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    assert!(script.talk.is_some());
+    let test = &super::tests(src, None, Defs::default()).unwrap()[0];
+    assert_eq!(
+        (test.name.as_str(), test.map.as_deref()),
+        ("says hi", Some("village"))
+    );
+    let does: Vec<&TestDoes> = test.steps.iter().map(|s| &s.does).collect();
+    assert_eq!(
+        does,
+        [
+            &TestDoes::Script("(give potion)".into()),
+            &TestDoes::WalkTo(Place::Tile(3, 4)),
+            &TestDoes::Interact,
+            &TestDoes::Said("Bye".into(), false),
+            &TestDoes::Expect("(has potion)".into()),
+            &TestDoes::Press(4, 2),
+        ]
+    );
+    assert_eq!(test.steps[1].line, Pos::new(5, 3));
+    let err = |src: &str| super::tests(src, None, Defs::default()).unwrap_err();
+    assert!(err(r#"(test "t" (interact) (map village))"#).contains("first"));
+    assert!(err(r#"(test "t" (press z))"#).contains("a button"));
+    assert!(err(r#"(test "t" (interact 2))"#).contains("other arguments"));
+}
+
+/// `(expect cond)`: a trap naming the condition and its line, unless
+/// it holds.
+#[test]
+fn expect_traps_unless() {
+    let src = "(on interact\n  (expect (has potion 2)) (say \"Ok\"))";
+    let mut state = State::default();
+    assert_eq!(
+        talk(src, &mut state),
+        ["trap: line 2:3: expected (has potion 2)", "Ok"]
+    );
+    state.items[0] = 2;
+    assert_eq!(talk(src, &mut state), ["Ok"]);
+}
+
+/// A thought, as said, names in it; not in a battle.
+#[test]
+fn thoughts() {
+    let script = compile(
+        r#"(on cast rock (think "Heavy, in {town}."))"#,
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    assert!(script.ops.contains(&Op::Think("Heavy, in Ashby.".into())));
+    let wrong = monsters_of(
+        r#"(monster m "M" "Slime" (hp 1) (attack 1) (defense 1) (speed 1) (ap 1) (gold 1) (on turn (think "Hm")))"#,
+    );
+    assert!(wrong.is_err());
+}
+
+/// Songs: their notes by button; taught, played after their notes,
+/// `(knows-song …)` reads the song's flag; `(on song …)` an event of
+/// its own.
+#[test]
+fn songs_taught_and_heard() {
+    let lullaby = &defs().songs[0];
+    assert_eq!(lullaby.notes, [4, 3, 2, 4, 3, 2]);
+    assert_eq!(lullaby.beats, [2, 2, 4, 2, 2, 4]);
+    let both = format!(
+        "{SONGS} (song other \"Other\" (notes down a up right a up right) (beats 1 1 1 1 1 1 1) \"No.\")"
+    );
+    assert!(songs(&both).unwrap_err().contains("ends as lullaby"));
+    assert!(songs(r#"(song s "S" (notes a b) (beats 1 1) "Two.")"#).is_err());
+    let beats = r#"(song s "S" (notes a up x) (beats 1 1) "Short.")"#;
+    assert!(songs(beats).unwrap_err().contains("a beat for each"));
+    // In battle: a boost, or sleep.
+    let song = |battle: &str| {
+        songs(&format!(
+            "(song s \"S\" (notes a up x) (beats 1 1 1) \"S.\" {battle})"
+        ))
+    };
+    assert_eq!(song("").unwrap()[0].battle, None);
+    let power = Some(SongEffect::Boost(Boost::Power));
+    assert_eq!(song("(battle power)").unwrap()[0].battle, power);
+    assert_eq!(
+        song("(battle sleep)").unwrap()[0].battle,
+        Some(SongEffect::Sleep)
+    );
+    assert!(song("(battle zoom)").is_err());
+    let both = song("(map dance) (battle slow)").unwrap();
+    assert_eq!(
+        (both[0].map, both[0].battle),
+        (Some(OnMap::Dance), Some(SongEffect::Slow))
+    );
+    assert!(song("(map dance) (map sleep)").is_err());
+    let mut flags = Flags::default();
+    let script = compile(
+        "(on interact (teach-song lullaby) (when (knows-song lullaby) (say \"Yes\")))
+             (on song lullaby (say \"Zzz\"))",
+        &mut flags,
+        defs(),
+    )
+    .unwrap();
+    let flag = flags.id("song:lullaby");
+    assert_eq!(script.ops[0], Op::Teach { song: 0, flag });
+    assert!(matches!(script.ops[1], Op::JumpIf { flag: f, value: false, .. } if f == flag));
+    assert_eq!(script.events[0].0, "song:lullaby");
+    assert!(err("(on song nope (say \"a\"))").contains("no song nope"));
+}
+
+/// `(on song (notes …) …)`: a tune of the player's own heard, an event
+/// by its notes; as many as a song has, in no song, no song in it.
+/// Played in a test by its notes.
+#[test]
+fn tunes_heard() {
+    let mut flags = Flags::default();
+    let src = "(on song (left up up down right right) (say \"Open!\"))";
+    let script = compile(src, &mut flags, defs()).unwrap();
+    assert_eq!(script.events[0].0, "song:133022");
+    assert!(err("(on song (left up) (say \"a\"))").contains("3 to 13 notes"));
+    assert!(err("(on song (left b up) (say \"a\"))").contains("no note b"));
+    // Lullaby: a up right a up right.
+    for notes in [
+        "up right a up right",
+        "right a up",
+        "down a up right a up right x",
+    ] {
+        let src = format!("(on song ({notes}) (say \"a\"))");
+        assert!(err(&src).contains("run as lullaby's"), "{notes}");
+    }
+    let twice = "(on song (left up up) (say \"a\")) (on song (left up up) (say \"b\"))";
+    assert!(err(twice).contains("twice"));
+    let test = r#"(test "t" (play (left up up down)))"#;
+    let test = &super::tests(test, None, Defs::default()).unwrap()[0];
+    assert_eq!(test.steps[0].does, TestDoes::Tune(vec![1, 3, 3, 0]));
+}
+
+/// What `arg` says goes where is what the compiler takes there: an
+/// unknown one's an error naming it, a known one isn't.
+#[test]
+fn args_are_what_the_compiler_takes() {
+    let cases = [
+        ((Some("give"), 0, None), Arg::Item, "(give {})", "potion"),
+        ((Some("take"), 0, None), Arg::Item, "(take {})", "potion"),
+        (
+            (Some("has"), 0, None),
+            Arg::Item,
+            "(when (has {}) (say \"a\"))",
+            "potion",
+        ),
+        (
+            (None, 0, Some("pick-item")),
+            Arg::Item,
+            "(pick-item \"What?\" ({} (say \"a\")))",
+            "potion",
+        ),
+        ((Some("join"), 0, None), Arg::Character, "(join {})", "rin"),
+        (
+            (Some("in-party"), 0, None),
+            Arg::Character,
+            "(when (in-party {}) (say \"a\"))",
+            "rin",
+        ),
+        (
+            (Some("fight"), 1, None),
+            Arg::Monster,
+            "(fight foe {})",
+            "slime",
+        ),
+        ((Some("sound"), 0, None), Arg::Sound, "(sound {})", "boom"),
+        ((Some("emote"), 0, None), Arg::Emote, "(emote {})", "alert"),
+        (
+            (Some("emote"), 1, None),
+            Arg::Character,
+            "(emote love {})",
+            "rin",
+        ),
+        (
+            (Some("can-cast"), 0, None),
+            Arg::Skill,
+            "(when (can-cast {}) (say \"a\"))",
+            "rock",
+        ),
+        (
+            (Some("teach-song"), 0, None),
+            Arg::Song,
+            "(teach-song {})",
+            "lullaby",
+        ),
+    ];
+    for ((head, n, parent), kind, form, good) in cases {
+        assert_eq!(arg(head, n, parent), Some(kind), "{form}");
+        let src = |id: &str| format!("(on interact {})", form.replace("{}", id));
+        // An unknown one: an error naming it, where it is.
+        let wrong = src("nope-xyz");
+        let at = format!("line 1:{}: ", wrong.find("nope-xyz").unwrap() + 1);
+        let bad = compile(&wrong, &mut Flags::default(), defs()).unwrap_err();
+        assert!(
+            bad.contains("nope-xyz") && bad.starts_with(&at),
+            "{form}: {bad}"
+        );
+        let fine = compile(&src(good), &mut Flags::default(), defs());
+        assert!(fine.is_ok(), "{form}: {fine:?}");
+    }
+}
+
+#[test]
+fn ask_branches_and_join() {
+    let src = r#"(on interact
+            (when (in-party rin) (say "Let's go!") (end))
+            (ask "Join?"
+              ("Yes" (join rin) (say "Great."))
+              ("No" (say "Shame.")))
+            (say "Bye."))"#;
+    let mut state = State {
+        answer: 1,
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["Join?", "Shame.", "Bye."]);
+    state.answer = 0;
+    assert_eq!(talk(src, &mut state), ["Join?", "Great.", "Bye."]);
+    assert_eq!(state.party, [1]);
+    assert_eq!(talk(src, &mut state), ["Let's go!"]);
+    talk("(on interact (leave rin))", &mut state);
+    assert!(state.party.is_empty());
+    let full = r#"(on interact (if (party-full) (say "No room.") (join rin)))"#;
+    state.party = vec![0, 2, 3];
+    assert_eq!(talk(full, &mut state), ["No room."]);
+    assert_eq!(state.party, [0, 2, 3]);
+}
+
+/// Money given and taken, and compared, as are items' counts.
+#[test]
+fn money_and_comparisons() {
+    let src = r#"(on interact
+            (if (>= (money) 5) (do (take-money 5) (say "paid")) (say "too poor"))
+            (when (< (count potion) 1) (say "no potion")))"#;
+    let mut state = State {
+        gold: 6,
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["paid", "no potion"]);
+    assert_eq!(state.gold, 1);
+    state.items = [2, 0];
+    assert_eq!(talk(src, &mut state), ["too poor"]);
+    let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+    assert!(err("(on interact (when (> (gold) 1) (end)))").contains("expected a number"));
+    assert!(err("(on interact (when (> (+ 1) 1) (end)))").contains("expected a number"));
+}
+
+/// `(cursed)` and `(lift-curse)`, for the frog.
+#[test]
+fn curses() {
+    let src = r#"(on interact (if (cursed) (do (lift-curse) (say "lifted")) (say "clean")))"#;
+    let mut state = State {
+        cursed: true,
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["curse lifted", "lifted"]);
+    assert_eq!(talk(src, &mut state), ["clean"]);
+    let monster = r#"(monster g "G" "G" (hp 1) (speed 1) (on turn (lift-curse)))"#;
+    assert!(monsters_of(monster).is_err());
+}
+
+/// A monster's routines: the unnamed one and named ones, each name
+/// once, each starting a random while in.
+#[test]
+fn routines_by_name() {
+    let kind = |routines: &str| {
+        monsters_of(&format!(
+            r#"(monster g "G" "G" (hp 1) (speed 1) {routines})"#
+        ))
+    };
+    let g = kind("(routine (wander 2)) (routine sleepy (doze 600))").unwrap();
+    let names: Vec<_> = g[0].routines.iter().map(|(n, _)| n.as_deref()).collect();
+    assert_eq!(names, [None, Some("sleepy")]);
+    assert!(g[0].routines[1].1.contains("(one-of (wait 1)"));
+    assert!(kind("(routine a (wander 2)) (routine a (wait 1))").is_err());
+    assert!(kind("(routine a (fly 2))").is_err());
+}
+
+/// Arithmetic: from the left, never below 0; dividing by 0 is a
+/// mistake.
+#[test]
+fn arithmetic() {
+    let src = r#"(on interact
+            (take-money (- (money) 5))
+            (give-money (* (count potion) 10 2))
+            (when (= (money) (+ 5 40)) (say "right"))
+            (when (> (- 1 2 3) 0) (say "below 0"))
+            (when (= (/ 7 2) 3) (say "rounds down"))
+            (when (= (% 7 5) 2) (say "what's left")))"#;
+    let mut state = State {
+        gold: 12,
+        items: [2, 0],
+        ..State::default()
+    };
+    assert_eq!(
+        talk(src, &mut state),
+        ["40 gold", "right", "rounds down", "what's left"]
+    );
+    let by_0 = Num::Calc(Calc::Div, Box::new(Num::Int(1)), Box::new(Num::Int(0)));
+    assert_eq!(by_0.value(&|n| num(n, &state)), None);
+    let script = compile(
+        "(on interact (give-money (- (money) 5)))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    assert_eq!(
+        script.ops[script.talk.unwrap()].to_rust(),
+        "Op::GiveGold(Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5)))"
+    );
+}
+
+/// Scrolls burned into an accessory are its stats: alone, with its own,
+/// or as its second; only gains to attack, defense or speed, two stats
+/// at most, and only dark scrolls in weapons.
+#[test]
+fn burned_into_accessories() {
+    let skills = skills(
+            r#"(gain fury "Fury" (attack 3) (learn 1) "") (gain wall "Wall" (defense 6) (learn 1) "")
+               (gain life "Life" (max-hp 15) (learn 1) "") (spell rock "Rock" (rock 9) (mp 1) (learn 1) "")"#,
+        )
+        .unwrap();
+    let scrolls = r#"(item fury-scroll "F" "f.png" scroll "" (teaches fury))
+            (item wall-scroll "W" "w.png" scroll "" (teaches wall))
+            (item life-scroll "L" "l.png" scroll "" (teaches life))
+            (item rock-scroll "R" "r.png" scroll "" (teaches rock))
+            (item dark-scroll "D" "d.png" scroll "" (curse (blood 2)))
+            (item twice-scroll "T" "t.png" scroll "" (ap-times 2))
+            (item heal-scroll "H" "h.png" (heal 40) "" (teaches rock) (passive (hp 10)))
+            (item leak-scroll "Lk" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))
+            (item sloth-scroll "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#;
+    let gear = |gear: &str| {
+        let mut items = items(&format!(r#"{scrolls} (item g "G" "g.png" {gear} "")"#))?;
+        burn_in(&mut items, &skills)?;
+        let g = items.pop().unwrap();
+        Ok::<_, String>((g.effect, g.also, g.slots))
+    };
+    let ring = |stat, n, also| Ok((Effect::Equip(Slot::Accessory, stat, n), also, 1));
+    assert_eq!(
+        gear("(accessory (burned wall-scroll))"),
+        ring(Stat::Defense, 6, None)
+    );
+    assert_eq!(
+        gear("(accessory (defense 2) (burned wall-scroll))"),
+        ring(Stat::Defense, 8, None)
+    );
+    let speedy = gear("(accessory (speed 1) (burned wall-scroll))");
+    assert_eq!(speedy, ring(Stat::Speed, 1, Some((Stat::Defense, 6))));
+    let two = gear("(accessory (burned fury-scroll wall-scroll))").unwrap();
+    let twice = (
+        Effect::Equip(Slot::Accessory, Stat::Attack, 3),
+        Some((Stat::Defense, 6)),
+        2,
+    );
+    assert_eq!(two, twice);
+    let err = |g| gear(g).unwrap_err();
+    assert!(err("(accessory (speed 1) (defense 1) (burned fury-scroll))").contains("two stats"));
+    // HP, a passive: nothing of theirs is a stat.
+    for good in ["life-scroll", "heal-scroll"] {
+        let worn = gear(&format!("(accessory (burned {good}))"));
+        assert_eq!(worn, ring(Stat::Defense, 0, None), "{good}");
+    }
+    assert!(err("(accessory (burned rock-scroll))").contains("can't be burned in"));
+    assert!(err("(accessory (burned fury-scroll fury-scroll wall-scroll))").contains("2 at most"));
+    assert!(err("(accessory (burned fury-scroll) (speed 1))").contains("expected"));
+    assert!(err("(armor (burned fury-scroll))").contains("expected"));
+    assert!(err("(weapon (attack 1) (slots 1) (burned fury-scroll))").contains("can't be"));
+    assert!(gear("(weapon (attack 1) (slots 1) (burned dark-scroll))").is_ok());
+    // More AP: weapons only, and only scrolls.
+    assert!(gear("(weapon (attack 1) (slots 2) (burned twice-scroll))").is_ok());
+    assert!(err("(accessory (burned twice-scroll))").contains("can't be burned in"));
+    let wrong = items(r#"(item a "A" "a.png" (heal 1) "" (ap-times 2))"#).unwrap_err();
+    assert!(wrong.contains("only a scroll"), "{wrong}");
+    // One with a passive makes up for a bad one.
+    assert!(gear("(accessory (burned heal-scroll leak-scroll))").is_ok());
+    let passive = |what: &str| {
+        let src = format!(r#"(item a "A" "a.png" scroll "" (teaches x) (passive {what}))"#);
+        items(&src).map(|items| items[0].passive.unwrap())
+    };
+    assert_eq!(passive("(resist fire)"), Ok(Passive::Resist(Spell::Fire)));
+    assert_eq!(passive("(boost haste)"), Ok(Passive::Boost(Boost::Haste)));
+    assert_eq!(passive("(mirror 25)"), Ok(Passive::Mirror(25)));
+    assert_eq!(passive("(scan)"), Ok(Passive::Scan));
+    assert!(passive("(resist leaf)").is_err() && passive("(luck 2)").is_err());
+    let alone = items(r#"(item a "A" "a.png" scroll "" (passive (hp 10)))"#);
+    assert!(alone.is_err(), "teaches nothing");
+    // Bad gear: the good scroll's gain, a bad one's penalty besides,
+    // whichever is first; a Leak is the game's.
+    let anklet = (
+        Effect::Equip(Slot::Accessory, Stat::Defense, 6),
+        Some((Stat::Speed, -3)),
+        2,
+    );
+    assert_eq!(
+        gear("(accessory (burned sloth-scroll wall-scroll))"),
+        Ok(anklet)
+    );
+    let band = (Effect::Equip(Slot::Accessory, Stat::Attack, 3), None, 2);
+    assert_eq!(
+        gear("(accessory (burned fury-scroll leak-scroll))"),
+        Ok(band)
+    );
+    assert!(err("(accessory (burned leak-scroll))").contains("a good one beside it"));
+    assert!(err("(accessory (speed 2) (burned sloth-scroll))").contains("lowers what"));
+    assert!(err("(weapon (attack 1) (slots 1) (burned leak-scroll))").contains("can't be"));
+    // The Lotus Charm's: a slot, nothing burned.
+    let charm = (Effect::Equip(Slot::Accessory, Stat::Defense, 0), None, 1);
+    assert_eq!(gear("(accessory (slots 1))"), Ok(charm));
+    assert!(err("(accessory (slots 2))").contains("1..=1"));
+    assert!(err("(accessory (slots 1) (burned wall-scroll))").contains("not both"));
+    assert!(err("(accessory (burned wall-scroll) (slots 1))").contains("expected"));
+}
+
+/// A bad scroll: a penalty, attack, defense or speed down or a Leak, and
+/// a scroll that teaches to purify into; only a scroll, unsold.
+#[test]
+fn bad_scrolls() {
+    let rock = r#"(item rock-scroll "R" "r.png" scroll "" (teaches rock))"#;
+    let bad = |src: &str| items(&format!("{rock} {src}"));
+    let leak = bad(r#"(item l "L" "l.png" scroll "" (bad (leak 3)) (purifies rock-scroll))"#);
+    let leak = leak.unwrap().pop().unwrap();
+    assert_eq!(leak.bad, Some(Bad::Leak(3)));
+    assert_eq!(leak.purifies.as_deref(), Some("rock-scroll"));
+    let slow = bad(r#"(item s "S" "s.png" scroll "" (bad (speed -3)) (purifies rock-scroll))"#);
+    assert_eq!(slow.unwrap()[1].bad, Some(Bad::Stat(Stat::Speed, -3)));
+    let err = |src| bad(src).unwrap_err();
+    assert!(err(r#"(item l "L" "l.png" scroll "" (bad (leak 3)))"#).contains("(purifies"));
+    assert!(
+        err(r#"(item l "L" "l.png" scroll "" (bad (luck -1)) (purifies rock-scroll))"#)
+            .contains("expected")
+    );
+    assert!(
+        err(r#"(item l "L" "l.png" scroll "" (bad (speed 2)) (purifies rock-scroll))"#)
+            .contains("-99..=-1")
+    );
+    assert!(
+        err(r#"(item l "L" "l.png" (heal 1) "" (bad (leak 3)) (purifies rock-scroll))"#)
+            .contains("only a scroll")
+    );
+    assert!(
+        err(r#"(item l "L" "l.png" scroll "" (bad (leak 3)) (purifies l))"#)
+            .contains("isn't a scroll that teaches")
+    );
+    assert!(
+        err(
+            r#"(item l "L" "l.png" scroll "" (teaches rock) (bad (leak 3)) (purifies rock-scroll))"#
+        )
+        .contains("(bad …)")
+    );
+}
+
+/// Card, mastered by points, and its redeeming star: of a Card skill
+/// before it that can be mastered.
+#[test]
+fn card_and_redeeming() {
+    let card = r#"(card c "C" (mp 4) (learn 9) (master 12) "C.")"#;
+    let list = skills(&format!(
+        r#"{card} (redeem r "C" (of c) (mp 1) (rank 2) "R.")"#
+    ));
+    let list = list.unwrap();
+    assert_eq!(
+        (list[0].kind, list[1].kind),
+        (SkillKind::Card, SkillKind::Redeem { of: 0 })
+    );
+    assert_eq!((list[1].mp, list[1].rank, list[1].learn), (1, 2, 0));
+    let err = |src: &str| skills(src).unwrap_err();
+    assert!(err(r#"(redeem r "C" (of c) (mp 1) "R.")"#).contains("isn't a card skill"));
+    let unmastered = r#"(card c "C" (mp 4) (learn 9) "C.") (redeem r "C" (of c) (mp 1) "R.")"#;
+    assert!(err(unmastered).contains("(master n)"));
+    assert!(err(&format!(r#"{card} (redeem r "C" (mp 1) "R.")"#)).contains("(of card)"));
+    // Scan★ the same, beside Scan.
+    let scan = r#"(scan s "S" (mp 1) (learn 9) (master 6) "S.")"#;
+    let list = skills(&format!(r#"{scan} (reveal r "S" (of s) (mp 1) "R.")"#)).unwrap();
+    assert_eq!(list[1].kind, SkillKind::Reveal { of: 0 });
+    assert!(
+        err(&format!(r#"{card} (reveal r "S" (of c) (mp 1) "R.")"#)).contains("isn't a scan skill")
+    );
+}
+
+/// Stealing: a skill mastered by points alone; a monster's own steal
+/// list; a monster stealing, which an NPC can't.
+#[test]
+fn stealing() {
+    let list = skills(r#"(steal s "S" (mp 2) (learn 9) (master 99) "S.")"#).unwrap();
+    assert_eq!(list[0].kind, SkillKind::Steal);
+    let better = Master::Better {
+        points: 99,
+        power: 100,
+        rank: None,
+    };
+    assert_eq!(list[0].master, Some(better));
+    let src = r#"(monster t "T" "T" (hp 1) (speed 1) (steal potion 20) (steal medipack 5)
+                 (on turn (steal)))"#;
+    let thief = &monsters_of(src).unwrap()[0];
+    let steals = [("potion".to_owned(), 20), ("medipack".to_owned(), 5)];
+    assert_eq!(thief.steals, steals);
+    assert!(thief.script.ops.contains(&Op::Steal));
+    let err = compile("(on interact (steal))", &mut Flags::default(), defs()).unwrap_err();
+    assert!(err.contains("monsters"), "{err}");
+}
+
+/// How a monster strikes, bites and saps, each its own anim.
+#[test]
+fn monsters_anims() {
+    let monster = |anims: &str| {
+        let stats = "(hp 1) (attack 1) (defense 1) (speed 1) (ap 1) (gold 1)";
+        monsters_of(&format!(r#"(monster m "M" "S" {stats} {anims})"#))
+    };
+    let own = &monster("(anim arms) (anim sap ink) (anim drain bite)").unwrap()[0];
+    let named = [&own.anim, &own.sap_anim, &own.drain_anim];
+    assert_eq!(
+        named.map(|n| n.as_deref().unwrap()),
+        ["arms", "ink", "bite"]
+    );
+    assert!(
+        monster("(anim heal ink)")
+            .unwrap_err()
+            .contains("(anim sap")
+    );
+}
+
+/// A monster's own flags, its turn, passing, and sections for being
+/// hit and for each element cast at it.
+#[test]
+fn monster_flags_turns_and_reactions() {
+    let src = r#"(monster g "G" "G" (hp 1) (speed 1)
+            (on turn
+              (when self:charging (clear self:charging) (rock 60))
+              (when (= (turn) 3) (set self:charging) (say "Gathering...") (pass))
+              (attack))
+            (on hit (when (chance 50) (set self:angry)))
+            (on cast ice (when self:charging (clear self:charging) (say "Broken!"))))"#;
+    let m = &monsters_of(src).unwrap()[0];
+    let ops = &m.script.ops;
+    assert!(ops.contains(&Op::SetSelf(0)) && ops.contains(&Op::ClearSelf(0)));
+    assert!(ops.contains(&Op::SetSelf(1)) && ops.contains(&Op::Pass));
+    assert!(ops.iter().any(|op| matches!(
+        op,
+        Op::JumpIfCompare {
+            left: Num::Turn,
+            ..
+        }
+    )));
+    // Its own flags' jumps land on ops, not labels.
+    let self_jump = ops.iter().find_map(|op| match op {
+        Op::JumpIfSelf { target, .. } => Some(*target),
+        _ => None,
+    });
+    let after = ops
+        .iter()
+        .position(|op| *op == Op::Spell(Spell::Rock, 60))
+        .unwrap()
+        + 1;
+    assert_eq!(self_jump, Some(after), "to after the when");
+    assert!(m.script.hit.is_some());
+    assert!(m.script.casts[Spell::Ice as usize].is_some());
+    assert!(m.script.casts[Spell::Fire as usize].is_none());
+    let err = |src: &str| monsters_of(src).unwrap_err();
+    let monster = |body: &str| format!(r#"(monster g "G" "G" (hp 1) (speed 1) {body})"#);
+    assert!(err(&monster("(on turn (set charging))")).contains("self:charging"));
+    assert!(err(&monster("(on turn (when (> (money) 1) (pass)))")).contains("(money"));
+    assert!(err(&monster("(on cast heal (pass))")).contains("fire, ice"));
+    // Aimed: the last word.
+    let aimed =
+        monster("(on item potion (heal 20 giver)) (on turn (fire 30 random) (attack last))");
+    let ops = &monsters_of(&aimed).unwrap()[0].script.ops;
+    for pair in [
+        [Op::Aim(Aim::Giver), Op::HealAlly(20)],
+        [Op::Aim(Aim::Random), Op::Spell(Spell::Fire, 30)],
+        [Op::Aim(Aim::Last), Op::Attack],
+    ] {
+        assert!(ops.windows(2).any(|w| w == pair), "{pair:?}");
+    }
+    assert!(monsters_of(&monster("(on turn (heal-all 5 giver))")).is_err());
+    // Becoming, summoning and splitting, any monster, defined later too.
+    let src = r#"(monster a "A" "A" (hp 1) (speed 1)
+              (on turn (become b) (become b full) (summon b) (split) (split full)))
+            (monster b "B" "B" (hp 1) (speed 1))"#;
+    let ops = &monsters_of(src).unwrap()[0].script.ops;
+    for op in [
+        Op::Become {
+            monster: 1,
+            full: false,
+        },
+        Op::Become {
+            monster: 1,
+            full: true,
+        },
+        Op::Summon(1),
+        Op::Split { full: false },
+        Op::Split { full: true },
+    ] {
+        assert!(ops.contains(&op), "{op:?}");
+    }
+    assert!(monsters_of(&monster("(on turn (become nobody))")).is_err());
+    let used = monster("(on turn (use potion) (use potion last))");
+    let ops = &monsters_of(&used).unwrap()[0].script.ops;
+    assert!(
+        ops.windows(2)
+            .any(|w| w == [Op::Aim(Aim::Last), Op::UseOwn(0)])
+    );
+    assert!(
+        monsters_of(&monster("(on turn (use key))"))
+            .unwrap_err()
+            .contains("(use")
+    );
+    assert!(monsters_of(&monster("(on turn (summon g full))")).is_err());
+    let compile = |src: &str| compile(src, &mut Flags::default(), defs());
+    assert!(
+        compile("(on interact (set self:x))")
+            .unwrap_err()
+            .contains("monster's own")
+    );
+    assert!(compile("(on interact (when (= (turn) 1) (end)))").is_err());
+    assert!(compile("(on interact (pass))").is_err());
+}
+
+/// `{id}` in text: a name from `consts.lisp`, or a character's.
+#[test]
+fn names_in_text() {
+    let src = r#"(on interact (say "Hi from {town}, {rin}!"))"#;
+    assert_eq!(talk(src, &mut State::default()), ["Hi from Ashby, Rin!"]);
+    let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+    assert!(err(r#"(on interact (say "{nobody}"))"#).contains("unknown name {nobody}"));
+    assert!(err(r#"(on interact (say "{town"))"#).contains("without"));
+    assert!(consts(r#"(const a "A") (const a "B")"#).is_err());
+    assert!(consts(r#"(const a "A") (on talk)"#).is_err());
+}
+
+/// A script's own `(const …)`: for its text, before `consts.lisp`'s,
+/// and its tests' text; not for another file's.
+#[test]
+fn a_scripts_own_names() {
+    let src = r#"(const hello "Hello from {town}?")
+            (const town "Here")
+            (on interact (say "{hello}"))
+            (test "greets" (talk) (expect (said "{hello}")) (expect (said "{rin}")))"#;
+    assert_eq!(talk(src, &mut State::default()), ["Hello from Ashby?"]);
+    let test = &tests(src, None, defs()).unwrap()[0];
+    assert_eq!(
+        test.steps[1].does,
+        TestDoes::Said("Hello from Ashby?".into(), true)
+    );
+    assert_eq!(test.steps[2].does, TestDoes::Said("Rin".into(), true));
+    let other = r#"(on interact (say "{hello}"))"#;
+    let err = compile(other, &mut Flags::default(), defs()).unwrap_err();
+    assert!(err.contains("unknown name {hello}"));
+}
+
+/// `(worn item)`: someone wears it.
+#[test]
+fn worn_gear() {
+    let src = r#"(on interact (if (worn potion) (say "Worn") (say "Not")))"#;
+    let mut state = State::default();
+    assert_eq!(talk(src, &mut state), ["Not"]);
+    state.worn = vec![0];
+    assert_eq!(talk(src, &mut state), ["Worn"]);
+}
+
+/// A choice offered only (when …) or (unless …): the question once for
+/// each way the guards go.
+#[test]
+fn guarded_choices() {
+    let src = r#"(on interact
+            (ask "Play?"
+              (when (party-full) ("Full" (say "full")))
+              (unless (in-party rin) ("Alone" (say "alone")))
+              ("Leave" (say "bye"))))"#;
+    let mut state = State::default();
+    assert_eq!(talk(src, &mut state), ["Play?", "alone"]);
+    state.party = vec![1];
+    assert_eq!(talk(src, &mut state), ["Play?", "bye"]);
+    state.party = vec![0, 2, 3];
+    assert_eq!(talk(src, &mut state), ["Play?", "full"]);
+    state.answer = 1;
+    assert_eq!(talk(src, &mut state), ["Play?", "alone"]);
+    let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+    let only = r#"(on interact (ask "?" (when a ("A")) (when b ("B"))))"#;
+    assert!(err(only).contains("1 to"));
+    let many = r#"(on interact (ask "?" (when a ("A")) (when b ("B")) (when c ("C")) (when d ("D")) ("E")))"#;
+    assert!(err(many).contains("at most"));
+    // Items to pick the same way.
+    let src = r#"(on interact (pick-item (when ready (potion (say "p"))) (medipack (say "m"))))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let offered: Vec<&Vec<u16>> = (script.ops.iter())
+        .filter_map(|op| match op {
+            Op::Use { items, .. } => Some(items),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [&vec![0, 1], &vec![1]]);
+    let pair = r#"(on interact (pick-item (when ready ((potion medipack) (say "p")))))"#;
+    assert!(err(pair).contains("pair"));
+}
+
+#[test]
+fn character_list() {
+    let list = characters(CHARACTERS).unwrap();
+    assert_eq!(
+        (list[1].name.as_str(), list[1].hp, list[1].max_mp),
+        ("Rin", 90, 20)
+    );
+    assert!(
+        characters(r#"(character x "X" "Y" (hp 5 1))"#)
+            .unwrap_err()
+            .contains("hp")
+    );
+    assert!(characters("").is_err());
+    assert!(
+        characters(r#"(character x "X" "Y" (hp 1 1))"#)
+            .unwrap_err()
+            .contains("speed")
+    );
+    let slime =
+        &monsters_of(r#"(monster slime "Slime" "Slime" (hp 30) (speed 6) (ap 6))"#).unwrap()[0];
+    assert_eq!((slime.hp, slime.speed, slime.ap, slime.gold), (30, 6, 6, 0));
+    assert_eq!(slime.luck, LUCK);
+    let lucky = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (luck 3))"#).unwrap();
+    assert_eq!(lucky[0].luck, 3);
+    assert!(
+        monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (lucky 3))"#)
+            .unwrap_err()
+            .contains("lucky")
+    );
+    let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
+                 (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
+                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)) (heal-all 4) (cast rock-scroll))
+                 (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
+    let boss = &monsters_of(src).unwrap()[0];
+    assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
+    let script = &boss.script;
+    assert!(script.turn.is_some() && script.attacked.is_some() && script.dead.is_some());
+    assert!(script.ops.contains(&Op::Drop {
+        item: 0,
+        chance: 100
+    }));
+    assert!(script.ops.contains(&Op::Revive));
+    assert!(script.ops.contains(&Op::Spell(Spell::Fire, 20)));
+    assert!(script.ops.contains(&Op::Cast(3)));
+    assert!(script.ops.contains(&Op::HealAlly(9)));
+    assert!(script.ops.contains(&Op::HealAllies(4)));
+    assert_eq!(
+        Op::Spell(Spell::Ice, 5).to_rust(),
+        "Op::Spell(Spell::Ice, 5)"
+    );
+    assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
+    // What it makes of an element: one at most, a scroll to cast.
+    let src = r#"(monster f "F" "F" (hp 9) (speed 1) (absorb fire))"#;
+    let flam = &monsters_of(src).unwrap()[0];
+    assert_eq!(flam.element, Some((Affinity::Absorb, Spell::Fire)));
+    let twice = r#"(monster f "F" "F" (hp 9) (speed 1) (immune ice) (absorb fire))"#;
+    assert!(monsters_of(twice).unwrap_err().contains("element already"));
+    let src = r#"(monster f "F" "F" (hp 9) (speed 1) (on turn (cast potion)))"#;
+    assert!(monsters_of(src).unwrap_err().contains("needs a scroll"));
+    assert_eq!(slime.script, Script::default());
+    let monster_err = |script: &str| {
+        let src = format!(r#"(monster b "B" "B" (hp 9) (speed 1) {script})"#);
+        monsters_of(&src).unwrap_err()
+    };
+    assert!(monster_err("(on turn (walk up 1))").contains("monsters can't (walk"));
+    let long = format!("(on turn (say \"{}\") (attack))", "a".repeat(41));
+    assert!(monster_err(&long).contains("40 letters"));
+    // A theft, and getting away.
+    let src =
+        r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (snatch potion)) (on dead (retreat)))"#;
+    let ops = &monsters_of(src).unwrap()[0].script.ops;
+    assert!(ops.contains(&Op::Snatch(0)) && ops.contains(&Op::Retreat));
+    // A technique of its own, and a Mirror on itself.
+    let src = r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (mirror 3) (tech fury)))"#;
+    assert!(monsters_of(src).unwrap_err().contains("no technique fury"));
+    assert!(monster_err("(on turn (mirror 10))").contains("1..=9"));
+    assert!(err("(on interact (retreat))").contains("is for monsters"));
+    // Running away is a monster's; a rare kind must be one.
+    assert!(err("(on interact (flee))").contains("is for monsters"));
+    let rare =
+        r#"(monster a "A" "A" (hp 9) (speed 1) (rare b 5)) (monster b "B" "B" (hp 9) (speed 1))"#;
+    assert_eq!(monsters_of(rare).unwrap()[0].rare, Some(("b".into(), 5)));
+    let rare = r#"(monster a "A" "A" (hp 9) (speed 1) (rare zz 5))"#;
+    assert!(monsters_of(rare).unwrap_err().contains("no monster zz"));
+    // What it does with an item given it, once each item: ending the
+    // battle and triggering an event, only a monster's.
+    let sweet = r#"(monster a "A" "A" (hp 9) (speed 1)
+            (on item medipack (end-battle) (trigger yum)) (on item potion (attack)))"#;
+    let script = &monsters_of(sweet).unwrap()[0].script;
+    let starts: Vec<&str> = script.items.iter().map(|(i, _)| i.as_str()).collect();
+    assert_eq!(starts, ["medipack", "potion"]);
+    let at = script.items[0].1;
+    assert_eq!(
+        script.ops[at..at + 2],
+        [Op::EndBattle, Op::Trigger("yum".into())]
+    );
+    let twice = r#"(monster a "A" "A" (hp 9) (speed 1) (on item potion) (on item potion))"#;
+    assert!(monsters_of(twice).unwrap_err().contains("defined twice"));
+    let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (on item cake))"#;
+    assert!(monsters_of(sweet).unwrap_err().contains("no item cake"));
+    assert!(err("(on interact (end-battle))").contains("is for monsters"));
+    // One drop each, so the rarest come first; sure ones go anywhere.
+    let drops = "(on dead (drop key 100) (drop slime-card 2) (drop potion 30) (drop medipack 100))";
+    assert!(monsters_of(&format!(r#"(monster b "B" "B" (hp 9) (speed 1) {drops})"#)).is_ok());
+    assert!(
+        monster_err("(on dead (drop potion 30) (drop slime-card 2))")
+            .contains("list drops rarest first")
+    );
+    assert!(monster_err("(on interact (say \"Hi\"))").contains("expected (on turn"));
+    assert!(err("(on interact (attack))").contains("is for monsters"));
+    assert!(err("(on interact (thunder 3))").contains("is for monsters"));
+    assert!(monster_err("(on turn (fire))").contains("wrong number"));
+    assert!(monster_err("(on turn (heal))").contains("wrong number"));
+    assert!(err("(on interact (when (alone) (say \"x\")))").contains("expected a flag"));
+    assert!(
+        err("(on interact (join kai))").contains("unknown character kai (characters: hiro, rin)")
+    );
+    assert!(err(r#"(on interact (ask "Q?" ("Only one")))"#).contains("wrong number"));
+    assert!(err("(on interact (sound bang))").contains("unknown sound bang (sounds: boom, item)"));
+    let errand = |args: &str| err(&format!("(on interact (errand x {args}))"));
+    assert!(errand("\"Hi\" potion").contains("expected (errand id"));
+    assert!(errand("\"Hi\" rope \"Get it.\"").contains("unknown item rope"));
+    assert!(errand("\"Fifteen letters\" potion \"Hi.\"").contains("14 letters at most"));
+    let long = "\"Hi\" potion \"One two three four five six seven eight nine ten.\"";
+    assert!(errand(long).contains("more than two lines"));
+    assert!(err("(on interact (hum (a b c)))").contains("no note b"));
+    let code = |arms: &str| err(&format!("(on interact (code \"?\" {arms}))"));
+    assert!(code("((up b) (end))").contains("no button b"));
+    assert!(code("((up a) (end)) ((up) (end))").contains("must be as long"));
+    assert!(code("((up a) (end)) ((up a) (end))").contains("the same code twice"));
+    assert!(code("((a a a a a a a a a) (end))").contains("1 to 8 buttons"));
+    assert!(code("(else (end))").contains("a code to enter"));
+    assert!(code("(else (end)) ((up) (end))").contains("expected ((up down"));
+    assert!(err("(on interact (hum a))").contains("expected (hum"));
+    let rude =
+        r#"(character x "Long Name" "Y" (refuses "Not this one, not in a thousand years!"))"#;
+    assert!(characters(rude).unwrap_err().contains("40 at most"));
+    let geared =
+        &characters(r#"(character x "X" "Y" (hp 1 1) (speed 1) (gear sai gi))"#).unwrap()[0];
+    assert_eq!(geared.gear, ["sai", "gi"]);
+    let key = &super::items(r#"(item rope "Rope" "x.png" key "A rope.")"#).unwrap()[0];
+    assert_eq!(key.effect, Effect::Key);
+    // A golden dish: a stat for good.
+    let gold = r#"(item g "G" "x.png" (grow speed 1) "Gold.")"#;
+    assert_eq!(
+        super::items(gold).unwrap()[0].effect,
+        Effect::Grow(Growth::Stat(Stat::Speed), 1)
+    );
+    assert!(
+        super::items(r#"(item g "G" "x.png" (grow luck 1) "G.")"#)
+            .unwrap_err()
+            .contains("(grow")
+    );
+    // A dish's boost, after its price or before.
+    let dish = r#"(item sushi "Sushi" "x.png" (heal 80) "Fresh." (boost haste) (price 90))"#;
+    let dish = &super::items(dish).unwrap()[0];
+    assert_eq!((dish.boost, dish.price), (Some(Boost::Haste), Some(90)));
+    let whole = r#"(item ramen "Ramen" "x.png" (heal full) "All." (boost guard))"#;
+    assert_eq!(super::items(whole).unwrap()[0].boost, Some(Boost::Guard));
+    let mind = r#"(item g "G" "x.png" (grow max-mp 5) "")"#;
+    assert_eq!(
+        super::items(mind).unwrap()[0].effect,
+        Effect::Grow(Growth::MaxMp, 5)
+    );
+    let boost_err = |item: &str| super::items(item).unwrap_err();
+    assert!(
+        boost_err(r#"(item r "R" "x.png" key "R." (boost haste))"#).contains("only what heals")
+    );
+    assert!(
+        boost_err(r#"(item r "R" "x.png" (heal 1) "R." (boost zoom))"#).contains("(boost haste")
+    );
+    let fond = r#"(character x "X" "Y" (hp 1 1) (speed 1) (favorite sushi))"#;
+    assert_eq!(
+        characters(fond).unwrap()[0].favorite.as_deref(),
+        Some("sushi")
+    );
+}
+
+/// (take-spell …) asks for spells, their scrolls with them; a branch
+/// each.
+#[test]
+fn casting_spells() {
+    let mut flags = Flags::default();
+    let src = r#"(on interact (when (can-cast rock) (take-spell)))
+            (on cast (take-spell (rock (say "smash")) (care (say "grow")) (else (say "no"))))"#;
+    let script = compile(src, &mut flags, defs()).unwrap();
+    assert!(matches!(
+        script.ops[0],
+        Op::JumpIfCanCast {
+            spell: 0,
+            value: false,
+            ..
+        }
+    ));
+    // (take-spell) goes on to the (on cast …) section, an event.
+    assert_eq!(script.ops[1], Op::Jump(3));
+    assert_eq!(script.events, [(CAST_EVENT.to_owned(), 3)]);
+    let Op::AskCast {
+        spells,
+        scrolls,
+        otherwise,
+    } = &script.ops[3]
+    else {
+        panic!("{:?}", script.ops[3]);
+    };
+    assert_eq!(
+        (spells.as_slice(), scrolls.as_slice()),
+        (&[0, 1][..], &[3][..])
+    );
+    assert!(otherwise.is_some());
+    let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+    assert!(err("(on interact (take-spell (fury)))").contains("no spell fury"));
+    assert!(err("(on interact (take-spell (else)))").contains("needs a spell"));
+    assert!(err("(on interact (take-spell))").contains("needs an (on cast"));
+    assert!(err("(on cast (end)) (on cast (end))").contains("twice"));
+}
+
+/// (on cast spell …) sections, one per spell: one question for them
+/// all, Y's too, then on to the spell's section.
+#[test]
+fn a_section_per_spell() {
+    let mut flags = Flags::default();
+    let src = r#"(on interact (take-spell))
+            (on cast rock (say "smash"))
+            (on cast care (say "grow"))
+            (on cast else (say "no"))"#;
+    let script = compile(src, &mut flags, defs()).unwrap();
+    let (_, ask) = script.events[0];
+    assert_eq!(script.events[0].0, CAST_EVENT);
+    assert_eq!(script.ops[0], Op::Jump(ask));
+    let Op::AskCast {
+        spells,
+        scrolls,
+        otherwise: Some(otherwise),
+    } = &script.ops[ask]
+    else {
+        panic!("{:?}", script.ops[ask]);
+    };
+    assert_eq!(
+        (spells.as_slice(), scrolls.as_slice()),
+        (&[0, 1][..], &[3][..])
+    );
+    assert_eq!(script.ops[*otherwise], Op::Say("no".into()));
+    let Op::JumpIfPicked {
+        item: 1,
+        value: true,
+        target,
+    } = script.ops[ask + 2]
+    else {
+        panic!("{:?}", script.ops[ask + 2]);
+    };
+    assert_eq!(script.ops[target], Op::Say("grow".into()));
+    let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
+    assert!(err("(on cast rock) (on cast rock)").contains("twice"));
+    assert!(err("(on cast else)").contains("needs an (on cast spell"));
+    assert!(err("(on cast rock) (on cast (end))").contains("both"));
+}
+
+/// An NPC's (on event name …) sections, each once.
+#[test]
+fn events() {
+    let mut flags = Flags::default();
+    let src = r#"(on event yum (when (enough-cards) (say "cards"))) (on event yuck)"#;
+    let script = compile(src, &mut flags, defs()).unwrap();
+    let events: Vec<_> = script
+        .events
+        .iter()
+        .map(|(e, at)| (e.as_str(), *at))
+        .collect();
+    assert_eq!(events, [("yum", 0), ("yuck", 3)]);
+    assert!(matches!(
+        script.ops[0],
+        Op::JumpIfCards { value: false, .. }
+    ));
+    let all = compile("(on interact (when (all-cards) (end)))", &mut flags, defs()).unwrap();
+    assert!(matches!(
+        all.ops[0],
+        Op::JumpIfAllCards {
+            card: None,
+            value: false,
+            ..
+        }
+    ));
+    let one = compile(
+        "(on interact (when (has-card slime-card) (end)))",
+        &mut flags,
+        defs(),
+    );
+    assert!(matches!(
+        one.unwrap().ops[0],
+        Op::JumpIfAllCards {
+            card: Some(_),
+            value: false,
+            ..
+        }
+    ));
+    let twice = compile("(on event a) (on event a)", &mut flags, defs());
+    assert!(twice.unwrap_err().contains("defined twice"));
+}
+
+/// (break) leaves the loop it's in, going on after it.
+#[test]
+fn break_leaves_a_loop() {
+    let src = r#"(on interact
+            (loop (say "again") (when done (break)) (set done))
+            (say "out"))"#;
+    assert_eq!(talk(src, &mut State::default()), ["again", "again", "out"]);
+    let mut flags = Flags::default();
+    let err = compile("(on interact (break))", &mut flags, defs()).unwrap_err();
+    assert!(err.contains("break outside a loop"), "{err}");
+}
+
+#[test]
+fn if_with_flags() {
+    let src = r#"(on interact (if met (say "again") (do (say "hello") (set met))))"#;
+    let mut state = State::default();
+    assert_eq!(talk(src, &mut state), ["hello"]);
+    assert_eq!(talk(src, &mut state), ["again"]);
+}
+
+/// prop:name is the object's property name, one word, number or
+/// "text"; one that isn't there, or a fragment, fails.
+#[test]
+fn props_are_words() {
+    let props = [
+        ("own".to_string(), "here:a-dry".to_string()),
+        ("other".to_string(), "here:b-dry".to_string()),
+        ("n".to_string(), "3".to_string()),
+        ("line".to_string(), "\"Hi from {town}\"".to_string()),
+        ("both".to_string(), "(set a)".to_string()),
+    ];
+    let defs = Defs {
+        props: &props,
+        ..defs()
+    };
+    let src = "(on interact (set prop:own) (when prop:other (say prop:line)) (wait prop:n))";
+    let mut flags = Flags::default();
+    let script = compile(src, &mut flags, defs).unwrap();
+    assert_eq!(flags.names(), ["here:a-dry", "here:b-dry"]);
+    assert!(script.ops.contains(&Op::Say("Hi from Ashby".into())));
+    assert!(script.ops.contains(&Op::Wait(3)));
+    // A code's branches come after what's run if it's wrong.
+    let code = "(on interact (code \"?\" ((up a) (set b)) (else (set c))))";
+    let code = compile(code, &mut Flags::default(), defs).unwrap();
+    assert_eq!(
+        code.ops,
+        [
+            Op::Code("?".into(), 2),
+            Op::Key(vec![3, 4], 4),
+            Op::Set(0),
+            Op::Jump(6),
+            Op::Set(1),
+            Op::Jump(6),
+            Op::End
+        ]
+    );
+    // Two sounds before the flute's notes: up is its fourth.
+    let hum = compile("(on interact (hum (up a down)))", &mut flags, defs).unwrap();
+    assert_eq!(
+        hum.ops[..4],
+        [Op::Sound(5), Op::Wait(30), Op::Sound(6), Op::Wait(30)]
+    );
+    let err = |src| compile(src, &mut Flags::default(), defs).unwrap_err();
+    assert_eq!(
+        err("(on interact\n  (set prop:mine))"),
+        "line 2:8: prop:mine: no property mine on it"
+    );
+    assert!(err("(on interact (prop:both))").contains("one word, number or"));
+}
+
+/// (tomorrow egg) sets a flag of its own, for a night's sleep to turn
+/// into egg.
+#[test]
+fn tomorrow_sets_its_own_flag() {
+    let mut flags = Flags::default();
+    let script = compile("(on interact (tomorrow egg))", &mut flags, defs()).unwrap();
+    let id = flags.id("tomorrow:egg");
+    assert_eq!(script.ops[0], Op::Set(id));
+    assert_eq!(
+        flags.names(),
+        ["tomorrow:egg"],
+        "egg itself is the build's to add"
+    );
+}
+
+#[test]
+fn and_or_not() {
+    let src = r#"(on interact
+            (when (and a (not b)) (say "and"))
+            (when (or a b) (say "or"))
+            (unless (or a b) (say "neither")))"#;
+    for (a, b, expected) in [
+        (false, false, &["neither"][..]),
+        (true, false, &["and", "or"]),
+        (false, true, &["or"]),
+        (true, true, &["or"]),
+    ] {
+        let mut state = State {
+            flags: vec![a, b],
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), expected, "a = {a}, b = {b}");
+    }
+}
+
+#[test]
+fn items_are_numbered_and_counted() {
+    let src = r#"(on interact
+            (if (has medipack 2)
+              (do (take medipack 2) (say "traded"))
+              (do (give potion) (say "have a potion"))))"#;
+    let mut state = State::default();
+    assert_eq!(talk(src, &mut state), ["have a potion"]);
+    assert_eq!(state.items, [1, 0]);
+    state.items[1] = 2;
+    assert_eq!(talk(src, &mut state), ["traded"]);
+    assert_eq!(state.items, [1, 0]);
+}
+
+#[test]
+fn doors_ask_for_an_item_when_walked_into() {
+    let script = compile(
+        "(on touch (pick-item potion) (take potion))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    assert_eq!(script.touch, Some(0));
+    let only = |items: Vec<u16>| Op::Use {
+        items,
+        title: None,
+        otherwise: None,
+        pairs: vec![],
+    };
+    assert_eq!(script.ops[0], only(vec![0]));
+    assert_eq!(
+        only(vec![1]).to_rust(),
+        "Op::Use { items: &[1], title: None, otherwise: None, pairs: &[] }"
+    );
+    assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
+}
+
+#[test]
+fn offering_an_item_branches_on_which() {
+    let src = r#"(on interact
+            (pick-item potion medipack)
+            (if (picked potion) (do (take potion) (say "Yum.")) (warp grod entrance)))"#;
+    let mut state = State {
+        items: [1, 1],
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["Yum."]);
+    assert_eq!(state.items, [0, 1]);
+    state.picked = 1;
+    assert_eq!(talk(src, &mut state), ["warp grod entrance"]);
+    assert!(err("(on interact (warp grod))").contains("wrong number of arguments"));
+}
+
+/// Spells cost MP, gains none; both take AP to learn. Scrolls teach
+/// them, weapons hold scrolls, characters lean to elements.
+#[test]
+fn skills_scrolls_slots_and_affinity() {
+    let list = skills(
+        r#"(spell fire "Fire" (fire 40) (mp 6) (learn 150) "Burns.")
+               (spell heal "Heal" (heal 30) (mp 5) (learn 120) (rank 2) "Heals.")
+               (gain life "Life" (max-hp 15) (learn 100) "Tougher.")"#,
+    )
+    .unwrap();
+    // Ranks: normal unless given, 1 to 8, for spells.
+    assert_eq!((list[0].rank, list[1].rank), (NORMAL_RANK, 2));
+    assert!(skills(r#"(spell x "X" (fire 1) (mp 1) (learn 1) (rank 9) "")"#).is_err());
+    assert!(skills(r#"(gain x "X" (attack 1) (learn 1) (rank 2) "")"#).is_err());
+    assert_eq!(list[0].kind, SkillKind::Spell(Spell::Fire, 40));
+    let tech = skills(r#"(tech cut "Cut" (hit 150) (mp 3) (learn 120) (rank 2) "Swift.")"#);
+    let tech = &tech.unwrap()[0];
+    assert_eq!(
+        (tech.kind, tech.mp, tech.rank),
+        (SkillKind::Tech(150, Reach::One), 3, 2)
+    );
+    assert_eq!(tech.kind.to_rust(), "Kind::Tech(150, Reach::One)");
+    // A line or a zone, and how.
+    let wide = skills(r#"(tech w "W" (hit 110) (zone spin) (mp 6) (learn 1) "")"#);
+    assert_eq!(wide.unwrap()[0].kind, SkillKind::Tech(110, Reach::Spin));
+    assert!(skills(r#"(tech w "W" (hit 1) (zone dash) (mp 1) (learn 1) "")"#).is_err());
+    assert!(skills(r#"(spell w "W" (fire 1) (line dash) (mp 1) (learn 1) "")"#).is_err());
+    // A double: a technique reaching more than one, and a spell.
+    let src = r#"(spell f "F" (fire 1) (mp 1) (learn 1) "")
+            (tech c "C" (hit 1) (line dash) (mp 1) (learn 1) "")
+            (tech q "Q" (hit 1) (mp 1) (learn 1) "")"#;
+    let with = |double: &str| skills(&format!("{src} {double}"));
+    let doubles = with(r#"(double fc "FC" (of c f) (hit 150) (rank 5) "")"#).unwrap();
+    let expected = SkillKind::Double {
+        hit: 150,
+        tech: 1,
+        spell: 0,
+    };
+    assert_eq!((doubles[3].kind, doubles[3].rank), (expected, 5));
+    assert!(with(r#"(double fq "FQ" (of q f) (hit 150) "")"#).is_err());
+    assert!(with(r#"(double ff "FF" (of c c) (hit 150) "")"#).is_err());
+    assert!(with(r#"(double fx "FX" (of c x) (hit 150) "")"#).is_err());
+    // Healing, with (heal n); not the other way round.
+    let heal = r#"(spell h "H" (heal 30) (mp 4) (learn 1) "")"#;
+    let with_heal = |double: &str| skills(&format!("{src} {heal} {double}"));
+    assert!(with_heal(r#"(double ch "CH" (of c h) (heal 130) "")"#).is_ok());
+    assert!(with_heal(r#"(double ch "CH" (of c h) (hit 130) "")"#).is_err());
+    assert!(with_heal(r#"(double cf "CF" (of c f) (heal 130) "")"#).is_err());
+    // Mastering: in its place, or beside it.
+    let master = |src: &str| skills(src).map(|list| list[0].master);
+    let better = master(r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 4000 (power 150)) "")"#);
+    let expected = Master::Better {
+        points: 4000,
+        power: 150,
+        rank: None,
+    };
+    assert_eq!(better, Ok(Some(expected)));
+    let beside = master(r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#);
+    let expected = Master::Beside {
+        points: 9,
+        spread: Spread::Zone,
+        mp: 8,
+        power: 100,
+    };
+    assert_eq!(beside, Ok(Some(expected)));
+    let stronger = master(
+        r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8) (power 120)) "")"#,
+    );
+    assert!(matches!(
+        stronger,
+        Ok(Some(Master::Beside { power: 120, .. }))
+    ));
+    let all = master(r#"(spell h "H" (heal 1) (mp 1) (learn 1) (master 9 (all) (mp 8)) "")"#);
+    assert!(matches!(
+        all,
+        Ok(Some(Master::Beside {
+            spread: Spread::All,
+            ..
+        }))
+    ));
+    // Beside it, a skill of its own right after it.
+    let stars = skills(r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#);
+    let star = &stars.unwrap()[1];
+    assert_eq!(
+        (star.id.as_str(), star.name.as_str(), star.mp),
+        ("f*", "F", 8)
+    );
+    assert_eq!(
+        star.kind,
+        SkillKind::Star {
+            of: 0,
+            spread: Spread::Zone,
+            power: 100,
+        }
+    );
+    for wrong in [
+        r#"(spell h "H" (heal 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#,
+        r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 9 (line) (mp 8)) "")"#,
+        r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone)) "")"#,
+        r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (power 150) (mp 8)) "")"#,
+        r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9) "")"#,
+        r#"(gain g "G" (attack 1) (learn 1) (master 9 (power 150)) "")"#,
+    ] {
+        assert!(master(wrong).is_err(), "{wrong}");
+    }
+    assert_eq!((list[0].mp, list[0].learn), (6, 150));
+    assert_eq!(list[1].kind, SkillKind::Heal(30));
+    assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));
+    assert_eq!(list[2].kind.to_rust(), "Kind::Gain(Growth::MaxHp, 15)");
+    assert!(skills(r#"(gain x "X" (luck 1) (learn 1) "")"#).is_err());
+    assert!(skills(r#"(spell x "X" (fire 1) (learn 1) "")"#).is_err());
+    let scroll = items(r#"(item p "Power Scroll" "s.png" scroll "" (teaches power))"#).unwrap();
+    assert_eq!(
+        (scroll[0].effect.clone(), scroll[0].teaches.as_deref()),
+        (Effect::Scroll, Some("power"))
+    );
+    assert!(
+        items(r#"(item p "P" "s.png" scroll "")"#).is_err(),
+        "teaches nothing"
+    );
+    assert!(
+        items(r#"(item p "P" "s.png" scroll "" (teaches x) (price 5))"#).is_err(),
+        "sold"
+    );
+    let qube = items(r#"(item q "Star Qube" "q.png" (blast 999) "")"#).unwrap();
+    assert_eq!(qube[0].effect, Effect::Blast(999));
+    let staff = items(r#"(item b "Bo Staff" "b.png" (weapon (attack 2) (slots 2)) "")"#);
+    assert_eq!(staff.unwrap()[0].slots, 2);
+    assert!(items(r#"(item b "B" "b.png" (armor (defense 2) (slots 1)) "")"#).is_err());
+    let hero = characters(
+        r#"(character h "H" "Boy" (hp 1 1) (mp 0 0) (speed 1) (affinity (fire 10) (ice -10)))"#,
+    )
+    .unwrap();
+    assert_eq!(hero[0].affinity, [10, -10, 0, 0, 0]);
+    let healer =
+        characters(r#"(character h "H" "Boy" (hp 1 1) (mp 0 0) (speed 1) (affinity (leaf 20)))"#);
+    assert_eq!(healer.unwrap()[0].affinity, [0, 0, 0, 0, 20]);
+}
+
+#[test]
+fn cards_and_giving_them() {
+    let all = cards(CARDS).unwrap();
+    assert_eq!(all[0].arrows, 0b0001_0100, "e and s");
+    assert_eq!((all[1].strength, all[1].arrows.count_ones()), (6, 6));
+    assert_eq!(all[0].becomes, ["potion", "potion"]);
+    let cards = |src: &str| cards(&format!("(row r (scales 1) {src})"));
+    let err = |src: &str| cards(&format!("{src} (becomes a b))")).unwrap_err();
+    assert!(err(r#"(card a "A" "S" (strength 16) (arrows n) "x""#).contains("0..=15"));
+    assert!(err(r#"(card a "A" "S" (strength 0) (arrows n) "x""#).contains("strength 0"));
+    assert!(err(r#"(card a "A" "S" (strength 3) (arrows up) "x""#).contains("isn't an arrow"));
+    assert!(err(r#"(card a "A" "S" (strength 3) (arrows) "x""#).contains("needs an arrow"));
+    let blocker = r#"(card a "A" "S" (strength 0) (arrows) "x" (becomes a b))"#;
+    let blocker = cards(blocker).unwrap();
+    assert_eq!((blocker[0].strength, blocker[0].arrows), (0, 0));
+    assert!(!all[0].unique && all[1].unique);
+    let one = r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a b) unique)"#;
+    assert!(cards(one).unwrap()[0].unique);
+    assert!(err(r#"(card a "A" "S" (strength 3) (arrows n) "x" rare"#).contains("unique"));
+    // Two items, always.
+    let no_items = cards(r#"(card a "A" "S" (strength 3) (arrows n) "x")"#);
+    assert!(no_items.unwrap_err().contains("becomes"));
+    assert!(err(r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a)"#).contains("becomes"));
+    let script = compile(
+        "(on interact (give rin-card (slime-card 2) potion))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    assert_eq!(
+        &script.ops[..3],
+        &[Op::Give(0, 1), Op::GiveCard(1, 1), Op::GiveCard(0, 2)]
+    );
+    let slime =
+        monsters_of(r#"(monster s "S" "Slime" (hp 5) (speed 3) (on dead (drop slime-card 5)))"#);
+    let ops = &slime.unwrap()[0].script.ops;
+    assert!(ops.contains(&Op::DropCard { card: 0, chance: 5 }));
+}
+
+/// Five cards a row, but the last.
+#[test]
+fn cards_in_rows() {
+    let row = |id: &str, from: usize, n: usize| {
+        let card = |i| format!(r#"(card c{i} "C" "S" (strength 1) (arrows n) "x" (becomes a b))"#);
+        let all: String = (from..from + n).map(card).collect();
+        format!("(row {id} (scales {}) {all})", 10 + n)
+    };
+    let two = cards(&(row("one", 0, 5) + &row("two", 5, 2))).unwrap();
+    assert_eq!((two.len(), &two[4].row[..], two[4].scales), (7, "one", 15));
+    assert_eq!((&two[5].row[..], two[5].scales), ("two", 12));
+    let err = |src: String| cards(&src).unwrap_err();
+    assert!(err(row("one", 0, 4) + &row("two", 5, 5)).contains("has 4 cards"));
+    assert!(err(row("one", 0, 6)).contains("has 6 cards"));
+    assert!(err(row("one", 0, 5) + &row("one", 5, 5)).contains("row one twice"));
+    assert!(err(row("one", 0, 5) + &row("two", 4, 5)).contains("c4 defined twice"));
+    assert!(err(row("one", 0, 5) + "(card a)").contains("expected (row"));
+}
+
+/// `(each-row …)` is as if written out for each row, in scripts and
+/// tests alike; what it fills in isn't to be used outside it.
+#[test]
+fn each_row_written_out() {
+    let ops = |src: &str| compile(src, &mut Flags::default(), defs());
+    let each = ops(
+        r#"(on interact (each-row (when (and (has-card {cards}) (not got-{row}))
+                 (set got-{row}) (say "{scales} it is.") (give (potion {scales})))))"#,
+    );
+    let by_hand = ops(
+        r#"(on interact (when (and (and (has-card slime-card) (has-card rin-card)) (not got-few))
+                 (set got-few) (say "14 it is.") (give (potion 14))))"#,
+    );
+    assert_eq!(each.unwrap().ops, by_hand.unwrap().ops);
+    let outside = ops("(on interact (set got-{row}))").unwrap_err();
+    assert!(outside.contains("only in (each-row"), "{outside}");
+    let src = r#"(test "t" (each-row (give {cards}) (expect got-{row})))"#;
+    assert!(tests(src, None, Defs::default()).is_err(), "no cards");
+    let test = &tests(src, None, defs()).unwrap()[0];
+    assert_eq!(test.steps.len(), 2);
+    test.compile(&mut Flags::default(), defs()).unwrap();
+}
+
+#[test]
+fn playing_cards() {
+    let script = compile(
+        "(on interact (cards mira (deck slime-card rin-card slime-card) (skill 2) friendly open))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    let game = Op::Cards {
+        who: "mira".into(),
+        deck: vec![0, 1, 0],
+        skill: (2, 2),
+        rules: Rules {
+            friendly: true,
+            open: true,
+            sudden_death: false,
+        },
+    };
+    assert_eq!(script.ops[0], game);
+    assert_eq!(
+        game.to_rust(),
+        r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: (2, 2), rules: Rules { friendly: true, open: true, sudden_death: false } }"#
+    );
+    let script = compile(
+        "(on interact (cards ben (deck slime-card) sudden-death))",
+        &mut Flags::default(),
+        defs(),
+    );
+    assert!(matches!(
+        &script.unwrap().ops[0],
+        Op::Cards {
+            skill: (0, 0),
+            rules: Rules {
+                friendly: false,
+                open: false,
+                sudden_death: true
+            },
+            ..
+        }
+    ));
+    assert!(err("(on interact (cards ben (skill 1)))").contains("needs a (deck"));
+    assert!(err("(on interact (cards ben (deck potion)))").contains("unknown card"));
+    assert!(err("(on interact (cards ben (deck slime-card) (skill 4)))").contains("0..=3"));
+    // Won, lost, or neither: backed out, or a draw.
+    let src = r#"(on interact
+            (cards ben (deck slime-card))
+            (if (won) (say "Well played.") (if (lost) (say "Mine now.") (say "Another time."))))"#;
+    for (won, lost, said) in [
+        (true, false, "Well played."),
+        (false, true, "Mine now."),
+        (false, false, "Another time."),
+    ] {
+        let mut state = State {
+            won,
+            lost,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), ["cards ben", said]);
+    }
+}
+
+#[test]
+fn allowance_once_and_waking_up() {
+    let src = r#"(on interact (unless paid (set paid) (give-money 200)) (say "Be good."))"#;
+    let mut state = State::default();
+    assert_eq!(talk(src, &mut state), ["200 gold", "Be good."]);
+    assert_eq!(talk(src, &mut state), ["Be good."]);
+    let script = compile("(on start (wake))", &mut Flags::default(), defs()).unwrap();
+    assert_eq!(script.ops[0], Op::Wake);
+    assert!(err("(on interact (give gold))").contains("unknown item gold"));
+}
+
+/// (take-items …) is (pick-item …) taking what's picked first.
+#[test]
+fn taking_an_item_runs_its_branch() {
+    let src = r#"(on interact (take-items (potion (say "Yum.")) (medipack (say "Ouch."))))"#;
+    let mut state = State {
+        items: [1, 1],
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["Yum."]);
+    assert_eq!(state.items, [0, 1]);
+}
+
+#[test]
+fn offering_an_item_runs_its_branch() {
+    let src = r#"(on interact
+            (pick-item (potion (take potion) (say "Yum.")) (medipack (say "Ouch.")))
+            (say "Bye."))"#;
+    let mut state = State {
+        items: [1, 1],
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["Yum.", "Bye."]);
+    assert_eq!(state.items, [0, 1]);
+    state.picked = 1;
+    assert_eq!(talk(src, &mut state), ["Ouch.", "Bye."]);
+    // Nothing picked: the talk stops.
+    state.picked = 2;
+    assert_eq!(talk(src, &mut state), Vec::<String>::new());
+    assert!(err("(on interact (pick-item (potion) medipack))").contains("expected a name"));
+    assert!(err("(on interact (pick-item ()))").contains("expected (item commands…)"));
+}
+
+/// A title instead of "Use what?", and `food` for anything edible: what
+/// heals or revives, not keys.
+#[test]
+fn offering_food_by_another_name() {
+    let src = r#"(on interact (pick-item "Give what?" (food (say "Yum."))) (say "Bye."))"#;
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let title = Some("Give what?".to_string());
+    assert_eq!(
+        script.ops[0],
+        Op::Use {
+            items: vec![0, 1],
+            title,
+            otherwise: None,
+            pairs: vec![]
+        }
+    );
+    for (picked, said) in [
+        (0, vec!["Yum.", "Bye."]),
+        (1, vec!["Yum.", "Bye."]),
+        (2, vec![]),
+    ] {
+        let mut state = State {
+            items: [1, 1],
+            picked,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), said, "picked {picked}");
+    }
+    let script = compile(
+        "(on interact (pick-item food))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    assert_eq!(
+        script.ops[0],
+        Op::Use {
+            items: vec![0, 1],
+            title: None,
+            otherwise: None,
+            pairs: vec![]
+        }
+    );
+    assert!(err(r#"(on interact (pick-item "Give what?"))"#).contains("takes 1 to"));
+    assert!(err(r#"(on interact (pick-item (else (say "No?"))))"#).contains("needs an item"));
+    // A pair: either item first, then the other; one alone, at once.
+    let src = r#"(on interact
+            (pick-item ((potion medipack) (say "Mixed.")) (key (say "Locked.")) (else (say "None?")))
+            (say "Bye."))"#;
+    for (picks, said) in [
+        (vec![0, 1], vec!["Mixed.", "Bye."]),
+        (vec![1, 0], vec!["Mixed.", "Bye."]),
+        (vec![2], vec!["Locked.", "Bye."]),
+        (vec![0, 9], vec!["None?", "Bye."]),
+    ] {
+        let mut state = State {
+            items: [1, 1],
+            picks: picks.clone(),
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), said, "picked {picks:?}");
+    }
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    assert!(matches!(&script.ops[0], Op::Use { items, pairs, .. }
+            if *items == [2, 0, 1] && *pairs == [(0, 1)]));
+    let use_err = |branches: &str| err(&format!("(on interact (pick-item {branches}))"));
+    assert!(use_err("((potion potion) (say \"x\"))").contains("two different items"));
+    assert!(use_err("((potion) (say \"x\"))").contains("a pair is two items"));
+    assert!(use_err("((potion key)) ((key potion))").contains("a pair twice"));
+    assert!(use_err("((potion key)) (key)").contains("key is both alone and in a pair"));
+    // Nothing picked runs (else …) instead of stopping.
+    let src =
+        r#"(on interact (pick-item (potion (say "Thanks.")) (else (say "None?"))) (say "Bye."))"#;
+    for (picked, said) in [(0, vec!["Thanks.", "Bye."]), (2, vec!["None?", "Bye."])] {
+        let mut state = State {
+            items: [1, 1],
+            picked,
+            ..State::default()
+        };
+        assert_eq!(talk(src, &mut state), said, "picked {picked}");
+    }
+}
+
+#[test]
+fn fights_one_of_and_taking_what_was_picked() {
+    let src = r#"(on interact
+            (pick-item potion medipack)
+            (take picked)
+            (fight sensei slime)
+            (if (won) (say "You win.") (one-of (say "Ha!") (say "Weak!"))))"#;
+    let mut state = State {
+        items: [1, 1],
+        picked: 1,
+        won: true,
+        ..State::default()
+    };
+    assert_eq!(talk(src, &mut state), ["fight sensei", "You win."]);
+    assert_eq!(state.items, [1, 0]);
+    (state.won, state.one_of, state.items) = (false, 1, [1, 1]);
+    assert_eq!(talk(src, &mut state), ["fight sensei", "Weak!"]);
+    assert_eq!(
+        err("(on interact (fight sensei dragon))"),
+        "line 1:28: unknown monster dragon"
+    );
+    assert!(err("(include \"x.lisp\")").contains("expected (include"));
+}
+
+#[test]
+fn include_brings_in_a_files_sections() {
+    let dir = std::env::temp_dir().join(format!("script-include-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("talk.lisp"), r#"(on interact (say "Hi"))"#).unwrap();
+    let defs = Defs {
+        dir: Some(&dir),
+        ..defs()
+    };
+    let src = r#"(on start (wait 1)) (include "talk.lisp")"#;
+    let script = compile(src, &mut Flags::default(), defs).unwrap();
+    assert!(script.start.is_some() && script.talk.is_some());
+    let twice = r#"(include "talk.lisp") (include "talk.lisp")"#;
+    assert!(compile(twice, &mut Flags::default(), defs).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A scene's commands: running, a pose of the NPC's own, the camera on
+/// someone and back, music and the map's own again, an event for the
+/// others, a fight to the death.
+#[test]
+fn scene_commands() {
+    let src = "(on start (run left 3) (stance down) (stance stand) (camera girl) \
+                   (camera party) (music \"28 - Tension\") (music) (trigger chase) \
+                   (fight villain slime deadly) (fight villain slime))";
+    let ops = compile(src, &mut Flags::default(), defs()).unwrap().ops;
+    let fight = |deadly| Op::Fight {
+        npc: "villain".into(),
+        monster: 0,
+        deadly,
+    };
+    assert_eq!(
+        ops[..10],
+        [
+            Op::Run(Dir::Left, 3),
+            Op::Stance(Some(Pose::Down)),
+            Op::Stance(None),
+            Op::Camera(Some("girl".into())),
+            Op::Camera(None),
+            Op::Music(Some("28 - Tension".into())),
+            Op::Music(None),
+            Op::Trigger("chase".into()),
+            fight(true),
+            fight(false),
+        ]
+    );
+    assert_eq!(
+        Op::Stance(Some(Pose::Attack)).to_rust(),
+        "Op::Stance(Some(Pose::Attack))"
+    );
+    assert_eq!(Op::Camera(None).to_rust(), "Op::Camera(None)");
+    // The party stood for a scene.
+    let ops = compile(
+        "(on start (spread) (turn-to rin))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap()
+    .ops;
+    assert_eq!(ops[..2], [Op::Spread, Op::TurnTo(1)]);
+    assert!(err("(on start (stance sit))").contains("stand, attack, down or cheer"));
+    assert!(err("(on start (fight villain slime softly))").contains("deadly"));
+}
+
+/// The snake's shop sells for Scales, at its own prices, anything;
+/// cards go for Scales; the party strikes poses.
+#[test]
+fn scales_cards_and_poses() {
+    let src =
+        "(on interact (pose attack) (give-cards) (shop-scales (medipack 8) (key 40)) (pose stand))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    assert!(script.ops.contains(&Op::ScaleShop(vec![(1, 8), (2, 40)])));
+    assert!(script.ops.contains(&Op::GiveCards));
+    assert!(script.ops.contains(&Op::Pose(Some(Pose::Attack))));
+    assert_eq!(Op::Pose(None).to_rust(), "Op::Pose(None)");
+    assert_eq!(
+        Op::ScaleShop(vec![(1, 8)]).to_rust(),
+        "Op::ScaleShop(&[(1, 8)])"
+    );
+    assert!(err("(on interact (shop-scales medipack))").contains("(item price)"));
+    assert!(err("(on interact (shop-scales (band 1)))").contains("no shop sells"));
+    assert!(err("(on interact (pose dance))").contains("stand, attack or cheer"));
+}
+
+/// The Refiner: bad gear picked from the bag splits into its scrolls;
+/// good gear isn't offered.
+#[test]
+fn refining_bad_gear() {
+    let more = r#"(item leak-scroll "Leak Scroll" "Scroll/Scroll.png" scroll "Damp."
+                (bad (leak 3)) (purifies fury-scroll))
+            (item bad-band "Bad Band" "Gear/Ring.png" (accessory (burned fury-scroll leak-scroll)) "Ugh.")"#;
+    let items = Box::leak(
+        items(&format!("{ITEMS} {more}"))
+            .unwrap()
+            .into_boxed_slice(),
+    );
+    let defs = Defs { items, ..defs() };
+    let src = r#"(on interact (refine (else (say "Nothing odd."))) (say "Done."))"#;
+    let ops = compile(src, &mut Flags::default(), defs).unwrap().ops;
+    let (fury, leak, bad) = (4, 6, 7);
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Use { items, title: Some(t), .. }
+            if items == &[bad] && t == "Refine what?"))
+    );
+    for op in [Op::Take(bad, 1), Op::Give(fury, 1), Op::Give(leak, 1)] {
+        assert!(ops.contains(&op), "{op:?} in {ops:?}");
+    }
+}
+
+/// A shop sells items at their prices, or (item price) at its own,
+/// even one with none.
+#[test]
+fn shops_sell_priced_items() {
+    let script = compile("(on interact (shop potion))", &mut Flags::default(), defs()).unwrap();
+    assert!(script.ops.contains(&Op::Shop(vec![(0, 30)])));
+    let src = "(on interact (shop (potion 1) (medipack 5) potion))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    assert!(
+        script
+            .ops
+            .contains(&Op::Shop(vec![(0, 1), (1, 5), (0, 30)]))
+    );
+    assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
+    assert!(err("(on interact (refine))").contains("needs bad gear"));
+    assert!(err("(on interact (shop band))").contains("no shop sells"));
+    assert!(err("(on interact (shop (band 5)))").contains("no shop sells"));
+    assert!(err("(on interact (shop (medipack 0)))").contains("1..=9999"));
+    assert_eq!(
+        Op::Shop(vec![(0, 30), (3, 1)]).to_rust(),
+        "Op::Shop(&[(0, 30), (3, 1)])"
+    );
+    assert_eq!(
+        err("(on interact (shop medipack))"),
+        "line 1:20: medipack has no (price n) in items.lisp: give it one, (medipack price)"
+    );
+    let items = items(ITEMS).unwrap();
+    assert_eq!((items[0].price, items[1].price), (Some(30), None));
+    assert_eq!(items[0].most, 99);
+    let many = super::items(r#"(item s "S" "s.png" key "" (most 250))"#);
+    assert_eq!(many.unwrap()[0].most, 250);
+    assert!(super::items(r#"(item x "X" "x.png" key "" (cost 3))"#).is_err());
+}
+
+#[test]
+fn item_list() {
+    let items = items(ITEMS).unwrap();
+    assert_eq!(items[1].effect, Effect::HealFull);
+    let all = super::items(r#"(item tea "Tea" "t.png" (heal-all 20) "Warm.")"#).unwrap();
+    assert_eq!(all[0].effect.to_rust(), "Effect::HealAll(20)");
+    let up = super::items(r#"(item herb "Herb" "h.png" (revive 30) "Wakes.")"#).unwrap();
+    assert_eq!(up[0].effect.to_rust(), "Effect::Revive(30)");
+    assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
+    assert!(
+        super::items(r#"(item x "X" "x.png" (fly) "")"#)
+            .unwrap_err()
+            .starts_with("line 1:21: expected (heal hp), (heal full), (heal-all hp)")
+    );
+    let bomb = super::items(r#"(item bomb "Bomb" "b.png" flee "Poof.")"#).unwrap();
+    assert_eq!(bomb[0].effect.to_rust(), "Effect::Flee");
+    let scroll = super::items(r#"(item s "Scroll" "s.png" (thunder 50) "Zap.")"#).unwrap();
+    assert_eq!(scroll[0].effect, Effect::Spell(Spell::Thunder, 50));
+    assert_eq!(
+        scroll[0].effect.to_rust(),
+        "Effect::Spell(Spell::Thunder, 50)"
+    );
+    let katana = &super::items(
+        r#"(item katana "Katana" "k.png" (weapon (attack 4)) "Sharp.")
+               (item boots "Boots" "b.png" (accessory (speed 2)) "Fast.")"#,
+    )
+    .unwrap();
+    assert_eq!(
+        katana[0].effect,
+        Effect::Equip(Slot::Weapon, Stat::Attack, 4)
+    );
+    assert_eq!(
+        katana[1].effect.to_rust(),
+        "Effect::Equip(Slot::Accessory, Stat::Speed, 2)"
+    );
+    // Luck from an accessory only.
+    assert!(super::items(r#"(item x "X" "x.png" (armor (luck 2)) "")"#).is_err());
+    let lucky = super::items(r#"(item x "X" "x.png" (accessory (luck 2)) "")"#).unwrap();
+    assert_eq!(
+        lucky[0].effect.to_rust(),
+        "Effect::Equip(Slot::Accessory, Stat::Luck, 2)"
+    );
+    let also = super::items(r#"(item x "X" "x.png" (accessory (speed 1) (luck 3)) "")"#);
+    assert_eq!(also.unwrap()[0].also, Some((Stat::Luck, 3)));
+    let sharp = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (critical 15)) "")"#);
+    assert_eq!(sharp.unwrap()[0].critical, 15);
+    let deadly = super::items(r#"(item k "K" "k.png" (weapon (attack 4) (kill 5)) "")"#);
+    assert_eq!(deadly.unwrap()[0].kill, 5);
+    let charm = super::items(r#"(item c "C" "c.png" (accessory (defense 2) (counter 25)) "")"#);
+    assert_eq!(charm.unwrap()[0].counter, 25);
+    let heavy = super::items(r#"(item m "M" "m.png" (armor (defense 4) (speed -1)) "")"#);
+    assert_eq!(heavy.unwrap()[0].also, Some((Stat::Speed, -1)));
+    // Not the stat it raises, nor two more.
+    assert!(super::items(r#"(item m "M" "m.png" (armor (defense 4) (defense -1)) "")"#).is_err());
+    let two = r#"(item m "M" "m.png" (armor (defense 4) (speed -1) (attack 1)) "")"#;
+    assert!(super::items(two).is_err());
+    assert!(super::items(r#"(item r "R" "r.png" (armor (defense 2) (critical 5)) "")"#).is_err());
+}
+
+/// Bait, for any fish or big ones; a rod, an accessory with a slot for
+/// it, that only one character wears.
+#[test]
+fn bait_and_rods() {
+    let items = super::items(
+        r#"(item worms "Worms" "w.png" (heal 1) "Wriggly." (bait))
+               (item shrimp "Shrimp" "s.png" (heal 12) "Fresh." (bait big))
+               (item rod "Rod" "r.png" (accessory (bait) (only hiro)) "Long.")"#,
+    )
+    .unwrap();
+    assert_eq!(
+        (items[0].bait, items[1].bait),
+        (Some(Bait::Any), Some(Bait::Big))
+    );
+    assert!(items[2].rod && items[2].slots == 1 && items[2].bait.is_none());
+    assert_eq!(items[2].only, Some(Only::One("hiro".into())));
+    assert!(super::items(r#"(item w "W" "w.png" key "" (bait small))"#).is_err());
+    let both = r#"(item r "R" "r.png" (accessory (bait) (catches)) "")"#;
+    assert!(super::items(both).is_err(), "two slots");
+}
+
+/// Gear for one, for girls or for boys: whom it fits.
+#[test]
+fn whom_gear_fits() {
+    let party = super::characters(
+        r#"(character a "A" "a" (hp 1 1) (mp 0 0) (speed 1) (girl))
+               (character b "B" "b" (hp 1 1) (mp 0 0) (speed 1) (boy))
+               (character c "C" "c" (hp 1 1) (mp 0 0) (speed 1))"#,
+    )
+    .unwrap();
+    let fits = |only: &str| {
+        let item = format!(r#"(item i "I" "i.png" (armor (defense 1) (only {only})) "")"#);
+        let only = super::items(&item).unwrap()[0].only.clone().unwrap();
+        party.iter().map(|c| only.fits(c)).collect::<Vec<_>>()
+    };
+    assert_eq!(fits("girls"), [true, false, false]);
+    assert_eq!(fits("boys"), [false, true, false]);
+    assert_eq!(fits("c"), [false, false, true]);
+}
+
+#[test]
+fn sections_and_movement() {
+    let script = compile(
+        "(on start (loop (walk left 2) (wait 60)))",
+        &mut Flags::default(),
+        Defs::default(),
+    )
+    .unwrap();
+    assert_eq!(script.start, Some(0));
+    assert_eq!(script.talk, None);
+    assert_eq!(
+        script.ops,
+        [Op::Walk(Dir::Left, 2), Op::Wait(60), Op::Jump(0), Op::End]
+    );
+    assert_eq!(script.ops[0].to_rust(), "Op::Walk(Dir::Left, 2)");
+}
+
+#[test]
+fn errors() {
+    assert_eq!(
+        err("(on interact\n (twirl))"),
+        "line 2:2: unknown command twirl"
+    );
+    assert_eq!(
+        err("(on interact (walk sideways))"),
+        "line 1:20: expected up, down, left or right"
+    );
+    assert_eq!(
+        err("(say \"hi\")"),
+        "line 1:1: expected (on start …), (on interact …), (on touch …), (on cast spell …), (on event name …) or (include \"file\")"
+    );
+    assert_eq!(
+        err("(on interact (wait))"),
+        "line 1:14: wrong number of arguments for wait"
+    );
+    assert_eq!(
+        err("(on interact (give porion))"),
+        "line 1:20: unknown item porion (items: potion, medipack, key, rock-scroll, fury-scroll, band)"
+    );
+}

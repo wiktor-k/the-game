@@ -1,5 +1,7 @@
 //! S-expression reader.
 
+use crate::ops::Dir;
+
 use std::{fmt, iter::Peekable, str::Chars};
 
 /// Where an expression starts: its line and column (in characters), from
@@ -22,6 +24,7 @@ impl fmt::Display for Pos {
     }
 }
 
+/// An expression, and where it starts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Symbol(String, Pos),
@@ -81,6 +84,7 @@ pub fn read(src: &str) -> Result<Vec<Expr>, String> {
     Ok(exprs)
 }
 
+/// What's left to read.
 struct Reader<'a> {
     chars: Peekable<Chars<'a>>,
     /// Where the next character is.
@@ -171,6 +175,81 @@ impl Reader<'_> {
                 }))
             }
         }
+    }
+}
+
+/// Splits `(head args…)`.
+pub(crate) fn form(expr: &Expr) -> Result<(&str, &[Expr], Pos), String> {
+    match expr {
+        Expr::List(items, line) => match items.split_first() {
+            Some((Expr::Symbol(head, _), args)) => Ok((head, args, *line)),
+            _ => Err(format!("line {line}: expected (command …)")),
+        },
+        other => Err(format!("line {}: expected (command …)", other.pos())),
+    }
+}
+
+/// A name.
+pub(crate) fn symbol(expr: &Expr) -> Result<&str, String> {
+    match expr {
+        Expr::Symbol(s, _) => Ok(s),
+        other => Err(format!("line {}: expected a name", other.pos())),
+    }
+}
+
+/// Text in quotes.
+pub(crate) fn string(expr: &Expr) -> Result<&str, String> {
+    match expr {
+        Expr::Str(s, _) => Ok(s),
+        other => Err(format!("line {}: expected \"text\"", other.pos())),
+    }
+}
+
+/// How many lines of `columns` letters `text` takes, broken at spaces, as
+/// `lines` in the game's `dialogue.rs`.
+pub(crate) fn wrapped(text: &str, columns: usize) -> usize {
+    let (mut lines, mut width) = (1, 0);
+    for word in text.split(' ') {
+        if width > 0 && width + 1 + word.len() > columns {
+            (lines, width) = (lines + 1, word.len());
+        } else {
+            width += usize::from(width > 0) + word.len();
+        }
+    }
+    lines
+}
+
+/// `text`, if the game's font has all its letters.
+pub(crate) fn ascii(text: &str, line: Pos) -> Result<&str, String> {
+    if text.is_ascii() {
+        Ok(text)
+    } else {
+        Err(format!("line {line}: only ASCII text is supported"))
+    }
+}
+
+/// A number in `range`.
+pub(crate) fn int(expr: &Expr, range: std::ops::RangeInclusive<i64>) -> Result<i64, String> {
+    match expr {
+        Expr::Int(n, _) if range.contains(n) => Ok(*n),
+        other => Err(format!(
+            "line {}: expected a number in {range:?}",
+            other.pos()
+        )),
+    }
+}
+
+/// A way to go: `up`, `down`, `left` or `right`.
+pub(crate) fn dir(expr: &Expr) -> Result<Dir, String> {
+    match symbol(expr)? {
+        "up" => Ok(Dir::Up),
+        "down" => Ok(Dir::Down),
+        "left" => Ok(Dir::Left),
+        "right" => Ok(Dir::Right),
+        _ => Err(format!(
+            "line {}: expected up, down, left or right",
+            expr.pos()
+        )),
     }
 }
 

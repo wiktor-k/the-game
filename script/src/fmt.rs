@@ -79,6 +79,7 @@ pub fn format_tmx(src: &str) -> String {
     out
 }
 
+/// Text as it was before a map file escaped it.
 fn unescape(xml: &str) -> String {
     xml.replace("&quot;", "\"")
         .replace("&apos;", "'")

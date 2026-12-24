@@ -1,0 +1,253 @@
+//! `monsters.lisp`: the monsters, and their scripts.
+
+use crate::{
+    compile::{compile, compile_monster},
+    names::Defs,
+    ops::{Flags, Script},
+    party::LUCK,
+    read::{Expr, ascii, form, int, read, string, symbol},
+    skills::Spell,
+};
+
+/// A kind of monster.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Monster {
+    /// Name used in maps.
+    pub id: String,
+    pub name: String,
+    /// Folder in the monsters' assets.
+    pub sprite: String,
+    pub hp: u16,
+    pub attack: u16,
+    pub defense: u16,
+    pub speed: u16,
+    /// Against a foe's, how likely its strikes land: [`LUCK`] if not given.
+    pub luck: u16,
+    /// What beating one gives the party.
+    /// What beating it teaches the scrolls in the party's weapons.
+    pub ap: u16,
+    pub gold: u16,
+    /// What can be stolen from it, `(steal item n)`, n in a hundred; its
+    /// chance drops if none.
+    pub steals: Vec<(String, u8)>,
+    /// A track for its battles instead of the usual one.
+    pub music: Option<String>,
+    /// What Scan says of it, `(about "…")`.
+    pub about: Option<String>,
+    /// A boss: there's no running from it.
+    pub boss: bool,
+    /// What it makes of an element: `(immune fire)` or `(absorb fire)`.
+    pub element: Option<(Affinity, Spell)>,
+    /// What it does: `(on turn …)`, `(on attacked …)`, `(on dead …)`.
+    pub script: Script,
+    /// A rare kind it is now and then instead, chance in a hundred:
+    /// `(rare gold-slime 5)`.
+    pub rare: Option<(String, u8)>,
+    /// How far ahead it sees, in tiles, placed without a `reach`:
+    /// `(sight n)`, 1 if not given, 2 at most.
+    pub sight: u8,
+    /// A monster that comes with it into battle, in the middle, seen only
+    /// through Scan★, doing nothing: `(weak-point id)`.
+    pub weak_point: Option<String>,
+    /// What it does on the map, placed without a script of its own: NPC
+    /// scripts made of `(routine [name] …)`'s steps, the unnamed one by
+    /// default, a named one picked by a `routine` property. Each starts a
+    /// random while in, then loops, so two of a kind don't go in step.
+    pub routines: Vec<(Option<String>, String)>,
+    /// How it strikes, `(anim name)`: `claw` if not given; how it bites to
+    /// drain, `(anim drain name)`, as it strikes if not given; and saps,
+    /// `(anim sap name)`, `ice` if not given.
+    pub anim: Option<String>,
+    pub drain_anim: Option<String>,
+    pub sap_anim: Option<String>,
+}
+
+/// What a monster makes of an element, see [`Monster::element`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Affinity {
+    Immune,
+    Absorb,
+}
+
+/// Reads the monster list.
+///
+/// ```text
+/// (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3))
+/// (monster cyclops "Cyclops" "DemonCyclop" (hp 350) ... (music "34  - Fight") (boss)
+///   (on turn (when (alone 5) (revive)) (attack)))
+/// ```
+pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>, String> {
+    let mut monsters: Vec<Monster> = Vec::new();
+    let mut scripts: Vec<Vec<Expr>> = Vec::new();
+    for expr in read(src)? {
+        let (head, args, line) = form(&expr)?;
+        let ("monster", [id, name, sprite, stats @ ..]) = (head, args) else {
+            return Err(format!(
+                "line {line}: expected (monster id \"Name\" \"Sprite\" (hp n) (attack n) (defense n) (speed n) (ap n) (gold n))"
+            ));
+        };
+        let id = symbol(id)?;
+        if monsters.iter().any(|m| m.id == id) {
+            return Err(format!("line {line}: monster {id} defined twice"));
+        }
+        let mut m = Monster {
+            id: id.to_owned(),
+            name: ascii(string(name)?, name.pos())?.to_owned(),
+            sprite: string(sprite)?.to_owned(),
+            hp: 0,
+            attack: 0,
+            defense: 0,
+            speed: 0,
+            luck: LUCK,
+            ap: 0,
+            gold: 0,
+            music: None,
+            about: None,
+            boss: false,
+            element: None,
+            script: Script::default(),
+            rare: None,
+            weak_point: None,
+            steals: Vec::new(),
+            sight: 1,
+            routines: Vec::new(),
+            anim: None,
+            drain_anim: None,
+            sap_anim: None,
+        };
+        let mut sections = Vec::new();
+        for expr in stats {
+            let (stat, value) = match form(expr)? {
+                ("on", _, _) => {
+                    sections.push(expr.clone());
+                    continue;
+                }
+                ("music", [track], _) => {
+                    m.music = Some(string(track)?.to_owned());
+                    continue;
+                }
+                ("boss", [], _) => {
+                    m.boss = true;
+                    continue;
+                }
+                ("about", [text], _) => {
+                    m.about = Some(ascii(string(text)?, text.pos())?.to_owned());
+                    continue;
+                }
+                ("steal", [item, n], _) => {
+                    m.steals
+                        .push((symbol(item)?.to_owned(), int(n, 1..=99)? as u8));
+                    continue;
+                }
+                ("anim", [what, name @ ..], line) if !name.is_empty() => {
+                    let name = Some(crate::anims::named(name, line)?.0);
+                    match symbol(what)? {
+                        "drain" => m.drain_anim = name,
+                        "sap" => m.sap_anim = name,
+                        _ => {
+                            return Err(format!(
+                                "line {line}: expected (anim name), (anim drain name) or \
+                                 (anim sap name)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+                ("anim", name, line) => {
+                    m.anim = Some(crate::anims::named(name, line)?.0);
+                    continue;
+                }
+                ("sight", [n], _) => {
+                    m.sight = int(n, 0..=2)? as u8;
+                    continue;
+                }
+                ("routine", args, line) => {
+                    let (name, steps) = match args {
+                        [Expr::Symbol(name, _), steps @ ..] => (Some(name.clone()), steps),
+                        steps => (None, steps),
+                    };
+                    if m.routines.iter().any(|(n, _)| *n == name) {
+                        return Err(format!("line {line}: {id} has that routine already"));
+                    }
+                    let steps: Vec<String> = steps.iter().map(|s| s.to_string()).collect();
+                    let source = format!(
+                        "(on start (one-of (wait 1) (wait 30) (wait 60) (wait 90) (wait 120)) \
+                         (loop {}))",
+                        steps.join(" ")
+                    );
+                    // Checked here, compiled for each one placed.
+                    compile(&source, flags, defs)
+                        .map_err(|e| format!("line {line}: {id}'s routine: {e}"))?;
+                    m.routines.push((name, source));
+                    continue;
+                }
+                ("weak-point", [kind], _) => {
+                    m.weak_point = Some(symbol(kind)?.to_owned());
+                    continue;
+                }
+                ("rare", [kind, n], _) => {
+                    m.rare = Some((symbol(kind)?.to_owned(), int(n, 1..=99)? as u8));
+                    continue;
+                }
+                (affinity @ ("immune" | "absorb"), [element], line) => {
+                    let Some(spell) = Spell::named(symbol(element)?) else {
+                        return Err(format!("line {line}: expected fire, ice, thunder or rock"));
+                    };
+                    if m.element.is_some() {
+                        return Err(format!("line {line}: {id} has an element already"));
+                    }
+                    let affinity = match affinity {
+                        "immune" => Affinity::Immune,
+                        _ => Affinity::Absorb,
+                    };
+                    m.element = Some((affinity, spell));
+                    continue;
+                }
+                ("hp", [n], _) => (&mut m.hp, n),
+                ("attack", [n], _) => (&mut m.attack, n),
+                ("defense", [n], _) => (&mut m.defense, n),
+                ("speed", [n], _) => (&mut m.speed, n),
+                ("luck", [n], _) => (&mut m.luck, n),
+                ("ap", [n], _) => (&mut m.ap, n),
+                ("gold", [n], _) => (&mut m.gold, n),
+                (other, _, line) => return Err(format!("line {line}: unknown stat {other}")),
+            };
+            *stat = int(value, 0..=9999)? as u16;
+        }
+        if m.hp == 0 || m.speed == 0 || m.luck == 0 {
+            return Err(format!(
+                "line {line}: {id} needs (hp n), (speed n) and (luck n) above 0"
+            ));
+        }
+        monsters.push(m);
+        scripts.push(sections);
+    }
+    // Scripts last, to name any monster.
+    let defs = Defs {
+        monsters: &monsters,
+        ..defs
+    };
+    let scripts: Vec<Script> = monsters
+        .iter()
+        .zip(&scripts)
+        .map(|(m, sections)| {
+            compile_monster(sections, flags, defs).map_err(|e| format!("{}: {e}", m.id))
+        })
+        .collect::<Result<_, _>>()?;
+    for (m, script) in monsters.iter_mut().zip(scripts) {
+        m.script = script;
+    }
+    for m in &monsters {
+        if let Some((kind, _)) = &m.rare
+            && !monsters.iter().any(|other| other.id == *kind)
+        {
+            return Err(format!("{}: no monster {kind} to be now and then", m.id));
+        }
+        if let Some(kind) = &m.weak_point
+            && !monsters.iter().any(|other| other.id == *kind)
+        {
+            return Err(format!("{}: no monster {kind} for its weak point", m.id));
+        }
+    }
+    Ok(monsters)
+}
