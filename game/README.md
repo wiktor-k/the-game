@@ -515,7 +515,8 @@ place by its card, for the rest of a battle. It opens the Cards
 (`case/calling.rs`): those with no `(calls …)` in `cards.lisp` dimmed, and
 those there's only one of, as the last is kept; A on another shows its
 copies, best first, and what comes: its kind's stats and, for each point
-of the copy's strength, 20 HP, 3 ATK, 1 DEF, 2 MP and 5 of affinity more.
+of the copy's strength (its kind's and its level), 20 HP, 3 ATK, 2 MP and
+5 of affinity more, and for each of its arrows, 1 SPD and 1 DEF.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
 strikes, in the element it absorbs if any, healing it by half if it

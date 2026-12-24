@@ -4,31 +4,37 @@
 //! says it knows.
 
 use super::*;
-use crate::cards::Calls;
+use crate::cards::Card;
 
 /// What each point of its card's strength gives a monster called, over its
 /// kind's own.
 const CALLED_HP: u16 = 20;
 const CALLED_ATTACK: u16 = 3;
+/// And each of its arrows.
 const CALLED_DEFENSE: u16 = 1;
+const CALLED_SPEED: u16 = 1;
 /// Its MP, and so many more a point.
 const CALLED_MP: (u16, u16) = (4, 2);
 /// How much more at home it is in all it casts, a point.
 const CALLED_AFFINITY: i8 = 5;
 
 impl Stats {
-    /// The monster `calls` brings, by a card this `strength`, in the place
-    /// of `character`.
-    pub fn called(character: u16, calls: &'static Calls, strength: u8) -> Self {
+    /// The monster `card` brings, if it does, in the place of `character`:
+    /// the stronger the card the harder it hits and to fell, the more
+    /// arrows the quicker and better guarded.
+    pub fn called(character: u16, card: Card) -> Option<Self> {
+        let calls = CARDS[usize::from(card.card)].calls?;
         let def = kind_of(calls.monster);
+        let strength = card.strength();
         let points = u16::from(strength);
+        let arrows = card.arrows.count_ones() as u16;
         let hp = def.hp + CALLED_HP * points;
         let mp = CALLED_MP.0 + CALLED_MP.1 * points;
         let mut learnt = [0; SKILL_COUNT];
         for &skill in calls.skills {
             learnt[usize::from(skill)] = 1;
         }
-        Self {
+        Some(Self {
             character,
             called: Some(calls),
             name: def.name,
@@ -37,14 +43,14 @@ impl Stats {
             mp,
             max_mp: mp,
             attack: def.attack + CALLED_ATTACK * points,
-            defense: def.defense + CALLED_DEFENSE * points,
-            speed: def.speed,
+            defense: def.defense + CALLED_DEFENSE * arrows,
+            speed: def.speed + CALLED_SPEED * arrows,
             gear: [None; SLOTS.len()],
             scrolls: [None; MAX_SLOTS],
             charm: None,
             learnt,
             affinity: [(CALLED_AFFINITY * strength as i8).min(skills::MAX_AFFINITY); 5],
-        }
+        })
     }
 
     /// The monster they are, if they were called.
@@ -71,15 +77,13 @@ impl Battle {
         (skill, progress): (usize, Option<Progress>),
         (cards, card): (&mut cards::Collection, usize),
     ) -> Option<Sfx> {
-        let picked = cards.0[card];
-        let calls = CARDS[usize::from(picked.card)].calls?;
+        let monster = Stats::called(party[member].character, cards.0[card])?;
         let price = party[member].price(skill, progress);
         self.pay(party, member, price);
         if self.fizzles(skill, progress) {
             return Some(Sfx::Denied);
         }
         cards.remove(card);
-        let monster = Stats::called(party[member].character, calls, picked.strength());
         self.away = Some((member, monster));
         Some(self.trade(member))
     }

@@ -102,16 +102,21 @@ impl Calling {
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
         let copies = owned.of(card);
-        match (refused(card, cards[card]), CARDS[card].calls) {
-            (None, Some(calls)) => {
-                let copy = owned.0[usize::from(copies[self.which.unwrap_or(0)])];
-                let stats = Stats::called(0, calls, copy.strength());
+        let copy = copies.get(self.which.unwrap_or(0));
+        let comes = copy.and_then(|&i| Stats::called(0, owned.0[usize::from(i)]));
+        match (refused(card, cards[card]), comes) {
+            (None, Some(stats)) => {
                 let mut s = heapless::String::<64>::new();
-                let _ = write!(s, "HP{} ATK{}", stats.max_hp, stats.attack);
-                for &skill in calls.skills {
-                    let _ = write!(s, " {}", SKILLS[usize::from(skill)].name);
+                // These fit; what it knows scrolls in after them.
+                let _ = write!(
+                    s,
+                    "HP{} ATK{} SPD{}",
+                    stats.max_hp, stats.attack, stats.speed
+                );
+                for (skill, _) in stats.spells() {
+                    let _ = write!(s, " {}", SKILLS[skill].name);
                 }
-                if calls.drains {
+                if stats.called.is_some_and(|called| called.drains) {
                     let _ = s.push_str(" drains");
                 }
                 let (width, ticks) = ((right - left) as u32, self.grid.shown_ticks);

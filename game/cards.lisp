@@ -27,7 +27,7 @@
 ; - (calls monster skill … [drains]): optional, who comes when it's called
 ;   (skills.lisp's call): one of monsters.lisp's, in the caster's place till
 ;   the battle's over, it falls or it's sent home, stronger by the card's
-;   strength, the card used up. It takes two of a kind, so none that's
+;   strength, quicker by its arrows, the card used up. It takes two of a kind, so none that's
 ;   unique. It strikes as its kind does, in the element it absorbs if any,
 ;   healed by half of it if it drains, and knows the skills named.
 ; - unique: optional, one of a kind. Once the player has one, opponents

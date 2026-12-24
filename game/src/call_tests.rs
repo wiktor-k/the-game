@@ -88,8 +88,7 @@ fn a_monster_called_and_sent_home() {
     let called = game.party[0];
     let kind = &MONSTERS[usize::from(CARDS[card].calls.unwrap().monster)];
     assert_eq!(called.name, kind.name);
-    let of =
-        |card: Card| Stats::called(0, CARDS[card.card as usize].calls.unwrap(), card.strength());
+    let of = |card: Card| Stats::called(0, card).unwrap();
     assert_eq!(called.max_hp, of(best).max_hp);
     assert!(of(best).max_hp > of(plain).max_hp && of(best).attack > of(plain).attack);
     assert_eq!(
@@ -106,6 +105,23 @@ fn a_monster_called_and_sent_home() {
     fight_until(&mut game, &[], |game| game.party[0].called.is_none());
     assert_eq!((game.party[0].hp, game.party[0].max_hp), (77, 200));
     assert_eq!(game.cards.count(card), 1, "it's used up");
+}
+
+/// A copy that points more ways is quicker, and better guarded; no
+/// stronger.
+#[test]
+fn arrows_make_it_quicker() {
+    let few = Card {
+        arrows: 0b1,
+        ..Card::plain(callable(|_| true))
+    };
+    let many = Card {
+        arrows: 0b1111,
+        ..few
+    };
+    let [few, many] = [few, many].map(|card| Stats::called(0, card).unwrap());
+    assert!(many.speed > few.speed && many.defense > few.defense);
+    assert_eq!((many.max_hp, many.attack), (few.max_hp, few.attack));
 }
 
 /// The last of a kind stays in the Cards, and so do those of nobody
