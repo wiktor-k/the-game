@@ -340,9 +340,14 @@ pub const HELD: u32 = 18;
 /// first; never the last of a kind, and only while the Scales fit in the
 /// bag. A card is worth its strength, its kind's and a point for each
 /// level: A on a kind shows its copies, best first, to choose which goes.
+///
+/// Or, with more cards than the player keeps, to set some free, for
+/// nothing: it won't close till the rest fit.
 #[derive(Default)]
 pub struct Giving {
     pub(crate) grid: Grid,
+    /// Setting them free.
+    free: bool,
     /// Choosing which of the kind with the cursor to give: the copy, best
     /// first.
     which: Option<usize>,
@@ -360,6 +365,19 @@ pub fn worth(cards: &Collection, i: u8) -> u8 {
 }
 
 impl Giving {
+    /// To set cards free, on a `card`'s kind, index into `CARDS`.
+    pub fn free(card: usize) -> Self {
+        let grid = Grid {
+            cursor: card,
+            ..Grid::default()
+        };
+        Self {
+            grid,
+            free: true,
+            ..Self::default()
+        }
+    }
+
     /// Which of a kind's copies has the cursor, while they're up to
     /// choose which to give.
     pub fn which(&self) -> Option<usize> {
@@ -388,6 +406,10 @@ impl Giving {
                     let i = copies[at];
                     let gain = worth(cards, i);
                     cards.remove(usize::from(i));
+                    if self.free {
+                        (self.asking, self.which) = (None, None);
+                        return (!cards.too_many(), Some(Sfx::Bird));
+                    }
                     // It was checked that they fit.
                     *scales = scales.saturating_add(gain);
                     (self.asking, self.which) = (None, None);
@@ -405,7 +427,7 @@ impl Giving {
             }
             if pressed.a {
                 let gain = worth(cards, copies[at]);
-                if gain > ITEMS[SCALE].most.saturating_sub(*scales) {
+                if !self.free && gain > ITEMS[SCALE].most.saturating_sub(*scales) {
                     self.said.clear();
                     let _ = self.said.push_str("No room for more.");
                     self.which = None;
@@ -423,14 +445,17 @@ impl Giving {
             return (false, (to != at).then_some(Sfx::Cursor));
         }
         if pressed.b {
-            return (true, Some(Sfx::Close));
+            return match self.free {
+                true => (false, Some(Sfx::Denied)),
+                false => (true, Some(Sfx::Close)),
+            };
         }
         if pressed.a {
             // The last one, or worth nothing.
             let why = match copies.len() {
                 0 => "",
                 1 => "Keep the last one.",
-                _ if worth(cards, copies[copies.len() - 1]) == 0 => "",
+                _ if !self.free && worth(cards, copies[copies.len() - 1]) == 0 => "",
                 // The worst first: what's given most often.
                 n => {
                     self.which = Some(n - 1);
@@ -449,8 +474,9 @@ impl Giving {
         (false, None)
     }
 
-    /// Fills `area`, a window: the Scales on top, the grid, the card with
-    /// the cursor, the copies to choose from, and the question.
+    /// Fills `area`, a window: the Scales on top, or how many cards there
+    /// are of those the player keeps, the grid, the card with the cursor,
+    /// the copies to choose from, and the question.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -458,22 +484,32 @@ impl Giving {
         owned: &Collection,
         scales: u8,
     ) -> Result<(), D::Error> {
-        let cards = &owned.counts();
+        let counts = &owned.counts();
         ui::window(d, area)?;
         let left = area.top_left.x + 6;
         let right = area.top_left.x + area.size.width as i32 - 6;
         let top = area.top_left.y + 5;
-        ui::text(d, "Give cards", Point::new(left, top), WHITE)?;
+        let title = if self.free {
+            "Cards full"
+        } else {
+            "Give cards"
+        };
+        ui::text(d, title, Point::new(left, top), WHITE)?;
         let mut s = heapless::String::<12>::new();
-        let _ = write!(s, "{scales}");
+        let _ = match self.free {
+            true => write!(s, "{}/{}", owned.total(), cards::KEPT),
+            false => write!(s, "{scales}"),
+        };
         ui::text_right(d, &s, Point::new(right, top), WHITE)?;
-        let icon = ITEMS[SCALE].icon;
-        let icon_x = right - (s.len() as u32 * CHAR.width + 2 + icon.size().width) as i32;
-        icon.draw_all(d, Point::new(icon_x, top + 2))?;
+        if !self.free {
+            let icon = ITEMS[SCALE].icon;
+            let icon_x = right - (s.len() as u32 * CHAR.width + 2 + icon.size().width) as i32;
+            icon.draw_all(d, Point::new(icon_x, top + 2))?;
+        }
         divider(d, area, top + 12)?;
         divider(d, area, top + 16 + HEIGHT + 1)?;
         // The last of a kind is kept: dimmed.
-        let spare: [u8; CARD_COUNT] = core::array::from_fn(|c| cards[c].saturating_sub(1));
+        let spare: [u8; CARD_COUNT] = core::array::from_fn(|c| counts[c].saturating_sub(1));
         let bottom = self.grid.draw(
             d,
             area,
@@ -484,15 +520,17 @@ impl Giving {
             |_| None,
         )?;
         let card = self.grid.cursor;
-        let found = cards[card] > 0;
-        draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
+        let found = counts[card] > 0;
+        draw_name(d, card, found, counts[card], (left, right, bottom + 3))?;
         let at = Point::new(left, bottom + 3 + CHAR.height as i32);
         let copies = owned.of(card);
         let shown = self.which.unwrap_or(copies.len().saturating_sub(1));
         if !self.said.is_empty() {
             ui::text(d, &self.said, at, WHITE)?;
-        } else if cards[card] == 1 {
+        } else if counts[card] == 1 {
             ui::text(d, "The last one", at, GREY)?;
+        } else if self.free {
+            ui::text(d, "Set one free", at, GREY)?;
         } else if let Some(&i) = copies.get(shown) {
             s.clear();
             let _ = write!(s, "Worth {}", worth(owned, i));
@@ -503,12 +541,11 @@ impl Giving {
         }
         if let Some(yes) = self.asking {
             let mut question = heapless::String::<32>::new();
-            let _ = write!(
-                question,
-                "Give {} for {}?",
-                CARDS[card].name,
-                worth(owned, copies[shown])
-            );
+            let name = CARDS[card].name;
+            let _ = match self.free {
+                true => write!(question, "Set {name} free?"),
+                false => write!(question, "Give {name} for {}?", worth(owned, copies[shown])),
+            };
             ui::question(d, &question, area.center(), yes)?;
         }
         Ok(())

@@ -233,8 +233,12 @@ impl Side {
 /// Experience a card needs for each level: a game it's in, and each card
 /// it turns over, a point. A level is a point more strength, to 15.
 pub const LEVELS: [u8; 3] = [16, 48, 96];
-/// The most cards the player keeps.
-pub const MAX_CARDS: usize = 250;
+/// The most cards the player keeps: past them they set some free (see
+/// `case::Giving`).
+pub const KEPT: usize = 240;
+/// The most there's room for, for a moment: a card's place goes in a byte
+/// (see [`Placed::id`]).
+pub const MAX_CARDS: usize = Placed::NONE as usize;
 
 /// A card of the player's, or an opponent's: which, the ways it points,
 /// its own (see [`Card::new`]), and its experience.
@@ -379,8 +383,13 @@ impl Collection {
         self.0.len()
     }
 
-    /// Adds `card`; with no room for more, it's lost, noted in `.1` for
-    /// the game to trap.
+    /// Whether there are more than the player keeps.
+    pub fn too_many(&self) -> bool {
+        self.total() > KEPT
+    }
+
+    /// Adds `card`, past those the player keeps too; past [`MAX_CARDS`]
+    /// it's lost, noted in `.1` for the game to trap.
     pub fn add(&mut self, card: Card) {
         if self.0.push(card).is_err() {
             self.1 = true;

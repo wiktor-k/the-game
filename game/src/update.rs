@@ -9,7 +9,7 @@ use crate::{
     actor::Dir,
     assets::{self, Sfx, Warp},
     battle::Strike,
-    birds,
+    birds, case,
     dialogue::Dialogue,
     duel::Duel,
     flute,
@@ -134,6 +134,19 @@ impl Game {
         // walking in the party's place has no bag, no spells.
         let locked = self.npcs.iter().any(Npc::locks);
         let bare = self.map.played_as().is_some();
+        // More cards than they keep, whatever gave them: once it's been
+        // told, and before anything else, some go free.
+        if self.cards.too_many()
+            && self.dialogue.is_none()
+            && self.notes.is_empty()
+            && self.fishing.is_none()
+            && !locked
+            && let Some(last) = self.cards.0.last()
+        {
+            self.give = Some(case::Giving::free(usize::from(last.card)));
+            self.play(Sfx::Open);
+            return;
+        }
         if pressed.x && self.dialogue.is_none() && !locked && !bare {
             self.open_menu();
             return;

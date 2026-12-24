@@ -247,7 +247,51 @@ fn new_till_looked_at() {
     assert_eq!((new(&game), pale(&game)), (std::vec![], [None, None]));
 }
 
-/// A card with no room for it is lost: a trap says so.
+/// One card more than the player keeps, and one goes free before anything
+/// else, no matter where it came from: not the last of a kind, and there's
+/// no way out but that.
+#[test]
+fn too_many_cards_and_some_go_free() {
+    let b = Buttons {
+        b: true,
+        ..Buttons::default()
+    };
+    let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
+    for _ in 0..cards::KEPT {
+        game.cards.add(cards::Card::plain(0));
+    }
+    tap(&mut game, Buttons::default());
+    assert!(game.give.is_none());
+    game.cards.add(cards::Card::plain(1));
+    tap(&mut game, Buttons::default());
+    // On the one that came, the only one of its kind: it stays.
+    tap(&mut game, A);
+    assert!(game.give.as_ref().is_some_and(|g| g.which().is_none()));
+    tap(&mut game, b);
+    assert!(game.give.is_some());
+    let left = Buttons {
+        left: true,
+        ..Buttons::default()
+    };
+    let up = Buttons {
+        up: true,
+        ..Buttons::default()
+    };
+    tap(&mut game, left);
+    crate::shots::shot(&mut game, "cards-full");
+    // The kind, which of them, then Yes instead of No.
+    for button in [A, A, up] {
+        tap(&mut game, button);
+    }
+    crate::shots::shot(&mut game, "cards-free");
+    tap(&mut game, A);
+    assert!(game.give.is_none());
+    assert_eq!(game.cards.count(0) as usize, cards::KEPT - 1);
+    assert_eq!(game.cards.count(1), 1);
+    assert_eq!(game.inventory[assets::SCALE], 0);
+}
+
+/// A card with no room at all for it is lost: a trap says so.
 #[test]
 fn no_room_for_a_card_traps() {
     let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));

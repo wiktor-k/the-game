@@ -107,8 +107,6 @@ What the game can do that no map or list uses yet, to use where it fits:
   or Raindrop yet.
 - Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,
   each with the cards that are theirs on the board.
-- Cards: a card past `MAX_CARDS` (250) is lost, with a trap; a better
-  way, like offering to give one away.
 - Items: `(kill n)` on a weapon; accessories raising LUK.
 - Map scripts: arithmetic (`+ - * /`), `(count item)`, `(trap "…")`, `{id}`
   names from `consts.lisp`, `take-items`.

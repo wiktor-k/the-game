@@ -878,8 +878,11 @@ a friendly one, earns each card played a point, and one more for each card it tu
 `LEVELS` (16, 48 and 96 points) it goes up a level, its kind's strength
 and the level its strength (to 15), a gold pip beside it for each
 level: once the game's over, a card that went up one sparkles on the
-board, its new pip there, and a note after the game says so. The player keeps `MAX_CARDS`;
-one more is lost, and traps.
+board, its new pip there, and a note after the game says so. The player keeps `KEPT` (240):
+past that, wherever the last came from, the Cards open once it's told, and
+don't close till enough were set free, a spare one at a time
+(`Giving::free`). There's room for `MAX_CARDS` (255) meanwhile; one more is
+lost, and traps.
 Opponents play their own of each card in their deck: from `WINDOW` (6)
 of it, weakest first whatever the order it's listed in, moving a card
 up every `WINS_A_CARD` (3) games the party has won against them till it
