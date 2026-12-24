@@ -861,6 +861,12 @@ pub fn convert_npc(
     let script = ctx
         .compile_with(&source, Some(dir), &props)
         .map_err(named)?;
+    // Where it's written, for what's found in it.
+    let here = match &file {
+        Some(path) => path.display().to_string(),
+        None => format!("{}.tmx, {}'s script", ctx.map, object.name),
+    };
+    ctx.warn(&here, &script);
     // Its tests, each once, on its map if it names one, else the first.
     let defs = script::Defs {
         consts: &ctx.consts,
@@ -869,17 +875,16 @@ pub fn convert_npc(
         ..script::Defs::default()
     };
     for test in script::tests(&source, Some(dir), defs).map_err(named)? {
-        let file = match (&test.file, &file) {
-            (Some(included), _) => dir.join(included).display().to_string(),
-            (None, Some(path)) => path.display().to_string(),
-            (None, None) => format!("{}.tmx, {}'s script", ctx.map, object.name),
+        let file = match &test.file {
+            Some(included) => dir.join(included).display().to_string(),
+            None => here.clone(),
         };
-        let here = test.map.as_ref().is_none_or(|map| *map == ctx.map);
-        if let Some(map) = test.map.as_ref().filter(|_| !here) {
+        let on_this = test.map.as_ref().is_none_or(|map| *map == ctx.map);
+        if let Some(map) = test.map.as_ref().filter(|_| !on_this) {
             ctx.elsewhere
                 .push((file.clone(), test.line.line, map.clone()));
         }
-        if here && ctx.tested.insert((file.clone(), test.line.line)) {
+        if on_this && ctx.tested.insert((file.clone(), test.line.line)) {
             ctx.pending.push(Pending {
                 test,
                 file,
@@ -1289,6 +1294,8 @@ pub fn convert_plot(
         }
     };
     let script = ctx.compile(&source, None)?;
+    let here = format!("{}.tmx, a plot", ctx.map);
+    ctx.warn(&here, &script);
     let start = tile.map(|tile| (tile, ctx.flags.id(&flag)));
     let seeds: Vec<String> = seeds
         .iter()
@@ -1352,6 +1359,8 @@ pub fn convert_sign(
         return Err("sign must be a string".into());
     };
     let script = ctx.compile(&format!("(on interact (say {text:?}))"), None)?;
+    let here = format!("{}.tmx, a sign", ctx.map);
+    ctx.warn(&here, &script);
     let (sprite, feet) = hidden(object);
     npc_def(
         object,

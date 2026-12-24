@@ -1,11 +1,11 @@
 //! What the script compiler (`script`) writes and the game reads: a script's
-//! commands, what items, skills and songs do, an animation's steps, and how
-//! much of each fits. With
-//! the `bake` feature they print themselves as Rust, for `game/build.rs`.
+//! commands, what items, skills and songs do, an animation's steps, how
+//! much of each fits, and how text is broken into boxes. With the `bake`
+//! feature they print themselves as Rust, for `game/build.rs`.
 
 #![no_std]
 
-#[cfg(feature = "bake")]
+#[cfg(any(test, feature = "bake"))]
 extern crate std;
 
 #[cfg(feature = "bake")]
@@ -17,6 +17,7 @@ mod limits;
 mod ops;
 mod skills;
 mod songs;
+mod text;
 
 pub use anims::*;
 pub use items::*;
@@ -24,6 +25,7 @@ pub use limits::*;
 pub use ops::*;
 pub use skills::*;
 pub use songs::*;
+pub use text::*;
 
 /// `value` as Rust, for the code the game's build script writes.
 #[cfg(feature = "bake")]

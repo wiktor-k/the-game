@@ -1031,12 +1031,17 @@ fn format(src: &str) -> Option<Vec<TextEdit>> {
 
 /// What's wrong in `src`, the file at `path`: the compiler's error, where
 /// it says (`line 3:5: …`): the word there, a form's command, the whole
-/// line without a column; and flags read that nothing sets, as warnings.
+/// line without a column; or its warnings; and flags read that nothing
+/// sets, as warnings.
 fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Diagnostic> {
-    let mut found = Vec::new();
-    if let Err(message) = check(path, src, open) {
-        found.push(error(src, message));
-    }
+    let mut found = match check(path, src, open) {
+        Err(message) => vec![at_line(src, message, DiagnosticSeverity::ERROR)],
+        // An included file's, named first, are on that file.
+        Ok(warnings) => (warnings.into_iter())
+            .filter(|message| message.starts_with("line "))
+            .map(|message| at_line(src, message, DiagnosticSeverity::WARNING))
+            .collect(),
+    };
     // Flags read that nothing sets: a typo, likely.
     if let Some(root) = path
         .ancestors()
@@ -1070,8 +1075,9 @@ fn position(src: &str, at: usize) -> Position {
     Position::new(line, before[start..].encode_utf16().count() as u32)
 }
 
-/// The error `message` about `src` as a diagnostic, see [`diagnostics`].
-fn error(src: &str, message: String) -> Diagnostic {
+/// The compiler's `message` about `src` as a diagnostic, see
+/// [`diagnostics`].
+fn at_line(src: &str, message: String, severity: DiagnosticSeverity) -> Diagnostic {
     // "line 12:5: …", the first a line's named; numbers from 1.
     let number = |s: &str| {
         s.split(|c: char| !c.is_ascii_digit())
@@ -1095,7 +1101,7 @@ fn error(src: &str, message: String) -> Diagnostic {
             let from = if chars[at] == '(' { at + 1 } else { at };
             let end = match chars.get(from) {
                 Some('"') => (from + 1..chars.len())
-                    .find(|&i| chars[i] == '"')
+                    .find(|&i| chars[i] == '"' && chars[i - 1] != '\\')
                     .map_or(chars.len(), |i| i + 1),
                 _ => (from..chars.len())
                     .find(|&i| chars[i].is_whitespace() || "()\";".contains(chars[i]))
@@ -1118,7 +1124,7 @@ fn error(src: &str, message: String) -> Diagnostic {
             Position::new(line, utf16(start)),
             Position::new(line, utf16(end)),
         ),
-        severity: Some(DiagnosticSeverity::ERROR),
+        severity: Some(severity),
         source: Some("script".into()),
         message,
         ..Diagnostic::default()
@@ -1169,13 +1175,14 @@ fn at(file: &str, name: &str, found: Option<&script::Included>, e: String) -> St
 
 /// Compiles `src`, the file at `path`, as `game/build.rs` does, with the
 /// game's data: the files open as they are in the editor, the rest from
-/// disk. A data file is read as such; any other is an NPC's script.
-fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), String> {
+/// disk. A data file is read as such; any other is an NPC's script. Returns
+/// its warnings.
+fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<Vec<String>, String> {
     let Some(root) = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())
     else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let name = path
         .strip_prefix(root)
@@ -1184,7 +1191,7 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
         .unwrap_or("");
     // Made for the game's Rust tests, which say what's wrong in it.
     if name.starts_with("src/") {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let mut open = open.clone();
     open.insert(path.to_path_buf(), src.to_owned());
@@ -1232,13 +1239,13 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     };
     anims.check(&skills, &monsters).map_err(own)?;
     if DATA.contains(&name) || name == "world.lisp" || fragment {
-        return Ok(());
+        return Ok(Vec::new());
     }
     // Its prop:names from a map object that uses it.
     let props = complete::props_for(root, path);
     defs.monsters = &monsters;
     defs.props = &props;
-    script::compile(src, &mut flags, defs)?;
+    let script = script::compile(src, &mut flags, defs)?;
     // Its tests, as far as they can be checked off the map; a test file at
     // the bottom of a script, as in that script, its `(const …)` named.
     let tests = match includer(root, path, &open) {
@@ -1250,7 +1257,7 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
     for test in tests {
         test.compile(&mut flags, defs)?;
     }
-    Ok(())
+    Ok(script.warnings)
 }
 
 /// The script under `root` that includes the file at `path`, and its text
@@ -1441,7 +1448,8 @@ mod tests {
             .join(file)
     }
 
-    /// The game's own files are fine: no errors, no flags never set.
+    /// The game's own files are fine: no errors, no flags never set. What
+    /// the compiler warns of doesn't stop anyone.
     #[test]
     fn the_game_checks() {
         let root = game("");
@@ -1450,9 +1458,11 @@ mod tests {
             .filter(|p| p.extension().is_some_and(|e| e == "lisp"))
         {
             let src = std::fs::read_to_string(&path).unwrap();
+            let warnings = check(&path, &src, &HashMap::new()).unwrap_or_default();
             let found: Vec<String> = diagnostics(&path, &src, &HashMap::new())
                 .into_iter()
                 .map(|d| d.message)
+                .filter(|message| !warnings.contains(message))
                 .collect();
             assert!(found.is_empty(), "{}: {found:?}", path.display());
         }
@@ -1767,6 +1777,41 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// A text leaving a word alone in its last box is a warning, on it; one
+    /// in an included file only there.
+    #[test]
+    fn warns_of_words_left_alone() {
+        let path = game("maps/forest/new.lisp");
+        let long = "One two three four five six seven eight nine ten eleven";
+        let src =
+            format!("(const more \"twelve\")\n(on touch\n  (say \"Hi\" \"{long} {{more}}\"))");
+        let found = diagnostics(&path, &src, &HashMap::new());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].severity, Some(DiagnosticSeverity::WARNING));
+        assert!(found[0].message.contains("\"eleven twelve\""), "{found:?}");
+        let range = found[0].range;
+        assert_eq!((range.start.line, range.start.character), (2, 12));
+        assert_eq!(
+            range.end.character as usize,
+            12 + long.len() + "\" {more}\"".len()
+        );
+        let dir = std::env::temp_dir().join(format!("lsp-alone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in DATA {
+            std::fs::copy(game(file), dir.join(file)).unwrap();
+        }
+        std::fs::write(dir.join("a.lisp"), format!("(on touch (say \"{long}\"))")).unwrap();
+        let src = "(include \"a.lisp\")";
+        let found = diagnostics(&dir.join("b.lisp"), src, &HashMap::new());
+        assert!(found.is_empty(), "{found:?}");
+        let warnings = check(&dir.join("b.lisp"), src, &HashMap::new()).unwrap();
+        assert!(
+            warnings[0].starts_with("a.lisp: line 1:16: "),
+            "{warnings:?}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// An unknown item and a flag never set: the nearest real ones.

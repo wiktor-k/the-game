@@ -9,12 +9,13 @@ use embedded_graphics::{
     primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
 };
 
-use defs::{MAX_CHOICES, MAX_CODE, PAGE_LINES};
+use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_LINES, pages};
+
+pub use defs::lines;
 
 use crate::assets::{self, Sheet};
 use crate::ui::{self, CHAR};
 
-const LINES: usize = 3;
 const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
 /// Ticks a code entered stays up, its last key seen, before it's tried.
@@ -122,7 +123,7 @@ impl Dialogue {
             entered_ticks: 0,
             tones: false,
             thought: false,
-            rows: LINES,
+            rows: BOX_LINES,
         }
     }
 
@@ -152,7 +153,7 @@ impl Dialogue {
     /// its lines, `(page …)`.
     pub fn page(self) -> Self {
         Self {
-            rows: self.text.lines().count().clamp(LINES + 1, PAGE_LINES),
+            rows: self.text.lines().count().clamp(BOX_LINES + 1, PAGE_LINES),
             ..self
         }
     }
@@ -313,7 +314,7 @@ impl Dialogue {
         let width = size.width.saturating_sub(2 * MARGIN);
         let height = self.height();
         let y = match () {
-            _ if self.rows > LINES => size.height.saturating_sub(height) / 2,
+            _ if self.rows > BOX_LINES => size.height.saturating_sub(height) / 2,
             _ if top => MARGIN,
             _ => size.height.saturating_sub(height + MARGIN),
         };
@@ -429,116 +430,13 @@ fn columns(width: u32) -> usize {
     (width.saturating_sub(2 * (MARGIN + PADDING)) / CHAR.width).max(1) as usize
 }
 
-/// Splits `text` into lines of at most `columns` characters, at spaces and
-/// `\n`. Text is ASCII, the script compiler checks that.
-pub fn lines(text: &str, columns: usize) -> impl Iterator<Item = &str> {
-    let mut rest = text;
-    core::iter::from_fn(move || {
-        if rest.is_empty() {
-            return None;
-        }
-        let window = &rest[..rest.len().min(columns + 1)];
-        let (line, next) = if let Some(newline) = window.find('\n') {
-            (&rest[..newline], newline + 1)
-        } else if rest.len() <= columns {
-            (rest, rest.len())
-        } else if let Some(space) = window.rfind(' ') {
-            (&rest[..space], space + 1)
-        } else {
-            (&rest[..columns], columns)
-        };
-        rest = &rest[next..];
-        Some(line)
-    })
-}
-
-/// Splits `text` into boxes of at most `rows` lines. What doesn't fit goes on
-/// in the next; a box ends with a sentence then, or at least at a comma, so
-/// a last word isn't left alone, as long as that takes no more boxes.
-fn pages(text: &str, columns: usize, rows: usize) -> impl Iterator<Item = &str> {
-    let mut rest = text;
-    core::iter::from_fn(move || {
-        if rest.is_empty() {
-            return None;
-        }
-        // How far a full box goes: past its last line, and what parts it
-        // from the next one.
-        let full = (lines(rest, columns).nth(rows)).map_or(rest.len(), |next| {
-            next.as_ptr() as usize - rest.as_ptr() as usize
-        });
-        let boxes = |text| lines(text, columns).count().div_ceil(rows);
-        let end = if full < rest.len() {
-            [&['.', '!', '?'][..], &[',', ';']]
-                .into_iter()
-                .filter_map(|marks| last_after(rest, full, marks))
-                .find(|&end| boxes(&rest[end..]) <= boxes(&rest[full..]))
-                .unwrap_or(full)
-        } else {
-            full
-        };
-        let (page, next) = rest.split_at(end);
-        rest = next;
-        Some(page.trim_end())
-    })
-}
-
-/// Where the last sentence, or part of one, ends in the first `full` bytes
-/// of `text`: after one of `marks`, a quote closing it, and the space.
-/// Trailing off, it goes on in small letters: that's no end.
-fn last_after(text: &str, full: usize, marks: &[char]) -> Option<usize> {
-    let mut starts = (text[..full].rmatch_indices(' ')).map(|(at, space)| at + space.len());
-    starts.find(|&at| {
-        let before = text[..at].trim_end().trim_end_matches(['"', '\'']);
-        let trails = before.ends_with("..") && text[at..].starts_with(char::is_lowercase);
-        before.ends_with(marks) && !trails
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_box_ends_with_a_sentence() {
-        let boxes = |text| pages(text, 18, 3).collect::<Vec<_>>();
-        assert_eq!(boxes("Hello. It fits."), ["Hello. It fits."]);
-        assert_eq!(
-            boxes("Elder: Back already? And with... ho. A shrine maiden."),
-            ["Elder: Back already? And with... ho.", "A shrine maiden."]
-        );
-        // Without one, at a comma; without that, when it's full.
-        assert_eq!(
-            boxes("A smoke bomb from the bag, and we're all out of here in a puff."),
-            [
-                "A smoke bomb from the bag,",
-                "and we're all out of here in a puff."
-            ]
-        );
-        assert_eq!(
-            boxes("One two three four five six seven eight nine ten eleven"),
-            ["One two three four five six seven eight nine ten", "eleven"]
-        );
-        // Not if it'd take a box more.
-        assert_eq!(
-            boxes("Hey! One two three four five six seven eight nine ten eleven twelve thirteen"),
-            [
-                "Hey! One two three four five six seven eight nine",
-                "ten eleven twelve thirteen"
-            ]
-        );
-    }
-
-    #[test]
-    fn wraps_at_spaces_and_newlines() {
-        let wrapped: Vec<_> = lines("That bridge is older than me.\nCareful!", 12).collect();
-        assert_eq!(wrapped, ["That bridge", "is older", "than me.", "Careful!"]);
-        let wrapped: Vec<_> = lines("abcdefghij", 4).collect();
-        assert_eq!(wrapped, ["abcd", "efgh", "ij"]);
-    }
-
-    #[test]
     fn pages_and_typing() {
-        // 120 px wide: 18 columns.
+        assert_eq!(columns(120), defs::PAGE_COLUMNS);
         let mut d = Dialogue::new(
             "one two three four five six seven eight nine ten eleven twelve thirteen",
             None,

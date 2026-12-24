@@ -6,8 +6,9 @@ pub const MAX_NPCS: usize = 80;
 /// Most choices a question has, as many as the text box shows.
 pub const MAX_CHOICES: usize = 4;
 
-/// The most lines `(page …)` shows in the big window, and the longest of
-/// them, on a 120-pixel screen.
+/// The lines a text box shows, and the most `(page …)` shows in the big
+/// window; and the longest line in either, on a 120-pixel screen.
+pub const BOX_LINES: usize = 3;
 pub const PAGE_LINES: usize = 9;
 pub const PAGE_COLUMNS: usize = 18;
 

@@ -56,6 +56,8 @@ pub struct Context {
     /// Tests naming a map other than the one being read: where they're
     /// written, the line and the map, to check they were played there.
     pub elsewhere: Vec<(String, usize, String)>,
+    /// What scripts are warned of, see [`Context::warn`].
+    pub warned: std::collections::HashSet<String>,
 }
 
 /// An entry of the journal, and who gives it where first.
@@ -264,6 +266,17 @@ impl Context {
             props,
         };
         script::compile(src, &mut self.flags, defs)
+    }
+
+    /// Prints what the compiler warns of in `script`, which `file` names;
+    /// once, however many objects share it.
+    pub fn warn(&mut self, file: &str, script: &script::Script) {
+        for warning in &script.warnings {
+            let warning = format!("{file}: {warning}");
+            if self.warned.insert(warning.clone()) {
+                println!("cargo:warning={warning}");
+            }
+        }
     }
 
     /// An entry of the journal's number, noted with who gives it the first

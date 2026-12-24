@@ -11,6 +11,9 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   sets: no `(set …)` or `(tomorrow …)` anywhere, no monster's `defeated` or
   `away` in a map; not the game's own (`raining`, `chest:`, `plot:`,
   `self:`).
+- Warnings for text that leaves a word or two of a sentence alone in its
+  last text box, on a 120-pixel screen: a little shorter, it fits one box
+  less. The build prints these too, for the scripts inside maps as well.
 - Quick fixes: "Did you mean …?" for an unknown item, monster, character,
   sound, card, skill or command, or a flag never set: the nearest real
   ones of its kind.

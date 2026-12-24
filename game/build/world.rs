@@ -8,6 +8,7 @@ use super::*;
 pub fn start_screen(ctx: &mut Context) -> String {
     let mut code = String::new();
     let start = data(START_SCRIPT, |src| ctx.compile(src, Some(Path::new(""))));
+    ctx.warn(START_SCRIPT, &start);
     let section = |event: &str| {
         let pc = start
             .events

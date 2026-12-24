@@ -14,6 +14,9 @@ pub struct Script {
     /// What some ops name that takes more than the script to number: they
     /// have its place in here until `build.rs` knows better.
     pub names: Vec<Name>,
+    /// What's likely a slip, but compiles, as errors are worded: "line 3:5:
+    /// …", the file first if it's an included one.
+    pub warnings: Vec<String>,
     pub start: Option<usize>,
     pub talk: Option<usize>,
     /// Runs when the player walks into it.

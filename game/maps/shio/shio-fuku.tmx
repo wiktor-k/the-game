@@ -136,7 +136,7 @@
   </object>
   <object id="7" name="under the bed" x="160" y="32" width="16" height="16">
    <properties>
-    <property name="script" value="(on interact (say &quot;A box behind the beds: shells, a crab's leg, nine pearls.&quot;))"/>
+    <property name="script" value="(on interact (say &quot;A box behind the beds. Shells, a crab's leg, nine pearls.&quot;))"/>
    </properties>
   </object>
  </objectgroup>

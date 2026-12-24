@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
     Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES, MAX_SELF_FLAGS,
-    MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell, left_alone,
 };
 
 use self::deeds::{DEEDS, DEEDS_TOO};
@@ -79,6 +79,7 @@ fn compile_with(
         self_flags: Vec::new(),
         wanted: Vec::new(),
         awaited: Vec::new(),
+        warnings: Vec::new(),
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -103,6 +104,7 @@ fn compile_with(
         *target = c.labels[usize::from(*target)];
     }
     script.names = c.wanted;
+    script.warnings = c.warnings;
     Ok(script)
 }
 
@@ -168,6 +170,8 @@ struct Compiler<'a> {
     wanted: Vec<Name>,
     /// Events `(over …)` asks about, and where: what this script triggers.
     awaited: Vec<(&'static str, Pos)>,
+    /// See [`Script::warnings`].
+    warnings: Vec<String>,
 }
 
 /// A flag: global, by number in [`Flags`], or a monster's own.
@@ -365,8 +369,12 @@ impl<'a> Compiler<'a> {
                 }
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
+                let warned = self.warnings.len();
                 self.sections(script, &src, Some(dir), depth + 1)
                     .map_err(|e| format!("{file}: {e}"))?;
+                for warning in &mut self.warnings[warned..] {
+                    *warning = format!("{file}: {warning}");
+                }
                 continue;
             }
             self.section(script, &expr)?;
@@ -726,6 +734,24 @@ impl<'a> Compiler<'a> {
         self.labels[usize::from(label)] = self.ops.len() as u16;
     }
 
+    /// Text for a text box, with a warning if it leaves a word or two alone
+    /// in the last one.
+    fn boxed(&mut self, expr: &Expr) -> Result<&'static str, String> {
+        let text = keep(ascii(string(expr)?, expr.pos())?);
+        if let Some(alone) = left_alone(text) {
+            let alone = alone.trim_matches('"');
+            let warning = format!(
+                "line {}: \"{alone}\" is left alone in a text box: make the text shorter",
+                expr.pos()
+            );
+            // Once, if it's written out more than once, as in (each-row …).
+            if !self.warnings.contains(&warning) {
+                self.warnings.push(warning);
+            }
+        }
+        Ok(text)
+    }
+
     fn stmt(&mut self, expr: &Expr) -> Result<(), String> {
         let (head, args, line) = form(expr)?;
         if self.monster && !MONSTER_COMMANDS.contains(&head) {
@@ -739,8 +765,8 @@ impl<'a> Compiler<'a> {
             "think" if !self.monster => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
-                    let text = ascii(string(arg)?, arg.pos())?;
-                    self.ops.push(Op::Think(keep(text)));
+                    let text = self.boxed(arg)?;
+                    self.ops.push(Op::Think(text));
                 }
             }
             "page" if !self.monster => {
@@ -762,7 +788,7 @@ impl<'a> Compiler<'a> {
             "say" => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
-                    let text = ascii(string(arg)?, arg.pos())?;
+                    let text = self.boxed(arg)?;
                     // A battle's message is short.
                     if self.monster && text.len() > MESSAGE {
                         return Err(format!(
@@ -770,7 +796,7 @@ impl<'a> Compiler<'a> {
                             arg.pos()
                         ));
                     }
-                    self.ops.push(Op::Say(keep(text)));
+                    self.ops.push(Op::Say(text));
                 }
             }
             "walk" | "run" => {

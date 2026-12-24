@@ -265,7 +265,7 @@ impl<'a> Compiler<'a> {
     /// `(ask "Question?" ("Choice" commands…) …)`.
     pub(super) fn ask(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         arity("ask", args, line, 3..=usize::MAX)?;
-        let question = keep(ascii(string(&args[0])?, args[0].pos())?);
+        let question = self.boxed(&args[0])?;
         // Each choice, maybe offered only (when …) or (unless …).
         let (arms, guards) = guarded_arms(&args[1..])?;
         let end = self.label();
@@ -312,7 +312,7 @@ impl<'a> Compiler<'a> {
     /// `(code "Question?" ((up down …) commands…) … (else commands…))`.
     pub(super) fn code(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
         arity("code", args, line, 2..=usize::MAX)?;
-        let prompt = keep(ascii(string(&args[0])?, args[0].pos())?);
+        let prompt = self.boxed(&args[0])?;
         let usage = |at| format!("line {at}: expected ((up down …) commands…)");
         let mut branches: Vec<(Vec<u8>, u16, &[Expr])> = Vec::new();
         let mut otherwise: &[Expr] = &[];

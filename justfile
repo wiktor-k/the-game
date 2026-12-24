@@ -2,7 +2,7 @@
 # Extra arguments to `web` and `firmware` go to cargo, e.g.
 # `just firmware --features flash-4m`.
 
-# Formats the code, then fails on clippy warnings, tests or unformatted scripts
+# Formats the code, then fails on clippy warnings, tests or unformatted scripts; warnings about scripts are only shown
 [group('check')]
 check: format checks
 
@@ -17,8 +17,8 @@ format:
 
 [private]
 checks:
-    cargo clippy -q -p game -p script -p replay -p sim -p pi -p script-lsp --all-targets -- -D warnings
-    cargo test -q -p game -p script -p replay -p script-lsp
+    cargo clippy -p game -p defs -p script -p replay -p sim -p pi -p script-lsp --all-targets -- -D warnings
+    cargo test -q -p game -p defs -p script -p replay -p script-lsp
     cargo run -q -p script --bin fmt -- --check
 
 # Runs the tests in a script, or only the one named, e.g. `just script-test game/maps/frog.lisp`
