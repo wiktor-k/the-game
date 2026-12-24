@@ -31,14 +31,10 @@ pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
 
-/// How many sizes a [`Star`] has.
-pub const STAR_SIZES: usize = 4;
-
 /// A star on something new.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Star {
-    /// Below [`STAR_SIZES`]: from a single pixel to five across, the tips dim
-    /// just before.
+    /// 0 to 3: from a single pixel to five across, the tips dim just before.
     pub size: usize,
     /// Looked at already.
     pub pale: bool,
