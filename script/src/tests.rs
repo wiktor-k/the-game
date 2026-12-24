@@ -1130,7 +1130,7 @@ fn character_list() {
     assert!(errand("\"Hi\" rope \"Get it.\"").contains("unknown item rope"));
     assert!(errand("\"Fifteen letters\" potion \"Hi.\"").contains("14 letters at most"));
     let long = "\"Hi\" potion \"One two three four five six seven eight nine ten.\"";
-    assert!(errand(long).contains("more than two lines"));
+    assert!(errand(long).contains("more than 2 lines"));
     assert!(err("(on interact (hum (a b c)))").contains("no note b"));
     let code = |arms: &str| err(&format!("(on interact (code \"?\" {arms}))"));
     assert!(code("((up b) (end))").contains("no button b"));

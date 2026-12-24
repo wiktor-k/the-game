@@ -1,7 +1,7 @@
 //! `skills.lisp`: spells, techniques, doubles and the rest, and how they're
 //! mastered.
 
-use defs::{Boost, Growth, Kind, Master, Reach, Spell, Spread, Stat};
+use defs::{Boost, Growth, Kind, Master, NORMAL_RANK, Reach, Spell, Spread, Stat};
 
 use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
@@ -84,10 +84,6 @@ pub(crate) fn master(args: &[Expr], kind: Kind, line: Pos) -> Result<Master, Str
         _ => Err(usage()),
     }
 }
-
-/// A spell's rank unless it says otherwise, and an attack's, as in Final
-/// Fantasy X.
-pub const NORMAL_RANK: u8 = 3;
 
 /// Reads the skill list; a skill's number is its position in it.
 ///

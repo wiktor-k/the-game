@@ -1,0 +1,269 @@
+//! What opens over the map and takes the buttons till it's closed: the
+//! menu, shops, the Cards; and what's chosen there.
+
+use crate::{
+    Buttons, Game, Note, Opens,
+    assets::{self, Sfx},
+    battle::Strike,
+    case, flute,
+    items::Gain,
+    journal,
+    menu::{self, Action, Menu},
+    npc::{self, CastAt, Fight, Pick},
+    save::Slots,
+    skills,
+};
+
+impl Game {
+    /// X: the menu, or the bag on what just came.
+    pub(crate) fn open_menu(&mut self) {
+        let slots = self.map.safe().then(|| Slots::save(&self.saves, self.slot));
+        let mut menu = Menu::new(slots);
+        menu.escape = self.map.exit().is_some();
+        menu.journal = journal::Page::new(self.journal.clone());
+        // Just got something: the bag opens on it, and its note, if
+        // still up, goes; the cursor shows what came.
+        if let Some((opens, _)) = self.recent.take() {
+            match opens {
+                Opens::Gain(gain) => {
+                    // Cards: the Cards open, on the card's kind if it's
+                    // one; B back to the bag, on the Cards.
+                    let (item, case) = match gain {
+                        Gain::Item(item) => (item, None),
+                        Gain::Card(card) => (assets::CARD_CASE, Some(case::Case::at(card))),
+                        Gain::Cards => (assets::CARD_CASE, Some(case::Case::default())),
+                    };
+                    menu.point_at(item, &self.inventory);
+                    menu.case = case;
+                }
+                Opens::Errand(n) => menu.show_errand(n),
+            }
+            if self.notes.front().and_then(Note::opens).is_some() {
+                self.notes.pop_front();
+                self.note_ticks = 0;
+            }
+        }
+        self.menu = Some(menu);
+        self.play(Sfx::Open);
+    }
+
+    /// The menu open, or a shop, or a choice of something from the bag.
+    pub(crate) fn update_menu(&mut self, pressed: Buttons) {
+        let Some(menu) = &mut self.menu else { return };
+        // The snake's shop takes Scales, from the bag.
+        let scales = matches!(self.shop, Some(npc::Shop::Scales(_)));
+        let mut purse = u32::from(self.inventory[assets::SCALE]);
+        let gold = if scales { &mut purse } else { &mut self.gold };
+        let (inventory, party) = (&mut self.inventory, &mut self.party);
+        menu.dice = self.rng;
+        let action = match menu
+            .case_update(pressed, &self.cards)
+            .filter(|_| !pressed.x)
+        {
+            Some(action) => action,
+            None => menu.update(pressed, inventory, party, gold, &self.saves),
+        };
+        if scales {
+            self.inventory[assets::SCALE] = purse as u8;
+        }
+        self.chosen(action);
+    }
+
+    /// Does what was chosen in the menu.
+    fn chosen(&mut self, action: Action) {
+        match action {
+            Action::None => {}
+            Action::Play(sfx) => self.play(sfx),
+            Action::Close => {
+                (self.menu, self.shop) = (None, None);
+                self.play(Sfx::Close);
+            }
+            // The Pan Flute, from Y where it'd do something: no spell
+            // for whoever asked, then.
+            Action::Picked(Some(assets::PAN_FLUTE))
+                if matches!(self.pick, Pick::Casting { .. }) =>
+            {
+                self.menu = None;
+                self.pick = match self.pick {
+                    Pick::Casting {
+                        at: CastAt::Water(_) | CastAt::Reveal | CastAt::Dispel,
+                        ..
+                    } => Pick::None,
+                    _ => Pick::Picked(None),
+                };
+                self.flute_up(flute::Flute::new());
+            }
+            // A scroll, when casting: used up for its spell.
+            Action::Picked(Some(item)) if matches!(self.pick, Pick::Casting { .. }) => {
+                self.menu = None;
+                self.inventory[item] -= 1;
+                if let Some(skill) = skills::taught(item) {
+                    self.cast_spell(skill, 0);
+                }
+            }
+            // Sneaking up on a monster: no skill after all, or one to
+            // strike first with.
+            Action::Picked(None) if self.sneaking.is_some() => {
+                (self.menu, self.sneaking) = (None, None);
+                self.play(Sfx::Close);
+            }
+            Action::Cast(member, skill) if let Some((npc, monster)) = self.sneaking => {
+                (self.menu, self.sneaking) = (None, None);
+                self.strike_first(npc, monster, Strike::Skill { member, skill });
+            }
+            Action::Picked(picked) => {
+                self.menu = None;
+                // Nobody waits for one at water, or for Scan★.
+                self.pick = match self.pick {
+                    Pick::Casting {
+                        at: CastAt::Water(_) | CastAt::Reveal | CastAt::Dispel,
+                        ..
+                    } => Pick::None,
+                    _ => Pick::Picked(picked.map(|item| item as u16)),
+                };
+                if picked.is_none() {
+                    self.play(Sfx::Close);
+                }
+            }
+            // A spell, for its caster's MP.
+            Action::Cast(member, skill) => {
+                self.menu = None;
+                let caster = &mut self.party[member];
+                // Scan★ let go is free; Fire for light isn't.
+                let free = matches!(
+                    self.pick,
+                    Pick::Casting {
+                        at: CastAt::Dispel,
+                        ..
+                    }
+                ) && !assets::LIGHT_SPELLS.contains(&(skill as u16));
+                caster.mp -= if free { 0 } else { caster.cost(skill, None) };
+                caster.lean_with(skill, skills::CAST_STEP);
+                self.cast_spell(skill, member);
+            }
+            Action::Redeem(member, skill) => {
+                self.redeem = Some((member, skill, case::Redeeming::default()));
+                self.play(Sfx::Open);
+            }
+            Action::Save(slot) => self.save_to(slot),
+            Action::Delete(slot) => self.delete_save(slot),
+            Action::Open(item) => self.open(item),
+            Action::Flute => {
+                self.menu = None;
+                self.flute_up(flute::Flute::new());
+            }
+            // In a puff of smoke, out of the dungeon.
+            Action::Escape(item) => {
+                if let Some(exit) = self.map.exit() {
+                    self.inventory[item] -= 1;
+                    self.menu = None;
+                    self.play(Sfx::Door);
+                    self.transition = Some((exit, 0));
+                }
+            }
+        }
+    }
+
+    /// Giving cards away, till the Cards close.
+    pub(crate) fn update_giving(&mut self, pressed: Buttons) {
+        let Some(give) = &mut self.give else { return };
+        let scales = &mut self.inventory[assets::SCALE];
+        let (closed, sound) = give.update(pressed, &mut self.cards, scales);
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+        if closed {
+            (self.give, self.giving) = (None, false);
+        }
+    }
+
+    /// Redeeming cards, for a skill's price each.
+    pub(crate) fn update_redeeming(&mut self, pressed: Buttons) {
+        let Some((member, skill, redeem)) = &mut self.redeem else {
+            return;
+        };
+        let caster = &mut self.party[*member];
+        let price = caster.price(*skill, None);
+        let affords = caster.affords(price);
+        let (step, sound) = redeem.update(pressed, &mut self.cards, &mut self.inventory, affords);
+        match step {
+            case::Step::Open => {}
+            case::Step::Closed => self.redeem = None,
+            case::Step::Redeemed(_) => caster.pay(price),
+        }
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+    }
+
+    /// Opens what a script asked for, which waits till it's over: a shop,
+    /// the bag to pick from, the Cards, a game of them, a fight, the save
+    /// screen.
+    pub(crate) fn open_asked(&mut self) {
+        // A script opened a shop; it waits until the shop closes. Or it
+        // asks for an item, like a door for its key.
+        if let Some(wares) = self.shop
+            && self.menu.is_none()
+        {
+            self.menu = Some(Menu::shop(wares));
+            self.play(Sfx::Open);
+        }
+        // Or opens the Cards, to give them away.
+        if self.giving && self.give.is_none() {
+            self.give = Some(case::Giving::default());
+            self.play(Sfx::Open);
+        }
+        if let Pick::Asking {
+            items,
+            title,
+            pairs,
+        } = self.pick
+            && self.menu.is_none()
+        {
+            self.menu = Some(Menu::pick(items, title, pairs));
+            self.play(Sfx::Open);
+        }
+        if let Pick::Casting {
+            spells,
+            scrolls,
+            at,
+        } = self.pick
+            && self.menu.is_none()
+            && self.spell_fx.is_none()
+        {
+            let need = match at {
+                CastAt::Dispel => menu::Need::Free,
+                _ => menu::Need::Mp,
+            };
+            let mut menu = Menu::cast(spells, scrolls, &self.party, need);
+            menu.also = self.flute_useful().then_some(assets::PAN_FLUTE);
+            self.menu = Some(menu);
+            self.play(Sfx::Open);
+        }
+        if let Fight::Cards { .. } = self.fight
+            && self.duel.is_none()
+        {
+            self.deal();
+            return;
+        }
+        // A script picks a fight: with the NPC it names, if it's there.
+        if let Fight::Asking { npc, monster, .. } = self.fight
+            && self.battle.is_none()
+        {
+            match self
+                .npcs
+                .iter()
+                .position(|n| n.def.name == npc && n.present())
+            {
+                Some(i) => self.start_battle(i, monster),
+                None => self.fight = Fight::Fought(None),
+            }
+            return;
+        }
+        // A save point.
+        if self.saving && self.slots.is_none() {
+            self.slots = Some(Slots::save(&self.saves, self.slot));
+            self.play(Sfx::Open);
+        }
+    }
+}

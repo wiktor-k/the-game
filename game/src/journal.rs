@@ -77,9 +77,8 @@ pub struct Page {
     details: bool,
 }
 
-/// Lines under the list for an entry's text: must match the 2 the script
-/// compiler checks it takes.
-const LINES: i32 = 2;
+/// Lines under the list for an entry's text.
+const LINES: i32 = defs::ERRAND_LINES as i32;
 
 impl Page {
     pub fn new(journal: Journal) -> Self {

@@ -1009,7 +1009,7 @@ fn money_is_compared_and_taken() {
     static OPS: [npc::Op; 4] = [
         npc::Op::JumpIfCompare {
             left: npc::Num::Money,
-            cmp: npc::Cmp::Lt,
+            cmp: defs::Cmp::Lt,
             right: npc::Num::Int(5),
             value: true,
             target: 2,
@@ -1032,7 +1032,7 @@ fn money_is_compared_and_taken() {
 /// 0.
 #[test]
 fn money_worked_out() {
-    use npc::{Calc, Num};
+    use defs::{Calc, Num};
     static OPS: [npc::Op; 3] = [
         npc::Op::GiveGold(Num::Calc(Calc::Div, &Num::Money, &Num::Int(2))),
         npc::Op::TakeGold(Num::Calc(Calc::Div, &Num::Money, &Num::Int(0))),

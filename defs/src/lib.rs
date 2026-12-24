@@ -1,5 +1,6 @@
 //! What the script compiler (`script`) writes and the game reads: a script's
-//! commands, what items, skills and songs do, an animation's steps. With
+//! commands, what items, skills and songs do, an animation's steps, and how
+//! much of each fits. With
 //! the `bake` feature they print themselves as Rust, for `game/build.rs`.
 
 #![no_std]
@@ -12,12 +13,14 @@ use std::string::{String, ToString as _};
 
 mod anims;
 mod items;
+mod limits;
 mod ops;
 mod skills;
 mod songs;
 
 pub use anims::*;
 pub use items::*;
+pub use limits::*;
 pub use ops::*;
 pub use skills::*;
 pub use songs::*;

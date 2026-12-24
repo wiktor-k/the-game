@@ -1,0 +1,36 @@
+//! What the script compiler checks fits, and the game makes room for.
+
+/// Most NPCs on a map.
+pub const MAX_NPCS: usize = 80;
+
+/// Most choices a question has, as many as the text box shows.
+pub const MAX_CHOICES: usize = 4;
+
+/// The most lines `(page …)` shows in the big window, and the longest of
+/// them, on a 120-pixel screen.
+pub const PAGE_LINES: usize = 9;
+pub const PAGE_COLUMNS: usize = 18;
+
+/// The most buttons a code has, `(code …)`.
+pub const MAX_CODE: usize = 8;
+
+/// The most notes of a song.
+pub const MAX_NOTES: usize = 13;
+
+/// The most letters of a short message: after using an item, a monster's
+/// words in battle.
+pub const MESSAGE: usize = 40;
+
+/// The longest title of an entry in the journal, and the lines of its text.
+pub const ERRAND_TITLE: usize = 14;
+pub const ERRAND_LINES: usize = 2;
+
+/// Most flags of its own a monster has.
+pub const MAX_SELF_FLAGS: usize = 8;
+
+/// The rank of a skill, how long the next turn waits, unless it says
+/// otherwise, and an attack's, as in Final Fantasy X.
+pub const NORMAL_RANK: u8 = 3;
+
+/// The colour of pictures' transparent pixels.
+pub const TRANSPARENT: u16 = 0xF81F;

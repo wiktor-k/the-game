@@ -1,5 +1,6 @@
 //! Sprite sheets and maps converted by `build.rs`.
 
+use defs::TRANSPARENT;
 use embedded_graphics::{
     pixelcolor::{Rgb565, raw::RawU16},
     prelude::*,
@@ -9,27 +10,19 @@ use embedded_graphics::{
 #[cfg(test)]
 #[allow(unused_imports)] // used by the generated code
 use crate::scripted::{Does, Start, Step, Target, TestDef};
-#[allow(unused_imports)] // used by the generated code
 use crate::{
     actor::{Dir, HITBOX, Sprite},
     anim::{Beat, Fx},
     audio::Sound,
-    battle::{Affinity, MonsterDef, Pose},
+    battle::{Affinity, MonsterDef},
     birds::BirdDef,
     cards::CardDef,
-    duel::Rules,
     flute::{OnMap, SongDef, SongEffect},
-    items::{
-        Bad, Bait, Boost, CharacterDef, Curse, Effect, Gain, Growth, ItemDef, Only, Passive, Poses,
-        Slot, Spell, Stat,
-    },
+    items::{Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, Only, Poses, Spell, Stat},
     journal::ErrandDef,
-    npc::{Aim, Calc, Cmp, Idle, NpcDef, Num, Op, Plot},
-    skills::{Kind, Master, Reach, SkillDef, Spread},
+    npc::{NpcDef, Op, Plot},
+    skills::SkillDef,
 };
-
-/// Colour key for transparent pixels (magenta).
-const TRANSPARENT: u16 = 0xF81F;
 
 /// Image in RGB565, little endian; equal, they look the same.
 #[derive(PartialEq, Eq)]

@@ -1129,7 +1129,7 @@ fn worn_scrolls_give_back_in_battle() {
 fn golem() -> &'static crate::battle::MonsterDef {
     use crate::{
         items::Spell,
-        npc::{Cmp, Num, Op},
+        npc::{Num, Op},
     };
     static OPS: [Op; 17] = [
         // (on turn
@@ -1142,7 +1142,7 @@ fn golem() -> &'static crate::battle::MonsterDef {
         Op::Spell(Spell::Rock, 50),
         Op::JumpIfCompare {
             left: Num::Turn,
-            cmp: Cmp::Eq,
+            cmp: defs::Cmp::Eq,
             right: Num::Int(1),
             value: false,
             target: 7,

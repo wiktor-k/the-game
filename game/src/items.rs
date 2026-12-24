@@ -261,7 +261,7 @@ pub fn add(inventory: &mut [u8], item: usize, n: u8) -> bool {
 }
 
 /// Short text shown after using an item.
-pub type Message = heapless::String<40>;
+pub type Message = heapless::String<{ defs::MESSAGE }>;
 
 /// Most characters in the party, like in Chrono Trigger.
 pub const MAX_PARTY: usize = 3;

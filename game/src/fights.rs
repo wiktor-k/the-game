@@ -5,16 +5,18 @@ use core::fmt::Write;
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
-    Game, Note, Step,
-    actor::{self, Actor, Dir, overlaps},
+    Buttons, Game, Note, Opens, Step, TICKS_PER_SECOND,
+    actor::{self, Actor, Dir, SUBPX, overlaps},
     assets::{self, Sfx},
     audio::AudioEvent,
-    battle::{self, Battle, JOIN_DISTANCE, MAX_ENEMIES, Strike},
-    cards, duel, flute,
+    battle::{self, Battle, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Strike},
+    cards,
+    duel::{self, Duel},
+    flute,
     items::{Gain, MAX_PARTY},
     map,
     npc::{self, Fight, Npc},
-    save,
+    save::{self, Slots},
 };
 
 /// How far ahead of the leader A reaches a monster, to strike first:
@@ -514,5 +516,178 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// A battle going on: its tick, whoever it summoned, and its end.
+    pub(crate) fn update_battle(&mut self, input: Buttons, pressed: Buttons) {
+        let Some(battle) = &mut self.battle else {
+            return;
+        };
+        // Any button cuts the cheer short, so holding a way walks off.
+        if input.any() {
+            battle.hurry();
+        }
+        let (outcome, sound) = battle.update(
+            pressed,
+            &mut self.party,
+            &mut self.inventory,
+            &mut self.cards,
+            &mut self.gold,
+            &mut self.npcs,
+        );
+        // Monsters summoned: NPCs like whoever summoned them, beside
+        // them, gone again when it's over.
+        for summon in battle.take_summons() {
+            let mut npc = self.npcs[summon.npc].clone();
+            npc.actor.pos += summon.offset * SUBPX;
+            npc.actor.sprite = summon.sprite;
+            (npc.hidden, npc.beaten, npc.lurking) = (false, false, false);
+            if self.npcs.push(npc).is_ok() {
+                battle.join(self.npcs.len() - 1, &summon, &self.npcs, &self.party);
+            }
+        }
+        if outcome != Outcome::Fighting
+            && let Some(first) = battle.summoned_from
+        {
+            self.npcs.truncate(first);
+        }
+        let fleeing = battle.fleeing();
+        let fluting = battle.fluting();
+        // What fallen monsters left, in the bag already: a note each,
+        // unless it was won, when the "Got" line named it all.
+        if outcome != Outcome::Fighting {
+            for (gain, n) in core::mem::take(&mut battle.drops) {
+                let _ = self.notes.push_back(Note::Got(gain, n));
+            }
+        }
+        // And what winning brought, said in notes while they walk off.
+        if outcome == Outcome::Won {
+            for (line, long, gain) in battle.take_results() {
+                let _ = self
+                    .notes
+                    .push_back(Note::Line(line, long, gain.map(Opens::Gain)));
+            }
+        }
+        let events: heapless::Vec<&'static str, 4> = battle.events().iter().copied().collect();
+        // Who got away in smoke stays gone.
+        let gone: heapless::Vec<usize, { battle::MAX_ENEMIES }> = battle.retreated().collect();
+        if let Some(track) = battle.take_music() {
+            let _ = self.audio.push(AudioEvent::Music(track));
+        }
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+        if fleeing {
+            self.retreat();
+        }
+        if fluting {
+            self.flute_up(flute::Flute::battle());
+        }
+        if outcome != Outcome::Fighting {
+            self.end_battle(outcome, &events, &gone);
+        }
+    }
+
+    /// The battle's over: back to the map, or to a save if it's lost, and
+    /// what it set off, `events`. Who's `gone` in smoke stays gone.
+    fn end_battle(&mut self, outcome: Outcome, events: &[&'static str], gone: &[usize]) {
+        self.battle = None;
+        self.shift_to = Point::zero();
+        // A script's fight: whoever it was stays, and losing isn't
+        // the end, unless it's deadly.
+        let scripted = matches!(self.fight, Fight::Asking { deadly: false, .. });
+        if let Fight::Asking { npc, .. } = self.fight {
+            self.fight = Fight::Fought(match outcome {
+                Outcome::Won => Some(true),
+                Outcome::Lost => Some(false),
+                _ => None,
+            });
+            for (i, foe) in self.npcs.iter_mut().enumerate() {
+                if foe.def.name == npc && !gone.contains(&i) {
+                    foe.hidden = false;
+                }
+            }
+            if outcome == Outcome::Lost {
+                for stats in self.party.iter_mut() {
+                    stats.hp = stats.hp.max(1);
+                }
+            }
+        }
+        match outcome {
+            // Lost: the load screen, to go on from a save.
+            Outcome::Lost if !scripted => self.slots = Some(Slots::load(&self.saves)),
+            _ => {
+                if matches!(outcome, Outcome::Fled | Outcome::Ended) {
+                    self.encounter_cooldown = 2 * TICKS_PER_SECOND as u16;
+                }
+                // What the monsters set off, for whoever's waiting
+                // for it.
+                for event in events {
+                    for npc in self.npcs.iter_mut() {
+                        npc.trigger(event);
+                    }
+                }
+                // Beaten monsters with a `defeated` flag stay gone,
+                // or with an `away` one till tomorrow.
+                if outcome == Outcome::Won {
+                    for npc in self.npcs.iter().filter(|npc| npc.hidden) {
+                        for flag in [npc.def.defeated, npc.def.away].into_iter().flatten() {
+                            self.flags[usize::from(flag)] = true;
+                        }
+                    }
+                }
+                if let Some(track) = self.music {
+                    let _ = self.audio.push(AudioEvent::Music(track));
+                }
+            }
+        }
+    }
+
+    /// A game of cards going on.
+    pub(crate) fn update_duel(&mut self, pressed: Buttons) {
+        let Some(duel) = &mut self.duel else { return };
+        let (outcome, sound) = duel.update(pressed, &self.cards);
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+        if outcome != duel::Outcome::Playing {
+            self.end_duel(outcome);
+        }
+    }
+
+    /// Deals the cards a script asked for: the opponent's hand from their
+    /// deck and what they won before.
+    pub(crate) fn deal(&mut self) {
+        let Fight::Cards {
+            who,
+            deck,
+            skill,
+            rules,
+        } = self.fight
+        else {
+            return;
+        };
+        let key = save::hash(who.as_bytes());
+        let won: heapless::Vec<cards::Card, { duel::TAKEN }> = self
+            .taken
+            .iter()
+            .filter(|t| t.0 == key)
+            .map(|&(_, card)| card)
+            .collect();
+        let (cards, hand) = (&self.cards, &self.hand);
+        let wins = self.wins.iter().find(|p| p.0 == key).map_or(0, |p| p.1);
+        let (skill, most) = skill;
+        let duel = Duel::new(
+            deck,
+            &won,
+            (skill, most, wins),
+            rules,
+            cards,
+            hand,
+            self.rng,
+        );
+        self.duel = Some(duel);
+        self.play(Sfx::Open);
+        let _ = self.audio.push(AudioEvent::Music(assets::CARD_MUSIC));
     }
 }

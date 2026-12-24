@@ -68,9 +68,6 @@ pub struct Errand {
     pub text: String,
 }
 
-/// The longest title of an entry in the journal.
-pub const ERRAND_TITLE: usize = 14;
-
 /// Flag names, numbered in order of first use.
 #[derive(Debug, Default)]
 pub struct Flags {
@@ -101,13 +98,3 @@ pub const TOMORROW: &str = "tomorrow:";
 /// A flag starting with this is cleared when a map is entered: it lasts
 /// only while the player stays on the map, like ice that thaws.
 pub const HERE: &str = "here:";
-
-/// Most choices a question has, as many as the game's text box shows.
-pub const MAX_CHOICES: usize = 4;
-
-/// The most lines `(page …)` shows: what fits in the game's big window
-/// (`PAGE_LINES` in its `dialogue.rs`).
-pub const PAGE_LINES: usize = 9;
-
-/// The longest of them, on its 120-pixel screen.
-pub const PAGE_COLUMNS: usize = 18;

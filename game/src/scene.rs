@@ -2,13 +2,14 @@
 
 use core::fmt::Write;
 
+use defs::MAX_NPCS;
 use embedded_graphics::{
     mono_font::MonoTextStyleBuilder, mono_font::ascii::FONT_6X10, pixelcolor::Rgb565, prelude::*,
     primitives::Rectangle, text::Baseline, text::Text,
 };
 
 use crate::{
-    Game, HOLD_TICKS, MAX_NPCS, Note, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION,
+    Game, HOLD_TICKS, Note, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION,
     actor::{self, Actor, Dir, Sprite, overlaps},
     assets,
     battle::{self, Fighter, Pose},

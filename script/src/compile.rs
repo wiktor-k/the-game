@@ -1,22 +1,26 @@
 //! The compiler: from expressions to [`Op`]s.
 
+mod asking;
+mod deeds;
+
 use std::{collections::BTreeSet, sync::Mutex};
 
-use defs::{Aim, Calc, Cmp, Effect, Idle, Kind, Num, Op, Pose, Rules, Spell};
+use defs::{
+    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, Idle, Kind, MAX_SELF_FLAGS, MESSAGE, Num, Op,
+    PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+};
 
+use self::deeds::{DEEDS, DEEDS_TOO};
 use crate::{
     cards::{Card, each_row},
     items::Item,
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, script_consts},
-    ops::{
-        CAST_EVENT, ERRAND_TITLE, Errand, Flags, MAX_CHOICES, Name, PAGE_COLUMNS, PAGE_LINES,
-        Script, TOMORROW,
-    },
+    ops::{CAST_EVENT, Errand, Flags, Name, Script, TOMORROW},
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
     skills::Skill,
-    songs::{HUM_TICKS, SONG_FLAG, Song, code, notes, tune_event},
+    songs::{HUM_TICKS, SONG_FLAG, Song, notes, tune_event},
 };
 
 /// Most things one `(give …)` gives.
@@ -24,44 +28,6 @@ const MAX_GIVEN: usize = 8;
 
 /// Most items one shop sells.
 pub const MAX_WARES: usize = 16;
-
-/// Most items or branches one `(pick-item …)` has.
-const MAX_PICKS: usize = 32;
-
-/// Most guarded choices, `(when cond (choice …))`, in one question: each
-/// doubles the copies of it.
-const MAX_GUARDS: usize = 3;
-
-/// What `(pick-item …)` asks for the second of a pair.
-const SECOND_TITLE: &str = "And with what?";
-
-/// What [`Compiler::guarded`] emits once for each way the guards go.
-type Header<'a, 'f> = dyn FnMut(&mut Compiler<'a>, &[bool]) -> Result<(), String> + 'f;
-
-/// The arms of a question, `(when cond arm)` and `(unless cond arm)`
-/// unwrapped: each with the number of its guard, and the guards, each a
-/// condition and whether it's `unless`.
-#[allow(clippy::type_complexity)]
-fn guarded_arms(
-    args: &[Expr],
-) -> Result<(Vec<(&Expr, Option<usize>)>, Vec<(&Expr, bool)>), String> {
-    let (mut arms, mut guards) = (Vec::new(), Vec::new());
-    for arg in args {
-        match arg {
-            Expr::List(parts, line)
-                if matches!(parts.first().map(symbol), Some(Ok("when" | "unless"))) =>
-            {
-                let [head, cond, arm] = parts.as_slice() else {
-                    return Err(format!("line {line}: expected (when cond (choice …))"));
-                };
-                arms.push((arm, Some(guards.len())));
-                guards.push((cond, symbol(head) == Ok("unless")));
-            }
-            _ => arms.push((arg, None)),
-        }
-    }
-    Ok((arms, guards))
-}
 
 /// Compiles a script.
 pub fn compile(src: &str, flags: &mut Flags, defs: Defs) -> Result<Script, String> {
@@ -194,18 +160,11 @@ struct Compiler<'a> {
     wanted: Vec<Name>,
 }
 
-/// Most flags of its own a monster has.
-const MAX_SELF_FLAGS: usize = 8;
-
 /// A flag: global, by number in [`Flags`], or a monster's own.
 pub(crate) enum Flag {
     Global(u16),
     Own(u8),
 }
-
-/// The longest line a monster says, its battle message: the game's
-/// `Message`.
-const MAX_BATTLE_SAY: usize = 40;
 
 /// What a monster's script can do.
 const MONSTER_COMMANDS: &[&str] = &[
@@ -244,6 +203,19 @@ const MONSTER_COMMANDS: &[&str] = &[
     "use",
     "hurt",
 ];
+
+/// That `head` has as many arguments as it takes.
+fn arity(
+    head: &str,
+    args: &[Expr],
+    line: Pos,
+    range: std::ops::RangeInclusive<usize>,
+) -> Result<(), String> {
+    match range.contains(&args.len()) {
+        true => Ok(()),
+        false => Err(format!("line {line}: wrong number of arguments for {head}")),
+    }
+}
 
 impl<'a> Compiler<'a> {
     /// Number of the character named by `expr`.
@@ -704,42 +676,6 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Emits `header` once for each way `guards` can go, under nested ifs:
-    /// `offered[n]` says whether guard `n` holds there. A header doesn't
-    /// fall through to the next.
-    fn guarded(
-        &mut self,
-        guards: &[(&Expr, bool)],
-        header: &mut Header<'a, '_>,
-    ) -> Result<(), String> {
-        fn go<'c>(
-            c: &mut Compiler<'c>,
-            guards: &[(&Expr, bool)],
-            offered: &mut Vec<bool>,
-            header: &mut Header<'c, '_>,
-        ) -> Result<(), String> {
-            let Some(&(cond, unless)) = guards.get(offered.len()) else {
-                return header(c, offered);
-            };
-            let not = c.label();
-            c.cond(cond, unless, not)?;
-            offered.push(true);
-            go(c, guards, offered, header)?;
-            offered.pop();
-            c.place(not);
-            offered.push(false);
-            go(c, guards, offered, header)?;
-            offered.pop();
-            Ok(())
-        }
-        if guards.len() > MAX_GUARDS {
-            return Err(format!(
-                "at most {MAX_GUARDS} (when …) choices in one question"
-            ));
-        }
-        go(self, guards, &mut Vec::new(), header)
-    }
-
     /// The label of the `(on cast …)` sections' asking.
     fn cast_section(&mut self) -> u16 {
         if self.cast.is_none() {
@@ -766,180 +702,14 @@ impl<'a> Compiler<'a> {
 
     fn stmt(&mut self, expr: &Expr) -> Result<(), String> {
         let (head, args, line) = form(expr)?;
-        // A monster's action at someone in particular: its last word.
-        let aimed = [
-            "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "cast", "heal",
-            "use",
-        ];
-        let args = match args.split_last() {
-            Some((last, rest)) if self.monster && aimed.contains(&head) => {
-                match symbol(last).ok().and_then(Aim::named) {
-                    Some(aim) => {
-                        self.ops.push(Op::Aim(aim));
-                        rest
-                    }
-                    None => args,
-                }
-            }
-            _ => args,
-        };
-        let arity = |range: std::ops::RangeInclusive<usize>| {
-            if range.contains(&args.len()) {
-                Ok(())
-            } else {
-                Err(format!("line {line}: wrong number of arguments for {head}"))
-            }
-        };
-        let for_monsters = MONSTER_COMMANDS.contains(&head);
-        if self.monster && !for_monsters {
+        if self.monster && !MONSTER_COMMANDS.contains(&head) {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
-        let battle = [
-            "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all",
-            "revive", "drop", "flee", "pass", "become", "summon", "split", "use", "snatch",
-            "retreat", "tech", "mirror", "hurt",
-        ]
-        .contains(&head);
-        if !self.monster && battle {
-            return Err(format!("line {line}: ({head} …) is for monsters"));
+        if DEEDS.contains(&head) || self.monster && DEEDS_TOO.contains(&head) {
+            return self.deed(head, args, line);
         }
+        let arity = |range| arity(head, args, line, range);
         match head {
-            "attack" | "drain" | "steal" | "revive" | "flee" | "pass" | "retreat" => {
-                arity(0..=0)?;
-                self.ops.push(match head {
-                    "attack" => Op::Attack,
-                    "drain" => Op::Drain,
-                    "steal" => Op::Steal,
-                    "flee" => Op::Flee,
-                    "pass" => Op::Pass,
-                    "retreat" => Op::Retreat,
-                    _ => Op::Revive,
-                });
-            }
-            "snatch" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Snatch(self.item(&args[0])?));
-            }
-            "tech" => {
-                arity(1..=1)?;
-                let id = symbol(&args[0])?;
-                let tech = self.skills.iter().position(|s| s.id == id);
-                match tech.filter(|&n| matches!(self.skills[n].kind, Kind::Tech(..))) {
-                    Some(n) => self.ops.push(Op::Tech(n as u16)),
-                    None => return Err(format!("line {}: no technique {id}", args[0].pos())),
-                }
-            }
-            "mirror" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Mirror(int(&args[0], 1..=9)? as u8));
-            }
-            "sap" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Sap(int(&args[0], 1..=999)? as u16));
-            }
-            _ if let Some(spell) = Spell::named(head) => {
-                arity(1..=1)?;
-                self.ops
-                    .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
-            }
-            // (hurt id n): HP off another in the battle.
-            "hurt" => {
-                arity(2..=2)?;
-                let id = symbol(&args[0])?;
-                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
-                    return Err(format!("line {}: unknown monster {id}", args[0].pos()));
-                };
-                let damage = self.num(&args[1])?;
-                self.ops.push(Op::Hurt {
-                    monster: monster as u16,
-                    damage,
-                });
-            }
-            // (become id), (summon id), (split): another kind in its place,
-            // or another beside it.
-            "become" | "summon" => {
-                arity(1..=2)?;
-                let id = symbol(&args[0])?;
-                let Some(monster) = self.monsters.iter().position(|m| m.id == id) else {
-                    return Err(format!("line {}: unknown monster {id}", args[0].pos()));
-                };
-                let monster = monster as u16;
-                self.ops.push(match (head, &args[1..]) {
-                    ("become", []) => Op::Become {
-                        monster,
-                        full: false,
-                    },
-                    ("become", [full]) if symbol(full) == Ok("full") => Op::Become {
-                        monster,
-                        full: true,
-                    },
-                    ("summon", []) => Op::Summon(monster),
-                    _ => {
-                        return Err(format!(
-                            "line {line}: expected (become id), (become id full) or (summon id)"
-                        ));
-                    }
-                });
-            }
-            "split" => {
-                arity(0..=1)?;
-                let full = match args {
-                    [] => false,
-                    [full] if symbol(full) == Ok("full") => true,
-                    _ => return Err(format!("line {line}: expected (split) or (split full)")),
-                };
-                self.ops.push(Op::Split { full });
-            }
-            // (use apple): an item, as the party would; food heals its side.
-            "use" => {
-                arity(1..=1)?;
-                let item = self.item(&args[0])?;
-                if !matches!(
-                    self.items[usize::from(item)].effect,
-                    Effect::Heal(_)
-                        | Effect::HealFull
-                        | Effect::HealAll(_)
-                        | Effect::Revive(_)
-                        | Effect::Spell(..)
-                ) {
-                    return Err(format!(
-                        "line {line}: a monster can (use …) food, a revive or a scroll"
-                    ));
-                }
-                self.ops.push(Op::UseOwn(item));
-            }
-            // (cast fire-scroll): a scroll's spell, the scroll shown.
-            "cast" if self.monster => {
-                arity(1..=1)?;
-                let item = self.item(&args[0])?;
-                if !matches!(self.items[usize::from(item)].effect, Effect::Spell(..)) {
-                    return Err(format!(
-                        "line {line}: (cast …) needs a scroll, a spell item"
-                    ));
-                }
-                self.ops.push(Op::Cast(item));
-            }
-            // A monster heals one of its side; an NPC, the party.
-            "heal" if self.monster => {
-                arity(1..=1)?;
-                self.ops.push(Op::HealAlly(int(&args[0], 1..=9999)? as u16));
-            }
-            "heal-all" => {
-                arity(1..=1)?;
-                self.ops
-                    .push(Op::HealAllies(int(&args[0], 1..=9999)? as u16));
-            }
-            "drop" => {
-                arity(2..=2)?;
-                let chance = int(&args[1], 1..=100)? as u8;
-                self.ops.push(match self.card(&args[0]) {
-                    Some(card) => Op::DropCard { card, chance },
-                    None => Op::Drop {
-                        item: self.item(&args[0])?,
-                        chance,
-                    },
-                });
-            }
             "think" if !self.monster => {
                 arity(1..=usize::MAX)?;
                 for arg in args {
@@ -968,9 +738,9 @@ impl<'a> Compiler<'a> {
                 for arg in args {
                     let text = ascii(string(arg)?, arg.pos())?;
                     // A battle's message is short.
-                    if self.monster && text.len() > MAX_BATTLE_SAY {
+                    if self.monster && text.len() > MESSAGE {
                         return Err(format!(
-                            "line {}: a monster says {MAX_BATTLE_SAY} letters at most",
+                            "line {}: a monster says {MESSAGE} letters at most",
                             arg.pos()
                         ));
                     }
@@ -1243,225 +1013,8 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Jump(section));
             }
             "take-spell" => self.cast_branches(args, line)?,
-            // The Refiner: a piece of bad gear picked from the bag splits
-            // into its scrolls, the piece gone; (else commands…) if none
-            // is. As (pick-item "Refine what?" (brawl-band (take
-            // brawl-band) (give fury-scroll) (give leak-scroll)) …).
-            "refine" => {
-                let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
-                let list = |v| Expr::List(v, line);
-                let bad = |id: &String| self.items.iter().any(|i| i.id == *id && i.bad.is_some());
-                let mut pick = vec![sym("pick-item"), Expr::Str("Refine what?".into(), line)];
-                for gear in self.items.iter().filter(|i| i.burned.iter().any(bad)) {
-                    let mut arm = vec![sym(&gear.id), list(vec![sym("take"), sym(&gear.id)])];
-                    let scrolls = gear.burned.iter();
-                    arm.extend(scrolls.map(|s| list(vec![sym("give"), sym(s)])));
-                    pick.push(list(arm));
-                }
-                if pick.len() == 2 {
-                    return Err(format!(
-                        "line {line}: (refine) needs bad gear in items.lisp"
-                    ));
-                }
-                pick.extend(args.iter().cloned());
-                self.stmt(&list(pick))?;
-            }
-            "pick-item" | "take-items" => {
-                let take = head == "take-items";
-                // A title first, like "Give what?", instead of "Use what?".
-                let (title, args) = match args.split_first() {
-                    Some((Expr::Str(title, _), rest)) => (Some(keep(title)), rest),
-                    _ => (None, args),
-                };
-                if args.is_empty() || args.len() > MAX_PICKS {
-                    return Err(format!(
-                        "line {line}: ({head} …) takes 1 to {MAX_PICKS} items"
-                    ));
-                }
-                // The items, for (picked …) to check after, or a branch for
-                // each: (pick-item (apple commands…) (cookie commands…)).
-                // `food` is anything edible. take-items takes what's picked
-                // from the bag first.
-                if !args.iter().all(|arg| matches!(arg, Expr::List(..))) {
-                    let mut items = Vec::new();
-                    for arg in args {
-                        items.extend(self.items_of(arg)?);
-                    }
-                    self.ops.push(Op::Use {
-                        items: keep_all(items),
-                        title,
-                        otherwise: None,
-                        pairs: &[],
-                    });
-                    if take {
-                        self.ops.push(Op::TakePicked);
-                    }
-                    return Ok(());
-                }
-                // (else commands…) runs if nothing is picked. A branch is
-                // for one item, or a pair, picked one after the other in
-                // either order: ((onigiri fish) commands…).
-                // A branch may be offered only (when …) or (unless …).
-                let (arms, guards) = guarded_arms(args)?;
-                let (mut branches, mut pairs, mut otherwise) = (Vec::new(), Vec::new(), None);
-                let mut guard_of = Vec::new();
-                for (arg, guard) in arms {
-                    let Expr::List(parts, line) = arg else {
-                        return Err(format!("line {}: expected (item commands…)", arg.pos()));
-                    };
-                    match parts.split_first() {
-                        Some((head, _)) if guard.is_some() && symbol(head) == Ok("else") => {
-                            return Err(format!("line {line}: (else …) can't be guarded"));
-                        }
-                        Some((Expr::List(..), _)) if guard.is_some() => {
-                            return Err(format!("line {line}: a pair can't be guarded"));
-                        }
-                        Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
-                        Some((Expr::List(pair, _), body)) => {
-                            let [a, b] = pair.as_slice() else {
-                                return Err(format!("line {line}: a pair is two items"));
-                            };
-                            let (a, b) = (self.item(a)?, self.item(b)?);
-                            if a == b {
-                                return Err(format!("line {line}: a pair is two different items"));
-                            }
-                            pairs.push(((a, b), body));
-                        }
-                        Some((items, body)) => {
-                            branches.push((self.items_of(items)?, body));
-                            guard_of.push(guard);
-                        }
-                        None => return Err(format!("line {line}: expected (item commands…)")),
-                    }
-                }
-                if branches.is_empty() && pairs.is_empty() {
-                    return Err(format!("line {line}: (pick-item …) needs an item"));
-                }
-                // Each item means one thing when picked first.
-                let items: Vec<u16> = branches
-                    .iter()
-                    .flat_map(|(items, _)| items.clone())
-                    .collect();
-                let mut paired: Vec<u16> = Vec::new();
-                for (n, &((a, b), _)) in pairs.iter().enumerate() {
-                    if pairs[..n]
-                        .iter()
-                        .any(|&((c, d), _)| (c, d) == (a, b) || (c, d) == (b, a))
-                    {
-                        return Err(format!("line {line}: a pair twice"));
-                    }
-                    for item in [a, b] {
-                        if items.contains(&item) {
-                            let id = &self.items[usize::from(item)].id;
-                            return Err(format!("line {line}: {id} is both alone and in a pair"));
-                        }
-                        if !paired.contains(&item) {
-                            paired.push(item);
-                        }
-                    }
-                }
-                let none = otherwise.map(|_| self.label());
-                // The items offered, one copy for each way the guards can
-                // go, then on to what was picked.
-                let picked = self.label();
-                let both = keep_all(pairs.iter().map(|&(pair, _)| pair));
-                self.guarded(&guards, &mut |c, offered| {
-                    let alone = (branches.iter().zip(&guard_of))
-                        .filter(|(_, guard)| guard.is_none_or(|g| offered[g]))
-                        .flat_map(|((items, _), _)| items.clone());
-                    c.ops.push(Op::Use {
-                        items: keep_all(alone.chain(paired.iter().copied())),
-                        title,
-                        otherwise: none,
-                        pairs: both,
-                    });
-                    c.ops.push(Op::Jump(picked));
-                    Ok(())
-                })?;
-                self.place(picked);
-                let end = self.label();
-                for (items, body) in branches {
-                    let (next, run) = (self.label(), self.label());
-                    let (last, others) = items.split_last().expect("at least one item");
-                    for &item in others {
-                        self.ops.push(Op::JumpIfPicked {
-                            item,
-                            value: true,
-                            target: run,
-                        });
-                    }
-                    self.ops.push(Op::JumpIfPicked {
-                        item: *last,
-                        value: false,
-                        target: next,
-                    });
-                    self.place(run);
-                    if take {
-                        self.ops.push(Op::TakePicked);
-                    }
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                    self.ops.push(Op::Jump(end));
-                    self.place(next);
-                }
-                // The first of a pair asks for the second, among those that
-                // go with it.
-                let runs: Vec<u16> = pairs.iter().map(|_| self.label()).collect();
-                for &first in &paired {
-                    let next = self.label();
-                    self.ops.push(Op::JumpIfPicked {
-                        item: first,
-                        value: false,
-                        target: next,
-                    });
-                    let with: Vec<(u16, u16)> = pairs
-                        .iter()
-                        .zip(&runs)
-                        .filter_map(|(&((a, b), _), &run)| match first {
-                            _ if a == first => Some((b, run)),
-                            _ if b == first => Some((a, run)),
-                            _ => None,
-                        })
-                        .collect();
-                    self.ops.push(Op::Use {
-                        items: keep_all(with.iter().map(|&(item, _)| item)),
-                        title: Some(SECOND_TITLE),
-                        otherwise: none,
-                        pairs: &[],
-                    });
-                    for (item, run) in with {
-                        self.ops.push(Op::JumpIfPicked {
-                            item,
-                            value: true,
-                            target: run,
-                        });
-                    }
-                    self.ops.push(Op::Jump(end));
-                    self.place(next);
-                }
-                if !pairs.is_empty() {
-                    self.ops.push(Op::Jump(end));
-                }
-                for (((a, b), body), run) in pairs.into_iter().zip(runs) {
-                    self.place(run);
-                    if take {
-                        self.ops.push(Op::Take(a, 1));
-                        self.ops.push(Op::Take(b, 1));
-                    }
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                    self.ops.push(Op::Jump(end));
-                }
-                if let (Some(none), Some(body)) = (none, otherwise) {
-                    self.place(none);
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                }
-                self.place(end);
-            }
+            "refine" => self.refine(args, line)?,
+            "pick-item" | "take-items" => self.pick(head, args, line)?,
             "fight" => {
                 arity(2..=3)?;
                 let id = symbol(&args[1])?;
@@ -1481,65 +1034,7 @@ impl<'a> Compiler<'a> {
                     deadly,
                 });
             }
-            // (cards who (deck card…) (skill n) friendly)
-            "cards" => {
-                arity(2..=6)?;
-                let who = keep(symbol(&args[0])?);
-                let (mut deck, mut skill) = (Vec::new(), (0, 0));
-                let mut rules = Rules::default();
-                for arg in &args[1..] {
-                    match arg {
-                        Expr::Symbol(s, _) if s == "friendly" => rules.friendly = true,
-                        Expr::Symbol(s, _) if s == "open" => rules.open = true,
-                        Expr::Symbol(s, _) if s == "sudden-death" => rules.sudden_death = true,
-                        Expr::List(parts, line) => match parts.split_first() {
-                            Some((head, cards)) if symbol(head) == Ok("deck") => {
-                                for card in cards {
-                                    let Some(n) = self.card(card) else {
-                                        let name = symbol(card).unwrap_or_default();
-                                        return Err(format!(
-                                            "line {}: unknown card {name}",
-                                            card.pos()
-                                        ));
-                                    };
-                                    let card = n;
-                                    deck.push(card);
-                                }
-                            }
-                            Some((head, [n])) if symbol(head) == Ok("skill") => {
-                                let n = int(n, 0..=3)? as u8;
-                                skill = (n, n);
-                            }
-                            // Growing with wins, up to the most.
-                            Some((head, [n, most])) if symbol(head) == Ok("skill") => {
-                                let n = int(n, 0..=3)? as u8;
-                                skill = (n, int(most, i64::from(n)..=3)? as u8);
-                            }
-                            _ => {
-                                return Err(format!(
-                                    "line {line}: expected (deck …) or (skill n [most])"
-                                ));
-                            }
-                        },
-                        other => {
-                            return Err(format!(
-                                "line {}: expected (deck …), (skill n), friendly, open or \
-                                 sudden-death",
-                                other.pos()
-                            ));
-                        }
-                    }
-                }
-                if deck.is_empty() {
-                    return Err(format!("line {line}: (cards …) needs a (deck …)"));
-                }
-                self.ops.push(Op::Cards {
-                    who,
-                    deck: keep_all(deck),
-                    skill,
-                    rules,
-                });
-            }
+            "cards" => self.cards(args, line)?,
             "open" | "lock" => {
                 arity(0..=0)?;
                 self.ops
@@ -1590,48 +1085,8 @@ impl<'a> Compiler<'a> {
                 let place = self.wants(place(&args[0], &args[1])?);
                 self.ops.push(Op::Warp(place));
             }
-            "shop" => {
-                arity(1..=MAX_WARES)?;
-                // An item at its own price, or (item price) at this one,
-                // even one with none.
-                let mut wares = Vec::new();
-                for ware in args {
-                    if let Expr::List(parts, line) = ware {
-                        let [item, price] = parts.as_slice() else {
-                            return Err(format!("line {line}: expected item or (item price)"));
-                        };
-                        wares.push((self.ware(item)?, int(price, 1..=9999)? as u16));
-                        continue;
-                    }
-                    let item = self.ware(ware)?;
-                    let def = &self.items[usize::from(item)];
-                    let Some(price) = def.price else {
-                        return Err(format!(
-                            "line {}: {} has no (price n) in items.lisp: give it one, \
-                             ({} price)",
-                            ware.pos(),
-                            def.id,
-                            def.id
-                        ));
-                    };
-                    wares.push((item, price));
-                }
-                self.ops.push(Op::Shop(keep_all(wares)));
-            }
-            "shop-scales" => {
-                arity(1..=MAX_WARES)?;
-                let mut wares = Vec::new();
-                for ware in args {
-                    let Expr::List(parts, line) = ware else {
-                        return Err(format!("line {}: expected (item price)", ware.pos()));
-                    };
-                    let [item, price] = parts.as_slice() else {
-                        return Err(format!("line {line}: expected (item price)"));
-                    };
-                    wares.push((self.ware(item)?, int(price, 1..=999)? as u16));
-                }
-                self.ops.push(Op::ScaleShop(keep_all(wares)));
-            }
+            "shop" => self.shop(args, line)?,
+            "shop-scales" => self.shop_scales(args, line)?,
             // Its notes shown, played after them: learnt if right.
             "teach-song" if !self.monster => {
                 arity(1..=1)?;
@@ -1650,158 +1105,22 @@ impl<'a> Compiler<'a> {
                 };
                 self.ops.push(Op::Sound(n as u16));
             }
-            "ask" => {
-                arity(3..=usize::MAX)?;
-                let question = keep(ascii(string(&args[0])?, args[0].pos())?);
-                // Each choice, maybe offered only (when …) or (unless …).
-                let (arms, guards) = guarded_arms(&args[1..])?;
-                let end = self.label();
-                let mut branches = Vec::new();
-                for &(option, _) in &arms {
-                    let Expr::List(parts, line) = option else {
-                        return Err(format!(
-                            "line {}: expected (\"Option\" commands…)",
-                            option.pos()
-                        ));
-                    };
-                    let Some((text, body)) = parts.split_first() else {
-                        return Err(format!("line {line}: expected (\"Option\" commands…)"));
-                    };
-                    let text = keep(ascii(string(text)?, *line)?);
-                    branches.push((text, self.label(), body));
-                }
-                // The question and the choices offered right after it, one
-                // copy for each way the guards can go, then the branches.
-                self.guarded(&guards, &mut |c, offered| {
-                    let choices = (arms.iter().zip(&branches))
-                        .filter(|((_, guard), _)| guard.is_none_or(|g| offered[g]));
-                    let choices: Vec<_> = choices
-                        .map(|(_, &(text, label, _))| (text, label))
-                        .collect();
-                    if choices.is_empty() || choices.len() > MAX_CHOICES {
-                        return Err(format!("line {line}: asks with 1 to {MAX_CHOICES} choices"));
-                    }
-                    c.ops.push(Op::Ask(question));
-                    for (text, label) in choices {
-                        c.ops.push(Op::Choice(text, label));
-                    }
-                    Ok(())
-                })?;
-                for (_, label, body) in branches {
-                    self.place(label);
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                    self.ops.push(Op::Jump(end));
-                }
-                self.place(end);
-            }
-            "errand" | "goal" if !self.monster => {
-                let favour = head == "errand";
-                let (id, title, item, text) = match args {
-                    [id, title, item, text] if favour => {
-                        let name = symbol(item)?;
-                        self.item(item)?;
-                        (symbol(id)?, title, Some(name.to_owned()), text)
-                    }
-                    [title, text] if !favour => (string(title)?, title, None, text),
-                    _ => {
-                        return Err(format!(
-                            "line {line}: expected (errand id \"Title\" item \"Text.\") or \
-                             (goal \"Title\" \"Text.\")"
-                        ));
-                    }
-                };
-                let (at, text) = (text.pos(), ascii(string(text)?, text.pos())?);
-                let name = ascii(string(title)?, title.pos())?;
-                if name.len() > ERRAND_TITLE {
-                    return Err(format!(
-                        "line {}: a title is {ERRAND_TITLE} letters at most, this is {}",
-                        title.pos(),
-                        name.len()
-                    ));
-                }
-                if wrapped(text, PAGE_COLUMNS) > 2 {
-                    return Err(format!(
-                        "line {at}: more than two lines of {PAGE_COLUMNS} letters"
-                    ));
-                }
-                let errand = self.wants(Name::Errand(Errand {
-                    id: id.to_owned(),
-                    title: name.to_owned(),
-                    item,
-                    text: text.to_owned(),
-                }));
-                self.ops.push(Op::Errand(errand));
-            }
+            "ask" => self.ask(args, line)?,
+            "errand" | "goal" if !self.monster => self.errand(head, args, line)?,
             "done" if !self.monster => {
                 arity(1..=1)?;
                 let done = self.wants(Name::Done(symbol(&args[0])?.to_owned()));
                 self.ops.push(Op::Done(done));
             }
-            "code" => {
-                arity(2..=usize::MAX)?;
-                let prompt = keep(ascii(string(&args[0])?, args[0].pos())?);
-                let usage = |at| format!("line {at}: expected ((up down …) commands…)");
-                let mut branches: Vec<(Vec<u8>, u16, &[Expr])> = Vec::new();
-                let mut otherwise: &[Expr] = &[];
-                for (i, arm) in args[1..].iter().enumerate() {
-                    let Expr::List(parts, at) = arm else {
-                        return Err(usage(arm.pos()));
-                    };
-                    match parts.split_first() {
-                        Some((Expr::List(list, at), body)) => {
-                            let code = code(list, *at)?;
-                            if let Some((other, ..)) = branches.first()
-                                && other.len() != code.len()
-                            {
-                                return Err(format!("line {at}: codes here must be as long"));
-                            }
-                            if branches.iter().any(|(other, ..)| *other == code) {
-                                return Err(format!("line {at}: the same code twice"));
-                            }
-                            branches.push((code, self.label(), body));
-                        }
-                        Some((head, body)) if symbol(head) == Ok("else") && i + 2 == args.len() => {
-                            otherwise = body;
-                        }
-                        _ => return Err(usage(*at)),
-                    }
-                }
-                let Some((first, ..)) = branches.first() else {
-                    return Err(format!("line {line}: a code to enter"));
-                };
-                let end = self.label();
-                self.ops.push(Op::Code(prompt, first.len() as u8));
-                for (code, label, _) in &branches {
-                    self.ops
-                        .push(Op::Key(keep_all(code.iter().copied()), *label));
-                }
-                for stmt in otherwise {
-                    self.stmt(stmt)?;
-                }
-                self.ops.push(Op::Jump(end));
-                for (_, label, body) in branches {
-                    self.place(label);
-                    for stmt in body {
-                        self.stmt(stmt)?;
-                    }
-                    self.ops.push(Op::Jump(end));
-                }
-                self.place(end);
-            }
+            "code" => self.code(args, line)?,
             "do" => {
-                for stmt in args {
-                    self.stmt(stmt)?;
-                }
+                self.run(args)?;
             }
             "loop" => {
                 let (top, end) = (self.label(), self.label());
                 self.place(top);
                 self.loops.push(end);
-                for stmt in args {
-                    self.stmt(stmt)?;
-                }
+                self.run(args)?;
                 self.loops.pop();
                 self.ops.push(Op::Jump(top));
                 self.place(end);
@@ -1843,13 +1162,165 @@ impl<'a> Compiler<'a> {
                 arity(1..=usize::MAX)?;
                 let end = self.label();
                 self.cond(&args[0], head == "unless", end)?;
-                for stmt in &args[1..] {
-                    self.stmt(stmt)?;
-                }
+                self.run(&args[1..])?;
                 self.place(end);
             }
             _ => return Err(format!("line {line}: unknown command {head}")),
         }
+        Ok(())
+    }
+
+    /// Commands one after another.
+    fn run(&mut self, body: &[Expr]) -> Result<(), String> {
+        body.iter().try_for_each(|stmt| self.stmt(stmt))
+    }
+
+    /// `(cards who (deck card…) (skill n [most]) friendly open sudden-death)`.
+    fn cards(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        arity("cards", args, line, 2..=6)?;
+        let who = keep(symbol(&args[0])?);
+        let (mut deck, mut skill) = (Vec::new(), (0, 0));
+        let mut rules = Rules::default();
+        for arg in &args[1..] {
+            match arg {
+                Expr::Symbol(s, _) if s == "friendly" => rules.friendly = true,
+                Expr::Symbol(s, _) if s == "open" => rules.open = true,
+                Expr::Symbol(s, _) if s == "sudden-death" => rules.sudden_death = true,
+                Expr::List(parts, line) => match parts.split_first() {
+                    Some((head, cards)) if symbol(head) == Ok("deck") => {
+                        for card in cards {
+                            let Some(n) = self.card(card) else {
+                                let name = symbol(card).unwrap_or_default();
+                                return Err(format!("line {}: unknown card {name}", card.pos()));
+                            };
+                            let card = n;
+                            deck.push(card);
+                        }
+                    }
+                    Some((head, [n])) if symbol(head) == Ok("skill") => {
+                        let n = int(n, 0..=3)? as u8;
+                        skill = (n, n);
+                    }
+                    // Growing with wins, up to the most.
+                    Some((head, [n, most])) if symbol(head) == Ok("skill") => {
+                        let n = int(n, 0..=3)? as u8;
+                        skill = (n, int(most, i64::from(n)..=3)? as u8);
+                    }
+                    _ => {
+                        return Err(format!(
+                            "line {line}: expected (deck …) or (skill n [most])"
+                        ));
+                    }
+                },
+                other => {
+                    return Err(format!(
+                        "line {}: expected (deck …), (skill n), friendly, open or \
+                         sudden-death",
+                        other.pos()
+                    ));
+                }
+            }
+        }
+        if deck.is_empty() {
+            return Err(format!("line {line}: (cards …) needs a (deck …)"));
+        }
+        self.ops.push(Op::Cards {
+            who,
+            deck: keep_all(deck),
+            skill,
+            rules,
+        });
+        Ok(())
+    }
+
+    /// `(shop item… (item price)…)`: each at its own price, or at this one,
+    /// even one with none.
+    fn shop(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        arity("shop", args, line, 1..=MAX_WARES)?;
+        // An item at its own price, or (item price) at this one,
+        // even one with none.
+        let mut wares = Vec::new();
+        for ware in args {
+            if let Expr::List(parts, line) = ware {
+                let [item, price] = parts.as_slice() else {
+                    return Err(format!("line {line}: expected item or (item price)"));
+                };
+                wares.push((self.ware(item)?, int(price, 1..=9999)? as u16));
+                continue;
+            }
+            let item = self.ware(ware)?;
+            let def = &self.items[usize::from(item)];
+            let Some(price) = def.price else {
+                return Err(format!(
+                    "line {}: {} has no (price n) in items.lisp: give it one, \
+                     ({} price)",
+                    ware.pos(),
+                    def.id,
+                    def.id
+                ));
+            };
+            wares.push((item, price));
+        }
+        self.ops.push(Op::Shop(keep_all(wares)));
+        Ok(())
+    }
+
+    /// `(shop-scales (item price)…)`.
+    fn shop_scales(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        arity("shop-scales", args, line, 1..=MAX_WARES)?;
+        let mut wares = Vec::new();
+        for ware in args {
+            let Expr::List(parts, line) = ware else {
+                return Err(format!("line {}: expected (item price)", ware.pos()));
+            };
+            let [item, price] = parts.as_slice() else {
+                return Err(format!("line {line}: expected (item price)"));
+            };
+            wares.push((self.ware(item)?, int(price, 1..=999)? as u16));
+        }
+        self.ops.push(Op::ScaleShop(keep_all(wares)));
+        Ok(())
+    }
+
+    /// `(errand id "Title" item "Text.")`, or the main goal, `(goal "Title"
+    /// "Text.")`: in the journal.
+    fn errand(&mut self, head: &str, args: &[Expr], line: Pos) -> Result<(), String> {
+        let favour = head == "errand";
+        let (id, title, item, text) = match args {
+            [id, title, item, text] if favour => {
+                let name = symbol(item)?;
+                self.item(item)?;
+                (symbol(id)?, title, Some(name.to_owned()), text)
+            }
+            [title, text] if !favour => (string(title)?, title, None, text),
+            _ => {
+                return Err(format!(
+                    "line {line}: expected (errand id \"Title\" item \"Text.\") or \
+                     (goal \"Title\" \"Text.\")"
+                ));
+            }
+        };
+        let (at, text) = (text.pos(), ascii(string(text)?, text.pos())?);
+        let name = ascii(string(title)?, title.pos())?;
+        if name.len() > ERRAND_TITLE {
+            return Err(format!(
+                "line {}: a title is {ERRAND_TITLE} letters at most, this is {}",
+                title.pos(),
+                name.len()
+            ));
+        }
+        if wrapped(text, PAGE_COLUMNS) > ERRAND_LINES {
+            return Err(format!(
+                "line {at}: more than {ERRAND_LINES} lines of {PAGE_COLUMNS} letters"
+            ));
+        }
+        let errand = self.wants(Name::Errand(Errand {
+            id: id.to_owned(),
+            title: name.to_owned(),
+            item,
+            text: text.to_owned(),
+        }));
+        self.ops.push(Op::Errand(errand));
         Ok(())
     }
 

@@ -1,6 +1,6 @@
 //! `party.lisp`: who can be in the party.
 
-use defs::Spell;
+use defs::{MESSAGE, Spell};
 
 use crate::read::{Expr, ascii, form, int, read, string, symbol};
 
@@ -41,10 +41,6 @@ pub struct Character {
     /// cast.
     pub affinity: [i8; 5],
 }
-
-/// The longest line of a `(refuses …)`, their name before it: must match the
-/// game's `items::Message`.
-const REFUSAL: usize = 40;
 
 /// Reads the character list; a character's number is its position in it.
 ///
@@ -105,9 +101,9 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                         let (said, at) = (string(said)?, said.pos());
                         // "Hana: " before it.
                         let long = c.name.len() + 2 + ascii(said, at)?.len();
-                        if long > REFUSAL {
+                        if long > MESSAGE {
                             return Err(format!(
-                                "line {at}: {long} letters with their name, {REFUSAL} at most"
+                                "line {at}: {long} letters with their name, {MESSAGE} at most"
                             ));
                         }
                         c.refuses.push(said.to_owned());

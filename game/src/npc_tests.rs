@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{
-    actor::overlaps,
+    actor::{SUBPX, overlaps},
     assets::{Level, MapData},
     days::SLEEP_TICKS,
     fixtures::BARE,

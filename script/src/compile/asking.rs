@@ -1,0 +1,397 @@
+//! What scripts ask the player: a question, a code, something from the bag.
+
+use defs::MAX_CHOICES;
+
+use super::*;
+use crate::songs::code;
+
+/// Most items or branches one `(pick-item …)` has.
+const MAX_PICKS: usize = 32;
+
+/// Most guarded choices, `(when cond (choice …))`, in one question: each
+/// doubles the copies of it.
+const MAX_GUARDS: usize = 3;
+
+/// What `(pick-item …)` asks for the second of a pair.
+const SECOND_TITLE: &str = "And with what?";
+
+/// What [`Compiler::guarded`] emits once for each way the guards go.
+type Header<'a, 'f> = dyn FnMut(&mut Compiler<'a>, &[bool]) -> Result<(), String> + 'f;
+
+/// The arms of a question, `(when cond arm)` and `(unless cond arm)`
+/// unwrapped: each with the number of its guard, and the guards, each a
+/// condition and whether it's `unless`.
+#[allow(clippy::type_complexity)]
+fn guarded_arms(
+    args: &[Expr],
+) -> Result<(Vec<(&Expr, Option<usize>)>, Vec<(&Expr, bool)>), String> {
+    let (mut arms, mut guards) = (Vec::new(), Vec::new());
+    for arg in args {
+        match arg {
+            Expr::List(parts, line)
+                if matches!(parts.first().map(symbol), Some(Ok("when" | "unless"))) =>
+            {
+                let [head, cond, arm] = parts.as_slice() else {
+                    return Err(format!("line {line}: expected (when cond (choice …))"));
+                };
+                arms.push((arm, Some(guards.len())));
+                guards.push((cond, symbol(head) == Ok("unless")));
+            }
+            _ => arms.push((arg, None)),
+        }
+    }
+    Ok((arms, guards))
+}
+
+impl<'a> Compiler<'a> {
+    /// The Refiner, `(refine …)`: a piece of bad gear picked from the bag
+    /// splits into its scrolls, the piece gone; `(else commands…)` if none
+    /// is. As `(pick-item "Refine what?" (brawl-band (take brawl-band) (give
+    /// fury-scroll) (give leak-scroll)) …)`.
+    pub(super) fn refine(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let sym = |s: &str| Expr::Symbol(s.to_owned(), line);
+        let list = |v| Expr::List(v, line);
+        let bad = |id: &String| self.items.iter().any(|i| i.id == *id && i.bad.is_some());
+        let mut pick = vec![sym("pick-item"), Expr::Str("Refine what?".into(), line)];
+        for gear in self.items.iter().filter(|i| i.burned.iter().any(bad)) {
+            let mut arm = vec![sym(&gear.id), list(vec![sym("take"), sym(&gear.id)])];
+            let scrolls = gear.burned.iter();
+            arm.extend(scrolls.map(|s| list(vec![sym("give"), sym(s)])));
+            pick.push(list(arm));
+        }
+        if pick.len() == 2 {
+            return Err(format!(
+                "line {line}: (refine) needs bad gear in items.lisp"
+            ));
+        }
+        pick.extend(args.iter().cloned());
+        self.stmt(&list(pick))?;
+        Ok(())
+    }
+
+    /// `(pick-item …)` and `(take-items …)`, which `take`s what's picked.
+    pub(super) fn pick(&mut self, head: &str, args: &[Expr], line: Pos) -> Result<(), String> {
+        let take = head == "take-items";
+        // A title first, like "Give what?", instead of "Use what?".
+        let (title, args) = match args.split_first() {
+            Some((Expr::Str(title, _), rest)) => (Some(keep(title)), rest),
+            _ => (None, args),
+        };
+        if args.is_empty() || args.len() > MAX_PICKS {
+            return Err(format!(
+                "line {line}: ({head} …) takes 1 to {MAX_PICKS} items"
+            ));
+        }
+        // The items, for (picked …) to check after, or a branch for
+        // each: (pick-item (apple commands…) (cookie commands…)).
+        // `food` is anything edible. take-items takes what's picked
+        // from the bag first.
+        if !args.iter().all(|arg| matches!(arg, Expr::List(..))) {
+            let mut items = Vec::new();
+            for arg in args {
+                items.extend(self.items_of(arg)?);
+            }
+            self.ops.push(Op::Use {
+                items: keep_all(items),
+                title,
+                otherwise: None,
+                pairs: &[],
+            });
+            if take {
+                self.ops.push(Op::TakePicked);
+            }
+            return Ok(());
+        }
+        // (else commands…) runs if nothing is picked. A branch is
+        // for one item, or a pair, picked one after the other in
+        // either order: ((onigiri fish) commands…).
+        // A branch may be offered only (when …) or (unless …).
+        let (arms, guards) = guarded_arms(args)?;
+        let (mut branches, mut pairs, mut otherwise) = (Vec::new(), Vec::new(), None);
+        let mut guard_of = Vec::new();
+        for (arg, guard) in arms {
+            let Expr::List(parts, line) = arg else {
+                return Err(format!("line {}: expected (item commands…)", arg.pos()));
+            };
+            match parts.split_first() {
+                Some((head, _)) if guard.is_some() && symbol(head) == Ok("else") => {
+                    return Err(format!("line {line}: (else …) can't be guarded"));
+                }
+                Some((Expr::List(..), _)) if guard.is_some() => {
+                    return Err(format!("line {line}: a pair can't be guarded"));
+                }
+                Some((head, body)) if symbol(head) == Ok("else") => otherwise = Some(body),
+                Some((Expr::List(pair, _), body)) => {
+                    let [a, b] = pair.as_slice() else {
+                        return Err(format!("line {line}: a pair is two items"));
+                    };
+                    let (a, b) = (self.item(a)?, self.item(b)?);
+                    if a == b {
+                        return Err(format!("line {line}: a pair is two different items"));
+                    }
+                    pairs.push(((a, b), body));
+                }
+                Some((items, body)) => {
+                    branches.push((self.items_of(items)?, body));
+                    guard_of.push(guard);
+                }
+                None => return Err(format!("line {line}: expected (item commands…)")),
+            }
+        }
+        if branches.is_empty() && pairs.is_empty() {
+            return Err(format!("line {line}: (pick-item …) needs an item"));
+        }
+        // Each item means one thing when picked first.
+        let items: Vec<u16> = branches
+            .iter()
+            .flat_map(|(items, _)| items.clone())
+            .collect();
+        let mut paired: Vec<u16> = Vec::new();
+        for (n, &((a, b), _)) in pairs.iter().enumerate() {
+            if pairs[..n]
+                .iter()
+                .any(|&((c, d), _)| (c, d) == (a, b) || (c, d) == (b, a))
+            {
+                return Err(format!("line {line}: a pair twice"));
+            }
+            for item in [a, b] {
+                if items.contains(&item) {
+                    let id = &self.items[usize::from(item)].id;
+                    return Err(format!("line {line}: {id} is both alone and in a pair"));
+                }
+                if !paired.contains(&item) {
+                    paired.push(item);
+                }
+            }
+        }
+        let none = otherwise.map(|_| self.label());
+        // The items offered, one copy for each way the guards can
+        // go, then on to what was picked.
+        let picked = self.label();
+        let both = keep_all(pairs.iter().map(|&(pair, _)| pair));
+        self.guarded(&guards, &mut |c, offered| {
+            let alone = (branches.iter().zip(&guard_of))
+                .filter(|(_, guard)| guard.is_none_or(|g| offered[g]))
+                .flat_map(|((items, _), _)| items.clone());
+            c.ops.push(Op::Use {
+                items: keep_all(alone.chain(paired.iter().copied())),
+                title,
+                otherwise: none,
+                pairs: both,
+            });
+            c.ops.push(Op::Jump(picked));
+            Ok(())
+        })?;
+        self.place(picked);
+        let end = self.label();
+        for (items, body) in branches {
+            let (next, run) = (self.label(), self.label());
+            let (last, others) = items.split_last().expect("at least one item");
+            for &item in others {
+                self.ops.push(Op::JumpIfPicked {
+                    item,
+                    value: true,
+                    target: run,
+                });
+            }
+            self.ops.push(Op::JumpIfPicked {
+                item: *last,
+                value: false,
+                target: next,
+            });
+            self.place(run);
+            if take {
+                self.ops.push(Op::TakePicked);
+            }
+            self.run(body)?;
+            self.ops.push(Op::Jump(end));
+            self.place(next);
+        }
+        // The first of a pair asks for the second, among those that
+        // go with it.
+        let runs: Vec<u16> = pairs.iter().map(|_| self.label()).collect();
+        for &first in &paired {
+            let next = self.label();
+            self.ops.push(Op::JumpIfPicked {
+                item: first,
+                value: false,
+                target: next,
+            });
+            let with: Vec<(u16, u16)> = pairs
+                .iter()
+                .zip(&runs)
+                .filter_map(|(&((a, b), _), &run)| match first {
+                    _ if a == first => Some((b, run)),
+                    _ if b == first => Some((a, run)),
+                    _ => None,
+                })
+                .collect();
+            self.ops.push(Op::Use {
+                items: keep_all(with.iter().map(|&(item, _)| item)),
+                title: Some(SECOND_TITLE),
+                otherwise: none,
+                pairs: &[],
+            });
+            for (item, run) in with {
+                self.ops.push(Op::JumpIfPicked {
+                    item,
+                    value: true,
+                    target: run,
+                });
+            }
+            self.ops.push(Op::Jump(end));
+            self.place(next);
+        }
+        if !pairs.is_empty() {
+            self.ops.push(Op::Jump(end));
+        }
+        for (((a, b), body), run) in pairs.into_iter().zip(runs) {
+            self.place(run);
+            if take {
+                self.ops.push(Op::Take(a, 1));
+                self.ops.push(Op::Take(b, 1));
+            }
+            self.run(body)?;
+            self.ops.push(Op::Jump(end));
+        }
+        if let (Some(none), Some(body)) = (none, otherwise) {
+            self.place(none);
+            self.run(body)?;
+        }
+        self.place(end);
+        Ok(())
+    }
+
+    /// `(ask "Question?" ("Choice" commands…) …)`.
+    pub(super) fn ask(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        arity("ask", args, line, 3..=usize::MAX)?;
+        let question = keep(ascii(string(&args[0])?, args[0].pos())?);
+        // Each choice, maybe offered only (when …) or (unless …).
+        let (arms, guards) = guarded_arms(&args[1..])?;
+        let end = self.label();
+        let mut branches = Vec::new();
+        for &(option, _) in &arms {
+            let Expr::List(parts, line) = option else {
+                return Err(format!(
+                    "line {}: expected (\"Option\" commands…)",
+                    option.pos()
+                ));
+            };
+            let Some((text, body)) = parts.split_first() else {
+                return Err(format!("line {line}: expected (\"Option\" commands…)"));
+            };
+            let text = keep(ascii(string(text)?, *line)?);
+            branches.push((text, self.label(), body));
+        }
+        // The question and the choices offered right after it, one
+        // copy for each way the guards can go, then the branches.
+        self.guarded(&guards, &mut |c, offered| {
+            let choices = (arms.iter().zip(&branches))
+                .filter(|((_, guard), _)| guard.is_none_or(|g| offered[g]));
+            let choices: Vec<_> = choices
+                .map(|(_, &(text, label, _))| (text, label))
+                .collect();
+            if choices.is_empty() || choices.len() > MAX_CHOICES {
+                return Err(format!("line {line}: asks with 1 to {MAX_CHOICES} choices"));
+            }
+            c.ops.push(Op::Ask(question));
+            for (text, label) in choices {
+                c.ops.push(Op::Choice(text, label));
+            }
+            Ok(())
+        })?;
+        for (_, label, body) in branches {
+            self.place(label);
+            self.run(body)?;
+            self.ops.push(Op::Jump(end));
+        }
+        self.place(end);
+        Ok(())
+    }
+
+    /// `(code "Question?" ((up down …) commands…) … (else commands…))`.
+    pub(super) fn code(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        arity("code", args, line, 2..=usize::MAX)?;
+        let prompt = keep(ascii(string(&args[0])?, args[0].pos())?);
+        let usage = |at| format!("line {at}: expected ((up down …) commands…)");
+        let mut branches: Vec<(Vec<u8>, u16, &[Expr])> = Vec::new();
+        let mut otherwise: &[Expr] = &[];
+        for (i, arm) in args[1..].iter().enumerate() {
+            let Expr::List(parts, at) = arm else {
+                return Err(usage(arm.pos()));
+            };
+            match parts.split_first() {
+                Some((Expr::List(list, at), body)) => {
+                    let code = code(list, *at)?;
+                    if let Some((other, ..)) = branches.first()
+                        && other.len() != code.len()
+                    {
+                        return Err(format!("line {at}: codes here must be as long"));
+                    }
+                    if branches.iter().any(|(other, ..)| *other == code) {
+                        return Err(format!("line {at}: the same code twice"));
+                    }
+                    branches.push((code, self.label(), body));
+                }
+                Some((head, body)) if symbol(head) == Ok("else") && i + 2 == args.len() => {
+                    otherwise = body;
+                }
+                _ => return Err(usage(*at)),
+            }
+        }
+        let Some((first, ..)) = branches.first() else {
+            return Err(format!("line {line}: a code to enter"));
+        };
+        let end = self.label();
+        self.ops.push(Op::Code(prompt, first.len() as u8));
+        for (code, label, _) in &branches {
+            self.ops
+                .push(Op::Key(keep_all(code.iter().copied()), *label));
+        }
+        self.run(otherwise)?;
+        self.ops.push(Op::Jump(end));
+        for (_, label, body) in branches {
+            self.place(label);
+            self.run(body)?;
+            self.ops.push(Op::Jump(end));
+        }
+        self.place(end);
+        Ok(())
+    }
+
+    /// Emits `header` once for each way `guards` can go, under nested ifs:
+    /// `offered[n]` says whether guard `n` holds there. A header doesn't
+    /// fall through to the next.
+    fn guarded(
+        &mut self,
+        guards: &[(&Expr, bool)],
+        header: &mut Header<'a, '_>,
+    ) -> Result<(), String> {
+        fn go<'c>(
+            c: &mut Compiler<'c>,
+            guards: &[(&Expr, bool)],
+            offered: &mut Vec<bool>,
+            header: &mut Header<'c, '_>,
+        ) -> Result<(), String> {
+            let Some(&(cond, unless)) = guards.get(offered.len()) else {
+                return header(c, offered);
+            };
+            let not = c.label();
+            c.cond(cond, unless, not)?;
+            offered.push(true);
+            go(c, guards, offered, header)?;
+            offered.pop();
+            c.place(not);
+            offered.push(false);
+            go(c, guards, offered, header)?;
+            offered.pop();
+            Ok(())
+        }
+        if guards.len() > MAX_GUARDS {
+            return Err(format!(
+                "at most {MAX_GUARDS} (when …) choices in one question"
+            ));
+        }
+        go(self, guards, &mut Vec::new(), header)
+    }
+}

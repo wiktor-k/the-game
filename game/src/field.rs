@@ -4,12 +4,13 @@
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
-    Game, Note, REVEAL,
+    Game, HINT_FADE, Note, REVEAL,
     assets::{self, Sfx},
     cards,
     fishing::Fishing,
     items::{self, Gain},
-    map, menu,
+    map,
+    menu::{self, Menu},
     npc::{self, CastAt, Npc, Pick},
     scaled::Dim,
     skills, spell_fx, ui, within,
@@ -176,6 +177,53 @@ impl Game {
             let _ = self.puffs.push((at, 0));
             self.play(Sfx::Denied);
         }
+    }
+
+    /// Y: a skill at a monster sneaked up on, or a spell at what's ahead.
+    pub(crate) fn press_y(&mut self) {
+        // Sneaked up on a monster: a skill to strike first with, time
+        // stopped while it's chosen; or a spell at what's ahead.
+        match self.monster_ahead() {
+            Some(monster) if !menu::casts(&self.party, true).is_empty() => {
+                let card = assets::MONSTERS[usize::from(monster.1)].card;
+                let no_card = match () {
+                    _ if self.inventory[assets::CARD_CASE] == 0 => Some("Needs the Cards"),
+                    _ if card.is_none() => Some("No card for it."),
+                    _ => None,
+                };
+                self.menu = Some(Menu::sneak(no_card));
+                self.sneaking = Some(monster);
+                self.play(Sfx::Open);
+            }
+            _ => self.cast_ahead(),
+        }
+    }
+
+    /// The action buttons' hint: lit while they'd do something, faded out
+    /// while nothing would, or something else is up.
+    pub(crate) fn update_hints(&mut self, locked: bool) {
+        let free = self.dialogue.is_none()
+            && !locked
+            && self.menu.is_none()
+            && self.pick == Pick::None
+            && self.fishing.is_none()
+            && self.holding.is_none();
+        let (a, y) = match free {
+            true => (self.a_does(), self.y_lit()),
+            false => (false, false),
+        };
+        // X as soon as what came is held up, as it works then (above).
+        let x = self.recent.is_some() && self.dialogue.is_none() && !locked;
+        let fade = self.hints.fade;
+        self.hints = Hints {
+            a,
+            y,
+            x,
+            fade: match a || y || x {
+                true => (fade + 1).min(HINT_FADE),
+                false => fade.saturating_sub(1),
+            },
+        };
     }
 
     /// Y on the field: casts at the first thing ahead, up to three tiles

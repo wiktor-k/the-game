@@ -4,7 +4,7 @@
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
-    Buttons, FOLLOW_GAP, Game, Step,
+    Buttons, FOLLOW_GAP, Game, Step, TICKS_PER_SECOND,
     actor::{self, Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{self, Sfx},
     items::MAX_PARTY,
@@ -30,6 +30,14 @@ const SLIP: i32 = 4;
 /// How fast someone out of line catches up, in sub-pixels per tick: twice
 /// the walking speed.
 const CATCH_UP: i32 = 2 * SPEED;
+
+/// Steps every two ticks running, one and a half a tick, as the party
+/// does unless B is held to walk, as in the newer Chrono Trigger: each a
+/// step of the trail, so those following keep their distance.
+const RUN: [usize; 2] = [1, 2];
+/// Ticks a script's `(lead …)` walks the party at most, in case they
+/// never get there.
+const LEAD_TICKS: u16 = 10 * TICKS_PER_SECOND as u16;
 
 impl Game {
     /// Everyone following gathers on the player, e.g. after a warp.
@@ -176,6 +184,39 @@ impl Game {
     /// shows.
     pub(crate) fn settle(&mut self) {
         self.update_npcs();
+    }
+
+    /// The party's steps this tick: where a script leads, jumping, sliding,
+    /// or as the joystick says; none while something holds them.
+    pub(crate) fn walk_party(&mut self, input: Buttons, held: bool) {
+        let before = self.player.pos;
+        if let Some((to, ticks)) = self.lead {
+            self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
+        } else if held || self.fishing.is_some() || self.holding.is_some() {
+            self.player.walk = 0;
+        } else if let Some((dir, left)) = self.jump {
+            self.jump_step(dir, left);
+        } else if let Some(dir) = self.slide {
+            self.slide_step(dir);
+        } else {
+            self.repeat = None;
+            let steps = if input.b {
+                1
+            } else {
+                RUN[self.tick as usize % 2]
+            };
+            for _ in 0..steps {
+                let from = self.player.pos;
+                self.move_player(input);
+                if self.player.pos != from {
+                    self.record_step();
+                }
+            }
+            // Onto ice, or off again from where it stopped: sliding.
+            if self.player.pos != before && self.on_ice() {
+                self.slide = Some(self.player.dir);
+            }
+        }
     }
 
     pub(crate) fn move_player(&mut self, input: Buttons) {

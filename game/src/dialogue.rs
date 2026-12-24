@@ -9,20 +9,14 @@ use embedded_graphics::{
     primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
 };
 
+use defs::{MAX_CHOICES, MAX_CODE, PAGE_LINES};
+
 use crate::assets::{self, Sheet};
 use crate::ui::{self, CHAR};
 
 const LINES: usize = 3;
-/// Lines in the big window, `(page …)`'s: must match `PAGE_LINES` in the
-/// script compiler, which checks they fit.
-const PAGE_LINES: usize = 9;
 const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
-/// Most choices in a question.
-pub const MAX_CHOICES: usize = 4;
-/// The most buttons in a code: must match `MAX_CODE` in the script
-/// compiler, which checks.
-const MAX_CODE: usize = 8;
 /// Ticks a code entered stays up, its last key seen, before it's tried.
 const CODE_TICKS: u8 = 20;
 /// Looks of a code's keys, by [`crate::flute::note`].

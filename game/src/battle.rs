@@ -199,7 +199,7 @@ const TURN: u32 = 1200;
 /// after what they do, in thirds of their usual wait. An attack and most
 /// spells are normal, defending and items quick; a spell may say
 /// otherwise in `skills.lisp`, up to 8.
-const NORMAL_RANK: u32 = 3;
+const NORMAL_RANK: u32 = defs::NORMAL_RANK as u32;
 const QUICK_RANK: u32 = 2;
 /// Ticks to show what an action did before the next turn.
 const SHOW_TICKS: u16 = 40;

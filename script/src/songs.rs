@@ -1,6 +1,6 @@
 //! `songs.lisp`: songs for the Pan Flute; notes, tunes and codes of buttons.
 
-use defs::{Boost, OnMap, SongEffect};
+use defs::{Boost, MAX_CODE, MAX_NOTES, OnMap, SongEffect};
 
 use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
@@ -26,7 +26,7 @@ pub struct Song {
 pub const NOTES: [&str; 7] = ["down", "left", "right", "up", "a", "x", "y"];
 
 /// The most notes a song has, and the fewest.
-pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=13;
+pub const SONG_NOTES: std::ops::RangeInclusive<usize> = 3..=MAX_NOTES;
 
 /// The flag a song learnt sets, this before its id; and the event an
 /// `(on song …)` runs on, this before the song's id, or a tune's notes.
@@ -41,10 +41,6 @@ pub fn tune_event(notes: &[u8]) -> String {
     let digits: String = notes.iter().map(|&n| char::from(b'0' + n)).collect();
     format!("{SONG_FLAG}{digits}")
 }
-
-/// The most buttons a code has, `(code …)`; must match `MAX_CODE` in the
-/// game's `dialogue.rs`.
-pub const MAX_CODE: usize = 8;
 
 /// The buttons `list` names, see [`NOTES`].
 pub(crate) fn buttons(list: &[Expr], what: &str) -> Result<Vec<u8>, String> {

@@ -114,16 +114,13 @@ const GARDEN: [(&str, &str); 4] = [
 #[path = "build/audio.rs"]
 mod audio;
 
-/// Must match `MAX_NPCS` in `src/lib.rs`.
-const MAX_NPCS: usize = 80;
+use script::{MAX_NPCS, TRANSPARENT};
+
 /// Longest item name: what fits next to the icon and the count in the item
 /// list (only just, with ten or more), and in a "Got" note.
 const MAX_ITEM_NAME: usize = 12;
 
 const TILE: u32 = 16;
-
-/// Must match `TRANSPARENT` in `src/assets.rs`.
-const TRANSPARENT: u16 = 0xF81F;
 
 fn main() {
     println!("cargo:rerun-if-changed=assets");

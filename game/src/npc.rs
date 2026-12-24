@@ -2,7 +2,8 @@
 //! crate at build time. Every NPC runs its script a little each tick, so
 //! scripts never stop the game.
 
-pub use defs::{Aim, Calc, Cmp, Idle, Num, Op};
+use defs::MAX_CHOICES;
+pub use defs::{Aim, Idle, Num, Op};
 
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
@@ -10,7 +11,7 @@ use crate::{
     actor::{Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{CARD_CASE, CHATTER, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     battle::Pose,
-    dialogue::{Dialogue, MAX_CHOICES},
+    dialogue::Dialogue,
     duel::Rules,
     items::{self, Party, Poses, SLOTS, Stats, cursed},
     journal::Journal,
