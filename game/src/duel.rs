@@ -5,6 +5,8 @@
 //! cards it flipped: all of them after a perfect game, every card the
 //! winner's.
 
+pub use defs::Rules;
+
 use core::fmt::Write;
 
 use embedded_graphics::{
@@ -120,28 +122,6 @@ pub fn grown(skill: Skill, most: Skill, wins: u8) -> Skill {
 /// `wins` against them, till the window holds their strongest.
 pub fn window(deck: usize, wins: u8) -> usize {
     usize::from(wins / WINS_A_CARD).min(deck.saturating_sub(WINDOW))
-}
-
-/// The rules a game of cards is played by, any of them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Rules {
-    /// No card changes hands, nor do the player's learn anything.
-    pub friendly: bool,
-    /// Both hands are shown.
-    pub open: bool,
-    /// After a draw it goes on, each with the cards that are theirs on the
-    /// board, till someone wins.
-    pub sudden_death: bool,
-}
-
-#[cfg(test)]
-impl Rules {
-    /// Cards change hands, nothing else.
-    pub const KEEPS: Rules = Rules {
-        friendly: false,
-        open: false,
-        sudden_death: false,
-    };
 }
 
 /// Cards opponents won, to win back: by a hash of who (`save::hash`).

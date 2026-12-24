@@ -1,5 +1,7 @@
 //! Items (defined in `items.lisp`) and the player's stats.
 
+pub use defs::{Bad, Bait, Boost, Curse, Effect, Gain, Growth, Passive, Slot, Spell, Stat};
+
 use core::fmt::Write;
 
 use crate::{
@@ -67,69 +69,6 @@ pub struct ItemDef {
     pub boost: Option<Boost>,
 }
 
-/// Which fish go for a bait.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on items.lisp
-pub enum Bait {
-    /// Any fish.
-    Any,
-    /// Only big ones, from farther.
-    Big,
-}
-
-/// What a dark scroll does to whoever wears it, burned into their weapon.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on items.lisp
-pub enum Curse {
-    /// Techniques cost this many times their MP, in HP, and no MP.
-    Blood(u8),
-    /// One in this many of the HP their blows take comes back at them.
-    Recoil(u8),
-}
-
-/// What a scroll gives whoever wears it, burned into an accessory, where
-/// in a weapon it teaches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on items.lisp
-pub enum Passive {
-    /// At each of their turns in battle, so much in a hundred of their
-    /// most HP or MP back.
-    Hp(u8),
-    Mp(u8),
-    /// This element's damage halved.
-    Resist(Spell),
-    /// A monster's spell bounced back at it, so many times in a hundred.
-    Mirror(u8),
-    /// A dish's boost as a battle starts.
-    Boost(Boost),
-    /// The monsters' HP bars.
-    Scan,
-}
-
-impl Passive {
-    /// In a few words, for the menu.
-    fn write(self, w: &mut impl Write) -> core::fmt::Result {
-        match self {
-            Passive::Hp(n) => write!(w, "HP +{n}% a turn"),
-            Passive::Mp(n) => write!(w, "MP +{n}% a turn"),
-            Passive::Resist(spell) => write!(w, "half {} damage", spell.name()),
-            Passive::Mirror(n) => write!(w, "{n}% of spells bounce"),
-            Passive::Boost(boost) => write!(w, "{} at the start", boost.name()),
-            Passive::Scan => w.write_str("foes' HP bars"),
-        }
-    }
-}
-
-/// What a bad scroll does to whoever wears it, burned into an accessory.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on items.lisp
-pub enum Bad {
-    /// One in this many of their turns in battle, 1 MP lost.
-    Leak(u8),
-    /// So much off a stat, folded into the piece's at build.
-    Stat(Stat, i8),
-}
-
 /// Whether `item` is cursed: a dark scroll burned into it. Worn, it won't
 /// come off.
 pub fn cursed(item: usize) -> bool {
@@ -139,181 +78,20 @@ pub fn cursed(item: usize) -> bool {
         .any(|&s| ITEMS[usize::from(s)].curse.is_some())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Effect {
-    Heal(u16),
-    /// All of one's HP.
-    HealFull,
-    /// So much HP to everyone in the party, see [`use_on`].
-    HealAll(u16),
-    /// A fallen one back on their feet with so much HP; other healing
-    /// doesn't reach the fallen.
-    Revive(u16),
-    /// So much MP to one of the party, standing.
-    Mp(u16),
-    /// Kept for a script to take, like a key.
-    Key,
-    /// Only goes in a weapon's slot, to learn its skill from.
-    Scroll,
-    /// Gets the party away from a battle, not a boss's.
-    Flee,
-    /// Worn in a slot, raising a stat.
-    Equip(Slot, Stat, u16),
-    /// In battle, a spell at one monster.
-    Spell(Spell, u16),
-    /// In battle, so much damage to every monster, whatever its defense
-    /// and element.
-    Blast(u16),
-    /// Planted in a garden, grows so many of an item overnight.
-    Seed(u16, u8),
-    /// Used from the menu, turns into one of these, by how often, out of
-    /// their sum (a card only with the Cards).
-    Random(&'static [(Gain, u8)]),
-    /// Eaten, raises max HP or a stat by so much, for good: like gear, but
-    /// it stays, in battle too.
-    Grow(Growth, u16),
-}
-
-/// What a dish raises for good.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Growth {
-    MaxHp,
-    MaxMp,
-    Stat(Stat),
-}
-
-impl Growth {
-    pub fn label(self) -> &'static str {
-        match self {
-            Growth::MaxHp => "Max HP",
-            Growth::MaxMp => "Max MP",
-            Growth::Stat(stat) => stat.label(),
-        }
+/// A boost's icon, after a dish's effect in the menu, and in battle.
+pub fn boost_icon(boost: Boost) -> &'static Sheet {
+    match boost {
+        Boost::Haste => &BOOST_HASTE,
+        Boost::Guard => &BOOST_GUARD,
+        Boost::Power => &BOOST_POWER,
+        Boost::Regen => &BOOST_REGEN,
+        Boost::Focus => &BOOST_FOCUS,
     }
-
-    /// Short, for lists: "HP", "ATK".
-    pub fn short(self) -> &'static str {
-        match self {
-            Growth::MaxHp => "HP",
-            Growth::MaxMp => "MP",
-            Growth::Stat(stat) => stat.label(),
-        }
-    }
-}
-
-/// What a cooked dish does in battle besides healing, for a few of the
-/// eater's turns.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Boost {
-    /// Turns come twice as often.
-    Haste,
-    /// Half as much defense again.
-    Guard,
-    /// Half as much attack again.
-    Power,
-    /// A tenth of their HP back at each turn.
-    Regen,
-    /// More critical hits.
-    Focus,
-}
-
-impl Boost {
-    /// Its icon, after a dish's effect in the menu, and in battle.
-    pub fn icon(self) -> &'static Sheet {
-        match self {
-            Boost::Haste => &BOOST_HASTE,
-            Boost::Guard => &BOOST_GUARD,
-            Boost::Power => &BOOST_POWER,
-            Boost::Regen => &BOOST_REGEN,
-            Boost::Focus => &BOOST_FOCUS,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Boost::Haste => "Haste",
-            Boost::Guard => "Guard",
-            Boost::Power => "Power",
-            Boost::Regen => "Regen",
-            Boost::Focus => "Focus",
-        }
-    }
-}
-
-/// So much damage to one foe, whatever its defense, each with its own look
-/// and sound.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spell {
-    Fire,
-    Ice,
-    Thunder,
-    Rock,
-}
-
-impl Spell {
-    pub fn name(self) -> &'static str {
-        match self {
-            Spell::Fire => "fire",
-            Spell::Ice => "ice",
-            Spell::Thunder => "thunder",
-            Spell::Rock => "rock",
-        }
-    }
-
-    /// The element it's strong against what's at home in: fire and ice,
-    /// thunder and rock.
-    pub fn opposite(self) -> Spell {
-        match self {
-            Spell::Fire => Spell::Ice,
-            Spell::Ice => Spell::Fire,
-            Spell::Thunder => Spell::Rock,
-            Spell::Rock => Spell::Thunder,
-        }
-    }
-}
-
-/// Where gear is worn, one piece each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Slot {
-    Weapon,
-    Armor,
-    Accessory,
 }
 
 pub const SLOTS: [Slot; 3] = [Slot::Weapon, Slot::Armor, Slot::Accessory];
 
-impl Slot {
-    pub fn name(self) -> &'static str {
-        match self {
-            Slot::Weapon => "Weapon",
-            Slot::Armor => "Armor",
-            Slot::Accessory => "Accessory",
-        }
-    }
-}
-
-/// A stat gear can raise.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stat {
-    Attack,
-    Defense,
-    Speed,
-    /// How likely strikes land, against a foe's; from accessories.
-    Luck,
-}
-
 pub const STATS: [Stat; 4] = [Stat::Attack, Stat::Defense, Stat::Speed, Stat::Luck];
-
-impl Stat {
-    pub fn label(self) -> &'static str {
-        match self {
-            Stat::Attack => "ATK",
-            Stat::Defense => "DEF",
-            Stat::Speed => "SPD",
-            Stat::Luck => "LUK",
-        }
-    }
-}
 
 impl ItemDef {
     /// Whether it's for the whole party at once, not one of them: then
@@ -984,15 +762,4 @@ pub fn use_on(party: &mut [Stats], who: usize, inventory: &mut [u8], item: usize
         let _ = message.push_str("HP is full.");
     }
     message
-}
-
-/// Something gained, for a note: "Got Potion", "Got Slime card".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gain {
-    /// Index into `ITEMS`.
-    Item(usize),
-    /// Index into `CARDS`.
-    Card(usize),
-    /// Cards of more than one kind at once.
-    Cards,
 }

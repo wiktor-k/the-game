@@ -82,7 +82,7 @@ struct State {
 
 /// What `n` comes to in `state`.
 fn num(n: &Num, state: &State) -> u32 {
-    let leaf = |n: &Num| match *n {
+    let leaf = |n: Num| match n {
         Num::Int(n) => n,
         Num::Money => state.gold,
         Num::Grade => 0,
@@ -99,7 +99,7 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
     for _ in 0..1000 {
         let jump = match &script.ops[pc] {
             Op::Say(text) | Op::Think(text) | Op::Page(text) => {
-                said.push(text.clone());
+                said.push(text.to_string());
                 None
             }
             Op::Set(f) | Op::Clear(f) => {
@@ -140,7 +140,10 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
                 value,
                 target,
             } => ((state.picked == *item) == *value).then_some(*target),
-            Op::Warp { map, point } | Op::WakeAt { map, point } => {
+            Op::Warp(n) | Op::WakeAt(n) => {
+                let Name::Place { map, point } = &script.names[usize::from(*n)] else {
+                    panic!("{:?}", script.names);
+                };
                 said.push(format!("warp {map} {point}"));
                 None
             }
@@ -155,7 +158,7 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
                 state.cursed = false;
                 None
             }
-            Op::OneOf(n) => Some(pc + 1 + state.one_of.min(usize::from(*n) - 1)),
+            Op::OneOf(n) => Some((pc + 1 + state.one_of.min(usize::from(*n) - 1)) as u16),
             Op::TakePicked => {
                 state.items[state.picked as usize] -= 1;
                 None
@@ -186,7 +189,7 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
                 target,
             } => (cmp.holds(num(left, state), num(right, state)) == *value).then_some(*target),
             Op::Ask(text) => {
-                said.push(text.clone());
+                said.push(text.to_string());
                 match &script.ops[pc + 1 + state.answer] {
                     Op::Choice(_, target) => Some(*target),
                     other => panic!("expected a choice, got {other:?}"),
@@ -226,7 +229,7 @@ fn run(script: &Script, entry: usize, state: &mut State) -> Vec<String> {
             Op::End => return said,
             _ => None,
         };
-        pc = jump.unwrap_or(pc + 1);
+        pc = jump.map_or(pc + 1, usize::from);
     }
     panic!("didn't end");
 }
@@ -365,7 +368,7 @@ fn thoughts() {
         defs(),
     )
     .unwrap();
-    assert!(script.ops.contains(&Op::Think("Heavy, in Ashby.".into())));
+    assert!(script.ops.contains(&Op::Think("Heavy, in Ashby.")));
     let wrong = monsters_of(
         r#"(monster m "M" "Slime" (hp 1) (attack 1) (defense 1) (speed 1) (ap 1) (gold 1) (on turn (think "Hm")))"#,
     );
@@ -613,8 +616,8 @@ fn arithmetic() {
         talk(src, &mut state),
         ["40 gold", "right", "rounds down", "what's left"]
     );
-    let by_0 = Num::Calc(Calc::Div, Box::new(Num::Int(1)), Box::new(Num::Int(0)));
-    assert_eq!(by_0.value(&|n| num(n, &state)), None);
+    let by_0 = Num::Calc(Calc::Div, &Num::Int(1), &Num::Int(0));
+    assert_eq!(by_0.value(&|n| num(&n, &state)), None);
     let script = compile(
         "(on interact (give-money (- (money) 5)))",
         &mut Flags::default(),
@@ -622,8 +625,8 @@ fn arithmetic() {
     )
     .unwrap();
     assert_eq!(
-        script.ops[script.talk.unwrap()].to_rust(),
-        "Op::GiveGold(Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5)))"
+        script.ops[script.talk.unwrap()],
+        Op::GiveGold(Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5)))
     );
 }
 
@@ -777,7 +780,7 @@ fn card_and_redeeming() {
     let list = list.unwrap();
     assert_eq!(
         (list[0].kind, list[1].kind),
-        (SkillKind::Card, SkillKind::Redeem { of: 0 })
+        (Kind::Card, Kind::Redeem { of: 0 })
     );
     assert_eq!((list[1].mp, list[1].rank, list[1].learn), (1, 2, 0));
     let err = |src: &str| skills(src).unwrap_err();
@@ -788,7 +791,7 @@ fn card_and_redeeming() {
     // Scan★ the same, beside Scan.
     let scan = r#"(scan s "S" (mp 1) (learn 9) (master 6) "S.")"#;
     let list = skills(&format!(r#"{scan} (reveal r "S" (of s) (mp 1) "R.")"#)).unwrap();
-    assert_eq!(list[1].kind, SkillKind::Reveal { of: 0 });
+    assert_eq!(list[1].kind, Kind::Reveal { of: 0 });
     assert!(
         err(&format!(r#"{card} (reveal r "S" (of c) (mp 1) "R.")"#)).contains("isn't a scan skill")
     );
@@ -799,7 +802,7 @@ fn card_and_redeeming() {
 #[test]
 fn stealing() {
     let list = skills(r#"(steal s "S" (mp 2) (learn 9) (master 99) "S.")"#).unwrap();
-    assert_eq!(list[0].kind, SkillKind::Steal);
+    assert_eq!(list[0].kind, Kind::Steal);
     let better = Master::Better {
         points: 99,
         power: 100,
@@ -868,7 +871,7 @@ fn monster_flags_turns_and_reactions() {
         .position(|op| *op == Op::Spell(Spell::Rock, 60))
         .unwrap()
         + 1;
-    assert_eq!(self_jump, Some(after), "to after the when");
+    assert_eq!(self_jump.map(usize::from), Some(after), "to after the when");
     assert!(m.script.hit.is_some());
     assert!(m.script.casts[Spell::Ice as usize].is_some());
     assert!(m.script.casts[Spell::Fire as usize].is_none());
@@ -999,13 +1002,13 @@ fn guarded_choices() {
     // Items to pick the same way.
     let src = r#"(on interact (pick-item (when ready (potion (say "p"))) (medipack (say "m"))))"#;
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    let offered: Vec<&Vec<u16>> = (script.ops.iter())
-        .filter_map(|op| match op {
+    let offered: Vec<&[u16]> = (script.ops.iter())
+        .filter_map(|op| match *op {
             Op::Use { items, .. } => Some(items),
             _ => None,
         })
         .collect();
-    assert_eq!(offered, [&vec![0, 1], &vec![1]]);
+    assert_eq!(offered, [&[0, 1][..], &[1]]);
     let pair = r#"(on interact (pick-item (when ready ((potion medipack) (say "p")))))"#;
     assert!(err(pair).contains("pair"));
 }
@@ -1056,10 +1059,6 @@ fn character_list() {
     assert!(script.ops.contains(&Op::Cast(3)));
     assert!(script.ops.contains(&Op::HealAlly(9)));
     assert!(script.ops.contains(&Op::HealAllies(4)));
-    assert_eq!(
-        Op::Spell(Spell::Ice, 5).to_rust(),
-        "Op::Spell(Spell::Ice, 5)"
-    );
     assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
     // What it makes of an element: one at most, a scroll to cast.
     let src = r#"(monster f "F" "F" (hp 9) (speed 1) (absorb fire))"#;
@@ -1102,10 +1101,7 @@ fn character_list() {
     let starts: Vec<&str> = script.items.iter().map(|(i, _)| i.as_str()).collect();
     assert_eq!(starts, ["medipack", "potion"]);
     let at = script.items[0].1;
-    assert_eq!(
-        script.ops[at..at + 2],
-        [Op::EndBattle, Op::Trigger("yum".into())]
-    );
+    assert_eq!(script.ops[at..at + 2], [Op::EndBattle, Op::Trigger("yum")]);
     let twice = r#"(monster a "A" "A" (hp 9) (speed 1) (on item potion) (on item potion))"#;
     assert!(monsters_of(twice).unwrap_err().contains("defined twice"));
     let sweet = r#"(monster a "A" "A" (hp 9) (speed 1) (on item cake))"#;
@@ -1215,10 +1211,7 @@ fn casting_spells() {
     else {
         panic!("{:?}", script.ops[3]);
     };
-    assert_eq!(
-        (spells.as_slice(), scrolls.as_slice()),
-        (&[0, 1][..], &[3][..])
-    );
+    assert_eq!((*spells, *scrolls), (&[0, 1][..], &[3][..]));
     assert!(otherwise.is_some());
     let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
     assert!(err("(on interact (take-spell (fury)))").contains("no spell fury"));
@@ -1239,7 +1232,7 @@ fn a_section_per_spell() {
     let script = compile(src, &mut flags, defs()).unwrap();
     let (_, ask) = script.events[0];
     assert_eq!(script.events[0].0, CAST_EVENT);
-    assert_eq!(script.ops[0], Op::Jump(ask));
+    assert_eq!(script.ops[0], Op::Jump(ask as u16));
     let Op::AskCast {
         spells,
         scrolls,
@@ -1248,11 +1241,8 @@ fn a_section_per_spell() {
     else {
         panic!("{:?}", script.ops[ask]);
     };
-    assert_eq!(
-        (spells.as_slice(), scrolls.as_slice()),
-        (&[0, 1][..], &[3][..])
-    );
-    assert_eq!(script.ops[*otherwise], Op::Say("no".into()));
+    assert_eq!((*spells, *scrolls), (&[0, 1][..], &[3][..]));
+    assert_eq!(script.ops[usize::from(*otherwise)], Op::Say("no"));
     let Op::JumpIfPicked {
         item: 1,
         value: true,
@@ -1261,7 +1251,7 @@ fn a_section_per_spell() {
     else {
         panic!("{:?}", script.ops[ask + 2]);
     };
-    assert_eq!(script.ops[target], Op::Say("grow".into()));
+    assert_eq!(script.ops[usize::from(target)], Op::Say("grow"));
     let err = |src: &str| compile(src, &mut Flags::default(), defs()).unwrap_err();
     assert!(err("(on cast rock) (on cast rock)").contains("twice"));
     assert!(err("(on cast else)").contains("needs an (on cast spell"));
@@ -1349,7 +1339,7 @@ fn props_are_words() {
     let mut flags = Flags::default();
     let script = compile(src, &mut flags, defs).unwrap();
     assert_eq!(flags.names(), ["here:a-dry", "here:b-dry"]);
-    assert!(script.ops.contains(&Op::Say("Hi from Ashby".into())));
+    assert!(script.ops.contains(&Op::Say("Hi from Ashby")));
     assert!(script.ops.contains(&Op::Wait(3)));
     // A code's branches come after what's run if it's wrong.
     let code = "(on interact (code \"?\" ((up a) (set b)) (else (set c))))";
@@ -1357,8 +1347,8 @@ fn props_are_words() {
     assert_eq!(
         code.ops,
         [
-            Op::Code("?".into(), 2),
-            Op::Key(vec![3, 4], 4),
+            Op::Code("?", 2),
+            Op::Key(&[3, 4], 4),
             Op::Set(0),
             Op::Jump(6),
             Op::Set(1),
@@ -1438,17 +1428,13 @@ fn doors_ask_for_an_item_when_walked_into() {
     )
     .unwrap();
     assert_eq!(script.touch, Some(0));
-    let only = |items: Vec<u16>| Op::Use {
-        items,
+    let only = Op::Use {
+        items: &[0],
         title: None,
         otherwise: None,
-        pairs: vec![],
+        pairs: &[],
     };
-    assert_eq!(script.ops[0], only(vec![0]));
-    assert_eq!(
-        only(vec![1]).to_rust(),
-        "Op::Use { items: &[1], title: None, otherwise: None, pairs: &[] }"
-    );
+    assert_eq!(script.ops[0], only);
     assert!(err("(on bump (say \"Hi\"))").contains("(on touch …)"));
 }
 
@@ -1482,17 +1468,16 @@ fn skills_scrolls_slots_and_affinity() {
     assert_eq!((list[0].rank, list[1].rank), (NORMAL_RANK, 2));
     assert!(skills(r#"(spell x "X" (fire 1) (mp 1) (learn 1) (rank 9) "")"#).is_err());
     assert!(skills(r#"(gain x "X" (attack 1) (learn 1) (rank 2) "")"#).is_err());
-    assert_eq!(list[0].kind, SkillKind::Spell(Spell::Fire, 40));
+    assert_eq!(list[0].kind, Kind::Spell(Spell::Fire, 40));
     let tech = skills(r#"(tech cut "Cut" (hit 150) (mp 3) (learn 120) (rank 2) "Swift.")"#);
     let tech = &tech.unwrap()[0];
     assert_eq!(
         (tech.kind, tech.mp, tech.rank),
-        (SkillKind::Tech(150, Reach::One), 3, 2)
+        (Kind::Tech(150, Reach::One), 3, 2)
     );
-    assert_eq!(tech.kind.to_rust(), "Kind::Tech(150, Reach::One)");
     // A line or a zone, and how.
     let wide = skills(r#"(tech w "W" (hit 110) (zone spin) (mp 6) (learn 1) "")"#);
-    assert_eq!(wide.unwrap()[0].kind, SkillKind::Tech(110, Reach::Spin));
+    assert_eq!(wide.unwrap()[0].kind, Kind::Tech(110, Reach::Spin));
     assert!(skills(r#"(tech w "W" (hit 1) (zone dash) (mp 1) (learn 1) "")"#).is_err());
     assert!(skills(r#"(spell w "W" (fire 1) (line dash) (mp 1) (learn 1) "")"#).is_err());
     // A double: a technique reaching more than one, and a spell.
@@ -1501,7 +1486,7 @@ fn skills_scrolls_slots_and_affinity() {
             (tech q "Q" (hit 1) (mp 1) (learn 1) "")"#;
     let with = |double: &str| skills(&format!("{src} {double}"));
     let doubles = with(r#"(double fc "FC" (of c f) (hit 150) (rank 5) "")"#).unwrap();
-    let expected = SkillKind::Double {
+    let expected = Kind::Double {
         hit: 150,
         tech: 1,
         spell: 0,
@@ -1557,7 +1542,7 @@ fn skills_scrolls_slots_and_affinity() {
     );
     assert_eq!(
         star.kind,
-        SkillKind::Star {
+        Kind::Star {
             of: 0,
             spread: Spread::Zone,
             power: 100,
@@ -1574,14 +1559,13 @@ fn skills_scrolls_slots_and_affinity() {
         assert!(master(wrong).is_err(), "{wrong}");
     }
     assert_eq!((list[0].mp, list[0].learn), (6, 150));
-    assert_eq!(list[1].kind, SkillKind::Heal(30));
-    assert_eq!(list[2].kind, SkillKind::Gain(Growth::MaxHp, 15));
-    assert_eq!(list[2].kind.to_rust(), "Kind::Gain(Growth::MaxHp, 15)");
+    assert_eq!(list[1].kind, Kind::Heal(30));
+    assert_eq!(list[2].kind, Kind::Gain(Growth::MaxHp, 15));
     assert!(skills(r#"(gain x "X" (luck 1) (learn 1) "")"#).is_err());
     assert!(skills(r#"(spell x "X" (fire 1) (learn 1) "")"#).is_err());
     let scroll = items(r#"(item p "Power Scroll" "s.png" scroll "" (teaches power))"#).unwrap();
     assert_eq!(
-        (scroll[0].effect.clone(), scroll[0].teaches.as_deref()),
+        (scroll[0].effect, scroll[0].teaches.as_deref()),
         (Effect::Scroll, Some("power"))
     );
     assert!(
@@ -1697,8 +1681,8 @@ fn playing_cards() {
     )
     .unwrap();
     let game = Op::Cards {
-        who: "mira".into(),
-        deck: vec![0, 1, 0],
+        who: "mira",
+        deck: &[0, 1, 0],
         skill: (2, 2),
         rules: Rules {
             friendly: true,
@@ -1707,10 +1691,6 @@ fn playing_cards() {
         },
     };
     assert_eq!(script.ops[0], game);
-    assert_eq!(
-        game.to_rust(),
-        r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: (2, 2), rules: Rules { friendly: true, open: true, sudden_death: false } }"#
-    );
     let script = compile(
         "(on interact (cards ben (deck slime-card) sudden-death))",
         &mut Flags::default(),
@@ -1798,14 +1778,13 @@ fn offering_an_item_runs_its_branch() {
 fn offering_food_by_another_name() {
     let src = r#"(on interact (pick-item "Give what?" (food (say "Yum."))) (say "Bye."))"#;
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    let title = Some("Give what?".to_string());
     assert_eq!(
         script.ops[0],
         Op::Use {
-            items: vec![0, 1],
-            title,
+            items: &[0, 1],
+            title: Some("Give what?"),
             otherwise: None,
-            pairs: vec![]
+            pairs: &[]
         }
     );
     for (picked, said) in [
@@ -1829,10 +1808,10 @@ fn offering_food_by_another_name() {
     assert_eq!(
         script.ops[0],
         Op::Use {
-            items: vec![0, 1],
+            items: &[0, 1],
             title: None,
             otherwise: None,
-            pairs: vec![]
+            pairs: &[]
         }
     );
     assert!(err(r#"(on interact (pick-item "Give what?"))"#).contains("takes 1 to"));
@@ -1926,7 +1905,7 @@ fn scene_commands() {
                    (fight villain slime deadly) (fight villain slime))";
     let ops = compile(src, &mut Flags::default(), defs()).unwrap().ops;
     let fight = |deadly| Op::Fight {
-        npc: "villain".into(),
+        npc: "villain",
         monster: 0,
         deadly,
     };
@@ -1936,20 +1915,15 @@ fn scene_commands() {
             Op::Run(Dir::Left, 3),
             Op::Stance(Some(Pose::Down)),
             Op::Stance(None),
-            Op::Camera(Some("girl".into())),
+            Op::Camera(Some("girl")),
             Op::Camera(None),
-            Op::Music(Some("28 - Tension".into())),
+            Op::Music(Some(0)),
             Op::Music(None),
-            Op::Trigger("chase".into()),
+            Op::Trigger("chase"),
             fight(true),
             fight(false),
         ]
     );
-    assert_eq!(
-        Op::Stance(Some(Pose::Attack)).to_rust(),
-        "Op::Stance(Some(Pose::Attack))"
-    );
-    assert_eq!(Op::Camera(None).to_rust(), "Op::Camera(None)");
     // The party stood for a scene.
     let ops = compile(
         "(on start (spread) (turn-to rin))",
@@ -1970,14 +1944,9 @@ fn scales_cards_and_poses() {
     let src =
         "(on interact (pose attack) (give-cards) (shop-scales (medipack 8) (key 40)) (pose stand))";
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    assert!(script.ops.contains(&Op::ScaleShop(vec![(1, 8), (2, 40)])));
+    assert!(script.ops.contains(&Op::ScaleShop(&[(1, 8), (2, 40)])));
     assert!(script.ops.contains(&Op::GiveCards));
     assert!(script.ops.contains(&Op::Pose(Some(Pose::Attack))));
-    assert_eq!(Op::Pose(None).to_rust(), "Op::Pose(None)");
-    assert_eq!(
-        Op::ScaleShop(vec![(1, 8)]).to_rust(),
-        "Op::ScaleShop(&[(1, 8)])"
-    );
     assert!(err("(on interact (shop-scales medipack))").contains("(item price)"));
     assert!(err("(on interact (shop-scales (band 1)))").contains("no shop sells"));
     assert!(err("(on interact (pose dance))").contains("stand, attack or cheer"));
@@ -2002,7 +1971,7 @@ fn refining_bad_gear() {
     assert!(
         ops.iter()
             .any(|op| matches!(op, Op::Use { items, title: Some(t), .. }
-            if items == &[bad] && t == "Refine what?"))
+            if *items == [bad] && *t == "Refine what?"))
     );
     for op in [Op::Take(bad, 1), Op::Give(fury, 1), Op::Give(leak, 1)] {
         assert!(ops.contains(&op), "{op:?} in {ops:?}");
@@ -2014,23 +1983,15 @@ fn refining_bad_gear() {
 #[test]
 fn shops_sell_priced_items() {
     let script = compile("(on interact (shop potion))", &mut Flags::default(), defs()).unwrap();
-    assert!(script.ops.contains(&Op::Shop(vec![(0, 30)])));
+    assert!(script.ops.contains(&Op::Shop(&[(0, 30)])));
     let src = "(on interact (shop (potion 1) (medipack 5) potion))";
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    assert!(
-        script
-            .ops
-            .contains(&Op::Shop(vec![(0, 1), (1, 5), (0, 30)]))
-    );
+    assert!(script.ops.contains(&Op::Shop(&[(0, 1), (1, 5), (0, 30)])));
     assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
     assert!(err("(on interact (refine))").contains("needs bad gear"));
     assert!(err("(on interact (shop band))").contains("no shop sells"));
     assert!(err("(on interact (shop (band 5)))").contains("no shop sells"));
     assert!(err("(on interact (shop (medipack 0)))").contains("1..=9999"));
-    assert_eq!(
-        Op::Shop(vec![(0, 30), (3, 1)]).to_rust(),
-        "Op::Shop(&[(0, 30), (3, 1)])"
-    );
     assert_eq!(
         err("(on interact (shop medipack))"),
         "line 1:20: medipack has no (price n) in items.lisp: give it one, (medipack price)"
@@ -2048,23 +2009,19 @@ fn item_list() {
     let items = items(ITEMS).unwrap();
     assert_eq!(items[1].effect, Effect::HealFull);
     let all = super::items(r#"(item tea "Tea" "t.png" (heal-all 20) "Warm.")"#).unwrap();
-    assert_eq!(all[0].effect.to_rust(), "Effect::HealAll(20)");
+    assert_eq!(all[0].effect, Effect::HealAll(20));
     let up = super::items(r#"(item herb "Herb" "h.png" (revive 30) "Wakes.")"#).unwrap();
-    assert_eq!(up[0].effect.to_rust(), "Effect::Revive(30)");
-    assert_eq!(items[0].effect.to_rust(), "Effect::Heal(30)");
+    assert_eq!(up[0].effect, Effect::Revive(30));
+    assert_eq!(items[0].effect, Effect::Heal(30));
     assert!(
         super::items(r#"(item x "X" "x.png" (fly) "")"#)
             .unwrap_err()
             .starts_with("line 1:21: expected (heal hp), (heal full), (heal-all hp)")
     );
     let bomb = super::items(r#"(item bomb "Bomb" "b.png" flee "Poof.")"#).unwrap();
-    assert_eq!(bomb[0].effect.to_rust(), "Effect::Flee");
+    assert_eq!(bomb[0].effect, Effect::Flee);
     let scroll = super::items(r#"(item s "Scroll" "s.png" (thunder 50) "Zap.")"#).unwrap();
     assert_eq!(scroll[0].effect, Effect::Spell(Spell::Thunder, 50));
-    assert_eq!(
-        scroll[0].effect.to_rust(),
-        "Effect::Spell(Spell::Thunder, 50)"
-    );
     let katana = &super::items(
         r#"(item katana "Katana" "k.png" (weapon (attack 4)) "Sharp.")
                (item boots "Boots" "b.png" (accessory (speed 2)) "Fast.")"#,
@@ -2075,15 +2032,15 @@ fn item_list() {
         Effect::Equip(Slot::Weapon, Stat::Attack, 4)
     );
     assert_eq!(
-        katana[1].effect.to_rust(),
-        "Effect::Equip(Slot::Accessory, Stat::Speed, 2)"
+        katana[1].effect,
+        Effect::Equip(Slot::Accessory, Stat::Speed, 2)
     );
     // Luck from an accessory only.
     assert!(super::items(r#"(item x "X" "x.png" (armor (luck 2)) "")"#).is_err());
     let lucky = super::items(r#"(item x "X" "x.png" (accessory (luck 2)) "")"#).unwrap();
     assert_eq!(
-        lucky[0].effect.to_rust(),
-        "Effect::Equip(Slot::Accessory, Stat::Luck, 2)"
+        lucky[0].effect,
+        Effect::Equip(Slot::Accessory, Stat::Luck, 2)
     );
     let also = super::items(r#"(item x "X" "x.png" (accessory (speed 1) (luck 3)) "")"#);
     assert_eq!(also.unwrap()[0].also, Some((Stat::Luck, 3)));
@@ -2156,7 +2113,6 @@ fn sections_and_movement() {
         script.ops,
         [Op::Walk(Dir::Left, 2), Op::Wait(60), Op::Jump(0), Op::End]
     );
-    assert_eq!(script.ops[0].to_rust(), "Op::Walk(Dir::Left, 2)");
 }
 
 #[test]

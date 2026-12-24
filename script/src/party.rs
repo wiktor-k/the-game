@@ -1,9 +1,8 @@
 //! `party.lisp`: who can be in the party.
 
-use crate::{
-    read::{Expr, ascii, form, int, read, string, symbol},
-    skills::Spell,
-};
+use defs::Spell;
+
+use crate::read::{Expr, ascii, form, int, read, string, symbol};
 
 /// A character who can be in the party.
 #[derive(Debug, Clone, PartialEq, Eq)]

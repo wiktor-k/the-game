@@ -34,6 +34,8 @@ mod testing;
 #[cfg(test)]
 mod tests;
 
+pub use defs::*;
+
 pub use anims::*;
 pub use cards::*;
 pub use compile::*;

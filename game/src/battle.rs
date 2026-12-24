@@ -3,6 +3,8 @@
 //! player. Turns come in an order set by speed, like in Final Fantasy X; a
 //! column on the right shows who's next.
 
+pub use defs::{Affinity, Pose};
+
 use core::fmt::Write;
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
@@ -15,13 +17,16 @@ use crate::{
         ANIM_BLAST, ANIM_BOOST, ANIM_HEAL, ANIM_MIRROR, ANIM_REVIVE, ANIM_SLASH, ANIM_STEAL,
         CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
         EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_FIRE, FX_ICE, FX_ROCK, FX_SHIELD, FX_SMOKE, FX_THUNDER,
-        GOLD, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SKILL_COUNT, SKILLS, SLEEPY,
-        SONGS, SPELL_ANIMS, Sfx, Sheet,
+        GOLD, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL, SKILL_COUNT, SKILLS,
+        SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
     flute::{self, SongEffect},
-    items::{self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Passive, Slot, Spell, Stat},
+    items::{
+        self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Passive, Slot, Spell, Stat,
+        boost_icon,
+    },
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Op},
     skills::{self, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, heals, heals_all},
@@ -84,14 +89,6 @@ pub struct MonsterDef {
     /// At once whenever any blow hurts it, `(on hurt …)`: no actions.
     pub hurt: Option<u16>,
     pub dead: Option<u16>,
-}
-
-/// What a monster makes of an element: nothing, or HP. The opposite element
-/// does twice the damage to one immune, three times to one that absorbs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Affinity {
-    Immune,
-    Absorb,
 }
 
 /// What a scroll leaves on a monster it hurt, for some of its turns: it
@@ -659,15 +656,6 @@ pub struct Look {
     pub trail: [Option<Point>; 2],
     /// A boss just hit: which of its [`MonsterDef::flinch`] frames shows.
     pub flinch: Option<u32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pose {
-    Stand,
-    Attack,
-    Down,
-    /// Arms up: cheering, casting, or holding something up.
-    Cheer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2345,7 +2333,7 @@ impl Battle {
         let play = self.play(&played);
         (played.cuts, played.end) = (play.cuts(), play.end());
         let sound = play.cues(0).find_map(|beat| match beat {
-            Beat::Sound(sfx) => Some(sfx),
+            Beat::Sound(n) => Some(SFX_ALL[usize::from(n)]),
             _ => None,
         });
         (Phase::Act(Act::Play(played), 0), sound)
@@ -3164,7 +3152,7 @@ impl Battle {
         let mut sound = None;
         for cue in play.cues(ticks) {
             match cue {
-                Beat::Sound(sfx) => sound = Some(sfx),
+                Beat::Sound(n) => sound = Some(SFX_ALL[usize::from(n)]),
                 Beat::Shake(ticks) => self.shake = ticks.into(),
                 Beat::Flash => self.flash = FLASH_TICKS,
                 _ => {}
@@ -5249,9 +5237,7 @@ impl Battle {
             // last line.
             if let Some(boost) = def.boost {
                 let last = at + Point::new(0, (rows as i32 - 1) * line);
-                boost
-                    .icon()
-                    .draw_fit(d, last + Point::new(0, -1), Size::new(12, 12))?;
+                boost_icon(boost).draw_fit(d, last + Point::new(0, -1), Size::new(12, 12))?;
                 ui::text(
                     d,
                     boost.name(),

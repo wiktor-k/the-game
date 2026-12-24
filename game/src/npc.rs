@@ -2,6 +2,8 @@
 //! crate at build time. Every NPC runs its script a little each tick, so
 //! scripts never stop the game.
 
+pub use defs::{Aim, Calc, Cmp, Idle, Num, Op};
+
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -10,7 +12,7 @@ use crate::{
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
     duel::Rules,
-    items::{self, Party, Poses, SLOTS, Spell, Stats, cursed},
+    items::{self, Party, Poses, SLOTS, Stats, cursed},
     journal::Journal,
     map::{Map, TILE},
     skills,
@@ -33,416 +35,6 @@ const RUN_SPEED: i32 = 3 * SUBPX / 2;
 pub const FLASH_TICKS: u8 = 6;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 const MAX_OPS_PER_TICK: usize = 64;
-
-/// A number: a constant, the money there is, how many of an item are in
-/// the bag, or two worked out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on the scripts
-pub enum Num {
-    Int(u32),
-    Money,
-    /// How well the last song on the Pan Flute was played, see
-    /// [`crate::melody::Grade::points`].
-    Grade,
-    Count(u16),
-    /// A monster's: its turn, from 1.
-    Turn,
-    /// A monster's, in `(on hit …)`: the damage of the blow that hit it.
-    Damage,
-    Calc(Calc, &'static Num, &'static Num),
-}
-
-impl Num {
-    /// What it comes to, `leaf` saying what each number not worked out
-    /// is; `None` for a division by 0.
-    pub(crate) fn value(self, leaf: &impl Fn(Num) -> u32) -> Option<u32> {
-        match self {
-            Num::Calc(calc, a, b) => calc.apply(a.value(leaf)?, b.value(leaf)?),
-            n => Some(leaf(n)),
-        }
-    }
-}
-
-/// Working two numbers out: never below 0 nor past the most there can be;
-/// a division rounds down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on the scripts
-pub enum Calc {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Rem,
-}
-
-impl Calc {
-    /// `a` and `b` worked out; `None` for a division by 0.
-    fn apply(self, a: u32, b: u32) -> Option<u32> {
-        match self {
-            Calc::Add => Some(a.saturating_add(b)),
-            Calc::Sub => Some(a.saturating_sub(b)),
-            Calc::Mul => Some(a.saturating_mul(b)),
-            Calc::Div => a.checked_div(b),
-            Calc::Rem => a.checked_rem(b),
-        }
-    }
-}
-
-/// Whom a monster's action is at, instead of as usual: the last of the
-/// party to attack it, the last to give it an item, or anyone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on the scripts
-pub enum Aim {
-    Last,
-    Giver,
-    Random,
-}
-
-/// How a condition compares two numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // which are made depends on the scripts
-pub enum Cmp {
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Eq,
-}
-
-impl Cmp {
-    /// Whether `a` compares so to `b`.
-    pub(crate) fn holds(self, a: u32, b: u32) -> bool {
-        match self {
-            Cmp::Lt => a < b,
-            Cmp::Le => a <= b,
-            Cmp::Gt => a > b,
-            Cmp::Ge => a >= b,
-            Cmp::Eq => a == b,
-        }
-    }
-}
-
-/// See `script::Op`.
-#[derive(Clone, Copy, Debug)]
-#[allow(dead_code)] // which ops are created depends on the scripts
-pub enum Op {
-    Say(&'static str),
-    /// Said in a thought bubble, read by Scan.
-    Think(&'static str),
-    /// Lines in a big window, `\n` between them.
-    Page(&'static str),
-    Walk(Dir, u8),
-    Run(Dir, u8),
-    Face(Dir),
-    FacePlayer,
-    Wait(u16),
-    Set(u16),
-    Clear(u16),
-    Give(u16, u8),
-    /// A card and how many; only with the Cards (`card-case`).
-    GiveCard(u16, u8),
-    Take(u16, u8),
-    JumpIf {
-        flag: u16,
-        value: bool,
-        target: u16,
-    },
-    JumpIfHas {
-        item: u16,
-        count: u8,
-        value: bool,
-        target: u16,
-    },
-    JumpIfMember {
-        member: u16,
-        value: bool,
-        target: u16,
-    },
-    /// Jump to `target` if someone in the party wearing `item` equals
-    /// `value`.
-    JumpIfWorn {
-        item: u16,
-        value: bool,
-        target: u16,
-    },
-    JumpIfPicked {
-        item: u16,
-        value: bool,
-        target: u16,
-    },
-    JumpIfWon {
-        value: bool,
-        target: u16,
-    },
-    /// Whether the player has the Cards and a hand's worth of cards.
-    JumpIfCards {
-        value: bool,
-        target: u16,
-    },
-    /// Whether the player has every card there is, or `card` if given.
-    JumpIfAllCards {
-        card: Option<u16>,
-        value: bool,
-        target: u16,
-    },
-    /// Monsters' only, see `Battle`.
-    EndBattle,
-    /// Every NPC on the map with an `(on event name …)` runs it: from a
-    /// map's script once this tick's scripts have run, from a monster's
-    /// once the battle's over.
-    Trigger(&'static str),
-    JumpIfLost {
-        value: bool,
-        target: u16,
-    },
-    /// Jump to `target` if the leader standing on it, a place on the map,
-    /// equals `value`.
-    JumpIfOn {
-        value: bool,
-        target: u16,
-    },
-    JumpIfFull {
-        value: bool,
-        target: u16,
-    },
-    /// Jump to `target` if anyone in the party wearing something cursed
-    /// equals `value`.
-    JumpIfCursed {
-        value: bool,
-        target: u16,
-    },
-    /// Takes off anything cursed the party wears, into the bag.
-    LiftCurse,
-    JumpIfChance {
-        percent: u8,
-        value: bool,
-        target: u16,
-    },
-    /// Monsters' only, like the ones below: see `Battle::decide`.
-    JumpIfAlone {
-        turns: u8,
-        value: bool,
-        target: u16,
-    },
-    JumpIfHpBelow {
-        percent: u8,
-        value: bool,
-        target: u16,
-    },
-    /// A monster's own flags: set, cleared, or jump to `target` if it
-    /// being set equals `value`.
-    SetSelf(u8),
-    ClearSelf(u8),
-    JumpIfSelf {
-        flag: u8,
-        value: bool,
-        target: u16,
-    },
-    /// A monster does nothing this turn.
-    Pass,
-    /// Whom a monster's next op, an action, is at.
-    Aim(Aim),
-    /// A monster turns into another kind, keeping its share of HP unless
-    /// `full`.
-    Become {
-        monster: u16,
-        full: bool,
-    },
-    /// Another monster comes, beside it.
-    Summon(u16),
-    /// The monster of this kind in the battle, if any, loses so much HP.
-    Hurt {
-        monster: u16,
-        damage: Num,
-    },
-    /// Another of its kind comes beside it, each with half its HP, or
-    /// `full`, the new one with all.
-    Split {
-        full: bool,
-    },
-    /// A monster uses an item: food heals its side, a scroll hits the
-    /// party.
-    UseOwn(u16),
-    Attack,
-    Drain,
-    Steal,
-    /// Takes this item for good, from the bag or off whoever wears it.
-    Snatch(u16),
-    /// A technique, skill `n`, at one of the party, a zone's at those
-    /// beside them too.
-    Tech(u16),
-    /// A Mirror on itself for so many of its turns.
-    Mirror(u8),
-    /// So much MP from whoever in the party has most.
-    Sap(u16),
-    Spell(Spell, u16),
-    /// Uses up a scroll, item `n`, casting its spell, and shows it.
-    Cast(u16),
-    HealAlly(u16),
-    HealAllies(u16),
-    Revive,
-    /// A monster runs away, leaving nothing.
-    Flee,
-    /// A monster leaves in a puff of smoke, beaten as if it had fallen.
-    Retreat,
-    Drop {
-        item: u16,
-        chance: u8,
-    },
-    DropCard {
-        card: u16,
-        chance: u8,
-    },
-    /// Goes on with one of the next this many ops, at random.
-    OneOf(u16),
-    /// A tile's step in a free direction, at random, staying this many
-    /// tiles from where the NPC started.
-    Wander(u8),
-    /// Busy for so many ticks, see [`Idle`].
-    Idle(Idle, u16),
-    Jump(u16),
-    End,
-    Ask(&'static str),
-    Choice(&'static str, u16),
-    /// Asks for a code this long, then goes on at the `Key` after it that's
-    /// entered, or past them.
-    Code(&'static str, u8),
-    /// A code's buttons, see [`crate::flute::note`].
-    Key(&'static [u8], u16),
-    /// Notes this one of `ERRANDS` in the journal.
-    Errand(u8),
-    /// This one is done.
-    Done(u8),
-    Join(u16),
-    /// The party side by side, facing the leader's way, see [`Stage`].
-    Spread,
-    /// The party turns to this character among them, see [`Stage`].
-    TurnTo(u16),
-    /// Takes a character out of the party, never the leader; their gear goes
-    /// in the bag.
-    Leave(u16),
-    Hide,
-    /// Hides in a puff of smoke.
-    Vanish,
-    /// A bubble, `EMOTES[n]`, over the NPC's head for a moment, or over
-    /// this character's in the party.
-    Emote(u8, Option<u16>),
-    /// Notes rising over the NPC's head, as it plays.
-    Notes,
-    /// Something that shouldn't happen: told on the console, if any.
-    Trap(&'static str),
-    /// A note on the console, if any: nothing wrong.
-    Log(&'static str),
-    Show,
-    Heal,
-    /// Opens the save screen; waits until it's closed.
-    Save,
-    /// The screen fades to this many eighths of the light; waits until it
-    /// has.
-    Fade(u8),
-    /// The screen flashes white.
-    Flash,
-    /// The leader sleeps in this bed; waits until they're up.
-    Sleep,
-    /// The leader wakes up in this bed, in the dark until the next words
-    /// are read; goes on right away.
-    Wake,
-    /// The leader wakes up in the bed nearest a warp's point, taken there
-    /// in the dark, by its index in `SCRIPT_WARPS`; the script ends.
-    WakeAt(u16),
-    GiveGold(Num),
-    /// Takes this much money, or all there is (a trap then).
-    TakeGold(Num),
-    /// Jump to `target` if `left cmp right` equals `value`.
-    JumpIfCompare {
-        left: Num,
-        cmp: Cmp,
-        right: Num,
-        value: bool,
-        target: u16,
-    },
-    Sound(u16),
-    /// The Pan Flute up to play `SONGS[song]` after its notes shown;
-    /// played right, its `flag` is set. Waits till it's put away.
-    Teach {
-        song: u16,
-        flag: u16,
-    },
-    /// Opens a shop selling these items for gold, at these prices.
-    Shop(&'static [(u16, u16)]),
-    /// Opens a shop selling these items for Scales, at these prices.
-    ScaleShop(&'static [(u16, u16)]),
-    /// Opens the Cards to give them away for Scales.
-    GiveCards,
-    /// The party stands in a pose on the map, `None` as usual.
-    Pose(Option<Pose>),
-    /// The NPC itself stands in a pose, `None` as usual, see
-    /// [`NpcDef::poses`].
-    Stance(Option<Pose>),
-    /// The camera follows the NPC with this name, panning there; `None`,
-    /// the party again.
-    Camera(Option<&'static str>),
-    /// Plays this track of `TRACKS`, `None` the map's own; the one playing
-    /// already goes on.
-    Music(Option<u8>),
-    /// The map's weather from now till it's left: so many clouds' shadows,
-    /// rain or not, so many falling leaves.
-    Clouds(u8),
-    Rain(bool),
-    Leaves(u8),
-    /// Asks the player to pick one of these items, with `title` instead of
-    /// "Use what?"; goes on if they do, jumps to `otherwise` if they don't,
-    /// or stops without one. One in `pairs` needs another to go with it.
-    Use {
-        items: &'static [u16],
-        title: Option<&'static str>,
-        otherwise: Option<u16>,
-        pairs: &'static [(u16, u16)],
-    },
-    /// Asks the player to cast one of `spells`, or use one of `scrolls`
-    /// for one: as `Use`, the spell what's picked.
-    AskCast {
-        spells: &'static [u16],
-        scrolls: &'static [u16],
-        otherwise: Option<u16>,
-    },
-    /// Whether a scroll for `spell` is in the bag or someone knows it.
-    JumpIfCanCast {
-        spell: u16,
-        value: bool,
-        target: u16,
-    },
-    /// Opens a chest's lid until the talk is over.
-    Open,
-    /// Keeps the player from walking away until the talk is over.
-    Lock,
-    /// Takes the player to `SCRIPT_WARPS[n]`.
-    Warp(u16),
-    /// The leader walks to `SCRIPT_WARPS[n]`'s point on this map; waits
-    /// until they're there.
-    Lead(u16),
-    /// A spark runs along `SCRIPT_LINES[n]`, see [`crate::field::Spark`]; waits
-    /// until it's done.
-    Spark(u16),
-    /// Takes one of what was picked, see [`Op::Use`].
-    TakePicked,
-    /// A battle against the NPC named `npc` as monster `monster`; waits
-    /// until it's over. Losing it isn't the end, unless it's `deadly`.
-    Fight {
-        npc: &'static str,
-        monster: u16,
-        deadly: bool,
-    },
-    /// A game of cards against `who`, see `duel`; waits until it's over.
-    Cards {
-        who: &'static str,
-        deck: &'static [u16],
-        /// How well they play at first, and at most, as they grow with
-        /// wins against them.
-        skill: (u8, u8),
-        rules: Rules,
-    },
-}
 
 /// The ways to wander.
 const WANDER: [Dir; 4] = [Dir::Up, Dir::Right, Dir::Down, Dir::Left];
@@ -809,22 +401,6 @@ impl World<'_> {
             0
         })
     }
-}
-
-/// What a monster is busy with on the map, for a while: `(doze …)`,
-/// `(eat …)`, `(dance …)` or `(chat …)`. It changes what it sees, see
-/// [`Npc::sight`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Idle {
-    /// Asleep, a sleepy bubble over it: sees nothing, nor fights; wakes
-    /// when the leader comes within a tile, unless sneaking.
-    Doze,
-    /// Facing down, nibbling: sees half as far.
-    Eat,
-    /// Hopping and turning about.
-    Dance,
-    /// Facing whoever's nearest, bubbles going: sees half as far.
-    Chat,
 }
 
 /// `dir` turned a quarter, as a dancer turns.
@@ -1431,7 +1007,7 @@ impl Npc {
                     };
                 }
                 Op::Camera(npc) => *world.camera = npc,
-                Op::Music(track) => *world.music = Some(track),
+                Op::Music(track) => *world.music = Some(track.map(|n| n as u8)),
                 Op::Spread => *world.stage = Some(Stage::Spread),
                 Op::TurnTo(member) => *world.stage = Some(Stage::TurnTo(member)),
                 Op::JumpIfWon { value, target } => {
@@ -1745,11 +1321,12 @@ impl Npc {
                     let _ = world.sounds.push(SFX_ALL[usize::from(n)]);
                 }
                 Op::Errand(n) => {
+                    let n = n as u8;
                     if world.journal.note(n) {
                         *world.news = Some(n);
                     }
                 }
-                Op::Done(n) => world.journal.done(n),
+                Op::Done(n) => world.journal.done(n as u8),
                 Op::Teach { song, .. } => {
                     *world.teach = Some(song);
                     thread.wait = Wait::Teach;

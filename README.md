@@ -25,6 +25,8 @@ them together.
   screen: [`pi/README.md`](pi/README.md).
 - `replay/` – recordings of the game played, for the simulator and the web
   version.
+- `defs/` – what scripts and items, skills and songs become: commands,
+  effects, animations' steps, shared by `script` and `game`.
 - `script/` – compiler for NPC and monster scripts, used by
   `game/build.rs`; the language: [`script/README.md`](script/README.md).
 - `lsp/` – language server for the scripts: errors as you type,

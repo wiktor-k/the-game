@@ -1,12 +1,13 @@
 //! `monsters.lisp`: the monsters, and their scripts.
 
+use defs::{Affinity, Spell};
+
 use crate::{
     compile::{compile, compile_monster},
     names::Defs,
     ops::{Flags, Script},
     party::LUCK,
     read::{Expr, ascii, form, int, read, string, symbol},
-    skills::Spell,
 };
 
 /// A kind of monster.
@@ -60,13 +61,6 @@ pub struct Monster {
     pub anim: Option<String>,
     pub drain_anim: Option<String>,
     pub sap_anim: Option<String>,
-}
-
-/// What a monster makes of an element, see [`Monster::element`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Affinity {
-    Immune,
-    Absorb,
 }
 
 /// Reads the monster list.

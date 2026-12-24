@@ -1684,7 +1684,7 @@ fn spell_fx(skill: usize) -> (&'static anim::Fx, Sfx) {
     });
     (
         effect.unwrap_or(&assets::FX_SPARK),
-        sound.unwrap_or(Sfx::Heal),
+        sound.map_or(Sfx::Heal, |n| assets::SFX_ALL[usize::from(n)]),
     )
 }
 

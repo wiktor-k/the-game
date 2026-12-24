@@ -1,0 +1,126 @@
+//! What skills do, and how they're mastered.
+
+use crate::{Boost, Growth, Spell};
+
+/// What a skill does, with its numbers once learnt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Kind {
+    /// So much damage to one foe.
+    Spell(Spell, u16),
+    /// So much HP to one of the party.
+    Heal(u16),
+    /// So much more of a stat, for good, each time it's learnt.
+    Gain(Growth, u16),
+    /// So much MP drawn out of a foe for the caster, as monsters sap the
+    /// party's. Ice magic.
+    Sap(u16),
+    /// A dish's boost for one of the party, for its turns.
+    Boost(Boost),
+    /// A technique: a strike, so many in a hundred of a plain attack's
+    /// damage, each foe's defense counting; no element. At one foe, or more
+    /// in a line or a zone, by how it's done.
+    Tech(u16, Reach),
+    /// A barrier on one of the party for so many of their turns: spells cast
+    /// at them bounce back to the caster. Ice magic.
+    Mirror(u8),
+    /// Taking an item a foe has: Steal.
+    Steal,
+    /// Seeing into a foe: its HP, elements, what it has; on the map, into
+    /// someone's mind. Scan.
+    Scan,
+    /// Turning a foe into its card, the weaker the likelier: Card.
+    Card,
+    /// Card skill `of` mastered, beside it: a card redeemed for its two
+    /// items (Card★). Never learnt: there once `of` is mastered.
+    Redeem { of: usize },
+    /// Scan skill `of` mastered, beside it: on the map, what's hidden
+    /// around revealed (Scan★). Never learnt: there once `of` is mastered.
+    Reveal { of: usize },
+    /// A double technique, as in Chrono Trigger: one does technique `tech`
+    /// and another gives it spell `spell`'s element, `hit` in a hundred of
+    /// a plain attack's damage. Never learnt: there whenever both know
+    /// theirs, see [`pair`].
+    Double { hit: u16, tech: usize, spell: usize },
+    /// Spell `of` mastered, beside it: the same, reaching more, for its
+    /// own MP. Never learnt: there once `of` is mastered.
+    /// Mastered beside skill `of`, reaching more, `power` in a hundred as
+    /// strong.
+    Star {
+        of: usize,
+        spread: Spread,
+        power: u16,
+    },
+}
+
+/// How a technique is done, and so whom it reaches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Reach {
+    /// One foe, stepped up to.
+    One,
+    /// A line from the user through the foe aimed at and on: dashed along,
+    /// cutting each.
+    Dash,
+    /// The same line, a stone skipping from foe to foe.
+    Stone,
+    /// A zone round the foe aimed at: a shuriken spinning round it.
+    Shuriken,
+    /// The same zone: the user spins through it.
+    Spin,
+}
+
+impl Reach {
+    /// Whether it reaches a line of foes.
+    pub fn line(self) -> bool {
+        matches!(self, Reach::Dash | Reach::Stone)
+    }
+
+    /// Whether it reaches a zone of foes.
+    pub fn zone(self) -> bool {
+        matches!(self, Reach::Shuriken | Reach::Spin)
+    }
+}
+
+/// Whom a mastered skill beside its plain one reaches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Spread {
+    /// Every foe round the one aimed at.
+    Zone,
+    /// Every foe on the line from the caster through the one aimed at.
+    Line,
+    /// Every foe, or for healing, the whole party.
+    All,
+}
+
+/// Mastering a skill, as in Tales of Phantasia: a scroll of a skill known
+/// already, in a weapon's slot, counts the HP its uses take off foes or
+/// heal in battle; at `points` it's mastered, a star after its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub enum Master {
+    /// In its place, so many in a hundred as strong, and its rank.
+    Better {
+        points: u16,
+        power: u16,
+        rank: Option<u8>,
+    },
+    /// Beside it, reaching more for its own MP, `power` in a hundred as
+    /// strong.
+    Beside {
+        points: u16,
+        spread: Spread,
+        mp: u16,
+        power: u16,
+    },
+}
+
+impl Master {
+    /// What mastering it takes: HP its uses take off foes or heal.
+    pub fn points(self) -> u16 {
+        match self {
+            Master::Better { points, .. } | Master::Beside { points, .. } => points,
+        }
+    }
+}

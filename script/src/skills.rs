@@ -1,134 +1,9 @@
 //! `skills.lisp`: spells, techniques, doubles and the rest, and how they're
 //! mastered.
 
-use crate::{
-    items::{Boost, Growth, Stat},
-    read::{Expr, Pos, ascii, form, int, read, string, symbol},
-};
+use defs::{Boost, Growth, Kind, Master, Reach, Spell, Spread, Stat};
 
-/// A spell: so much damage to one foe, whatever its defense, with its own
-/// look and sound. The names match the game's `items::Spell`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Spell {
-    Fire,
-    Ice,
-    Thunder,
-    Rock,
-}
-
-impl Spell {
-    /// The spell named `name` in scripts, e.g. `fire`.
-    pub(crate) fn named(name: &str) -> Option<Spell> {
-        match name {
-            "fire" => Some(Spell::Fire),
-            "ice" => Some(Spell::Ice),
-            "thunder" => Some(Spell::Thunder),
-            "rock" => Some(Spell::Rock),
-            _ => None,
-        }
-    }
-}
-
-/// What a skill does, from skills.lisp.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkillKind {
-    /// So much damage to one foe.
-    Spell(Spell, u16),
-    /// So much HP to one of the party.
-    Heal(u16),
-    /// A barrier on one of the party for so many of their turns: spells cast
-    /// at them bounce back to the caster. An ice spell.
-    Mirror(u8),
-    /// So much more of a stat, for good, each time it's learnt.
-    Gain(Growth, u16),
-    /// So much MP drawn out of a foe for the caster, as monsters sap the
-    /// party's. An ice spell.
-    Sap(u16),
-    /// A dish's boost for one of the party, for its turns.
-    Boost(Boost),
-    /// A technique: a strike, so many in a hundred of a plain attack's
-    /// damage, each foe's defense counting; no element. At one foe, or more
-    /// in a line or a zone, by how it's done.
-    Tech(u16, Reach),
-    /// Taking an item a foe has to steal: Steal.
-    Steal,
-    /// Seeing into a foe: its HP, elements, what it has; on the map, into
-    /// someone's mind. Scan.
-    Scan,
-    /// Turning a foe into its card, the weaker the likelier: Card.
-    Card,
-    /// Card skill `of` mastered, beside it: a card redeemed for its two
-    /// items. Never learnt: there once `of` is mastered.
-    Redeem { of: usize },
-    /// Scan skill `of` mastered, beside it: on the map, what's hidden
-    /// around revealed (Scan★). Never learnt: there once `of` is mastered.
-    Reveal { of: usize },
-    /// A double technique, as in Chrono Trigger: one does technique `tech`
-    /// (a skill's number) and another gives it spell `spell`'s element,
-    /// `hit` in a hundred of a plain attack's damage.
-    Double { hit: u16, tech: usize, spell: usize },
-    /// Spell `of` mastered, beside it: the same, reaching more. Never
-    /// learnt: there once `of` is mastered. Made by `(master …)`.
-    /// Mastered beside skill `of`, reaching more, `power` in a hundred of
-    /// its.
-    Star {
-        of: usize,
-        spread: Spread,
-        power: u16,
-    },
-}
-
-/// How a technique is done, and so whom it reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reach {
-    /// One foe, stepped up to.
-    One,
-    /// A line from the user through the foe aimed at and on: dashed along,
-    /// cutting each.
-    Dash,
-    /// The same line, a stone skipping from foe to foe.
-    Stone,
-    /// A zone round the foe aimed at: a shuriken spinning round it.
-    Shuriken,
-    /// The same zone: the user spins through it.
-    Spin,
-}
-
-impl Reach {
-    /// Whether it reaches a line of foes.
-    pub fn line(self) -> bool {
-        matches!(self, Reach::Dash | Reach::Stone)
-    }
-}
-
-impl SkillKind {
-    /// Rust expression building the game's `skills::Kind`.
-    pub fn to_rust(&self) -> String {
-        match self {
-            SkillKind::Spell(spell, n) => format!("Kind::Spell(Spell::{spell:?}, {n})"),
-            SkillKind::Heal(n) => format!("Kind::Heal({n})"),
-            SkillKind::Mirror(n) => format!("Kind::Mirror({n})"),
-            SkillKind::Sap(n) => format!("Kind::Sap({n})"),
-            SkillKind::Boost(boost) => format!("Kind::Boost(Boost::{boost:?})"),
-            SkillKind::Gain(Growth::Stat(stat), n) => {
-                format!("Kind::Gain(Growth::Stat(Stat::{stat:?}), {n})")
-            }
-            SkillKind::Gain(growth, n) => format!("Kind::Gain(Growth::{growth:?}, {n})"),
-            SkillKind::Tech(n, reach) => format!("Kind::Tech({n}, Reach::{reach:?})"),
-            SkillKind::Steal => "Kind::Steal".into(),
-            SkillKind::Scan => "Kind::Scan".into(),
-            SkillKind::Card => "Kind::Card".into(),
-            SkillKind::Redeem { of } => format!("Kind::Redeem {{ of: {of} }}"),
-            SkillKind::Reveal { of } => format!("Kind::Reveal {{ of: {of} }}"),
-            SkillKind::Double { hit, tech, spell } => {
-                format!("Kind::Double {{ hit: {hit}, tech: {tech}, spell: {spell} }}")
-            }
-            SkillKind::Star { of, spread, power } => {
-                format!("Kind::Star {{ of: {of}, spread: Spread::{spread:?}, power: {power} }}")
-            }
-        }
-    }
-}
+use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
 /// A skill learnt from a scroll in a weapon's slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,7 +11,7 @@ pub struct Skill {
     /// Name used by items' `(teaches …)`.
     pub id: String,
     pub name: String,
-    pub kind: SkillKind,
+    pub kind: Kind,
     /// MP to cast it, for a spell.
     pub mp: u16,
     /// AP to learn it.
@@ -152,64 +27,9 @@ pub struct Skill {
     pub anim: Option<(String, Pos)>,
 }
 
-/// Mastering a skill, as in Tales of Phantasia: a scroll of a skill known
-/// already, in a weapon's slot, counts the HP its uses take off foes or
-/// heal in battle; at `points` it's mastered, a star after its name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Master {
-    /// In its place, so many in a hundred as strong, and its rank.
-    Better {
-        points: u16,
-        power: u16,
-        rank: Option<u8>,
-    },
-    /// Beside it, reaching more for its own MP, `power` in a hundred as
-    /// strong.
-    Beside {
-        points: u16,
-        spread: Spread,
-        mp: u16,
-        power: u16,
-    },
-}
-
-/// Whom a mastered skill beside its plain one reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Spread {
-    /// Every foe round the one aimed at.
-    Zone,
-    /// Every foe on the line from the caster through the one aimed at.
-    Line,
-    /// Every foe, or for healing, the whole party.
-    All,
-}
-
-impl Master {
-    /// Rust expression building the game's `skills::Master`.
-    pub fn to_rust(&self) -> String {
-        match self {
-            Master::Better {
-                points,
-                power,
-                rank,
-            } => {
-                let rank = rank.map_or("None".into(), |r| format!("Some({r})"));
-                format!("Master::Better {{ points: {points}, power: {power}, rank: {rank} }}")
-            }
-            Master::Beside {
-                points, spread, mp, ..
-            } => {
-                format!(
-                    "Master::Beside {{ points: {points}, spread: Spread::{spread:?}, mp: {mp} }}"
-                )
-            }
-        }
-    }
-}
-
 /// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
 /// beside it `(zone)`, `(line)` or `(all)` with `(mp n)`.
-pub(crate) fn master(args: &[Expr], kind: SkillKind, line: Pos) -> Result<Master, String> {
+pub(crate) fn master(args: &[Expr], kind: Kind, line: Pos) -> Result<Master, String> {
     let usage = || {
         format!(
             "line {line}: expected (master n (power n) (rank n)), either or both, or \
@@ -233,7 +53,7 @@ pub(crate) fn master(args: &[Expr], kind: SkillKind, line: Pos) -> Result<Master
         }
     }
     match (power, rank, spread, mp, kind) {
-        (power, None, Some(Spread::All), Some(mp), SkillKind::Spell(..) | SkillKind::Heal(_)) => {
+        (power, None, Some(Spread::All), Some(mp), Kind::Spell(..) | Kind::Heal(_)) => {
             Ok(Master::Beside {
                 points,
                 spread: Spread::All,
@@ -241,7 +61,7 @@ pub(crate) fn master(args: &[Expr], kind: SkillKind, line: Pos) -> Result<Master
                 power: power.unwrap_or(100),
             })
         }
-        (power, None, Some(spread), Some(mp), SkillKind::Spell(..)) => Ok(Master::Beside {
+        (power, None, Some(spread), Some(mp), Kind::Spell(..)) => Ok(Master::Beside {
             points,
             spread,
             mp,
@@ -251,13 +71,11 @@ pub(crate) fn master(args: &[Expr], kind: SkillKind, line: Pos) -> Result<Master
             "line {line}: only a spell masters to a zone or a line, or healing to all"
         )),
         // Mastered stealing has two goes at the rarest; Card brings Card★.
-        (None, None, None, None, SkillKind::Steal | SkillKind::Card | SkillKind::Scan) => {
-            Ok(Master::Better {
-                points,
-                power: 100,
-                rank: None,
-            })
-        }
+        (None, None, None, None, Kind::Steal | Kind::Card | Kind::Scan) => Ok(Master::Better {
+            points,
+            power: 100,
+            rank: None,
+        }),
         (power, rank, None, None, _) if power.is_some() || rank.is_some() => Ok(Master::Better {
             points,
             power: power.unwrap_or(100),
@@ -357,14 +175,14 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let (kind, mp, learn, id, name, about) = match (head, args) {
             ("spell", [id, name, what, mp, learn, about]) => {
                 let kind = match form(what)? {
-                    ("heal", [n], _) => SkillKind::Heal(int(n, 1..=999)? as u16),
-                    ("mirror", [n], _) => SkillKind::Mirror(int(n, 1..=9)? as u8),
-                    ("sap", [n], _) => SkillKind::Sap(int(n, 1..=99)? as u16),
+                    ("heal", [n], _) => Kind::Heal(int(n, 1..=999)? as u16),
+                    ("mirror", [n], _) => Kind::Mirror(int(n, 1..=9)? as u8),
+                    ("sap", [n], _) => Kind::Sap(int(n, 1..=99)? as u16),
                     ("boost", [name], _) => {
-                        SkillKind::Boost(Boost::named(symbol(name)?).ok_or_else(usage)?)
+                        Kind::Boost(Boost::named(symbol(name)?).ok_or_else(usage)?)
                     }
                     (spell, [n], _) if let Some(spell) = Spell::named(spell) => {
-                        SkillKind::Spell(spell, int(n, 1..=999)? as u16)
+                        Kind::Spell(spell, int(n, 1..=999)? as u16)
                     }
                     _ => return Err(usage()),
                 };
@@ -377,7 +195,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let (("hit", [n], _), ("mp", [mp], _)) = (form(what)?, form(mp)?) else {
                     return Err(usage());
                 };
-                let kind = SkillKind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
+                let kind = Kind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             (head @ ("steal" | "card" | "scan"), [id, name, mp, learn, about]) => {
@@ -386,9 +204,9 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 };
                 (
                     match head {
-                        "steal" => SkillKind::Steal,
-                        "card" => SkillKind::Card,
-                        _ => SkillKind::Scan,
+                        "steal" => Kind::Steal,
+                        "card" => Kind::Card,
+                        _ => Kind::Scan,
                     },
                     int(mp, 0..=99)? as u16,
                     learn,
@@ -410,7 +228,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     _ => return Err(usage()),
                 };
                 (
-                    SkillKind::Gain(growth, int(n, 1..=99)? as u16),
+                    Kind::Gain(growth, int(n, 1..=99)? as u16),
                     0,
                     learn,
                     id,
@@ -448,7 +266,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 spread, mp, power, ..
             }) => Some(Skill {
                 id: format!("{id}*"),
-                kind: SkillKind::Star {
+                kind: Kind::Star {
                     of: skills.len(),
                     spread,
                     power,
@@ -458,7 +276,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 about: match (spread, kind) {
                     (Spread::Zone, _) => "All round the foe aimed at.",
                     (Spread::Line, _) => "All along a line of foes.",
-                    (Spread::All, SkillKind::Heal(_)) => "The whole party.",
+                    (Spread::All, Kind::Heal(_)) => "The whole party.",
                     (Spread::All, _) => "Every foe.",
                 }
                 .into(),
@@ -504,8 +322,8 @@ pub(crate) fn double(
     };
     let (tech, spell) = (find(tech)?, find(spell)?);
     match (skills[tech].kind, skills[spell].kind, how) {
-        (SkillKind::Tech(_, reach), SkillKind::Spell(..), "hit")
-        | (SkillKind::Tech(_, reach), SkillKind::Heal(_), "heal")
+        (Kind::Tech(_, reach), Kind::Spell(..), "hit")
+        | (Kind::Tech(_, reach), Kind::Heal(_), "heal")
             if reach != Reach::One => {}
         _ => {
             return Err(format!(
@@ -521,7 +339,7 @@ pub(crate) fn double(
     Ok(Skill {
         id: id.to_owned(),
         name: ascii(string(name)?, name.pos())?.to_owned(),
-        kind: SkillKind::Double {
+        kind: Kind::Double {
             hit: int(hit, 1..=999)? as u16,
             tech,
             spell,
@@ -550,8 +368,8 @@ pub(crate) fn beside(
     rank: Option<u8>,
 ) -> Result<Skill, String> {
     let (plain, what) = match head {
-        "redeem" => (SkillKind::Card, "card"),
-        _ => (SkillKind::Scan, "scan"),
+        "redeem" => (Kind::Card, "card"),
+        _ => (Kind::Scan, "scan"),
     };
     let usage =
         || format!("line {line}: expected ({head} id \"Name\" (of {what}) (mp n) \"About.\")");
@@ -578,8 +396,8 @@ pub(crate) fn beside(
         id: id.to_owned(),
         name: ascii(string(name)?, name.pos())?.to_owned(),
         kind: match head {
-            "redeem" => SkillKind::Redeem { of },
-            _ => SkillKind::Reveal { of },
+            "redeem" => Kind::Redeem { of },
+            _ => Kind::Reveal { of },
         },
         mp: int(mp, 0..=99)? as u16,
         learn: 0,

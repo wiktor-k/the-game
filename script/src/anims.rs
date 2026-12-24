@@ -1,7 +1,9 @@
 //! `anims.lisp`: how blows, spells and techniques play out in battle, and
 //! the effects they play.
 
-use crate::{Expr, Monster, Pos, Reach, SFX, Skill, SkillKind, form, int, read, string, symbol};
+use defs::{Beat, Kind, Pose, Reach};
+
+use crate::{Expr, Monster, Pos, SFX, Skill, form, int, read, string, symbol};
 
 /// An effect: frames side by side, played over someone or thrown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,63 +23,7 @@ pub struct Fx {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anim {
     pub name: String,
-    pub steps: Vec<AnimStep>,
-}
-
-/// How one of the party holds themselves; the names match the game's
-/// `battle::Pose`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnimPose {
-    Stand,
-    Attack,
-    /// Arms up, casting.
-    Cheer,
-}
-
-/// A step of an animation; the names match the game's `anim::Beat`.
-/// Effects are numbers into [`Anims::effects`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AnimStep {
-    /// A sound effect, by its `Sfx` name.
-    Sound(&'static str),
-    Pose(AnimPose),
-    /// How the other of a double holds themselves.
-    Partner(AnimPose),
-    /// A small step in toward the target, in so many ticks.
-    Lunge(u8),
-    /// Up to the target, so many pixels a tick.
-    Run(u8),
-    /// Back to where they stand, in so many ticks.
-    Back(u8),
-    /// An effect over each of those it's at, or whoever does it, a frame
-    /// every so many ticks.
-    Effect {
-        effect: usize,
-        pace: u8,
-        own: bool,
-    },
-    /// What it does lands.
-    Hit,
-    /// The screen shakes so many ticks.
-    Shake(u8),
-    /// The screen flashes white.
-    Flash,
-    /// So many ticks, or till the effects playing are over.
-    Wait(Option<u8>),
-    /// A line or a zone of them, cut one by one as what cuts passes, an
-    /// effect on each: the user, dashing, or what's thrown or swirls.
-    Cut {
-        reach: Reach,
-        thrown: Option<usize>,
-        each: Option<usize>,
-        /// An effect left behind, again and again, by what cuts.
-        trail: Option<usize>,
-    },
-    /// Something thrown once round all of those it's at, for the party.
-    Round {
-        thrown: usize,
-        trail: Option<usize>,
-    },
+    pub steps: Vec<Beat>,
 }
 
 /// What's in `anims.lisp`.
@@ -146,17 +92,15 @@ impl Anims {
         for skill in skills {
             if let Some(name) = skill.anim() {
                 let reaching = |tech: &Skill| match tech.kind {
-                    SkillKind::Tech(_, reach) if reach != Reach::One => For::Reach(reach),
+                    Kind::Tech(_, reach) if reach != Reach::One => For::Reach(reach),
                     _ => For::One,
                 };
                 let what = match skill.kind {
-                    SkillKind::Double { spell, .. }
-                        if matches!(skills[spell].kind, SkillKind::Heal(_)) =>
-                    {
+                    Kind::Double { spell, .. } if matches!(skills[spell].kind, Kind::Heal(_)) => {
                         For::One
                     }
-                    SkillKind::Double { tech, .. } => reaching(&skills[tech]),
-                    SkillKind::Mirror(_) | SkillKind::Boost(_) => For::Show,
+                    Kind::Double { tech, .. } => reaching(&skills[tech]),
+                    Kind::Mirror(_) | Kind::Boost(_) => For::Show,
                     _ => reaching(skill),
                 };
                 self.fits(name, what)
@@ -179,9 +123,9 @@ impl Anims {
             .named(name)
             .ok_or_else(|| format!("no anim {name} in anims.lisp"))?;
         let steps = &self.anims[n].steps;
-        let lands = steps.contains(&AnimStep::Hit);
+        let lands = steps.contains(&Beat::Hit);
         let cuts = steps.iter().find_map(|s| match s {
-            AnimStep::Cut { reach, .. } => Some(*reach),
+            Beat::Cut { reach, .. } => Some(*reach),
             _ => None,
         });
         match (what, cuts) {
@@ -259,22 +203,22 @@ pub fn anims(src: &str) -> Result<Anims, String> {
 
 /// Whether `steps` make an animation: if they land, it's a moment after the
 /// start; or they cut along a line or a zone, once, not both.
-fn check_steps(steps: &[AnimStep]) -> Result<(), String> {
-    let takes = |s: &AnimStep| {
+fn check_steps(steps: &[Beat]) -> Result<(), String> {
+    let takes = |s: &Beat| {
         !matches!(
             s,
-            AnimStep::Sound(_)
-                | AnimStep::Pose(_)
-                | AnimStep::Partner(_)
-                | AnimStep::Effect { .. }
-                | AnimStep::Shake(_)
-                | AnimStep::Flash
-                | AnimStep::Hit
+            Beat::Sound(_)
+                | Beat::Pose(_)
+                | Beat::Partner(_)
+                | Beat::Effect { .. }
+                | Beat::Shake(_)
+                | Beat::Flash
+                | Beat::Hit
         )
     };
-    let hits = steps.iter().filter(|s| **s == AnimStep::Hit).count();
+    let hits = steps.iter().filter(|s| **s == Beat::Hit).count();
     let cuts = (steps.iter())
-        .filter(|s| matches!(s, AnimStep::Cut { .. }))
+        .filter(|s| matches!(s, Beat::Cut { .. }))
         .count();
     match (hits, cuts) {
         (0, 1) => return Ok(()),
@@ -282,7 +226,7 @@ fn check_steps(steps: &[AnimStep]) -> Result<(), String> {
         (1.., 0) => {}
         _ => return Err("it's (hit), or one dash, throw, circle or spin".into()),
     }
-    let first = steps.iter().position(|s| *s == AnimStep::Hit).unwrap_or(0);
+    let first = steps.iter().position(|s| *s == Beat::Hit).unwrap_or(0);
     match steps[..first].iter().any(takes) {
         true => Ok(()),
         false => Err("the first (hit) needs a step that takes time before it".into()),
@@ -290,7 +234,7 @@ fn check_steps(steps: &[AnimStep]) -> Result<(), String> {
 }
 
 /// One step, naming `effects`.
-fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
+fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
     let (head, args, line) = form(expr)?;
     let effect = |e: &Expr| {
         let name = symbol(e)?;
@@ -308,7 +252,7 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
                 "line {line}: an effect on each and one left behind, at most"
             ));
         }
-        Ok(AnimStep::Cut {
+        Ok(Beat::Cut {
             reach,
             thrown: thrown.map(effect).transpose()?,
             each: effects.first().map(effect).transpose()?,
@@ -316,24 +260,24 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
         })
     };
     let pose = |pose: &Expr| match symbol(pose)? {
-        "stand" => Ok(AnimPose::Stand),
-        "attack" => Ok(AnimPose::Attack),
-        "cheer" => Ok(AnimPose::Cheer),
+        "stand" => Ok(Pose::Stand),
+        "attack" => Ok(Pose::Attack),
+        "cheer" => Ok(Pose::Cheer),
         _ => Err(format!("line {line}: expected stand, attack or cheer")),
     };
     Ok(match (head, args) {
         ("sound", [name]) => {
             let name = symbol(name)?;
-            let sfx = SFX.iter().find(|(s, _)| s.to_lowercase() == name);
-            let (sfx, _) = sfx.ok_or_else(|| format!("line {line}: no sound {name}"))?;
-            AnimStep::Sound(sfx)
+            let sfx = SFX.iter().position(|(s, _)| s.to_lowercase() == name);
+            let sfx = sfx.ok_or_else(|| format!("line {line}: no sound {name}"))?;
+            Beat::Sound(sfx as u16)
         }
-        ("pose", [how]) => AnimStep::Pose(pose(how)?),
-        ("pose", [how, who]) if symbol(who) == Ok("partner") => AnimStep::Partner(pose(how)?),
-        ("lunge", _) => AnimStep::Lunge(ticks(8, 60)?),
-        ("walk-to", _) => AnimStep::Run(ticks(2, 16)?),
-        ("run-to", _) => AnimStep::Run(ticks(4, 16)?),
-        ("back", _) => AnimStep::Back(ticks(8, 60)?),
+        ("pose", [how]) => Beat::Pose(pose(how)?),
+        ("pose", [how, who]) if symbol(who) == Ok("partner") => Beat::Partner(pose(how)?),
+        ("lunge", _) => Beat::Lunge(ticks(8, 60)?),
+        ("walk-to", _) => Beat::Run(ticks(2, 16)?),
+        ("run-to", _) => Beat::Run(ticks(4, 16)?),
+        ("back", _) => Beat::Back(ticks(8, 60)?),
         ("effect", [name, how @ ..]) => {
             let effect = effect(name)?;
             let (mut pace, mut own) = (effects[effect].pace, false);
@@ -343,22 +287,22 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
                     n => pace = int(n, 1..=60)? as u8,
                 }
             }
-            AnimStep::Effect { effect, pace, own }
+            Beat::Effect { effect, pace, own }
         }
-        ("hit", []) => AnimStep::Hit,
-        ("shake", [n]) => AnimStep::Shake(int(n, 1..=60)? as u8),
-        ("flash", []) => AnimStep::Flash,
-        ("wait", []) => AnimStep::Wait(None),
-        ("wait", [n]) => AnimStep::Wait(Some(int(n, 1..=240)? as u8)),
+        ("hit", []) => Beat::Hit,
+        ("shake", [n]) => Beat::Shake(int(n, 1..=60)? as u8),
+        ("flash", []) => Beat::Flash,
+        ("wait", []) => Beat::Wait(None),
+        ("wait", [n]) => Beat::Wait(Some(int(n, 1..=240)? as u8)),
         ("dash", effects) => cut(Reach::Dash, None, effects)?,
         ("throw", [what, effects @ ..]) => cut(Reach::Stone, Some(what), effects)?,
         ("circle", [what, effects @ ..]) => cut(Reach::Shuriken, Some(what), effects)?,
         ("spin", [what, effects @ ..]) => cut(Reach::Spin, Some(what), effects)?,
-        ("round", [what]) => AnimStep::Round {
+        ("round", [what]) => Beat::Round {
             thrown: effect(what)?,
             trail: None,
         },
-        ("round", [what, trail]) => AnimStep::Round {
+        ("round", [what, trail]) => Beat::Round {
             thrown: effect(what)?,
             trail: Some(effect(trail)?),
         },
@@ -372,28 +316,6 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
     })
 }
 
-impl AnimStep {
-    /// Rust expression building the game's `anim::Beat`.
-    pub fn to_rust(&self) -> String {
-        match self {
-            AnimStep::Sound(sfx) => format!("Beat::Sound(Sfx::{sfx})"),
-            AnimStep::Pose(pose) => format!("Beat::Pose(Pose::{pose:?})"),
-            AnimStep::Partner(pose) => format!("Beat::Partner(Pose::{pose:?})"),
-            AnimStep::Wait(n) => format!("Beat::Wait({n:?})"),
-            AnimStep::Cut {
-                reach,
-                thrown,
-                each,
-                trail,
-            } => format!(
-                "Beat::Cut {{ reach: Reach::{reach:?}, thrown: {thrown:?}, each: {each:?}, \
-                 trail: {trail:?} }}"
-            ),
-            other => format!("Beat::{other:?}"),
-        }
-    }
-}
-
 impl Skill {
     /// The animation it plays, if it does: the one it names (a double's
     /// always there), or a spell's element's or what it helps with, a
@@ -403,33 +325,21 @@ impl Skill {
             return Some(name);
         }
         Some(match self.kind {
-            SkillKind::Spell(spell, _) => spell.anim(),
-            SkillKind::Sap(_) => "ice",
-            SkillKind::Tech(_, reach) => match reach {
+            Kind::Spell(spell, _) => spell.anim(),
+            Kind::Sap(_) => "ice",
+            Kind::Tech(_, reach) => match reach {
                 Reach::One => "slash",
                 Reach::Dash => "dash",
                 Reach::Stone => "stone",
                 Reach::Shuriken => "shuriken",
                 Reach::Spin => "spin",
             },
-            SkillKind::Steal | SkillKind::Card => "steal",
-            SkillKind::Heal(_) => "heal",
-            SkillKind::Mirror(_) => "mirror",
-            SkillKind::Boost(_) => "boost",
+            Kind::Steal | Kind::Card => "steal",
+            Kind::Heal(_) => "heal",
+            Kind::Mirror(_) => "mirror",
+            Kind::Boost(_) => "boost",
             _ => return None,
         })
-    }
-}
-
-impl crate::Spell {
-    /// The animation of a spell of its element.
-    pub fn anim(self) -> &'static str {
-        match self {
-            crate::Spell::Fire => "fire",
-            crate::Spell::Ice => "ice",
-            crate::Spell::Thunder => "thunder",
-            crate::Spell::Rock => "rock",
-        }
     }
 }
 
@@ -448,7 +358,7 @@ mod tests {
     const EFFECTS: &str = "(effect slash \"Cut.png\" 32) \
         (effect pebble \"Rock.png\" 16 (pace 2) (frame 1))";
 
-    fn read_one(anim: &str) -> Result<Vec<AnimStep>, String> {
+    fn read_one(anim: &str) -> Result<Vec<Beat>, String> {
         anims(&format!("{EFFECTS} {anim}")).map(|a| a.anims[0].steps.clone())
     }
 
@@ -464,24 +374,25 @@ mod tests {
             "{pebble:?}"
         );
         let slash = "(anim slash (pose attack) (sound slash) (lunge) (effect slash) (hit) (wait 10) (back 6))";
+        let slashing = SFX.iter().position(|(s, _)| *s == "Slash").unwrap() as u16;
         assert_eq!(
             read_one(slash).unwrap(),
             [
-                AnimStep::Pose(AnimPose::Attack),
-                AnimStep::Sound("Slash"),
-                AnimStep::Lunge(8),
-                AnimStep::Effect {
+                Beat::Pose(Pose::Attack),
+                Beat::Sound(slashing),
+                Beat::Lunge(8),
+                Beat::Effect {
                     effect: 0,
                     pace: 4,
                     own: false
                 },
-                AnimStep::Hit,
-                AnimStep::Wait(Some(10)),
-                AnimStep::Back(6),
+                Beat::Hit,
+                Beat::Wait(Some(10)),
+                Beat::Back(6),
             ]
         );
         let cut = read_one("(anim skip (throw pebble slash))").unwrap();
-        let expected = AnimStep::Cut {
+        let expected = Beat::Cut {
             reach: Reach::Stone,
             thrown: Some(1),
             each: Some(0),
@@ -490,12 +401,12 @@ mod tests {
         assert_eq!(cut, [expected]);
         let wheel = read_one("(anim wheel (pose cheer partner) (round pebble slash) (hit))");
         let expected = [
-            AnimStep::Partner(AnimPose::Cheer),
-            AnimStep::Round {
+            Beat::Partner(Pose::Cheer),
+            Beat::Round {
                 thrown: 1,
                 trail: Some(0),
             },
-            AnimStep::Hit,
+            Beat::Hit,
         ];
         assert_eq!(wheel.unwrap(), expected);
         let wrong = |anim: &str| read_one(anim).unwrap_err();

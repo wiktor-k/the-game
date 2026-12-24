@@ -1,0 +1,15 @@
+[package]
+name = "defs"
+description = "What the script compiler writes and the game reads"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Values print themselves as Rust, for the game's build script.
+bake = ["dep:databake"]
+
+[dependencies]
+databake = { version = "0.2.1", features = ["derive"], optional = true }
+embedded-graphics.workspace = true

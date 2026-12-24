@@ -1,5 +1,7 @@
 //! Characters walking around the map: the player and NPCs.
 
+pub use defs::Dir;
+
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -13,36 +15,6 @@ pub const SUBPX: i32 = 16;
 pub const HITBOX: Rectangle = Rectangle::new(Point::new(3, 9), Size::new(10, 7));
 /// Props (tile sprites) block their whole tile, so nobody slips past them.
 const PROP_HITBOX: Rectangle = Rectangle::new(Point::zero(), Size::new(16, 16));
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dir {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-impl Dir {
-    pub fn delta(self) -> Point {
-        match self {
-            Dir::Up => Point::new(0, -1),
-            Dir::Down => Point::new(0, 1),
-            Dir::Left => Point::new(-1, 0),
-            Dir::Right => Point::new(1, 0),
-        }
-    }
-
-    /// Direction from `from` to `to` along the longer axis.
-    pub fn towards(from: Point, to: Point) -> Dir {
-        let d = to - from;
-        match (d.x.abs() > d.y.abs(), d.x < 0, d.y < 0) {
-            (true, true, _) => Dir::Left,
-            (true, false, _) => Dir::Right,
-            (false, _, true) => Dir::Up,
-            (false, _, false) => Dir::Down,
-        }
-    }
-}
 
 #[derive(Clone, Copy)]
 pub enum Sprite {

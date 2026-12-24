@@ -1,17 +1,21 @@
 //! The compiler: from expressions to [`Op`]s.
 
+use std::{collections::BTreeSet, sync::Mutex};
+
+use defs::{Aim, Calc, Cmp, Effect, Idle, Kind, Num, Op, Pose, Rules, Spell};
+
 use crate::{
     cards::{Card, each_row},
-    items::{Effect, Item},
+    items::Item,
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, script_consts},
     ops::{
-        Aim, CAST_EVENT, Calc, Cmp, ERRAND_TITLE, Errand, Flags, Idle, MAX_CHOICES, Num, Op,
-        PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Script, TOMORROW,
+        CAST_EVENT, ERRAND_TITLE, Errand, Flags, MAX_CHOICES, Name, PAGE_COLUMNS, PAGE_LINES,
+        Script, TOMORROW,
     },
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
-    skills::{Skill, SkillKind, Spell},
+    skills::Skill,
     songs::{HUM_TICKS, SONG_FLAG, Song, code, notes, tune_event},
 };
 
@@ -107,52 +111,51 @@ fn compile_with(
         cast: None,
         cast_blocks: Vec::new(),
         self_flags: Vec::new(),
+        wanted: Vec::new(),
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
     if !c.cast_blocks.is_empty() {
         c.cast_dispatch(&mut script)?;
     }
-    if c.cast.is_some_and(|label| c.labels[label] == usize::MAX) {
+    if c.cast
+        .is_some_and(|label| c.labels[usize::from(label)] == u16::MAX)
+    {
         return Err("(take-spell) needs an (on cast spell …) section".into());
     }
     // Jump targets are label numbers until here.
     script.ops = c.ops;
-    for op in &mut script.ops {
-        if let Op::Jump(target)
-        | Op::JumpIf { target, .. }
-        | Op::JumpIfHas { target, .. }
-        | Op::JumpIfCompare { target, .. }
-        | Op::JumpIfMember { target, .. }
-        | Op::JumpIfWorn { target, .. }
-        | Op::JumpIfPicked { target, .. }
-        | Op::Use {
-            otherwise: Some(target),
-            ..
-        }
-        | Op::JumpIfWon { target, .. }
-        | Op::JumpIfCards { target, .. }
-        | Op::JumpIfAllCards { target, .. }
-        | Op::JumpIfCanCast { target, .. }
-        | Op::AskCast {
-            otherwise: Some(target),
-            ..
-        }
-        | Op::JumpIfLost { target, .. }
-        | Op::JumpIfOn { target, .. }
-        | Op::JumpIfFull { target, .. }
-        | Op::JumpIfCursed { target, .. }
-        | Op::JumpIfSelf { target, .. }
-        | Op::JumpIfChance { target, .. }
-        | Op::JumpIfAlone { target, .. }
-        | Op::JumpIfHpBelow { target, .. }
-        | Op::Choice(_, target)
-        | Op::Key(_, target) = op
-        {
-            *target = c.labels[*target];
-        }
+    for target in script.ops.iter_mut().filter_map(Op::target) {
+        *target = c.labels[usize::from(*target)];
     }
+    script.names = c.wanted;
     Ok(script)
+}
+
+/// `text`, kept for good: the game's data is. The language server compiles
+/// a script again and again, so each text is kept only once.
+fn keep(text: &str) -> &'static str {
+    static KEPT: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut kept = KEPT.lock().unwrap();
+    if let Some(same) = kept.get(text) {
+        return same;
+    }
+    let text = Box::leak(Box::<str>::from(text));
+    kept.insert(text);
+    text
+}
+
+/// A list kept for good, as [`keep`] keeps text.
+fn keep_all<T>(list: impl IntoIterator<Item = T>) -> &'static [T] {
+    Vec::from_iter(list).leak()
+}
+
+/// `map point`, for `(warp …)`.
+fn place(map: &Expr, point: &Expr) -> Result<Name, String> {
+    Ok(Name::Place {
+        map: symbol(map)?.to_owned(),
+        point: symbol(point)?.to_owned(),
+    })
 }
 
 /// A script being compiled.
@@ -160,7 +163,7 @@ struct Compiler<'a> {
     ops: Vec<Op>,
     skills: &'a [Skill],
     /// Op index of each label.
-    labels: Vec<usize>,
+    labels: Vec<u16>,
     flags: &'a mut Flags,
     items: &'a [Item],
     cards: &'a [Card],
@@ -178,15 +181,17 @@ struct Compiler<'a> {
     monster: bool,
     /// The end of each loop the commands are in, innermost last, for
     /// `(break)`.
-    loops: Vec<usize>,
+    loops: Vec<u16>,
     /// The `(on cast …)` sections' asking label, once `(take-spell)` or a
     /// section needs it.
-    cast: Option<usize>,
+    cast: Option<u16>,
     /// Each `(on cast spell …)` section, `None` for `(on cast else …)`, and
     /// its label.
-    cast_blocks: Vec<(Option<u16>, usize)>,
+    cast_blocks: Vec<(Option<u16>, u16)>,
     /// A monster's own flags, `self:name`, by number.
     self_flags: Vec<String>,
+    /// See [`Script::names`].
+    wanted: Vec<Name>,
 }
 
 /// Most flags of its own a monster has.
@@ -278,12 +283,12 @@ impl<'a> Compiler<'a> {
             Some(n)
                 if matches!(
                     self.skills[n].kind,
-                    SkillKind::Spell(..)
-                        | SkillKind::Heal(_)
-                        | SkillKind::Mirror(_)
-                        | SkillKind::Sap(_)
-                        | SkillKind::Boost(_)
-                        | SkillKind::Scan
+                    Kind::Spell(..)
+                        | Kind::Heal(_)
+                        | Kind::Mirror(_)
+                        | Kind::Sap(_)
+                        | Kind::Boost(_)
+                        | Kind::Scan
                 ) =>
             {
                 Ok(n as u16)
@@ -617,8 +622,8 @@ impl<'a> Compiler<'a> {
         }
         let otherwise = blocks.iter().find(|(s, _)| s.is_none()).map(|&(_, l)| l);
         self.ops.push(Op::AskCast {
-            scrolls: self.scrolls_teaching(&spells),
-            spells,
+            scrolls: keep_all(self.scrolls_teaching(&spells)),
+            spells: keep_all(spells),
             otherwise,
         });
         for (spell, label) in blocks {
@@ -668,22 +673,11 @@ impl<'a> Compiler<'a> {
             return Err(format!("line {line}: (take-spell …) needs a spell"));
         }
         let spells: Vec<u16> = branches.iter().map(|&(spell, _)| spell).collect();
-        // The scrolls that teach them do too.
-        let teaches = |item: &Item| {
-            let skill = self
-                .skills
-                .iter()
-                .position(|s| Some(&s.id) == item.teaches.as_ref());
-            skill.is_some_and(|s| spells.contains(&(s as u16)))
-        };
-        let scrolls = (self.items.iter().enumerate())
-            .filter(|(_, item)| teaches(item))
-            .map(|(n, _)| n as u16)
-            .collect();
         let none = otherwise.map(|_| self.label());
+        // The scrolls that teach them do too.
         self.ops.push(Op::AskCast {
-            spells,
-            scrolls,
+            scrolls: keep_all(self.scrolls_teaching(&spells)),
+            spells: keep_all(spells),
             otherwise: none,
         });
         let end = self.label();
@@ -747,20 +741,27 @@ impl<'a> Compiler<'a> {
     }
 
     /// The label of the `(on cast …)` sections' asking.
-    fn cast_section(&mut self) -> usize {
+    fn cast_section(&mut self) -> u16 {
         if self.cast.is_none() {
             self.cast = Some(self.label());
         }
         self.cast.unwrap_or_default()
     }
 
-    fn label(&mut self) -> usize {
-        self.labels.push(usize::MAX);
-        self.labels.len() - 1
+    /// The number of a name only the build knows more of, see
+    /// [`Script::names`].
+    fn wants(&mut self, name: Name) -> u16 {
+        self.wanted.push(name);
+        (self.wanted.len() - 1) as u16
     }
 
-    fn place(&mut self, label: usize) {
-        self.labels[label] = self.ops.len();
+    fn label(&mut self) -> u16 {
+        self.labels.push(u16::MAX);
+        (self.labels.len() - 1) as u16
+    }
+
+    fn place(&mut self, label: u16) {
+        self.labels[usize::from(label)] = self.ops.len() as u16;
     }
 
     fn stmt(&mut self, expr: &Expr) -> Result<(), String> {
@@ -823,7 +824,7 @@ impl<'a> Compiler<'a> {
                 arity(1..=1)?;
                 let id = symbol(&args[0])?;
                 let tech = self.skills.iter().position(|s| s.id == id);
-                match tech.filter(|&n| matches!(self.skills[n].kind, SkillKind::Tech(..))) {
+                match tech.filter(|&n| matches!(self.skills[n].kind, Kind::Tech(..))) {
                     Some(n) => self.ops.push(Op::Tech(n as u16)),
                     None => return Err(format!("line {}: no technique {id}", args[0].pos())),
                 }
@@ -943,7 +944,7 @@ impl<'a> Compiler<'a> {
                 arity(1..=usize::MAX)?;
                 for arg in args {
                     let text = ascii(string(arg)?, arg.pos())?;
-                    self.ops.push(Op::Think(text.to_owned()));
+                    self.ops.push(Op::Think(keep(text)));
                 }
             }
             "page" if !self.monster => {
@@ -960,7 +961,7 @@ impl<'a> Compiler<'a> {
                     }
                     lines.push(line);
                 }
-                self.ops.push(Op::Page(lines.join("\n")));
+                self.ops.push(Op::Page(keep(&lines.join("\n"))));
             }
             "say" => {
                 arity(1..=usize::MAX)?;
@@ -973,7 +974,7 @@ impl<'a> Compiler<'a> {
                             arg.pos()
                         ));
                     }
-                    self.ops.push(Op::Say(text.to_owned()));
+                    self.ops.push(Op::Say(keep(text)));
                 }
             }
             "walk" | "run" => {
@@ -1003,13 +1004,14 @@ impl<'a> Compiler<'a> {
             "music" => {
                 arity(0..=1)?;
                 let track = args.first().map(string).transpose()?;
-                self.ops.push(Op::Music(track.map(str::to_owned)));
+                let track = track.map(|t| self.wants(Name::Track(t.to_owned())));
+                self.ops.push(Op::Music(track));
             }
             "camera" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Camera(match symbol(&args[0])? {
                     "party" => None,
-                    npc => Some(npc.to_owned()),
+                    npc => Some(keep(npc)),
                 }));
             }
             "face" => {
@@ -1133,7 +1135,7 @@ impl<'a> Compiler<'a> {
             }
             "trap" | "log" => {
                 arity(1..=1)?;
-                let text = ascii(string(&args[0])?, line)?.to_owned();
+                let text = keep(ascii(string(&args[0])?, line)?);
                 self.ops.push(match head {
                     "trap" => Op::Trap(text),
                     _ => Op::Log(text),
@@ -1144,8 +1146,10 @@ impl<'a> Compiler<'a> {
                 arity(1..=1)?;
                 let end = self.label();
                 self.cond(&args[0], true, end)?;
-                self.ops
-                    .push(Op::Trap(format!("line {line}: expected {}", args[0])));
+                self.ops.push(Op::Trap(keep(&format!(
+                    "line {line}: expected {}",
+                    args[0]
+                ))));
                 self.place(end);
             }
             "hide" | "show" => {
@@ -1224,14 +1228,12 @@ impl<'a> Compiler<'a> {
             // In this bed, or taken to one in another map.
             "wake" => {
                 arity(0..=2)?;
-                self.ops.push(match args {
+                let op = match args {
                     [] => Op::Wake,
-                    [map, point] => Op::WakeAt {
-                        map: symbol(map)?.to_owned(),
-                        point: symbol(point)?.to_owned(),
-                    },
+                    [map, point] => Op::WakeAt(self.wants(place(map, point)?)),
                     _ => return Err(format!("line {line}: (wake) or (wake map point)")),
-                });
+                };
+                self.ops.push(op);
             }
             // Asks which spell, as Y does, and goes on to its (on cast …)
             // section; the script ends there. With branches, asks for one of
@@ -1268,7 +1270,7 @@ impl<'a> Compiler<'a> {
                 let take = head == "take-items";
                 // A title first, like "Give what?", instead of "Use what?".
                 let (title, args) = match args.split_first() {
-                    Some((Expr::Str(title, _), rest)) => (Some(title.clone()), rest),
+                    Some((Expr::Str(title, _), rest)) => (Some(keep(title)), rest),
                     _ => (None, args),
                 };
                 if args.is_empty() || args.len() > MAX_PICKS {
@@ -1286,10 +1288,10 @@ impl<'a> Compiler<'a> {
                         items.extend(self.items_of(arg)?);
                     }
                     self.ops.push(Op::Use {
-                        items,
+                        items: keep_all(items),
                         title,
                         otherwise: None,
-                        pairs: Vec::new(),
+                        pairs: &[],
                     });
                     if take {
                         self.ops.push(Op::TakePicked);
@@ -1362,16 +1364,16 @@ impl<'a> Compiler<'a> {
                 // The items offered, one copy for each way the guards can
                 // go, then on to what was picked.
                 let picked = self.label();
-                let both: Vec<(u16, u16)> = pairs.iter().map(|&(pair, _)| pair).collect();
+                let both = keep_all(pairs.iter().map(|&(pair, _)| pair));
                 self.guarded(&guards, &mut |c, offered| {
                     let alone = (branches.iter().zip(&guard_of))
                         .filter(|(_, guard)| guard.is_none_or(|g| offered[g]))
                         .flat_map(|((items, _), _)| items.clone());
                     c.ops.push(Op::Use {
-                        items: alone.chain(paired.iter().copied()).collect(),
-                        title: title.clone(),
+                        items: keep_all(alone.chain(paired.iter().copied())),
+                        title,
                         otherwise: none,
-                        pairs: both.clone(),
+                        pairs: both,
                     });
                     c.ops.push(Op::Jump(picked));
                     Ok(())
@@ -1405,7 +1407,7 @@ impl<'a> Compiler<'a> {
                 }
                 // The first of a pair asks for the second, among those that
                 // go with it.
-                let runs: Vec<usize> = pairs.iter().map(|_| self.label()).collect();
+                let runs: Vec<u16> = pairs.iter().map(|_| self.label()).collect();
                 for &first in &paired {
                     let next = self.label();
                     self.ops.push(Op::JumpIfPicked {
@@ -1413,7 +1415,7 @@ impl<'a> Compiler<'a> {
                         value: false,
                         target: next,
                     });
-                    let with: Vec<(u16, usize)> = pairs
+                    let with: Vec<(u16, u16)> = pairs
                         .iter()
                         .zip(&runs)
                         .filter_map(|(&((a, b), _), &run)| match first {
@@ -1423,10 +1425,10 @@ impl<'a> Compiler<'a> {
                         })
                         .collect();
                     self.ops.push(Op::Use {
-                        items: with.iter().map(|&(item, _)| item).collect(),
-                        title: Some(SECOND_TITLE.into()),
+                        items: keep_all(with.iter().map(|&(item, _)| item)),
+                        title: Some(SECOND_TITLE),
                         otherwise: none,
-                        pairs: Vec::new(),
+                        pairs: &[],
                     });
                     for (item, run) in with {
                         self.ops.push(Op::JumpIfPicked {
@@ -1474,7 +1476,7 @@ impl<'a> Compiler<'a> {
                     }
                 };
                 self.ops.push(Op::Fight {
-                    npc: symbol(&args[0])?.to_owned(),
+                    npc: keep(symbol(&args[0])?),
                     monster: monster as u16,
                     deadly,
                 });
@@ -1482,7 +1484,7 @@ impl<'a> Compiler<'a> {
             // (cards who (deck card…) (skill n) friendly)
             "cards" => {
                 arity(2..=6)?;
-                let who = symbol(&args[0])?.to_owned();
+                let who = keep(symbol(&args[0])?);
                 let (mut deck, mut skill) = (Vec::new(), (0, 0));
                 let mut rules = Rules::default();
                 for arg in &args[1..] {
@@ -1533,7 +1535,7 @@ impl<'a> Compiler<'a> {
                 }
                 self.ops.push(Op::Cards {
                     who,
-                    deck,
+                    deck: keep_all(deck),
                     skill,
                     rules,
                 });
@@ -1562,7 +1564,7 @@ impl<'a> Compiler<'a> {
                 arity(1..=255)?;
                 let end = self.label();
                 self.ops.push(Op::OneOf(args.len() as u16));
-                let labels: Vec<usize> = args.iter().map(|_| self.label()).collect();
+                let labels: Vec<u16> = args.iter().map(|_| self.label()).collect();
                 for &label in &labels {
                     self.ops.push(Op::Jump(label));
                 }
@@ -1575,18 +1577,18 @@ impl<'a> Compiler<'a> {
             }
             "lead" => {
                 arity(1..=1)?;
-                self.ops.push(Op::Lead(symbol(&args[0])?.to_owned()));
+                let point = self.wants(Name::Point(symbol(&args[0])?.to_owned()));
+                self.ops.push(Op::Lead(point));
             }
             "spark" if !self.monster => {
                 arity(1..=1)?;
-                self.ops.push(Op::Spark(symbol(&args[0])?.to_owned()));
+                let line = self.wants(Name::Line(symbol(&args[0])?.to_owned()));
+                self.ops.push(Op::Spark(line));
             }
             "warp" => {
                 arity(2..=2)?;
-                self.ops.push(Op::Warp {
-                    map: symbol(&args[0])?.to_owned(),
-                    point: symbol(&args[1])?.to_owned(),
-                });
+                let place = self.wants(place(&args[0], &args[1])?);
+                self.ops.push(Op::Warp(place));
             }
             "shop" => {
                 arity(1..=MAX_WARES)?;
@@ -1614,7 +1616,7 @@ impl<'a> Compiler<'a> {
                     };
                     wares.push((item, price));
                 }
-                self.ops.push(Op::Shop(wares));
+                self.ops.push(Op::Shop(keep_all(wares)));
             }
             "shop-scales" => {
                 arity(1..=MAX_WARES)?;
@@ -1628,7 +1630,7 @@ impl<'a> Compiler<'a> {
                     };
                     wares.push((self.ware(item)?, int(price, 1..=999)? as u16));
                 }
-                self.ops.push(Op::ScaleShop(wares));
+                self.ops.push(Op::ScaleShop(keep_all(wares)));
             }
             // Its notes shown, played after them: learnt if right.
             "teach-song" if !self.monster => {
@@ -1650,7 +1652,7 @@ impl<'a> Compiler<'a> {
             }
             "ask" => {
                 arity(3..=usize::MAX)?;
-                let question = ascii(string(&args[0])?, args[0].pos())?.to_owned();
+                let question = keep(ascii(string(&args[0])?, args[0].pos())?);
                 // Each choice, maybe offered only (when …) or (unless …).
                 let (arms, guards) = guarded_arms(&args[1..])?;
                 let end = self.label();
@@ -1665,7 +1667,7 @@ impl<'a> Compiler<'a> {
                     let Some((text, body)) = parts.split_first() else {
                         return Err(format!("line {line}: expected (\"Option\" commands…)"));
                     };
-                    let text = ascii(string(text)?, *line)?.to_owned();
+                    let text = keep(ascii(string(text)?, *line)?);
                     branches.push((text, self.label(), body));
                 }
                 // The question and the choices offered right after it, one
@@ -1674,14 +1676,14 @@ impl<'a> Compiler<'a> {
                     let choices = (arms.iter().zip(&branches))
                         .filter(|((_, guard), _)| guard.is_none_or(|g| offered[g]));
                     let choices: Vec<_> = choices
-                        .map(|(_, (text, label, _))| (text, *label))
+                        .map(|(_, &(text, label, _))| (text, label))
                         .collect();
                     if choices.is_empty() || choices.len() > MAX_CHOICES {
                         return Err(format!("line {line}: asks with 1 to {MAX_CHOICES} choices"));
                     }
-                    c.ops.push(Op::Ask(question.clone()));
+                    c.ops.push(Op::Ask(question));
                     for (text, label) in choices {
-                        c.ops.push(Op::Choice(text.clone(), label));
+                        c.ops.push(Op::Choice(text, label));
                     }
                     Ok(())
                 })?;
@@ -1724,22 +1726,24 @@ impl<'a> Compiler<'a> {
                         "line {at}: more than two lines of {PAGE_COLUMNS} letters"
                     ));
                 }
-                self.ops.push(Op::Errand(Errand {
+                let errand = self.wants(Name::Errand(Errand {
                     id: id.to_owned(),
                     title: name.to_owned(),
                     item,
                     text: text.to_owned(),
                 }));
+                self.ops.push(Op::Errand(errand));
             }
             "done" if !self.monster => {
                 arity(1..=1)?;
-                self.ops.push(Op::Done(symbol(&args[0])?.to_owned()));
+                let done = self.wants(Name::Done(symbol(&args[0])?.to_owned()));
+                self.ops.push(Op::Done(done));
             }
             "code" => {
                 arity(2..=usize::MAX)?;
-                let prompt = ascii(string(&args[0])?, args[0].pos())?.to_owned();
+                let prompt = keep(ascii(string(&args[0])?, args[0].pos())?);
                 let usage = |at| format!("line {at}: expected ((up down …) commands…)");
-                let mut branches: Vec<(Vec<u8>, usize, &[Expr])> = Vec::new();
+                let mut branches: Vec<(Vec<u8>, u16, &[Expr])> = Vec::new();
                 let mut otherwise: &[Expr] = &[];
                 for (i, arm) in args[1..].iter().enumerate() {
                     let Expr::List(parts, at) = arm else {
@@ -1770,7 +1774,8 @@ impl<'a> Compiler<'a> {
                 let end = self.label();
                 self.ops.push(Op::Code(prompt, first.len() as u8));
                 for (code, label, _) in &branches {
-                    self.ops.push(Op::Key(code.clone(), *label));
+                    self.ops
+                        .push(Op::Key(keep_all(code.iter().copied()), *label));
                 }
                 for stmt in otherwise {
                     self.stmt(stmt)?;
@@ -1810,7 +1815,7 @@ impl<'a> Compiler<'a> {
             }
             "trigger" => {
                 arity(1..=1)?;
-                self.ops.push(Op::Trigger(symbol(&args[0])?.to_owned()));
+                self.ops.push(Op::Trigger(keep(symbol(&args[0])?)));
             }
             "break" => {
                 arity(0..=0)?;
@@ -1911,7 +1916,10 @@ impl<'a> Compiler<'a> {
                     && let Some(calc) = calc(op) =>
             {
                 rest.iter().try_fold(self.num(first)?, |a, b| {
-                    Ok(Num::Calc(calc, Box::new(a), Box::new(self.num(b)?)))
+                    let [a, b] = keep_all([a, self.num(b)?]) else {
+                        unreachable!()
+                    };
+                    Ok(Num::Calc(calc, a, b))
                 })
             }
             (_, _, line) => Err(format!(
@@ -1931,7 +1939,7 @@ impl<'a> Compiler<'a> {
         Ok((song as u16, self.flags.id(&format!("{SONG_FLAG}{name}"))))
     }
 
-    fn cond(&mut self, cond: &Expr, when: bool, target: usize) -> Result<(), String> {
+    fn cond(&mut self, cond: &Expr, when: bool, target: u16) -> Result<(), String> {
         if let Expr::Symbol(..) = cond {
             let flag = self.flag(cond)?;
             self.ops.push(match flag {

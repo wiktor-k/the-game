@@ -1,10 +1,12 @@
 //! `(test …)`: tests of content, as scripts have them.
 
+use defs::Dir;
+
 use crate::{
     cards::{Card, each_row},
     compile::compile,
     names::{Defs, fill_all, names, script_consts},
-    ops::{Dir, Flags, Script},
+    ops::{Flags, Script},
     read::{Expr, Pos, dir, form, int, read, string, symbol},
     songs::{code, notes},
 };

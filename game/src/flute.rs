@@ -6,12 +6,14 @@
 //! [`melody`]); or a tune someone nearby listens for, heard as soon as
 //! it's played (`(on song (notes …))`).
 
+pub use defs::{OnMap, SongEffect};
+
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons,
     assets::{EMOTE_SLOW, EMOTES, SLEEPY, SONGS},
-    items::Boost,
+    items::boost_icon,
     melody, ui,
 };
 
@@ -31,30 +33,6 @@ pub struct SongDef {
     /// What it does played on the map, if anything, besides what NPCs
     /// make of it.
     pub map: Option<OnMap>,
-}
-
-/// What a song does played on the map, see `Game::sing`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OnMap {
-    /// Monsters nearby fall asleep: no fight unless struck first.
-    Sleep,
-    /// Monsters nearby dance, seeing nothing, till the map's left.
-    Dance,
-    /// The day's rain clears.
-    Clear,
-    /// It rains for the day, on a map where it can (with `rain`).
-    Rain,
-}
-
-/// What a song does played in battle, see [`crate::battle`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SongEffect {
-    /// A dish's boost on everyone standing, half as strong.
-    Boost(Boost),
-    /// The monsters lose their next turn, but not a boss.
-    Sleep,
-    /// The monsters slowed for three of their turns, but not a boss.
-    Slow,
 }
 
 /// The most notes played before the flute's put away, the longest song's
@@ -417,7 +395,7 @@ impl Flute {
             ui::text(d, SONGS[s].name, at, if playing { LIT } else { INK })?;
             // In battle, what it does, at the right.
             let icon = match SONGS[s].battle.filter(|_| self.battle) {
-                Some(SongEffect::Boost(boost)) => Some(boost.icon()),
+                Some(SongEffect::Boost(boost)) => Some(boost_icon(boost)),
                 Some(SongEffect::Sleep) => Some(EMOTES[SLEEPY]),
                 Some(SongEffect::Slow) => Some(&EMOTE_SLOW),
                 None => None,

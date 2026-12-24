@@ -22,7 +22,7 @@ use crate::{
     },
     case::Case,
     dialogue,
-    items::{self, Effect, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, cursed},
+    items::{self, Effect, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, boost_icon, cursed},
     journal,
     npc::Shop,
     save::{self, Save, SlotAction, Slots},
@@ -1926,7 +1926,7 @@ impl Menu {
         if let Some(item) = selected {
             ITEMS[item].write_effect(&mut s);
             // A dish's boost in battle: its icon after the effect.
-            let boost = ITEMS[item].boost.map(|boost| boost.icon());
+            let boost = ITEMS[item].boost.map(boost_icon);
             let room = width.saturating_sub(boost.map_or(0, |_| ICON + 2));
             ui::marquee(d, &s, at(1), room, self.shown_ticks, WHITE)?;
             if let Some(icon) = boost {
@@ -2026,7 +2026,7 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     // A dish's boost in battle: its icon after the effect.
     if let Some(boost) = def.boost {
         let at = Point::new(end, y - line - 1);
-        boost.icon().draw_fit(d, at, Size::new(ICON, ICON))?;
+        boost_icon(boost).draw_fit(d, at, Size::new(ICON, ICON))?;
     }
     if changes > 0 {
         divider(d, &window, y + 1)?;

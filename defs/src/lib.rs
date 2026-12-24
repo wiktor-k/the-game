@@ -1,0 +1,57 @@
+//! What the script compiler (`script`) writes and the game reads: a script's
+//! commands, what items, skills and songs do, an animation's steps. With
+//! the `bake` feature they print themselves as Rust, for `game/build.rs`.
+
+#![no_std]
+
+#[cfg(feature = "bake")]
+extern crate std;
+
+#[cfg(feature = "bake")]
+use std::string::{String, ToString as _};
+
+mod anims;
+mod items;
+mod ops;
+mod skills;
+mod songs;
+
+pub use anims::*;
+pub use items::*;
+pub use ops::*;
+pub use skills::*;
+pub use songs::*;
+
+/// `value` as Rust, for the code the game's build script writes.
+#[cfg(feature = "bake")]
+pub fn rust(value: &impl databake::Bake) -> String {
+    value.bake(&databake::CrateEnv::default()).to_string()
+}
+
+#[cfg(all(test, feature = "bake"))]
+mod tests {
+    use super::*;
+
+    /// What's printed is what's there, by its path here.
+    #[test]
+    fn values_print_as_rust() {
+        let op = Op::Cards {
+            who: "mira",
+            deck: &[0, 1],
+            skill: (2, 3),
+            rules: Rules::KEEPS,
+        };
+        let code: String = rust(&op).split_whitespace().collect();
+        assert_eq!(
+            code,
+            "defs::Op::Cards{who:\"mira\",deck:&[0u16,1u16],skill:(2u8,3u8),rules:defs::Rules\
+             {friendly:false,open:false,sudden_death:false,},}"
+        );
+        let sum = Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5));
+        let code: String = rust(&sum).split_whitespace().collect();
+        assert_eq!(
+            code,
+            "defs::Num::Calc(defs::Calc::Sub,&defs::Num::Money,&defs::Num::Int(5u32,),)"
+        );
+    }
+}

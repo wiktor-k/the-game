@@ -3,13 +3,14 @@
 //! Nothing here keeps time: everything's worked out from how many ticks in
 //! it is.
 
+pub use defs::Beat;
+
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::Dir,
-    assets::{ANIMS, EFFECTS, Sfx, Sheet},
+    assets::{ANIMS, EFFECTS, Sheet},
     battle::{MAX_ENEMIES, Pose},
-    skills::Reach,
     sweep::{Course, ROUND, SHORT, len, lerp},
 };
 
@@ -81,49 +82,6 @@ impl Fx {
         let half = Point::new(size.width as i32 / 2, size.height as i32 / 2);
         self.sheet.draw(d, src, at - half)
     }
-}
-
-/// A step of an animation, see `anims.lisp`. Effects are numbers into
-/// [`EFFECTS`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // not every one is used in anims.lisp
-pub enum Beat {
-    Sound(Sfx),
-    Pose(Pose),
-    /// How the other of a double holds themselves.
-    Partner(Pose),
-    /// A small step in toward the target, in so many ticks.
-    Lunge(u8),
-    /// Right up to the target, so many pixels a tick.
-    Run(u8),
-    /// Back to where they stand, in so many ticks.
-    Back(u8),
-    /// An effect over each of those it's at, or whoever does it (`own`).
-    Effect {
-        effect: usize,
-        pace: u8,
-        own: bool,
-    },
-    /// What it does lands.
-    Hit,
-    /// The screen shakes so many ticks.
-    Shake(u8),
-    Flash,
-    /// So many ticks, or till the effects playing are over.
-    Wait(Option<u8>),
-    /// A line or a zone of them cut one by one, `each` an effect on them,
-    /// `trail` one left behind.
-    Cut {
-        reach: Reach,
-        thrown: Option<usize>,
-        each: Option<usize>,
-        trail: Option<usize>,
-    },
-    /// Something thrown once round all of those it's at, leaving a trail.
-    Round {
-        thrown: usize,
-        trail: Option<usize>,
-    },
 }
 
 /// How long something thrown takes round them all, in ticks.

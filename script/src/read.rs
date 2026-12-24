@@ -1,6 +1,6 @@
 //! S-expression reader.
 
-use crate::ops::Dir;
+use defs::Dir;
 
 use std::{fmt, iter::Peekable, str::Chars};
 

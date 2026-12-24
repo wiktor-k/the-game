@@ -285,7 +285,7 @@ fn main() {
                 .unwrap_or_else(|e| panic!("monsters.lisp: {e}"))
         });
         let script = &m.script;
-        let ops: Vec<String> = script.ops.iter().map(script::Op::to_rust).collect();
+        let ops: Vec<String> = script.ops.iter().map(script::rust).collect();
         let sprite = ctx
             .monster_sheet(&m.sprite)
             .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
@@ -619,21 +619,18 @@ fn main() {
                 )
             })
         });
-        // Seeds and what turns into something name other items and cards.
-        let effect = match &item.effect {
-            script::Effect::Seed(crop, n) => format!("Effect::Seed({}, {n})", ctx.item_index(crop)),
-            script::Effect::Random(choices) => {
-                let choices: Vec<String> = choices
-                    .iter()
-                    .map(|(id, n)| match ctx.cards.iter().position(|c| c.id == *id) {
-                        Some(card) => format!("(Gain::Card({card}), {n})"),
-                        None => format!("(Gain::Item({}), {n})", ctx.item_index(id)),
-                    })
-                    .collect();
-                format!("Effect::Random(&[{}])", choices.join(", "))
-            }
-            effect => effect.to_rust(),
+        // What it turns into may be cards too.
+        let choices: Vec<(script::Gain, u8)> = (item.gives.iter())
+            .map(|(id, n)| match ctx.cards.iter().position(|c| c.id == *id) {
+                Some(card) => (script::Gain::Card(card), *n),
+                None => (script::Gain::Item(ctx.item_index(id)), *n),
+            })
+            .collect();
+        let effect = match item.effect {
+            script::Effect::Random(_) => script::Effect::Random(choices.leak()),
+            effect => effect,
         };
+        let effect = script::rust(&effect);
         // Gear only some can wear: who, and what they're called.
         let only = item.only.as_ref().map_or("None".into(), |only| {
             let fits = |(_, c): &(usize, &script::Character)| only.fits(c);
@@ -674,7 +671,7 @@ fn main() {
                 .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
             item.ap_times.unwrap_or(1),
             item.passive
-                .map_or("None".into(), |p| format!("Some({})", p.to_rust())),
+                .map_or("None".into(), |p| format!("Some({})", script::rust(&p))),
             item.empty,
             item.catches,
             item.rod,
@@ -699,10 +696,10 @@ fn main() {
         assert!(
             matches!(
                 skill.kind,
-                script::SkillKind::Double { .. }
-                    | script::SkillKind::Star { .. }
-                    | script::SkillKind::Redeem { .. }
-                    | script::SkillKind::Reveal { .. }
+                script::Kind::Double { .. }
+                    | script::Kind::Star { .. }
+                    | script::Kind::Redeem { .. }
+                    | script::Kind::Reveal { .. }
             ) || ctx
                 .items
                 .iter()
@@ -714,12 +711,12 @@ fn main() {
             code,
             "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, master: {}, anim: {:?} }},",
             skill.name,
-            skill.kind.to_rust(),
+            script::rust(&skill.kind),
             skill.mp,
             skill.learn,
             skill.about,
             skill.rank,
-            skill.master.map_or("None".into(), |m| format!("Some({})", m.to_rust())),
+            script::rust(&skill.master),
             skill.anim().map(|name| ctx.anim(name)),
         )
         .unwrap();
@@ -749,7 +746,7 @@ fn main() {
     )
     .unwrap();
     let reveal: Vec<usize> = (ctx.skills.iter().enumerate())
-        .filter(|(_, s)| matches!(s.kind, script::SkillKind::Reveal { .. }))
+        .filter(|(_, s)| matches!(s.kind, script::Kind::Reveal { .. }))
         .map(|(i, _)| i)
         .collect();
     writeln!(code, "/// Scan★, which reveals what's hidden on the map.\npub static REVEAL_SPELLS: &[u16] = &{reveal:?};").unwrap();
@@ -825,8 +822,11 @@ fn main() {
     // Where a game begins: where new-game's wake takes the leader.
     let begins = (start.ops[section("new-game")..].iter())
         .take_while(|op| **op != script::Op::End)
-        .find_map(|op| match op {
-            script::Op::WakeAt { map, point } => Some((map.clone(), point.clone())),
+        .find_map(|op| match *op {
+            script::Op::WakeAt(n) => match &start.names[usize::from(n)] {
+                script::Name::Place { map, point } => Some((map.clone(), point.clone())),
+                _ => None,
+            },
             _ => None,
         })
         .unwrap_or_else(|| {
@@ -1171,7 +1171,7 @@ fn anims_code(anims: &script::Anims) -> String {
     writeln!(code, "pub static EFFECTS: &[&Fx] = &[{}];", all.join(", ")).unwrap();
     writeln!(code, "pub static ANIMS: &[&[Beat]] = &[").unwrap();
     for anim in &anims.anims {
-        let steps: Vec<String> = anim.steps.iter().map(|s| s.to_rust()).collect();
+        let steps: Vec<String> = anim.steps.iter().map(script::rust).collect();
         writeln!(code, "    // {}\n    &[{}],", anim.name, steps.join(", ")).unwrap();
     }
     code += "];\n";
@@ -2713,7 +2713,7 @@ fn convert_plot(
             script::Effect::Seed(crop, n) => Some((
                 item.id.clone(),
                 format!("{flag}:{}", item.id),
-                crop.clone(),
+                ctx.items[usize::from(*crop)].id.clone(),
                 *n,
             )),
             _ => None,
@@ -3069,50 +3069,60 @@ fn errand_name(id: &str) -> String {
     format!("ERRAND_{}", id.to_uppercase().replace('-', "_"))
 }
 
-/// A script's ops as code; warps numbered, resolved once all maps are read;
-/// what it notes in the journal is `giver`'s.
+/// A script's ops as code, what they name numbered: warps, resolved once
+/// all maps are read, music; what it notes in the journal is `giver`'s.
 fn ops_code(script: &script::Script, ctx: &mut Context, giver: &Giver) -> Vec<String> {
-    let warp = |map: &String, point: &String, ctx: &mut Context| {
-        let key = (map.clone(), point.clone());
-        match ctx.warps.iter().position(|w| *w == key) {
-            Some(n) => n,
-            None => {
-                ctx.warps.push(key);
-                ctx.warps.len() - 1
+    let numbers: Vec<usize> = (script.names.iter())
+        .map(|name| match name {
+            script::Name::Place { map, point } => {
+                position_or_push(&mut ctx.warps, (map.clone(), point.clone()))
             }
-        }
-    };
-    script
-        .ops
-        .iter()
-        .map(|op| match op {
-            script::Op::Warp { map, point } => format!("Op::Warp({})", warp(map, point, ctx)),
-            script::Op::WakeAt { map, point } => format!("Op::WakeAt({})", warp(map, point, ctx)),
-            script::Op::Errand(errand) => {
-                format!("Op::Errand({})", ctx.errand(errand, giver))
+            script::Name::Point(point) => {
+                position_or_push(&mut ctx.warps, (ctx.map.clone(), point.clone()))
             }
-            script::Op::Done(id) => {
-                ctx.done.push((id.clone(), ctx.map.clone()));
-                format!("Op::Done({})", errand_name(id))
+            script::Name::Line(line) => {
+                position_or_push(&mut ctx.lines, (ctx.map.clone(), line.clone()))
             }
-            script::Op::Lead(point) => format!("Op::Lead({})", warp(&ctx.map.clone(), point, ctx)),
-            script::Op::Spark(line) => {
-                let key = (ctx.map.clone(), line.clone());
-                let n = (ctx.lines.iter().position(|l| *l == key)).unwrap_or_else(|| {
-                    ctx.lines.push(key);
-                    ctx.lines.len() - 1
-                });
-                format!("Op::Spark({n})")
+            script::Name::Track(name) => {
+                let track = ctx.track(name);
+                track
+                    .unwrap_or_else(|e| panic!("(music {name:?}): {e}"))
+                    .into()
             }
-            script::Op::Music(Some(name)) => {
-                let track = ctx
-                    .track(name)
-                    .unwrap_or_else(|e| panic!("(music {name:?}): {e}"));
-                format!("Op::Music(Some({track}))")
+            script::Name::Errand(errand) => ctx.errand(errand, giver),
+            script::Name::Done(id) => {
+                position_or_push(&mut ctx.done, (id.clone(), ctx.map.clone()))
             }
-            _ => op.to_rust(),
+        })
+        .collect();
+    (script.ops.iter())
+        .map(|&(mut op)| {
+            // Favours done are numbered in the end, by the name of their const.
+            if let script::Op::Done(n) = op {
+                let (id, _) = &ctx.done[numbers[usize::from(n)]];
+                return format!("Op::Done({} as u16)", errand_name(id));
+            }
+            if let script::Op::Warp(n)
+            | script::Op::WakeAt(n)
+            | script::Op::Lead(n)
+            | script::Op::Spark(n)
+            | script::Op::Music(Some(n))
+            | script::Op::Errand(n) = &mut op
+            {
+                *n = numbers[usize::from(*n)] as u16;
+            }
+            script::rust(&op)
         })
         .collect()
+}
+
+/// Where `what` is in `list`, put there if it isn't.
+fn position_or_push<T: PartialEq>(list: &mut Vec<T>, what: T) -> usize {
+    let found = list.iter().position(|t| *t == what);
+    found.unwrap_or_else(|| {
+        list.push(what);
+        list.len() - 1
+    })
 }
 
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),

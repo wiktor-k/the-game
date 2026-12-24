@@ -1,9 +1,8 @@
 //! `songs.lisp`: songs for the Pan Flute; notes, tunes and codes of buttons.
 
-use crate::{
-    items::Boost,
-    read::{Expr, Pos, ascii, form, int, read, string, symbol},
-};
+use defs::{Boost, OnMap, SongEffect};
+
+use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
 /// A song for the Pan Flute, from `songs.lisp`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,32 +20,6 @@ pub struct Song {
     /// What it does played on the map, if anything, besides what NPCs
     /// make of it.
     pub map: Option<OnMap>,
-}
-
-/// What a song does played on the map: `(map sleep)`, `(map dance)`,
-/// `(map clear)` or `(map rain)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OnMap {
-    /// Monsters nearby fall asleep: no fight unless struck first.
-    Sleep,
-    /// Monsters nearby dance, seeing nothing, till the map's left.
-    Dance,
-    /// The day's rain clears.
-    Clear,
-    /// It rains for the day, where it can.
-    Rain,
-}
-
-/// What a song does played in battle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SongEffect {
-    /// A dish's boost on everyone standing, half as strong.
-    Boost(Boost),
-    /// The monsters lose their next turn, but not a boss.
-    Sleep,
-    /// The monsters' turns come half as often for three of them, but not
-    /// a boss's.
-    Slow,
 }
 
 /// The Pan Flute's notes, low to high, by the button that plays each.

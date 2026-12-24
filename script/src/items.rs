@@ -1,147 +1,12 @@
 //! `items.lisp`: items, gear and scrolls, and what they do.
 
+use defs::{Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Slot, Spell, Stat};
+
 use crate::{
     party::Character,
     read::{Expr, ascii, form, int, read, string, symbol},
-    skills::{Skill, SkillKind, Spell},
+    skills::Skill,
 };
-
-/// What an item does.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Effect {
-    Heal(u16),
-    /// All of one's HP.
-    HealFull,
-    /// So much HP to everyone in the party.
-    HealAll(u16),
-    /// A fallen party member back on their feet with so much HP.
-    Revive(u16),
-    /// So much MP to one of the party.
-    Mp(u16),
-    /// Not used up: kept for scripts to check and take.
-    Key,
-    /// Only goes in a weapon's slot, to learn its skill from.
-    Scroll,
-    /// Gets the party away from a battle.
-    Flee,
-    /// Worn in a slot, raising a stat.
-    Equip(Slot, Stat, u16),
-    /// In battle, a spell at one foe.
-    Spell(Spell, u16),
-    /// In battle, so much damage to every foe, whatever its defense and
-    /// element.
-    Blast(u16),
-    /// Planted in a garden, grows so many of an item overnight.
-    Seed(String, u8),
-    /// Used from the menu, turns into one of these items or cards, by how
-    /// often, out of their sum.
-    Random(Vec<(String, u8)>),
-    /// Eaten, raises max HP or a stat by so much, for good.
-    Grow(Growth, u16),
-}
-
-/// What a dish raises for good; the names match the game's `items::Growth`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Growth {
-    MaxHp,
-    MaxMp,
-    Stat(Stat),
-}
-
-impl Effect {
-    /// Whether it's eaten: anything that heals or revives, all food.
-    pub fn edible(&self) -> bool {
-        matches!(
-            self,
-            Effect::Heal(_)
-                | Effect::HealFull
-                | Effect::HealAll(_)
-                | Effect::Revive(_)
-                | Effect::Grow(..)
-        )
-    }
-}
-
-/// Which fish go for a bait, `(bait)` or `(bait big)`; the names match
-/// the game's `items::Bait`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bait {
-    /// Any fish.
-    Any,
-    /// Only big ones, from farther.
-    Big,
-}
-
-/// What a cooked dish does in battle besides healing, for a few turns;
-/// the names match the game's `items::Boost`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Boost {
-    Haste,
-    Guard,
-    Power,
-    Regen,
-    Focus,
-}
-
-impl Boost {
-    /// The boost named `name` in items.lisp, e.g. `haste`.
-    pub(crate) fn named(name: &str) -> Option<Boost> {
-        match name {
-            "haste" => Some(Boost::Haste),
-            "guard" => Some(Boost::Guard),
-            "power" => Some(Boost::Power),
-            "regen" => Some(Boost::Regen),
-            "focus" => Some(Boost::Focus),
-            _ => None,
-        }
-    }
-}
-
-/// Where gear is worn; the names match the game's `items::Slot`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Slot {
-    Weapon,
-    Armor,
-    Accessory,
-}
-
-/// What gear raises; the names match the game's `items::Stat`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stat {
-    Attack,
-    Defense,
-    Speed,
-    /// Only from an accessory.
-    Luck,
-}
-
-impl Effect {
-    /// Rust expression building the game's `items::Effect`.
-    pub fn to_rust(&self) -> String {
-        match self {
-            Effect::Heal(hp) => format!("Effect::Heal({hp})"),
-            Effect::HealFull => "Effect::HealFull".into(),
-            Effect::HealAll(hp) => format!("Effect::HealAll({hp})"),
-            Effect::Revive(hp) => format!("Effect::Revive({hp})"),
-            Effect::Mp(mp) => format!("Effect::Mp({mp})"),
-            Effect::Key => "Effect::Key".into(),
-            Effect::Scroll => "Effect::Scroll".into(),
-            Effect::Flee => "Effect::Flee".into(),
-            Effect::Spell(spell, damage) => format!("Effect::Spell(Spell::{spell:?}, {damage})"),
-            Effect::Blast(damage) => format!("Effect::Blast({damage})"),
-            Effect::Equip(slot, stat, n) => {
-                format!("Effect::Equip(Slot::{slot:?}, Stat::{stat:?}, {n})")
-            }
-            // They name other items and cards, which build.rs looks up.
-            Effect::Grow(Growth::MaxHp, n) => format!("Effect::Grow(Growth::MaxHp, {n})"),
-            Effect::Grow(Growth::MaxMp, n) => format!("Effect::Grow(Growth::MaxMp, {n})"),
-            Effect::Grow(Growth::Stat(stat), n) => {
-                format!("Effect::Grow(Growth::Stat(Stat::{stat:?}), {n})")
-            }
-            Effect::Seed(..) | Effect::Random(_) => unreachable!("written by build.rs"),
-        }
-    }
-}
 
 /// An item, as `items.lisp` has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +18,9 @@ pub struct Item {
     /// Image file.
     pub icon: String,
     pub effect: Effect,
+    /// What a seed grows and how many, or what it opens into and how often:
+    /// that may be cards too, so `build.rs` puts it in its effect.
+    pub gives: Vec<(String, u8)>,
     pub description: String,
     /// What shops ask for it; it sells for half. Without one, shops don't
     /// buy or sell it.
@@ -282,16 +150,15 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
                 (Slot::Weapon, ..) if *dark => {}
                 (Slot::Accessory, ..) if *passive => {}
                 // Lent while it's held, see the game's `Stats::lent`.
-                (Slot::Weapon, Some(kind), None) if !matches!(kind, SkillKind::Gain(..)) => {}
-                (Slot::Accessory, Some(SkillKind::Gain(Growth::Stat(stat), gain)), _) => match also
-                {
+                (Slot::Weapon, Some(kind), None) if !matches!(kind, Kind::Gain(..)) => {}
+                (Slot::Accessory, Some(Kind::Gain(Growth::Stat(stat), gain)), _) => match also {
                     _ if *n == 0 => (*raised, *n) = (*stat, *gain),
                     _ if raised == stat => *n += gain,
                     None => *also = Some((*stat, *gain as i16)),
                     Some((other, m)) if other == stat => *m += *gain as i16,
                     Some(_) => return Err(more()),
                 },
-                (Slot::Accessory, Some(SkillKind::Gain(..)), _) => {}
+                (Slot::Accessory, Some(Kind::Gain(..)), _) => {}
                 (Slot::Accessory, _, Some(Bad::Leak(_))) => {}
                 (Slot::Accessory, _, Some(Bad::Stat(stat, by))) => match also {
                     _ if raised == stat && *n > 0 => {
@@ -312,54 +179,6 @@ pub fn burn_in(items: &mut [Item], skills: &[Skill]) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// What a bad scroll does to whoever wears it, burned into an accessory;
-/// the names match the game's `items::Bad`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bad {
-    /// One in this many of their turns in battle, 1 MP lost.
-    Leak(u8),
-    /// So much off a stat: attack, defense or speed.
-    Stat(Stat, i8),
-}
-
-/// What a scroll gives whoever wears it, burned into an accessory, where
-/// in a weapon it teaches; the names match the game's `items::Passive`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Passive {
-    /// At each of their turns in battle, so much in a hundred of their
-    /// most HP or MP back.
-    Hp(u8),
-    Mp(u8),
-    /// This element's damage halved.
-    Resist(Spell),
-    /// A monster's spell bounced back, so many times in a hundred.
-    Mirror(u8),
-    /// A dish's boost as a battle starts.
-    Boost(Boost),
-    /// The monsters' HP bars.
-    Scan,
-}
-
-impl Passive {
-    pub fn to_rust(self) -> String {
-        match self {
-            Passive::Resist(spell) => format!("Passive::Resist(Spell::{spell:?})"),
-            Passive::Boost(boost) => format!("Passive::Boost(Boost::{boost:?})"),
-            other => format!("Passive::{other:?}"),
-        }
-    }
-}
-
-/// What a dark scroll does to whoever wears it, burned into their weapon;
-/// the names match the game's `items::Curse`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Curse {
-    /// Techniques cost this many times their MP, in HP, and no MP.
-    Blood(u8),
-    /// One in this many of the HP their blows take comes back at them.
-    Recoil(u8),
 }
 
 /// Reads the item list; an item's number is its position in it.
@@ -391,7 +210,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             return Err(usage());
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
-        let mut most = 99;
+        let (mut most, mut gives) = (99, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let (mut empty, mut bait) = (false, None);
         for option in rest {
@@ -499,17 +318,18 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     Effect::Grow(growth, int(n, 1..=99)? as u16)
                 }
                 ("seed", [crop, n], _) => {
-                    Effect::Seed(symbol(crop)?.to_owned(), int(n, 1..=99)? as u8)
+                    let n = int(n, 1..=99)? as u8;
+                    gives.push((symbol(crop)?.to_owned(), n));
+                    Effect::Seed(0, n)
                 }
                 ("random", choices, _) if !choices.is_empty() => {
-                    let mut out = Vec::new();
                     for choice in choices {
                         let (id, [n], _) = form(choice)? else {
                             return Err(wrong());
                         };
-                        out.push((id.to_owned(), int(n, 1..=255)? as u8));
+                        gives.push((id.to_owned(), int(n, 1..=255)? as u8));
                     }
-                    Effect::Random(out)
+                    Effect::Random(&[])
                 }
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
@@ -672,6 +492,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             description: text(description)?.to_owned(),
             price,
             most,
+            gives,
             critical,
             kill,
             counter,
@@ -717,15 +538,18 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         return Err("too many items".into());
     }
     // What seeds grow must be items, and not seeds themselves.
-    for item in &items {
-        if let Effect::Seed(crop, _) = &item.effect {
-            let grown = items.iter().find(|i| i.id == *crop);
-            if grown.is_none_or(|i| matches!(i.effect, Effect::Seed(..))) {
-                return Err(format!(
-                    "{}: grows {crop}, which isn't an item to eat or use",
-                    item.id
-                ));
-            }
+    let grown: Vec<Option<u16>> = (items.iter())
+        .map(|item| {
+            let (crop, _) = item.gives.first()?;
+            let crop = items.iter().position(|i| i.id == *crop)?;
+            (!matches!(items[crop].effect, Effect::Seed(..))).then_some(crop as u16)
+        })
+        .collect();
+    for (item, grown) in items.iter_mut().zip(grown) {
+        if let Effect::Seed(crop, _) = &mut item.effect {
+            let (id, (name, _)) = (&item.id, &item.gives[0]);
+            *crop = grown
+                .ok_or_else(|| format!("{id}: grows {name}, which isn't an item to eat or use"))?;
         }
     }
     Ok(items)
