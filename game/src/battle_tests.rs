@@ -544,6 +544,13 @@ fn a_monsters_mirror_shows_the_spell_coming_back() {
     assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), 999);
 }
 
+/// A moment, for the HP healing gives to land.
+fn lands(game: &mut Game) {
+    for _ in 0..4 {
+        game.update(Buttons::default());
+    }
+}
+
 #[test]
 fn a_mirror_sends_healing_back() {
     let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
@@ -565,9 +572,12 @@ fn a_mirror_sends_healing_back() {
     let them = battle::Fighter::Party(1);
     battle.try_cast(party, 0, mirror, them);
     battle.try_cast(party, 0, care, them);
-    assert_eq!((party[0].hp > 1, party[1].hp), (true, 1));
-    battle.try_cast(party, 1, care, them);
-    assert!(party[1].hp > 1);
+    lands(&mut game);
+    assert_eq!((game.party[0].hp > 1, game.party[1].hp), (true, 1));
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 1, care, them);
+    lands(&mut game);
+    assert!(game.party[1].hp > 1);
 }
 
 /// The party's Sap draws MP out of a monster for the caster, no more
@@ -1462,6 +1472,7 @@ fn a_monster_uses_food() {
     fight_until(&mut game, &DEFEND, |game| {
         game.battle.as_ref().unwrap().using() == Some(cookie)
     });
+    lands(&mut game);
     assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), 25);
     // Once whole, it does what comes next: it attacks, as with nothing.
     let hp = game.party[0].hp;

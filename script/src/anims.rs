@@ -41,6 +41,8 @@ pub enum AnimStep {
     /// A sound effect, by its `Sfx` name.
     Sound(&'static str),
     Pose(AnimPose),
+    /// How the other of a double holds themselves.
+    Partner(AnimPose),
     /// A small step in toward the target, in so many ticks.
     Lunge(u8),
     /// Up to the target, so many pixels a tick.
@@ -68,6 +70,13 @@ pub enum AnimStep {
         reach: Reach,
         thrown: Option<usize>,
         each: Option<usize>,
+        /// An effect left behind, again and again, by what cuts.
+        trail: Option<usize>,
+    },
+    /// Something thrown once round all of those it's at, for the party.
+    Round {
+        thrown: usize,
+        trail: Option<usize>,
     },
 }
 
@@ -80,9 +89,10 @@ pub struct Anims {
 
 /// The animations the game plays unless a skill or a monster names
 /// another: the party's plain strike and a monster's, a theft, a bomb's
-/// blast over every foe, the spells by element, and a scroll's, used by a
-/// monster.
-pub const ANIMS: [&str; 12] = [
+/// blast over every foe, the spells by element, a scroll's, used by a
+/// monster, and what helps: healing, food too, a Mirror, a boost, and
+/// coming back from the fallen.
+pub const ANIMS: [&str; 16] = [
     "slash",
     "claw",
     "steal",
@@ -95,7 +105,24 @@ pub const ANIMS: [&str; 12] = [
     "ice-scroll",
     "thunder-scroll",
     "rock-scroll",
+    "heal",
+    "mirror",
+    "boost",
+    "revive",
 ];
+
+/// What an animation is for, which says what it has to do.
+#[derive(Clone, Copy)]
+enum For {
+    /// Something landing on whoever it's at, its `(hit)`.
+    One,
+    /// A technique at a line or a zone, cutting along it.
+    Reach(Reach),
+    /// A monster's, at one of the party: either.
+    Monster,
+    /// Nothing lands: a Mirror, a boost, coming back.
+    Show,
+}
 
 impl Anims {
     /// The number of the animation named `name`.
@@ -105,51 +132,71 @@ impl Anims {
 
     /// Whether there's all the game needs: the animations it plays by
     /// itself, and those `skills` and `monsters` name, each fit for what
-    /// it's for: a technique at a line or a zone cuts along it, all else
-    /// lands.
+    /// it's for: a technique at a line or a zone cuts along it, what
+    /// strikes or heals lands.
     pub fn check(&self, skills: &[Skill], monsters: &[Monster]) -> Result<(), String> {
         for name in ANIMS {
-            self.fits(name, Reach::One)
+            let what = match name {
+                "mirror" | "boost" | "revive" => For::Show,
+                _ => For::One,
+            };
+            self.fits(name, what)
                 .map_err(|e| format!("anims.lisp: {e}"))?;
         }
         for skill in skills {
             if let Some(name) = skill.anim() {
-                let reach = match skill.kind {
-                    SkillKind::Tech(_, reach) => reach,
-                    _ => Reach::One,
+                let reaching = |tech: &Skill| match tech.kind {
+                    SkillKind::Tech(_, reach) if reach != Reach::One => For::Reach(reach),
+                    _ => For::One,
                 };
-                self.fits(name, reach)
+                let what = match skill.kind {
+                    SkillKind::Double { spell, .. }
+                        if matches!(skills[spell].kind, SkillKind::Heal(_)) =>
+                    {
+                        For::One
+                    }
+                    SkillKind::Double { tech, .. } => reaching(&skills[tech]),
+                    SkillKind::Mirror(_) | SkillKind::Boost(_) => For::Show,
+                    _ => reaching(skill),
+                };
+                self.fits(name, what)
                     .map_err(|e| format!("skills.lisp: {}: {e}", skill.id))?;
             }
         }
-        // A monster's may be thrown, or dash through: at its target alone.
         for monster in monsters {
             let own = [&monster.anim, &monster.drain_anim, &monster.sap_anim];
             for name in own.into_iter().flatten() {
-                self.named(name).ok_or_else(|| {
-                    let id = &monster.id;
-                    format!("monsters.lisp: {id}: no anim {name} in anims.lisp")
-                })?;
+                self.fits(name, For::Monster)
+                    .map_err(|e| format!("monsters.lisp: {}: {e}", monster.id))?;
             }
         }
         Ok(())
     }
 
-    /// Whether the animation `name` is there, and does what's `reach`'s way.
-    fn fits(&self, name: &str, reach: Reach) -> Result<(), String> {
+    /// Whether the animation `name` is there, and does what it's for.
+    fn fits(&self, name: &str, what: For) -> Result<(), String> {
         let n = self
             .named(name)
             .ok_or_else(|| format!("no anim {name} in anims.lisp"))?;
-        let cuts = self.anims[n].steps.iter().find_map(|s| match s {
+        let steps = &self.anims[n].steps;
+        let lands = steps.contains(&AnimStep::Hit);
+        let cuts = steps.iter().find_map(|s| match s {
             AnimStep::Cut { reach, .. } => Some(*reach),
             _ => None,
         });
-        match (cuts, reach) {
-            (None, Reach::One) => Ok(()),
-            (Some(cut), _) if reach != Reach::One && cut.line() == reach.line() => Ok(()),
-            (_, Reach::One) => Err(format!("the anim {name} is for a line or a zone of foes")),
-            _ if reach.line() => Err(format!("the anim {name} needs a (dash) or a (throw …)")),
-            _ => Err(format!("the anim {name} needs a (circle …) or a (spin …)")),
+        match (what, cuts) {
+            (For::Reach(reach), Some(cut)) if cut.line() == reach.line() => Ok(()),
+            (For::Reach(reach), _) if reach.line() => {
+                Err(format!("the anim {name} needs a (dash) or a (throw …)"))
+            }
+            (For::Reach(_), _) => Err(format!("the anim {name} needs a (circle …) or a (spin …)")),
+            (For::One | For::Show, Some(_)) => {
+                Err(format!("the anim {name} is for a line or a zone of foes"))
+            }
+            (For::One | For::Monster, None) if !lands => {
+                Err(format!("the anim {name} needs a (hit)"))
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -210,14 +257,15 @@ pub fn anims(src: &str) -> Result<Anims, String> {
     Ok(all)
 }
 
-/// Whether `steps` make an animation: they land once at least, a moment
-/// after the start, or cut along a line or a zone, once, not both.
+/// Whether `steps` make an animation: if they land, it's a moment after the
+/// start; or they cut along a line or a zone, once, not both.
 fn check_steps(steps: &[AnimStep]) -> Result<(), String> {
     let takes = |s: &AnimStep| {
         !matches!(
             s,
             AnimStep::Sound(_)
                 | AnimStep::Pose(_)
+                | AnimStep::Partner(_)
                 | AnimStep::Effect { .. }
                 | AnimStep::Shake(_)
                 | AnimStep::Flash
@@ -230,8 +278,8 @@ fn check_steps(steps: &[AnimStep]) -> Result<(), String> {
         .count();
     match (hits, cuts) {
         (0, 1) => return Ok(()),
+        (0, 0) => return Ok(()),
         (1.., 0) => {}
-        (0, 0) => return Err("needs a (hit)".into()),
         _ => return Err("it's (hit), or one dash, throw, circle or spin".into()),
     }
     let first = steps.iter().position(|s| *s == AnimStep::Hit).unwrap_or(0);
@@ -254,17 +302,24 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
         [n] => int(n, 1..=most).map(|n| n as u8),
         _ => Err(format!("line {line}: ({head}) takes one number at most")),
     };
-    let cut = |reach, thrown: Option<&Expr>, each: &[Expr]| {
-        let each = match each {
-            [] => None,
-            [each] => Some(effect(each)?),
-            _ => return Err(format!("line {line}: one effect on each at most")),
-        };
+    let cut = |reach, thrown: Option<&Expr>, effects: &[Expr]| {
+        if effects.len() > 2 {
+            return Err(format!(
+                "line {line}: an effect on each and one left behind, at most"
+            ));
+        }
         Ok(AnimStep::Cut {
             reach,
             thrown: thrown.map(effect).transpose()?,
-            each,
+            each: effects.first().map(effect).transpose()?,
+            trail: effects.get(1).map(effect).transpose()?,
         })
+    };
+    let pose = |pose: &Expr| match symbol(pose)? {
+        "stand" => Ok(AnimPose::Stand),
+        "attack" => Ok(AnimPose::Attack),
+        "cheer" => Ok(AnimPose::Cheer),
+        _ => Err(format!("line {line}: expected stand, attack or cheer")),
     };
     Ok(match (head, args) {
         ("sound", [name]) => {
@@ -273,12 +328,8 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
             let (sfx, _) = sfx.ok_or_else(|| format!("line {line}: no sound {name}"))?;
             AnimStep::Sound(sfx)
         }
-        ("pose", [pose]) => AnimStep::Pose(match symbol(pose)? {
-            "stand" => AnimPose::Stand,
-            "attack" => AnimPose::Attack,
-            "cheer" => AnimPose::Cheer,
-            _ => return Err(format!("line {line}: expected stand, attack or cheer")),
-        }),
+        ("pose", [how]) => AnimStep::Pose(pose(how)?),
+        ("pose", [how, who]) if symbol(who) == Ok("partner") => AnimStep::Partner(pose(how)?),
         ("lunge", _) => AnimStep::Lunge(ticks(8, 60)?),
         ("walk-to", _) => AnimStep::Run(ticks(2, 16)?),
         ("run-to", _) => AnimStep::Run(ticks(4, 16)?),
@@ -299,15 +350,23 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<AnimStep, String> {
         ("flash", []) => AnimStep::Flash,
         ("wait", []) => AnimStep::Wait(None),
         ("wait", [n]) => AnimStep::Wait(Some(int(n, 1..=240)? as u8)),
-        ("dash", each) => cut(Reach::Dash, None, each)?,
-        ("throw", [what, each @ ..]) => cut(Reach::Stone, Some(what), each)?,
-        ("circle", [what, each @ ..]) => cut(Reach::Shuriken, Some(what), each)?,
-        ("spin", [what, each @ ..]) => cut(Reach::Spin, Some(what), each)?,
+        ("dash", effects) => cut(Reach::Dash, None, effects)?,
+        ("throw", [what, effects @ ..]) => cut(Reach::Stone, Some(what), effects)?,
+        ("circle", [what, effects @ ..]) => cut(Reach::Shuriken, Some(what), effects)?,
+        ("spin", [what, effects @ ..]) => cut(Reach::Spin, Some(what), effects)?,
+        ("round", [what]) => AnimStep::Round {
+            thrown: effect(what)?,
+            trail: None,
+        },
+        ("round", [what, trail]) => AnimStep::Round {
+            thrown: effect(what)?,
+            trail: Some(effect(trail)?),
+        },
         _ => {
             return Err(format!(
                 "line {line}: expected (sound name), (pose attack), (lunge), (walk-to), (run-to), \
                  (back), (effect name), (hit), (shake n), (flash), (wait), (dash), (throw what), \
-                 (circle what) or (spin what)"
+                 (circle what), (spin what) or (round what)"
             ));
         }
     })
@@ -319,13 +378,16 @@ impl AnimStep {
         match self {
             AnimStep::Sound(sfx) => format!("Beat::Sound(Sfx::{sfx})"),
             AnimStep::Pose(pose) => format!("Beat::Pose(Pose::{pose:?})"),
+            AnimStep::Partner(pose) => format!("Beat::Partner(Pose::{pose:?})"),
             AnimStep::Wait(n) => format!("Beat::Wait({n:?})"),
             AnimStep::Cut {
                 reach,
                 thrown,
                 each,
+                trail,
             } => format!(
-                "Beat::Cut {{ reach: Reach::{reach:?}, thrown: {thrown:?}, each: {each:?} }}"
+                "Beat::Cut {{ reach: Reach::{reach:?}, thrown: {thrown:?}, each: {each:?}, \
+                 trail: {trail:?} }}"
             ),
             other => format!("Beat::{other:?}"),
         }
@@ -333,8 +395,9 @@ impl AnimStep {
 }
 
 impl Skill {
-    /// The animation it plays, if it does: the one it names, or a spell's
-    /// element's, a strike, or by how it reaches a line or a zone.
+    /// The animation it plays, if it does: the one it names (a double's
+    /// always there), or a spell's element's or what it helps with, a
+    /// strike, or by how it reaches a line or a zone.
     pub fn anim(&self) -> Option<&str> {
         if let Some((name, _)) = &self.anim {
             return Some(name);
@@ -350,6 +413,9 @@ impl Skill {
                 Reach::Spin => "spin",
             },
             SkillKind::Steal | SkillKind::Card => "steal",
+            SkillKind::Heal(_) => "heal",
+            SkillKind::Mirror(_) => "mirror",
+            SkillKind::Boost(_) => "boost",
             _ => return None,
         })
     }
@@ -419,10 +485,21 @@ mod tests {
             reach: Reach::Stone,
             thrown: Some(1),
             each: Some(0),
+            trail: None,
         };
         assert_eq!(cut, [expected]);
+        let wheel = read_one("(anim wheel (pose cheer partner) (round pebble slash) (hit))");
+        let expected = [
+            AnimStep::Partner(AnimPose::Cheer),
+            AnimStep::Round {
+                thrown: 1,
+                trail: Some(0),
+            },
+            AnimStep::Hit,
+        ];
+        assert_eq!(wheel.unwrap(), expected);
         let wrong = |anim: &str| read_one(anim).unwrap_err();
-        assert!(wrong("(anim a (lunge))").contains("needs a (hit)"));
+        assert!(wrong("(anim a (dash slash slash slash))").contains("one left behind"));
         assert!(wrong("(anim a (sound hit) (hit))").contains("takes time before it"));
         assert!(wrong("(anim a (lunge) (hit) (dash))").contains("or one dash"));
         assert!(wrong("(anim a (effect nope) (wait) (hit))").contains("no effect nope"));
@@ -457,6 +534,21 @@ mod tests {
                 .unwrap_err()
                 .contains("(dash)")
         );
+        // What strikes or heals lands; a boost needn't.
+        let shown = anims(&format!(
+            "{EFFECTS} {} (anim glow (effect slash))",
+            own.join(" ")
+        ));
+        let check = |spell: &str| {
+            let spell = format!("(spell s \"S\" {spell} (mp 1) (learn 1) (anim glow) \"About.\")");
+            shown
+                .as_ref()
+                .unwrap()
+                .check(&crate::skills(&spell).unwrap(), &[])
+        };
+        assert_eq!(check("(boost haste)"), Ok(()));
+        assert!(check("(heal 30)").unwrap_err().contains("needs a (hit)"));
+        assert!(check("(fire 30)").unwrap_err().contains("needs a (hit)"));
         let few = anims(EFFECTS).unwrap();
         assert!(few.check(&[], &[]).unwrap_err().contains("no anim slash"));
     }

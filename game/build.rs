@@ -1175,7 +1175,9 @@ fn anims_code(anims: &script::Anims) -> String {
     }
     code += "];\n";
     let n = |name: &str| anims.named(name).unwrap();
-    for name in ["slash", "steal", "blast"] {
+    for name in [
+        "slash", "steal", "blast", "heal", "mirror", "boost", "revive",
+    ] {
         let upper = name.to_uppercase();
         writeln!(code, "pub const ANIM_{upper}: usize = {};", n(name)).unwrap();
     }

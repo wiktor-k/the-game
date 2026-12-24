@@ -7,11 +7,10 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
     actor::Dir,
-    assets::{ANIMS, EFFECTS, FX_EMBER, FX_GLINT, FX_SHARD, Sfx, Sheet},
-    battle::{MAX_ENEMIES, Pose, spell_fx},
-    items::Spell,
+    assets::{ANIMS, EFFECTS, Sfx, Sheet},
+    battle::{MAX_ENEMIES, Pose},
     skills::Reach,
-    sweep::{Course, SHORT, len, lerp},
+    sweep::{Course, ROUND, SHORT, len, lerp},
 };
 
 /// An effect: frames side by side, drawn centred on something.
@@ -91,6 +90,8 @@ impl Fx {
 pub enum Beat {
     Sound(Sfx),
     Pose(Pose),
+    /// How the other of a double holds themselves.
+    Partner(Pose),
     /// A small step in toward the target, in so many ticks.
     Lunge(u8),
     /// Right up to the target, so many pixels a tick.
@@ -110,13 +111,23 @@ pub enum Beat {
     Flash,
     /// So many ticks, or till the effects playing are over.
     Wait(Option<u8>),
-    /// A line or a zone of them cut one by one, `each` an effect on them.
+    /// A line or a zone of them cut one by one, `each` an effect on them,
+    /// `trail` one left behind.
     Cut {
         reach: Reach,
         thrown: Option<usize>,
         each: Option<usize>,
+        trail: Option<usize>,
+    },
+    /// Something thrown once round all of those it's at, leaving a trail.
+    Round {
+        thrown: usize,
+        trail: Option<usize>,
     },
 }
+
+/// How long something thrown takes round them all, in ticks.
+const ROUND_TICKS: u16 = 40;
 
 /// How far a lunge goes, in pixels.
 const LUNGE: i32 = 8;
@@ -181,26 +192,20 @@ pub struct Play {
     to: Point,
     /// Those it's at: their numbers and middles.
     foes: heapless::Vec<(usize, Point), MAX_ENEMIES>,
-    /// The element someone else gives a technique, a double: its effect
-    /// on each, a stone of ice, a trail.
-    with: Option<Spell>,
 }
 
 impl Play {
-    /// Animation `anim`, from `from` at `to`, `foes` being those it's at;
-    /// for a double, `with` an element.
+    /// Animation `anim`, from `from` at `to`, `foes` being those it's at.
     pub fn new(
         anim: usize,
         (from, to): (Point, Point),
         foes: heapless::Vec<(usize, Point), MAX_ENEMIES>,
-        with: Option<Spell>,
     ) -> Self {
         Play {
             beats: ANIMS[anim],
             from,
             to,
             foes,
-            with,
         }
     }
 
@@ -238,7 +243,13 @@ impl Play {
                     at = before + cut.after();
                     course.insert(cut).lasts()
                 }
-                Beat::Sound(_) | Beat::Pose(_) | Beat::Hit | Beat::Shake(_) | Beat::Flash => 0,
+                Beat::Round { .. } => ROUND_TICKS,
+                Beat::Sound(_)
+                | Beat::Pose(_)
+                | Beat::Partner(_)
+                | Beat::Hit
+                | Beat::Shake(_)
+                | Beat::Flash => 0,
             };
             t += len;
             Span {
@@ -281,6 +292,32 @@ impl Play {
     /// What starts `t` ticks in: sounds, shakes, flashes.
     pub fn cues(&self, t: u16) -> impl Iterator<Item = Beat> + '_ {
         self.spans().filter(move |s| s.start == t).map(|s| s.beat)
+    }
+
+    /// How the other of a double holds themselves, `t` ticks in.
+    pub fn partner(&self, t: u16) -> Pose {
+        let poses = self.spans().take_while(|s| s.start <= t);
+        let poses = poses.filter_map(|s| match s.beat {
+            Beat::Partner(pose) => Some(pose),
+            _ => None,
+        });
+        poses.last().unwrap_or(Pose::Stand)
+    }
+
+    /// Where something thrown round them all is, `t` ticks in: from the
+    /// side of whoever threw it, a little over once round.
+    fn round(&self, t: u16) -> Option<Point> {
+        let middles = self.foes.iter().map(|&(_, at)| at);
+        let low = middles.clone().reduce(|a, b| a.component_min(b))?;
+        let high = middles.reduce(|a, b| a.component_max(b))?;
+        let (middle, half) = ((low + high) / 2, (high - low) / 2 + Point::new(14, 12));
+        let from = self.from - middle;
+        let start = (0..ROUND.len())
+            .max_by_key(|&i| ROUND[i].0 * from.x.signum() + ROUND[i].1 * from.y.signum())?;
+        let steps = ROUND.len() * 5 / 4;
+        let step = (start + usize::from(t) * steps / usize::from(ROUND_TICKS)) % ROUND.len();
+        let (x, y) = ROUND[step];
+        (t <= ROUND_TICKS).then(|| middle + Point::new(x * half.x, y * half.y) / 64)
     }
 
     /// Whoever does it, `t` ticks in.
@@ -334,16 +371,14 @@ impl Play {
                 }
                 (
                     Beat::Cut {
-                        reach,
                         thrown,
                         each,
+                        trail,
+                        ..
                     },
                     Some(course),
                 ) => {
-                    let each = match self.with {
-                        Some(element) => Some(spell_fx(element).0),
-                        None => each.map(|n| EFFECTS[n]),
-                    };
+                    let each = each.map(|n| EFFECTS[n]);
                     let hits = course.hits(&self.foes);
                     for (fx, &(e, at)) in each
                         .iter()
@@ -353,18 +388,21 @@ impl Play {
                             fx.draw(d, at, since)?;
                         }
                     }
-                    if let Some(element) = self.with.filter(|_| reach.line()) {
-                        self.draw_trail(d, course, element, k)?;
-                    }
-                    let thrown = match (reach, self.with) {
-                        (Reach::Stone, Some(Spell::Ice)) => Some(&FX_SHARD),
-                        _ => thrown.map(|n| EFFECTS[n]),
-                    };
+                    draw_trail(d, trail, k, |t| {
+                        (t <= course.cutting()).then(|| course.mover(t))?
+                    })?;
                     for (fx, at) in thrown
+                        .map(|n| EFFECTS[n])
                         .into_iter()
                         .flat_map(|fx| course.thrown(k).map(move |at| (fx, at)))
                     {
                         fx.draw_on(d, at, k)?;
+                    }
+                }
+                (Beat::Round { thrown, trail }, _) => {
+                    draw_trail(d, trail, k, |t| self.round(t))?;
+                    if let Some(at) = self.round(k) {
+                        EFFECTS[thrown].draw_on(d, at, k)?;
                     }
                 }
                 _ => {}
@@ -372,26 +410,25 @@ impl Play {
         }
         Ok(())
     }
+}
 
-    /// A double's trail behind what cuts: embers of fire, or glints.
-    fn draw_trail<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        course: &Course,
-        element: Spell,
-        k: u16,
-    ) -> Result<(), D::Error> {
-        let fx = match element {
-            Spell::Fire => &FX_EMBER,
-            _ => &FX_GLINT,
-        };
-        for spawned in (1..=k.min(course.cutting())).step_by(2) {
-            if let Some(at) = course.mover(spawned) {
-                fx.draw(d, at + Point::new(0, 4), k - spawned)?;
-            }
+/// The effect `trail`, if any, left every other tick where something
+/// was by then, `at`, each playing once; now `k` ticks in.
+fn draw_trail<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    trail: Option<usize>,
+    k: u16,
+    at: impl Fn(u16) -> Option<Point>,
+) -> Result<(), D::Error> {
+    let Some(fx) = trail.map(|n| EFFECTS[n]) else {
+        return Ok(());
+    };
+    for left in (1..=k).step_by(2) {
+        if let Some(at) = at(left) {
+            fx.draw(d, at + Point::new(0, 4), k - left)?;
         }
-        Ok(())
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -403,12 +440,7 @@ mod tests {
     const TO: Point = Point::new(40, 0);
 
     fn play(beats: &'static [Beat]) -> Play {
-        let mut play = Play::new(
-            ANIM_SLASH,
-            (FROM, TO),
-            heapless::Vec::from_iter([(1, TO)]),
-            None,
-        );
+        let mut play = Play::new(ANIM_SLASH, (FROM, TO), heapless::Vec::from_iter([(1, TO)]));
         play.beats = beats;
         play
     }
@@ -416,7 +448,7 @@ mod tests {
     /// The plain strike: in, a blow, a pause and back, arms swinging.
     #[test]
     fn a_strike_steps_in_and_back() {
-        let strike = Play::new(ANIM_SLASH, (FROM, TO), heapless::Vec::new(), None);
+        let strike = Play::new(ANIM_SLASH, (FROM, TO), heapless::Vec::new());
         assert_eq!((strike.end(), strike.cuts()), (26, [0; MAX_ENEMIES]));
         assert_eq!(strike.hits().collect::<Vec<_>>(), [(8, Part::WHOLE)]);
         let x = |t| strike.shot(t).offset.x;
@@ -445,9 +477,35 @@ mod tests {
         assert!(hits[0].1.first() && !hits[0].1.last() && hits[1].1.last());
         assert_eq!(twice.shot(there).offset, Point::new(TO.x - SHORT, 0));
         assert!(twice.cues(there).any(|b| b == Beat::Shake(3)));
-        let fire = Play::new(SPELL_ANIMS[0], (FROM, TO), heapless::Vec::new(), None);
+        let fire = Play::new(SPELL_ANIMS[0], (FROM, TO), heapless::Vec::new());
         assert_eq!(fire.end(), crate::assets::FX_FIRE.lasts());
         assert_eq!(fire.shot(1).pose, Pose::Cheer);
         assert_eq!(fire.shot(1).face, None, "turned to cast");
+    }
+
+    /// What's thrown round them all starts on its thrower's side and stays
+    /// outside of them; the other of a double poses till told to stop.
+    #[test]
+    fn round_them_all_with_a_partner() {
+        const WHEEL: &[Beat] = &[
+            Beat::Partner(Pose::Cheer),
+            Beat::Round {
+                thrown: 0,
+                trail: None,
+            },
+            Beat::Partner(Pose::Stand),
+            Beat::Hit,
+        ];
+        let mut wheel = play(WHEEL);
+        wheel.foes = heapless::Vec::from_iter([(0, TO), (1, TO + Point::new(0, 24))]);
+        let hits: Vec<_> = wheel.hits().collect();
+        assert_eq!(hits, [(ROUND_TICKS, Part::WHOLE)]);
+        assert_eq!(wheel.cuts(), [0; MAX_ENEMIES]);
+        let poses = [0, ROUND_TICKS - 1, ROUND_TICKS].map(|t| wheel.partner(t));
+        assert_eq!(poses, [Pose::Cheer, Pose::Cheer, Pose::Stand]);
+        assert!(wheel.round(0).unwrap().x < TO.x, "from the thrower's side");
+        let clear = |at: Point| wheel.foes.iter().all(|&(_, foe)| len(at - foe) > 8);
+        assert!((0..=ROUND_TICKS).all(|t| clear(wheel.round(t).unwrap())));
+        assert_eq!(wheel.round(ROUND_TICKS + 1), None);
     }
 }

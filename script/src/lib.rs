@@ -1117,13 +1117,13 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: only a spell, a technique, stealing, Scan or Card is mastered"
             ));
         }
-        if anim.is_some() && !matches!(head, "spell" | "tech" | "steal" | "card") {
+        if anim.is_some() && !matches!(head, "spell" | "tech" | "double" | "steal" | "card") {
             return Err(format!(
-                "line {line}: only a spell, a technique, stealing or Card has an anim"
+                "line {line}: only a spell, a technique, a double, stealing or Card has an anim"
             ));
         }
         if head == "double" {
-            skills.push(double(&skills, &args, line, rank)?);
+            skills.push(double(&skills, &args, line, (rank, anim))?);
             continue;
         }
         if head == "redeem" || head == "reveal" {
@@ -1277,7 +1277,12 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
 /// A double technique, from what's in its form but its rank: a technique
 /// reaching a line or a zone, and an elemental spell, `(hit n)`, or
 /// healing, `(heal n)`, both listed before.
-fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Result<Skill, String> {
+fn double(
+    skills: &[Skill],
+    args: &[Expr],
+    line: Pos,
+    (rank, anim): (Option<u8>, Option<(String, Pos)>),
+) -> Result<Skill, String> {
     let usage = || {
         format!(
             "line {line}: expected (double id \"Name\" (of tech spell) (hit n) \"About.\"), or (heal n)"
@@ -1326,7 +1331,11 @@ fn double(skills: &[Skill], args: &[Expr], line: Pos, rank: Option<u8>) -> Resul
         about: ascii(string(about)?, about.pos())?.to_owned(),
         rank: rank.unwrap_or(NORMAL_RANK),
         master: None,
-        anim: None,
+        // Its technique's, or healing's, if it names none.
+        anim: anim.or_else(|| {
+            let like = if how == "heal" { spell } else { tech };
+            Some((skills[like].anim()?.to_owned(), line))
+        }),
     })
 }
 

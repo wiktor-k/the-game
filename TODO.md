@@ -78,7 +78,7 @@ Well defined: each is built once the owner says go. None now.
   - `(button interact)` in text: the key's glyph (A in an inverse circle
     on the console, the key on web/sim; the assets have key graphics).
 - Animations, later (`anims.lisp`): hits of so many in a hundred each (4
-  of 70%), and healing, Mirror, revives and doubles as anims too.
+  of 70%), and a spell turned back by a Mirror as an anim too.
 
 ## Available, not used yet
 

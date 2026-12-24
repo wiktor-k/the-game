@@ -12,11 +12,11 @@ use crate::{
     actor::{Dir, Sprite},
     anim::{Beat, Fx, Part, Play},
     assets::{
-        ANIM_BLAST, ANIM_SLASH, ANIM_STEAL, CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN,
-        EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_FIRE, FX_ICE, FX_PETAL,
-        FX_RING, FX_ROCK, FX_SHIELD, FX_SHURIKEN, FX_SMOKE, FX_SPARK, FX_THUNDER, GOLD, ITEM_COUNT,
-        ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS,
-        Sfx, Sheet,
+        ANIM_BLAST, ANIM_BOOST, ANIM_HEAL, ANIM_MIRROR, ANIM_REVIVE, ANIM_SLASH, ANIM_STEAL,
+        CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK,
+        EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_FIRE, FX_ICE, FX_ROCK, FX_SHIELD, FX_SMOKE, FX_THUNDER,
+        GOLD, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SKILL_COUNT, SKILLS, SLEEPY,
+        SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -244,12 +244,6 @@ pub(crate) const BOOST_TURNS: u8 = 3;
 const FOCUS_CRITICAL: u32 = 30;
 /// Frames in the puff of smoke.
 pub(crate) const SMOKE_FRAMES: u16 = 6;
-const HEAL_TICKS: u16 = 6 * FX_FRAME;
-/// The fallen come back in a ring of light.
-const REVIVE_TICKS: u16 = 6 * FX_FRAME;
-/// A healing double's whirl round the party, and the leaves after it.
-const WHEEL_TICKS: u16 = 40;
-const WHEEL_LEAVES: i32 = 4;
 /// A Mirror's shield rising, six frames, before a spell comes back, and how
 /// far into it that lands.
 const SHIELD_TICKS: u16 = 6 * FX_FRAME;
@@ -507,19 +501,9 @@ enum Act {
     /// A blow, a spell, a technique or a theft, as its animation plays it,
     /// see [`Played`].
     Play(Played),
-    /// A monster heals party member `member` by `hp`: then sparkles, as
-    /// `Heal`.
-    Mend { member: usize, hp: u16 },
-    /// A healing double: party member `doer`'s shuriken whirls round the
-    /// party trailing leaves, `WHEEL_TICKS`, then all standing heal `hp`
-    /// and sparkle, as `Heal`.
-    Wheel { doer: usize, hp: u16 },
     /// A puff of smoke over the monsters in the mask: they show from
     /// [`AMBUSH_SHOWS`] on, new or changed.
     Puff(u8),
-    /// Those healed, a bit each in the party and among the monsters:
-    /// sparkles.
-    Heal { party: u8, enemies: u8 },
     /// Monster `i` was beaten: it blinks, then goes up in smoke.
     Vanish(usize),
     /// A Mirror on `mirror` turns `caster`'s `spell` back: a shield rises
@@ -530,8 +514,6 @@ enum Act {
         mirror: Fighter,
         damage: u16,
     },
-    /// The monsters in the bit mask `revived` are back.
-    Revive { revived: u8 },
 }
 
 /// What `who` does at `target`, played by an animation: what lands, on
@@ -550,9 +532,9 @@ struct Played {
     /// the rest; how long it all takes.
     cuts: [u16; MAX_ENEMIES],
     end: u16,
-    /// A double: the element another of the party gives it first, see
-    /// [`lead`].
-    with: Option<(Spell, usize)>,
+    /// A double: who does it with them, and the element they give it.
+    partner: Option<usize>,
+    element: Option<Spell>,
 }
 
 /// What lands as an animation plays, see [`Battle::strikes`].
@@ -583,6 +565,13 @@ enum Impact {
     /// A technique at a line or a zone: a strike `power` in a hundred of a
     /// plain one at each. A double's counts its element.
     Tech { power: u16 },
+    /// So much HP for each it's at.
+    Heal { hp: u16 },
+    /// Nothing more: what it does is done, its animation showing it, a
+    /// dish eaten, a Mirror, a boost.
+    Aid,
+    /// The same, the fallen back: a monster's blink.
+    Revive,
 }
 
 impl Impact {
@@ -617,12 +606,18 @@ impl Impact {
     }
 }
 
-impl Played {
-    /// Ticks before its animation starts: a double's element given first.
-    fn lead(&self) -> u16 {
-        self.with.map_or(0, |(element, _)| lead(element))
+impl Phase {
+    /// The double just staged, done with party member `partner`, who gives
+    /// it `element`.
+    fn with(mut self, partner: usize, element: Option<Spell>) -> Phase {
+        if let Phase::Act(Act::Play(played), _) = &mut self {
+            (played.partner, played.element) = (Some(partner), element);
+        }
+        self
     }
+}
 
+impl Played {
     /// Whether it's at `who`.
     fn reaches(&self, who: Fighter) -> bool {
         match (who, self.target) {
@@ -765,6 +760,12 @@ const ALL_COMMANDS: [Command; 4] = [
 ];
 const NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Use];
 
+/// Those of the party standing, a bit each.
+fn standing(party: &Party) -> u8 {
+    let up = (0..party.len()).filter(|&m| party[m].hp > 0);
+    up.fold(0, |mask, m| mask | 1 << m)
+}
+
 /// What party member `m` can do: Skill only with a spell to cast.
 fn commands(party: &Party, m: usize) -> &'static [Command] {
     match skill_list(party, m).is_empty() {
@@ -810,12 +811,6 @@ pub(crate) fn affordable(party: &Party, m: usize, (skill, progress, with): Liste
         Some((mine, p, theirs)) => party[m].affords(mine) && party[p].affords(theirs),
         None => party[m].affords(party[m].price(skill, progress)),
     }
-}
-
-/// How long the element of a double is given before the technique: its
-/// effect, played twice as fast.
-fn lead(element: Spell) -> u16 {
-    spell_fx(element).0.lasts() / 2
 }
 
 pub struct Battle {
@@ -2171,8 +2166,7 @@ impl Battle {
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
                 let at = self.reached(member, reach, e);
                 let who = Fighter::Party(member);
-                let (phase, sound) =
-                    self.stage_at(anim, (who, target), at, Impact::Tech { power }, None);
+                let (phase, sound) = self.stage_at(anim, (who, target), at, Impact::Tech { power });
                 self.phase = phase;
                 sound
             }
@@ -2193,35 +2187,24 @@ impl Battle {
                     spell: Some(spell),
                 };
                 let who = Fighter::Party(member);
-                let (phase, sound) = self.stage_at(anim, (who, target), hit, blast, None);
+                let (phase, sound) = self.stage_at(anim, (who, target), hit, blast);
                 self.phase = phase;
                 sound
             }
             (Kind::Star { .. }, Fighter::Party(_)) => {
                 party[member].lean_with(skill, skills::CAST_STEP);
-                let mut healed = 0;
-                for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
-                    stats.hp = stats.hp.saturating_add(power).min(stats.most_hp());
-                    self.popup(self.spots[m], power, Number::Hp);
-                    healed |= 1 << m;
-                }
-                let heal = Act::Heal {
-                    party: healed,
-                    enemies: 0,
-                };
-                self.phase = Phase::Act(heal, 0);
-                Some(Sfx::Heal)
+                self.help(
+                    anim,
+                    Fighter::Party(member),
+                    standing(party),
+                    Impact::Heal { hp: power },
+                )
             }
             (Kind::Mirror(_), Fighter::Party(m)) => {
                 party[member].lean_with(skill, skills::CAST_STEP);
                 party[member].practise(skill, MIRROR_PRACTICE);
                 self.mirrors[m] = power.min(u8::MAX.into()) as u8;
-                let heal = Act::Heal {
-                    party: 1 << m,
-                    enemies: 0,
-                };
-                self.phase = Phase::Act(heal, 0);
-                Some(spell_fx(Spell::Ice).1)
+                self.help(anim, Fighter::Party(member), 1 << m, Impact::Aid)
             }
             // A dish's boost, bounced as healing is.
             (Kind::Boost(boost), Fighter::Party(m)) => {
@@ -2231,31 +2214,19 @@ impl Battle {
                     return None;
                 };
                 self.give_boost(m, boost, false);
-                let heal = Act::Heal {
-                    party: 1 << m,
-                    enemies: 0,
-                };
-                self.phase = Phase::Act(heal, 0);
-                Some(Sfx::Heal)
+                self.help(anim, Fighter::Party(member), 1 << m, Impact::Aid)
             }
             (Kind::Heal(_), Fighter::Party(m)) => {
                 let Fighter::Party(m) = self.bounce(m, Fighter::Party(member), party) else {
                     return None;
                 };
                 party[member].lean_with(skill, skills::CAST_STEP);
-                let healed = &mut party[m];
-                let hp = healed.hp;
-                healed.hp = healed.hp.saturating_add(power).min(healed.most_hp());
-                let gave = party[m].hp - hp;
-                self.practise(party, gave);
-                // What it gives, even past their max.
-                self.popup(self.spots[m], power, Number::Hp);
-                let heal = Act::Heal {
-                    party: 1 << m,
-                    enemies: 0,
-                };
-                self.phase = Phase::Act(heal, 0);
-                Some(Sfx::Heal)
+                self.help(
+                    anim,
+                    Fighter::Party(member),
+                    1 << m,
+                    Impact::Heal { hp: power },
+                )
             }
             _ => None,
         }
@@ -2291,15 +2262,14 @@ impl Battle {
         let rank = u32::from(SKILLS[skill].rank);
         self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
         let at = self.reached(doer, reach, target);
-        let (phase, _) = self.stage_at(
-            SKILLS[tech].anim.unwrap_or(ANIM_SLASH),
+        let (phase, sound) = self.stage_at(
+            SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
             (Fighter::Party(doer), Fighter::Enemy(target)),
             at,
             Impact::Tech { power: hit },
-            Some((element, giver)),
         );
-        self.phase = phase;
-        Some(spell_fx(element).1)
+        self.phase = phase.with(giver, Some(element));
+        sound
     }
 
     /// Party member `member` does healing double `skill` with whoever
@@ -2321,33 +2291,23 @@ impl Battle {
         let other = Fighter::Party(if doer == member { giver } else { doer });
         let rank = u32::from(SKILLS[skill].rank);
         self.wait[Self::slot(other)] += self.delay(other, party) * rank / NORMAL_RANK;
-        self.phase = Phase::Act(Act::Wheel { doer, hp }, 0);
-        Some(Sfx::Slash)
+        let (phase, sound) = self.stage_at(
+            SKILLS[skill].anim.unwrap_or(ANIM_HEAL),
+            (Fighter::Party(doer), Fighter::Party(doer)),
+            standing(party),
+            Impact::Heal { hp },
+        );
+        self.phase = phase.with(giver, None);
+        sound
     }
 
-    /// Where a healing double's shuriken is `t` ticks into its whirl
-    /// round the party, from `doer`, a little over once round; `None`
-    /// before and after.
-    fn wheel_at(&self, doer: usize, t: i32, party: &Party) -> Option<Point> {
-        if !(0..=i32::from(WHEEL_TICKS)).contains(&t) {
-            return None;
-        }
-        let standing = (0..party.len()).filter(|&m| party[m].hp > 0);
-        let centres = standing.map(|m| self.body(Fighter::Party(m)).center());
-        let (low, high) = centres.fold(None, |around: Option<(Point, Point)>, p| match around {
-            None => Some((p, p)),
-            Some((a, b)) => Some((a.component_min(p), b.component_max(p))),
-        })?;
-        let (middle, half) = ((low + high) / 2, (high - low) / 2 + Point::new(14, 12));
-        let from = self.body(Fighter::Party(doer)).center() - middle;
-        let round = &sweep::ROUND;
-        let start = (0..round.len())
-            .max_by_key(|&i| round[i].0 * from.x.signum() + round[i].1 * from.y.signum())
-            .unwrap_or(0) as i32;
-        let steps = round.len() as i32 * 5 / 4;
-        let step = (start + t * steps / i32::from(WHEEL_TICKS)).rem_euclid(round.len() as i32);
-        let (x, y) = round[step as usize];
-        Some(middle + Point::new(x * half.x, y * half.y) / 64)
+    /// `who` helps those of the party in the bit mask `at`, as animation
+    /// `anim` plays it; the sound it starts with.
+    fn help(&mut self, anim: usize, who: Fighter, at: u8, impact: Impact) -> Option<Sfx> {
+        let first = Fighter::Party(at.trailing_zeros() as usize);
+        let (phase, sound) = self.stage_at(anim, (who, first), at, impact);
+        self.phase = phase;
+        sound
     }
 
     /// `impact` from `who` at `target`, as animation `anim` plays it, and
@@ -2360,18 +2320,16 @@ impl Battle {
         impact: Impact,
     ) -> (Phase, Option<Sfx>) {
         let (Fighter::Enemy(n) | Fighter::Party(n)) = target;
-        self.stage_at(anim, (who, target), 1 << n, impact, None)
+        self.stage_at(anim, (who, target), 1 << n, impact)
     }
 
-    /// The same at those in the bit mask `at`, `target` aimed at;
-    /// `with` an element someone gives it first, for a double.
+    /// The same at those in the bit mask `at`, `target` aimed at.
     fn stage_at(
         &self,
         anim: usize,
         (who, target): (Fighter, Fighter),
         at: u8,
         impact: Impact,
-        with: Option<(Spell, usize)>,
     ) -> (Phase, Option<Sfx>) {
         let mut played = Played {
             anim,
@@ -2381,12 +2339,11 @@ impl Battle {
             at,
             cuts: [0; MAX_ENEMIES],
             end: 0,
-            with,
+            partner: None,
+            element: None,
         };
         let play = self.play(&played);
-        let lead = played.lead();
-        played.cuts = play.cuts().map(|t| if t > 0 { t + lead } else { 0 });
-        played.end = lead + play.end();
+        (played.cuts, played.end) = (play.cuts(), play.end());
         let sound = play.cues(0).find_map(|beat| match beat {
             Beat::Sound(sfx) => Some(sfx),
             _ => None,
@@ -2411,8 +2368,7 @@ impl Battle {
                 .collect(),
             Fighter::Enemy(_) => self.middles(played.at),
         };
-        let element = played.with.map(|(element, _)| element);
-        Play::new(played.anim, (self.middle(played.who), to), foes, element)
+        Play::new(played.anim, (self.middle(played.who), to), foes)
     }
 
     /// Living enemies' indices: weak points only through Scan★.
@@ -2925,7 +2881,7 @@ impl Battle {
                         spell: None,
                     };
                     let foe = Fighter::Enemy(target);
-                    (self.phase, sound) = self.stage_at(ANIM_BLAST, (who, foe), hit, blast, None);
+                    (self.phase, sound) = self.stage_at(ANIM_BLAST, (who, foe), hit, blast);
                 } else if let (true, Some(item)) = (pressed.a, item)
                     && let Effect::Spell(spell, damage) = ITEMS[item].effect
                 {
@@ -3076,12 +3032,11 @@ impl Battle {
                         if let Some(heal) = party[who].heal_of(item) {
                             self.popup(self.spots[who], heal, Number::Hp);
                         }
-                        sound = Some(Sfx::Heal);
-                        let heal = Act::Heal {
-                            party: 1 << who,
-                            enemies: 0,
+                        let anim = match before {
+                            0 => ANIM_REVIVE,
+                            _ => ANIM_HEAL,
                         };
-                        self.phase = Phase::Act(heal, 0);
+                        sound = self.help(anim, self.turn, 1 << who, Impact::Aid);
                     } else {
                         self.message = message;
                         sound = Some(Sfx::Denied);
@@ -3155,38 +3110,8 @@ impl Battle {
                             sound = after;
                         }
                     }
-                    Act::Revive { .. } if ticks >= REVIVE_TICKS => self.phase = self.after_act(),
-                    Act::Revive { .. } => {}
-                    Act::Mend { member, hp } => {
-                        let stats = &mut party[member];
-                        stats.hp = stats.hp.saturating_add(hp).min(stats.most_hp());
-                        self.popup(self.spots[member], hp, Number::Hp);
-                        let heal = Act::Heal {
-                            party: 1 << member,
-                            enemies: 0,
-                        };
-                        self.phase = Phase::Act(heal, ticks);
-                    }
                     Act::Puff(_) if ticks >= PUFF_TICKS => self.phase = self.after_act(),
                     Act::Puff(_) => {}
-                    // Round the party, then everyone standing healed.
-                    Act::Wheel { hp, .. } if ticks >= WHEEL_TICKS => {
-                        let mut healed = 0;
-                        for (m, stats) in party.iter_mut().enumerate().filter(|(_, s)| s.hp > 0) {
-                            stats.hp = stats.hp.saturating_add(hp).min(stats.most_hp());
-                            self.popup(self.spots[m], hp, Number::Hp);
-                            healed |= 1 << m;
-                        }
-                        let heal = Act::Heal {
-                            party: healed,
-                            enemies: 0,
-                        };
-                        self.phase = Phase::Act(heal, 0);
-                        sound = Some(Sfx::Heal);
-                    }
-                    Act::Wheel { .. } => {}
-                    Act::Heal { .. } if ticks >= HEAL_TICKS => self.phase = self.after_act(),
-                    Act::Heal { .. } => {}
                     Act::Vanish(e) => {
                         // Its weak points go with it.
                         if ticks == BLINK {
@@ -3235,10 +3160,9 @@ impl Battle {
         inventory: &mut [u8],
         npcs: &mut [Npc],
     ) -> Option<Sfx> {
-        let t = ticks.checked_sub(played.lead())?;
         let play = self.play(&played);
         let mut sound = None;
-        for cue in play.cues(t) {
+        for cue in play.cues(ticks) {
             match cue {
                 Beat::Sound(sfx) => sound = Some(sfx),
                 Beat::Shake(ticks) => self.shake = ticks.into(),
@@ -3247,13 +3171,18 @@ impl Battle {
             }
         }
         let (who, target) = (played.who, played.target);
-        for (_, part) in play.hits().filter(|&(when, _)| when == t) {
+        let everyone = (0..self.enemies.len())
+            .map(Fighter::Enemy)
+            .chain((0..party.len()).map(Fighter::Party));
+        for (_, part) in play.hits().filter(|&(when, _)| when == ticks) {
             sound = match played.impact {
-                Impact::Blast { .. } => {
-                    for e in (0..self.enemies.len()).filter(|&e| played.at & 1 << e != 0) {
-                        self.strikes(&played, Fighter::Enemy(e), part, party, inventory);
+                Impact::Blast { .. } | Impact::Heal { .. } => {
+                    let mut all = None;
+                    for who in everyone.clone().filter(|&who| played.reaches(who)) {
+                        let one = self.strikes(&played, who, part, party, inventory);
+                        all = one.or(all);
                     }
-                    Some(Sfx::Hit)
+                    all.or(sound)
                 }
                 _ => self.strikes(&played, target, part, party, inventory),
             };
@@ -3262,9 +3191,6 @@ impl Battle {
                 return sound;
             }
         }
-        let everyone = (0..self.enemies.len())
-            .map(Fighter::Enemy)
-            .chain((0..party.len()).map(Fighter::Party));
         for cut in everyone.filter(|&who| played.cut(who) == Some(ticks)) {
             sound = self.strikes(&played, cut, Part::WHOLE, party, inventory);
             // A Mirror turned it back: that plays now.
@@ -3276,6 +3202,10 @@ impl Battle {
             return sound;
         }
         let blow = match played.impact {
+            Impact::Heal { .. } | Impact::Aid | Impact::Revive => {
+                self.phase = self.after_act();
+                return sound;
+            }
             Impact::Blast { .. } | Impact::Tech { .. } => {
                 let (phase, sound) = self.next_fall(who, party, npcs);
                 self.phase = phase;
@@ -3401,14 +3331,41 @@ impl Battle {
                 if let (Fighter::Party(m), Fighter::Enemy(e)) = (who, target) {
                     let damage = part.share(self.tech_damage(m, e, power, party));
                     // A double's element counts, as a spell's.
-                    match played.with {
-                        Some((element, _)) => {
+                    match played.element {
+                        Some(element) => {
                             self.spell_lands(element, who, target, (damage, part.last()), party);
                         }
                         None => _ = self.land(who, target, damage, party),
                     }
                 }
                 Some(Sfx::Slash)
+            }
+            Impact::Heal { hp } => {
+                self.mend(target, part.share(hp), party);
+                None
+            }
+            Impact::Aid | Impact::Revive => None,
+        }
+    }
+
+    /// `hp` HP back to `target`, the number showing what's given: one of
+    /// the party's even past their most. What a spell gives practises it.
+    fn mend(&mut self, target: Fighter, hp: u16, party: &mut Party) {
+        match target {
+            Fighter::Party(m) => {
+                let had = party[m].hp;
+                party[m].hp = had.saturating_add(hp).min(party[m].most_hp());
+                let gave = party[m].hp - had;
+                if matches!(self.turn, Fighter::Party(_)) {
+                    self.practise(party, gave);
+                }
+                self.popup(self.spots[m], hp, Number::Hp);
+            }
+            Fighter::Enemy(e) => {
+                let enemy = &mut self.enemies[e];
+                enemy.hp = enemy.hp.saturating_add(hp).min(enemy.max_hp);
+                let shown = hp.min(enemy.max_hp);
+                self.popup(self.over(target), shown, Number::Hp);
             }
         }
     }
@@ -3867,7 +3824,7 @@ impl Battle {
                     let fallen = self.fallen_others(e);
                     let one = fallen.isolate_lowest_one();
                     let revived = self.revive(one, Some(hp), party, npcs);
-                    return (Phase::Act(Act::Revive { revived }, 0), Some(Sfx::Revive));
+                    return self.back(e, revived);
                 }
                 _ => return (self.after_act(), None),
             };
@@ -3877,7 +3834,7 @@ impl Battle {
             let revived = self.fallen_others(e);
             self.enemies[e].alone = 0;
             self.revive(revived, None, party, npcs);
-            return (Phase::Act(Act::Revive { revived }, 0), Some(Sfx::Revive));
+            return self.back(e, revived);
         }
         if let Deed::Heal(hp) | Deed::HealAll(hp) = deed {
             let mut hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
@@ -3888,19 +3845,9 @@ impl Battle {
                 let one = hurt[self.roll() as usize % hurt.len()];
                 hurt.retain(|&o| o == one);
             }
-            let mut healed = 0;
-            for o in hurt {
-                let enemy = &mut self.enemies[o];
-                enemy.hp = enemy.hp.saturating_add(hp).min(enemy.max_hp);
-                let shown = hp.min(enemy.max_hp);
-                self.popup(self.over(Fighter::Enemy(o)), shown, Number::Hp);
-                healed |= 1 << o;
-            }
-            let heal = Act::Heal {
-                party: 0,
-                enemies: healed,
-            };
-            return (Phase::Act(heal, 0), Some(Sfx::Heal));
+            let healed = hurt.iter().fold(0, |mask, o| mask | 1 << o);
+            let between = (Fighter::Enemy(e), Fighter::Enemy(hurt[0]));
+            return self.stage_at(ANIM_HEAL, between, healed, Impact::Heal { hp });
         }
         let alive: heapless::Vec<usize, MAX_PARTY> =
             (0..party.len()).filter(|&m| party[m].hp > 0).collect();
@@ -3925,17 +3872,14 @@ impl Battle {
             return self.stage(anim, Fighter::Enemy(e), target, Impact::sap(mp));
         }
         if let Deed::Mend(hp) = deed {
-            let mend = Act::Mend { member: target, hp };
-            return (Phase::Act(mend, 0), Some(Sfx::Heal));
+            let target = Fighter::Party(target);
+            return self.stage(ANIM_HEAL, Fighter::Enemy(e), target, Impact::Heal { hp });
         }
-        // A Mirror on itself, sparkling as healing does.
+        // A Mirror on itself.
         if let Deed::Mirror(turns) = deed {
             self.enemies[e].mirror = turns;
-            let heal = Act::Heal {
-                party: 0,
-                enemies: 1 << e,
-            };
-            return (Phase::Act(heal, 0), Some(spell_fx(Spell::Ice).1));
+            let own = Fighter::Enemy(e);
+            return self.stage(ANIM_MIRROR, own, own, Impact::Aid);
         }
         let attack = self.enemies[e].def.attack;
         let guard = if self.guarding & 1 << target != 0 {
@@ -4025,7 +3969,7 @@ impl Battle {
                 let strike = Impact::strike(self.damage(attack, defense));
                 let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
                 let between = (Fighter::Enemy(e), Fighter::Party(target));
-                self.stage_at(anim, between, at, strike, None)
+                self.stage_at(anim, between, at, strike)
             }
             _ => {
                 // Draining: half the damage, back to it.
@@ -4091,12 +4035,7 @@ impl Battle {
                     return None;
                 }
                 self.say(format_args!("All: {}!", boost.name()));
-                let heal = Act::Heal {
-                    party: boosted,
-                    enemies: 0,
-                };
-                self.phase = Phase::Act(heal, 0);
-                Some(Sfx::Heal)
+                self.help(ANIM_BOOST, self.turn, boosted, Impact::Aid)
             }
             Some(effect @ (SongEffect::Sleep | SongEffect::Slow)) => {
                 let (status, turns) = match effect {
@@ -4145,7 +4084,6 @@ impl Battle {
             inventory[item] -= 1;
         }
         // Everyone standing gets it, what it gives shown even past their max.
-        let mut fed = 0;
         for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
             if let Some(heal) = party[m].heal_of(item) {
                 self.popup(self.spots[m], heal, Number::Hp);
@@ -4156,17 +4094,19 @@ impl Battle {
             if party[m].loves(item) {
                 self.hearts[m] = BUBBLE_TICKS;
             }
-            fed |= 1 << m;
         }
         if let Some(boost) = boost {
             self.say(format_args!("All: {}!", boost.name()));
         }
-        let heal = Act::Heal {
-            party: fed,
-            enemies: 0,
-        };
-        self.phase = Phase::Act(heal, 0);
-        Sfx::Heal
+        let sound = self.help(ANIM_HEAL, self.turn, standing(party), Impact::Aid);
+        sound.unwrap_or(Sfx::Heal)
+    }
+
+    /// Monster `e` has brought back those in the bit mask `revived`.
+    fn back(&self, e: usize, revived: u8) -> (Phase, Option<Sfx>) {
+        let first = Fighter::Enemy(revived.trailing_zeros() as usize % MAX_ENEMIES);
+        let between = (Fighter::Enemy(e), first);
+        self.stage_at(ANIM_REVIVE, between, revived, Impact::Revive)
     }
 
     /// Living monsters short of their HP.
@@ -4665,13 +4605,6 @@ impl Battle {
                     }
                     self.flinch(&mut look, who, t, REFLECT_LAND);
                 }
-                Act::Revive { revived } => {
-                    if let Fighter::Enemy(e) = who
-                        && revived & 1 << e != 0
-                    {
-                        look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
-                    }
-                }
                 _ => {}
             }
         }
@@ -4682,24 +4615,34 @@ impl Battle {
     /// its animation has them, whoever gives a double its element arms up
     /// first, and those it lands on flinching.
     fn look_playing(&self, look: &mut Look, who: Fighter, played: &Played, t: u16) {
-        let (play, lead) = (self.play(played), played.lead());
+        let play = self.play(played);
         let party = matches!(who, Fighter::Party(_));
-        if t < lead && (played.with).is_some_and(|(_, giver)| who == Fighter::Party(giver)) {
-            look.pose = Pose::Cheer;
+        if played.partner.map(Fighter::Party) == Some(who) {
+            match play.partner(t) {
+                Pose::Stand => {}
+                pose => look.pose = pose,
+            }
         }
-        let Some(k) = t.checked_sub(lead) else {
-            return;
-        };
         if who == played.who {
-            let shot = play.shot(k);
+            let shot = play.shot(t);
             (look.offset, look.trail) = (shot.offset, shot.trail);
             look.face = shot.face.or(look.face);
             if party && shot.pose != Pose::Stand {
                 look.pose = shot.pose;
             }
         }
+        match played.impact {
+            Impact::Heal { .. } | Impact::Aid => return,
+            Impact::Revive => {
+                if played.reaches(who) {
+                    look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
+                }
+                return;
+            }
+            _ => {}
+        }
         let landed = || {
-            let landed = play.hits().map(|(when, _)| when + lead);
+            let landed = play.hits().map(|(when, _)| when);
             landed.take_while(|&when| when <= t).last()
         };
         let hit = match played.reaches(who) {
@@ -4957,38 +4900,7 @@ impl Battle {
         let mut effects: heapless::Vec<(&Fx, Point, u16), MAX_ENEMIES> = heapless::Vec::new();
         let enemies = 0..self.enemies.len();
         match self.phase {
-            Phase::Act(Act::Play(played), t) => {
-                match t.checked_sub(played.lead()) {
-                    Some(t) => self.play(&played).draw(d, t)?,
-                    // A double's element first bursts on whoever's given it,
-                    // twice as fast.
-                    None => {
-                        if let Some((element, _)) = played.with {
-                            let _ =
-                                effects.push((spell_fx(element).0, self.middle(played.who), t * 2));
-                        }
-                    }
-                }
-            }
-            Phase::Act(
-                Act::Heal {
-                    party: in_party,
-                    enemies: among_enemies,
-                },
-                t,
-            ) => {
-                let healed = (0..MAX_PARTY)
-                    .filter(|&m| in_party & 1 << m != 0)
-                    .map(Fighter::Party)
-                    .chain(
-                        enemies
-                            .filter(|&e| among_enemies & 1 << e != 0)
-                            .map(Fighter::Enemy),
-                    );
-                for who in healed {
-                    let _ = effects.push((&FX_SPARK, self.body(who).center(), t));
-                }
-            }
+            Phase::Act(Act::Play(played), t) => self.play(&played).draw(d, t)?,
             Phase::Act(Act::Vanish(e), t) if t >= BLINK => {
                 for e in self.gone_with(e).chain([e]) {
                     let at = self.body(Fighter::Enemy(e)).center();
@@ -5008,12 +4920,6 @@ impl Battle {
                     None => effects.push((&FX_SHIELD, self.body(mirror).center(), t)),
                     Some(t) => effects.push((spell_fx(spell).0, self.body(caster).center(), t)),
                 };
-            }
-            Phase::Act(Act::Revive { revived }, t) => {
-                for e in enemies.filter(|&e| revived & 1 << e != 0) {
-                    let at = self.body(Fighter::Enemy(e)).center();
-                    let _ = effects.push((&FX_RING, at, t));
-                }
             }
             // The smoke bomb's puff where the party stood, sped up to
             // clear before they're gone.
@@ -5040,21 +4946,6 @@ impl Battle {
         }
         for (fx, at, t) in effects {
             fx.draw(d, at, t)?;
-        }
-        // A healing double's shuriken round the party, leaves behind it.
-        if let Phase::Act(Act::Wheel { doer, .. }, t) = self.phase {
-            let t = i32::from(t);
-            for k in (0..=WHEEL_LEAVES).rev() {
-                let Some(at) = self.wheel_at(doer, t - 2 * k, party) else {
-                    continue;
-                };
-                // Each leaf a frame on from the one before.
-                let (fx, t) = match k {
-                    0 => (&FX_SHURIKEN, t),
-                    _ => (&FX_PETAL, t + k * i32::from(FX_PETAL.pace)),
-                };
-                fx.draw_on(d, at, t as u16)?;
-            }
         }
         // A status's bubble, up and to the right of the head, out of the
         // numbers' way.
@@ -5557,9 +5448,8 @@ fn draw_health<D: DrawTarget<Color = Rgb565>>(
     d.fill_solid(&bar, color)
 }
 
-/// How a spell looks and sounds outside its animation: given to a
-/// technique, turned back by a Mirror, cast on the map.
-pub(crate) fn spell_fx(spell: Spell) -> (&'static Fx, Sfx) {
+/// How a spell looks and sounds turned back by a Mirror.
+fn spell_fx(spell: Spell) -> (&'static Fx, Sfx) {
     match spell {
         Spell::Fire => (&FX_FIRE, Sfx::Fire),
         Spell::Ice => (&FX_ICE, Sfx::Ice),

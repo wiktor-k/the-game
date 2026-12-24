@@ -38,9 +38,10 @@
 ;   at: (zone shuriken), a shuriken flies round it, or (zone spin), the
 ;   user spins there in a swirl of petals.
 ;
-; (anim name), optional, in a spell, a technique, Steal or Card: how it
-;   plays out in battle, one of anims.lisp's; unless given, by its element,
-;   or how it reaches.
+; (anim name), optional, in a spell, a technique, a double, Steal or Card:
+;   how it plays out in battle, one of anims.lisp's; unless given, by its
+;   element or what it helps with, or how it reaches; a double's, its
+;   technique's.
 ;
 ; (double id "Name" (of tech spell) (hit n) "About.")
 ; - a double technique, as in Chrono Trigger: one does the technique, a
@@ -133,13 +134,13 @@
 (tech falling-petals "Falling Petals" (hit 130) (zone spin) (mp 8) (learn 240) (rank 5)
   (master 4000 (rank 3)) "A spinning cut in a swirl of petals.")
 ; Doubles: harder than the technique alone, as they cost both their turns.
-(double flame-cut "Flame Cut" (of passing-cut fire) (hit 150) (rank 4)
+(double flame-cut "Flame Cut" (of passing-cut fire) (hit 150) (rank 4) (anim flame-cut)
   "Passing Cut through a trail of fire.")
-(double frost-skip "Frost Skip" (of stone-skip ice) (hit 130)
+(double frost-skip "Frost Skip" (of stone-skip ice) (hit 130) (anim frost-skip)
   "Stone Skip with a stone of ice.")
 ; Healing: the shuriken round the party instead, everyone healed by 130 in a
 ; hundred of the partner's Care.
-(double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4)
+(double leaf-wheel "Leaf Wheel" (of pinwheel heal) (heal 130) (rank 4) (anim leaf-wheel)
   "Pinwheel flung round the party in a whirl of leaves that heal.")
 
 (steal steal "Steal" (mp 2) (learn 120) (master 100)

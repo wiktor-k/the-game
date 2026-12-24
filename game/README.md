@@ -399,7 +399,8 @@ or target under the cursor.
 ### Animations
 
 `anims.lisp` says how plain attacks (the party's and monsters'), thefts,
-bombs, spells, a monster's scrolls and techniques play out: a list of
+bombs, spells, a monster's scrolls, techniques, doubles and what helps
+(healing, food, a Mirror, a boost, coming back) play out: a list of
 steps each, `(pose attack) (lunge) (effect slash) (hit) (wait 10)
 (back)`, the file's top saying what they are. A skill or a monster names
 its own with `(anim name)`; unless it does, by element or by how it
@@ -414,10 +415,10 @@ it passes, missing one or another.
 
 `anim.rs` (`Play`) works out from the ticks alone where whoever does it
 is, what effects show and when it lands; `battle.rs` keeps what lands
-(`Impact`, `Battle::strikes`). A double plays its technique's, the
-element's effect in place of the cut's. Healing, a Mirror, a revive,
-monsters vanishing and changing, and a healing double's wheel are still
-in `battle.rs`.
+(`Impact`, `Battle::strikes`). HP a spell heals lands with its `(hit)`;
+food's is there at once. Cast on the map, a spell shows its animation's
+first effect. A Mirror turning a spell back, and monsters vanishing,
+coming and changing, are still in `battle.rs`.
 
 ## Skills
 

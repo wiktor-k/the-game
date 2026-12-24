@@ -1669,12 +1669,23 @@ impl Game {
     }
 }
 
-/// How a spell looks cast on the map, and its sound; healing's sparkles.
+/// How a spell looks cast on the map, and its sound: its animation's first
+/// effect and sound, or healing's.
 fn spell_fx(skill: usize) -> (&'static anim::Fx, Sfx) {
-    match assets::SKILLS[skill].element() {
-        Some(element) => battle::spell_fx(element),
-        None => (&assets::FX_SPARK, Sfx::Heal),
-    }
+    let own = assets::SKILLS[skill].anim.unwrap_or(assets::ANIM_HEAL);
+    let beats = || assets::ANIMS[own].iter();
+    let effect = beats().find_map(|beat| match *beat {
+        anim::Beat::Effect { effect, .. } => Some(assets::EFFECTS[effect]),
+        _ => None,
+    });
+    let sound = beats().find_map(|beat| match *beat {
+        anim::Beat::Sound(sound) => Some(sound),
+        _ => None,
+    });
+    (
+        effect.unwrap_or(&assets::FX_SPARK),
+        sound.unwrap_or(Sfx::Heal),
+    )
 }
 
 fn npcs(map: &Map) -> heapless::Vec<Npc, MAX_NPCS> {

@@ -10,23 +10,29 @@
 ; time, the next waits for them.
 ; - (sound name): a sound effect, as scripts' (sound …).
 ; - (pose attack), (pose cheer), arms up, or (pose stand): the party's; most
-;   monsters have none.
+;   monsters have none. (pose cheer partner): the other of a double's.
 ; - (lunge [n])*: a small step in toward the target, in n ticks (8).
 ; - (walk-to [n])*, (run-to [n])*: right up to it, n pixels a tick (2, 4).
 ; - (back [n])*: back to where they stand, in n ticks (8).
 ; - (effect name [n] [self]): played over each of those it's at, or with
 ;   self, over whoever does it; n ticks a frame, if not its own pace.
 ; - (hit): what it does lands: the damage, whether it misses, the element,
-;   as the game worked out. Two or more split it, the last what's left.
+;   as the game worked out, or the HP it gives. Two or more split it, the
+;   last what's left. What strikes or heals needs one; a Mirror, a boost
+;   or coming back doesn't.
 ; - (shake n): the screen shakes for n ticks. (flash): it flashes white, as
 ;   at a critical hit.
 ; - (wait n)*: n ticks; (wait)*: till the effects playing are over.
 ; For a technique at a line or a zone of foes, one of these instead of
-; (hit): each is hit as what cuts passes, with an effect on them if given.
-; - (dash [effect])*: along the line, afterimages behind.
-; - (throw what [effect])*: a thing thrown, skipping from one to the next.
-; - (circle what [effect])*: a thing thrown round the zone and back.
-; - (spin what [effect])*: up to it, spinning in a swirl of these.
+; (hit): each is hit as what cuts passes, with an effect on them if given,
+; and another left behind along the way, a trail, if given.
+; - (dash [effect [trail]])*: along the line, afterimages behind.
+; - (throw what [effect [trail]])*: a thing thrown, skipping from one to the
+;   next.
+; - (circle what [effect [trail]])*: a thing thrown round the zone and back.
+; - (spin what [effect [trail]])*: up to it, spinning in a swirl of these.
+; For what helps the party:
+; - (round what [trail])*: a thing thrown once round all of them.
 ;
 ; Skills (skills.lisp) and monsters' plain attacks (monsters.lisp) name
 ; theirs with (anim name), and monsters their bite to drain and their sap,
@@ -34,8 +40,10 @@
 ; or a zone: it's at its target alone. Unless they do: slash and claw, the party's
 ; strikes and monsters'; steal, a theft, or Card; blast, a bomb at every
 ; foe; a spell's its element's, a scroll a monster uses fire-scroll and so
-; on; a technique's dash, stone, shuriken or spin, by how it reaches.
-; Healing, a Mirror's shield, monsters coming and going and the doubles
+; on; a technique's dash, stone, shuriken or spin, by how it reaches;
+; a double's its technique's; and what helps, heal, food too, mirror, boost
+; and revive. On the map, a spell shows its first effect, with its first
+; sound. A Mirror turning a spell back and monsters coming and going
 ; aren't here: the game has those.
 
 (effect slash "Attack/Cut/SpriteSheet.png" 32)
@@ -88,11 +96,25 @@
 (anim thunder-scroll (wait 50) (sound thunder) (effect thunder 6) (wait 18) (hit) (wait))
 (anim rock-scroll (wait 50) (sound rock) (effect rock 6) (wait 18) (shake 8) (hit) (wait))
 
+; What helps.
+(anim heal (pose cheer) (sound heal) (effect spark) (wait 1) (hit) (wait))
+(anim mirror (pose cheer) (sound ice) (effect shield) (wait))
+(anim boost (pose cheer) (sound heal) (effect spark) (wait))
+(anim revive (sound revive) (effect ring) (wait 24))
+
 ; Techniques at a line or a zone.
 (anim dash (dash slash) (wait 10) (back))
 (anim stone (throw pebble))
 (anim shuriken (circle shuriken slash))
 (anim spin (spin petal slash) (back))
+
+; Doubles: the partner's spell on whoever does it first, then their
+; technique with it.
+(anim flame-cut (pose cheer partner) (sound fire) (effect fire 2 self) (wait) (pose stand partner)
+  (dash fire ember) (wait 10) (back))
+(anim frost-skip (pose cheer partner) (sound ice) (effect ice 2 self) (wait) (pose stand partner)
+  (throw shard ice glint))
+(anim leaf-wheel (sound slash) (round shuriken petal) (sound heal) (effect spark) (wait 1) (hit) (wait))
 
 ; Monsters' own. A slime's whole body; a bat's from above and away; teeth.
 (anim tackle (run-to 3) (shake 3) (hit) (wait 4) (back 10))
