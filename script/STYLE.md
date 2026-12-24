@@ -51,9 +51,12 @@ scripts use them. What each command does is in [`README.md`](README.md).
 
 ## Once, and one at a time
 
-- Once: check, then set it first: `(unless met-snake (set met-snake) …)`.
-  What's given, right before or after: walking away from a text ends the
-  script there, and it'd be given again.
+- Once, and whole: `(once got-ring (say …) (give pearl-ring))`. For a line
+  that may be walked away from: `(unless met-snake (set met-snake) (say
+  …))`.
+- Walking away from a text ends the script there. So what's taken, given
+  and set for each other goes together, nothing said in between, or in a
+  `once` or after a `(lock)`.
 - One a visit, like songs taught: each ends with `(end)`, so the next
   waits for the next talk (`miners-wife.lisp`).
 - A scene that plays once: a touch trigger that `(lock)`s and `(hide)`s

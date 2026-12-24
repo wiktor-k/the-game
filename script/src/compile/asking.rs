@@ -269,7 +269,7 @@ impl<'a> Compiler<'a> {
         // Each choice, maybe offered only (when …) or (unless …).
         let (arms, guards) = guarded_arms(&args[1..])?;
         let end = self.label();
-        let mut branches = Vec::new();
+        let (mut branches, mut choices) = (Vec::new(), Vec::new());
         for &(option, _) in &arms {
             let Expr::List(parts, line) = option else {
                 return Err(format!(
@@ -281,8 +281,10 @@ impl<'a> Compiler<'a> {
                 return Err(format!("line {line}: expected (\"Option\" commands…)"));
             };
             let text = keep(ascii(string(text)?, *line)?);
+            choices.push((text, *line, body));
             branches.push((text, self.label(), body));
         }
+        self.choices(&choices);
         // The question and the choices offered right after it, one
         // copy for each way the guards can go, then the branches.
         self.guarded(&guards, &mut |c, offered| {

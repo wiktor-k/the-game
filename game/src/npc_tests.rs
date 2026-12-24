@@ -510,6 +510,35 @@ fn a_locked_talk_keeps_the_player_there() {
     assert_ne!(game.player.pos, start, "still held");
 }
 
+/// `(once …)` keeps the player there till its end only: what's said after
+/// may be walked away from.
+#[test]
+fn unlocked_the_player_may_leave() {
+    use crate::tests::{press, tap};
+    static OPS: [Op; 5] = [
+        Op::Lock,
+        Op::Say("One"),
+        Op::Unlock,
+        Op::Say("Two"),
+        Op::End,
+    ];
+    let mut game = talking(&OPS);
+    let start = game.player.pos;
+    let down = Buttons { down: true, ..NONE };
+    tap(&mut game, A);
+    press(&mut game, down, 30);
+    assert_eq!(game.player.pos, start, "walked away");
+    let said = |game: &Game| game.dialogue.as_ref().map(|d| d.text);
+    while said(&game) == Some("One") {
+        tap(&mut game, A);
+    }
+    press(&mut game, NONE, 2);
+    assert_eq!(said(&game), Some("Two"));
+    press(&mut game, down, 120);
+    assert_ne!(game.player.pos, start, "still held");
+    assert!(game.dialogue.is_none(), "still talking");
+}
+
 /// `(sleep)` in a bed, a rectangle over it, talked to from its side:
 /// the leader sleeps in it, alone, the head at its top, while the
 /// screen and the music fade out and back in, a chime in between, then

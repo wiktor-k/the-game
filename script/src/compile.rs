@@ -11,16 +11,17 @@ use defs::{
     MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
+pub use self::habits::backs_out;
 use self::{
     deeds::{DEEDS, DEEDS_TOO},
-    habits::StartHides,
+    habits::Doubt,
 };
 use crate::{
     cards::{Card, each_row},
     items::Item,
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, script_consts},
-    ops::{CAST_EVENT, Errand, Flags, Name, Script, TOMORROW},
+    ops::{CAST_EVENT, Errand, Flags, Name, Script, TOMORROW, Warning},
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
     skills::Skill,
@@ -84,7 +85,10 @@ fn compile_with(
         wanted: Vec::new(),
         awaited: Vec::new(),
         warnings: Vec::new(),
-        start_hides: None,
+        doubts: Vec::new(),
+        sources: String::new(),
+        section: String::new(),
+        locked: false,
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -96,7 +100,6 @@ fn compile_with(
     {
         return Err("(take-spell) needs an (on cast spell …) section".into());
     }
-    c.scene_zones();
     for &(event, line) in &c.awaited {
         if !c.ops.contains(&Op::Trigger(event)) {
             return Err(format!(
@@ -104,13 +107,13 @@ fn compile_with(
             ));
         }
     }
+    script.warnings = c.settled();
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for target in script.ops.iter_mut().filter_map(Op::target) {
         *target = c.labels[usize::from(*target)];
     }
     script.names = c.wanted;
-    script.warnings = c.warnings;
     Ok(script)
 }
 
@@ -177,8 +180,15 @@ struct Compiler<'a> {
     /// Events `(over …)` asks about, and where: what this script triggers.
     awaited: Vec<(&'static str, Pos)>,
     /// See [`Script::warnings`].
-    warnings: Vec<String>,
-    start_hides: Option<StartHides>,
+    warnings: Vec<Warning>,
+    /// What may take a warning back, by its number, in the end.
+    doubts: Vec<(usize, Doubt)>,
+    /// The script's text, its includes' too.
+    sources: String,
+    /// The section being compiled, `start`, `event`, and whether the
+    /// player's locked in it.
+    section: String,
+    locked: bool,
 }
 
 /// A flag: global, by number in [`Flags`], or a monster's own.
@@ -345,6 +355,7 @@ impl<'a> Compiler<'a> {
         depth: usize,
     ) -> Result<(), String> {
         let forms = each_row(&read(src)?, self.cards)?;
+        self.sources += src;
         let defs = Defs {
             consts: self.consts,
             characters: self.characters,
@@ -359,9 +370,14 @@ impl<'a> Compiler<'a> {
             )),
             _ => None,
         };
-        for expr in forms.iter().filter(|e| !is_const(e)) {
+        for expr in &forms {
+            if is_const(expr) {
+                self.named_somewhere(expr);
+                continue;
+            }
             // Tests, see [`tests`].
             if form(expr).is_ok_and(|(head, ..)| head == "test") {
+                self.expects(expr);
                 continue;
             }
             let expr = self.named(expr)?;
@@ -380,7 +396,10 @@ impl<'a> Compiler<'a> {
                 self.sections(script, &src, Some(dir), depth + 1)
                     .map_err(|e| format!("{file}: {e}"))?;
                 for warning in &mut self.warnings[warned..] {
-                    *warning = format!("{file}: {warning}");
+                    warning.file = match warning.file.as_str() {
+                        "" => file.to_owned(),
+                        inner => format!("{file}: {inner}"),
+                    };
                 }
                 continue;
             }
@@ -547,6 +566,8 @@ impl<'a> Compiler<'a> {
             }
             _ => body,
         };
+        self.section = section.unwrap_or_default().to_owned();
+        self.locked = false;
         self.run(&args[body..])?;
         self.ops.push(Op::End);
         if section == Some("start") {
@@ -1106,6 +1127,7 @@ impl<'a> Compiler<'a> {
             }
             "open" | "lock" => {
                 arity(0..=0)?;
+                self.locked |= head == "lock";
                 self.ops
                     .push(if head == "open" { Op::Open } else { Op::Lock });
             }
@@ -1198,6 +1220,9 @@ impl<'a> Compiler<'a> {
             // set off is under way.
             "until" => {
                 arity(1..=1)?;
+                if self.section == "start" {
+                    self.polled(&args[0]);
+                }
                 let (top, end) = (self.label(), self.label());
                 self.place(top);
                 self.ops.push(Op::Wait(1));
@@ -1225,6 +1250,9 @@ impl<'a> Compiler<'a> {
             }
             "if" => {
                 arity(2..=3)?;
+                if self.section == "start" && !self.loops.is_empty() {
+                    self.polled(&args[0]);
+                }
                 let otherwise = self.label();
                 self.cond(&args[0], false, otherwise)?;
                 self.stmt(&args[1])?;
@@ -1238,8 +1266,33 @@ impl<'a> Compiler<'a> {
                     self.place(otherwise);
                 }
             }
+            // Set first, so nothing in it, not an (end) either, leaves it
+            // to be done again; nobody walks away in the middle.
+            "once" if !self.monster => {
+                arity(2..=usize::MAX)?;
+                let end = self.label();
+                self.cond(&args[0], true, end)?;
+                let Flag::Global(flag) = self.flag(&args[0])? else {
+                    return Err(format!("line {line}: expected (once flag commands…)"));
+                };
+                self.ops.push(Op::Set(flag));
+                // In a scene that locks, it stays locked after.
+                let locked = std::mem::replace(&mut self.locked, true);
+                if !locked {
+                    self.ops.push(Op::Lock);
+                }
+                self.run(&args[1..])?;
+                if !locked {
+                    self.ops.push(Op::Unlock);
+                }
+                self.locked = locked;
+                self.place(end);
+            }
             "when" | "unless" => {
                 arity(1..=usize::MAX)?;
+                if self.section == "start" && !self.loops.is_empty() {
+                    self.polled(&args[0]);
+                }
                 let end = self.label();
                 self.cond(&args[0], head == "unless", end)?;
                 self.run(&args[1..])?;
@@ -1247,6 +1300,7 @@ impl<'a> Compiler<'a> {
             }
             _ => return Err(format!("line {line}: unknown command {head}")),
         }
+        self.alone(expr);
         Ok(())
     }
 
@@ -1254,8 +1308,9 @@ impl<'a> Compiler<'a> {
     fn run(&mut self, body: &[Expr]) -> Result<(), String> {
         for (i, stmt) in body.iter().enumerate() {
             self.stmt(stmt)?;
-            self.set_late(&body[..=i]);
+            self.torn(&body[..=i]);
         }
+        self.never_runs(body);
         Ok(())
     }
 

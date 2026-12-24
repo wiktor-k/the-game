@@ -454,6 +454,8 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
         let heads = [
             ("(set ", ""),
             ("(tomorrow ", ""),
+            ("(once tomorrow:", ""),
+            ("(once ", ""),
             ("name=\"defeated\" value=\"", ""),
             ("name=\"away\" value=\"", ""),
             // A plate's, while a block's on it.
@@ -527,7 +529,7 @@ pub fn unset_flags(src: &str, set: &BTreeSet<String>) -> Vec<(usize, String)> {
             match head {
                 None => *head = Some(std::mem::take(word)),
                 Some(h) => {
-                    let reads = !["set", "tomorrow"].contains(&h.as_str());
+                    let reads = !["set", "tomorrow", "once"].contains(&h.as_str());
                     let flag =
                         script::arg(Some(h), *n, parent.as_deref()) == Some(script::Arg::Flag);
                     let symbol = word.parse::<i64>().is_err() && !word.starts_with('"');
@@ -648,24 +650,34 @@ pub fn props_for(root: &Path, path: &Path) -> Vec<(String, String)> {
     Vec::new()
 }
 
+/// What `key="…"` in `tag` says.
+pub fn attribute(tag: &str, key: &str) -> Option<String> {
+    let rest = format!(" {tag}");
+    let rest = rest.split(&format!(" {key}=\"")).nth(1)?;
+    Some(
+        rest.split('"')
+            .next()?
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&"),
+    )
+}
+
+/// The files the objects on the map `src`, in `dir`, have for scripts.
+pub fn script_files(dir: &Path, src: &str) -> Vec<PathBuf> {
+    (objects(src).iter())
+        .filter_map(|props| script_file(dir, props))
+        .collect()
+}
+
 /// The properties of each object in the map `src`, by name, as written
 /// (one-line ones only).
 fn objects(src: &str) -> Vec<Vec<(String, String)>> {
-    let value = |tag: &str, key: &str| {
-        let rest = tag.split(&format!(" {key}=\"")).nth(1)?;
-        Some(
-            rest.split('"')
-                .next()?
-                .replace("&quot;", "\"")
-                .replace("&amp;", "&"),
-        )
-    };
     (src.split("<object ").skip(1))
         .map(|object| {
             let object = object.split("</object>").next().unwrap_or("");
             (object.split("<property ").skip(1))
                 .map(|tag| format!(" {tag}"))
-                .filter_map(|tag| Some((value(&tag, "name")?, value(&tag, "value")?)))
+                .filter_map(|tag| Some((attribute(&tag, "name")?, attribute(&tag, "value")?)))
                 .collect()
         })
         .collect()
@@ -689,6 +701,7 @@ pub fn flags(root: &Path) -> BTreeSet<String> {
             "(set ",
             "(clear ",
             "(tomorrow ",
+            "(once ",
             "name=\"when\" value=\"",
             "name=\"unless\" value=\"",
         ];

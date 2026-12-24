@@ -299,8 +299,10 @@ pub enum Op {
     },
     /// A chest's lid, open until the talk is over.
     Open,
-    /// Keeps the player from walking away until the talk is over.
+    /// Keeps the player from walking away until the talk is over, or till
+    /// `Unlock`.
     Lock,
+    Unlock,
     /// Takes the player to the point named in a map (file name without
     /// `.tmx`), as a warp object does. The build resolves the names.
     Warp(u16),

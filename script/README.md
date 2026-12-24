@@ -1138,6 +1138,27 @@ Both. `else` is optional. See Conditions.
   (say "You beat the bear?! The woods are mine to hunt again."))
 ```
 
+## `once`
+
+```
+(once flag …)
+```
+
+Map. The first time only: while the flag isn't set. Sets it, and keeps the
+player from walking away or opening the menu till its end, as `(lock)`
+does, so what's in it is done whole: nothing given twice, or taken and
+not given for. A flag for a while works too: `here:met` once a visit,
+`tomorrow:fed` once a day.
+
+```lisp
+(once got-ring
+  (say "Here, my best pearl.")
+  (give pearl-ring))
+```
+
+A line the player may walk away from: `(unless met-snake (set met-snake)
+(say "Easy, easy!"))`.
+
 ## `do`
 
 ```

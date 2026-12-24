@@ -11,19 +11,32 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   sets: no `(set …)` or `(tomorrow …)` anywhere, no monster's `defeated` or
   `away` in a map; not the game's own (`raining`, `chest:`, `plot:`,
   `self:`).
-- The compiler's warnings, which the build prints too, for the scripts
-  inside maps as well:
+- The compiler's warnings (`script/src/compile/habits.rs`), which the build
+  prints too, for the scripts inside maps as well. Those marked * have a
+  quick fix, the light bulb:
   - text that leaves a word or two of a sentence alone in its last text
-    box, on a 120-pixel screen: a little shorter, it fits one box less;
-  - `(on start (when flag (hide)))` and no more: the object's `unless`
-    property does that at any time (`when` for `unless`); not for what a
-    script hides before the flag's set, like a scene's zone;
-  - something given, then text, and only then the flag that keeps it from
-    being given again: walking away from the text ends the script there.
-    Not after `(lock)`.
-- Quick fixes: "Did you mean …?" for an unknown item, monster, character,
-  sound, card, skill or command, or a flag never set: the nearest real
-  ones of its kind.
+    box, on a 120-pixel screen; a choice too long to show;
+  - * something said between what's taken or set and what's given for it,
+    or something given and the flag that keeps it from being given again:
+    walking away from the text ends the script there, so it's lost, or got
+    again. Not after `(lock)`, nor in a `(once …)`;
+  - * something taken, or gold, without a look whether there's enough; a
+    card given without a look whether there are the Cards;
+  - * commands after `(end)`, `(break)` or `(warp …)`, which never run;
+  - * a loop without anything that takes time; a flag another script sets,
+    asked about in a loop at the start, where an event would do;
+  - * a question whose last choice, which B picks, does something;
+  - * `(on start (when flag (hide)))` and no more: the object's `unless`
+    property does that at any time (`when` for `unless`), and the fix puts
+    it in the map. Not for what a script hides before the flag's set, like
+    a scene's zone;
+  - * a `(const …)` no text names; a test that expects nothing.
+- Names only other files know: a map, a point, line or person on one, a
+  track or a favour that isn't there; an event nobody acts on, or that
+  nobody triggers.
+- "Did you mean …?" for an unknown item, monster, character, sound, card,
+  skill or command, a flag never set, or a name from elsewhere: the
+  nearest real ones of its kind.
 - Extract const, on something said or a choice: `(const id "Text")` at
   the top of the script (the one including the file, for a test file),
   after its other consts, and `"{id}"` for that text wherever it's said,

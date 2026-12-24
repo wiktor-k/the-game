@@ -865,6 +865,7 @@ impl Npc {
                 }
                 Op::Open => thread.open = true,
                 Op::Lock => thread.locked = true,
+                Op::Unlock => thread.locked = false,
                 Op::Shop(_) | Op::ScaleShop(_) => {
                     if world.dialogue.is_some() || world.shop.is_some() {
                         thread.pc -= 1;

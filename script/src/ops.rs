@@ -3,6 +3,8 @@
 
 use defs::Op;
 
+use crate::read::Pos;
+
 /// The event an `(on cast …)` section is: what spells cast from the field
 /// do to the NPC.
 pub const CAST_EVENT: &str = ":cast";
@@ -14,9 +16,8 @@ pub struct Script {
     /// What some ops name that takes more than the script to number: they
     /// have its place in here until `build.rs` knows better.
     pub names: Vec<Name>,
-    /// What's likely a slip, but compiles, as errors are worded: "line 3:5:
-    /// …", the file first if it's an included one.
-    pub warnings: Vec<String>,
+    /// What's likely a slip, but compiles.
+    pub warnings: Vec<Warning>,
     pub start: Option<usize>,
     pub talk: Option<usize>,
     /// Runs when the player walks into it.
@@ -72,6 +73,27 @@ pub struct Errand {
     /// The item it's about, its icon in the journal.
     pub item: Option<String>,
     pub text: String,
+}
+
+/// What the compiler warns of, see `compile/habits.rs`; shown as errors are
+/// worded, "line 3:5: …", the file first if it's an included one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warning {
+    /// The included file it's in; empty for the script's own.
+    pub file: String,
+    pub at: Pos,
+    /// Which habit it is, for the language server's quick fixes.
+    pub code: &'static str,
+    pub what: String,
+}
+
+impl std::fmt::Display for Warning {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        if !self.file.is_empty() {
+            write!(f, "{}: ", self.file)?;
+        }
+        write!(f, "line {}: {}", self.at, self.what)
+    }
 }
 
 /// Flag names, numbered in order of first use.

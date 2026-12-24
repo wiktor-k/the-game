@@ -2197,7 +2197,7 @@ fn sections_and_movement() {
 /// What a script's warned of.
 fn warnings(src: &str) -> Vec<String> {
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    script.warnings
+    (script.warnings.iter()).map(Warning::to_string).collect()
 }
 
 /// A start section that only hides on a flag: a property does that. Not on
@@ -2231,29 +2231,159 @@ fn warns_of_hiding_at_start() {
     assert!(script.warnings.is_empty(), "it has another flag's");
 }
 
-/// Given, then text, then the flag that keeps it from being given again:
-/// whoever walks away from the text gets it again.
+/// `(once flag …)`: only while the flag's unset, set first; the player
+/// can't leave till its end, or that of the scene it's in.
 #[test]
-fn warns_of_flags_set_late() {
+fn once() {
+    let src = "(on interact (once got (say \"Here.\") (give potion)) (say \"Bye.\"))";
+    let mut flags = Flags::default();
+    let script = compile(src, &mut flags, defs()).unwrap();
+    assert_eq!(
+        script.ops,
+        [
+            Op::JumpIf {
+                flag: 0,
+                value: true,
+                target: 6
+            },
+            Op::Set(0),
+            Op::Lock,
+            Op::Say("Here."),
+            Op::Give(0, 1),
+            Op::Unlock,
+            Op::Say("Bye."),
+            Op::End
+        ]
+    );
+    assert_eq!(script.warnings, []);
+    let locks = |src: &str| {
+        let script = compile(src, &mut Flags::default(), defs()).unwrap();
+        let count = |op: Op| script.ops.iter().filter(|&o| *o == op).count();
+        (count(Op::Lock), count(Op::Unlock))
+    };
+    assert_eq!(
+        locks("(on touch (lock) (once a (hide)) (say \"Hi\"))"),
+        (1, 0)
+    );
+    assert_eq!(locks("(on touch (once a (once b (hide)) (hide)))"), (1, 1));
+    // Once a day: what (tomorrow a) sets.
+    let mut flags = Flags::default();
+    compile("(on touch (once tomorrow:a (hide)))", &mut flags, defs()).unwrap();
+    assert_eq!(flags.names(), ["tomorrow:a"]);
+    assert!(err("(on touch (once a))").contains("wrong number"));
+}
+
+/// Text between a flag set, or something taken, and what's given for it,
+/// or the other way round: whoever walks away from it gets nothing, or
+/// everything again.
+#[test]
+fn warns_of_text_in_the_middle_of_a_deal() {
     let gives = |body: &str| warnings(&format!("(on interact (unless got {body}))"));
     let found = gives("(give potion) (say \"Plant it.\") (set got)");
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        found[0].starts_with("line 1:58: (set got) comes after text"),
+        found[0].starts_with("line 1:58: walk away from the text before (set got), and"),
         "{found:?}"
     );
-    assert_eq!(
-        gives("(give-money 5) (say \"Hi\") (tomorrow got)").len(),
-        0,
-        "not the flag it hangs on"
-    );
+    for lost in [
+        "(set got) (say \"Here.\") (give potion)",
+        "(set got) (when open (say \"Here.\")) (give-money 5)",
+        "(tomorrow got) (say \"Here.\") (give potion)",
+        "(when (has key) (take key) (say \"Thanks!\") (give potion))",
+    ] {
+        let found = gives(lost);
+        assert!(found[0].contains("never comes"), "{lost}: {found:?}");
+    }
     for fine in [
         "(say \"Here.\") (give potion) (set got)",
-        "(give potion) (set got) (say \"Plant it.\")",
+        "(say \"Here.\") (set got) (give potion) (say \"Plant it.\")",
         "(give potion) (say \"Hi\") (set other)",
         "(lock) (give potion) (say \"Hi\") (set got)",
+        "(set got) (emote star) (wait 20) (give potion)",
     ] {
         assert_eq!(gives(fine), Vec::<String>::new(), "{fine}");
+    }
+}
+
+/// The rest of the habits: one script with each, and one that's fine.
+#[test]
+fn warns_of_habits() {
+    for (what, src, fine) in [
+        (
+            "never runs: (end) ends it before",
+            "(on interact (when met (end) (say \"Hi\")))",
+            "(on interact (when met (say \"Hi\") (end)) (say \"Who?\"))",
+        ),
+        (
+            "never runs: (warp cave door) ends it before",
+            "(on touch (warp cave door) (set seen))",
+            "(on touch (set seen) (warp cave door))",
+        ),
+        (
+            "never runs: (break) ends it before",
+            "(on start (loop (wait 5) (break) (hide)))",
+            "(on start (loop (wait 5) (when (in-party rin) (break))) (hide))",
+        ),
+        (
+            "runs all the time",
+            "(on start (loop (face left) (face right)))",
+            "(on start (loop (face left) (one-of (wait 9) (wander 2))))",
+        ),
+        (
+            "met is asked about all the time",
+            "(on start (loop (wait 5) (when (and met (in-party rin)) (emote star))))",
+            "(on start (loop (wait 5) (when met (break)))) (on interact (set met))",
+        ),
+        (
+            "met is asked about all the time",
+            "(on start (until met) (emote star))",
+            "(on start (when met (emote star)) (loop (when raining (hide)) (wait 5)))",
+        ),
+        (
+            "B picks the last choice to back out, but \"Pay\" does something, (when",
+            "(on interact (ask \"Well?\" (\"No\") (\"Pay\" (when (>= (money) 5) (take-money 5)))))",
+            "(on interact (ask \"Well?\" (\"Yes\" (join rin)) (\"No\" (say \"Oh.\"))))",
+        ),
+        (
+            "is cut off: a choice shows 17 letters, this is 18",
+            "(on interact (ask \"Well?\" (\"Eighteen letters!!\") (\"No\")))",
+            "(on interact (ask \"Well?\" (\"Seventeen letter!\") (\"No\")))",
+        ),
+        (
+            "takes nothing if there's no key",
+            "(on interact (take key) (say \"Click.\"))",
+            "(on interact (when (has key) (take key)))",
+        ),
+        (
+            "takes nothing if there's no key",
+            "(on interact (take key 2))",
+            "(on touch (pick-item key) (take key))",
+        ),
+        (
+            "takes less if there isn't enough",
+            "(on interact (take-money 5))",
+            "(on interact (if (< (money) 5) (say \"Poor.\") (take-money 5)))",
+        ),
+        (
+            "slime-card is lost on a player without the Cards",
+            "(on interact (one-of (give potion slime-card) (wait 5)))",
+            "(on interact (when (enough-cards) (give slime-card)))",
+        ),
+        (
+            "no text here names {yes}",
+            "(const yes \"Yes\") (on interact (say \"Yes\"))",
+            "(const yes \"Yes\") (on interact (hide)) (test \"t\" (expect (said \"{yes}\")))",
+        ),
+        (
+            "a test that expects nothing",
+            "(on interact (hide)) (test \"t\" (interact))",
+            "(on interact (hide)) (test \"t\" (interact) (shot here))",
+        ),
+    ] {
+        let found = warnings(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert!(found[0].contains(what), "{src}: {found:?}");
+        assert_eq!(warnings(fine), Vec::<String>::new(), "{fine}");
     }
 }
 

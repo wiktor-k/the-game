@@ -10,6 +10,8 @@
 //! editors.
 
 mod complete;
+mod elsewhere;
+mod fixes;
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -33,11 +35,11 @@ use lsp_types::{
     DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InlayHint, InlayHintLabel, InlayHintParams,
-    Location, MarkupContent, MarkupKind, OneOf, ParameterInformation, ParameterLabel, Position,
-    PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities, SignatureHelp,
-    SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolInformation, SymbolKind,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
-    WorkspaceSymbolParams, WorkspaceSymbolResponse,
+    Location, MarkupContent, MarkupKind, NumberOrString, OneOf, ParameterInformation,
+    ParameterLabel, Position, PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities,
+    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation,
+    SymbolInformation, SymbolKind, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    WorkspaceEdit, WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -436,8 +438,9 @@ fn references(
     found
 }
 
-/// "Did you mean …?" for each of `diagnostics` about something unknown in
-/// `src`: the nearest ids of its kind, each a quick fix replacing it.
+/// Quick fixes for `diagnostics` in `src`: "Did you mean …?" for something
+/// unknown, the nearest ids of its kind, each replacing it; and for a habit
+/// the compiler warns of, what puts it right, see [`fixes`](mod@fixes).
 fn fixes(
     path: &Path,
     uri: &Url,
@@ -453,15 +456,44 @@ fn fixes(
     };
     let files = files(open);
     let (data, set) = (data(root, &files), complete::set_flags(root, &files));
+    let elsewhere = elsewhere::unknown(root, path, src, &files);
+    let lines: Vec<&str> = src.lines().collect();
     let mut found = Vec::new();
     for diagnostic in diagnostics {
+        if let Some(NumberOrString::String(code)) = &diagnostic.code {
+            let pos = pos_at(&lines, diagnostic.range.start);
+            for (title, fixed) in fixes::fixes(code, src, pos) {
+                let mut changes = HashMap::from([(uri.clone(), vec![change(src, &fixed)])]);
+                if code == "hides-at-start" {
+                    let Some(maps) = property_edits(root, path, src, pos, &files) else {
+                        continue;
+                    };
+                    changes.extend(maps);
+                }
+                found.push(CodeActionOrCommand::CodeAction(CodeAction {
+                    title,
+                    kind: Some(CodeActionKind::QUICKFIX),
+                    diagnostics: Some(vec![diagnostic.clone()]),
+                    edit: Some(WorkspaceEdit::new(changes)),
+                    ..CodeAction::default()
+                }));
+            }
+            continue;
+        }
         let mut range = diagnostic.range;
         let (start, end) = (offset(src, range.start), offset(src, range.end));
         let Some(word) = src.get(start..end) else {
             continue;
         };
         // A form's command: past its `(`.
+        let unknown = |u: &&elsewhere::Unknown| line_column(&lines, u.at) == diagnostic.range.start;
         let (word, known) = match word.strip_prefix('(') {
+            _ if let Some(unknown) = elsewhere.iter().find(unknown) => {
+                // Music's in quotes.
+                let quote = if word.starts_with('"') { "\"" } else { "" };
+                let known = unknown.known.iter();
+                (word, known.map(|k| format!("{quote}{k}{quote}")).collect())
+            }
             Some(command) => {
                 range.start.character += 1;
                 let names: Vec<String> = complete::commands().into_iter().map(|(n, _)| n).collect();
@@ -487,6 +519,50 @@ fn fixes(
         }
     }
     found
+}
+
+/// The one change that makes `src` `fixed`: what's the same before and
+/// after it stays, and the cursor with it.
+fn change(src: &str, fixed: &str) -> TextEdit {
+    let same = |(a, b): &(char, char)| a == b;
+    let before = src.chars().zip(fixed.chars()).take_while(same);
+    let start: usize = before.map(|(c, _)| c.len_utf8()).sum();
+    let after = (src[start..].chars().rev()).zip(fixed[start..].chars().rev());
+    let end: usize = after.take_while(same).map(|(c, _)| c.len_utf8()).sum();
+    TextEdit::new(
+        Range::new(position(src, start), position(src, src.len() - end)),
+        fixed[start..fixed.len() - end].to_owned(),
+    )
+}
+
+/// The edits to the maps that give the objects with the script at `path`
+/// the property its start section at `pos` in `src` stands for; `None` if
+/// there are none, or one has such a property already.
+fn property_edits(
+    root: &Path,
+    path: &Path,
+    src: &str,
+    pos: script::Pos,
+    open: &HashMap<PathBuf, String>,
+) -> Option<HashMap<Url, Vec<TextEdit>>> {
+    let (name, flag) = fixes::hides(src, pos)?;
+    let mut found = HashMap::new();
+    let is_map = |p: &PathBuf| p.extension().is_some_and(|e| e == "tmx");
+    for map in complete::scripts(root).into_iter().filter(is_map) {
+        let text = text_of(&map, open)?;
+        let dir = map.parent()?;
+        let edits: Vec<TextEdit> = (fixes::property((&text, dir), path, (name, &flag))?
+            .into_iter())
+        .map(|(at, line)| {
+            let at = position(&text, at);
+            TextEdit::new(Range::new(at, at), line)
+        })
+        .collect();
+        if !edits.is_empty() {
+            found.insert(Url::from_file_path(&map).ok()?, edits);
+        }
+    }
+    (!found.is_empty()).then_some(found)
 }
 
 /// The forms of the command whose arguments `position` in `src` is among,
@@ -730,6 +806,14 @@ fn lenses(path: &Path, src: &str) -> Vec<CodeLens> {
         .collect()
 }
 
+/// The command `e` is, "" if it isn't one.
+fn head(e: &script::Expr) -> &str {
+    match e {
+        script::Expr::List(parts, _) => symbol(parts.first()).unwrap_or(""),
+        _ => "",
+    }
+}
+
 /// `e`'s name, if it's a symbol.
 fn symbol(e: Option<&script::Expr>) -> Option<&str> {
     match e {
@@ -848,9 +932,9 @@ fn tree(exprs: &[script::Expr], lines: &[&str], within: In) -> Vec<DocumentSymbo
         let head = symbol(parts.first());
         let kind = match head {
             _ if cond => SymbolKind::BOOLEAN,
-            Some("if" | "when" | "unless" | "loop" | "break" | "end" | "do" | "one-of") => {
-                SymbolKind::OPERATOR
-            }
+            Some(
+                "if" | "when" | "unless" | "once" | "loop" | "break" | "end" | "do" | "one-of",
+            ) => SymbolKind::OPERATOR,
             _ if within == In::Picks => SymbolKind::ENUM_MEMBER,
             Some("ask" | "code" | "pick-item") => SymbolKind::ENUM,
             Some("say" | "think" | "page") => SymbolKind::STRING,
@@ -890,7 +974,7 @@ fn tree(exprs: &[script::Expr], lines: &[&str], within: In) -> Vec<DocumentSymbo
         let children = match head {
             _ if cond => tree(parts, lines, In::Condition),
             _ if within == In::Picks => tree(&parts[1..], lines, In::Commands),
-            Some("if" | "when" | "unless" | "expect") if parts.len() > 1 => {
+            Some("if" | "when" | "unless" | "once" | "expect") if parts.len() > 1 => {
                 let mut children = tree(&parts[1..2], lines, In::Condition);
                 children.extend(tree(&parts[2..], lines, In::Commands));
                 children
@@ -919,6 +1003,18 @@ fn line_column(lines: &[&str], pos: script::Pos) -> Position {
     let line = lines.get(pos.line - 1).copied().unwrap_or("");
     let units: usize = line.chars().take(pos.column - 1).map(char::len_utf16).sum();
     Position::new(pos.line as u32 - 1, units as u32)
+}
+
+/// The reader's place, see [`line_column`], of `position` in `lines`.
+fn pos_at(lines: &[&str], position: Position) -> script::Pos {
+    let line = lines.get(position.line as usize).copied().unwrap_or("");
+    let mut units = 0;
+    let before = line.chars().take_while(|c| {
+        let there = units < position.character as usize;
+        units += c.len_utf16();
+        there
+    });
+    script::Pos::new(position.line as usize + 1, before.count() + 1)
 }
 
 /// Just past the `)` closing the list opened at `pos`, skipping strings
@@ -1036,10 +1132,13 @@ fn format(src: &str) -> Option<Vec<TextEdit>> {
 fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<Diagnostic> {
     let mut found = match check(path, src, open) {
         Err(message) => vec![at_line(src, message, DiagnosticSeverity::ERROR)],
-        // An included file's, named first, are on that file.
-        Ok(warnings) => (warnings.into_iter())
-            .filter(|message| message.starts_with("line "))
-            .map(|message| at_line(src, message, DiagnosticSeverity::WARNING))
+        // An included file's are on that file.
+        Ok(warnings) => (warnings.iter())
+            .filter(|warning| warning.file.is_empty())
+            .map(|warning| Diagnostic {
+                code: Some(NumberOrString::String(warning.code.into())),
+                ..at_line(src, warning.to_string(), DiagnosticSeverity::WARNING)
+            })
             .collect(),
     };
     // Flags read that nothing sets: a typo, likely.
@@ -1047,6 +1146,10 @@ fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<D
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())
     {
+        // Not those of the game's Rust tests, with names of their own.
+        if path.starts_with(root.join("src")) {
+            return found;
+        }
         let set = complete::set_flags(root, open);
         for (at, flag) in complete::unset_flags(src, &set) {
             let start = position(src, at);
@@ -1061,6 +1164,14 @@ fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<D
                 message: format!("{flag} is never set: no (set {flag}) anywhere"),
                 ..Diagnostic::default()
             });
+        }
+        for unknown in elsewhere::unknown(root, path, src, open) {
+            let severity = match unknown.breaks {
+                true => DiagnosticSeverity::ERROR,
+                false => DiagnosticSeverity::WARNING,
+            };
+            let message = format!("line {}: {}", unknown.at, unknown.what);
+            found.push(at_line(src, message, severity));
         }
     }
     found
@@ -1177,7 +1288,11 @@ fn at(file: &str, name: &str, found: Option<&script::Included>, e: String) -> St
 /// game's data: the files open as they are in the editor, the rest from
 /// disk. A data file is read as such; any other is an NPC's script. Returns
 /// its warnings.
-fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<Vec<String>, String> {
+fn check(
+    path: &Path,
+    src: &str,
+    open: &HashMap<PathBuf, String>,
+) -> Result<Vec<script::Warning>, String> {
     let Some(root) = path
         .ancestors()
         .find(|dir| dir.join("items.lisp").is_file())
@@ -1458,11 +1573,10 @@ mod tests {
             .filter(|p| p.extension().is_some_and(|e| e == "lisp"))
         {
             let src = std::fs::read_to_string(&path).unwrap();
-            let warnings = check(&path, &src, &HashMap::new()).unwrap_or_default();
             let found: Vec<String> = diagnostics(&path, &src, &HashMap::new())
                 .into_iter()
+                .filter(|d| d.code.is_none())
                 .map(|d| d.message)
-                .filter(|message| !warnings.contains(message))
                 .collect();
             assert!(found.is_empty(), "{}: {found:?}", path.display());
         }
@@ -1478,6 +1592,8 @@ mod tests {
             std::fs::copy(game(file), root.join(file)).unwrap();
         }
         let monsters = root.join("monsters.lisp");
+        // Who acts on what they trigger.
+        std::fs::write(root.join("bear.lisp"), "(on event card-game (hide))").unwrap();
         let mut src = std::fs::read_to_string(&monsters).unwrap();
         src += "\n(include \"monsters/extra.lisp\")\n";
         std::fs::write(&monsters, &src).unwrap();
@@ -1808,10 +1924,205 @@ mod tests {
         assert!(found.is_empty(), "{found:?}");
         let warnings = check(&dir.join("b.lisp"), src, &HashMap::new()).unwrap();
         assert!(
-            warnings[0].starts_with("a.lisp: line 1:16: "),
+            warnings[0].to_string().starts_with("a.lisp: line 1:16: "),
             "{warnings:?}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Names only the maps and other scripts have: wrong ones the build
+    /// stops at are errors, events nobody minds warnings.
+    #[test]
+    fn unknown_names_elsewhere() {
+        let path = game("maps/forest/ambush.lisp");
+        let found = |src: &str| -> Vec<(String, bool)> {
+            (diagnostics(&path, src, &HashMap::new()).into_iter())
+                .map(|d| (d.message, d.severity == Some(DiagnosticSeverity::ERROR)))
+                .collect()
+        };
+        for (src, what, error) in [
+            ("(warp vilage entrance)", "no map vilage", true),
+            (
+                "(warp village entrnce)",
+                "village has no point entrnce",
+                true,
+            ),
+            ("(music \"No Such\")", "no music \"No Such\"", true),
+            (
+                "(lead ambsh-spot)",
+                "nothing on its map is called ambsh-spot",
+                true,
+            ),
+            (
+                "(camera Hanna)",
+                "nothing on its map is called Hanna",
+                false,
+            ),
+            ("(done nosuch)", "no favour nosuch", true),
+            ("(trigger apear)", "nobody acts on apear", false),
+        ] {
+            let found = found(&format!("(on touch {src})"));
+            assert_eq!(found.len(), 1, "{src}: {found:?}");
+            assert!(found[0].0.contains(what), "{src}: {found:?}");
+            assert_eq!(found[0].1, error, "{src}");
+        }
+        let never = found("(on event apear (hide))");
+        assert!(never[0].0.contains("apear never happens"), "{never:?}");
+        let fine = "(on touch (warp village entrance) ) (on event appear (lead ambush-spot) \
+                    (camera Hana) (camera party) (music) (trigger appear))";
+        assert_eq!(found(fine), []);
+        // The nearest one there is.
+        let uri = Url::from_file_path(&path).unwrap();
+        let src = "(on touch (warp vilage entrance))";
+        let wrong = diagnostics(&path, src, &HashMap::new());
+        let fixes = fixes(&path, &uri, src, &wrong, &HashMap::new());
+        assert!(
+            matches!(&fixes[0], CodeActionOrCommand::CodeAction(a) if a.title == "Did you mean village?"),
+            "{fixes:?}"
+        );
+    }
+
+    /// `src` with the edits made that `edits` has for it.
+    fn edited(src: &str, edits: &[TextEdit]) -> String {
+        let mut out = src.to_owned();
+        for edit in edits.iter().rev() {
+            let (start, end) = (offset(src, edit.range.start), offset(src, edit.range.end));
+            out.replace_range(start..end, &edit.new_text);
+        }
+        out
+    }
+
+    /// What the compiler warns of, put right by its quick fix.
+    #[test]
+    fn fixes_habits() {
+        let path = game("maps/forest/new.lisp");
+        let uri = Url::from_file_path(&path).unwrap();
+        for (title, src, fixed) in [
+            (
+                "Move (set a) down to (give apple)",
+                "; Hers.\n(on interact\n  (unless a\n    (set a) ; once\n    (emote star)\n    (say \"Here.\")\n    (give apple)\n    (hide)))\n",
+                "; Hers.\n(on interact\n  (unless a ; once\n    (emote star)\n    (say \"Here.\")\n    (set a)\n    (give apple)\n    (hide)))\n",
+            ),
+            (
+                "Move (take apple) down to (give fish)",
+                "(on interact\n  (when (has apple)\n    (take apple)\n    (done takoyaki)\n    (say \"Yum!\")\n    (give fish)))\n",
+                "(on interact\n  (when (has apple)\n    (say \"Yum!\")\n    (take apple)\n    (done takoyaki)\n    (give fish)))\n",
+            ),
+            (
+                "Move (set a) up to (give apple)",
+                "(on interact\n  (unless a\n    (give apple)\n    (say \"Plant it.\")\n    (set a)))\n",
+                "(on interact\n  (unless a\n    (give apple)\n    (set a)\n    (say \"Plant it.\")))\n",
+            ),
+            (
+                "Delete what never runs",
+                "(on interact\n  (say \"Hi\")\n  (end)\n  (say \"Ho\")\n  (hide))\n",
+                "(on interact\n  (say \"Hi\")\n  (end))\n",
+            ),
+            (
+                "Move \"No\" last",
+                "(on interact\n  (ask \"Well?\"\n    (\"No\")\n    (\"Rest\" (sleep))))\n",
+                "(on interact\n  (ask \"Well?\"\n    (\"Rest\" (sleep))\n    (\"No\")))\n",
+            ),
+            (
+                "Add \"Not now.\" last",
+                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp village entrance))\n    (\"Rest\" (sleep))))\n",
+                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp village entrance))\n    (\"Rest\" (sleep))\n    (\"Not now.\")))\n",
+            ),
+            (
+                "Only if there's enough: (when (has apple 2) …)",
+                "(on interact\n  (say \"Two!\")\n  (take apple 2)\n  (give fish))\n",
+                "(on interact\n  (say \"Two!\")\n  (when (has apple 2)\n    (take apple 2)\n    (give fish)))\n",
+            ),
+            (
+                "Only if there's enough: (when (>= (money) 5) …)",
+                "(on interact\n  (if met-rin\n    (take-money 5)\n    (hide)))\n",
+                "(on interact\n  (if met-rin\n    (when (>= (money) 5)\n      (take-money 5))\n    (hide)))\n",
+            ),
+            (
+                "Only with the Cards: (when (has card-case) …)",
+                "(on interact\n  (unless a\n    (emote star)\n    (set a)\n    (give rin-card)))\n",
+                "(on interact\n  (unless a\n    (emote star)\n    (when (has card-case)\n      (set a)\n      (give rin-card))))\n",
+            ),
+            (
+                "Add a (wait 30)",
+                "(on start\n  (loop\n    (face left)\n    (face right)))\n",
+                "(on start\n  (loop\n    (face left)\n    (face right)\n    (wait 30)))\n",
+            ),
+            (
+                "Delete it",
+                "(const yes \"Yes\")\n\n(on interact\n  (hide))\n",
+                "(on interact\n  (hide))\n",
+            ),
+        ] {
+            let found = diagnostics(&path, src, &HashMap::new());
+            let offered = fixes(&path, &uri, src, &found, &HashMap::new());
+            let Some(CodeActionOrCommand::CodeAction(action)) = offered.first() else {
+                panic!("{title}: nothing for {found:?}");
+            };
+            assert_eq!(action.title, title);
+            let changes = action.edit.as_ref().unwrap().changes.as_ref().unwrap();
+            let after = edited(src, &changes[&uri]);
+            assert_eq!(after, fixed, "{title}");
+            let left = diagnostics(&path, &after, &HashMap::new());
+            assert!(left.iter().all(|d| d.code.is_none()), "{title}: {left:?}");
+        }
+        // Or in a (once …), whole.
+        let src = "(on interact\n  (unless met-rin\n    (set met-rin)\n    (say \"Here.\")\n    (give apple)))\n";
+        let found = diagnostics(&path, src, &HashMap::new());
+        let offered = fixes(&path, &uri, src, &found, &HashMap::new());
+        let Some(CodeActionOrCommand::CodeAction(action)) = offered.get(1) else {
+            panic!("nothing for {found:?}");
+        };
+        let changes = action.edit.as_ref().unwrap().changes.as_ref().unwrap();
+        let after = edited(src, &changes[&uri]);
+        assert_eq!(
+            after,
+            "(on interact\n  (once met-rin\n    (say \"Here.\")\n    (give apple)))\n"
+        );
+        assert!(diagnostics(&path, &after, &HashMap::new()).is_empty());
+    }
+
+    /// Hiding at the start becomes the object's property, in its map.
+    #[test]
+    fn moves_hiding_to_the_map() {
+        let root = std::env::temp_dir().join(format!("lsp-hides-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for file in DATA {
+            std::fs::copy(game(file), root.join(file)).unwrap();
+        }
+        let map = |more: &str| {
+            format!(
+                "<map>\n  <object id=\"1\" name=\"a\" x=\"1\">\n   <properties>\n    <property name=\"script\" \
+                 type=\"file\" value=\"door.lisp\"/>\n{more}   </properties>\n  </object>\n  <object \
+                 id=\"2\" name=\"b\"/>\n</map>\n"
+            )
+        };
+        std::fs::write(root.join("cave.tmx"), map("")).unwrap();
+        let door = root.join("door.lisp");
+        let src =
+            "; A door.\n(on start\n  (when open (hide)))\n\n(on touch\n  (set open)\n  (hide))\n";
+        std::fs::write(&door, src).unwrap();
+        let uri = Url::from_file_path(&door).unwrap();
+        let offered = |src: &str| {
+            let found = diagnostics(&door, src, &HashMap::new());
+            fixes(&door, &uri, src, &found, &HashMap::new())
+        };
+        let found = offered(src);
+        let Some(CodeActionOrCommand::CodeAction(action)) = found.first() else {
+            panic!("nothing");
+        };
+        assert_eq!(action.title, "Give the object unless open instead");
+        let changes = action.edit.as_ref().unwrap().changes.as_ref().unwrap();
+        assert_eq!(
+            edited(src, &changes[&uri]),
+            "; A door.\n\n(on touch\n  (set open)\n  (hide))\n"
+        );
+        let cave = Url::from_file_path(root.join("cave.tmx")).unwrap();
+        assert_eq!(
+            edited(&map(""), &changes[&cave]),
+            map("    <property name=\"unless\" value=\"open\"/>\n")
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// An unknown item and a flag never set: the nearest real ones.
