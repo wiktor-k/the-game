@@ -15,6 +15,32 @@ The build stops at a property that does nothing where it is, a slip like
 warns of objects that are nothing at all, of layers with an offset (the
 game draws them without) and of a layer's own properties.
 
+## Dungeons from a sketch
+
+`just sketch` draws four dungeons as pictures, `target/sketches/1.png` and
+so on, by their seeds: a way through with quiet rooms between the fights,
+side ways to treasure or a key, doors, a way back that opens from the far
+side, ladders and holes between the floors. Every one can be played
+through. What to wish for, with what it is otherwise:
+
+```
+just sketch way=9 branches=4 locks=1 shortcuts=1 floors=2 stairs=2 look=mine seed=1 show=4
+```
+
+`way` is how many rooms to the end, `stairs` how often it goes down or up,
+`look` `mine` or `cave`. With `to=`, the maps of the seed's dungeon are
+written instead, one a floor, `caves/deep.tmx` and `caves/deep-2.tmx`:
+
+```
+just sketch seed=3 to=caves/deep
+```
+
+Their walls, collision, ladders and holes work as they are. What else goes
+where is on the object layer `sketch`, by name (`monster`, `treasure`,
+`key 1`, `door 1`, `needs Ice`, `bolt`, `rest`, `end`): notes, to put the
+real things in place of. The build passes over a layer of that name on any
+map. The way in, `entrance`, is for you to join to another map.
+
 ## Layers, places and map properties
 
 - Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in

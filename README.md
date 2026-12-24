@@ -32,8 +32,8 @@ them together.
 - `lsp/` – language server for the scripts: errors as you type,
   completion, formatting: [`lsp/README.md`](lsp/README.md); its VS Code
   extension: [`editors/vscode/`](editors/vscode/README.md).
-- `maptool/` – writes the terrain sets of Tiled's terrain brush into the
-  tilesets.
+- `maptool/` – for painting maps: sketches of dungeons, and the terrain
+  sets of Tiled's terrain brush.
 - `justfile` – tasks for [`just`](https://just.systems), listed by
   `just --list`: `check` (what has to pass before a commit; it needs
   [`typos`](https://github.com/crate-ci/typos)), `world`

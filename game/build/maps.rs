@@ -561,6 +561,8 @@ pub fn add_layer(
                 "infinite maps are not supported, uncheck Map → Map Properties → Infinite".into(),
             );
         }
+        // Notes for whoever paints the map (`just sketch`).
+        tiled::LayerType::Objects(_) if layer.name == "sketch" => {}
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
                 parts.names.push(object.name.clone());

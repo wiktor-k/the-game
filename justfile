@@ -50,6 +50,11 @@ script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":
 terrains:
     cargo run -q -p maptool --bin terrains
 
+# Sketches dungeons to choose from, in target/sketches, by their seeds; `just sketch seed=7 to=caves/deep` makes the maps of one; what to wish for: maptool/src/bin/sketch.rs
+[group('maps')]
+sketch *wishes:
+    cargo run -q -p maptool --bin sketch -- {{ wishes }}
+
 # Prints the world check's report: what can't be reached, never runs, is never given
 [group('check')]
 world:

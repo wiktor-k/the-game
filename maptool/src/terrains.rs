@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 const TILE: usize = 16;
 
 /// How the tiles of a ground are laid out in a tileset.
-struct Shape {
+pub(crate) struct Shape {
     /// Row by row, a word a tile: its top, top right corner, right and so
     /// on clockwise, as Tiled has them, `1` inside the ground and `0`
     /// around it. A tile that isn't a piece of the ground is a `.`.
@@ -23,7 +23,7 @@ struct Shape {
 
 /// Paths, ponds, floors: every way a tile can be next to others. Left out
 /// is the spot on its own: to Tiled it's the same as no ground at all.
-const PATH: Shape = Shape {
+pub(crate) const PATH: Shape = Shape {
     tiles: &[
         "00111000 00111110 00001110 00001000 00101000 00101110 00111010 00001010 00101010 10111011 .",
         "11111000 11111111 10001111 10001000 11101000 11101111 11111011 10001011 11101011 11101110 .",
@@ -136,18 +136,65 @@ impl Shape {
             .filter(|(_, _, sides)| *sides != b".")
             .collect()
     }
+
+    /// The tile with these `sides` inside the ground.
+    pub(crate) fn tile(&self, sides: [bool; 8]) -> Option<(usize, usize)> {
+        let same = |have: &[u8]| have.iter().zip(sides).all(|(&h, s)| (h == b'1') == s);
+        (self.tiles().into_iter())
+            .find(|(_, _, have)| same(have))
+            .map(|(x, y, _)| (x, y))
+    }
 }
 
-/// A tileset's picture.
-struct Picture {
+/// A picture, a tileset's or one put together.
+pub(crate) struct Picture {
     /// In pixels.
-    width: usize,
+    pub(crate) width: usize,
     /// Red, green, blue and alpha; clear pixels are all zeroes.
-    pixels: Vec<[u8; 4]>,
+    pub(crate) pixels: Vec<[u8; 4]>,
 }
 
 impl Picture {
-    fn read(path: &Path) -> Result<Self, String> {
+    /// A black one.
+    pub(crate) fn new(width: usize, height: usize) -> Self {
+        Self {
+            width,
+            pixels: vec![[0, 0, 0, 255]; width * height],
+        }
+    }
+
+    /// Puts the piece of `other` at `piece`, `size` big, on it at `at`,
+    /// what's clear in it left out; `turn` says which pixel of the piece
+    /// goes where.
+    pub(crate) fn stamp(
+        &mut self,
+        at: (usize, usize),
+        other: &Self,
+        piece: (usize, usize),
+        size: (usize, usize),
+        turn: impl Fn(usize, usize) -> (usize, usize),
+    ) {
+        for (x, y) in (0..size.1).flat_map(|y| (0..size.0).map(move |x| (x, y))) {
+            let (px, py) = turn(x, y);
+            let pixel = other.pixels[(piece.1 + py) * other.width + piece.0 + px];
+            if pixel[3] > 0 {
+                self.pixels[(at.1 + y) * self.width + at.0 + x] = pixel;
+            }
+        }
+    }
+
+    pub(crate) fn write(&self, path: &Path) -> Result<(), String> {
+        let error = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+        let file = std::fs::File::create(path).map_err(|e| error(&e))?;
+        let (width, height) = (self.width, self.pixels.len() / self.width);
+        let mut encoder =
+            png::Encoder::new(std::io::BufWriter::new(file), width as u32, height as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().map_err(|e| error(&e))?;
+        (writer.write_image_data(self.pixels.as_flattened())).map_err(|e| error(&e))
+    }
+
+    pub(crate) fn read(path: &Path) -> Result<Self, String> {
         let error = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
         let file = std::fs::File::open(path).map_err(|e| error(&e))?;
         let mut decoder = png::Decoder::new(std::io::BufReader::new(file));

@@ -7,5 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Dice that fall the same for the same seed.
+fastrand = "2"
 png = "0.18"
 tiled = { version = "0.16", default-features = false }
