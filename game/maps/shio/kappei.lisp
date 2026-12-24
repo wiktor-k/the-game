@@ -13,6 +13,9 @@
       ("Not now."))
     (say "Kappei: No cards? Then what are your hands for?")))
 
+(on cast scan
+  (think "Don't look at the mollusc. They always see me look at the mollusc."))
+
 (test "a game, with five cards"
   (interact)
   (expect (said "what are your hands for"))

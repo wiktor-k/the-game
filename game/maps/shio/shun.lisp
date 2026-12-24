@@ -24,6 +24,9 @@
             (say "Another time."))))
       ("Just looking."))))
 
+(on cast scan
+  (think "Smile. Don't look at the till. Ran counts the till."))
+
 (test "a card of the sea for gold"
   (give card-case)
   (give-money 100)

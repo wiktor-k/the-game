@@ -11,6 +11,9 @@
     (say "Nine cats. There were eight in spring. I've asked them. They deny it."))
   (face down))
 
+(on cast scan
+  (think "Fifty-two. Or was that fifty-three? ...I'll go and check."))
+
 (test "asked about the black ship, once"
   (set shrine-sumire)
   (interact)

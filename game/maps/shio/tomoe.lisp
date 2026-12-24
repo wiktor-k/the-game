@@ -28,6 +28,9 @@
           ("Not tonight."))
         (say "They say it calls ships home. Mostly it calls moths.")))))
 
+(on cast scan
+  (think "Forty years I've waved at every ship. One waved back."))
+
 (test "her spyglass, and the monsters' HP through it"
   (set shio-lamp-lit)
   (interact)

@@ -124,7 +124,7 @@
   <object id="5" name="Hisa" x="152" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (face player) (say "He counts it all. Spoons. Stairs. Me."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;He counts it all. Spoons. Stairs. Me.&quot;))&#10;(on cast scan (think &quot;I hid one spoon, once. He didn't sleep for a week.&quot;))"/>
     <property name="sprite" value="Village6"/>
    </properties>
    <point/>
@@ -132,7 +132,7 @@
   <object id="6" name="Ichi" x="200" y="78">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;Papa says I'm number two. But there's only one of me!&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Papa says I'm number two. But there's only one of me!&quot;))&#10;(on cast scan (think &quot;If I'm two, somebody's one. I'm going to find them.&quot;))"/>
     <property name="sprite" value="Child"/>
    </properties>
    <point/>

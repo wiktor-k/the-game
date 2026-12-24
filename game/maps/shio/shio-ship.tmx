@@ -135,7 +135,7 @@
   <object id="5" name="bosun" x="200" y="110">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value='(on interact (face player) (say "Captain says wait. We wait very well by now."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;Captain says wait. We wait very well by now.&quot;))&#10;(on cast scan (think &quot;The captain says good morning to the barnacles. By name.&quot;))"/>
     <property name="sprite" value="FighterRed"/>
    </properties>
    <point/>
@@ -143,7 +143,7 @@
   <object id="6" name="hand" x="88" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value='(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say "Swab the deck, she says. It rained this morning."))'/>
+    <property name="script" value="(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say &quot;Swab the deck, she says. It rained this morning.&quot;))&#10;(on cast scan (think &quot;Left, right. If I stop, she'll remember the ropes.&quot;))"/>
     <property name="sprite" value="SamuraiBlue"/>
    </properties>
    <point/>

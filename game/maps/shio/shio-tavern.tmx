@@ -161,7 +161,7 @@
   <object id="8" name="sailor" x="168" y="78">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (face player) (say "No wind for nine days. Somebody ought to whistle."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;No wind for nine days. Somebody ought to whistle.&quot;))&#10;(on cast scan (think &quot;I could whistle in my head. Would that count?&quot;))"/>
     <property name="sprite" value="SamuraiBlue"/>
    </properties>
    <point/>
@@ -169,7 +169,7 @@
   <object id="9" name="mate" x="168" y="110">
    <properties>
     <property name="facing" value="up"/>
-    <property name="script" value="(on interact (face player) (say &quot;Don't you dare whistle!&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Don't you dare whistle!&quot;))&#10;(on cast scan (think &quot;He's whistling in his head. I can tell.&quot;))"/>
     <property name="sprite" value="FighterRed"/>
    </properties>
    <point/>
@@ -177,7 +177,7 @@
   <object id="10" name="drinker" x="40" y="94">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (face player) (one-of (say "A ghost took the fish. I saw it. It paid.") (say "It had eight arms, that ghost.")))'/>
+    <property name="script" value="(on interact (face player) (one-of (say &quot;A ghost took the fish. I saw it. It paid.&quot;) (say &quot;It had eight arms, that ghost.&quot;)))&#10;(on cast scan (think &quot;It wasn't eight arms. I counted the glasses.&quot;))"/>
     <property name="sprite" value="Villager"/>
    </properties>
    <point/>

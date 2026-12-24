@@ -15,3 +15,8 @@
         (set shio-owes-net)
         (errand brothers "Two brothers" fish "Goro and Juro talk only through you."))))
   (face left))
+
+(on cast scan
+  (if shio-brothers-done
+    (think "The blue bowl's back on my side of the table.")
+    (think "He kept the blue bowl. I've eaten my soup from a cup for nine years.")))

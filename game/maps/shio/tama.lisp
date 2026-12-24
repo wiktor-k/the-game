@@ -8,3 +8,6 @@
       (one-of
         (say "MY cats, thieves? They only eat shrimp.")
         (say "It's the ghost under the cliff that takes the fish. Everyone knows that.")))))
+
+(on cast scan
+  (think "Nine cats in Shio. Four are here. Then who feeds the other five?"))

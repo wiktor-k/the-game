@@ -124,7 +124,7 @@
   <object id="5" name="Kiso" x="72" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (face player) (say "Measure twice, cut once. Hachi measures never and cuts nine times."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;Measure twice, cut once. Hachi measures never and cuts nine times.&quot;))&#10;(on cast scan (think &quot;The first thing I ever made was a ladder, too. It was meant to be a bed.&quot;))"/>
     <property name="sprite" value="Villager"/>
    </properties>
    <point/>
@@ -132,7 +132,7 @@
   <object id="6" name="Hachi" x="200" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value="(on interact (face player) (say &quot;I built a chair! A tall one. ...It's a ladder, isn't it.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;I built a chair! A tall one. ...It's a ladder, isn't it.&quot;))&#10;(on cast scan (think &quot;What if the seat went on TOP of the ladder?&quot;))"/>
     <property name="sprite" value="ManGreen"/>
    </properties>
    <point/>

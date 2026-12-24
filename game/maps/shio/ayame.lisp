@@ -11,6 +11,9 @@
   (shop rain-poncho sea-kimono sailor-tunic)
   (face down))
 
+(on cast scan
+  (think "I cut that tunic for someone. He sailed before I'd done the sleeves."))
+
 (test "a kimono for the girls, a tunic for the boys"
   (join rin)
   (at Ayame)

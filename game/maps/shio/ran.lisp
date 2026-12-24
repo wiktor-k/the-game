@@ -85,6 +85,9 @@
   (clear here:shio-cup)
   (fade in))
 
+(on cast scan
+  (think "What if I've been smiling all along?"))
+
 (on cast mirror
   (face player)
   (if ran-saw-herself

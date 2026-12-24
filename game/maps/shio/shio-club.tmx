@@ -150,7 +150,7 @@
   <object id="6" name="lantern" x="184" y="94">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value='(on interact (face player) (say "Lantern: The light in the cliff? Me. Somebody has to see the stairs."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;Lantern: The light in the cliff? Me. Somebody has to see the stairs.&quot;))&#10;(on cast scan (think &quot;A bit more to the left, and I'd see their cards.&quot;))"/>
     <property name="sprite" value="LanternGreen"/>
    </properties>
    <point/>
@@ -158,7 +158,7 @@
   <object id="7" name="axolotl" x="56" y="94">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value="(on interact (face player) (say &quot;Axolotl: You know my brother? Blue, sits by a stage. Tell him the water's better here.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Axolotl: You know my brother? Blue, sits by a stage. Tell him the water's better here.&quot;))&#10;(on cast scan (think &quot;I told him the water's better here. It's the same water.&quot;))"/>
     <property name="sprite" value="Axolot"/>
    </properties>
    <point/>
@@ -166,7 +166,7 @@
   <object id="8" name="ghost" x="104" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value="(on interact (face player) (say &quot;Spirit: Everyone blames me for the fish. I don't even have a stomach.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Spirit: Everyone blames me for the fish. I don't even have a stomach.&quot;))&#10;(on cast scan (think &quot;Was I somebody? I remember soup.&quot;))"/>
     <property name="sprite" value="Spirit"/>
    </properties>
    <point/>

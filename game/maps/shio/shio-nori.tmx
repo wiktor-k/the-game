@@ -136,7 +136,7 @@
   <object id="7" name="Umi" x="168" y="62">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value="(on interact (face player) (say &quot;He smells of fish. The house smells of fish. I've stopped noticing. That's love.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;He smells of fish. The house smells of fish. I've stopped noticing. That's love.&quot;))&#10;(on cast scan (think &quot;Kai's bag is under his bed. I put socks in it.&quot;))"/>
     <property name="sprite" value="Woman"/>
    </properties>
    <point/>
@@ -144,7 +144,7 @@
   <object id="8" name="grandpa" x="88" y="78">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value='(on interact (face player) (one-of (say "What? No, Tuesday.") (say "Speak up! ...Oh, you did.") (say "A light took the fish! Into the cliff!")))'/>
+    <property name="script" value="(on interact (face player) (one-of (say &quot;What? No, Tuesday.&quot;) (say &quot;Speak up! ...Oh, you did.&quot;) (say &quot;A light took the fish! Into the cliff!&quot;)))&#10;(on cast scan (think &quot;I hear every word. It's wonderful what people say to a deaf man.&quot;))"/>
     <property name="sprite" value="OldMan"/>
    </properties>
    <point/>
@@ -152,7 +152,7 @@
   <object id="9" name="Kai" x="248" y="78">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;When the Hayate sails, I'll be on her. Don't tell Dad. He'll want me to sell her fish.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;When the Hayate sails, I'll be on her. Don't tell Dad. He'll want me to sell her fish.&quot;))&#10;(on cast scan (think &quot;Can you be seasick on a ship that isn't moving? What if I am?&quot;))"/>
     <property name="sprite" value="Villager5"/>
    </properties>
    <point/>

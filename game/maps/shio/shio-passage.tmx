@@ -245,7 +245,7 @@
   <object id="16" name="Keeper" x="168" y="94">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (face player) (say "Low tide, high spirits. In you go."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;Low tide, high spirits. In you go.&quot;))&#10;(on cast scan (think &quot;I can't read. It's how the card smells.&quot;))"/>
     <property name="sprite" value="RedOctopus"/>
     <property name="when" value="shio-club-open"/>
    </properties>

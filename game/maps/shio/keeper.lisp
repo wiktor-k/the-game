@@ -12,6 +12,9 @@
       (done club))
     (else (say "No card, no tide."))))
 
+(on cast scan
+  (think "I can't read. It's how the card smells."))
+
 (test "in only with the card, which stays"
   (no-monsters)
   (at Keeper)

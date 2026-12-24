@@ -18,6 +18,11 @@
         (say "That's my brother. I've nothing to say to him."))))
   (face right))
 
+(on cast scan
+  (if shio-brothers-done
+    (think "Nine years. Think of all the fish.")
+    (think "I mended that net eight years ago. It's under my bed.")))
+
 (test "back and forth, till they go fishing"
   (at Juro)
   (interact)
@@ -37,3 +42,11 @@
   (at Goro)
   (interact)
   (expect (said "Fishing tomorrow")))
+
+(test "what neither brother says"
+  (learn scan)
+  (cast scan)
+  (expect (thought "mended that net"))
+  (set shio-brothers-done)
+  (cast scan)
+  (expect (thought "all the fish")))

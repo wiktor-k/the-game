@@ -125,7 +125,7 @@
   <object id="5" name="watch" x="216" y="62">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value='(on interact (face player) (say "We fish at night and sleep by day. Those two sleep at night as well."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;We fish at night and sleep by day. Those two sleep at night as well.&quot;))&#10;(on cast scan (think &quot;If I shut my eyes standing up, it isn't sleeping.&quot;))"/>
     <property name="sprite" value="Villager3"/>
    </properties>
    <point/>
@@ -133,7 +133,7 @@
   <object id="6" name="sleeper" x="24" y="30">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (say "Zzz... one more cast..."))'/>
+    <property name="script" value="(on interact (say &quot;Zzz... one more cast...&quot;))&#10;(on cast scan (think &quot;...a fish in a hat... it knows my name...&quot;))"/>
     <property name="sprite" value="Eskimo"/>
    </properties>
    <point/>
@@ -141,7 +141,7 @@
   <object id="7" name="sleeper" x="88" y="30">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on interact (say "Zzz... it was this big..."))'/>
+    <property name="script" value="(on interact (say &quot;Zzz... it was this big...&quot;))&#10;(on cast scan (think &quot;...no... THIS big...&quot;))"/>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>

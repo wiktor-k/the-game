@@ -1215,7 +1215,7 @@
   <object id="104" name="sweeper" x="488" y="446">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on start (loop (walk left 3) (wait 60) (walk right 3) (wait 90))) (on interact (face player) (say "Sand. I sweep it down, the wind brings it up. A steady job."))'/>
+    <property name="script" value="(on start (loop (walk left 3) (wait 60) (walk right 3) (wait 90))) (on interact (face player) (say &quot;Sand. I sweep it down, the wind brings it up. A steady job.&quot;))&#10;(on cast scan (think &quot;One day there'll be no sand left. Then what?&quot;))"/>
     <property name="sprite" value="Caveman2"/>
    </properties>
    <point/>
@@ -1223,7 +1223,7 @@
   <object id="105" name="porter" x="744" y="606">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value='(on start (loop (walk right 6) (face up) (wait 100) (walk left 6) (face up) (wait 100))) (on interact (face player) (say "Fish in, ice out. My back knows every stair."))'/>
+    <property name="script" value="(on start (loop (walk right 6) (face up) (wait 100) (walk left 6) (face up) (wait 100))) (on interact (face player) (say &quot;Fish in, ice out. My back knows every stair.&quot;))&#10;(on cast scan (think &quot;Fifty-one stairs. I've never had the heart to tell Kenji.&quot;))"/>
     <property name="sprite" value="Hunter"/>
    </properties>
    <point/>

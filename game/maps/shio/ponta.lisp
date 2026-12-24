@@ -26,6 +26,9 @@
         (do (emote grin) (say "My gran does this one. Asleep."))))
     ("No")))
 
+(on cast scan
+  (think "Left, up, left... don't lose count, don't lose count."))
+
 ; Any tune, and he nods along.
 (on song else (notes) (emote grin))
 

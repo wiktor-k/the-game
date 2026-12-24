@@ -25,6 +25,9 @@
         (else (say "Noodles, and one thing. Kiku's got things. That's the whole secret."))))
     ("Nothing.")))
 
+(on cast scan
+  (think "I had the dream again. A golden turnip, turning over in my broth."))
+
 (test "up the ladder, and over the roofs to a chest"
   (join rin)
   (warp shiohama noodles-1)

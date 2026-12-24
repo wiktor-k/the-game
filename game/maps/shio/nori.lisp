@@ -24,6 +24,11 @@
   (give fish)
   (face down))
 
+(on cast scan
+  (if shio-fish-solved
+    (think "Pearls in my buckets. And I still smell of fish.")
+    (think "If it's the cats, I'm moving inland.")))
+
 (test "his fish gone, found out, and a scroll for it"
   (at Nori)
   (interact)

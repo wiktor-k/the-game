@@ -11,3 +11,6 @@
     (say "Good bites off the end. Octopus, if you've the arms.")
     (say "No music here. Uncle hummed once. We found his hat."))
   (face left))
+
+(on cast scan
+  (think "It was a good hat."))

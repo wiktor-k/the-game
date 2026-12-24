@@ -15,6 +15,9 @@
       (say "Mio always wins. My legs won't go faster than this. Can you hurry them up?")
       (say "Can't talk! Losing!"))))
 
+(on cast scan
+  (think "If I ran the other way round, she'd come straight at me. ...Nah."))
+
 (on cast haste
   (face player)
   (if shio-race

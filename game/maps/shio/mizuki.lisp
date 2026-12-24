@@ -26,6 +26,11 @@
       ("Not now."))
     (say "Nine days. I've named the barnacles.")))
 
+(on cast scan
+  (if shrine-sumire
+    (think "Against the wind. Nobody sails against the wind. I want that ship.")
+    (think "Barnabas the Third hasn't opened today. Is it something I said?")))
+
 (test "aboard, or a game"
   (give card-case (mouse-card 5))
   (at Mizuki)

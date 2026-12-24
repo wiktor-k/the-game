@@ -10,6 +10,9 @@
       (say "Welcome to Shiohama! Just Shio, once you've had the noodles."
            "First thing you catch here goes to the frog. Ask anyone why. Everyone knows; nobody agrees."))))
 
+(on cast scan
+  (think "Eleven today. Twelve, if the goat was a person."))
+
 (test "a welcome, once"
   (at Daichi)
   (interact)

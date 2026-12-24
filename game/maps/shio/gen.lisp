@@ -6,6 +6,9 @@
     (say "Buy Isao a drink, he'll tell of the strong room. Buy the bird one, it'll tell more."))
   (shop yakitori sushi noodles spring-water))
 
+(on cast scan
+  (think "The parrot pays better than Isao does."))
+
 (test "food and drink"
   (interact)
   (expect (sells yakitori))

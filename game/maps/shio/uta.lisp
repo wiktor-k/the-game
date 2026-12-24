@@ -7,6 +7,9 @@
     (say "Play me something, if you've got a flute. Indoors it only calls the neighbours."))
   (face down))
 
+(on cast scan
+  (think "One day I'll play on the pier. One note. A small one."))
+
 (on song else
   (face player)
   (if (= (grade) 4)

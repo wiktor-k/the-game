@@ -7,5 +7,8 @@
     (say "People leave the frog fish. The cats leave the frog bones. Everyone's pious."))
   (face up))
 
+(on cast scan
+  (think "I ate the first fish once. I was six. I've been waiting ever since."))
+
 ; Songs played nearby, off the piers.
 (on song else (emote content))

@@ -16,6 +16,9 @@
         (say "20 gold, dear. The sea's free to look at.")))
     ("Not now.")))
 
+(on cast scan
+  (think "Nine breakfasts he's had. He's paid for six."))
+
 (test "a bed for 20 gold, and none without"
   (join rin)
   (wound 1)

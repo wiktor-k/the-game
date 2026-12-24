@@ -13,3 +13,6 @@
         (say "Octopuses in that cave. They hate thunder. So does my crane, but it needs some."))
       (errand crane "Stuck crane" thunder-scroll "Taku's crane wants a good jolt.")))
   (face left))
+
+(on cast scan
+  (think "If she floats they'll want me aboard. I can't swim."))

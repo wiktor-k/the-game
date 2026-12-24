@@ -16,6 +16,9 @@
   (heal)
   (until (calm)))
 
+(on cast scan
+  (think "Nori waved at me once. With the cleaver."))
+
 (test "it's he who takes the fish, and pays"
   (join rin)
   (wound 1)

@@ -17,6 +17,11 @@
       (errand pepper "Withered plant" heal-scroll "Kiku's pepper needs some care.")))
   (shop kelp wasabi curry-spice))
 
+(on cast scan
+  (if shio-pepper
+    (think "It winked at me first.")
+    (think "I talked to it every day. Maybe that's what did it.")))
+
 (test "what Mom hasn't got"
   (interact)
   (expect (sells kelp))

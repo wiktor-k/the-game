@@ -13,6 +13,9 @@
     (say "There's a light in the cliff at night. It isn't a star: stars don't swear when they stub a toe.")
     (say "I've counted the stars twice. I got two answers.")))
 
+(on cast scan
+  (think "That one moved. ...No. I moved."))
+
 (test "the ring by his house: a chest in it, with Scan★"
   (interact)
   (expect (said "in a ring"))

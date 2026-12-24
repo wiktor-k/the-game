@@ -144,7 +144,7 @@
   <object id="7" name="merchant" x="232" y="78">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;Nine days I've waited for the Hayate. Nine breakfasts of rice.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Nine days I've waited for the Hayate. Nine breakfasts of rice.&quot;))&#10;(on cast scan (think &quot;Ten. Please let ten be eggs.&quot;))"/>
     <property name="sprite" value="Inspector"/>
    </properties>
    <point/>
@@ -152,7 +152,7 @@
   <object id="8" name="monk" x="152" y="94">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value='(on interact (face player) (say "No music on the piers. So I hum in the bath."))'/>
+    <property name="script" value="(on interact (face player) (say &quot;No music on the piers. So I hum in the bath.&quot;))&#10;(on cast scan (think &quot;Hm hm HMM hm. ...Was that out loud?&quot;))"/>
     <property name="sprite" value="Monk2"/>
    </properties>
    <point/>
