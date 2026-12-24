@@ -72,13 +72,14 @@ Well defined: each is built once the owner says go. None now.
   appearance for a phase without another kind; maybe a stock of what a
   monster uses, `(carries apple 2)`, that Steal takes from.
 - Script language:
-  - A language server (`lsp-server`) and a small VS Code extension to
-    start it: errors as you type (unknown names squiggled), formatting,
-    item/skill/flag completion.
   - `(button interact)` in text: the key's glyph (A in an inverse circle
     on the console, the key on web/sim; the assets have key graphics).
 - Animations, later (`anims.lisp`): hits of so many in a hundred each (4
-  of 70%), and a spell turned back by a Mirror as an anim too.
+  of 70%); the smoke of an ambush and of a smoke bomb, still in
+  `battle.rs`.
+- Still in the code, to be data if there's a reason: which status each
+  element leaves (`Status::of`), how long statuses and boosts last, the
+  Pan Flute's grading (`melody.rs`), what burns or breaks a garden bush.
 
 ## Available, not used yet
 
@@ -86,12 +87,11 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 - Monsters (see `script/README.md`): `(become id)` and `(become id full)`
   (the two-phase monster, for the next map); `(summon id)`; `(split
-  full)`; `self:` flags, `(turn)`, `(pass)` and `(on cast element …)`, as
-  in a charge that ice breaks; aiming `last` and `random`; `(use …)` with
-  a revive or a scroll, and `(cast scroll)`; a monster's `(steal)`, and
-  `(steal item n)` lists; `(luck n)`.
-- Songs: Ode to Joy, Twinkle and the Bridal Chorus do something only in
-  battle; on the map, only what NPCs make of them.
+  full)`; `(pass)` and `(on cast element …)`, as in a charge that ice
+  breaks; aiming `last` and `random`; `(use …)` with a revive or a
+  scroll, and `(cast scroll)`; `(luck n)`.
+- Songs: nobody on a map hears Twinkle, the Bridal Chorus, Mountain King
+  or Raindrop yet.
 - Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,
   each with the cards that are theirs on the board.
 - Cards: a card past `MAX_CARDS` (250) is lost, with a trap; a better
@@ -119,20 +119,12 @@ What the game can do that no map or list uses yet, to use where it fits:
   - Pushable blocks on marked tiles, opening a passage from above.
   - An animated flame for torch riddles (see `well.tmx`).
 
-
 - Skills, more of them:
   - Non-elemental tech scrolls with the plain scroll icon, usable once as
     items too: Quick Hit, Scan, Cover (the Thief Scroll too). They don't
     move affinity.
-  - Double techs, as in Chrono Trigger: a tech combined with an element
-    (doing the same, elementally) or with the other hero's tech.
-  - Passive scrolls that work only while socketed (max HP +20%), never
-    learnt.
+  - Double techs of two techniques (with an element they're built).
   - A debug screen to get any skill and try it.
-  - Tend, Care for the whole party: 20 HP each, 8 MP, learnt in 200 AP;
-    a rarer scroll, dropped by tougher monsters. In battle and the menu,
-    no one to choose: arrows over everyone, as for an item that heals all.
-    On the field, Tend could ripen every garden plot.
 
 - Cards:
   - Stronger rematches once there are more cards.
@@ -150,9 +142,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
 
 - Skills that raise the chance of rare drops like the ? Seed.
-
-- Gear only some characters can use (e.g. katanas only for Rin): a list of
-  character ids per item in `items.lisp`, greyed out in the party window.
 
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.
