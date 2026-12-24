@@ -240,6 +240,11 @@ impl<'a, D: DrawTarget<Color = Rgb565>> Scaled<'a, D> {
         Self { inner, scale }
     }
 
+    /// How many of its pixels one of these takes, each way.
+    pub fn scale(&self) -> u32 {
+        self.scale
+    }
+
     /// What it draws on.
     pub fn inner(&mut self) -> &mut D {
         self.inner

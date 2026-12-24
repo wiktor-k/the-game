@@ -6,10 +6,7 @@ use core::{
     sync::atomic::{AtomicU32, Ordering::Relaxed},
 };
 use embedded_graphics::{
-    mono_font::{
-        MonoTextStyle,
-        ascii::{FONT_4X6, FONT_6X10},
-    },
+    mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::Rgb565,
     prelude::*,
     primitives::Rectangle,
@@ -90,21 +87,6 @@ pub fn text<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let style = MonoTextStyle::new(&FONT_6X10, color);
     Text::with_baseline(text, at, style, Baseline::Top).draw(d)?;
-    Ok(())
-}
-
-/// Small letters, four pixels wide, in white with a dark edge, over the
-/// map.
-pub fn outlined<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    text: &str,
-    at: Point,
-) -> Result<(), D::Error> {
-    let around = (-1..=1).flat_map(|y| (-1..=1).map(move |x| (Point::new(x, y), Rgb565::BLACK)));
-    for (off, color) in around.chain([(Point::zero(), WHITE)]) {
-        let style = MonoTextStyle::new(&FONT_4X6, color);
-        Text::with_baseline(text, at + off, style, Baseline::Top).draw(d)?;
-    }
     Ok(())
 }
 

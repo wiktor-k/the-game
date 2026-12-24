@@ -605,7 +605,7 @@ impl Game {
             || self.transition.is_some();
         if !busy {
             screen.inner().light = 8;
-            self.draw_hints(&mut screen, size)?;
+            self.draw_hints(&mut screen)?;
         }
         if let Some(dialogue) = &self.dialogue {
             // Readable in the dark; dimmed under a menu, like the rest.

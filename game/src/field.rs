@@ -2,7 +2,13 @@
 //! in the corner, and the spark.
 
 use defs::HINT;
-use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
+use embedded_graphics::{
+    mono_font::{MonoFont, MonoTextStyle, ascii::FONT_5X7},
+    pixelcolor::Rgb565,
+    prelude::*,
+    primitives::Rectangle,
+    text::{Baseline, Text},
+};
 
 use crate::{
     Game, HINT_FADE, Note, REVEAL,
@@ -13,12 +19,12 @@ use crate::{
     map,
     menu::{self, Menu},
     npc::{self, CastAt, Npc, Pick},
-    scaled::Dim,
+    scaled::{Dim, Scaled},
     skills, spell_fx, ui, within,
 };
 
-/// How wide a letter of the words by the buttons is.
-const WORD: i32 = 4;
+/// The words by the buttons, smaller than the buttons' letters.
+const HINT_FONT: MonoFont = FONT_5X7;
 /// How fast a spark runs, in pixels a tick, how far apart the glints it
 /// leaves are, in ticks, and how long they last.
 const SPARK_SPEED: i32 = 2;
@@ -369,23 +375,22 @@ impl Game {
 
     /// The action buttons in the corner: A, Y and X lit while they'd do
     /// something here, that beside them in a word, the rest faded in with
-    /// them; out of the way while anything else is up.
+    /// them; out of the way while anything else is up. The words are in the
+    /// screen's own pixels, thinner than the game's.
     pub(crate) fn draw_hints<D: DrawTarget<Color = Rgb565>>(
         &self,
-        d: &mut D,
-        view: Size,
+        screen: &mut Scaled<D>,
     ) -> Result<(), D::Error> {
         use embedded_graphics::primitives::{Circle, PrimitiveStyle};
-        if self.hints.fade == 0 {
+        let light = self.hints.fade;
+        if light == 0 {
             return Ok(());
         }
-        let mut d = Dim {
-            inner: d,
-            light: self.hints.fade,
-        };
+        let (view, scale) = (screen.size(), screen.scale() as i32);
+        let letter = HINT_FONT.character_size.width as i32;
         // Room for a word on either side.
-        let right = view.width as i32 - HINT as i32 * WORD - 13;
-        let middle = Point::new(right, view.height as i32 - 14);
+        let room = (HINT as i32 * letter + scale - 1) / scale;
+        let middle = Point::new(view.width as i32 - room - 13, view.height as i32 - 13);
         // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
         // and A when lit, with their letters, three pixels by five, a row
         // a number.
@@ -395,9 +400,13 @@ impl Game {
             (7, 0, self.hints.a, [2, 5, 7, 5, 5]),
             (0, 7, None, [0; 5]),
         ];
-        for (x, y, lit, letter) in buttons {
+        for (x, y, does, letters) in buttons {
             let centre = middle + Point::new(x, y);
-            let Some(word) = lit else {
+            let mut d = Dim {
+                inner: &mut *screen,
+                light,
+            };
+            let Some(word) = does else {
                 Circle::with_center(centre, 7)
                     .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
                     .draw(&mut d)?;
@@ -408,18 +417,28 @@ impl Game {
                 .draw(&mut d)?;
             let pixels = (0..5).flat_map(|row| {
                 (0..3)
-                    .filter(move |col| letter[row] & (4 >> col) != 0)
+                    .filter(move |col| letters[row] & (4 >> col) != 0)
                     .map(move |col| {
                         Pixel(centre + Point::new(col - 1, row as i32 - 2), Rgb565::BLACK)
                     })
             });
             d.draw_iter(pixels)?;
             // Beside it: Y's to its left, the others' to their right.
-            let left = match x {
-                ..0 => -5 - word.len() as i32 * WORD,
-                _ => 6,
+            let mut d = Dim {
+                inner: screen.inner(),
+                light,
             };
-            ui::outlined(&mut d, word, centre + Point::new(left, -3))?;
+            let left = match x {
+                ..0 => -4 * scale - word.len() as i32 * letter,
+                _ => 5 * scale + 1,
+            };
+            let up = (HINT_FONT.character_size.height as i32 - scale) / 2;
+            let at = centre * scale + Point::new(left, -up);
+            for (off, color) in [(1, Rgb565::BLACK), (0, ui::WHITE)] {
+                let style = MonoTextStyle::new(&HINT_FONT, color);
+                Text::with_baseline(word, at + Point::new_equal(off), style, Baseline::Top)
+                    .draw(&mut d)?;
+            }
         }
         Ok(())
     }
