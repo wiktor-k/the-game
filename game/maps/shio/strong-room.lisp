@@ -1,7 +1,7 @@
 ; The strong room's door, the third warehouse's: a keypad, its code only old
 ; Isao's to know, and his parrot's (parrot.lisp). Open, it's gone.
 ; There's no other way in.
-(on interact
+(on interact "open"
   (code "The strong room. The code?"
     ((down down up left a)
       (sound door)

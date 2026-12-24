@@ -3,7 +3,7 @@
 
 (const i-want-it "I want it!")
 
-(on interact
+(on interact "take"
   (ask "Master: Your eyes are on my sword. Do you want it?"
     ("{i-want-it}"
       (say "Master: Then take it from me. Show me what you've got!")

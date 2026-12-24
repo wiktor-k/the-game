@@ -97,6 +97,10 @@ Sections:
   is even shown (so an NPC that hides itself is never seen).
 - `(on interact …)`: runs instead while the player talks to the NPC (A while
   facing it), then `start` carries on where it was.
+  A word first, `(on interact "rest" …)`, is what the button does, shown
+  beside it in the corner, 5 letters at most; without one, it goes by
+  kind (see Action hints in [`game/README.md`](../game/README.md)). Y's
+  goes in an `(on cast …)`, `(on cast heal "water" …)`.
 - `(on touch …)`: when the player walks into it.
 - `(on cast spell …)`: when a spell is cast at it, see `take-spell`.
 - `(on event name …)`: when a script triggers `name`, see `trigger`; it
@@ -409,7 +413,7 @@ Map. The journal, a tab of the menu. `errand` notes a favour, once: the
 item it's about is its icon; the title takes 14 letters at most, the text
 two lines of 18. `done` marks it done, if it was noted. `goal` is what to
 do next in the story, one at a time: another replaces it. A new entry is
-told ("New in the journal"), X opening it.
+told (a book and "New entry"), X opening it.
 
 The build keeps who gives an entry, and where, from the script's NPC: the
 object's name, the map's and the face of its sprite; so name an NPC as

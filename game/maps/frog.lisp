@@ -11,7 +11,7 @@
 (const offer "Offer")
 (const save "Save")
 
-(on interact
+(on interact "talk"
   (if (cursed)
     (say "Ribbit. Something dark clings to one of you. Ginseng would draw it out.")
     (one-of

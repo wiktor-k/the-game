@@ -176,14 +176,25 @@ impl Plot {
         }
     }
 
-    /// A night passes: what's planted ripens; bare soil left long enough
-    /// grows weeds.
+    /// What A does there, for the buttons in the corner.
+    pub fn a(&self, flags: &[bool]) -> &'static str {
+        let set = |flag: u16| flags[usize::from(flag)];
+        match self.sprite(flags) {
+            Sprite::Soil(None) => "SOW",
+            Sprite::Soil(_) if set(self.ripe) => "PICK",
+            Sprite::Soil(_) if set(self.weeds) => "WEED",
+            _ => "LOOK",
+        }
+    }
+
     /// Whether something's planted and not ripe yet.
     pub fn growing(&self, flags: &[bool]) -> bool {
         let set = |flag: u16| flags[usize::from(flag)];
         self.seeds.iter().any(|&(flag, _)| set(flag)) && !set(self.ripe)
     }
 
+    /// A night passes: what's planted ripens; bare soil left long enough
+    /// grows weeds.
     pub fn grow(&self, flags: &mut [bool]) {
         let set = |flag: u16| flags[usize::from(flag)];
         let planted = self.seeds.iter().any(|&(flag, _)| set(flag));
@@ -260,6 +271,9 @@ pub struct NpcDef {
     pub push: bool,
     /// There only while Scan★ reveals it, see `Game::reveal`.
     pub secret: bool,
+    /// What A and Y do at it, for the buttons in the corner.
+    pub a: &'static str,
+    pub y: &'static str,
 }
 
 impl NpcDef {
@@ -291,6 +305,8 @@ impl NpcDef {
         random: false,
         push: false,
         secret: false,
+        a: "LOOK",
+        y: "USE",
     };
 }
 

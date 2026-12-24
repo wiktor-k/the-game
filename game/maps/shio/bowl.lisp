@@ -1,6 +1,6 @@
 ; The bowl by the stone frog: the day's first catch goes in it. For a fish
 ; left, once a day, everyone's rested.
-(on interact
+(on interact "give"
   (if tomorrow:shio-fed
     (say "A fish lies in the bowl. The frog looks pleased. It always does.")
     (do

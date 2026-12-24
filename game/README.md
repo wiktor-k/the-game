@@ -597,14 +597,23 @@ first held, for the whole fight (`Battle::hint`).
 ## Action hints
 
 In the bottom right corner, the buttons as on a pad (X up, Y left, A
-right, B down), empty grey rings: A lit, white with its letter, while it'd do something here (`Game::a_does`: a
-monster ahead to strike first, someone ahead to talk to, water ahead to
-fish in with the rod), Y while it would (`Game::y_does`: someone ahead
-whose `(on cast …)`, its flag checks gone through, does something, as a
-plot only with something growing (`Npc::takes`), water to freeze, the flute around, or Scan★ with a
-secret thing or way within its reach: a hint, that, Scan★ working
-anywhere; `Game::y_lit`). They
-fade in over `HINT_FADE` ticks, and out while neither would, or while
+right, B down), empty grey rings: A lit, white with its letter, while it'd
+do something here (`Game::a_does`: a monster ahead to strike first,
+someone ahead to talk to, water ahead to fish in with the rod), Y while it
+would (`Game::y_does`: someone ahead whose `(on cast …)`, its flag checks
+gone through, does something, as a plot only with something growing
+(`Npc::takes`), water to freeze, the flute around, or Scan★ with a secret
+thing or way within its reach: a hint, that, Scan★ working anywhere;
+`Game::y_hint`), X while it opens the bag on what just came.
+
+Beside each lit one, what it does, in a word of up to `HINT` (5) letters:
+for A and Y what the script says, `(on interact "rest" …)`, `(on cast
+"water" …)`, else by kind: TALK to people and animals, OPEN a chest, READ
+a sign, TAKE an item lying about, SOW, PICK or WEED a garden square, LOOK
+at anything else; USE for Y. FIGHT, FISH, ICE, LIGHT, SCAN, PLAY and BAG
+are the game's own.
+
+They fade in over `HINT_FADE` ticks, and out while neither would, or while
 something else is up.
 
 ## Ice on water

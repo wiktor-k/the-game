@@ -85,6 +85,8 @@ fn arena_with(
         random: false,
         push: false,
         secret: false,
+        a: "TALK",
+        y: "USE",
         events: &[],
         away: None,
     }]));
@@ -662,9 +664,9 @@ fn scan_star_reveals() {
     assert!(game.menu.is_none(), "unmastered, nothing to reveal");
     game.party[0].learnt[scan] = 2;
     // Its Y hint only with something secret within reach.
-    assert!(game.y_lit(), "the hint's out by a secret");
+    assert!(game.y_hint().is_some(), "the hint's out by a secret");
     game.npcs[0].hidden = true;
-    assert!(!game.y_lit(), "the hint's lit with no secret");
+    assert!(!game.y_hint().is_some(), "the hint's lit with no secret");
     game.npcs[0].hidden = false;
     game.update(y);
     game.update(Buttons::default());
@@ -926,12 +928,15 @@ fn hints_light_up() {
         game.update(Buttons::default());
     }
     let hints = game.hints;
-    assert!(hints.a && !hints.y && hints.fade == HINT_FADE);
+    assert_eq!(
+        (hints.a, hints.y, hints.fade),
+        (Some("TALK"), None, HINT_FADE)
+    );
     game.player.dir = Dir::Left;
     for _ in 0..HINT_FADE {
         game.update(Buttons::default());
     }
-    assert_eq!((game.hints.a, game.hints.fade), (false, 0));
+    assert_eq!((game.hints.a, game.hints.fade), (None, 0));
 }
 
 /// Y lights up only at what casting would do something at: an
@@ -1830,6 +1835,8 @@ fn a_locked_scene_is_heard_from_afar() {
         random: false,
         push: false,
         secret: false,
+        a: "TALK",
+        y: "USE",
         events: &[],
         away: None,
     }]));
@@ -1881,6 +1888,8 @@ fn a_map_script_sets_the_weather() {
         random: false,
         push: false,
         secret: false,
+        a: "TALK",
+        y: "USE",
         events: &[],
         away: None,
     }]));
@@ -1973,7 +1982,7 @@ fn drops_go_in_the_bag_as_monsters_fall() {
         .collect();
     assert_eq!(noted, [line.as_str()]);
     tap(&mut game, Buttons::default());
-    assert!(game.hints.x, "X not lit");
+    assert!(game.hints.x.is_some(), "X not lit");
     tap(
         &mut game,
         Buttons {

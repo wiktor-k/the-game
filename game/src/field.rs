@@ -1,6 +1,7 @@
 //! What A and Y do on the map: who or what's ahead, casting there, the hint
 //! in the corner, and the spark.
 
+use defs::HINT;
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{
@@ -16,6 +17,8 @@ use crate::{
     skills, spell_fx, ui, within,
 };
 
+/// How wide a letter of the words by the buttons is.
+const WORD: i32 = 4;
 /// How fast a spark runs, in pixels a tick, how far apart the glints it
 /// leaves are, in ticks, and how long they last.
 const SPARK_SPEED: i32 = 2;
@@ -40,11 +43,11 @@ pub(crate) enum YDoes {
 /// The action buttons' hint in the corner, see [`Game::draw_hints`].
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Hints {
-    /// Whether A, and Y, would do something here; X, open the bag on what
-    /// just came, see [`Game::recent`].
-    pub(crate) a: bool,
-    pub(crate) y: bool,
-    pub(crate) x: bool,
+    /// What A, and Y, would do here, if anything, in a word; and X, open
+    /// the bag on what just came, see [`Game::recent`].
+    pub(crate) a: Option<&'static str>,
+    pub(crate) y: Option<&'static str>,
+    pub(crate) x: Option<&'static str>,
     /// How far it's faded in, to `HINT_FADE`.
     pub(crate) fade: u8,
 }
@@ -209,19 +212,20 @@ impl Game {
             && self.fishing.is_none()
             && self.holding.is_none();
         let (a, y) = match free {
-            true => (self.a_does(), self.y_lit()),
-            false => (false, false),
+            true => (self.a_does(), self.y_hint()),
+            false => (None, None),
         };
         // X as soon as what came is held up, as it works then (above).
-        let x = self.recent.is_some() && self.dialogue.is_none() && !locked;
+        let new = self.recent.is_some() && self.dialogue.is_none() && !locked;
+        let x = new.then_some("BAG");
         let fade = self.hints.fade;
         self.hints = Hints {
             a,
             y,
             x,
-            fade: match a || y || x {
-                true => (fade + 1).min(HINT_FADE),
-                false => fade.saturating_sub(1),
+            fade: match a.or(y).or(x) {
+                Some(_) => (fade + 1).min(HINT_FADE),
+                None => fade.saturating_sub(1),
             },
         };
     }
@@ -326,38 +330,46 @@ impl Game {
         }
     }
 
-    /// Whether the Y hint is lit: Y would do something here, Scan★
-    /// around only with a secret thing or way within its reach. A hint,
-    /// that; Scan★ still works anywhere.
-    pub(crate) fn y_lit(&self) -> bool {
-        match self.y_does() {
-            Some(YDoes::Around { light: true, .. }) => true,
-            Some(YDoes::Around { reveal, .. }) => {
+    /// What the Y hint says, lit: what Y would do here, Scan★ around only
+    /// with a secret thing or way within its reach. A hint, that; Scan★
+    /// still works anywhere.
+    pub(crate) fn y_hint(&self) -> Option<&'static str> {
+        match self.y_does()? {
+            YDoes::Npc(npc) => Some(self.npcs[npc].def.y),
+            YDoes::Water(_) => Some("ICE"),
+            YDoes::Around { light: true, .. } => Some("LIGHT"),
+            YDoes::Around { reveal, .. } => {
                 let feet = self.player.feet();
                 let near = |at: Point| within(at, feet, REVEAL);
                 let secret =
                     (self.npcs.iter()).any(|n| n.def.secret && !n.hidden && near(n.actor.feet()));
                 let way = (self.map.warps().iter()).any(|w| w.secret && near(w.area.center()));
-                self.flute_useful() || reveal && (secret || way)
+                match reveal && (secret || way) {
+                    true => Some("SCAN"),
+                    false => self.flute_useful().then_some("PLAY"),
+                }
             }
-            other => other.is_some(),
         }
     }
 
-    /// Whether A would do something here: strike a monster ahead first,
+    /// What A would do here, if anything: strike a monster ahead first,
     /// talk to someone ahead, or fish in water ahead with the rod.
-    pub(crate) fn a_does(&self) -> bool {
-        let talks = self
-            .npc_in_front()
-            .is_some_and(|i| self.npcs[i].def.talk.is_some());
+    pub(crate) fn a_does(&self) -> Option<&'static str> {
+        if self.monster_ahead().is_some() {
+            return Some("FIGHT");
+        }
+        let ahead = self.npc_in_front().map(|i| self.npcs[i].def);
+        if let Some(def) = ahead.filter(|def| def.talk.is_some()) {
+            return Some(def.plot.map_or(def.a, |plot| plot.a(&self.flags)));
+        }
         let fish = self.has_rod()
             && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
-        self.monster_ahead().is_some() || talks || fish
+        fish.then_some("FISH")
     }
 
     /// The action buttons in the corner: A, Y and X lit while they'd do
-    /// something here, the rest faded in with them; out of the way while
-    /// anything else is up.
+    /// something here, that beside them in a word, the rest faded in with
+    /// them; out of the way while anything else is up.
     pub(crate) fn draw_hints<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
@@ -371,19 +383,21 @@ impl Game {
             inner: d,
             light: self.hints.fade,
         };
-        let middle = Point::new(view.width as i32 - 14, view.height as i32 - 14);
+        // Room for a word on either side.
+        let right = view.width as i32 - HINT as i32 * WORD - 13;
+        let middle = Point::new(right, view.height as i32 - 14);
         // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
         // and A when lit, with their letters, three pixels by five, a row
         // a number.
         let buttons = [
-            (0, -7, self.hints.x, Some([5, 5, 2, 5, 5])),
-            (-7, 0, self.hints.y, Some([5, 5, 2, 2, 2])),
-            (7, 0, self.hints.a, Some([2, 5, 7, 5, 5])),
-            (0, 7, false, None),
+            (0, -7, self.hints.x, [5, 5, 2, 5, 5]),
+            (-7, 0, self.hints.y, [5, 5, 2, 2, 2]),
+            (7, 0, self.hints.a, [2, 5, 7, 5, 5]),
+            (0, 7, None, [0; 5]),
         ];
         for (x, y, lit, letter) in buttons {
             let centre = middle + Point::new(x, y);
-            let Some(letter) = letter.filter(|_| lit) else {
+            let Some(word) = lit else {
                 Circle::with_center(centre, 7)
                     .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
                     .draw(&mut d)?;
@@ -400,6 +414,12 @@ impl Game {
                     })
             });
             d.draw_iter(pixels)?;
+            // Beside it: Y's to its left, the others' to their right.
+            let left = match x {
+                ..0 => -5 - word.len() as i32 * WORD,
+                _ => 6,
+            };
+            ui::outlined(&mut d, word, centre + Point::new(left, -3))?;
         }
         Ok(())
     }

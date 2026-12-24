@@ -104,14 +104,14 @@
   </object>
   <object id="5" name="bookcase" x="88" y="46">
    <properties>
-    <property name="script">(on interact
+    <property name="script">(on interact &quot;read&quot;
   (say &quot;Books on digging, tunnels and roots, every page dog-eared and scribbled over.&quot;))</property>
    </properties>
    <point/>
   </object>
   <object id="6" name="desk" x="88" y="78">
    <properties>
-    <property name="script">(on interact
+    <property name="script">(on interact &quot;read&quot;
   (say &quot;An open book, its ink long dry: plans for a burrow under the whole village.&quot;))</property>
    </properties>
    <point/>

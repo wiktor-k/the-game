@@ -487,7 +487,7 @@ fn fire_lights_the_dark() {
     assert!(game.menu.is_none(), "cast without Fire");
     let fire = assets::SKILL_IDS.iter().position(|&s| s == "fire").unwrap();
     game.party[0].learnt[fire] = 1;
-    assert!(game.y_lit(), "Y not lit for Fire");
+    assert!(game.y_hint().is_some(), "Y not lit for Fire");
     let mp = game.party[0].mp;
     tap(&mut game, y);
     assert!(game.menu.is_some(), "no picker");
@@ -495,7 +495,7 @@ fn fire_lights_the_dark() {
     until_cast(&mut game);
     assert!(game.lantern, "no light");
     assert_eq!(game.party[0].mp, mp - assets::SKILLS[fire].mp);
-    assert!(!game.y_lit(), "Y lit, the light on");
+    assert!(!game.y_hint().is_some(), "Y lit, the light on");
     let out = &game.map.warps()[0];
     game.enter(out);
     assert!(!game.lantern, "still lit on another map");
@@ -689,7 +689,7 @@ fn x_after_got_opens_the_bag_on_it() {
             }
             press(&mut game, Buttons::default(), after.into());
         }
-        let lit = game.hints.x;
+        let lit = game.hints.x.is_some();
         tap(&mut game, x);
         assert!(game.notes.is_empty(), "the note's gone");
         let menu = game.menu.as_ref().unwrap();
@@ -748,7 +748,7 @@ fn x_after_a_card_opens_the_cards_on_it() {
     game.cards.add(cards::Card::plain(3));
     let _ = game.notes.push_back(Note::Got(Gain::Card(3), 1));
     tap(&mut game, Buttons::default());
-    assert!(game.hints.x, "X not lit");
+    assert!(game.hints.x.is_some(), "X not lit");
     tap(
         &mut game,
         Buttons {

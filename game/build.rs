@@ -33,6 +33,8 @@ const BOSSES: &str = "Actor/Boss";
 const FX: &str = "FX";
 /// A card, in notes for cards.
 const CARD: &str = "Items/Object/Card.png";
+/// The journal, in notes of something new in it.
+const JOURNAL: &str = "Items/Object/Book.png";
 /// A rock on the card game's board.
 const ROCK: &str = "Items/Resource/Rock.png";
 /// A falling leaf's turns, side by side.

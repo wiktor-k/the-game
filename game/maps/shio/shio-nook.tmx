@@ -134,7 +134,7 @@
   </object>
   <object id="6" name="note" x="48" y="128" width="16" height="16">
    <properties>
-    <property name="script" value="(on interact (say &quot;A note under a barrel: 'Whoever finds this owes me a drink.' No name.&quot;))"/>
+    <property name="script" value="(on interact &quot;read&quot; (say &quot;A note under a barrel: 'Whoever finds this owes me a drink.' No name.&quot;))"/>
    </properties>
   </object>
  </objectgroup>

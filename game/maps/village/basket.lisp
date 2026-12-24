@@ -1,4 +1,4 @@
-(on interact
+(on interact "take"
   (if shop-basket
     (say "Hey! No shoplifting!")
     (do

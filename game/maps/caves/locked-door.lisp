@@ -1,7 +1,7 @@
 (on start
   (when stairs-unlocked (hide)))
 
-(on interact
+(on interact "open"
   (say "A locked door. Stairs lead down behind it."))
 
 (on touch

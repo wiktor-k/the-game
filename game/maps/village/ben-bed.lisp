@@ -1,6 +1,6 @@
 (const yes-please "Yes, please.")
 
-(on interact
+(on interact "rest"
   (ask "Ben's bed. Rest a while?"
     ("{yes-please}"
       (sleep)

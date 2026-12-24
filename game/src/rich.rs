@@ -1,15 +1,17 @@
-//! Text with pictures in it: a coin for $, items' and cards' icons, each
-//! a character standing for it.
+//! Text with pictures in it: a coin for $, items' and cards' icons, the
+//! journal, each a character standing for it.
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 
 use crate::{
-    assets::{CARD_ICON, GOLD, ITEMS, Sheet},
+    assets::{CARD_ICON, GOLD, ITEMS, JOURNAL_ICON, Sheet},
     items::Gain,
     ui::{self, CHAR, WHITE},
 };
 
 const CARD_GLYPH: char = '\u{F000}';
+/// The journal's.
+pub const JOURNAL_GLYPH: char = '\u{F001}';
 
 /// Where icons' characters start in a message, see [`icon_char`]: an
 /// item's, then the card's.
@@ -30,6 +32,7 @@ pub fn icon_char(gain: Gain) -> char {
 fn icon_of(c: char) -> Option<&'static Sheet> {
     match c {
         CARD_GLYPH => Some(&CARD_ICON),
+        JOURNAL_GLYPH => Some(&JOURNAL_ICON),
         _ => ITEMS
             .get((c as u32).checked_sub(ITEM_GLYPHS)? as usize)
             .map(|item| item.icon),

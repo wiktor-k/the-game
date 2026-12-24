@@ -148,3 +148,10 @@
   (press down 20)
   (press a 40)
   (shot fishing))
+
+(test "the buttons in the corner, and what they do"
+  (give pan-flute)
+  (learn-song lullaby)
+  (at frog)
+  (shot hints)
+  (expect (on-map village)))

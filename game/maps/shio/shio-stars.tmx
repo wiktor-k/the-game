@@ -119,7 +119,7 @@
   </object>
   <object id="4" name="chart" x="48" y="16" width="16" height="16">
    <properties>
-    <property name="script" value="(on interact (say &quot;A star chart. One star is crossed out: 'not a star'.&quot;))"/>
+    <property name="script" value="(on interact &quot;read&quot; (say &quot;A star chart. One star is crossed out: 'not a star'.&quot;))"/>
    </properties>
   </object>
   <object id="5" name="bed" x="112" y="16" width="16" height="32">

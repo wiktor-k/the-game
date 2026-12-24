@@ -1,5 +1,5 @@
 ; A bed in Shiohama, whoever's: a rest, everyone's HP and MP back.
-(on interact
+(on interact "rest"
   (ask "A bed. Rest a while?"
     ("Yes, please."
       (sleep)

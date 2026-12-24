@@ -111,7 +111,7 @@
  <objectgroup id="9" name="npcs">
   <object id="3" name="chart" x="48" y="64" width="48" height="16">
    <properties>
-    <property name="script" value="(on interact (say &quot;A sea chart. Past its edge someone wrote: 'more sea'.&quot;))"/>
+    <property name="script" value="(on interact &quot;read&quot; (say &quot;A sea chart. Past its edge someone wrote: 'more sea'.&quot;))"/>
    </properties>
   </object>
   <object id="4" name="bed" x="112" y="16" width="16" height="32">

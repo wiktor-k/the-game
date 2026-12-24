@@ -773,7 +773,7 @@ impl Game {
         }
         if let Some(n) = news {
             let mut line = battle::Line::new();
-            let _ = line.push_str("New in the journal");
+            let _ = write!(line, "{}New entry", rich::JOURNAL_GLYPH);
             let _ = (self.notes).push_back(Note::Line(line, false, Some(Opens::Errand(n))));
         }
         if let Some(warp) = warp {

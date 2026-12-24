@@ -270,6 +270,16 @@ fn waiting_for_something() {
     assert!(err("(on start (until))").contains("wrong number"));
 }
 
+/// What the buttons do at it, a word after the section's name.
+#[test]
+fn what_the_buttons_do() {
+    let src = r#"(on interact "rest" (say "A bed.")) (on cast care "water" (say "Hm."))"#;
+    let hints = |src| compile(src, &mut Flags::default(), defs()).unwrap().hints;
+    assert_eq!(hints(src), [Some("REST".into()), Some("WATER".into())]);
+    assert_eq!(hints(r#"(on interact (say "A bed."))"#), [None, None]);
+    assert!(err(r#"(on interact "slumber" (say "A bed."))"#).contains("5 letters"));
+}
+
 /// `(page …)`: its lines in one big window, each checked to fit.
 #[test]
 fn a_page_is_lines_that_fit() {

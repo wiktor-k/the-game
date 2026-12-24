@@ -1,5 +1,5 @@
 ; The fountain on the plaza: a coin in it, for luck.
-(on interact
+(on interact "toss"
   (ask "Coins glint at the bottom. Toss one in?"
     ("Yes."
       (if (>= (money) 1)

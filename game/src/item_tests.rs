@@ -56,6 +56,8 @@ static CHEST_MAP: MapData = MapData {
         random: false,
         push: false,
         secret: false,
+        a: "TALK",
+        y: "USE",
         events: &[],
         away: None,
     }],

@@ -84,7 +84,7 @@
   </object>
   <object id="4" name="journal" x="96" y="96" width="16" height="16">
    <properties>
-    <property name="script">(on interact
+    <property name="script">(on interact &quot;read&quot;
   (say &quot;A hunting journal: page after page of bear tracks.&quot;
        &quot;On the last one, a sketch of a very angry bear.&quot;))</property>
    </properties>

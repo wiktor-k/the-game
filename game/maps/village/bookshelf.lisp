@@ -1,6 +1,6 @@
 ; The bookshelf at home: Mom's old card between the books, once there are
 ; the Cards to keep it in.
-(on interact
+(on interact "read"
   (if mom-card-found
     (say "Mom's old books.")
     (if (has card-case)

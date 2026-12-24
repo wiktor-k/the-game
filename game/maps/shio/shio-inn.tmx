@@ -138,7 +138,7 @@
   </object>
   <object id="6" name="guest book" x="32" y="48" width="16" height="16">
    <properties>
-    <property name="script" value='(on interact (say "The guest book. Mizuki, Mizuki, Mizuki...") (save))'/>
+    <property name="script" value='(on interact "read" (say "The guest book. Mizuki, Mizuki, Mizuki...") (save))'/>
    </properties>
   </object>
   <object id="7" name="merchant" x="232" y="78">

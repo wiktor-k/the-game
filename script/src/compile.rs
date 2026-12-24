@@ -6,7 +6,7 @@ mod deeds;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, Idle, Kind, MAX_SELF_FLAGS, MESSAGE, Num, Op,
+    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_SELF_FLAGS, MESSAGE, Num, Op,
     PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
@@ -514,9 +514,25 @@ impl<'a> Compiler<'a> {
                 1
             }
         };
-        for stmt in &args[body..] {
-            self.stmt(stmt)?;
-        }
+        // What the button does there, in a word: (on interact "rest" …).
+        let button = match section {
+            Some("interact") => Some(0),
+            Some("cast") if !self.monster => Some(1),
+            _ => None,
+        };
+        let body = match (button, args.get(body)) {
+            (Some(button), Some(Expr::Str(word, at))) => {
+                if word.is_empty() || ascii(word, *at)?.len() > HINT {
+                    return Err(format!(
+                        "line {at}: what the button does, a word of {HINT} letters at most"
+                    ));
+                }
+                script.hints[button] = Some(word.to_uppercase());
+                body + 1
+            }
+            _ => body,
+        };
+        self.run(&args[body..])?;
         self.ops.push(Op::End);
         // A monster leaves one thing behind, the first drop that comes up,
         // so they're listed rarest first; a sure one (100) comes on top.

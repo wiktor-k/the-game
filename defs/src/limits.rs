@@ -17,6 +17,9 @@ pub const MAX_CODE: usize = 8;
 /// The most notes of a song.
 pub const MAX_NOTES: usize = 13;
 
+/// The most letters of what a button does, in the corner.
+pub const HINT: usize = 5;
+
 /// The most letters of a short message: after using an item, a monster's
 /// words in battle.
 pub const MESSAGE: usize = 40;
