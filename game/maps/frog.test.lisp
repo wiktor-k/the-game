@@ -80,3 +80,18 @@
   (expect (not (said "lotus")))
   (answer "{nothing}")
   (expect (has lotus-charm 1)))
+
+(test "it knows what was taken while nobody was looking"
+  (map village)
+  (join rin)
+  (set elder-jar)
+  (set dojo-jar)
+  (seed 2)
+  (at frog)
+  (interact)
+  (expect (said "The Elder's jar"))
+  (answer "{nothing}")
+  (seed 4)
+  (at frog)
+  (interact)
+  (expect (said "She threw her card away")))

@@ -20,6 +20,9 @@ Well defined: each is built once the owner says go. None now.
   there (wind and papers: `mizuki.lisp`, `kenji.lisp`), the town, the
   master (`black-hall.tmx` is his). The shrine mended step by step, by
   flags on `shrine.tmx`, its lotus door opened.
+- Tsukishiro's judge, who reads out what was taken on the way, as the
+  stone frog hints at (`frog.lisp`): `elder-jar`, `shop-basket`,
+  `tent-apples`, `dojo-jar`, `ben-cabbage`.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
 - Saves, for later: room for some 220 more flags is left in a

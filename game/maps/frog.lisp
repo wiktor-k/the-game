@@ -3,9 +3,9 @@
 ; and reads out its fortune, a hint, or ginseng, drawing out a curse: every
 ; cursed piece the party wears comes off, into the bag; the first time, it
 ; gives the Lotus Charm too. With one worn, it greets with a remark about it
-; instead. The cups stay the party's: the
-; Gold Cup takes them to Grod, the Silver Cup back to the village. It asks
-; again until there's nothing more.
+; instead. Among its sayings: what was taken while nobody was looking. The
+; cups stay the party's: the Gold Cup takes them to Grod, the Silver Cup back
+; to the village. It asks again until there's nothing more.
 
 (const nothing "Nothing")
 (const offer "Offer")
@@ -17,12 +17,24 @@
     (one-of
       (say "Ribbit. The pond never hurries, yet the lilies always bloom.")
       (say "Ribbit. Even the longest road is crossed one hop at a time.")
-      (say "Ribbit. Rest is a weapon too.")
-      (say "Ribbit. A full belly fights twice as hard.")
+      (if ben-cabbage
+        (say "Ribbit. Ben says he gave you that cabbage. Ben is kind.")
+        (say "Ribbit. Rest is a weapon too."))
+      (if elder-jar
+        (say "Ribbit. The Elder's jar had one apple in it. Had.")
+        (say "Ribbit. A full belly fights twice as hard."))
       (say "Ribbit. The first hop is the brave one. After that it's only hopping.")
-      (say "Ribbit. Even the slimes were small once.")
-      (say "Ribbit. Gold shines. So does a pond, and there are friends in it.")
-      (say "Ribbit. Who runs today fights tomorrow.")
+      (if shop-basket
+        (say "Ribbit. Three apples walked out of a shop. Apples don't walk.")
+        (say "Ribbit. Even the slimes were small once."))
+      (if dojo-jar
+        (do
+          (say "Ribbit. She threw her card away. Somebody kept it.")
+          (when (in-party rin) (emote question rin)))
+        (say "Ribbit. Gold shines. So does a pond, and there are friends in it."))
+      (if tent-apples
+        (say "Ribbit. Two apples, from a tent. Somebody did miss them.")
+        (say "Ribbit. Who runs today fights tomorrow."))
       (say "Ribbit. The frog knows. The frog always knows.")))
   (loop
     (ask "What brings you here?"
