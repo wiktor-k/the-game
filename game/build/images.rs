@@ -2,12 +2,45 @@
 
 use super::*;
 
+/// How a tile's turned on the map, as Tiled has it: mirrored left to right,
+/// upside down, and along its diagonal, which makes a quarter turn of them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Turn {
+    pub h: bool,
+    pub v: bool,
+    pub d: bool,
+}
+
+impl Turn {
+    /// Where the pixel at (`x`, `y`) of the turned tile is on it as drawn.
+    pub fn source(self, (x, y): (u32, u32)) -> (u32, u32) {
+        let x = if self.h { TILE - 1 - x } else { x };
+        let y = if self.v { TILE - 1 - y } else { y };
+        if self.d { (y, x) } else { (x, y) }
+    }
+}
+
+impl From<&tiled::LayerTileData> for Turn {
+    fn from(tile: &tiled::LayerTileData) -> Self {
+        let (h, v, d) = (tile.flip_h, tile.flip_v, tile.flip_d);
+        Self { h, v, d }
+    }
+}
+
+impl From<&tiled::ObjectTileData> for Turn {
+    fn from(tile: &tiled::ObjectTileData) -> Self {
+        let (h, v, d) = (tile.flip_h, tile.flip_v, tile.flip_d);
+        Self { h, v, d }
+    }
+}
+
 /// Tiles used by the maps, in order of first use. Tile `n` is at y = 16 × (n - 1),
 /// 0 means no tile.
 #[derive(Default)]
 pub struct Atlas {
-    /// By tileset image, tile and whether its water is frozen.
-    pub index: HashMap<(PathBuf, u32, bool), u16>,
+    /// By tileset image, tile, how it's turned and whether its water is
+    /// frozen.
+    pub index: HashMap<(PathBuf, u32, Turn, bool), u16>,
     pub pixels: Vec<u16>,
     /// Animated tile and its frames: tile and duration in ms.
     pub animations: Vec<(u16, Vec<(u16, u32)>)>,
@@ -27,20 +60,33 @@ pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
 }
 
 impl Atlas {
-    pub fn add(&mut self, tileset: &tiled::Tileset, id: u32, images: &mut Images) -> u16 {
-        self.add_tile(tileset, id, images, false)
+    pub fn add(
+        &mut self,
+        tileset: &tiled::Tileset,
+        id: u32,
+        turn: Turn,
+        images: &mut Images,
+    ) -> u16 {
+        self.add_tile(tileset, id, turn, images, false)
     }
 
     /// Tile `id` with its water frozen: streaked like the pack's ice, and
     /// still, so ice can lie beside grass, where the pack has none.
-    pub fn add_frozen(&mut self, tileset: &tiled::Tileset, id: u32, images: &mut Images) -> u16 {
-        self.add_tile(tileset, id, images, true)
+    pub fn add_frozen(
+        &mut self,
+        tileset: &tiled::Tileset,
+        id: u32,
+        turn: Turn,
+        images: &mut Images,
+    ) -> u16 {
+        self.add_tile(tileset, id, turn, images, true)
     }
 
     pub fn add_tile(
         &mut self,
         tileset: &tiled::Tileset,
         id: u32,
+        turn: Turn,
         images: &mut Images,
         frozen: bool,
     ) -> u16 {
@@ -50,7 +96,7 @@ impl Atlas {
                 tileset.name
             )
         });
-        let key = (image.source.clone(), id, frozen);
+        let key = (image.source.clone(), id, turn, frozen);
         if let Some(&n) = self.index.get(&key) {
             return n;
         }
@@ -63,11 +109,12 @@ impl Atlas {
         let x0 = tileset.margin + id % tileset.columns * step;
         let y0 = tileset.margin + id / tileset.columns * step;
         let mut water = false;
-        for y in y0..y0 + TILE {
-            for x in x0..x0 + TILE {
-                let pixel = sheet.pixels[(y * sheet.width + x) as usize];
+        for y in 0..TILE {
+            for x in 0..TILE {
+                let (sx, sy) = turn.source((x, y));
+                let pixel = sheet.pixels[((y0 + sy) * sheet.width + x0 + sx) as usize];
                 water |= pixel == WATER;
-                let streak = ICE_STREAKS.contains(&((x - x0 + y - y0) % TILE));
+                let streak = ICE_STREAKS.contains(&((x + y) % TILE));
                 self.pixels.push(match frozen && pixel == WATER && streak {
                     true => ICE,
                     false => pixel,
@@ -78,7 +125,7 @@ impl Atlas {
         self.index.insert(key, n);
         // Water an Ice spell can freeze where it lies.
         if water && !frozen {
-            let ice = self.add_tile(tileset, id, images, true);
+            let ice = self.add_tile(tileset, id, turn, images, true);
             self.frozen.push((n, ice));
         }
 
@@ -86,7 +133,12 @@ impl Atlas {
         if let Some(frames) = animation.filter(|_| !frozen) {
             let frames = frames
                 .iter()
-                .map(|frame| (self.add(tileset, frame.tile_id, images), frame.duration))
+                .map(|frame| {
+                    (
+                        self.add(tileset, frame.tile_id, turn, images),
+                        frame.duration,
+                    )
+                })
                 .collect();
             self.animations.push((n, frames));
         }

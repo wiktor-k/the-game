@@ -80,10 +80,32 @@ pub fn spawn(defs: &'static [BirdDef]) -> heapless::Vec<Bird, MAX_BIRDS> {
         .collect()
 }
 
+/// A tick for all of them, with the player's feet at `player` and the
+/// map's spots `defs`; whether one took off.
+pub fn update(birds: &mut [Bird], player: Point, defs: &[BirdDef]) -> bool {
+    let mut off = false;
+    for i in 0..birds.len() {
+        let taken: heapless::Vec<Point, MAX_BIRDS> = (birds.iter().enumerate())
+            .filter(|&(other, _)| other != i)
+            .filter_map(|(_, bird)| bird.spot())
+            .collect();
+        off |= birds[i].update(player, defs, &taken);
+    }
+    off
+}
+
 impl Bird {
-    /// A tick, with the player's feet at `player` and the map's spots
-    /// `defs`; whether it took off.
-    pub fn update(&mut self, player: Point, defs: &[BirdDef]) -> bool {
+    /// The spot it's on, or coming down to.
+    fn spot(&self) -> Option<Point> {
+        match self.state {
+            State::Pecking => Some(self.at / SUBPX),
+            State::Landing { to, .. } => Some(to / SUBPX),
+            State::Flying(_) | State::Away => None,
+        }
+    }
+
+    /// A tick, see [`update`]; it lands on none of the spots `taken`.
+    fn update(&mut self, player: Point, defs: &[BirdDef], taken: &[Point]) -> bool {
         self.t = self.t.saturating_add(1);
         let feet = self.at / SUBPX;
         let near = (feet - player).x.abs() < SHY && (feet - player).y.abs() < SHY;
@@ -119,7 +141,7 @@ impl Bird {
             State::Away if self.t >= self.next && !defs.is_empty() => {
                 let spot = defs[self.roll() as usize % defs.len()].feet;
                 let off = spot - player;
-                if off.x.abs().max(off.y.abs()) >= LAND_AWAY {
+                if off.x.abs().max(off.y.abs()) >= LAND_AWAY && !taken.contains(&spot) {
                     let side = if self.roll().is_multiple_of(2) {
                         FAR
                     } else {
@@ -182,6 +204,8 @@ impl Bird {
 
 #[cfg(test)]
 mod tests {
+    use std::vec::Vec;
+
     use super::*;
     use crate::{
         assets,
@@ -200,18 +224,37 @@ mod tests {
         let mut birds = spawn(defs);
         let bird = &mut birds[0];
         assert!(
-            !bird.update(home + Point::new(0, 3 * TILE), defs),
+            !bird.update(home + Point::new(0, 3 * TILE), defs, &[]),
             "flew off from afar"
         );
         let player = home + Point::new(0, TILE);
-        assert!(bird.update(player, defs), "stayed");
+        assert!(bird.update(player, defs, &[]), "stayed");
         for _ in 0..5000 {
-            bird.update(player, defs);
+            bird.update(player, defs, &[]);
             if matches!(bird.state, State::Pecking) {
                 assert_eq!(bird.at / SUBPX, away, "landed by the player");
                 return;
             }
         }
         panic!("never landed");
+    }
+
+    /// Two scared off, with one spot left away from the player: one of them
+    /// lands on it, the other waits.
+    #[test]
+    fn a_spot_is_for_one_bird() {
+        let defs: &[BirdDef] = leak([on(2, 2), on(3, 2), on(12, 2)].map(|feet| BirdDef {
+            feet,
+            sheet: assets::CHARACTERS[0].sprite,
+        }));
+        let mut birds = spawn(defs);
+        birds.truncate(2);
+        let player = on(2, 3);
+        for tick in 0..5000 {
+            update(&mut birds, player, defs);
+            let spots: Vec<Point> = birds.iter().filter_map(Bird::spot).collect();
+            assert!(spots.len() < 2 || tick == 0, "on one spot: {spots:?}");
+        }
+        assert!(birds.iter().any(|bird| bird.spot() == Some(on(12, 2))));
     }
 }

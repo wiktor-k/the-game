@@ -169,7 +169,8 @@ map. The way in, `entrance`, is for you to join to another map.
   each with a dimmer edge. Fire cast there from Y with nothing ahead
   lights a wide circle round the party, the lantern, until the map is
   left, its MP paid once. The mine's first two levels are dark.
-- Not supported: infinite maps, flipped or rotated tiles, image collection
+- Tiles flipped or turned in Tiled (X, Y, Z) are drawn so; each way takes the
+  room of another tile. Not supported: infinite maps, image collection
   tilesets.
 
 ## NPCs
@@ -324,6 +325,11 @@ object. A `code` ("up down a", see `code` in
 first. It gives its item once and stays open
 (a flag `chest:<map>:<object id>` remembers it). A card stays in it, the
 lid closing again, until the player has the Cards.
+
+With `monster` too, a chest is a mimic: opening it is a battle first, a
+deadly one, and beaten it opens. It needs a name of its own on the map. Its
+lid lifts for a moment every ten seconds or so, and Scan reads its mind
+(`chest-mimic` in `consts.lisp`).
 
 A tile object with `contains` instead of `chest` is the same, looking like
 its tile: a herb, a barrel. Once taken it's gone, or with `open` (a tile's

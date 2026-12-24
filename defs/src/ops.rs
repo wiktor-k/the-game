@@ -297,8 +297,9 @@ pub enum Op {
         count: u8,
         keys: u8,
     },
-    /// A chest's lid, open until the talk is over.
+    /// A chest's lid, open until the talk is over, or till `Close`.
     Open,
+    Close,
     /// Keeps the player from walking away until the talk is over, or till
     /// `Unlock`.
     Lock,

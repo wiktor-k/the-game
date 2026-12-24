@@ -247,12 +247,13 @@
   (on cast ice (set self:cold))
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; The Pilgrims' Way's, in the snow.
-; Frost is a cold flame: ice feeds it, fire hurts it three times over.
+; Frost is a cold flame: ice feeds it, fire hurts it three times over; its
+; touch slows.
 (monster frost "Frost" "Flam2" (hp 90) (attack 20) (defense 7) (speed 11) (ap 36) (gold 18)
   (about "A flame that burns cold. Warm it.")
   (anim burn)
   (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
-  (absorb ice)
+  (absorb ice) (inflicts slow 20)
   (on turn (when (chance 25) (ice 35)) (attack))
   (on dead (drop question-seed 1) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
 ; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
@@ -286,6 +287,14 @@
   (immune thunder)
   (on turn (when (chance 60) (thunder 45)) (attack))
   (on dead (drop question-seed 1) (drop eye-card 5) (drop thunder-scroll 8) (drop mind-scroll 8) (drop spring-water 20)))
+; A chest till somebody opens it (`chest` and `monster` on one object). It
+; swallows things out of the bag; beaten, it gives them back, and opens.
+(monster mimic "Mimic" "Mimic" (hp 260) (attack 42) (defense 10) (speed 12) (ap 120) (gold 150)
+  (about "All teeth. What it eats, it keeps.")
+  (anim bite)
+  (on turn (when (chance 25) (say "Gulp!") (steal)) (attack))
+  (on dead (drop question-seed 5) (drop spring-water 40)))
+
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating.")

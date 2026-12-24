@@ -9,6 +9,7 @@ use crate::{
     actor::Dir,
     assets::{self, Sfx, Warp},
     battle::Strike,
+    birds,
     dialogue::Dialogue,
     duel::Duel,
     flute,
@@ -203,12 +204,7 @@ impl Game {
         self.update_spark();
         self.update_npcs();
         let feet = self.player.feet();
-        let defs = self.map.birds();
-        if self
-            .birds
-            .iter_mut()
-            .fold(false, |off, b| b.update(feet, defs) | off)
-        {
+        if birds::update(&mut self.birds, feet, self.map.birds()) {
             self.play(Sfx::Bird);
         }
         self.open_asked();

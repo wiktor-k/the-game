@@ -594,7 +594,8 @@ impl Npc {
             }
         }
         if let Some(flag) = self.def.chest {
-            let open = world.flags[usize::from(flag)] || self.talk.is_some_and(|t| t.open);
+            let talk = self.talk.unwrap_or(self.start);
+            let open = world.flags[usize::from(flag)] || talk.open;
             self.actor.sprite = match (self.def.opened, open) {
                 (None, open) => Sprite::Chest { open },
                 (Some(opened), true) => opened,

@@ -366,13 +366,19 @@ scenes.
   (if (enough-cards) …))
 ```
 
-## `open`
+## `open`, `close`
 
 ```
 (open)
+(close)
 ```
 
-Map. A chest's lid opens until the talk ends.
+Map. A chest's lid opens until the talk ends, or till `close`. In a mimic's
+`(on start …)`, which never ends, it lifts now and then:
+
+```lisp
+(loop (wait 600) (open) (wait 8) (close))
+```
 
 ## `set`, `clear`
 

@@ -41,6 +41,8 @@ pub struct MapParts {
     pub npcs: Vec<String>,
     /// The names of all objects, for tests to find NPCs by.
     pub names: Vec<String>,
+    /// The names of its mimics, which their scripts' fights are with.
+    pub mimics: Vec<String>,
     /// `BirdDef` expressions.
     pub birds: Vec<String>,
     /// Directory of the map, for script files.
@@ -49,7 +51,6 @@ pub struct MapParts {
     pub name: String,
     /// What the map is called in the game, like "Hinoki Village".
     pub title: String,
-    pub flipped: bool,
     /// Index into `TRACKS`; every map has one, the same as the map next
     /// door's to keep it playing.
     pub music: Option<u8>,
@@ -147,6 +148,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         warps: Vec::new(),
         npcs: Vec::new(),
         names: Vec::new(),
+        mimics: Vec::new(),
         birds: Vec::new(),
         dir: path.parent().unwrap().to_owned(),
         name: path.file_stem().unwrap().to_string_lossy().into_owned(),
@@ -158,7 +160,6 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             }
             _ => fail("name must be a string"),
         },
-        flipped: false,
         music: match map.properties.get("music") {
             Some(tiled::PropertyValue::StringValue(name)) => {
                 Some(ctx.track(name).unwrap_or_else(|e| fail(&e)))
@@ -236,6 +237,11 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     for layer in map.layers() {
         add_layer(&mut parts, layer, 0, ctx).unwrap_or_else(|e| fail(&e));
     }
+    for mimic in &parts.mimics {
+        if parts.names.iter().filter(|name| *name == mimic).count() > 1 {
+            fail(&format!("a mimic needs a name of its own, not \"{mimic}\""));
+        }
+    }
     // The map's own tests, in `id.test.lisp` beside it.
     let tests = path.with_file_name(format!("{}.test.lisp", parts.name));
     if let Ok(source) = fs::read_to_string(&tests) {
@@ -267,12 +273,6 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     for pending in std::mem::take(&mut ctx.pending) {
         let test = test_code(&pending, &parts, ctx).unwrap_or_else(|e| fail(&e));
         ctx.tests.push(test);
-    }
-    if parts.flipped {
-        println!(
-            "cargo:warning={}: flipped and rotated tiles are drawn unflipped",
-            path.display()
-        );
     }
     // The map's own script, first of all: an NPC nobody sees.
     match map.properties.get("init") {
@@ -541,8 +541,8 @@ pub fn add_layer(
                         ));
                     }
                     data.push(tile.map_or(0, |t| {
-                        parts.flipped |= t.flip_h || t.flip_v || t.flip_d;
-                        ctx.atlas.add(t.get_tileset(), t.id(), &mut ctx.images)
+                        let turn = Turn::from(&*t);
+                        (ctx.atlas).add(t.get_tileset(), t.id(), turn, &mut ctx.images)
                     }));
                 }
             }
@@ -570,11 +570,18 @@ pub fn add_layer(
                     props::check(&object.properties, known, &[])
                         .map_err(|e| format!("object {} \"{}\": {e}", object.id(), object.name))
                 };
-                if [
-                    "sprite", "animal", "monster", "script", "flat", "frozen", "push",
-                ]
-                .iter()
-                .any(|key| object.properties.contains_key(*key))
+                let has = |key: &&str| object.properties.contains_key(*key);
+                // A chest that's a monster is a chest till it's opened.
+                let mimic = has(&"chest") && has(&"monster");
+                if mimic {
+                    parts.mimics.push(object.name.clone());
+                }
+                if !mimic
+                    && [
+                        "sprite", "animal", "monster", "script", "flat", "frozen", "push",
+                    ]
+                    .iter()
+                    .any(has)
                 {
                     // Battles need the party spread out, and their windows
                     // and the world at one scale.
@@ -589,10 +596,7 @@ pub fn add_layer(
                     let npc = convert_npc(&object, level, &parts.dir, ctx)
                         .map_err(|e| format!("NPC \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
-                } else if ["chest", "contains"]
-                    .iter()
-                    .any(|key| object.properties.contains_key(*key))
-                {
+                } else if ["chest", "contains"].iter().any(has) {
                     only(props::CHEST)?;
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
@@ -1005,10 +1009,14 @@ pub fn tile_sprite(
     let ids = (0..tall).map(|k| id.checked_sub(k * tileset.columns));
     let ids: Option<Vec<u32>> = ids.collect();
     let ids = ids.ok_or("tall: no tiles that high above it in the tileset")?;
+    let turn = Turn::from(&**tile);
+    if tall > 1 && (turn.v || turn.d) {
+        return Err("tall: only mirrored left to right".into());
+    }
     let tiles: Vec<u16> = (ids.into_iter())
         .map(|id| match frozen {
-            true => ctx.atlas.add_frozen(tileset, id, &mut ctx.images),
-            false => ctx.atlas.add(tileset, id, &mut ctx.images),
+            true => (ctx.atlas).add_frozen(tileset, id, turn, &mut ctx.images),
+            false => ctx.atlas.add(tileset, id, turn, &mut ctx.images),
         })
         .collect();
     Ok(match (tiles.as_slice(), flat) {
@@ -1128,7 +1136,8 @@ pub fn convert_catches(object: &tiled::Object, ctx: &Context) -> Result<String, 
 /// an NPC that gives the item once; a flag remembers that it's open. Or a
 /// tile object with `contains` instead, looking like its tile: taking what
 /// it holds takes it away (a herb), or with `open`, the id of another tile
-/// in its tileset, shows that.
+/// in its tileset, shows that. With a `monster` it's a mimic: opened, it's
+/// a battle first.
 pub fn convert_chest(
     object: &tiled::Object,
     level: u8,
@@ -1190,7 +1199,23 @@ pub fn convert_chest(
         None => take,
         _ => return Err("code must be buttons, as in (code …)".into()),
     };
-    let source = format!("(on interact (if {flag} (say \"{{chest-empty}}\") {take}))");
+    // A mimic is beaten first; its lid lifts now and then, for whoever's
+    // watching, and Scan reads what it's thinking.
+    let (take, more) = match props.get("monster") {
+        Some(StringValue(monster)) if !container => (
+            format!(
+                "(do (fight {} {monster} deadly) (when (won) {take}))",
+                object.name
+            ),
+            format!(
+                "(on start (loop (when {flag} (end)) (one-of (wait 400) (wait 600) (wait 800)) \
+                 (open) (wait 8) (close))) (on cast scan (think \"{{chest-mimic}}\"))"
+            ),
+        ),
+        None => (take, String::new()),
+        _ => return Err("monster must name one, on an object with chest".into()),
+    };
+    let source = format!("(on interact (if {flag} (say \"{{chest-empty}}\") {take})) {more}");
     let script = ctx.compile(&source, None)?;
     ctx.warn(&format!("{map}.tmx, chest {}", object.id()), &script);
     let opened = ctx.flags.id(&flag);
@@ -1265,9 +1290,12 @@ pub fn convert_plot(
     let (x, y) = (object.x as i32, object.y as i32);
     let (tile, feet) = match (object.get_tile(), &object.shape) {
         (Some(tile), _) if !start.is_empty() => {
-            let n = ctx
-                .atlas
-                .add(tile.get_tileset(), tile.id(), &mut ctx.images);
+            let n = ctx.atlas.add(
+                tile.get_tileset(),
+                tile.id(),
+                Turn::from(&*tile),
+                &mut ctx.images,
+            );
             (Some(n), (x + 8, y - 2))
         }
         (None, tiled::ObjectShape::Rect { width, height })

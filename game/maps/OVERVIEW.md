@@ -73,7 +73,7 @@ An object's properties decide what it is, checked in this order:
 | Has | Becomes |
 |---|---|
 | `sprite`, `animal`, `monster`, `script`, `flat` or `frozen` | NPC (see below) |
-| `chest` or `contains` | Chest, or a tile that holds an item (`count`, `say`, `open`) |
+| `chest` or `contains` | Chest, or a tile that holds an item (`count`, `say`, `open`); a chest with `monster` is a mimic |
 | `plot` | Garden square |
 | `bird` | Bird pecking there, flies off when approached |
 | `sign` | Text read on interact |

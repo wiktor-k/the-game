@@ -16,6 +16,8 @@
 (const chest-code "Locked. The code?")
 (const chest-shut "It won't open.")
 (const chest-card "Huh? Just a card.")
+; A mimic's thoughts.
+(const chest-mimic "Open me. Go on. Everybody does.")
 
 ; Garden squares.
 (const soil "Soft soil, good for seeds.")

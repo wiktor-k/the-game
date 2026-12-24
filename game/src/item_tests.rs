@@ -361,6 +361,60 @@ fn card_chests_wait_for_the_case() {
     }
 }
 
+/// A mimic: its lid lifts for a moment by itself; opened, it's a battle
+/// with the monster it is, and after it a chest again.
+#[test]
+fn a_mimic_is_a_chest_till_its_opened() {
+    let monster = crate::fixtures::monster("Slime");
+    let ops = crate::fixtures::leak([
+        Op::Wait(20),
+        Op::Open,
+        Op::Wait(8),
+        Op::Close,
+        Op::End,
+        Op::Fight {
+            npc: "chest",
+            monster,
+            deadly: true,
+        },
+        Op::End,
+    ]);
+    let mimic = NpcDef {
+        ops,
+        start: Some(0),
+        talk: Some(5),
+        ..CHEST_MAP.npcs[0]
+    };
+    let map = MapData {
+        npcs: crate::fixtures::leak([mimic]),
+        ..CHEST_MAP
+    };
+    let mut game = Game::with_map(Map::new(crate::fixtures::leak(map)), Point::new(40, 38));
+    game.player.dir = Dir::Up;
+    let open = |game: &Game| match game.npcs[0].actor.sprite {
+        Sprite::Chest { open } => open,
+        _ => panic!("not a chest"),
+    };
+    let lifted = (0..60)
+        .filter(|_| {
+            game.update(NONE);
+            open(&game)
+        })
+        .count();
+    assert!((1..20).contains(&lifted) && !open(&game), "{lifted} ticks");
+    tap(&mut game, A);
+    for _ in 0..200 {
+        game.update(NONE);
+    }
+    assert!(game.battle.is_some(), "no battle");
+    let sprite = game.npcs[0].actor.sprite;
+    assert!(!matches!(sprite, Sprite::Chest { .. }), "still a chest");
+    game.party[0].attack = 999;
+    crate::battle_tests::fight_until(&mut game, &[A, A], |game| game.battle.is_none());
+    game.update(NONE);
+    assert!(!open(&game));
+}
+
 pub(crate) fn tap(game: &mut Game, button: Buttons) {
     game.update(button);
     game.update(Buttons::default());

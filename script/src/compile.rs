@@ -1152,11 +1152,14 @@ impl<'a> Compiler<'a> {
                     keys: keys as u8,
                 });
             }
-            "open" | "lock" => {
+            "open" | "close" | "lock" => {
                 arity(0..=0)?;
                 self.locked |= head == "lock";
-                self.ops
-                    .push(if head == "open" { Op::Open } else { Op::Lock });
+                self.ops.push(match head {
+                    "open" => Op::Open,
+                    "close" => Op::Close,
+                    _ => Op::Lock,
+                });
             }
             "wander" => {
                 arity(1..=1)?;

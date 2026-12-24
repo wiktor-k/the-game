@@ -211,20 +211,11 @@ impl Context {
             .entry(path.clone())
             .or_insert_with(|| solid_pixels(path));
         let (columns, id) = (tileset.columns, tile.id());
+        let turn = Turn::from(&**tile);
         let mut mask = [0u16; 16];
         for (y, row) in (0..16).zip(&mut mask) {
             for x in 0..16 {
-                // Where the pixel is on the tile as drawn, before flipping.
-                let (mut sx, mut sy) = (x, y);
-                if tile.flip_v {
-                    sy = 15 - sy;
-                }
-                if tile.flip_h {
-                    sx = 15 - sx;
-                }
-                if tile.flip_d {
-                    (sx, sy) = (sy, sx);
-                }
+                let (sx, sy) = turn.source((x, y));
                 let (px, py) = (id % columns * 16 + sx, id / columns * 16 + sy);
                 if solid[(py * *width + px) as usize] {
                     *row |= 1 << x;

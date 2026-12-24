@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons, Game, Note, Opens, Step, TICKS_PER_SECOND,
-    actor::{self, Actor, Dir, SUBPX, overlaps},
+    actor::{self, Actor, Dir, SUBPX, Sprite, overlaps},
     assets::{self, Sfx},
     audio::AudioEvent,
     battle::{self, Battle, JOIN_DISTANCE, MAX_ENEMIES, Outcome, Strike},
@@ -322,7 +322,11 @@ impl Game {
         let mut taken: heapless::Vec<Rectangle, { MAX_PARTY + MAX_ENEMIES }> =
             party.iter().copied().collect();
         let mut from: heapless::Vec<Point, MAX_ENEMIES> = heapless::Vec::new();
-        for &(i, _) in &foes {
+        for &(i, m) in &foes {
+            // A mimic, a chest till now, shows what it is.
+            if let Sprite::Chest { .. } = self.npcs[i].actor.sprite {
+                self.npcs[i].actor.sprite = battle::kind_of(m).sprite;
+            }
             let start = self.npcs[i].actor.px();
             let spot = rings(4, MONSTER_REACH)
                 .map(|d| start + d)

@@ -29,7 +29,7 @@ pub const NPC: &[&str] = &[
 /// A chest's, or a thing's with something in it.
 pub const CHEST: &[&str] = &[
     "chest", "contains", "count", "say", "then", "code", "open", "tall", "level", "when", "unless",
-    "away", "secret",
+    "away", "secret", "monster",
 ];
 
 /// A garden square's.

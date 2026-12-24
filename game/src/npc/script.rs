@@ -872,6 +872,7 @@ impl Npc {
                     }
                 }
                 Op::Open => thread.open = true,
+                Op::Close => thread.open = false,
                 Op::Lock => thread.locked = true,
                 Op::Unlock => thread.locked = false,
                 Op::Shop(_) | Op::ScaleShop(_) => {

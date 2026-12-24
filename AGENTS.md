@@ -24,6 +24,8 @@ is told: [`STORY.md`](STORY.md); who's who, and how each of them talks:
 - When asked for a mockup, make one. For UI changes, look at real
   screenshots of the game (see Screenshots below), not just the code.
 - Commit and push after each step; the owner checks and reports back.
+- Never commit what the owner attaches for reading, like books and PDFs,
+  nor their text: they're personal copies, and the repository is public.
 
 ## Code
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="54" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="47">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="54" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="48">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="exit" value="overworld trail"/>
@@ -733,6 +733,13 @@
   <object id="46" name="morning" x="312" y="318">
    <properties>
     <property name="script" type="file" value="morning.lisp"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="47" name="mimic" x="152" y="526">
+   <properties>
+    <property name="chest" value="double-scroll"/>
+    <property name="monster" value="mimic"/>
    </properties>
    <point/>
   </object>

@@ -16,10 +16,12 @@ Well defined: each is built once the owner says go. None now.
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 
-- Tsukishiro, where the goal points after the shrine: the Hayate sailing
-  there (wind and papers: `mizuki.lisp`, `kenji.lisp`), the town, the
-  master (`black-hall.tmx` is his). The shrine mended step by step, by
-  flags on `shrine.tmx`, its lotus door opened.
+- Many more places before Tsukishiro, as in Lufia: the goal points there
+  after the shrine, but it's the end of the road, with the master
+  (`black-hall.tmx` is his). To plan with the owner: what sends the party
+  from place to place, and what the Hayate needs to sail (wind and papers:
+  `mizuki.lisp`, `kenji.lisp`). The shrine mended step by step, by flags on
+  `shrine.tmx`, its lotus door opened.
 - Tsukishiro's judge, who reads out what was taken on the way, as the
   stone frog hints at (`frog.lisp`): `elder-jar`, `shop-basket`,
   `tent-apples`, `dojo-jar`, `ben-cabbage`.
@@ -118,7 +120,7 @@ What the game can do that no map or list uses yet, to use where it fits:
   - Timed hits (Mario RPG): one window per skill, A as it lands (a
     first strike's too); stacks
     with crits and overkill; a small word and a sound.
-  - Mimic chests; weak roaming monsters fleeing from a strong party.
+  - Weak roaming monsters fleeing from a strong party.
 - Map:
   - Sounds louder near their source, for a waterfall location: an ambient
     loop whose volume follows the player's distance to a marked area.
@@ -150,6 +152,5 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 - Test on the hardware: display rotation and colour inversion.
 - Send frames to the display with DMA, so drawing and sending overlap.
-- Flipped and rotated tiles from Tiled.
 - Test sound on the hardware: volume, pops when starting, buffer size.
 - Volume setting in the menu.
