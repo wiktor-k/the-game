@@ -221,7 +221,10 @@
   (anim arms) (anim sap ink)
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
   (immune rock)
-  (on turn (when (chance 25) (say "Ink!") (sap 4)) (attack))
+  (on turn
+    (when (chance 25) (say "Ink!") (sap 4))
+    (when (chance 25) (tech pinwheel))
+    (attack))
   (on dead
     (drop question-seed 1) (drop sap-scroll 4) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
     (drop shrimp 50)))
@@ -276,8 +279,13 @@
 (monster owl "Owl" "Owl" (hp 36) (attack 12) (defense 4) (speed 14) (ap 12) (gold 8)
   (about "Wise, they say.")
   (anim swoop))
-(monster eye "Eye" "Eye" (hp 48) (attack 12) (defense 6) (speed 9) (ap 14) (gold 8)
-  (about "It sees you."))
+(monster eye "Eye" "Eye" (hp 40) (attack 16) (defense 4) (speed 12) (ap 34) (gold 20)
+  (about "Frail, but what it sees, it strikes.")
+  (sight 2)
+  (routine (face left) (wait 90) (face right) (wait 90) (face down) (wait 60))
+  (immune thunder)
+  (on turn (when (chance 60) (thunder 45)) (attack))
+  (on dead (drop question-seed 1) (drop eye-card 5) (drop thunder-scroll 8) (drop mind-scroll 8) (drop spring-water 20)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating.")

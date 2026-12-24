@@ -4,6 +4,20 @@
 (on interact
   (face player)
   (lock)
+  ; The soup she sent the shrine, eaten (shrine/tome.lisp): her pot back.
+  (when (and soup-eaten (has soup-pot))
+    (ask "My pot, and not a drop left! What did they say?"
+      ("It was hot."
+        (say "Hot! After all that road. Well! ...Well."))
+      ("Too much carrot."
+        (if errand-carrots
+          (say "Too much...? They were YOUR carrots!")
+          (say "Too much...? There's no such thing."))))
+    (take soup-pot)
+    (done soup)
+    (say "Here. Ben grew two of these, and he won't tell a soul how.")
+    (give (gold-turnip 2))
+    (end))
   ; What's going round, once a visit.
   (unless here:bens-wife-news
     (set here:bens-wife-news)
@@ -48,6 +62,15 @@
   (expect
     (and (has card-case) (has-card mouse-card) (has-card slime-card) (has-card larva-card)
       (has-card mushroom-card) (has-card bat-card))))
+
+(test "her soup pot, back from the shrine"
+  (set soup-eaten)
+  (give soup-pot)
+  (interact)
+  (answer "Too much carrot.")
+  (expect (said "no such thing"))
+  (expect (has gold-turnip 2))
+  (expect (not (has soup-pot))))
 
 (test "a friendly game"
   (interact)

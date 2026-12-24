@@ -8,6 +8,17 @@
       (when shrine-tome (break))
       (emote dizzy))))
 (on interact
+  (when (and shrine-tome (and (has soup-pot) (not soup-eaten)))
+    (lock)
+    (face player)
+    (say "Tome: Soup. Whose soup?")
+    (emote dots)
+    (wait 90)
+    (set soup-eaten)
+    (trigger supper)
+    (wait 90)
+    (say "Tome: ...Too much carrot." "Don't tell her that. Take her the pot, and tell her it was hot.")
+    (end))
   (if shrine-tome
     (do
       (face player)
@@ -30,5 +41,15 @@
   (join hana)
   (cast heal)
   (expect (said "Tsukishiro"))
+  (interact)
+  (expect (said "ladle")))
+
+(test "the soup from Hinoki, once"
+  (set shrine-tome)
+  (give soup-pot)
+  (interact)
+  (expect (said "Whose soup?"))
+  (expect (said "Too much carrot"))
+  (expect soup-eaten)
   (interact)
   (expect (said "ladle")))

@@ -14,6 +14,8 @@
   (say "Suzu: Sumire pushed this in after me. She said don't read it out loud. So I only read it quiet."
     "Something in the woods went quiet too.")
   (give call-scroll))
+; Soup, from Hinoki (tome.lisp).
+(on event supper (emote love))
 (on interact
   (face player)
   ; Out before she had it to give.

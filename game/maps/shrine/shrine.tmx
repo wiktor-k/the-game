@@ -246,10 +246,10 @@
    </properties>
    <point/>
   </object>
-  <object id="5" name="to-trail" x="192" y="464" width="48" height="16">
+  <object id="5" name="to-pass" x="192" y="464" width="48" height="16">
    <properties>
-    <property name="map" value="trail"/>
-    <property name="to" value="top"/>
+    <property name="map" value="shrine-pass"/>
+    <property name="to" value="descent"/>
    </properties>
   </object>
  </objectgroup>

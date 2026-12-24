@@ -23,3 +23,6 @@
   (wait 40)
   (say "Haru: The lotus shut before he came. An hour before. How did they know?"))
 (on cast else)
+
+; Soup, from Hinoki (tome.lisp).
+(on event supper (when shrine-haru (emote love)))

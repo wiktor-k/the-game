@@ -456,6 +456,9 @@
 (item silver-cup "Silver Cup" "Treasure/SilverCup.png" key
   "It smells of home.")
 
+(item soup-pot "Soup Pot" "Object/Pot.png" key
+  "From Hinoki, for the lotus shrine.")
+
 (item scale "Scales" "Treasure/Scale.png" key
   "The snake's money, a card's strength each."
   (most 250))

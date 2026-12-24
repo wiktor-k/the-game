@@ -529,10 +529,10 @@
    </properties>
    <point/>
   </object>
-  <object id="13" name="to-shrine" x="304" y="0" width="32" height="16">
+  <object id="13" name="to-pass" x="304" y="0" width="32" height="16">
    <properties>
-    <property name="map" value="shrine"/>
-    <property name="to" value="gate"/>
+    <property name="map" value="shrine-pass"/>
+    <property name="to" value="entrance"/>
    </properties>
   </object>
  </objectgroup>

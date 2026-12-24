@@ -13,7 +13,8 @@ examples: [`README.md`](README.md).
 - Maps sit in folders under `maps/`, one per location: `village/` (and
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow),
   `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
-  (the mountain trail, the lotus shrine, and it whole, remembered),
+  (the mountain trail, the pass with its view, the lotus shrine, and it
+  whole, remembered),
   `tsukishiro/` (so far a hall); the
   overworld at the top, with `frog.lisp`, the frog's script
   on maps in several of them. The id

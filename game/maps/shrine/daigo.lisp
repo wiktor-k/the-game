@@ -26,6 +26,9 @@
   (say "Daigo: He didn't break in. He bowed to me, and walked through. Like he'd done it a thousand times."))
 (on cast else)
 
+; Soup, from Hinoki (tome.lisp).
+(on event supper (when shrine-daigo (emote love)))
+
 (test "Care gets him up"
   (join hana)
   (interact)

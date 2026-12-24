@@ -1,10 +1,13 @@
-; Daichi, at Shiohama's gate.
+; Daichi, at Shiohama's gate. The soup Ben's wife sent the shrine came to
+; him, the wrong way: over to Tome (shrine/tome.lisp), then the pot back to
+; her (village/bens-wife.lisp).
 (on interact
   (face player)
-  ; What's going round, once a visit.
-  (when (and (and met-daichi shrine-sumire) (not here:daichi-news))
-    (set here:daichi-news)
-    (say "A pot of soup came by, for the lotus shrine. Wrong road! I sent it back. I had one spoon.")
+  (when (and shrine-sumire (not soup-sent))
+    (say "A pot of soup came by, for the lotus shrine, all the way from Hinoki. Wrong road! I kept it warm. I had one spoon.")
+    (set soup-sent)
+    (give soup-pot)
+    (errand soup "The soup pot" soup-pot "To the shrine, while it's warm.")
     (end))
   (if met-daichi
     (one-of
@@ -51,4 +54,8 @@
   (expect (said "Welcome"))
   (set shrine-sumire)
   (interact)
-  (expect (said "pot of soup")))
+  (expect (said "pot of soup"))
+  (expect (has soup-pot))
+  (expect (errand soup))
+  (interact)
+  (expect (not (said "pot of soup"))))

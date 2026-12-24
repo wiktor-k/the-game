@@ -113,10 +113,9 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 ## Later
 
-- Engine tests apart from the content: some still play the real game
-  (Rin gone from the dojo's first frame, the frog saving, the ambush
-  leading to its spot, each village water's own catch, no sneaking past
-  the rubble, a new game's good morning).
+- Tests apart from the content: a new game's good morning plays the real
+  `start.lisp`, and a few of the LSP's read `snake.lisp` and the maps'
+  names.
 
 - Battle:
   - Non-damaging skills master by uses.
