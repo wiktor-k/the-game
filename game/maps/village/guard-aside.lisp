@@ -2,6 +2,13 @@
 ; Cards, up for a game.
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:guard-news
+    (set here:guard-news)
+    (if shrine-sumire
+      (say "The elder's doubled the watch. That's me, twice.")
+      (when met-hana
+        (say "A fight on the bridge, on my watch? ...I watch the mine. It doesn't count."))))
   (if (has card-case)
     (ask "Standing here is dull. A game of cards?"
       ("Yes"

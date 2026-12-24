@@ -1,5 +1,12 @@
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:monk-news
+    (set here:monk-news)
+    (if shrine-sumire
+      (say "You've all come back standing straighter. That isn't my doing.")
+      (when met-hana
+        (say "Quick hands, and no anger in them. Somebody trained that ninja well, and long."))))
   (if (not (has gold-cup))
     (say "Something has been moving down the mine at night."
       "If you go, take this dojo's ring from the chest.")

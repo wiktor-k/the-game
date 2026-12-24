@@ -85,3 +85,16 @@
   (pick octopus)
   (pick kelp)
   (expect (and (has hot-pot) (not (has octopus)) (not (has kelp)))))
+
+(test "what she makes of Hana, the Amulet and the bells, once each"
+  (set got-allowance)
+  (set amulet-stolen)
+  (join rin)
+  (join hana)
+  (interact)
+  (expect (said "spare bowl"))
+  (expect (said "wanted to go home"))
+  (set shrine-sumire)
+  (interact)
+  (expect (said "went on without me"))
+  (expect (not (said "wanted to go home"))))

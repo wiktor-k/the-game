@@ -1,5 +1,12 @@
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:shopkeeper-news
+    (set here:shopkeeper-news)
+    (if shrine-sumire
+      (say "Tsukishiro? There's a trader from there, buys every old charm I get. Never haggles.")
+      (when met-hana
+        (say "A shrine maiden, in here? We don't get many. We don't get any."))))
   (say "Welcome! Have a look around.")
   ; Until the mine is safe, no traders come: only what the village makes.
   (if brought-gold-cup

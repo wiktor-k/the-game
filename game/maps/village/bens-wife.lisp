@@ -4,6 +4,13 @@
 (on interact
   (face player)
   (lock)
+  ; What's going round, once a visit.
+  (unless here:bens-wife-news
+    (set here:bens-wife-news)
+    (if shrine-sumire
+      (say "I've sent soup to the shrine. The long way round, the poor pot.")
+      (when met-hana
+        (say "That poor girl. Has she eaten? Nobody ever asks if they've eaten."))))
   (unless (has card-case)
     (if met-old-man
       (say "Ben gave you some of his yakitori? He must like you.")

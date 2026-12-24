@@ -12,6 +12,13 @@
 
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:miners-wife-news
+    (set here:miners-wife-news)
+    (if shrine-sumire
+      (say "Three notes, in my head since last night. You hear them too?")
+      (when met-hana
+        (say "That boom wasn't the mine, the other night. That was the river side."))))
   ; A rock scroll for the rubble, only while it's there and the party has
   ; none: one to read at the rubble, not to use up in battles.
   (unless rubble-cleared

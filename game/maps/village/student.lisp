@@ -11,6 +11,13 @@
 
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:student-news
+    (set here:student-news)
+    (if shrine-sumire
+      (say "Master says I've improved. A panda that's awake, he says.")
+      (when met-hana
+        (say "Did the ninja go like this? ...Or more like this?"))))
   (say "Hyah! Master says I hit like a sleepy panda.")
   (when (has card-case)
     (ask "I'm better at cards. Master even lent me his! A game?"

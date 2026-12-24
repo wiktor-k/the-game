@@ -45,6 +45,16 @@
     (say "Here's your allowance. Don't spend it all at once!")
     (give-money 200)
     (set got-allowance))
+  ; What she makes of it all, once each.
+  (when (and (in-party hana) (not mom-met-hana))
+    (set mom-met-hana)
+    (say "And who's this? Sit, dear, sit. There's always a spare bowl in this house."))
+  (when (and amulet-stolen (not mom-knows))
+    (set mom-knows)
+    (say "The amulet, stolen? ...Oh, never mind, dear. Your grandfather always said it wanted to go home."))
+  (when (and shrine-sumire (not mom-heard))
+    (set mom-heard)
+    (say "Those bells. I stopped humming last night, and they went on without me."))
   ; Cooking, once the Gold Cup is found: two things to put together.
   (when (has gold-cup) (done tell-mom))
   (if (has gold-cup)

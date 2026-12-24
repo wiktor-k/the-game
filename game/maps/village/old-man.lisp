@@ -1,5 +1,12 @@
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:ben-news
+    (set here:ben-news)
+    (if shrine-sumire
+      (say "The bells are back. Cabbages like them. Don't laugh.")
+      (when met-hana
+        (say "Half the hill came down across the river. Forty years I've looked at it, and never a pebble."))))
   (if (not met-old-man)
     (do
       (say "Ah, a visitor! I'm Ben. There's a bridge down south."

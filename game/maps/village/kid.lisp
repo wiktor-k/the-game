@@ -13,6 +13,13 @@
 
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:kid-news
+    (set here:kid-news)
+    (if shrine-sumire
+      (say "I can hear bells! Mama says they were always there. I never listened.")
+      (when met-hana
+        (say "Is it true a ninja exploded? Did he EXPLODE?"))))
   (say "I'm not allowed on the bridge alone!")
   (unless (has silver-cup)
     (say "...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river."

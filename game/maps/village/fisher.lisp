@@ -6,6 +6,13 @@
 
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (unless here:fisher-news
+    (set here:fisher-news)
+    (if shrine-sumire
+      (say "Those bells over the river went quiet. Then last night, there they were again.")
+      (when met-hana
+        (say "Somebody ran over that bridge like the river was on fire. Not a bite till noon."))))
   (if fed-fisher
     (do
       ; An errand: a warm stew, for gold.

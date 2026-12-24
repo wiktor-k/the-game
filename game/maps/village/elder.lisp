@@ -3,6 +3,14 @@
 (on interact
   (face player)
   (lock)
+  ; What he makes of it, once a visit.
+  (unless here:elder-news
+    (set here:elder-news)
+    (if shrine-sumire
+      (say "Alive, all of them? Ho! ...Ho."
+        "Tsukishiro. I'd hoped to be buried before I heard that name again.")
+      (when met-hana
+        (say "Tetsu, in Grod. If he asks about a sword, I'm out."))))
   (if got-permit
     (do
       (unless (has gold-cup)

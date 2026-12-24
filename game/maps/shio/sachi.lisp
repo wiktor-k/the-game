@@ -1,6 +1,10 @@
 ; Sachi, keeping the inn Nami-ya: a bed for 20 gold.
 (on interact
   (face player)
+  ; Who stayed here after the shrine.
+  (when (and shrine-sumire (not sachi-asked))
+    (set sachi-asked)
+    (say "Five men, one night. The old one laid an extra place at supper, and nobody sat there."))
   (ask "The Nami-ya. Bed and breakfast, 20 gold?"
     ("A bed, please."
       (if (>= (money) 20)
