@@ -503,11 +503,11 @@ offered only then. Up to 3 in a question; it's compiled once for each way
 they go, so each way needs 1 to 4 choices.
 
 ```lisp
-(ask "Going into that old mine? Want me to come along?"
+(ask "You're going down the old mine? Take me along!"
   ("Yes, join me!"
     (if (party-full)
       (say "Your party's full. Make some room and come back.")
-      (do (say "Just like old times! Lead the way.")
+      (do (say "Finally, something that hits back!")
           (join rin)
           (hide))))
   ("Not now."
@@ -888,7 +888,7 @@ member's; the script goes on. Names, in the order of the pack's
 ```lisp
 (emote alert rin)
 (wait 30)
-(say "Rin: Wait... footsteps!")
+(say "Rin: Sh! Somebody's running.")
 ```
 
 ## `notes`
