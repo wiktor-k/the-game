@@ -17,6 +17,7 @@ use crate::{
     battle::{Affinity, MonsterDef, Pose},
     birds::BirdDef,
     cards::CardDef,
+    duel::Rules,
     flute::{OnMap, SongDef, SongEffect},
     items::{
         Bad, Bait, Boost, CharacterDef, Curse, Effect, Gain, Growth, ItemDef, Only, Passive, Poses,

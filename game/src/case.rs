@@ -374,7 +374,8 @@ impl Giving {
                     let i = copies[at];
                     let gain = worth(cards, i);
                     cards.remove(usize::from(i));
-                    items::add(scales, gain);
+                    // It was checked that they fit.
+                    *scales = scales.saturating_add(gain);
                     (self.asking, self.which) = (None, None);
                     self.said.clear();
                     let _ = write!(self.said, "Got {gain} Scales.");
@@ -390,7 +391,7 @@ impl Giving {
             }
             if pressed.a {
                 let gain = worth(cards, copies[at]);
-                if *scales + gain > items::MAX_COUNT {
+                if gain > ITEMS[SCALE].most.saturating_sub(*scales) {
                     self.said.clear();
                     let _ = self.said.push_str("No room for more.");
                     self.which = None;
@@ -538,7 +539,7 @@ impl Redeeming {
                     self.asking = None;
                     cards.take_worst(card);
                     for item in CARDS[card].becomes {
-                        items::add(&mut inventory[usize::from(item)], 1);
+                        items::add(inventory, item.into(), 1);
                     }
                     self.said.clear();
                     let _ = write!(self.said, "Got {}.", yields(card));
@@ -555,7 +556,8 @@ impl Redeeming {
             let becomes = CARDS[card].becomes;
             let fits = |&item: &u16| {
                 let n = becomes.iter().filter(|&&i| i == item).count() as u8;
-                inventory[usize::from(item)] + n <= items::MAX_COUNT
+                let item = usize::from(item);
+                n <= ITEMS[item].most.saturating_sub(inventory[item])
             };
             let why = match () {
                 _ if cards.count(card) == 0 => "",
@@ -769,7 +771,7 @@ mod tests {
         assert_eq!((inventory[onigiri], inventory[fang]), (1, 1));
         // A full bag.
         cards.add(Card::plain(slime));
-        inventory[onigiri] = items::MAX_COUNT;
+        inventory[onigiri] = ITEMS[onigiri].most;
         redeeming.grid.cursor = slime;
         redeeming.update(A, &mut cards, &mut inventory, true);
         assert_eq!(redeeming.said, "No room for more.");

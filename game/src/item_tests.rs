@@ -103,7 +103,7 @@ static CARD_PLAYER: MapData = MapData {
                 who: "mira",
                 deck: &[1, 2, 3],
                 skill: (0, 0),
-                friendly: false,
+                rules: duel::Rules::KEEPS,
             },
             Op::End,
         ],
@@ -189,12 +189,20 @@ fn cards_change_hands() {
     let mut game = Game::with_map(Map::new(&CARD_PLAYER), Point::new(40, 38));
     let mira = save::hash(b"mira");
     let end = |game: &mut Game, outcome| {
-        game.duel = Some(Duel::new(&[1], &[], (0, 0, 0), false, &game.cards, &[], 1));
+        game.duel = Some(Duel::new(
+            &[1],
+            &[],
+            (0, 0, 0),
+            duel::Rules::KEEPS,
+            &game.cards,
+            &[],
+            1,
+        ));
         game.fight = Fight::Cards {
             who: "mira",
             deck: &[1],
             skill: (0, 0),
-            friendly: false,
+            rules: duel::Rules::KEEPS,
         };
         game.end_duel(outcome);
     };
@@ -617,6 +625,20 @@ fn heal_all_in_the_menu() {
     }
     tap(&mut game, A);
     assert_eq!(game.inventory[medipack], 1, "used at full HP");
+}
+
+/// The bag holds 99 of a kind, or as many as the item says: the snake's
+/// Scales come a row of cards at a time.
+#[test]
+fn the_bag_holds_so_many() {
+    let mut bag = [0; assets::ITEM_COUNT];
+    let onigiri = item_index("onigiri");
+    assert!(crate::items::add(&mut bag, onigiri, 99));
+    assert!(!crate::items::add(&mut bag, onigiri, 1));
+    assert!(crate::items::add(&mut bag, assets::SCALE, 90));
+    assert!(crate::items::add(&mut bag, assets::SCALE, 70));
+    assert!(!crate::items::add(&mut bag, assets::SCALE, 100));
+    assert_eq!((bag[onigiri], bag[assets::SCALE]), (99, 250));
 }
 
 /// Food doesn't reach the fallen; ginseng does, and only them.

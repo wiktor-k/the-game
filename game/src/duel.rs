@@ -121,6 +121,29 @@ pub fn grown(skill: Skill, most: Skill, wins: u8) -> Skill {
 pub fn window(deck: usize, wins: u8) -> usize {
     usize::from(wins / WINS_A_CARD).min(deck.saturating_sub(WINDOW))
 }
+
+/// The rules a game of cards is played by, any of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rules {
+    /// No card changes hands, nor do the player's learn anything.
+    pub friendly: bool,
+    /// Both hands are shown.
+    pub open: bool,
+    /// After a draw it goes on, each with the cards that are theirs on the
+    /// board, till someone wins.
+    pub sudden_death: bool,
+}
+
+#[cfg(test)]
+impl Rules {
+    /// Cards change hands, nothing else.
+    pub const KEEPS: Rules = Rules {
+        friendly: false,
+        open: false,
+        sudden_death: false,
+    };
+}
+
 /// Cards opponents won, to win back: by a hash of who (`save::hash`).
 pub type Taken = heapless::Vec<(u32, Card), TAKEN>;
 
@@ -183,12 +206,11 @@ enum Ask {
 
 pub struct Duel {
     skill: Skill,
-    /// Against a hand stronger than its own: see [`Skill`]. Only in an
-    /// open game, where they see the player's cards.
+    /// Weighing the player's cards, against a hand stronger than their
+    /// own, or at their best: see [`Skill`]. Only in an open game, where
+    /// they see them.
     wary: bool,
-    /// An open game: the hands are shown (none are yet).
-    open: bool,
-    friendly: bool,
+    rules: Rules,
     phase: Phase,
     grid: Grid,
     /// Choosing which of a kind to play, those with arrows or levels of
@@ -212,6 +234,8 @@ pub struct Duel {
     /// The next of `events` to show.
     next: usize,
     turn: Side,
+    /// Who went first.
+    first: Side,
     /// The card in the player's hand being played.
     held: usize,
     /// Where it would go, or which card to take.
@@ -233,6 +257,17 @@ pub struct Duel {
 }
 
 impl Duel {
+    /// Ends it so, for a script's test: won, lost or, with neither, drawn.
+    #[cfg(test)]
+    pub fn decide(&mut self, won: Option<bool>) {
+        self.result = match won {
+            Some(true) => Outcome::Won(None),
+            Some(false) => Outcome::Lost(None),
+            None => Outcome::Draw,
+        };
+        self.done = true;
+    }
+
     /// Whether the copies of a kind are up, to choose which to play.
     pub fn choosing(&self) -> bool {
         self.which.is_some()
@@ -251,7 +286,7 @@ impl Duel {
         deck: &[u16],
         won: &[Card],
         (skill, most, wins): (Skill, Skill, u8),
-        friendly: bool,
+        rules: Rules,
         owned: &Collection,
         last: &[(u8, u8)],
         mut rng: u32,
@@ -303,8 +338,7 @@ impl Duel {
         let mut duel = Duel {
             skill,
             wary: false,
-            open: false,
-            friendly,
+            rules,
             phase: Phase::Pick,
             grid: Grid::default(),
             which: None,
@@ -318,6 +352,7 @@ impl Duel {
             events: Events::new(),
             next: 0,
             turn: Side::You,
+            first: Side::You,
             held: 0,
             square: 0,
             last: 0,
@@ -383,7 +418,7 @@ impl Duel {
     /// The experience each of the player's cards gains: by its place in
     /// their cards, see [`Placed::id`]. None in a friendly game.
     pub fn gains(&self) -> &[(u8, u8)] {
-        match self.friendly {
+        match self.rules.friendly {
             true => &[],
             false => &self.gains,
         }
@@ -547,24 +582,62 @@ impl Duel {
     fn start(&mut self) {
         self.picked = self.yours.iter().map(|p| (p.card, p.level())).collect();
         self.gains = self.yours.iter().map(|p| (p.id, 1)).collect();
-        let strength = |hand: &[Placed]| hand.iter().map(|p| u32::from(p.strength)).sum::<u32>();
-        self.wary = self.open && strength(&self.yours) > strength(&self.theirs);
-        self.board = Board::random(&mut self.rng);
-        self.shown = self.board.clone();
-        self.turn = if roll(&mut self.rng).is_multiple_of(2) {
-            Side::You
-        } else {
-            Side::Them
+        let first = match roll(&mut self.rng).is_multiple_of(2) {
+            true => Side::You,
+            false => Side::Them,
         };
-        match self.turn {
+        match first {
             Side::You => self.say(format_args!("You go first.")),
             Side::Them => self.say(format_args!("They go first.")),
         }
-        // Who goes first shows, then it's their turn.
-        self.turn = self.turn.other();
+        self.deal(first);
+    }
+
+    /// The hands on a new board, `first` to go once what's said was up a
+    /// moment.
+    fn deal(&mut self, first: Side) {
+        let strength = |hand: &[Placed]| hand.iter().map(|p| u32::from(p.strength)).sum::<u32>();
+        let stronger = strength(&self.yours) > strength(&self.theirs);
+        self.wary = self.rules.open && (stronger || self.skill >= 3);
+        self.board = Board::random(&mut self.rng);
+        self.shown = self.board.clone();
+        self.first = first;
+        // Its turn comes after what shows.
+        self.turn = first.other();
         (self.phase, self.ticks) = (Phase::Show, FIRST);
         self.events.clear();
         self.next = 0;
+    }
+
+    /// Sudden death, after a draw: each picks up the cards that are theirs
+    /// on the board, whoever's they were, and whoever went second goes
+    /// first. A blocker, no one's there, goes back to whoever played it.
+    fn redeal(&mut self) {
+        for at in 0..SQUARES {
+            let Some(mut card) = self.board.card(at) else {
+                continue;
+            };
+            if card.blocks() {
+                card.side = card.owner;
+            }
+            // Two blockers of one side's may make that six: the other
+            // side's short of one then.
+            if let Err(mut card) = self.hand_of(card.side).push(card) {
+                card.side = card.side.other();
+                let _ = self.hand_of(card.side).push(card);
+            }
+        }
+        (self.held, self.square, self.result) = (0, 0, Outcome::Playing);
+        self.say(format_args!("Sudden death!"));
+        self.deal(self.first.other());
+    }
+
+    /// The cards `side` holds.
+    fn hand_of(&mut self, side: Side) -> &mut heapless::Vec<Placed, HAND> {
+        match side {
+            Side::You => &mut self.yours,
+            Side::Them => &mut self.theirs,
+        }
     }
 
     /// Left and right choose a card in the hand, A picks it up.
@@ -684,9 +757,12 @@ impl Duel {
     fn finish(&mut self) -> Option<Sfx> {
         let (you, them) = (self.board.count(Side::You), self.board.count(Side::Them));
         self.phase = Phase::Over;
-        // What the game taught the player's cards, on the board: a level
-        // up sparkles.
-        let gains: heapless::Vec<(u8, u8), HAND> = self.gains().iter().copied().collect();
+        // What the game taught the player's cards, on the board, once it's
+        // over: a level up sparkles.
+        let mut gains: heapless::Vec<(u8, u8), HAND> = self.gains().iter().copied().collect();
+        if you == them && self.rules.sudden_death {
+            gains.clear();
+        }
         for (id, gain) in gains {
             let at =
                 (0..SQUARES).find(|&at| matches!(self.shown.0[at], Square::Card(p) if p.id == id));
@@ -762,7 +838,11 @@ impl Duel {
     /// game the winner takes them all.
     fn settle(&mut self) -> Option<Sfx> {
         match self.result {
-            _ if self.friendly => self.done = true,
+            Outcome::Draw if self.rules.sudden_death => {
+                self.redeal();
+                return Some(Sfx::Open);
+            }
+            _ if self.rules.friendly => self.done = true,
             Outcome::Won(_) if self.board.count(Side::Them) == 0 => {
                 self.result = Outcome::WonAll;
                 self.phase = Phase::Taken;
@@ -866,13 +946,17 @@ impl Duel {
     fn draw_table<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
         ui::backdrop(d, &Rectangle::new(Point::zero(), Size::new(120, 120)))?;
         self.draw_board(d)?;
-        // Their hand face down on top, the player's below.
+        // Their hand on top, face down unless it's an open game, the
+        // player's below.
         let n = self.theirs.len() as i32;
         let step = BACK as i32 + 2;
         let first = 60 - (n * step - 2) / 2;
-        for i in 0..n {
+        for (i, &card) in (0..).zip(&self.theirs) {
             let at = Point::new(first + i * step, 1);
-            cards::draw_back(d, at, Size::new(BACK, BACK))?;
+            match self.rules.open {
+                true => cards::draw_face(d, card, at, BACK)?,
+                false => cards::draw_back(d, at, Size::new(BACK, BACK))?,
+            }
         }
         // The card being played is lifted over its shadow; while choosing,
         // an arrow bobs over it: the player's turn.
@@ -1211,6 +1295,11 @@ mod tests {
         repeat: false,
     };
     const A: Buttons = Buttons { a: true, ..NONE };
+    const KEEPS: Rules = Rules::KEEPS;
+    const FRIENDLY: Rules = Rules {
+        friendly: true,
+        ..KEEPS
+    };
     const B: Buttons = Buttons { b: true, ..NONE };
     const RIGHT: Buttons = Buttons {
         right: true,
@@ -1268,7 +1357,7 @@ mod tests {
         let mut owned = plain_cards();
         owned.add(plain);
         owned.add(best);
-        let mut duel = Duel::new(&[5], &[], (0, 0, 0), true, &owned, &[], 1);
+        let mut duel = Duel::new(&[5], &[], (0, 0, 0), FRIENDLY, &owned, &[], 1);
         duel.update(RIGHT, &owned);
         assert_eq!(duel.update(A, &owned).1, Some(Sfx::Open));
         assert_eq!(duel.which, Some((1, 0)));
@@ -1284,7 +1373,7 @@ mod tests {
         // turned; the one a point short of a level up sparkles with it.
         let mut owned = owned;
         owned.0[1].exp = cards::LEVELS[0] - 1;
-        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], (0, 0, 0), false, &owned, &[], 4);
+        let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], (0, 0, 0), KEEPS, &owned, &[], 4);
         play_out(&mut duel, &owned);
         let levelled = |&at: &usize| matches!(duel.shown.0[at], Square::Card(p) if p.id == 1 && p.level() == 1);
         assert!(
@@ -1315,7 +1404,7 @@ mod tests {
     #[test]
     fn picking_a_hand() {
         let owned = owned();
-        let mut duel = Duel::new(&[5, 6], &[], (0, 0, 0), true, &owned, &[], 1);
+        let mut duel = Duel::new(&[5, 6], &[], (0, 0, 0), FRIENDLY, &owned, &[], 1);
         duel.update(A, &owned);
         duel.update(A, &owned);
         assert_eq!(
@@ -1340,7 +1429,7 @@ mod tests {
             &[5],
             &[],
             (0, 0, 0),
-            true,
+            FRIENDLY,
             &owned,
             &[(0, BEST), (0, BEST), (1, BEST), (1, BEST)],
             1,
@@ -1360,7 +1449,7 @@ mod tests {
             &[5],
             &[],
             (0, 0, 0),
-            true,
+            FRIENDLY,
             &owned,
             &[(0, BEST), (0, BEST), (1, BEST)],
             1,
@@ -1372,7 +1461,7 @@ mod tests {
             &[5],
             &[],
             (0, 0, 0),
-            true,
+            FRIENDLY,
             &owned,
             &[(0, BEST), (0, BEST), (1, BEST), (1, BEST), (2, BEST)],
             1,
@@ -1385,7 +1474,7 @@ mod tests {
             &[5],
             &[],
             (0, 0, 0),
-            true,
+            FRIENDLY,
             &owned,
             &[(0, BEST), (0, BEST), (0, BEST), (1, BEST), (7, BEST)],
             1,
@@ -1396,7 +1485,15 @@ mod tests {
         // enough.
         let mut theirs: heapless::Vec<u8, HAND> = duel.theirs.iter().map(|p| p.card).collect();
         assert_eq!(&theirs[..], &[5; HAND], "too small a deck repeats");
-        let duel = Duel::new(&[5, 6, 7, 8, 9, 3, 4], &[], (0, 0, 0), true, &owned, &[], 1);
+        let duel = Duel::new(
+            &[5, 6, 7, 8, 9, 3, 4],
+            &[],
+            (0, 0, 0),
+            FRIENDLY,
+            &owned,
+            &[],
+            1,
+        );
         theirs = duel.theirs.iter().map(|p| p.card).collect();
         theirs.sort_unstable();
         assert!(theirs.windows(2).all(|w| w[0] != w[1]), "{theirs:?}");
@@ -1407,7 +1504,7 @@ mod tests {
                 &[5, 6, 7, 8, 9, 3, 4],
                 &won,
                 (0, 0, 0),
-                true,
+                FRIENDLY,
                 &owned,
                 &[],
                 seed,
@@ -1422,26 +1519,26 @@ mod tests {
         owned.add(Card::plain(usize::from(unique)));
         let deck = [u16::from(unique), 5, 6];
         for seed in 1..20 {
-            let duel = Duel::new(&deck, &[], (0, 0, 0), true, &owned, &[], seed);
+            let duel = Duel::new(&deck, &[], (0, 0, 0), FRIENDLY, &owned, &[], seed);
             assert!(
                 duel.theirs.iter().all(|p| p.card != unique),
                 "played the one of a kind"
             );
         }
         let won = [Card::plain(usize::from(unique))];
-        let duel = Duel::new(&deck, &won, (0, 0, 0), true, &owned, &[], 1);
+        let duel = Duel::new(&deck, &won, (0, 0, 0), FRIENDLY, &owned, &[], 1);
         assert!(
             duel.theirs.iter().any(|p| p.card == unique),
             "can't be won back"
         );
-        let duel = Duel::new(&deck[..1], &[], (0, 0, 0), true, &owned, &[], 1);
+        let duel = Duel::new(&deck[..1], &[], (0, 0, 0), FRIENDLY, &owned, &[], 1);
         assert!(
             duel.theirs.iter().all(|p| p.card == unique),
             "nothing to play"
         );
         owned.0.retain(|c| c.card != unique);
         let played = (1..20).any(|seed| {
-            let duel = Duel::new(&deck, &[], (0, 0, 0), true, &owned, &[], seed);
+            let duel = Duel::new(&deck, &[], (0, 0, 0), FRIENDLY, &owned, &[], seed);
             duel.theirs.iter().any(|p| p.card == unique)
         });
         assert!(played, "not played even before the player has it");
@@ -1453,7 +1550,7 @@ mod tests {
     fn a_new_level_twinkles() {
         let mut owned = Collection::default();
         owned.add(Card::plain(3));
-        let mut duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[(3, BEST)], 1);
+        let mut duel = Duel::new(&[1], &[], (0, 0, 0), FRIENDLY, &owned, &[(3, BEST)], 1);
         let card = |exp: u8, kind: usize| {
             Card {
                 exp,
@@ -1481,7 +1578,7 @@ mod tests {
             ..Card::plain(3)
         });
         let level = |last: u8| {
-            let duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[(3, last)], 1);
+            let duel = Duel::new(&[1], &[], (0, 0, 0), FRIENDLY, &owned, &[(3, last)], 1);
             duel.yours[0].level()
         };
         assert_eq!([0, 1, BEST, 2].map(level), [0, 1, 1, 1]);
@@ -1504,7 +1601,7 @@ mod tests {
     #[test]
     fn the_best_to_take_first() {
         let owned = Collection::default();
-        let mut duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[], 1);
+        let mut duel = Duel::new(&[1], &[], (0, 0, 0), FRIENDLY, &owned, &[], 1);
         let card = |kind: usize, arrows: u8| Placed {
             arrows,
             ..Card::plain(kind).placed(Side::Them, Placed::NONE)
@@ -1536,7 +1633,7 @@ mod tests {
             ..Card::plain(3)
         });
         let best = owned.best(3).unwrap();
-        let duel = Duel::new(&[1], &[], (0, 0, 0), true, &owned, &[(3, BEST)], 1);
+        let duel = Duel::new(&[1], &[], (0, 0, 0), FRIENDLY, &owned, &[(3, BEST)], 1);
         assert_eq!(duel.yours[0].strength, best.strength());
         let shown = duel.best_left(&owned, 3).unwrap();
         assert!(
@@ -1580,7 +1677,7 @@ mod tests {
             .collect();
         deck.sort_by_key(|&c| core::cmp::Reverse(CARDS[usize::from(c)].strength));
         let strongest = |wins: u8| {
-            let duel = Duel::new(&deck, &[], (0, 0, wins), true, &owned, &[], 1);
+            let duel = Duel::new(&deck, &[], (0, 0, wins), FRIENDLY, &owned, &[], 1);
             (duel.theirs.iter())
                 .map(|p| CARDS[usize::from(p.card)].strength)
                 .max()
@@ -1602,7 +1699,7 @@ mod tests {
                 &[5, 6, 7, 8, 9],
                 &[],
                 (skill, skill, skill),
-                true,
+                FRIENDLY,
                 &owned,
                 &[],
                 seed,
@@ -1630,14 +1727,16 @@ mod tests {
     }
 
     /// In an open game, against a stronger hand than their own they're
-    /// wary, else not; not seeing the player's cards, never.
+    /// wary, else only the best of them; not seeing the player's cards,
+    /// never.
     #[test]
     fn wary_of_a_stronger_hand() {
         // The player has five skulls, strength 4.
         let owned = plain(&[9], 5);
-        let wary = |deck: &[u16], open: bool| {
-            let mut duel = Duel::new(deck, &[], (2, 2, 2), false, &owned, &[], 1);
-            duel.open = open;
+        let wary = |deck: &[u16], skill: Skill, open: bool| {
+            let skill = (skill, skill, 2);
+            let rules = Rules { open, ..KEEPS };
+            let mut duel = Duel::new(deck, &[], skill, rules, &owned, &[], 1);
             for _ in 0..100 {
                 if duel.phase != Phase::Pick {
                     break;
@@ -1653,15 +1752,16 @@ mod tests {
             assert_ne!(duel.phase, Phase::Pick, "still picking");
             duel.wary
         };
-        assert!(wary(&[0, 1, 2], true), "against mice and slimes");
-        assert!(!wary(&[9, 10], true), "against skulls and flams");
-        assert!(!wary(&[0, 1, 2], false), "seeing the player's cards");
+        assert!(wary(&[0, 1, 2], 2, true), "against mice and slimes");
+        assert!(!wary(&[9, 10], 2, true), "against skulls and flams");
+        assert!(wary(&[9, 10], 3, true), "the best of them");
+        assert!(!wary(&[0, 1, 2], 3, false), "seeing the player's cards");
     }
 
     /// A finished game, `you` of the board's cards the player's.
     fn over(you: usize) -> Duel {
         let owned = owned();
-        let mut duel = Duel::new(&[5], &[], (2, 2, 2), false, &owned, &[], 9);
+        let mut duel = Duel::new(&[5], &[], (2, 2, 2), KEEPS, &owned, &[], 9);
         duel.board = Board::new(&[]);
         for (at, square) in duel.board.0.iter_mut().enumerate().take(2 * HAND) {
             let owner = if at % 2 == 0 { Side::You } else { Side::Them };
@@ -1672,6 +1772,72 @@ mod tests {
         duel.shown = duel.board.clone();
         duel.finish();
         duel
+    }
+
+    /// Sudden death: a draw's no end. Each plays on with the cards that are
+    /// theirs on the board, the other side first, till someone wins; what's
+    /// won in the end are cards that weren't the winner's to begin with.
+    #[test]
+    fn a_draw_goes_on_in_sudden_death() {
+        let owned = owned();
+        let sudden = |friendly: bool| {
+            let mut duel = over(HAND);
+            assert_eq!(duel.result, Outcome::Draw);
+            duel.rules = Rules {
+                friendly,
+                sudden_death: true,
+                ..KEEPS
+            };
+            duel.yours.clear();
+            duel.theirs.clear();
+            duel.first = Side::Them;
+            assert_eq!(duel.update(A, &owned).0, Outcome::Playing);
+            duel
+        };
+        let mut duel = sudden(false);
+        assert_eq!(duel.message, "Sudden death!");
+        // The first five squares are the player's, two of them once theirs.
+        let hand = |cards: &[Placed]| cards.iter().map(|p| p.card).collect::<std::vec::Vec<_>>();
+        assert_eq!(hand(&duel.yours), [0, 1, 2, 3, 4]);
+        assert_eq!(hand(&duel.theirs), [0, 1, 2, 3, 4]);
+        assert!(duel.yours.iter().all(|p| p.side == Side::You));
+        assert!(duel.theirs.iter().all(|p| p.side == Side::Them));
+        let taken = duel.yours.iter().filter(|p| p.owner == Side::Them);
+        assert_eq!(taken.count(), 2);
+        assert_eq!(
+            duel.board.count(Side::You) + duel.board.count(Side::Them),
+            0
+        );
+        // The player goes first now; played on, someone wins.
+        let mut outcome = Outcome::Playing;
+        for _ in 0..20_000 {
+            if duel.phase == Phase::Choose {
+                assert!(!duel.yours.is_empty());
+                duel.play_as(1);
+            }
+            outcome = duel.update(A, &owned).0;
+            if outcome != Outcome::Playing {
+                break;
+            }
+        }
+        assert!(
+            !matches!(outcome, Outcome::Playing | Outcome::Draw),
+            "{outcome:?}"
+        );
+        assert_eq!(sudden(true).message, "Sudden death!", "friendly too");
+        // A blocker goes back to who played it.
+        let mut duel = over(HAND);
+        duel.yours.clear();
+        duel.theirs.clear();
+        let rock = CARDS.iter().position(|c| c.strength == 0).unwrap();
+        for at in [0, 9] {
+            let owner = if at == 0 { Side::Them } else { Side::You };
+            duel.board.0[at] = Square::Card(Placed::of(rock, owner));
+        }
+        duel.redeal();
+        assert_eq!((duel.yours.len(), duel.theirs.len()), (HAND, HAND));
+        let blocks = |hand: &[Placed]| hand.iter().filter(|p| p.blocks()).count();
+        assert_eq!((blocks(&duel.yours), blocks(&duel.theirs)), (1, 1));
     }
 
     #[test]

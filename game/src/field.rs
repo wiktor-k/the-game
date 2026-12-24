@@ -133,7 +133,7 @@ impl Game {
         self.inventory[item] -= 1;
         match gain {
             Gain::Item(got) => {
-                items::add(&mut self.inventory[got], 1);
+                items::add(&mut self.inventory, got, 1);
             }
             Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
             Gain::Cards => return,

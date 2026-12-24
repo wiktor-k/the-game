@@ -147,3 +147,10 @@
     "Blocks a square, like a rock."
     unique
     (becomes ore ore)))
+
+; Prizes: only ever won.
+(row prize (scales 20)
+  (card ryujin-card "Ryujin" "Ryujin" (strength 10) (arrows n ne e se sw w nw)
+    "King under the sea. Whoever wins the Shio Cup holds it, and there's only the one."
+    unique
+    (becomes mirror-scroll petal-scroll)))

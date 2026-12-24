@@ -18,6 +18,8 @@ pub struct ItemDef {
     /// A weapon as held when striking: four square frames, pointing down,
     /// up, left and right, with the handle in the middle.
     pub in_hand: Option<&'static Sheet>,
+    /// The most the bag holds of it.
+    pub most: u8,
     /// What shops ask for it; they buy it back for half.
     pub price: Option<u16>,
     /// Hidden, for weapons: added chance in a hundred of a critical hit.
@@ -457,9 +459,6 @@ impl ItemDef {
     }
 }
 
-/// Most of one item the player can carry.
-pub const MAX_COUNT: u8 = 99;
-
 /// One of `choices` by how often, out of their sum; a card only with the
 /// Cards to keep it in (`case`).
 pub fn pick(choices: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<Gain> {
@@ -475,10 +474,12 @@ pub fn pick(choices: &[(Gain, u8)], case: bool, rng: &mut u32) -> Option<Gain> {
     None
 }
 
-/// Adds `n` to how many there are of an item or card, `count`, up to
-/// [`MAX_COUNT`].
-pub fn add(count: &mut u8, n: u8) {
-    *count = count.saturating_add(n).min(MAX_COUNT);
+/// Puts `n` of `item` in the bag, as many as fit, see [`ItemDef::most`];
+/// whether they all did.
+pub fn add(inventory: &mut [u8], item: usize, n: u8) -> bool {
+    let room = ITEMS[item].most.saturating_sub(inventory[item]);
+    inventory[item] += n.min(room);
+    n <= room
 }
 
 /// Short text shown after using an item.
@@ -738,8 +739,7 @@ impl Stats {
         let Some(item) = self.gear[slot as usize].take() else {
             return false;
         };
-        let count = &mut inventory[usize::from(item)];
-        add(count, 1);
+        add(inventory, item.into(), 1);
         // The HP and MP it gave go with it.
         (self.hp, self.mp) = (self.hp.min(self.most_hp()), self.mp.min(self.most_mp()));
         true

@@ -614,7 +614,7 @@ impl Stats {
         }
         if let Some(had) = had {
             self.set_ap(n, 0);
-            crate::items::add(&mut inventory[had], 1);
+            crate::items::add(inventory, had, 1);
         }
         self.scrolls[n] = scroll.map(|scroll| {
             inventory[scroll] -= 1;
@@ -644,7 +644,7 @@ impl Stats {
     /// out what was there, its progress lost, back into `inventory`.
     pub fn purify(&mut self, inventory: &mut [u8], scroll: Option<usize>) {
         if let Some(had) = self.charm.take() {
-            crate::items::add(&mut inventory[usize::from(had.scroll)], 1);
+            crate::items::add(inventory, had.scroll.into(), 1);
         }
         self.charm = scroll.map(|scroll| {
             inventory[scroll] -= 1;

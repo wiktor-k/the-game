@@ -81,6 +81,8 @@ pub enum Does {
     Wound(u16),
     Sleep,
     Fight(bool),
+    /// The game of cards up is over so; `None`, a draw.
+    Cards(Option<bool>),
     FullHp(bool),
     Foes(u8, bool),
     Offers(&'static str, bool),
@@ -346,6 +348,12 @@ impl Play {
                     self.tap(button(A));
                 }
                 Err("the fight never ended".into())
+            }
+            Does::Cards(won) => {
+                let duel = self.game.duel.as_mut().ok_or("no game of cards")?;
+                duel.decide(won);
+                self.tick(Buttons::default());
+                self.read_on()
             }
             Does::Sleep => {
                 let player = &self.game.player;

@@ -555,7 +555,7 @@ fn shop(
             .max_by_key(|&(i, _)| worth(Some(usize::from(i)), slots_first));
         let Some((item, price)) = upgrade else { break };
         *gold -= u32::from(price);
-        crate::items::add(&mut bag[usize::from(item)], 1);
+        crate::items::add(bag, item.into(), 1);
         outfit(party, bag, slots_first);
     }
     let Buying::Supplies { heal, mp } = player.buying else {
@@ -581,7 +581,7 @@ fn shop(
         };
         while had(bag) < u32::from(keep) && u32::from(price) <= *gold {
             *gold -= u32::from(price);
-            crate::items::add(&mut bag[usize::from(item)], 1);
+            crate::items::add(bag, item.into(), 1);
         }
     }
 }
@@ -657,7 +657,7 @@ fn journey(
     }
     let mut bag = [0; ITEM_COUNT];
     for &i in &way.items {
-        crate::items::add(&mut bag[usize::from(i)], 1);
+        crate::items::add(&mut bag, i.into(), 1);
     }
     let mut gold = way.gold;
     let slots_first = player.gear != Gear::Power;

@@ -9,6 +9,7 @@ use crate::{
     assets::{CARD_CASE, CHATTER, SCRIPT_WARPS, SFX_ALL, SPROUT, Sfx, Sheet, WEEDS, Warp},
     battle::Pose,
     dialogue::{Dialogue, MAX_CHOICES},
+    duel::Rules,
     items::{self, Party, Poses, SLOTS, Spell, Stats, cursed},
     journal::Journal,
     map::{Map, TILE},
@@ -439,7 +440,7 @@ pub enum Op {
         /// How well they play at first, and at most, as they grow with
         /// wins against them.
         skill: (u8, u8),
-        friendly: bool,
+        rules: Rules,
     },
 }
 
@@ -483,7 +484,7 @@ pub enum Fight {
         /// How well they play at first, and at most, as they grow with
         /// wins against them.
         skill: (u8, u8),
-        friendly: bool,
+        rules: Rules,
     },
     /// Whether the party won (`Some(true)`) or lost: neither if it ran
     /// away, backed out of cards or drew.
@@ -1328,7 +1329,11 @@ impl Npc {
                 Op::Set(flag) => world.flags[usize::from(flag)] = true,
                 Op::Clear(flag) => world.flags[usize::from(flag)] = false,
                 Op::Give(item, count) => {
-                    items::add(&mut world.inventory[usize::from(item)], count);
+                    if !items::add(world.inventory, item.into(), count) {
+                        let _ = world
+                            .traps
+                            .push("give: no room for all of it, the rest is lost");
+                    }
                     *world.given = Some(usize::from(item));
                 }
                 Op::GiveCard(card, count) if world.inventory[CARD_CASE] > 0 => {
@@ -1718,7 +1723,7 @@ impl Npc {
                     who,
                     deck,
                     skill,
-                    friendly,
+                    rules,
                 } => {
                     if world.dialogue.is_some() || *world.fight != Fight::None {
                         thread.pc -= 1;
@@ -1732,7 +1737,7 @@ impl Npc {
                         who,
                         deck,
                         skill,
-                        friendly,
+                        rules,
                     };
                     thread.wait = Wait::Fight;
                 }

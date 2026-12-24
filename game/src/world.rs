@@ -465,7 +465,9 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 }
                 Op::Give(item, _) => path.gains.push(Gain::Item(item)),
                 Op::GiveCard(card, _) => path.gains.push(Gain::Card(card)),
-                Op::Cards { who, friendly, .. } => path.gains.push(Gain::Duel(who, friendly)),
+                Op::Cards { who, rules, .. } => {
+                    path.gains.push(Gain::Duel(who, rules.friendly));
+                }
                 Op::GiveGold(n) => {
                     path.gains.push(Gain::Gold);
                     if let crate::npc::Num::Int(n) = n {
@@ -1102,7 +1104,7 @@ pub(crate) struct CardGame {
     pub deck: &'static [u16],
     /// How well they play at first, and at most.
     pub skill: (u8, u8),
-    pub friendly: bool,
+    pub rules: crate::duel::Rules,
     /// The round it's first played in.
     pub round: usize,
     /// The cards the party has by then, one of each kind: given, found in
@@ -1125,14 +1127,16 @@ pub(crate) fn card_games() -> Vec<CardGame> {
                 continue;
             };
             let ops = assets::MAPS[rule.map].npcs[rule.npc].ops;
-            let Some(&Op::Cards { deck, skill, .. }) = ops.iter().find(
-                |op| matches!(op, Op::Cards { who: w, friendly: f, .. } if *w == who && *f == friendly),
+            let Some(&Op::Cards {
+                deck, skill, rules, ..
+            }) = ops.iter().find(
+                |op| matches!(op, Op::Cards { who: w, rules, .. } if *w == who && rules.friendly == friendly),
             ) else {
                 continue;
             };
             match games
                 .iter_mut()
-                .find(|g| (g.who, g.friendly) == (who, friendly))
+                .find(|g| (g.who, g.rules.friendly) == (who, friendly))
             {
                 Some(game) if game.round <= round => {}
                 Some(game) => game.round = round,
@@ -1140,7 +1144,7 @@ pub(crate) fn card_games() -> Vec<CardGame> {
                     who,
                     deck,
                     skill,
-                    friendly,
+                    rules,
                     round,
                     cards: Vec::new(),
                 }),
@@ -1151,7 +1155,7 @@ pub(crate) fn card_games() -> Vec<CardGame> {
         let had = have.cards.iter().filter(|&(_, &got)| got <= game.round);
         game.cards = had.map(|(&c, _)| c).collect();
     }
-    games.sort_by_key(|g| (g.round, g.who, g.friendly));
+    games.sort_by_key(|g| (g.round, g.who, g.rules.friendly));
     games
 }
 

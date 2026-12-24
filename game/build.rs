@@ -656,13 +656,14 @@ fn main() {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
             item.description,
             item.price,
+            item.most,
             item.critical,
             item.kill,
             item.counter,
@@ -2910,6 +2911,7 @@ fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Result<S
             TestDoes::Wound(hp) => Ok(format!("Does::Wound({hp})")),
             TestDoes::Sleep => Ok("Does::Sleep".into()),
             TestDoes::Fight(win) => Ok(format!("Does::Fight({win})")),
+            TestDoes::Cards(won) => Ok(format!("Does::Cards({won:?})")),
             TestDoes::FullHp(want) => Ok(format!("Does::FullHp({want})")),
             TestDoes::Foes(n, want) => Ok(format!("Does::Foes({n}, {want})")),
             TestDoes::Offers(text, want) => Ok(format!("Does::Offers({text:?}, {want})")),

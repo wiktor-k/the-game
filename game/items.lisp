@@ -51,6 +51,8 @@
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
 ; - price: optional; what shops ask for it, and they buy it back for half.
+; - (most n): optional, 99 if not, 250 at most: how many the bag holds; the
+;   rest is lost.
 ; - (teaches skill): for a scroll, the skill from skills.lisp it teaches in a
 ;   weapon's slot. Burned into an accessory, it helps while that's worn: one
 ;   teaching more of a stat, HP or MP gives as much of it, another what its
@@ -422,7 +424,8 @@
   "It smells of home.")
 
 (item scale "Scales" "Treasure/Scale.png" key
-  "The snake's money, a card's strength each.")
+  "The snake's money, a card's strength each."
+  (most 250))
 
 (item card-case "Cards" "Object/Cards.png" key
   "All your cards. Use it to look through them.")

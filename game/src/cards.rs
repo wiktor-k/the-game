@@ -625,11 +625,11 @@ impl Board {
 /// How well an opponent plays, 0 to 3: at random; mostly the move that
 /// flips the most; always that; that, and not leaving its cards open.
 ///
-/// Against a hand stronger than its own it's wary: from 1 up it guards its
-/// cards that are one of a kind, playing them when the player has one card
-/// left to answer with (its last or second to last), where they're hard to
-/// take, and taking them back before anything else; at 3 it also weighs the
-/// player's best answer to each move.
+/// In an open game, against a hand stronger than its own, or at 3 any, it's
+/// wary: from 1 up it guards its cards that are one of a kind, playing them
+/// when the player has one card left to answer with (its last or second to
+/// last), where they're hard to take, and taking them back before anything
+/// else; at 3 it also weighs the player's best answer to each move.
 pub type Skill = u8;
 
 /// What losing a card of a kind costs, in cards' worth (eights).

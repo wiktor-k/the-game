@@ -1018,7 +1018,7 @@ deadly)`.
 ## `cards`
 
 ```
-(cards who (deck card …) (skill n [most]) friendly)
+(cards who (deck card …) (skill n [most]) friendly open)
 ```
 
 Map. A game of cards against `who`, a name that remembers the cards they
@@ -1030,19 +1030,19 @@ nothing and traps: check `(enough-cards)` first.
 
 - `skill`: 0 random, 1 mostly and 2 always the move that takes most, 3
   also keeping its cards covered (0 if left out); with a `most`, a skill
-  better every 10 wins against them (`WINS_A_SKILL`), up to it. Their
+  better every 15 wins against them (`WINS_A_SKILL`), up to it. Their
   cards are better too, with wins against them, up to their most: from
   skill 1 levelled, from 2 with arrows more than the kind's; and they draw
-  from six of their deck, weakest first, moving up (see `game/README.md`). Only in an
-  open game, the hands shown (none yet, so for now never), against a hand
-  stronger than theirs (in all) they're wary: from 1 up a card of a kind in their
-  hand is guarded, played when the player has one card left to answer
-  with, put where it's hard to take, and taken back first, and at 3 they
-  weigh the player's best answer too.
+  from six of their deck, weakest first, moving up (see `game/README.md`).
 - `friendly`: no card changes hands, nor do the player's cards level up;
-  otherwise the winner takes one card it
-  flipped, or all of them after a perfect game (every card on the board
-  its own).
+  otherwise the winner takes one card it flipped, or all of them after a
+  perfect game (every card on the board its own).
+- `open`: both hands are shown, so they see the player's cards too.
+  Against a hand stronger than theirs (in all), or at skill 3 any, they're
+  wary: from 1 up a card of a kind in their hand is guarded, played when
+  the player has one card left to answer with, put where it's hard to
+  take, and taken back first, and at 3 they weigh the player's best answer
+  too.
 
 ```lisp
 (cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
@@ -1543,6 +1543,8 @@ one named. Steps:
 - `(sleep)`: a night's sleep where the leader stands, as in a bed.
 - `(fight win)`, `(fight lose)`: the battle that's up fought out, the party
   made much too strong for it, or too weak; then on as `interact`.
+- `(cards win)`, `(cards lose)`, `(cards draw)`: the game of cards that's
+  up over, so; then on as `interact`.
 
 Before each step but an `expect`, the leader's let finish getting
 somewhere or holding something up, and the notes of what came in go.

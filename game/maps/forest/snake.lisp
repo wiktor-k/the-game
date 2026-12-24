@@ -18,9 +18,10 @@
     (errand snake "Snake's cards" card-case "The snake pays for cards, in scales.")))
 (on interact
   (face player)
-  ; A full row of the Cards, once each (cards.lisp says for how much).
+  ; A full row of the Cards, once each (cards.lisp says for how much), as
+  ; long as the bag holds that many more scales.
   (each-row
-    (when (and (has-card {cards}) (not snake-row-{row}))
+    (when (and (has-card {cards}) (not snake-row-{row}) (<= (+ (count scale) {scales}) 250))
       (set snake-row-{row})
       (say "A whole row of them in your Cards! For that, {scales} scales.")
       (give (scale {scales}))))

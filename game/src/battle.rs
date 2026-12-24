@@ -3461,7 +3461,7 @@ impl Battle {
             .filter(|&(_, n)| n > 0);
         for (gain, n) in gains {
             match gain {
-                Gain::Item(item) => items::add(&mut inventory[item], n),
+                Gain::Item(item) => _ = items::add(inventory, item, n),
                 Gain::Card(card) => {
                     for _ in 0..n {
                         let mut new = cards::Card::new(card, &mut self.rng);
@@ -4397,7 +4397,7 @@ impl Battle {
                     }
                     self.enemies[e].steals.remove(n);
                     let item = usize::from(item);
-                    inventory[item] = inventory[item].saturating_add(1).min(items::MAX_COUNT);
+                    items::add(inventory, item, 1);
                     self.say(format_args!("Stole {}!", ITEMS[item].name));
                     self.practise(party, steal_practice(chance));
                     return Sfx::Item;
@@ -4769,7 +4769,7 @@ impl Battle {
                 continue;
             };
             if let Some(clean) = stats.cleanse(ap) {
-                items::add(&mut inventory[clean], 1);
+                items::add(inventory, clean, 1);
                 let mut line = heapless::String::new();
                 let _ = write!(
                     line,

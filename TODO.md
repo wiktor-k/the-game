@@ -92,6 +92,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   `(steal item n)` lists; `(luck n)`.
 - Songs: Ode to Joy, Twinkle and the Bridal Chorus do something only in
   battle; on the map, only what NPCs make of them.
+- Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,
+  each with the cards that are theirs on the board.
 - Cards: a card past `MAX_CARDS` (250) is lost, with a trap; a better
   way, like offering to give one away.
 - Items: `(kill n)` on a weapon; accessories raising LUK.

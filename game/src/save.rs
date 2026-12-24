@@ -14,7 +14,7 @@ use crate::{
     actor::Dir,
     assets::{
         CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NAMES, GOLD,
-        ITEM_COUNT, ITEM_IDS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
+        ITEM_COUNT, ITEM_IDS, ITEMS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
@@ -25,6 +25,8 @@ use crate::{
     ui::{self, CHAR, GREY, WHITE},
 };
 
+mod old;
+
 /// Save slots.
 pub const SLOTS: usize = 3;
 /// Most bytes a save takes: a flash sector.
@@ -33,8 +35,10 @@ pub const SAVE_SIZE: usize = 4096;
 /// A hand's card at no level in particular: the best of its kind, see
 /// [`Save::hand`].
 pub const BEST: u8 = u8::MAX;
-/// "TG", then the version of the format.
-const HEADER: [u8; 3] = [b'T', b'G', 1];
+/// What a save starts with, then the version of the format: 2 has cards
+/// and those of the party once, where 1 grew over time (see [`old`]).
+const MAGIC: [u8; 2] = *b"TG";
+const VERSION: u8 = 2;
 
 /// Where the game stands, to come back to.
 #[derive(Clone)]
@@ -109,19 +113,25 @@ impl Writer {
     fn name(&mut self, name: &str) {
         self.put(&hash(name.as_bytes()).to_le_bytes());
     }
-    /// How many, then each one's stats and gear.
+    /// A scroll in a slot, its AP and what it's gained; or none.
+    fn socketed(&mut self, slot: Option<Socketed>) {
+        match slot {
+            Some(slot) => {
+                self.name(ITEM_IDS[usize::from(slot.scroll)]);
+                self.put(&slot.ap.to_le_bytes());
+                self.put(&[slot.gained]);
+            }
+            None => self.put(&[0; 7]),
+        }
+    }
+    /// How many, then each one: stats, gear, the scrolls in their weapon,
+    /// a bad one being purified in their charm, the skills learnt and
+    /// their affinities.
     fn party(&mut self, party: &Party) {
         self.put(&[party.len() as u8]);
         for s in party {
             self.name(CHARACTER_IDS[usize::from(s.character)]);
-            // Where the level was, kept for older saves.
-            self.put(&[1]);
-            for n in [s.hp, s.max_hp, s.mp, s.max_mp] {
-                self.put(&n.to_le_bytes());
-            }
-            // And EXP.
-            self.put(&[0; 8]);
-            for n in [s.attack, s.defense, s.speed] {
+            for n in [s.hp, s.max_hp, s.mp, s.max_mp, s.attack, s.defense, s.speed] {
                 self.put(&n.to_le_bytes());
             }
             for piece in s.gear {
@@ -130,54 +140,26 @@ impl Writer {
                     None => self.put(&[0; 4]),
                 }
             }
-        }
-    }
-
-    /// Each one's skills: the scrolls in their weapon, the skills learnt,
-    /// their affinity.
-    fn skills(&mut self, party: &Party) {
-        for s in party {
             for slot in s.scrolls {
-                match slot {
-                    Some(slot) => {
-                        self.name(ITEM_IDS[usize::from(slot.scroll)]);
-                        self.put(&slot.ap.to_le_bytes());
-                        self.put(&[slot.gained]);
-                    }
-                    None => self.put(&[0; 7]),
-                }
+                self.socketed(slot);
             }
+            self.socketed(s.charm);
             let learnt = || (0..SKILL_COUNT).filter(|&k| s.learnt[k] > 0);
             self.put(&[learnt().count() as u8]);
             for k in learnt() {
                 self.name(SKILL_IDS[k]);
                 self.put(&[s.learnt[k]]);
             }
-            // The elements'; leaf, added later, at the end.
-            for &a in &s.affinity[..skills::LEAF] {
-                self.put(&[a as u8]);
-            }
+            self.put(&s.affinity.map(|a| a as u8));
         }
     }
-
-    /// Each one's affinity for leaf magic.
-    fn leaf(&mut self, party: &Party) {
-        for s in party {
-            self.put(&[s.affinity[skills::LEAF] as u8]);
-        }
-    }
-
-    /// Each one's bad scroll being purified in their charm, and its AP.
-    fn charms(&mut self, party: &Party) {
-        for s in party {
-            match s.charm {
-                Some(charm) => {
-                    self.name(ITEM_IDS[usize::from(charm.scroll)]);
-                    self.put(&charm.ap.to_le_bytes());
-                }
-                None => self.put(&[0; 6]),
-            }
-        }
+    /// The bytes, their length and checksum in place.
+    fn seal(mut self) -> heapless::Vec<u8, SAVE_SIZE> {
+        let len = (self.0.len() + 4) as u16;
+        self.0[3..5].copy_from_slice(&len.to_le_bytes());
+        let sum = hash(&self.0);
+        self.put(&sum.to_le_bytes());
+        self.0
     }
 }
 
@@ -198,42 +180,115 @@ impl Reader<'_> {
     fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
     }
-    /// See [`Writer::skills`], into `party` as read.
-    fn skills(&mut self, party: &mut Party) -> Option<()> {
-        for s in party.iter_mut() {
-            for slot in &mut s.scrolls {
-                let (scroll, ap, gained) = (self.u32()?, self.u16()?, self.u8()?);
-                *slot = find(ITEM_IDS, scroll).map(|scroll| Socketed {
-                    scroll: scroll as u16,
-                    ap,
-                    gained,
-                });
-            }
-            for _ in 0..self.u8()? {
-                let (skill, n) = (self.u32()?, self.u8()?);
-                if let Some(k) = find(SKILL_IDS, skill) {
-                    s.learnt[k] = n;
-                }
-            }
-            let elements = self.take::<{ skills::LEAF }>()?;
-            for (a, &b) in s.affinity.iter_mut().zip(&elements) {
-                *a = b as i8;
-            }
-        }
-        Some(())
+    /// See [`Writer::socketed`].
+    fn socketed(&mut self) -> Option<Option<Socketed>> {
+        let (scroll, ap, gained) = (self.u32()?, self.u16()?, self.u8()?);
+        Some(find(ITEM_IDS, scroll).map(|scroll| Socketed {
+            scroll: scroll as u16,
+            ap,
+            gained,
+        }))
     }
 
-    /// See [`Writer::charms`].
-    fn charms(&mut self, party: &mut Party) -> Option<()> {
-        for s in party.iter_mut() {
-            let (scroll, ap) = (self.u32()?, self.u16()?);
-            s.charm = find(ITEM_IDS, scroll).map(|scroll| Socketed {
-                scroll: scroll as u16,
-                ap,
-                gained: 0,
-            });
+    /// Skills learnt: how many, then each and how far.
+    fn learnt(&mut self) -> Option<[u8; SKILL_COUNT]> {
+        let mut learnt = [0; SKILL_COUNT];
+        for _ in 0..self.u8()? {
+            let (skill, n) = (self.u32()?, self.u8()?);
+            if let Some(k) = find(SKILL_IDS, skill) {
+                learnt[k] = n;
+            }
         }
-        Some(())
+        Some(learnt)
+    }
+
+    /// What someone has on, an item per slot.
+    fn gear(&mut self) -> Option<[Option<u16>; items::SLOTS.len()]> {
+        let mut gear = [None; items::SLOTS.len()];
+        for piece in &mut gear {
+            *piece = find(ITEM_IDS, self.u32()?).map(|i| i as u16);
+        }
+        Some(gear)
+    }
+
+    /// See [`Writer::party`]; characters no longer there are left out.
+    fn party(&mut self) -> Option<Party> {
+        let mut party = Party::new();
+        for _ in 0..self.u8()? {
+            let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
+            // Someone gone is read as anyone, then dropped.
+            let stats = Stats {
+                hp: self.u16()?,
+                max_hp: self.u16()?,
+                mp: self.u16()?,
+                max_mp: self.u16()?,
+                attack: self.u16()?,
+                defense: self.u16()?,
+                speed: self.u16()?,
+                gear: self.gear()?,
+                scrolls: [self.socketed()?, self.socketed()?],
+                charm: self.socketed()?,
+                learnt: self.learnt()?,
+                affinity: self.take()?.map(|a: u8| a as i8),
+                ..Stats::new(character.unwrap_or(0) as u16)
+            };
+            if character.is_some() {
+                let _ = party.push(stats);
+            }
+        }
+        Some(party)
+    }
+
+    /// The play time, the map, where on it and the gold.
+    fn place(&mut self) -> Option<(u32, usize, Point, u8, Dir, u32)> {
+        let ticks = self.u32()?;
+        let map = find(MAPS.iter().map(|m| m.id), self.u32()?)?;
+        let (x, y) = (self.u16()? as i16, self.u16()? as i16);
+        let (level, dir) = (self.u8()?, self.u8()?);
+        let dir = *DIRS.get(usize::from(dir))?;
+        Some((
+            ticks,
+            map,
+            Point::new(x.into(), y.into()),
+            level,
+            dir,
+            self.u32()?,
+        ))
+    }
+
+    /// Flags that are set, by their names of now.
+    fn flags(&mut self) -> Option<[bool; FLAG_COUNT]> {
+        let mut flags = [false; FLAG_COUNT];
+        for _ in 0..self.u16()? {
+            let name = self.u32()?;
+            let new = RENAMED.iter().find(|(old, _)| hash(old.as_bytes()) == name);
+            let name = new.map_or(name, |(_, new)| hash(new.as_bytes()));
+            if let Some(f) = find(FLAG_NAMES, name) {
+                flags[f] = true;
+            }
+        }
+        Some(flags)
+    }
+
+    /// The bag: how many kinds of item, then each and how many.
+    fn bag(&mut self) -> Option<[u8; ITEM_COUNT]> {
+        let mut bag = [0; ITEM_COUNT];
+        for _ in 0..self.u8()? {
+            let (item, count) = (self.u32()?, self.u8()?);
+            if let Some(i) = find(ITEM_IDS, item) {
+                bag[i] = count.min(ITEMS[i].most);
+            }
+        }
+        Some(bag)
+    }
+
+    /// Games won against each opponent.
+    fn wins(&mut self) -> Option<Wins> {
+        let mut wins = Wins::new();
+        for _ in 0..self.u8()? {
+            let _ = wins.push((self.u32()?, self.u8()?));
+        }
+        Some(wins)
     }
 
     /// The player's cards, each with its arrows and experience, and those
@@ -279,52 +334,17 @@ impl Reader<'_> {
         }
         Some(journal)
     }
-
-    /// See [`Writer::leaf`].
-    fn leaf(&mut self, party: &mut Party) -> Option<()> {
-        for s in party.iter_mut() {
-            s.affinity[skills::LEAF] = self.u8()? as i8;
-        }
-        Some(())
-    }
-
-    /// See [`Writer::party`]; characters no longer there are left out.
-    fn party(&mut self) -> Option<Party> {
-        let mut party = Party::new();
-        for _ in 0..self.u8()? {
-            let character = find(CHARACTER_IDS.iter().copied(), self.u32()?);
-            let _level = self.u8()?;
-            let [hp, max_hp, mp, max_mp] = [self.u16()?, self.u16()?, self.u16()?, self.u16()?];
-            let _exp = self.take::<8>()?;
-            let [attack, defense, speed] = [self.u16()?, self.u16()?, self.u16()?];
-            let mut gear = [None; items::SLOTS.len()];
-            for piece in &mut gear {
-                *piece = find(ITEM_IDS, self.u32()?).map(|i| i as u16);
-            }
-            if let Some(c) = character {
-                let _ = party.push(Stats {
-                    hp,
-                    max_hp,
-                    mp,
-                    max_mp,
-                    attack,
-                    defense,
-                    speed,
-                    gear,
-                    ..Stats::new(c as u16)
-                });
-            }
-        }
-        Some(party)
-    }
 }
 
 impl Save {
-    /// The bytes to store: header, length, the save, a checksum.
+    /// The bytes to store: header, length, the save, a checksum. What comes
+    /// later goes at the end, so that saves without it still load.
     pub fn encode(&self) -> heapless::Vec<u8, SAVE_SIZE> {
         let mut w = Writer(heapless::Vec::new());
-        w.put(&HEADER);
+        w.put(&MAGIC);
+        w.put(&[VERSION]);
         w.put(&[0, 0]); // the length, once known
+        w.put(&self.order.to_le_bytes());
         w.put(&self.ticks.to_le_bytes());
         w.name(MAPS[self.map].id);
         w.put(&(self.feet.x as i16).to_le_bytes());
@@ -344,36 +364,11 @@ impl Save {
             w.put(&[self.inventory[i]]);
         }
         w.party(&self.party);
-        w.put(&self.order.to_le_bytes());
-        // How many of each, as before cards had arrows of their own; those
-        // and their experience after it all.
-        let counts = self.cards.counts();
-        let cards = || (0..CARD_COUNT).filter(|&c| counts[c] > 0);
-        w.put(&[cards().count() as u8]);
-        for c in cards() {
-            w.name(CARD_IDS[c]);
-            w.put(&[counts[c]]);
-        }
-        w.put(&[self.hand.len() as u8]);
-        for &(c, _) in &self.hand {
-            w.name(CARD_IDS[usize::from(c)]);
-        }
-        w.put(&[self.taken.len() as u8]);
-        for &(who, c) in &self.taken {
-            w.put(&who.to_le_bytes());
-            w.name(CARD_IDS[usize::from(c.card)]);
-        }
         w.party(&self.bench);
-        // Where the snake's Scales were before they were an item.
-        w.put(&0u32.to_le_bytes());
-        w.skills(&self.party);
-        w.skills(&self.bench);
-        w.leaf(&self.party);
-        w.leaf(&self.bench);
-        w.charms(&self.party);
-        w.charms(&self.bench);
         // Each card's own arrows and experience, by kind; those opponents
         // won, with who.
+        let counts = self.cards.counts();
+        let cards = || (0..CARD_COUNT).filter(|&c| counts[c] > 0);
         w.put(&[cards().count() as u8]);
         for c in cards() {
             w.name(CARD_IDS[c]);
@@ -390,16 +385,16 @@ impl Save {
             w.name(CARD_IDS[usize::from(c.card)]);
             w.put(&[c.arrows, c.exp]);
         }
+        w.put(&[self.hand.len() as u8]);
+        for &(c, level) in &self.hand {
+            w.name(CARD_IDS[usize::from(c)]);
+            w.put(&[level]);
+        }
         // Games won against each opponent.
         w.put(&[self.wins.len() as u8]);
         for &(who, games) in &self.wins {
             w.put(&who.to_le_bytes());
             w.put(&[games]);
-        }
-        // The levels of the hand's cards.
-        w.put(&[self.hand.len() as u8]);
-        for &(_, level) in &self.hand {
-            w.put(&[level]);
         }
         // The journal: the main goal, or 0; the favours and whether each is
         // done.
@@ -412,11 +407,7 @@ impl Save {
             w.name(ERRANDS[usize::from(n)].id);
             w.put(&[u8::from(done)]);
         }
-        let len = (w.0.len() + 4) as u16;
-        w.0[3..5].copy_from_slice(&len.to_le_bytes());
-        let sum = hash(&w.0);
-        w.put(&sum.to_le_bytes());
-        w.0
+        w.seal()
     }
 
     /// The save in `bytes`; `None` if there's none, it's damaged or its map
@@ -425,96 +416,33 @@ impl Save {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let len = usize::from(u16::from_le_bytes([*bytes.get(3)?, *bytes.get(4)?]));
         let (body, sum) = bytes.get(..len)?.split_last_chunk::<4>()?;
-        if body.get(..3)? != HEADER || hash(body) != u32::from_le_bytes(*sum) {
+        if !body.starts_with(&MAGIC) || hash(body) != u32::from_le_bytes(*sum) {
             return None;
         }
-        let mut r = Reader(&body[5..]);
-        let ticks = r.u32()?;
-        let map = find(MAPS.iter().map(|m| m.id), r.u32()?)?;
-        let feet = Point::new(i32::from(r.u16()? as i16), i32::from(r.u16()? as i16));
-        let level = r.u8()?;
-        let dir = *DIRS.get(usize::from(r.u8()?))?;
-        let gold = r.u32()?;
-        let mut flags = [false; FLAG_COUNT];
-        for _ in 0..r.u16()? {
-            let name = r.u32()?;
-            let new = RENAMED.iter().find(|(old, _)| hash(old.as_bytes()) == name);
-            let name = new.map_or(name, |(_, new)| hash(new.as_bytes()));
-            if let Some(f) = find(FLAG_NAMES, name) {
-                flags[f] = true;
-            }
-        }
-        let mut inventory = [0; ITEM_COUNT];
-        for _ in 0..r.u8()? {
-            let (item, count) = (r.u32()?, r.u8()?);
-            if let Some(i) = find(ITEM_IDS, item) {
-                inventory[i] = count.min(items::MAX_COUNT);
-            }
-        }
-        let party = r.party()?;
-        // Last, so older saves without them still load.
-        let order = r.u32().unwrap_or(0);
-        // As they come, until their own arrows and experience are read.
-        let mut cards = Collection::default();
-        for _ in 0..r.u8().unwrap_or(0) {
-            let (card, count) = (r.u32()?, r.u8()?);
-            if let Some(c) = find(CARD_IDS, card) {
-                for _ in 0..count {
-                    cards.add(Card::plain(c));
-                }
-            }
-        }
+        let mut r = Reader(body.get(5..)?);
+        let save = match body[2] {
+            old::VERSION => old::read(&mut r),
+            VERSION => Self::read(&mut r),
+            _ => None,
+        };
+        save.filter(|save| !save.party.is_empty())
+    }
+
+    /// See [`Save::encode`], after the length.
+    fn read(r: &mut Reader) -> Option<Self> {
+        let order = r.u32()?;
+        let (ticks, map, feet, level, dir, gold) = r.place()?;
+        let (flags, inventory) = (r.flags()?, r.bag()?);
+        let (party, bench) = (r.party()?, r.party()?);
+        let (cards, taken) = r.cards()?;
         let mut hand = heapless::Vec::new();
-        for _ in 0..r.u8().unwrap_or(0) {
-            if let Some(c) = find(CARD_IDS, r.u32()?) {
-                let _ = hand.push((c as u8, BEST));
-            }
-        }
-        let mut taken = Taken::new();
-        for _ in 0..r.u8().unwrap_or(0) {
-            let (who, card) = (r.u32()?, r.u32()?);
+        for _ in 0..r.u8()? {
+            let (card, level) = (r.u32()?, r.u8()?);
             if let Some(c) = find(CARD_IDS, card) {
-                let _ = taken.push((who, Card::plain(c)));
+                let _ = hand.push((c as u8, level));
             }
         }
-        let mut bench = r.party().unwrap_or_default();
-        // Scales from before they were an item go in the bag.
-        let scales = r.u32().unwrap_or(0).min(u32::from(items::MAX_COUNT)) as u8;
-        items::add(&mut inventory[SCALE], scales);
-        let mut party = party;
-        // Skills last, after the bench, for older saves.
-        let _ = r.skills(&mut party).and_then(|()| r.skills(&mut bench));
-        // Leaf affinity after that, for older saves still.
-        let _ = r.leaf(&mut party).and_then(|()| r.leaf(&mut bench));
-        // Charms after that.
-        let _ = r.charms(&mut party).and_then(|()| r.charms(&mut bench));
-        // Cards' own arrows and experience after that, in older saves as
-        // they come.
-        if let Some((own, won)) = r.cards() {
-            (cards, taken) = (own, won);
-        }
-        // Games won against each opponent after that; none in older saves.
-        let mut wins = Wins::new();
-        if let Some(n) = r.u8() {
-            for _ in 0..n {
-                let (Some(who), Some(games)) = (r.u32(), r.u8()) else {
-                    break;
-                };
-                let _ = wins.push((who, games));
-            }
-        }
-        // The levels of the hand's cards after that.
-        if let Some(n) = r.u8()
-            && usize::from(n) == hand.len()
-        {
-            for (_, level) in hand.iter_mut() {
-                *level = r.u8()?;
-            }
-        }
-        // The journal after that: empty in older saves.
-        let journal = r.journal().unwrap_or_default();
-        (!party.is_empty()).then_some(Self {
-            journal,
+        Some(Self {
             ticks,
             map,
             feet,
@@ -526,7 +454,8 @@ impl Save {
             cards,
             hand,
             taken,
-            wins,
+            wins: r.wins()?,
+            journal: r.journal()?,
             party,
             bench,
             order,
@@ -823,10 +752,11 @@ impl Slots {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    fn save() -> Save {
+    /// A save with something of everything in it.
+    pub(in crate::save) fn save() -> Save {
         let mut party = Party::new();
         let _ = party.push(Stats::new(0));
         let mut learnt = [0; SKILL_COUNT];
@@ -938,47 +868,6 @@ mod tests {
         assert_eq!(back.bench[0].attack, 5);
     }
 
-    /// A charm's bad scroll and AP.
-    const CHARM: usize = 6;
-
-    /// `save` from before its last `cut` bytes were kept, loaded.
-    fn older(save: &Save, cut: usize) -> Save {
-        let mut old = save.encode();
-        old.truncate(old.len() - 4 - cut);
-        let len = (old.len() + 4) as u16;
-        old[3..5].copy_from_slice(&len.to_le_bytes());
-        let sum = hash(&old);
-        let _ = old.extend_from_slice(&sum.to_le_bytes());
-        Save::decode(&old).expect("didn't load")
-    }
-
-    /// The bytes the cards' own arrows and experience take, and what comes
-    /// after them.
-    fn tail(save: &Save) -> usize {
-        let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        1 + 5 * kinds + 2 * save.cards.total() + 1 + 10 * save.taken.len() + wins(save)
-    }
-
-    /// How long the games won against opponents are, and the hand's levels
-    /// and the journal after them.
-    fn wins(save: &Save) -> usize {
-        1 + 5 * save.wins.len() + 1 + save.hand.len() + journal(save)
-    }
-
-    /// How long the journal is, last.
-    fn journal(save: &Save) -> usize {
-        4 + 1 + 5 * save.journal.favours.len()
-    }
-
-    /// Saves from before the journal load with nothing in it.
-    #[test]
-    fn older_saves_have_no_journal() {
-        let save = save();
-        let back = older(&save, journal(&save));
-        assert_eq!(back.journal, Journal::default());
-        assert_eq!(back.wins, save.wins);
-    }
-
     /// A flag saved under its older name is the one it's now.
     #[test]
     fn renamed_flags_are_kept() {
@@ -998,82 +887,6 @@ mod tests {
             let back = Save::decode(&bytes).expect("didn't load");
             assert_eq!(back.flags, save.flags, "{old}");
         }
-    }
-
-    /// Saves from before the games won against opponents were kept load
-    /// with none won.
-    #[test]
-    fn older_saves_have_no_wins() {
-        let save = save();
-        let back = older(&save, wins(&save));
-        assert!(back.wins.is_empty());
-        assert!(back.hand.iter().all(|&(_, level)| level == BEST));
-        assert_eq!(back.taken.len(), 2);
-    }
-
-    /// Saves from before cards had arrows of their own load them as they
-    /// come, those opponents won too.
-    #[test]
-    fn older_cards_come_plain() {
-        let save = save();
-        let back = older(&save, tail(&save));
-        assert_eq!(back.cards.counts(), save.cards.counts());
-        let plain = |c: &Card| *c == Card::plain(usize::from(c.card));
-        assert!(back.cards.0.iter().all(plain));
-        assert!(back.taken.iter().all(|(_, c)| plain(c)) && back.taken.len() == 2);
-    }
-
-    /// Saves from before leaf affinity (and charms) load, with what the
-    /// characters start with.
-    #[test]
-    fn older_saves_have_no_leaf() {
-        let save = save();
-        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM) + tail(&save);
-        let back = older(&save, leaf);
-        let (was, rin) = (save.party[1].affinity, back.party[1].affinity);
-        assert_eq!(rin[..skills::LEAF], was[..skills::LEAF]);
-        assert_eq!(rin[skills::LEAF], Stats::new(1).affinity[skills::LEAF]);
-        assert_eq!(back.party[1].charm, None);
-    }
-
-    /// Scales saved before they were an item come back in the bag.
-    #[test]
-    fn scales_from_older_saves_go_in_the_bag() {
-        let save = save();
-        let mut bytes = save.encode();
-        let len = usize::from(u16::from_le_bytes([bytes[3], bytes[4]]));
-        let skills: usize = (save.party.iter().chain(&save.bench))
-            .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
-            .sum();
-        let leaf = (save.party.len() + save.bench.len()) * (1 + CHARM) + tail(&save);
-        let at = len - 4 - leaf - skills - 4;
-        bytes[at..at + 4].copy_from_slice(&21u32.to_le_bytes());
-        let sum = hash(&bytes[..len - 4]);
-        bytes[len - 4..len].copy_from_slice(&sum.to_le_bytes());
-        let back = Save::decode(&bytes).expect("didn't load");
-        assert_eq!(back.inventory[SCALE], 21);
-    }
-
-    /// Saves from before cards (and the bench) still load, without any.
-    #[test]
-    fn older_saves_have_no_cards() {
-        let save = Save {
-            bench: Party::new(),
-            ..save()
-        };
-        // Cut off after the order: the cards, the hand, the cards taken and
-        // the bench go, each a count and entries (none on the bench), and
-        // the Scales.
-        let cards = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        let skills: usize = (save.party.iter())
-            .map(|s| 2 * 7 + 1 + 5 * s.learnt.iter().filter(|&&n| n > 0).count() + 4)
-            .sum();
-        let after = 1 + 5 * cards + 1 + 4 * save.hand.len() + 1 + 8 * save.taken.len() + 1 + 4;
-        let after = after + skills + save.party.len() * (1 + CHARM) + tail(&save);
-        let back = older(&save, after);
-        assert_eq!(back.cards.total(), 0);
-        assert!(back.hand.is_empty() && back.taken.is_empty() && back.bench.is_empty());
-        assert_eq!((back.order, back.inventory[SCALE]), (7, 0));
     }
 
     /// On the latest save, or saving, on the one played from.
@@ -1154,6 +967,6 @@ mod tests {
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more flags than there are now.
-        assert!(save.encode().len() + 4 * 150 < SAVE_SIZE);
+        assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);
     }
 }

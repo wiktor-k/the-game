@@ -613,7 +613,10 @@ fn every_card_comes_again() {
             match *op {
                 Op::Cards {
                     deck,
-                    friendly: false,
+                    rules:
+                        crate::duel::Rules {
+                            friendly: false, ..
+                        },
                     ..
                 } => deck
                     .iter()

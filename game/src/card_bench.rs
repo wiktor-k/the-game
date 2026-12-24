@@ -124,7 +124,7 @@ fn campaign(opponent: &CardGame, skill: Skill, seed: u32, most: usize) -> Campai
             who: opponent.who,
             deck: opponent.deck,
             skill: opponent.skill,
-            friendly: opponent.friendly,
+            rules: opponent.rules,
         };
         games.push(play(&mut game, skill));
         let wins = game.wins.iter().find(|w| w.0 == key).map_or(0, |w| w.1);
@@ -191,7 +191,16 @@ fn card_campaigns() {
         PLAYERS[0].1, PLAYERS[1].1
     );
     for opponent in world::card_games().iter().filter(|g| wanted(g.who)) {
-        let kind = if opponent.friendly { "friendly, " } else { "" };
+        let rules = opponent.rules;
+        let kind: String = [
+            (rules.friendly, "friendly, "),
+            (rules.open, "open, "),
+            (rules.sudden_death, "sudden death, "),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, name)| *name)
+        .collect();
         println!(
             "{}: {kind}round {}, skill {}, up to {}; a deck of {}, grown all the way after {} \
              wins; the party has {} kinds of card",

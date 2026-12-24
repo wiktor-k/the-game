@@ -81,7 +81,7 @@ impl Game {
             fishing::Step::Snag => self.play(Sfx::Hit),
             fishing::Step::Caught(what, lying) => {
                 match what {
-                    Gain::Item(item) => items::add(&mut self.inventory[item], 1),
+                    Gain::Item(item) => _ = items::add(&mut self.inventory, item, 1),
                     Gain::Card(card) => self.cards.add(cards::Card::new(card, &mut self.rng)),
                     Gain::Cards => {}
                 }

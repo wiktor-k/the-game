@@ -1382,7 +1382,7 @@ impl Game {
             who,
             deck,
             skill,
-            friendly,
+            rules,
         } = self.fight
             && self.duel.is_none()
         {
@@ -1400,7 +1400,7 @@ impl Game {
                 deck,
                 &won,
                 (skill, most, wins),
-                friendly,
+                rules,
                 cards,
                 hand,
                 self.rng,

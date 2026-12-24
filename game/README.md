@@ -208,7 +208,7 @@ scrolls; the script carries on once the player leaves it:
 
 Buying or selling asks how many: left and right change it by one, up and
 down by ten, up to what the gold pays for and the bag holds (99 of a
-kind), or what there is to sell.
+kind, or an item's `(most n)`: 250 Scales), or what there is to sell.
 
 The snake in its burrow under a bush in the forest's nook (casting Fire
 burns it away) collects cards: `(give-cards)` takes them for Scales, its
@@ -822,7 +822,7 @@ by playing, up to their skill (`duel::bonus`): a card new to their hand
 comes plain. Only wins count, friendly ones
 too, a perfect game as many as the cards it takes (`Outcome::wins`), so losing never makes it harder; first games are against their
 weakest, plain. How well they play is their skill, or with `(skill n
-most)`, from it a skill better every `WINS_A_SKILL` (10) wins up to the
+most)`, from it a skill better every `WINS_A_SKILL` (15) wins up to the
 most (`duel::grown`), the cards' bonus capped by the most. The wins are
 saved, by opponent.
 Cards change hands as they are. Picking a hand, A on a kind whose cards
@@ -831,6 +831,14 @@ the picker show the best of each kind, and in the Cards, A on a kind
 the player has more than one of shows them all the same way, to browse
 (`case::draw_copies`), A or B back. Giving cards to the snake, and
 Card★, take the worst of a kind. A board has two rocks or three.
+
+A game may have rules (`duel::Rules`), words at the end of `(cards …)`:
+`friendly`; `open`, both hands shown, and the opponent playing by the
+player's too (from skill 3 weighing the best answer to each move);
+`sudden-death`, a draw going on with the cards that are each side's on the
+board. Ran's Shio Cup in Shiohama (`ran.lisp`) is three open, friendly
+games in a row; its opponents have names of their own (`ran-cup`), so
+only the Cup makes them better at it.
 
 ## Start screen
 
@@ -867,14 +875,15 @@ world check starts there). Leaving the start screen's map ends it.
 menu has a Save tab too.
 
 A save holds the flags, items, cards (each with its arrows and
-experience; older saves' come as their kind has them), the last hand
-played (each card's kind and level, picked again at that level if one's
-left, else the best; older saves' the best), the cards opponents won and
-the games won against each (none in older saves), the journal (empty in
-older saves), gold, party (and who left it) and
-where the player stands, naming things by hashes of their names, so it still loads after
-`items.lisp`, the scripts or the maps change (whatever is gone is left
-out). Each frontend stores it its own way: the device in the last three 4K
+experience), the last hand played (each card's kind and level, picked
+again at that level if one's left, else the best), the cards opponents won
+and the games won against each, the journal, gold, party (and who left it)
+and where the player stands, naming things by hashes of their names, so it
+still loads after `items.lisp`, the scripts or the maps change (whatever is
+gone is left out). The format has a version, 2: what's added goes at its
+end. Version 1, which had grown so for long, still loads, whatever its age
+(`src/save/old.rs`). A save fits in a 4K sector; a test checks that the
+fullest does, with room for some 200 flags more. Each frontend stores it its own way: the device in the last three 4K
 sectors of the flash (`memory.x` keeps the program out of them), the web
 version in the browser's local storage, the simulator in
 `~/.starcube/save1.bin` … `save3.bin` (moved there from `~/.the-game`,

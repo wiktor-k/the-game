@@ -22,7 +22,7 @@ use crate::{
     },
     case::Case,
     dialogue,
-    items::{self, Effect, MAX_COUNT, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, cursed},
+    items::{self, Effect, MAX_PARTY, Message, SLOTS, Slot, Stat, Stats, cursed},
     journal,
     npc::Shop,
     save::{self, Save, SlotAction, Slots},
@@ -802,7 +802,7 @@ impl Menu {
         match (self.tab, self.each(item)) {
             (_, None) => 0,
             (Tab::Buy, Some(price)) => {
-                let room = MAX_COUNT.saturating_sub(inventory[item]);
+                let room = ITEMS[item].most.saturating_sub(inventory[item]);
                 (gold / u32::from(price)).min(u32::from(room)) as u8
             }
             _ => inventory[item],
@@ -812,7 +812,7 @@ impl Menu {
     /// Asks how many of `item` to buy or sell, if any can be.
     fn ask_amount(&mut self, item: usize, inventory: &[u8], gold: u32) -> Sfx {
         if self.most(item, inventory, gold) == 0 {
-            if self.tab == Tab::Buy && inventory[item] >= MAX_COUNT {
+            if self.tab == Tab::Buy && inventory[item] >= ITEMS[item].most {
                 self.say(format_args!("Can't carry more."));
             } else if self.tab == Tab::Buy {
                 self.say(format_args!("Not enough {}.", self.money().1));

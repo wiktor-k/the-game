@@ -35,6 +35,18 @@ pub enum Dir {
     Right,
 }
 
+/// The rules a game of cards is played by, any of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rules {
+    /// No card changes hands, nor do the player's learn anything.
+    pub friendly: bool,
+    /// Both hands are shown.
+    pub open: bool,
+    /// After a draw it goes on, each with the cards that are theirs on the
+    /// board, till someone wins.
+    pub sudden_death: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
     Say(String),
@@ -343,7 +355,7 @@ pub enum Op {
         who: String,
         deck: Vec<u16>,
         skill: (u8, u8),
-        friendly: bool,
+        rules: Rules,
     },
     /// A monster's actions, each ending its script: a strike at someone in
     /// the party, or the one who attacked it; a weaker bite that heals it
@@ -566,9 +578,9 @@ impl Op {
                 who,
                 deck,
                 skill,
-                friendly,
+                rules,
             } => format!(
-                "Op::Cards {{ who: {who:?}, deck: &{deck:?}, skill: {skill:?}, friendly: {friendly} }}"
+                "Op::Cards {{ who: {who:?}, deck: &{deck:?}, skill: {skill:?}, rules: {rules:?} }}"
             ),
             Op::Jump(target) => format!("Op::Jump({target})"),
             Op::End => "Op::End".into(),
@@ -1685,6 +1697,8 @@ pub struct Item {
     /// What shops ask for it; it sells for half. Without one, shops don't
     /// buy or sell it.
     pub price: Option<u16>,
+    /// The most the bag holds of it, `(most n)`.
+    pub most: u8,
     /// Hidden, for weapons: added chance in a hundred of a critical hit.
     pub critical: u8,
     /// Hidden, for weapons: chance in a hundred that a hit kills outright.
@@ -1909,13 +1923,15 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (purifies scroll), for one giving more AP, (ap-times n), for one \
                  that teaches, what it gives in an accessory, (passive what), hp n, mp n, \
                  resist element, mirror n, boost name or scan, for what heals, \
-                 (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big)"
+                 (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big); \
+                 and (most n), how many the bag holds, 250 at most"
             )
         };
         let ("item", [id, name, icon, effect, description, rest @ ..]) = (head, args) else {
             return Err(usage());
         };
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
+        let mut most = 99;
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let (mut empty, mut bait) = (false, None);
         for option in rest {
@@ -1925,6 +1941,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     bait = Some(Bait::Big);
                 }
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
+                ("most", [n], _) => most = int(n, 1..=250)? as u8,
                 ("teaches", [skill], _) if teaches.is_none() => {
                     teaches = Some(symbol(skill)?.to_owned());
                 }
@@ -2194,6 +2211,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             effect,
             description: text(description)?.to_owned(),
             price,
+            most,
             critical,
             kill,
             counter,
@@ -3342,6 +3360,8 @@ pub enum TestDoes {
     /// The battle that's up fought out, the party much too strong for it
     /// (won), or too weak (lost).
     Fight(bool),
+    /// The game of cards that's up over, won or lost; neither, a draw.
+    Cards(Option<bool>),
     /// Everyone at full HP, or not.
     FullHp(bool),
     /// A fight's up with this many foes in it, or not.
@@ -3567,13 +3587,19 @@ fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String> {
                 "lose" => TestDoes::Fight(false),
                 _ => return Err(usage("(fight win) or (fight lose)")),
             },
+            ("cards", [how]) => match symbol(how)? {
+                "win" => TestDoes::Cards(Some(true)),
+                "lose" => TestDoes::Cards(Some(false)),
+                "draw" => TestDoes::Cards(None),
+                _ => return Err(usage("(cards win), (cards lose) or (cards draw)")),
+            },
             ("expect", [cond]) => {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
                 "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "enter"
                 | "shot" | "learn" | "master" | "learn-song" | "no-monsters" | "seed" | "pick"
-                | "wear" | "wound" | "sleep" | "fight" | "expect",
+                | "wear" | "wound" | "sleep" | "fight" | "cards" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),
@@ -5034,12 +5060,15 @@ impl<'a> Compiler<'a> {
             }
             // (cards who (deck card…) (skill n) friendly)
             "cards" => {
-                arity(2..=4)?;
+                arity(2..=6)?;
                 let who = symbol(&args[0])?.to_owned();
-                let (mut deck, mut skill, mut friendly) = (Vec::new(), (0, 0), false);
+                let (mut deck, mut skill) = (Vec::new(), (0, 0));
+                let mut rules = Rules::default();
                 for arg in &args[1..] {
                     match arg {
-                        Expr::Symbol(s, _) if s == "friendly" => friendly = true,
+                        Expr::Symbol(s, _) if s == "friendly" => rules.friendly = true,
+                        Expr::Symbol(s, _) if s == "open" => rules.open = true,
+                        Expr::Symbol(s, _) if s == "sudden-death" => rules.sudden_death = true,
                         Expr::List(parts, line) => match parts.split_first() {
                             Some((head, cards)) if symbol(head) == Ok("deck") => {
                                 for card in cards {
@@ -5071,7 +5100,8 @@ impl<'a> Compiler<'a> {
                         },
                         other => {
                             return Err(format!(
-                                "line {}: expected (deck …), (skill n) or friendly",
+                                "line {}: expected (deck …), (skill n), friendly, open or \
+                                 sudden-death",
                                 other.pos()
                             ));
                         }
@@ -5084,7 +5114,7 @@ impl<'a> Compiler<'a> {
                     who,
                     deck,
                     skill,
-                    friendly,
+                    rules,
                 });
             }
             "open" | "lock" => {
@@ -7471,7 +7501,7 @@ mod tests {
     #[test]
     fn playing_cards() {
         let script = compile(
-            "(on interact (cards mira (deck slime-card rin-card slime-card) (skill 2) friendly))",
+            "(on interact (cards mira (deck slime-card rin-card slime-card) (skill 2) friendly open))",
             &mut Flags::default(),
             defs(),
         )
@@ -7480,15 +7510,19 @@ mod tests {
             who: "mira".into(),
             deck: vec![0, 1, 0],
             skill: (2, 2),
-            friendly: true,
+            rules: Rules {
+                friendly: true,
+                open: true,
+                sudden_death: false,
+            },
         };
         assert_eq!(script.ops[0], game);
         assert_eq!(
             game.to_rust(),
-            r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: (2, 2), friendly: true }"#
+            r#"Op::Cards { who: "mira", deck: &[0, 1, 0], skill: (2, 2), rules: Rules { friendly: true, open: true, sudden_death: false } }"#
         );
         let script = compile(
-            "(on interact (cards ben (deck slime-card)))",
+            "(on interact (cards ben (deck slime-card) sudden-death))",
             &mut Flags::default(),
             defs(),
         );
@@ -7496,7 +7530,11 @@ mod tests {
             &script.unwrap().ops[0],
             Op::Cards {
                 skill: (0, 0),
-                friendly: false,
+                rules: Rules {
+                    friendly: false,
+                    open: false,
+                    sudden_death: true
+                },
                 ..
             }
         ));
@@ -7807,6 +7845,9 @@ mod tests {
         );
         let items = items(ITEMS).unwrap();
         assert_eq!((items[0].price, items[1].price), (Some(30), None));
+        assert_eq!(items[0].most, 99);
+        let many = super::items(r#"(item s "S" "s.png" key "" (most 250))"#);
+        assert_eq!(many.unwrap()[0].most, 250);
         assert!(super::items(r#"(item x "X" "x.png" key "" (cost 3))"#).is_err());
     }
 
