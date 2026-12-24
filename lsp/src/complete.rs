@@ -889,7 +889,7 @@ mod tests {
         assert_eq!(placeholder(src, 18), None);
         assert_eq!(placeholder_begun("(say \"Hey, {ri", 15), Some("ri"));
         assert_eq!(placeholder_begun("(say \"Hey, {rin} y", 18), None);
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/game");
         let (path, ..) = name_definition(&root, "rin").unwrap();
         assert!(path.ends_with("party.lisp"));
     }
@@ -1000,7 +1000,7 @@ mod tests {
 
     #[test]
     fn definitions() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/game");
         let line = |path: &Path, n: usize| {
             std::fs::read_to_string(path)
                 .unwrap()
@@ -1011,8 +1011,10 @@ mod tests {
         };
         let (path, n, i) = definition(&root, "apple", false).unwrap();
         assert!(path.ends_with("items.lisp") && line(&path, n)[i..].starts_with("apple "));
-        let (path, ..) = definition(&root, "ambush-done", false).unwrap();
-        assert!(path.ends_with("ambush.lisp"));
+        let (path, ..) = definition(&root, "guard-moved", false).unwrap();
+        assert!(path.ends_with("guard.lisp"));
+        // Beside the real game.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
         let (path, n, _) = definition(&root, "say", true).unwrap();
         assert_eq!(line(&path, n), "## `say`");
     }

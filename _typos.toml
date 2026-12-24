@@ -10,6 +10,5 @@ rin = "rin"
 
 # Slips made on purpose, in tests of what's typed wrong.
 [type.rust.extend-words]
-apear = "apear"
 hel = "hel"
 welcom = "welcom"

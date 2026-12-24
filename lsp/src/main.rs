@@ -1569,19 +1569,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A file of the small game made for these tests: the real one can
+    /// change without them.
     fn game(file: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../game")
+            .join("fixtures/game")
             .join(file)
     }
 
-    /// The game's own files are fine: no errors, no flags never set. What
-    /// the compiler warns of doesn't stop anyone.
+    /// The files of the real game, and of the tests' own, are fine: no
+    /// errors, no flags never set. What the compiler warns of doesn't stop
+    /// anyone.
     #[test]
     fn the_game_checks() {
-        let root = game("");
-        for path in complete::scripts(&root)
-            .into_iter()
+        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game");
+        for path in [real, game("")]
+            .iter()
+            .flat_map(|root| complete::scripts(root))
             .filter(|p| p.extension().is_some_and(|e| e == "lisp"))
         {
             let src = std::fs::read_to_string(&path).unwrap();
@@ -1604,8 +1608,6 @@ mod tests {
             std::fs::copy(game(file), root.join(file)).unwrap();
         }
         let monsters = root.join("monsters.lisp");
-        // Who acts on what they trigger.
-        std::fs::write(root.join("bear.lisp"), "(on event card-game (hide))").unwrap();
         let mut src = std::fs::read_to_string(&monsters).unwrap();
         src += "\n(include \"monsters/extra.lisp\")\n";
         std::fs::write(&monsters, &src).unwrap();
@@ -1654,7 +1656,7 @@ mod tests {
     /// A test's errors land on its steps: a script command, a skill.
     #[test]
     fn test_errors_land_on_their_step() {
-        let path = game("maps/forest/ambush.lisp");
+        let path = game("maps/meadow/guard.lisp");
         let src = "(on touch (say \"Hi\"))\n(test \"t\"\n  (interact)\n  (give no-such-thing))\n";
         let found = diagnostics(&path, src, &HashMap::new());
         assert_eq!(found.len(), 1, "{found:?}");
@@ -1671,7 +1673,7 @@ mod tests {
     /// script's `(const …)` named in its tests.
     #[test]
     fn test_files_name_their_scripts_consts() {
-        let path = game("maps/forest/snake.test.lisp");
+        let path = game("maps/meadow/seller.test.lisp");
         let src = std::fs::read_to_string(&path).unwrap();
         assert!(src.contains("{leave}"), "no const used");
         let found = diagnostics(&path, &src, &HashMap::new());
@@ -1684,7 +1686,7 @@ mod tests {
 
     #[test]
     fn errors_land_on_their_line() {
-        let path = game("maps/forest/ambush.lisp");
+        let path = game("maps/meadow/guard.lisp");
         let src = "(on touch\n  (say \"Hi\")\n  (give no-such-thing))\n";
         let found = diagnostics(&path, src, &HashMap::new());
         assert_eq!(found.len(), 1);
@@ -1731,7 +1733,7 @@ mod tests {
             Position::new(0, 15),
             &HashMap::new(),
         );
-        assert!(found.iter().any(|c| c.label == "ambush-done"));
+        assert!(found.iter().any(|c| c.label == "guard-moved"));
         let found = completions(&path, "(on touch (", Position::new(0, 11), &HashMap::new());
         assert!(
             found
@@ -1785,7 +1787,7 @@ mod tests {
         // In the guard's script, and the map's when and unless.
         let count = |name: &str| files.iter().filter(|f| *f == name).count();
         assert!(
-            count("guard.lisp") >= 2 && count("village.tmx") >= 2,
+            count("guard.lisp") >= 2 && count("meadow.tmx") == 2,
             "{files:?}"
         );
         assert!(references(&path, "(say \"x\")", Position::new(0, 2), &HashMap::new()).is_empty());
@@ -1795,7 +1797,7 @@ mod tests {
     /// found where the script that includes it defines it.
     #[test]
     fn test_files_complete_their_scripts_consts() {
-        let path = game("maps/forest/snake.test.lisp");
+        let path = game("maps/meadow/seller.test.lisp");
         let src = "(test \"x\" (answer \"{le";
         let found = completions(&path, src, Position::new(0, 24), &HashMap::new());
         assert!(found.iter().any(|c| c.label == "leave"), "not completed");
@@ -1808,7 +1810,7 @@ mod tests {
         assert_eq!(shown, "**Leave** (this script)");
         let found = definition(&path, src, Position::new(0, 22), &HashMap::new()).unwrap();
         assert!(
-            found.uri.path().ends_with("forest/snake.lisp"),
+            found.uri.path().ends_with("meadow/seller.lisp"),
             "{}",
             found.uri
         );
@@ -1819,8 +1821,8 @@ mod tests {
     #[test]
     fn extracting_a_const() {
         let (script, tests) = (
-            game("maps/forest/snake.lisp"),
-            game("maps/forest/snake.test.lisp"),
+            game("maps/meadow/seller.lisp"),
+            game("maps/meadow/seller.test.lisp"),
         );
         let read = |path: &Path| std::fs::read_to_string(path).unwrap();
         // As if `leave` weren't one yet.
@@ -1858,7 +1860,7 @@ mod tests {
             (read(&script).replace(leave, "")).replace(wares, &format!("{wares}{leave}"));
         assert_eq!(apply(&script, &in_script), expected);
         assert_eq!(apply(&tests, &in_tests), read(&tests));
-        let on_name = position(&in_tests, in_tests.find("card-case").unwrap());
+        let on_name = position(&in_tests, in_tests.find("apple)").unwrap());
         assert!(extract_const(&tests, &in_tests, on_name, &open).is_none());
     }
 
@@ -1920,7 +1922,7 @@ mod tests {
     /// in an included file only there.
     #[test]
     fn warns_of_words_left_alone() {
-        let path = game("maps/forest/new.lisp");
+        let path = game("maps/meadow/new.lisp");
         let long = "One two three four five six seven eight nine ten eleven";
         let src =
             format!("(const more \"twelve\")\n(on touch\n  (say \"Hi\" \"{long} {{more}}\"))");
@@ -1955,50 +1957,38 @@ mod tests {
     /// stops at are errors, events nobody minds warnings.
     #[test]
     fn unknown_names_elsewhere() {
-        let path = game("maps/forest/ambush.lisp");
+        let path = game("maps/meadow/guard.lisp");
         let found = |src: &str| -> Vec<(String, bool)> {
             (diagnostics(&path, src, &HashMap::new()).into_iter())
                 .map(|d| (d.message, d.severity == Some(DiagnosticSeverity::ERROR)))
                 .collect()
         };
         for (src, what, error) in [
-            ("(warp vilage entrance)", "no map vilage", true),
-            (
-                "(warp village entrnce)",
-                "village has no point entrnce",
-                true,
-            ),
+            ("(warp meadw entrance)", "no map meadw", true),
+            ("(warp meadow entrnce)", "meadow has no point entrnce", true),
             ("(music \"No Such\")", "no music \"No Such\"", true),
-            (
-                "(lead ambsh-spot)",
-                "nothing on its map is called ambsh-spot",
-                true,
-            ),
-            (
-                "(camera Hanna)",
-                "nothing on its map is called Hanna",
-                false,
-            ),
+            ("(lead gte)", "nothing on its map is called gte", true),
+            ("(camera Gurd)", "nothing on its map is called Gurd", false),
             ("(done nosuch)", "no favour nosuch", true),
-            ("(trigger apear)", "nobody acts on apear", false),
+            ("(trigger step-asde)", "nobody acts on step-asde", false),
         ] {
             let found = found(&format!("(on touch {src})"));
             assert_eq!(found.len(), 1, "{src}: {found:?}");
             assert!(found[0].0.contains(what), "{src}: {found:?}");
             assert_eq!(found[0].1, error, "{src}");
         }
-        let never = found("(on event apear (hide))");
-        assert!(never[0].0.contains("apear never happens"), "{never:?}");
-        let fine = "(on touch (warp village entrance) ) (on event appear (lead ambush-spot) \
-                    (camera Hana) (camera party) (music) (trigger appear))";
+        let never = found("(on event step-asde (hide))");
+        assert!(never[0].0.contains("step-asde never happens"), "{never:?}");
+        let fine = "(on touch (warp meadow entrance) ) (on event step-aside (lead gate) \
+                    (camera Seller) (camera party) (music) (trigger step-aside))";
         assert_eq!(found(fine), []);
         // The nearest one there is.
         let uri = Url::from_file_path(&path).unwrap();
-        let src = "(on touch (warp vilage entrance))";
+        let src = "(on touch (warp meadw entrance))";
         let wrong = diagnostics(&path, src, &HashMap::new());
         let fixes = fixes(&path, &uri, src, &wrong, &HashMap::new());
         assert!(
-            matches!(&fixes[0], CodeActionOrCommand::CodeAction(a) if a.title == "Did you mean village?"),
+            matches!(&fixes[0], CodeActionOrCommand::CodeAction(a) if a.title == "Did you mean meadow?"),
             "{fixes:?}"
         );
     }
@@ -2016,7 +2006,7 @@ mod tests {
     /// What the compiler warns of, put right by its quick fix.
     #[test]
     fn fixes_habits() {
-        let path = game("maps/forest/new.lisp");
+        let path = game("maps/meadow/new.lisp");
         let uri = Url::from_file_path(&path).unwrap();
         for (title, src, fixed) in [
             (
@@ -2026,8 +2016,8 @@ mod tests {
             ),
             (
                 "Move (take apple) down to (give fish)",
-                "(on interact\n  (when (has apple)\n    (take apple)\n    (done takoyaki)\n    (say \"Yum!\")\n    (give fish)))\n",
-                "(on interact\n  (when (has apple)\n    (say \"Yum!\")\n    (take apple)\n    (done takoyaki)\n    (give fish)))\n",
+                "(on interact\n  (when (has apple)\n    (take apple)\n    (done supper)\n    (say \"Yum!\")\n    (give fish)))\n",
+                "(on interact\n  (when (has apple)\n    (say \"Yum!\")\n    (take apple)\n    (done supper)\n    (give fish)))\n",
             ),
             (
                 "Move (set a) up to (give apple)",
@@ -2046,8 +2036,8 @@ mod tests {
             ),
             (
                 "Add \"Not now.\" last",
-                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp village entrance))\n    (\"Rest\" (sleep))))\n",
-                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp village entrance))\n    (\"Rest\" (sleep))\n    (\"Not now.\")))\n",
+                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp meadow entrance))\n    (\"Rest\" (sleep))))\n",
+                "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp meadow entrance))\n    (\"Rest\" (sleep))\n    (\"Not now.\")))\n",
             ),
             (
                 "Add a (break) to \"No\"",
@@ -2189,8 +2179,8 @@ mod tests {
         };
         assert!(titles("(on touch (give aple))").contains(&"Did you mean apple?".to_owned()));
         assert!(
-            titles("(on touch (when ambush-don (say \"a\")))")
-                .contains(&"Did you mean ambush-done?".to_owned())
+            titles("(on touch (when guard-move (say \"a\")))")
+                .contains(&"Did you mean guard-moved?".to_owned())
         );
         assert!(titles("(on touch (sya \"a\"))").contains(&"Did you mean say?".to_owned()));
     }

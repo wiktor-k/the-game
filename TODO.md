@@ -113,10 +113,6 @@ What the game can do that no map or list uses yet, to use where it fits:
 
 ## Later
 
-- Tests apart from the content: a new game's good morning plays the real
-  `start.lisp`, and a few of the LSP's read `snake.lisp` and the maps'
-  names.
-
 - Battle:
   - Non-damaging skills master by uses.
   - Timed hits (Mario RPG): one window per skill, A as it lands (a

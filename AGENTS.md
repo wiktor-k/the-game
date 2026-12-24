@@ -47,7 +47,8 @@ is told, and who talks how: [`STORY.md`](STORY.md). Known gaps and plans:
   (see Tests in `script/README.md`), where the owner can adjust them;
   Rust tests are for mechanics, on maps made in the test, drawn in
   letters, against monsters made for tests (`game/src/fixtures.rs`,
-  `fixtures/monsters.lisp`); names and numbers they need of the game's
+  `fixtures/monsters.lisp`), the LSP's on a small game of their own
+  (`lsp/fixtures/game`); names and numbers they need of the game's
   own they read from its lists, so changing those breaks no test. Keep the
   READMEs in step with the code: they're technical only, no story or
   advertising. Deferred work goes in `TODO.md`.

@@ -203,11 +203,17 @@ impl Game {
         self.settle();
     }
 
-    /// Taken to `warp`'s map in the dark, the leader lying in the bed
-    /// nearest its point (an NPC whose script has `(sleep)`): the screen
-    /// fades in, and they get up to the point. See [`npc::Op::WakeAt`].
+    /// Taken to `warp`'s map in the dark, the leader lying in a bed there,
+    /// see [`Game::wake_here`] and [`npc::Op::WakeAt`].
     pub(crate) fn wake_at(&mut self, warp: &Warp) {
         self.enter(warp);
+        self.wake_here();
+    }
+
+    /// The leader wakes in the bed nearest (an NPC whose script has
+    /// `(sleep)`): the screen fades in from dark, and they get up to where
+    /// they stood.
+    pub(crate) fn wake_here(&mut self) {
         // Its music silent till the screen fades in, see [`Game::update_sleep`].
         let _ = self
             .audio

@@ -632,6 +632,30 @@ fn sleeping_in_a_bed() {
     );
 }
 
+/// Waking somewhere, as a new game begins: in the nearest bed, the screen
+/// dark and the music silent; then up beside it.
+#[test]
+fn waking_in_the_nearest_bed() {
+    use crate::tests::press;
+    static OPS: [Op; 2] = [Op::Sleep, Op::End];
+    let bed = NpcDef {
+        sprite: Sprite::Hidden(Size::new(16, 32)),
+        feet: Point::new(56, 62),
+        ops: &OPS,
+        ..NPC_MAP.npcs[0]
+    };
+    let mut game = roomy(8, bed, Point::new(40, 56));
+    let stood = game.player.pos;
+    game.take_audio();
+    game.wake_here();
+    assert!(game.in_bed() && game.light() == 0, "not in bed in the dark");
+    let silent = AudioEvent::MusicVolume { volume: 0, ms: 0 };
+    assert_eq!(game.take_audio()[..], [silent]);
+    press(&mut game, Buttons::default(), SLEEP_TICKS.into());
+    assert!(game.sleep.is_none() && game.light() == 8, "still in bed");
+    assert_eq!(game.player.pos, stood);
+}
+
 /// Cards given with the Cards are in them: one note, for the Cards,
 /// held up.
 #[test]

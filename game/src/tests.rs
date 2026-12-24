@@ -234,14 +234,21 @@ fn a_save_is_deleted_after_asking() {
 }
 
 /// The start screen comes first: New Game under the cursor without a
-/// save, starting where `spawn` is.
+/// save. Its scene brings someone into the party, empty till then, and
+/// they're up where a game begins; nothing of it again on coming back in.
 #[test]
 fn a_new_game_from_the_start_screen() {
     let mut game = Game::boot([&[], &[], &[]]);
     assert!(game.title.is_some() && game.slots.is_none());
+    assert!(game.party.is_empty(), "someone there before the start");
     tap(&mut game, PRESS_A);
     through_the_start(&mut game);
-    assert_eq!(game.player.feet(), Game::new().player.feet());
+    let begun = Game::new();
+    assert_eq!(game.map.index(), begun.map.index());
+    assert_eq!(game.player.feet(), begun.player.feet());
+    assert!(!game.party.is_empty() && game.light() == 8);
+    game.enter(&assets::SCRIPT_WARPS[assets::NEW_GAME]);
+    assert!(game.sleep.is_none() && game.dialogue.is_none(), "again");
 }
 
 /// The start screen plays its script's music, not that of where the
@@ -291,44 +298,16 @@ fn load_and_credits_go_back_to_the_start_screen() {
     tap(&mut game, down); // Credits
     tap(&mut game, PRESS_A);
     press(&mut game, Buttons::default(), 2);
-    let said = game.dialogue.as_ref().map(|d| d.text).unwrap_or_default();
-    assert!(said.contains("Ninja Adventure"), "credits: {said:?}");
-    tap(&mut game, PRESS_A); // all of it
-    tap(&mut game, PRESS_A); // closed
+    assert!(game.dialogue.is_some(), "no credits");
+    for _ in 0..100 {
+        tap(&mut game, PRESS_A);
+        if game.dialogue.is_none() {
+            break;
+        }
+    }
     press(&mut game, Buttons::default(), 2);
     assert!(game.dialogue.is_none() && !game.npcs.iter().any(Npc::busy));
     assert!(game.title.is_some(), "left the start screen");
-}
-
-/// A new game: the start screen fades out, the hero joins, the good
-/// morning's said in the dark; then the Hero wakes in bed where the
-/// game begins, its music silent till then, and gets up beside it; not
-/// again on coming back in.
-#[test]
-fn a_new_game_starts_with_a_good_morning() {
-    let mut game = Game::boot([&[], &[], &[]]);
-    assert!(game.party.is_empty(), "someone there before the start");
-    tap(&mut game, PRESS_A); // New Game
-    press(&mut game, Buttons::default(), 120);
-    assert_eq!(game.light(), 0, "not dark");
-    assert_eq!(game.party.len(), 1);
-    assert!(game.dialogue.is_some(), "no good morning");
-    game.take_audio();
-    said(&mut game, 5);
-    assert!(game.title.is_none() && game.in_bed(), "not in bed");
-    assert_eq!(game.map.index(), Game::new().map.index());
-    let heard = game.take_audio();
-    let music = heard.iter().position(|e| matches!(e, AudioEvent::Music(_)));
-    let silent = AudioEvent::MusicVolume { volume: 0, ms: 0 };
-    assert_eq!(heard.get(music.expect("no music") + 1), Some(&silent));
-    press(&mut game, Buttons::default(), SLEEP_TICKS.into());
-    assert!(game.sleep.is_none() && game.light() == 8, "still in bed");
-    assert_eq!(game.player.pos, Game::new().player.pos);
-    game.enter(&assets::SCRIPT_WARPS[assets::NEW_GAME]);
-    assert!(
-        game.sleep.is_none() && game.dialogue.is_none(),
-        "morning again"
-    );
 }
 
 /// Through a new game's scene, reading on, till it's begun.

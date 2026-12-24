@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" orientation="orthogonal" renderorder="right-down" width="2" height="2" tilewidth="16" tileheight="16" infinite="0">
+ <objectgroup id="1" name="objects">
+  <object id="1" name="entrance" x="8" y="8">
+   <point/>
+  </object>
+  <object id="2" name="gate" x="24" y="8">
+   <point/>
+  </object>
+ </objectgroup>
+ <objectgroup id="2" name="npcs">
+  <object id="3" name="Guard" x="8" y="24">
+   <properties>
+    <property name="script" type="file" value="guard.lisp"/>
+    <property name="unless" value="guard-moved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="4" name="Guard" x="24" y="24">
+   <properties>
+    <property name="script" value="(on interact (say &quot;Hm.&quot;))"/>
+    <property name="when" value="guard-moved"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="5" name="Seller" x="24" y="24">
+   <properties>
+    <property name="script" type="file" value="seller.lisp"/>
+   </properties>
+   <point/>
+  </object>
+ </objectgroup>
+</map>
