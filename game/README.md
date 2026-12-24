@@ -40,7 +40,7 @@ means anything that heals or revives. `(seed crop n)` is planted in a
 garden plot and grows n of `crop` overnight (see Garden plots in
 [`maps/README.md`](maps/README.md)); `(random (id n) …)`
 is opened from the menu into one of these items or cards, by weight out of
-their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`,
+their sum (cards only with the Cards). `(grow stat n)` raises `max-hp`, `max-mp`,
 `attack`, `defense` or `speed` by n for good, eaten from the menu (who eats
 it chosen with the stat before and after, like gear) or in battle, for a
 turn. Scrolls in a weapon's slots teach skills (see Skills below):

@@ -53,6 +53,8 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Food/Kelp.png`, `Wasabi.png`, `CurrySpice.png`, `Sashimi.png`,
   `SeaCurry.png`, `KelpRoll.png` and `HotPot.png`, and
   `Items/Object/ClubCard.png`: recoloured from the pack's, and from ours.
+- `Items/Food/KelpSoba.png`, `CurryUdon.png`, `Ramen.png` and
+  `GoldRamen.png`: the pack's `Noodle.png` recoloured, with toppings drawn.
 - `Actor/Animal/CatWhite`: the pack's two cats, cut to the 32×16 of its
   other animals.
 - `Items/Gear/RingCoral.png`, `RingEmber.png`, `RingPearl.png` and

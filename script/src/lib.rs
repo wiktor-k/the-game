@@ -1974,7 +1974,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let wrong = || {
             format!(
                 "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, scroll, \
-                 (seed item n), (random (item n) …), (grow max-hp|attack|defense|speed n), \
+                 (seed item n), (random (item n) …), (grow max-hp|max-mp|attack|defense|speed n), \
                  or gear: (weapon (attack n)), \
                  (armor (defense n)) or (accessory (speed n)), any of attack, defense, speed \
                  (and luck for an accessory); \
@@ -2004,6 +2004,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 ("grow", [stat, n], _) => {
                     let growth = match symbol(stat)? {
                         "max-hp" => Growth::MaxHp,
+                        "max-mp" => Growth::MaxMp,
                         "attack" => Growth::Stat(Stat::Attack),
                         "defense" => Growth::Stat(Stat::Defense),
                         "speed" => Growth::Stat(Stat::Speed),
@@ -2132,7 +2133,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 _ => return Err(wrong()),
             },
         };
-        if boost.is_some() && !matches!(effect, Effect::Heal(_) | Effect::HealAll(_)) {
+        let heals = matches!(
+            effect,
+            Effect::Heal(_) | Effect::HealFull | Effect::HealAll(_)
+        );
+        if boost.is_some() && !heals {
             return Err(format!("line {line}: only what heals can boost"));
         }
         let kinds = [
@@ -6884,6 +6889,13 @@ mod tests {
         let dish = r#"(item sushi "Sushi" "x.png" (heal 80) "Fresh." (boost haste) (price 90))"#;
         let dish = &super::items(dish).unwrap()[0];
         assert_eq!((dish.boost, dish.price), (Some(Boost::Haste), Some(90)));
+        let whole = r#"(item ramen "Ramen" "x.png" (heal full) "All." (boost guard))"#;
+        assert_eq!(super::items(whole).unwrap()[0].boost, Some(Boost::Guard));
+        let mind = r#"(item g "G" "x.png" (grow max-mp 5) "")"#;
+        assert_eq!(
+            super::items(mind).unwrap()[0].effect,
+            Effect::Grow(Growth::MaxMp, 5)
+        );
         let boost_err = |item: &str| super::items(item).unwrap_err();
         assert!(
             boost_err(r#"(item r "R" "x.png" key "R." (boost haste))"#).contains("only what heals")

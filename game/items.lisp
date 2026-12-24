@@ -239,6 +239,19 @@
   "Everyone leans in."
   (price 130) (boost regen))
 
+; Ban's noodles (ban.lisp).
+(item kelp-soba "Kelp Soba" "Food/KelpSoba.png" (mp 30)
+  "Cold and dark, like a clear night. It clears the head."
+  (price 70))
+
+(item curry-udon "Curry Udon" "Food/CurryUdon.png" (heal-all 60)
+  "Thick noodles, enough to share. Nobody sits still after it."
+  (price 120) (boost haste))
+
+(item ramen "Ramen" "Food/Ramen.png" (heal full)
+  "Everything in one bowl."
+  (price 110) (boost guard))
+
 ; Golden dishes: what they raise stays, eaten in battle or out.
 (item gold-stew "Gold Stew" "Food/GoldStew.png" (grow max-hp 10)
   "Shines in the bowl.")
@@ -251,6 +264,9 @@
 
 (item gold-tamago "Gold Tamago" "Food/GoldTamago.png" (grow speed 1)
   "Golden egg on rice, light as a feather.")
+
+(item gold-ramen "Gold Ramen" "Food/GoldRamen.png" (grow max-mp 5)
+  "Golden broth. The mind goes quiet, and stays so.")
 
 ; Scrolls cast a spell in battle; monsters drop them now and then. In a
 ; weapon's slot, they teach their skill instead (skills.lisp). A quarter
