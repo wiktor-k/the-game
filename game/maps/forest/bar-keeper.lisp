@@ -1,8 +1,8 @@
 ; The Burrow's bar, behind its counter.
 (on interact
   (face player)
-  (say "Mole: Welcome to the Burrow. Dirt-cheap, all of it.")
-  (shop spring-water cookie onigiri yakitori))
+  (say "Mole: Welcome to the Burrow. Dirt-cheap, all of it. The cookies are dirt.")
+  (shop mud-cookie grub-skewer eye-broth slime-jelly bog-water old-cheese))
 
 ; Someone played well on the stage (stage.lisp): a card for his sister's
 ; club in Shiohama, the Low Tide, once.
@@ -30,6 +30,13 @@
   (cast scan-star)
   (press down 40)
   (expect (on-map burrow-cellar)))
+
+(test "monsters' food"
+  (give-money 500)
+  (interact)
+  (expect (sells eye-broth))
+  (expect (sells old-cheese))
+  (shot burrow-wares))
 
 (test "a card for his sister's club, for a song played well"
   (give pan-flute)

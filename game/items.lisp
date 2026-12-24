@@ -126,6 +126,33 @@
   "Bitter, but it wakes."
   (price 150))
 
+; The Burrow's, for monsters (bar-keeper.lisp): as good as the village's,
+; to whoever can look at it.
+
+(item mud-cookie "Mud Cookie" "Food/MudCookie.png" (heal 20)
+  "Real mud. The good kind."
+  (price 20))
+
+(item grub-skewer "Grub Skewer" "Food/GrubSkewer.png" (heal 30)
+  "Grilled. Mostly."
+  (price 30))
+
+(item eye-broth "Eye Broth" "Food/EyeBroth.png" (heal 50)
+  "It looks back."
+  (price 50))
+
+(item slime-jelly "Slime Jelly" "Food/SlimeJelly.png" (heal-all 40)
+  "Still wobbling. Enough to share, if anyone wants to."
+  (price 95))
+
+(item bog-water "Bog Water" "Food/BogWater.png" (mp 10)
+  "Something in it winks. It clears the head."
+  (price 60))
+
+(item old-cheese "Old Cheese" "Food/OldCheese.png" (revive 30)
+  "The smell alone gets anyone up."
+  (price 150))
+
 ; Caught fishing (CATCHES in build.rs).
 
 (item shrimp "Shrimp" "Food/Shrimp.png" (heal 12)
