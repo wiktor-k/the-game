@@ -1,0 +1,830 @@
+//! Tests of the menu.
+
+use super::*;
+
+#[test]
+fn long_lines_scroll_from_the_start_for_each_item() {
+    let mut menu = Menu::new(None);
+    let mut inventory = [0; ITEM_COUNT];
+    (inventory[0], inventory[1]) = (1, 1);
+    let mut party = [Stats::new(0)];
+    let saves = core::array::from_fn(|_| None);
+    let mut update = |menu: &mut Menu, pressed| {
+        menu.update(pressed, &mut inventory, &mut party, &mut 0, &saves);
+    };
+    let none = Buttons::default();
+    for _ in 0..10 {
+        update(&mut menu, none);
+    }
+    assert_eq!(menu.shown_ticks, 10);
+    update(&mut menu, Buttons { down: true, ..none });
+    assert_eq!(menu.shown_ticks, 0);
+}
+
+/// Y opens an item's details, in the bag and in a shop alike; up and
+/// down go through the list with them open, Y or B close them.
+#[test]
+fn y_shows_an_items_details() {
+    let (y, b, down) = (
+        Buttons {
+            y: true,
+            ..Buttons::default()
+        },
+        Buttons {
+            b: true,
+            ..Buttons::default()
+        },
+        Buttons {
+            down: true,
+            ..Buttons::default()
+        },
+    );
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let saves = core::array::from_fn(|_| None);
+    // Nothing in the bag: nothing to show.
+    let mut menu = Menu::new(None);
+    menu.update(y, &mut inventory, &mut party, &mut 0, &saves);
+    assert!(!menu.details);
+    inventory[0] = 1;
+    inventory[1] = 1;
+    menu.update(y, &mut inventory, &mut party, &mut 0, &saves);
+    assert!(menu.details);
+    menu.update(down, &mut inventory, &mut party, &mut 0, &saves);
+    assert_eq!((menu.cursor, menu.details), (1, true));
+    // B closes them, not the menu.
+    let action = menu.update(b, &mut inventory, &mut party, &mut 0, &saves);
+    assert!(!menu.details && !matches!(action, Action::Close));
+    static WARES: [(u16, u16); 1] = [(0, 30)];
+    let mut shop = Menu::shop(Shop::Gold(&WARES));
+    shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
+    assert!(shop.details);
+    shop.update(y, &mut inventory, &mut party, &mut 0, &saves);
+    assert!(!shop.details);
+}
+
+#[test]
+fn the_card_case_opens_from_the_bag() {
+    let none = Buttons::default();
+    let mut inventory = [0; ITEM_COUNT];
+    inventory[CARD_CASE] = 1;
+    let mut party = [Stats::new(0)];
+    let saves = core::array::from_fn(|_| None);
+    let mut menu = Menu::new(None);
+    let mut update =
+        |menu: &mut Menu, pressed| menu.update(pressed, &mut inventory, &mut party, &mut 0, &saves);
+    update(&mut menu, Buttons { a: true, ..none });
+    assert!(menu.case.is_some());
+    // Left and right move around the grid, not between tabs.
+    let mut cards = crate::cards::Collection::default();
+    cards.add(crate::cards::Card::plain(1));
+    cards.add(crate::cards::Card::plain(1));
+    let right = Buttons {
+        right: true,
+        ..none
+    };
+    assert_eq!(
+        menu.case_update(right, &cards),
+        Some(Action::Play(Sfx::Cursor))
+    );
+    assert_eq!(menu.tab, Tab::Items);
+    // A kind with two: A shows them, B goes back to the grid.
+    let (a, b) = (Buttons { a: true, ..none }, Buttons { b: true, ..none });
+    assert_eq!(menu.case_update(a, &cards), Some(Action::Play(Sfx::Open)));
+    assert!(menu.case.as_ref().unwrap().browsing());
+    assert_eq!(
+        menu.case_update(right, &cards),
+        Some(Action::Play(Sfx::Cursor))
+    );
+    assert_eq!(menu.case_update(b, &cards), Some(Action::Play(Sfx::Close)));
+    assert!(menu.case.is_some(), "B goes back to the grid");
+    assert_eq!(menu.case_update(b, &cards), Some(Action::Play(Sfx::Close)));
+    assert!(menu.case.is_none(), "B goes back to the bag");
+    assert_eq!(
+        update(&mut menu, Buttons { b: true, ..none }),
+        Action::Close
+    );
+}
+
+fn press(menu: &mut Menu, pressed: Buttons, inventory: &mut [u8], party: &mut [Stats]) -> Action {
+    let saves = core::array::from_fn(|_| None);
+    menu.update(pressed, inventory, party, &mut 0, &saves)
+}
+
+fn item(id: &str) -> usize {
+    crate::assets::ITEM_IDS
+        .iter()
+        .position(|&i| i == id)
+        .unwrap()
+}
+
+fn skill(id: &str) -> usize {
+    crate::assets::SKILL_IDS
+        .iter()
+        .position(|&s| s == id)
+        .unwrap()
+}
+
+const NONE: Buttons = Buttons {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    center: false,
+    a: false,
+    b: false,
+    x: false,
+    y: false,
+    repeat: false,
+};
+const A: Buttons = Buttons { a: true, ..NONE };
+const B: Buttons = Buttons { b: true, ..NONE };
+const Y: Buttons = Buttons { y: true, ..NONE };
+const UP: Buttons = Buttons { up: true, ..NONE };
+const DOWN: Buttons = Buttons { down: true, ..NONE };
+const RIGHT: Buttons = Buttons {
+    right: true,
+    ..NONE
+};
+
+/// Card★ in the Skills tab, when there's the MP: A opens the cards to
+/// redeem.
+#[test]
+fn redeeming_from_the_skills() {
+    let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0)]);
+    let star = skill("card-star");
+    (party[0].learnt[skill("card")], party[0].mp) = (2, 1);
+    let row = party[0].spells().iter().position(|&(s, _)| s == star);
+    let mut menu = Menu::new(None);
+    menu.tab = Tab::Skills;
+    press(&mut menu, A, &mut inventory, &mut party);
+    for _ in 0..row.unwrap() {
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+    }
+    let a = press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(a, Action::Redeem(0, star));
+    party[0].mp = 0;
+    let a = press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(a, Action::Play(Sfx::Denied));
+}
+
+/// Scan★ on the map: beside Scan once it's mastered, and only then;
+/// the picker on it, the plain Scan grey; letting it go is at 0 MP,
+/// even with none left.
+#[test]
+fn scan_star_beside_scan() {
+    let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0), Stats::new(1)]);
+    let (scan, star) = (skill("scan"), skill("scan-star"));
+    let spells: &'static [u16] = Box::leak(Box::new([star as u16]));
+    static SCROLLS: [u16; 0] = [];
+    (party[0].learnt[scan], party[1].learnt[scan]) = (1, 2);
+    (party[0].mp, party[1].mp) = (99, 99);
+    let knows = |stats: &Stats| stats.spells().iter().any(|&(s, _)| s == star);
+    assert!(!knows(&party[0]) && knows(&party[1]));
+    assert!(party[1].starred(star) && !party[1].starred(scan));
+    let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Mp);
+    assert_eq!(menu.tab, Tab::Cast);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Cast(1, star)
+    );
+    party[1].mp = 0;
+    let mut menu = Menu::cast(spells, &SCROLLS, &party, Need::Free);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Cast(1, star)
+    );
+    press(&mut menu, UP, &mut inventory, &mut party);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Denied),
+        "a plain Scan cast"
+    );
+}
+
+/// Casting at something that asks for Rock: on the spells when one can
+/// be cast, beside the Items; only "Use what?" when nobody knows one.
+#[test]
+fn casting_or_a_scroll() {
+    let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0), Stats::new(1)]);
+    static SPELLS: [u16; 1] = [6];
+    let (rock, ice) = (skill("rock"), skill("ice"));
+    assert_eq!(SPELLS[0] as usize, rock, "rock isn't spell 6");
+    static SCROLLS: [u16; 0] = [];
+    let menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Mp);
+    assert_eq!(menu.tabs(&party).as_slice(), [Tab::Use]);
+    assert_eq!(menu.tab, Tab::Use);
+    // Ice, known but no use here: grey, on the Items to begin with.
+    party[1].learnt[ice] = 1;
+    let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Mp);
+    assert_eq!(menu.tabs(&party).as_slice(), [Tab::Cast, Tab::Use]);
+    assert_eq!(menu.tab, Tab::Use);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.tab, Tab::Cast);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Denied)
+    );
+    // Rock: there to begin with, cast for its caster's MP.
+    party[0].learnt[rock] = 1;
+    let mut menu = Menu::cast(&SPELLS, &SCROLLS, &party, Need::Mp);
+    assert_eq!(menu.tab, Tab::Cast);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Cast(0, rock)
+    );
+    party[0].mp = 0;
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Denied)
+    );
+    assert_eq!(
+        press(&mut menu, B, &mut inventory, &mut party),
+        Action::Picked(None)
+    );
+}
+
+/// Gear to pick from comes best first.
+#[test]
+fn the_best_gear_first() {
+    let mut inventory = [0; ITEM_COUNT];
+    for id in ["bo-staff", "sword", "katana", "ninjaku", "big-sword"] {
+        inventory[item(id)] = 1;
+    }
+    let attack = |item: usize| match ITEMS[item].effect {
+        Effect::Equip(_, _, n) => n,
+        _ => 0,
+    };
+    let weapons: std::vec::Vec<u16> = fitting(&inventory, Slot::Weapon, 0).map(attack).collect();
+    assert_eq!(weapons.len(), 5);
+    assert!(weapons.is_sorted_by(|a, b| a >= b), "{weapons:?}");
+}
+
+/// In the Equip tab, under the weapon, its slots: a scroll goes in
+/// one, and taking it out gives it back. The Skills tab is only for
+/// spells.
+#[test]
+fn scrolls_go_in_weapons_in_the_equip_tab() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let mut menu = Menu::new(None);
+    let (fury, staff) = (item("fury-scroll"), item("bo-staff"));
+    inventory[fury] = 1;
+    party[0].gear[Slot::Weapon as usize] = Some(staff as u16);
+    assert!(!menu.tabs(&party).contains(&Tab::Skills));
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.tab, Tab::Equip);
+    // The slot under the weapon, then the scroll after Remove.
+    press(&mut menu, A, &mut inventory, &mut party);
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.scroll_pick, Some(1));
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Equip)
+    );
+    assert_eq!(party[0].scrolls[0].map(|s| s.scroll), Some(fury as u16));
+    assert_eq!(inventory[fury], 0);
+    // Being learnt: asked first, no by default, and no keeps it.
+    party[0].teach(10);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.confirm, Some((Asking::Reset, false)));
+    press(&mut menu, B, &mut inventory, &mut party);
+    assert_eq!(menu.scroll_pick, None);
+    press(&mut menu, A, &mut inventory, &mut party);
+    press(&mut menu, UP, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.scroll_pick, Some(0), "no other scroll to pick");
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!((party[0].scrolls[0], inventory[fury]), (None, 1));
+}
+
+/// A cursed weapon in the Equip tab: it won't come off, its burned
+/// scroll won't come out (Y says what it does), and leaf scrolls aren't
+/// offered for the other slot.
+#[test]
+fn cursed_in_the_equip_tab() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let mut menu = Menu::new(None);
+    let (fang, fire, care) = (item("night-fang"), item("fire-scroll"), item("heal-scroll"));
+    (inventory[fang], inventory[fire], inventory[care]) = (1, 1, 1);
+    party[0].use_item(&mut inventory, fang);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.tab, Tab::Equip);
+    press(&mut menu, A, &mut inventory, &mut party);
+    let denied = Action::Play(Sfx::Denied);
+    assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+    assert_eq!(
+        (menu.message.as_str(), menu.pick),
+        ("It won't come off!", None)
+    );
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+    assert_eq!(menu.message.as_str(), "It won't come out.");
+    // Y: all about it, as for a scroll that teaches.
+    press(&mut menu, Y, &mut inventory, &mut party);
+    let blood = item("blood-scroll");
+    assert!(menu.details && menu.about == About::Worn(blood));
+    let mut does = Message::new();
+    ITEMS[blood].write_effect(&mut does);
+    assert_eq!(does, "Techs cost 2x MP, in HP");
+    press(&mut menu, Y, &mut inventory, &mut party);
+    // The other slot: care is there, but grey, and can't go in.
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(scrolls(&inventory, 1).collect::<Vec<_>>(), [fire, care]);
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    assert_eq!(menu.scroll_pick, Some(2));
+    assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+    assert_eq!((party[0].scrolls[1], menu.scroll_pick), (None, Some(2)));
+    press(&mut menu, UP, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(
+        party[0].scrolls[1].map(|s| usize::from(s.scroll)),
+        Some(fire)
+    );
+}
+
+/// The Guard Ring has Wall burned in: DEF +6 while it's worn, all its
+/// own; in the Equip tab Wall's under it, and won't come out.
+#[test]
+fn burned_into_an_accessory() {
+    let (ring, wall) = (item("guard-ring"), item("wall-scroll"));
+    let mut message = Message::new();
+    ITEMS[ring].write_effect(&mut message);
+    assert_eq!(message, "Accessory DEF +6");
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let defense = party[0].get(Stat::Defense);
+    inventory[ring] = 1;
+    party[0].use_item(&mut inventory, ring);
+    assert_eq!(party[0].get(Stat::Defense), defense + 6);
+    let rows = equip_rows(&party[0]);
+    let under = rows.iter().position(|&r| matches!(r, EquipRow::Burned(..)));
+    assert_eq!(burned_on(&party[0], rows[under.unwrap()]), Some(wall));
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    for _ in 0..under.unwrap() {
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+    }
+    let denied = Action::Play(Sfx::Denied);
+    assert_eq!(press(&mut menu, A, &mut inventory, &mut party), denied);
+    assert_eq!(menu.message.as_str(), "It won't come out.");
+    // Y: all about Wall, as in a weapon's slot, but lent.
+    press(&mut menu, Y, &mut inventory, &mut party);
+    assert!(menu.details && menu.about == About::Lent(wall));
+    press(&mut menu, Y, &mut inventory, &mut party);
+    // On the ring itself: all about it.
+    press(&mut menu, UP, &mut inventory, &mut party);
+    press(&mut menu, Y, &mut inventory, &mut party);
+    assert!(menu.details && menu.about == About::Gear(ring));
+    press(&mut menu, B, &mut inventory, &mut party);
+    // Off, it's gone.
+    party[0].unequip(&mut inventory, Slot::Accessory);
+    assert_eq!(party[0].get(Stat::Defense), defense);
+}
+
+/// Bad gear: the Iron Anklet's Wall and Sloth, DEF +6 and SPD -3, both
+/// under it; Y on Sloth, what it does and what it purifies into.
+#[test]
+fn bad_gear_in_the_equip_tab() {
+    let (anklet, wall, sloth) = (
+        item("iron-anklet"),
+        item("wall-scroll"),
+        item("sloth-scroll"),
+    );
+    let mut message = Message::new();
+    ITEMS[anklet].write_effect(&mut message);
+    assert_eq!(message, "DEF +6, SPD -3");
+    message.clear();
+    ITEMS[sloth].write_effect(&mut message);
+    assert_eq!(message, "SPD -3");
+    message.clear();
+    ITEMS[item("leak-scroll")].write_effect(&mut message);
+    assert_eq!(message, "1/3 turns: -1 MP");
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let (defense, speed) = (party[0].get(Stat::Defense), party[0].get(Stat::Speed));
+    inventory[anklet] = 1;
+    party[0].use_item(&mut inventory, anklet);
+    assert_eq!(party[0].get(Stat::Defense), defense + 6);
+    assert_eq!(party[0].get(Stat::Speed), speed - 3);
+    assert_eq!(party[0].leak(), None);
+    let rows = equip_rows(&party[0]);
+    let burned: Vec<_> = rows
+        .iter()
+        .filter_map(|&r| burned_on(&party[0], r))
+        .collect();
+    assert_eq!(burned, [wall, sloth]);
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    let under = rows
+        .iter()
+        .rposition(|&r| matches!(r, EquipRow::Burned(..)));
+    for _ in 0..under.unwrap() {
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+    }
+    press(&mut menu, Y, &mut inventory, &mut party);
+    assert!(menu.details && menu.about == About::Worn(sloth));
+    assert_eq!(ITEMS[sloth].purifies, Some(item("haste-scroll") as u16));
+    // The Brawl Band's Leak.
+    let band = item("brawl-band");
+    inventory[band] = 1;
+    party[0].use_item(&mut inventory, band);
+    assert_eq!(party[0].leak(), Some(3));
+}
+
+/// The Sea Kimono, for girls: not among a boy's armor to put on, and
+/// he's told so from the bag; a girl wears it.
+#[test]
+fn gear_for_girls() {
+    let kimono = item("sea-kimono");
+    let mut inventory = [0; ITEM_COUNT];
+    inventory[kimono] = 1;
+    let mut hero = Stats::new(0);
+    assert_eq!(fitting(&inventory, Slot::Armor, 0).count(), 0);
+    assert_eq!(
+        hero.use_item(&mut inventory, kimono),
+        "Only girls can wear it."
+    );
+    let rin = crate::assets::CHARACTERS
+        .iter()
+        .position(|c| c.name == "Rin");
+    let mut rin = Stats::new(rin.unwrap() as u16);
+    assert_eq!(fitting(&inventory, Slot::Armor, rin.character).count(), 1);
+    rin.use_item(&mut inventory, kimono);
+    assert_eq!(rin.worn(Slot::Armor), Some(kimono));
+}
+
+/// A picker reaches from the top of the tabs' text, where they're drawn,
+/// to a little past the menu's bottom border, on the whole screen.
+#[test]
+fn pickers_are_tall() {
+    // As `window` on the 120 by 120 screen.
+    let menu = Rectangle::new(Point::new(2, 2), Size::new(116, 116));
+    let area = picker(&menu);
+    assert_eq!(area.top_left.y, menu.top_left.y + 5);
+    let (bottom, end) = (
+        menu.bottom_right().unwrap().y,
+        area.bottom_right().unwrap().y,
+    );
+    assert_eq!((end - bottom, end), (2, 119));
+}
+
+/// The Fishing Rod, the Hero's only: worn, a slot for bait, the bait
+/// in the bag to choose from, which stays in the bag but the one put
+/// in; others can't put it on, nor see it among their gear.
+#[test]
+fn a_rod_with_a_slot_for_bait() {
+    let (rod, worms, shrimp) = (item("fishing-rod"), item("worms"), item("shrimp"));
+    let mut message = Message::new();
+    ITEMS[rod].write_effect(&mut message);
+    assert_eq!(message, "Bait in its slot, Hero only");
+    let mut inventory = [0; ITEM_COUNT];
+    (inventory[rod], inventory[worms], inventory[shrimp]) = (1, 5, 3);
+    inventory[item("apple")] = 1;
+    let rin = crate::assets::CHARACTERS
+        .iter()
+        .position(|c| c.name == "Rin");
+    let mut rin = Stats::new(rin.unwrap() as u16);
+    assert!(fitting(&inventory, Slot::Accessory, rin.character).all(|i| i != rod));
+    assert_eq!(rin.use_item(&mut inventory, rod), "Only Hero can wear it.");
+    assert_eq!(inventory[rod], 1);
+    let mut hero = Stats::new(0);
+    assert!(fitting(&inventory, Slot::Accessory, 0).any(|i| i == rod));
+    hero.use_item(&mut inventory, rod);
+    assert_eq!(charm_slot(&hero), BAIT);
+    assert_eq!(equip_rows(&hero).last(), Some(&EquipRow::Charm));
+    let baits: Vec<usize> = scrolls(&inventory, BAIT).collect();
+    assert!(baits.contains(&worms) && baits.contains(&shrimp) && baits.len() == 2);
+    hero.purify(&mut inventory, Some(shrimp));
+    assert_eq!(hero.charm.map(|c| usize::from(c.scroll)), Some(shrimp));
+    assert_eq!(inventory[shrimp], 2, "the one in the slot");
+    assert_eq!(hero.cleanse(9999), None, "bait isn't purified");
+}
+
+/// The Lotus Charm's slot, under it: A lists only bad scrolls; one in,
+/// its penalty's on, its bar under it, and Y says how much is left.
+/// Taking it out, or the charm off, once begun: asked first.
+#[test]
+fn the_charm_in_the_equip_tab() {
+    let (charm, sloth, leak) = (
+        item("lotus-charm"),
+        item("sloth-scroll"),
+        item("leak-scroll"),
+    );
+    let mut message = Message::new();
+    ITEMS[charm].write_effect(&mut message);
+    assert_eq!(message, "Purifies bad scrolls");
+    let mut inventory = [0; ITEM_COUNT];
+    (inventory[charm], inventory[sloth], inventory[leak]) = (1, 1, 1);
+    inventory[item("fire-scroll")] = 1;
+    let mut party = [Stats::new(0)];
+    let speed = party[0].get(Stat::Speed);
+    party[0].use_item(&mut inventory, charm);
+    let rows = equip_rows(&party[0]);
+    assert_eq!(rows.last(), Some(&EquipRow::Charm));
+    assert_eq!(
+        scrolls(&inventory, CHARM).collect::<Vec<_>>(),
+        [leak, sloth]
+    );
+    // The Ink Charm's slot: the Empty Scroll only.
+    let ink = item("ink-charm");
+    let empty = item("empty-scroll");
+    (inventory[ink], inventory[empty]) = (1, 1);
+    let mut other = Stats::new(0);
+    other.use_item(&mut inventory, ink);
+    assert_eq!(charm_slot(&other), CATCHER);
+    assert_eq!(charm_slot(&party[0]), CHARM);
+    assert_eq!(scrolls(&inventory, CATCHER).collect::<Vec<_>>(), [empty]);
+    assert!(!scrolls(&inventory, CHARM).any(|i| i == empty));
+    other.purify(&mut inventory, Some(empty));
+    assert!(other.catching() && other.purifying().is_none());
+    assert_eq!(other.cleanse(9999), None, "an Empty Scroll isn't purified");
+    assert!(other.catching());
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    for _ in 1..rows.len() {
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+    }
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.scroll_pick, Some(1));
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    let had = party[0].charm.map(|c| usize::from(c.scroll));
+    assert_eq!((had, inventory[sloth]), (Some(sloth), 0));
+    assert_eq!(party[0].get(Stat::Speed), speed - 3);
+    press(&mut menu, Y, &mut inventory, &mut party);
+    assert!(menu.details && menu.about == About::Charm);
+    let (_, left) = party[0].purifying().unwrap();
+    assert_eq!(left.ap, skills::purify_needed(sloth));
+    press(&mut menu, Y, &mut inventory, &mut party);
+    // Begun: taking it out, or the charm off, asked first.
+    party[0].charm.as_mut().unwrap().ap = 5;
+    assert_eq!(party[0].purifying().unwrap().1.ap, left.needed - 5);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.confirm, Some((Asking::Reset, false)));
+    press(&mut menu, B, &mut inventory, &mut party);
+    press(&mut menu, UP, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.confirm, Some((Asking::Gear(Slot::Accessory), false)));
+    // Off, the scroll's back in the bag, its penalty gone.
+    party[0].unequip(&mut inventory, Slot::Accessory);
+    assert_eq!((party[0].charm, inventory[sloth]), (None, 1));
+    assert_eq!(party[0].get(Stat::Speed), speed);
+}
+
+/// The Skills tab lists the doubles too, after a section for whom
+/// they're with; they're for battles, so A does nothing with them, but
+/// Y shows all about them.
+#[test]
+fn doubles_in_the_skills_tab() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0), Stats::new(1)];
+    party[0].learnt[skill("fire")] = 1;
+    party[1].learnt[skill("passing-cut")] = 1;
+    let lines = skill_lines(&party, 0);
+    let double = |l: &SkillLine| matches!(l, SkillLine::Double(..));
+    let doubles = lines.iter().filter(|l| double(l)).count();
+    assert!(doubles > 0);
+    assert!(matches!(lines[1], SkillLine::With(1)), "{lines:?}");
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    assert_eq!(menu.skill_row, Some(1), "past the section, on the double");
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Denied)
+    );
+    press(&mut menu, Y, &mut inventory, &mut party);
+    assert!(menu.details);
+    assert!(
+        matches!(menu.about, About::Double(d, _) if matches!(SKILLS[d].kind, Kind::Double { .. }))
+    );
+}
+
+/// A double one can do with either of two others is listed with
+/// each, in the Skills tab and in battle.
+#[test]
+fn a_double_with_each_partner() {
+    let mut party = crate::items::Party::new();
+    for c in 0..3 {
+        let _ = party.push(Stats::new(c));
+    }
+    party[0].learnt[skill("fire")] = 1;
+    party[1].learnt[skill("passing-cut")] = 1;
+    party[2].learnt[skill("passing-cut")] = 1;
+    let lines = skill_lines(&party, 0);
+    let with = |p: usize| {
+        lines
+            .iter()
+            .any(|l| matches!(l, SkillLine::Double(_, w) if *w == p))
+    };
+    assert!(with(1) && with(2), "{lines:?}");
+    let listed = crate::battle::skill_list(&party, 0);
+    let partners: std::vec::Vec<usize> = listed.iter().filter_map(|&(.., w)| w).collect();
+    assert!(partners.contains(&1) && partners.contains(&2), "{listed:?}");
+}
+
+/// In the Equip tab's list left and right go to the others in the
+/// party, the cursor kept on what they have; Y on a scroll shows all
+/// about it, B closes that, then leaves the list.
+#[test]
+fn the_equip_tab_goes_through_the_party() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0), Stats::new(1)];
+    let (fire, staff) = (item("fire-scroll"), item("bo-staff"));
+    party[0].gear[Slot::Weapon as usize] = Some(staff as u16);
+    inventory[fire] = 1;
+    party[0].socket(&mut inventory, 1, Some(fire));
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    for _ in 0..2 {
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+    }
+    assert_eq!(menu.equip_slot(&party), Some(1));
+    assert_eq!(
+        press(&mut menu, Y, &mut inventory, &mut party),
+        Action::Play(Sfx::Open)
+    );
+    assert!(menu.details && menu.about == About::Slot(1));
+    press(&mut menu, B, &mut inventory, &mut party);
+    assert!(!menu.details);
+    // Rin has no weapon with slots: gear only, the cursor on the last.
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.member, 1);
+    let rows = equip_rows(&party[1]).len();
+    assert_eq!(menu.equip_row, Some(2.min(rows - 1)));
+    press(&mut menu, B, &mut inventory, &mut party);
+    assert_eq!((menu.equip_row, menu.tab), (None, Tab::Equip));
+}
+
+/// Changing a scroll mastering a skill asks first too, once it's
+/// begun: not before its uses have done anything.
+#[test]
+fn changing_a_scroll_mastering_asks() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let (fire, scroll, staff) = (skill("fire"), item("fire-scroll"), item("bo-staff"));
+    party[0].learnt[fire] = 1;
+    party[0].gear[Slot::Weapon as usize] = Some(staff as u16);
+    inventory[scroll] = 1;
+    party[0].socket(&mut inventory, 0, Some(scroll));
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.tab, Tab::Equip);
+    press(&mut menu, A, &mut inventory, &mut party);
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(
+        (menu.confirm, menu.scroll_pick.is_some()),
+        (None, true),
+        "not begun"
+    );
+    press(&mut menu, B, &mut inventory, &mut party);
+    party[0].practise(fire, 5);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.confirm, Some((Asking::Reset, false)));
+}
+
+/// Y on a skill shows all about it, scrolling once that's taller than
+/// the menu; B or Y closes it.
+#[test]
+fn skill_details() {
+    use embedded_graphics::mock_display::MockDisplay;
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0), Stats::new(1)];
+    party[0].learnt[skill("fire")] = 1;
+    party[1].learnt[skill("passing-cut")] = 1;
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(
+        press(&mut menu, Y, &mut inventory, &mut party),
+        Action::Play(Sfx::Open)
+    );
+    // Too small a screen for all of it.
+    let mut d = MockDisplay::<Rgb565>::new();
+    d.set_allow_out_of_bounds_drawing(true);
+    d.set_allow_overdraw(true);
+    let saves = core::array::from_fn(|_| None);
+    let cards = crate::cards::Collection::default();
+    menu.draw(&mut d, &inventory, &cards, &party, 0, &saves)
+        .unwrap();
+    let most = menu.details_most.get();
+    assert!(most > 0);
+    for _ in 0..most + 2 {
+        press(&mut menu, DOWN, &mut inventory, &mut party);
+    }
+    assert_eq!(menu.details_first, most, "no further than the last line");
+    assert_eq!(
+        press(&mut menu, UP, &mut inventory, &mut party),
+        Action::Play(Sfx::Cursor)
+    );
+    assert_eq!(
+        press(&mut menu, B, &mut inventory, &mut party),
+        Action::Play(Sfx::Close)
+    );
+    assert!(!menu.details);
+    assert_eq!(menu.tab, Tab::Skills);
+}
+
+/// Heal, once known, can be used from the Skills tab.
+#[test]
+fn healing_from_the_skills_tab() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0), Stats::new(1)];
+    let heal = skill("heal");
+    party[0].learnt[heal] = 1;
+    party[1].hp = 1;
+    let mp = party[0].mp;
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.tab, Tab::Skills, "Skills for who knows one");
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Open)
+    );
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Heal)
+    );
+    assert_eq!(party[0].mp, mp - SKILLS[heal].mp);
+    assert!(party[1].hp > 1);
+}
+
+/// Care mastered beside Care heals everyone from the Skills tab too,
+/// those standing, for its MP once; not when everyone's HP is full.
+#[test]
+fn healing_everyone_from_the_skills_tab() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0), Stats::new(1)];
+    let (heal, all) = (skill("heal"), skill("heal*"));
+    party[0].learnt[heal] = 2;
+    (party[0].mp, party[0].hp, party[1].hp) = (30, 1, 1);
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Open)
+    );
+    press(&mut menu, DOWN, &mut inventory, &mut party);
+    assert_eq!(menu.target, Some(0), "choosing one");
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Heal)
+    );
+    assert_eq!(party[0].mp, 30 - SKILLS[all].mp);
+    assert!(party[0].hp > 1 && party[1].hp > 1, "not everyone healed");
+    for stats in &mut party {
+        stats.hp = stats.max_hp;
+    }
+    assert_eq!(
+        press(&mut menu, A, &mut inventory, &mut party),
+        Action::Play(Sfx::Denied)
+    );
+}
+
+/// Changing a weapon with scrolls being learnt in it, in the Equip tab:
+/// asked first; going on takes them out, progress lost.
+#[test]
+fn changing_a_weapon_with_scrolls_learning_asks() {
+    let mut inventory = [0; ITEM_COUNT];
+    let mut party = [Stats::new(0)];
+    let (wall, staff) = (item("wall-scroll"), item("bo-staff"));
+    party[0].gear[Slot::Weapon as usize] = Some(staff as u16);
+    inventory[wall] = 1;
+    party[0].socket(&mut inventory, 0, Some(wall));
+    party[0].teach(20);
+    let defense = party[0].defense;
+    let mut menu = Menu::new(None);
+    press(&mut menu, RIGHT, &mut inventory, &mut party);
+    assert_eq!(menu.tab, Tab::Equip);
+    press(&mut menu, A, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.confirm, Some((Asking::Gear(Slot::Weapon), false)));
+    press(&mut menu, UP, &mut inventory, &mut party);
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(menu.pick, Some(0), "nothing else to wield");
+    press(&mut menu, A, &mut inventory, &mut party);
+    assert_eq!(
+        (party[0].worn(Slot::Weapon), party[0].scrolls[0]),
+        (None, None)
+    );
+    assert_eq!(inventory[wall], 1);
+    assert!(party[0].defense < defense, "the gain so far went with it");
+}

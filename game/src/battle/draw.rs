@@ -1,0 +1,901 @@
+//! How a battle is drawn: over the map, the numbers, the windows.
+
+use super::*;
+use crate::rich;
+
+/// The colour of a boost's ring around a party member.
+pub(super) fn boost_color(boost: Boost) -> Rgb565 {
+    match boost {
+        Boost::Haste => Rgb565::new(6, 60, 31),
+        Boost::Guard => Rgb565::new(10, 28, 31),
+        Boost::Power => Rgb565::new(31, 12, 6),
+        Boost::Regen => Rgb565::new(8, 58, 8),
+        Boost::Focus => Rgb565::new(31, 20, 31),
+    }
+}
+
+/// A bar of `hp` out of `max`, its top middle `at`: green, yellow below
+/// half, red below a quarter. As wide as a sprite but a pixel at its
+/// sides, so neighbours' don't touch.
+pub(super) fn draw_health<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    hp: u16,
+    max: u16,
+) -> Result<(), D::Error> {
+    let frame = Rectangle::new(at - Point::new(7, 0), Size::new(14, 4));
+    d.fill_solid(&frame, Rgb565::BLACK)?;
+    let (hp, max) = (u32::from(hp), u32::from(max.max(1)));
+    let color = match hp * 4 / max {
+        0 => ui::RED,
+        1 => ui::YELLOW,
+        _ => ui::GREEN,
+    };
+    let full = (hp * 12).div_ceil(max);
+    let bar = Rectangle::new(frame.top_left + Point::new(1, 1), Size::new(full, 2));
+    d.fill_solid(&bar, color)
+}
+
+/// Where the windows are on a screen of `size`: fighters standing there
+/// would be hidden. Of messages, which come and go
+/// at the top, only the first line counts.
+pub fn windows(size: Size, top: bool) -> [Rectangle; 3] {
+    [
+        column_window(size, COLUMN_MAX, PREVIEW),
+        menu_window(size, ALL_COMMANDS.len(), COMMANDS_WIDTH, top),
+        message_window(size, 1, top),
+    ]
+}
+
+/// The turn order column, `width` wide with `shown` turns, at the top right.
+pub(super) fn column_window(size: Size, width: u32, shown: usize) -> Rectangle {
+    Rectangle::new(
+        Point::new(size.width as i32 - width as i32 - 2, 2),
+        Size::new(width, TAG.height * shown.max(1) as u32),
+    )
+}
+
+/// Commands or items, `entries` lines, at the bottom left, or the top.
+pub(super) fn menu_window(size: Size, entries: usize, width: u32, top: bool) -> Rectangle {
+    let height = entries as u32 * CHAR.height + 8;
+    Rectangle::new(
+        Point::new(2, edge(size, height, top)),
+        Size::new(width, height),
+    )
+}
+
+/// Where a window `height` tall starts, against the top or the bottom.
+pub(super) fn edge(size: Size, height: u32, top: bool) -> i32 {
+    if top {
+        2
+    } else {
+        size.height as i32 - height as i32 - 2
+    }
+}
+
+/// Small letters, 5 high, `#` for a pixel, with their top left at `at`, in
+/// `color` with a shadow.
+pub(super) fn small<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    letters: &[&str; 5],
+    color: Rgb565,
+) -> Result<(), D::Error> {
+    for (shadow, color) in [(Point::new(1, 1), Rgb565::BLACK), (Point::zero(), color)] {
+        for (y, row) in letters.iter().enumerate() {
+            for (x, _) in row.bytes().enumerate().filter(|&(_, c)| c == b'#') {
+                Pixel(at + shadow + Point::new(x as i32, y as i32), color).draw(d)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A message of `rows` lines at the bottom, or at the top left of the turn
+/// order.
+pub(super) fn message_window(size: Size, rows: usize, top: bool) -> Rectangle {
+    let height = rows as u32 * CHAR.height + 8;
+    // At the top, beside the turn order column; at the bottom, out of its
+    // way, the whole width.
+    let width = match top {
+        true => size.width.saturating_sub(COLUMN_MAX + 6),
+        false => size.width.saturating_sub(4),
+    };
+    Rectangle::new(
+        Point::new(2, edge(size, height, top)),
+        Size::new(width, height),
+    )
+}
+
+/// Party members an item for everyone points at, those standing; none for
+/// an item for one.
+pub(super) fn pointed_at(item: usize, party: &Party) -> heapless::Vec<usize, MAX_PARTY> {
+    let all = ITEMS[item].for_all();
+    (0..party.len())
+        .filter(|&m| all && party[m].hp > 0)
+        .collect()
+}
+
+/// The face of `sprite`, `TAG` big at `at`: the middle of its first frame,
+/// from a quarter of the way down what's drawn in it, edge to edge.
+pub(super) fn draw_face<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    sprite: Sprite,
+    at: Point,
+) -> Result<(), D::Error> {
+    if let Sprite::Character(sheet) | Sprite::Big(sheet) = sprite {
+        let size = sprite.size() as i32;
+        let frame = Rectangle::new(Point::zero(), Size::new(size as u32, size as u32));
+        let top = sheet.top(frame);
+        let face = Point::new(size / 2 - 8, top + (size - top) / 4);
+        sheet.draw(d, Rectangle::new(face, TAG), at)?;
+    }
+    Ok(())
+}
+
+impl Battle {
+    /// The skill picker, where the commands go: whose MP on top, their
+    /// spells, a few at a time (as wide as the screen at the bottom, beside
+    /// the turn order at the top); what the one with the `cursor` does in a
+    /// note at the other edge.
+    pub(super) fn draw_skills<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+        cursor: usize,
+    ) -> Result<(), D::Error> {
+        let Fighter::Party(member) = self.turn else {
+            return Ok(());
+        };
+        let size = d.bounding_box().size;
+        let (top, stats) = (self.panel_top, &party[member]);
+        let spells = skill_list(party, member);
+        let line = CHAR.height as i32;
+        let (rows, width) = match top {
+            true => (SKILL_ROWS, size.width.saturating_sub(COLUMN_MAX + 6)),
+            false => (SKILL_ROWS_WIDE, size.width.saturating_sub(4)),
+        };
+        let height = 4 + line + 3 + rows as i32 * SKILL_ROW + 2;
+        let area = Rectangle::new(
+            Point::new(2, edge(size, height as u32, top)),
+            Size::new(width, height as u32),
+        );
+        ui::window(d, &area)?;
+        let (left, right) = (area.top_left.x + 6, area.top_left.x + width as i32 - 8);
+        let y = area.top_left.y + 4;
+        ui::text(d, stats.name, Point::new(left, y), WHITE)?;
+        let mut s = heapless::String::<12>::new();
+        let _ = write!(s, "{}/{}", stats.mp, stats.most_mp());
+        ui::text_right(d, &s, Point::new(right, y), WHITE)?;
+        let label = right - (s.len() as i32 + 1) * CHAR.width as i32;
+        ui::text_right(d, "MP", Point::new(label, y), GREY)?;
+        let divider = Rectangle::new(
+            Point::new(area.top_left.x + 3, y + line + 1),
+            Size::new(width - 6, 1),
+        );
+        d.fill_solid(&divider, GREY)?;
+        let list_top = y + line + 4;
+        let first = cursor.saturating_sub(rows - 1);
+        for (row, &(skill, progress, with)) in spells.iter().enumerate().skip(first).take(rows) {
+            let y = list_top + (row - first) as i32 * SKILL_ROW;
+            // A double's MP is theirs and their partner's.
+            s.clear();
+            let _ = match skills::shares(party, member, skill, with) {
+                Some((mine, _, theirs)) => write!(s, "{mine}+{theirs}"),
+                None => write!(s, "{}", stats.price(skill, progress)),
+            };
+            // Grey without the MP for it.
+            let usable = affordable(party, member, (skill, progress, with)) && self.allows(skill);
+            let color = if usable { WHITE } else { GREY };
+            // No "MP" after it, as it's on top: room for the name.
+            let after = [(s.as_str(), color), ("", GREY)];
+            let entry = (skill, progress, stats.starred(skill));
+            skills::draw_row(d, entry, color, (left + 4, right, y), after)?;
+            if row == cursor {
+                ui::cursor(d, Point::new(left + 2, y + 6), false)?;
+            }
+        }
+        let shown = (rows * SKILL_ROW as usize) as u32;
+        ui::scrollbar(d, right + 4, list_top, shown, (first, rows, spells.len()))?;
+        // What it does, in a note on the other side: the whole width at the
+        // bottom, beside the turns at the top.
+        let Some(&(skill, progress, with)) = spells.get(cursor) else {
+            return Ok(());
+        };
+        let note = message_window(size, 2, !top);
+        ui::window(d, &note)?;
+        let at = note.top_left + Point::new(5, 4);
+        let width = note.size.width - 10;
+        let ticks = u32::from(self.tick);
+        ui::marquee(d, SKILLS[skill].about, at, width, ticks, WHITE)?;
+        let mut second = heapless::String::<32>::new();
+        let partner = skills::shares(party, member, skill, with);
+        let color = match (affordable(party, member, (skill, progress, with)), progress) {
+            _ if !self.allows(skill) => {
+                let _ = second.push_str("Needs the Cards");
+                GREY
+            }
+            (false, _) => {
+                let mine = match partner {
+                    Some((mine, ..)) => mine,
+                    None => stats.price(skill, progress),
+                };
+                let _ = match partner {
+                    Some((_, p, theirs)) if stats.affords(mine) => {
+                        write!(second, "{} lacks {}", party[p].name, theirs.unit())
+                    }
+                    _ => write!(second, "Not enough {}", mine.unit()),
+                };
+                GREY
+            }
+            (_, Some(_)) => {
+                let _ = second.push_str("Still learning");
+                GREY
+            }
+            _ => {
+                let power = stats.power(skill, progress);
+                let _ = match (SKILLS[skill].kind, partner) {
+                    (Kind::Spell(..), _) => write!(second, "{power} damage"),
+                    (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
+                    (Kind::Star { .. }, _) if heals(skill) => {
+                        write!(second, "Heals {power} HP each")
+                    }
+                    (Kind::Star { .. }, _) => write!(second, "{power} damage each"),
+                    (Kind::Mirror(_), _) => write!(second, "Reflects for {power} turns"),
+                    (Kind::Sap(_), _) => write!(second, "Draws {power} MP"),
+                    (Kind::Boost(boost), _) => {
+                        write!(second, "{} for {BOOST_TURNS} turns", boost.name())
+                    }
+                    (Kind::Double { .. }, Some((_, p, _))) if skills::mends(skill) => {
+                        let hp = skills::mend_hp(party, member, skill, with).unwrap_or(power);
+                        write!(second, "Heals {hp} each, with {}", party[p].name)
+                    }
+                    (Kind::Double { spell, .. }, Some((_, p, _))) => {
+                        let element = SKILLS[spell].element().map_or("", Spell::name);
+                        write!(second, "{power}% {element}, with {}", party[p].name)
+                    }
+                    (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
+                    (Kind::Card, _) => second.write_str("Its card, likelier weak"),
+                    (Kind::Redeem { .. }, _) => second.write_str("A card for two items"),
+                    _ => write!(second, "Heals {power} HP"),
+                };
+                WHITE
+            }
+        };
+        ui::marquee(d, &second, at + Point::new(0, line), width, ticks, color)
+    }
+
+    /// Cursors, the party's health bars and numbers floating over heads,
+    /// in map coordinates.
+    pub fn draw_world<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+    ) -> Result<(), D::Error> {
+        // A bar under each of the party, and with a Scan Scroll worn, under
+        // the monsters. Not while running off.
+        if !matches!(self.phase, Phase::Fled(_)) {
+            for (m, stats) in party.iter().enumerate() {
+                let at = self.spots[m] + self.look(Fighter::Party(m), party).offset;
+                draw_health(d, at + Point::new(8, 17), stats.hp, stats.most_hp())?;
+            }
+            if party
+                .iter()
+                .any(|s| s.passives().any(|p| p == Passive::Scan))
+            {
+                for (e, enemy) in self.enemies.iter().enumerate() {
+                    if enemy.hp > 0 && !enemy.weak {
+                        let who = Fighter::Enemy(e);
+                        let body = self.body(who).translate(self.look(who, party).offset);
+                        let below = Point::new(
+                            body.center().x + 1,
+                            body.top_left.y + body.size.height as i32 + 1,
+                        );
+                        draw_health(d, below, enemy.hp, enemy.max_hp)?;
+                    }
+                }
+            }
+        }
+        let above = |at: Point| at + Point::new(8, -3);
+        // A technique's line or zone, dotted.
+        if let (Phase::Target { enemy, .. }, Aim::Reach(doer, reach)) =
+            (self.phase, self.aim(party))
+        {
+            for dot in self.course(doer, reach, enemy, self.aimed(party)).guide() {
+                Pixel(dot, WHITE).draw(d)?;
+            }
+        }
+        match self.phase {
+            // Every monster reached: faint but for the one pointed at, as
+            // in Chrono Trigger; at all of them, all blinking.
+            Phase::Target { enemy, .. } => {
+                let (blink, aimed) = (
+                    (self.tick / ui::BLINK_ARROWS).is_multiple_of(2),
+                    self.aimed(party),
+                );
+                let all = self.aim(party) == Aim::All;
+                for e in self.targets().filter(|&e| aimed & 1 << e != 0) {
+                    let tip = above(self.over(Fighter::Enemy(e)));
+                    match (all, e == enemy) {
+                        (true, _) if blink => ui::cursor(d, tip, true)?,
+                        (false, true) => ui::cursor(d, tip, true)?,
+                        (false, false) => ui::cursor_in(d, tip, true, GREY)?,
+                        _ => {}
+                    }
+                }
+            }
+            // Everyone at once, blinking, or one.
+            Phase::ItemTarget { item, .. } if ITEMS[item].for_all() => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for m in pointed_at(item, party) {
+                        ui::cursor(d, above(self.spots[m]), true)?;
+                    }
+                }
+            }
+            Phase::ItemTarget {
+                who: Fighter::Party(member),
+                ..
+            } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::ItemTarget { who, .. } => ui::cursor(d, above(self.over(who)), true)?,
+            // Healing everyone: everyone standing, blinking.
+            Phase::SkillTarget { skill, .. } if heals_all(skill) => {
+                if (self.tick / ui::BLINK_ARROWS).is_multiple_of(2) {
+                    for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
+                        ui::cursor(d, above(self.spots[m]), true)?;
+                    }
+                }
+            }
+            Phase::SkillTarget { member, .. } => ui::cursor(d, above(self.spots[member]), true)?,
+            Phase::Defend => {
+                if let Fighter::Party(m) = self.turn {
+                    ui::cursor(d, above(self.spots[m]), true)?;
+                }
+            }
+            // Whose turn it is: corners round them and their HP bar.
+            Phase::Command(_) | Phase::Item | Phase::Skill(_) => {
+                if let Fighter::Party(i) = self.turn {
+                    let at = self.spots[i] + self.look(Fighter::Party(i), party).offset;
+                    let around = Rectangle::new(at - Point::new(2, 2), Size::new(20, 25));
+                    ui::corners(d, &around, 4)?;
+                }
+            }
+            _ => {}
+        }
+        // The effects playing, how far in, centred on a sprite's middle.
+        let mut effects: heapless::Vec<(&Fx, Point, u16), MAX_ENEMIES> = heapless::Vec::new();
+        let enemies = 0..self.enemies.len();
+        match self.phase {
+            Phase::Act(played, t) => self.play(&played).draw(d, t)?,
+            // The smoke bomb's puff where the party stood, sped up to
+            // clear before they're gone.
+            Phase::Fled(left) => {
+                let t = (FLEE_TICKS - left) * FX_SMOKE.lasts() / FLEE_TICKS;
+                for m in 0..party.len() {
+                    let at = self.body(Fighter::Party(m)).center();
+                    let _ = effects.push((&FX_SMOKE, at, t));
+                }
+            }
+            Phase::Gather(t) => {
+                for e in enemies.filter(|&e| self.enemies[e].ambush) {
+                    let at = self.body(Fighter::Enemy(e)).center();
+                    let _ = effects.push((&FX_SMOKE, at, t));
+                }
+            }
+            _ => {}
+        }
+        for (fx, at, t) in effects {
+            fx.draw(d, at, t)?;
+        }
+        // A status's bubble, up and to the right of the head, out of the
+        // numbers' way.
+        for (e, enemy) in self.enemies.iter().enumerate() {
+            if let (Some(status), true) = (self.status(e), enemy.bubble > 0 && enemy.hp > 0) {
+                let at = self.over(Fighter::Enemy(e)) + Point::new(9, -11);
+                status.look().1.draw_all(d, at)?;
+            }
+        }
+        // A heart by whoever ate their favorite: beside the head, as
+        // whoever stands above would have it over theirs.
+        for (m, _) in self.hearts.iter().enumerate().filter(|(_, t)| **t > 0) {
+            let at = self.over(Fighter::Party(m)) + Point::new(13, -2);
+            EMOTE_HEART.draw_all(d, at)?;
+        }
+        Ok(())
+    }
+
+    /// Damage and healing numbers rising over heads, over everything else
+    /// and always on screen: `d` as for [`Battle::draw_world`].
+    pub fn draw_numbers<D: DrawTarget<Color = Rgb565>>(&self, d: &mut D) -> Result<(), D::Error> {
+        let screen = d.bounding_box();
+        for popup in &self.popups {
+            let text = popup.text();
+            let rise = popup.rise();
+            let digits = (text.len() as u32 * CHAR.width) as i32;
+            let mp = matches!(popup.kind, Number::Mp | Number::MpLost);
+            // Room for "OVERKILL" or "SNEAK" over it.
+            let word = match popup.kind {
+                Number::Overkill => Some((&SMALL_OVERKILL, OVERKILL_WIDTH, OVERKILL_COLOR)),
+                Number::Sneak => Some((&SMALL_SNEAK, SNEAK_WIDTH, SNEAK_COLOR)),
+                _ => None,
+            };
+            let over = if word.is_some() { 7 } else { 0 };
+            let width = digits + if mp { SMALL_MP_WIDTH } else { 0 };
+            let at = popup.at + Point::new(8 - width / 2, -8 - rise);
+            // A pixel in from the edges, the shadow a pixel more.
+            let (min, max) = (screen.top_left, screen.bottom_right().unwrap_or_default());
+            let at = Point::new(
+                at.x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1)),
+                at.y.clamp(
+                    min.y + 1 + over,
+                    (max.y - CHAR.height as i32 - 1).max(min.y + 1),
+                ),
+            );
+            if popup.kind == Number::Card {
+                let card = cards::Placed::of(usize::from(popup.value), cards::Side::You);
+                cards::draw_face(d, card, popup.at + Point::new(2, -14 - rise), 12)?;
+                continue;
+            }
+            ui::text(d, &text, at + Point::new(1, 1), Rgb565::BLACK)?;
+            ui::text(d, &text, at, popup.kind.color())?;
+            if mp {
+                small(d, at + Point::new(digits + 1, 4), &SMALL_MP, WHITE)?;
+            }
+            // Over the number, as far in from the edges.
+            if let Some((letters, width, color)) = word {
+                let x = at.x + digits / 2 - width / 2;
+                let x = x.clamp(min.x + 1, (max.x - width - 1).max(min.x + 1));
+                small(d, Point::new(x, at.y - over), letters, color)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Windows: turn order, commands and messages.
+    pub fn draw_ui<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        party: &Party,
+        inventory: &[u8],
+        cards: &cards::Collection,
+    ) -> Result<(), D::Error> {
+        let size = d.bounding_box().size;
+        let line = CHAR.height as i32;
+
+        // Who's next, as a column of tags on the right: the top of each
+        // fighter's sprite on blue for the party, red for monsters. The
+        // current turn has the cursor; the rest are set in more the longer
+        // they come after the one before. Whoever is being chosen as a target
+        // lights up, to see when they act.
+        // Not once it's won, nor before a first strike is over.
+        if self.shows_turns() {
+            let order = self.turn_order(party);
+            let shown = order.len();
+            // Each turn a pixel or more right of the one before: the longer it
+            // comes after it, the more. The column grows with them.
+            let mut offsets = heapless::Vec::<u32, PREVIEW>::new();
+            let mut before = order.first().map_or(0, |&(_, at)| at);
+            // Choosing a double: both doing it, at their next turns, a ▶
+            // on the left of each, with room for it.
+            let partner = self.pending_partner(party);
+            let mut x = if partner.is_some() { POINTER } else { 0 };
+            for (i, &(_, at)) in order.iter().enumerate() {
+                if i > 0 {
+                    x += 1 + ((at - before) * (MAX_STEP - 1) / FULL_STEP).min(MAX_STEP - 1);
+                }
+                before = at;
+                let _ = offsets.push(x);
+            }
+            let column = column_window(size, (x + TAG.width).max(COLUMN_MIN), shown);
+            ui::backdrop(d, &column)?;
+            // The rest a technique reaches lit less than the one aimed at.
+            let (aimed, all) = (self.aimed(party), self.aim(party) == Aim::All);
+            let chosen = |fighter: Fighter| match (self.phase, fighter) {
+                (Phase::Target { enemy, .. }, Fighter::Enemy(e)) if aimed & 1 << e != 0 => {
+                    Some(match e == enemy || all {
+                        true => CHOSEN_TAG,
+                        false => REACHED_TAG,
+                    })
+                }
+                (Phase::ItemTarget { item, .. }, Fighter::Party(m)) if ITEMS[item].for_all() => {
+                    pointed_at(item, party).contains(&m).then_some(CHOSEN_TAG)
+                }
+                (Phase::ItemTarget { who, .. }, _) => (fighter == who).then_some(CHOSEN_TAG),
+                (Phase::SkillTarget { skill, .. }, Fighter::Party(m)) if heals_all(skill) => {
+                    (party[m].hp > 0).then_some(CHOSEN_TAG)
+                }
+                (Phase::SkillTarget { member, .. }, _) => {
+                    (fighter == Fighter::Party(member)).then_some(CHOSEN_TAG)
+                }
+                (Phase::Defend, _) => (fighter == self.turn).then_some(CHOSEN_TAG),
+                _ => None,
+            };
+            let mut marked = 0u8;
+            for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
+                let y = i as i32 * TAG.height as i32;
+                let (sprite, color) = match fighter {
+                    Fighter::Party(m) => (
+                        Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
+                        PARTY_TAG,
+                    ),
+                    Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
+                };
+                let doing = matches!(fighter, Fighter::Party(m) if partner.is_some()
+                    && (fighter == self.turn || partner == Some(m)) && i > 0 && marked & 1 << m == 0);
+                if let (true, Fighter::Party(m)) = (doing, fighter) {
+                    marked |= 1 << m;
+                }
+                let color = match chosen(fighter) {
+                    Some(chosen) => chosen,
+                    None if doing => DOING_TAG,
+                    None => color,
+                };
+                let tag = Rectangle::new(column.top_left + Point::new(indent as i32, y), TAG);
+                d.fill_solid(&tag, color)?;
+                draw_face(d, sprite, tag.top_left)?;
+                if i == 0 {
+                    // ◀, pointing at the tag.
+                    let tip = tag.top_left + Point::new(TAG.width as i32 + 1, 4);
+                    for x in 0..3 {
+                        let line =
+                            Rectangle::new(tip + Point::new(x, -x), Size::new(1, 2 * x as u32 + 1));
+                        d.fill_solid(&line, WHITE)?;
+                    }
+                } else if doing {
+                    // ▶ on the left, in the tag's colour, for those doing
+                    // the double.
+                    let tip = tag.top_left + Point::new(-2, 4);
+                    for x in 0..3 {
+                        let line = Rectangle::new(
+                            tip + Point::new(-x, -x),
+                            Size::new(1, 2 * x as u32 + 1),
+                        );
+                        d.fill_solid(&line, DOING_TAG)?;
+                    }
+                }
+            }
+        }
+
+        // Commands or items, or a message, at the bottom left or the top.
+        let top = self.panel_top;
+        let menu = |entries: usize, width: u32| menu_window(size, entries, width, top);
+        match self.phase {
+            Phase::Command(cursor) => {
+                let member = match self.turn {
+                    Fighter::Party(m) => m,
+                    Fighter::Enemy(_) => 0,
+                };
+                let commands = commands(party, member);
+                let area = menu(commands.len(), COMMANDS_WIDTH);
+                ui::window(d, &area)?;
+                for (i, command) in commands.iter().enumerate() {
+                    let at = area.top_left + Point::new(10, 4 + i as i32 * line);
+                    ui::text(d, command.name(), at, WHITE)?;
+                    if i == cursor {
+                        ui::cursor(d, at + Point::new(-3, 4), false)?;
+                    }
+                }
+            }
+            Phase::Skill(cursor) => self.draw_skills(d, party, cursor)?,
+            Phase::SkillTarget { skill, .. } if heals_all(skill) => {
+                self.message_box(d, "Everyone", false)?
+            }
+            Phase::SkillTarget { skill, member } => {
+                // Who gets it, and their HP before and after.
+                let area = message_window(size, 2, top);
+                ui::window(d, &area)?;
+                let at = area.top_left + Point::new(5, 4);
+                let stats = &party[member];
+                ui::text(d, stats.name, at, WHITE)?;
+                let caster = match self.turn {
+                    Fighter::Party(m) => &party[m],
+                    Fighter::Enemy(_) => stats,
+                };
+                let spells = caster.spells();
+                let progress = spells
+                    .iter()
+                    .find(|&&(s, _)| s == skill)
+                    .and_then(|&(_, p)| p);
+                let after = match stats.hp {
+                    0 => 0,
+                    hp => hp
+                        .saturating_add(caster.power(skill, progress))
+                        .min(stats.most_hp()),
+                };
+                ui::change(d, at + Point::new(0, line), "HP", stats.hp, Some(after))?;
+            }
+            Phase::Target { .. } if self.aim(party) == Aim::All => {
+                self.message_box(d, "All foes", false)?
+            }
+            Phase::Defend => {
+                if let Fighter::Party(m) = self.turn {
+                    self.message_box(d, party[m].name, false)?;
+                }
+            }
+            Phase::Scan(e) => self.scan_box(d, e)?,
+            // The one pointed at, and how many more are reached.
+            Phase::Target { enemy, .. } => {
+                let mut text = heapless::String::<24>::new();
+                let _ = write!(text, "{}", self.enemies[enemy].def.name);
+                if let more @ 1.. = self.aimed(party).count_ones() - 1 {
+                    let _ = write!(text, " +{more}");
+                }
+                self.message_box(d, &text, false)?;
+            }
+            // The item picker over everything; it's out of the way while
+            // choosing who gets the item.
+            Phase::Item => {
+                if let Some(items) = &self.items {
+                    let no_saves = core::array::from_fn(|_| None);
+                    let no_cards = cards::Collection::default();
+                    items.draw(d, inventory, &no_cards, party, 0, &no_saves)?;
+                }
+            }
+            // Over everything, as from the menu.
+            Phase::Redeem(_) => {
+                if let (Some(redeeming), Fighter::Party(m)) = (&self.redeeming, self.turn) {
+                    let area =
+                        Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+                    redeeming.draw(d, &area, cards, party[m].mp)?;
+                }
+            }
+            _ => {}
+        }
+        // A monster that does something with the item: its name.
+        if let Phase::ItemTarget {
+            who: Fighter::Enemy(e),
+            ..
+        } = self.phase
+        {
+            self.message_box(d, self.enemies[e].def.name, false)?;
+        }
+        // Who gets the item, and what it would do for them; or for
+        // everyone, a line each, or what it does.
+        if let Phase::ItemTarget {
+            item,
+            who: Fighter::Party(member),
+        } = self.phase
+        {
+            let def = &ITEMS[item];
+            let rows = match def.effect {
+                Effect::Flee => 1,
+                _ if def.for_all() => party.len(),
+                _ => 2,
+            } + usize::from(def.boost.is_some());
+            // Where the commands go.
+            let area = message_window(size, rows, top);
+            ui::window(d, &area)?;
+            let at = area.top_left + Point::new(5, 4);
+            if def.effect == Effect::Flee {
+                ui::text(d, def.name, at, WHITE)?;
+            } else if def.for_all() {
+                // A face and the HP before and after, a line each.
+                for (i, stats) in party.iter().enumerate() {
+                    let at = at + Point::new(0, i as i32 * line);
+                    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
+                    draw_face(d, Sprite::Character(sprite), at)?;
+                    if let Some((_, now, after)) = stats.effect_of(item) {
+                        let change = at + Point::new(TAG.width as i32 + 4, 0);
+                        ui::change(d, change, "", now, Some(after))?;
+                    }
+                }
+            } else if let Some(stats) = party.get(member) {
+                ui::text(d, stats.name, at, WHITE)?;
+                if let Some((label, now, after)) = stats.effect_of(item) {
+                    ui::change(d, at + Point::new(0, line), label, now, Some(after))?;
+                }
+            }
+            // And the boost: its icon and name, in its ring's colour, on the
+            // last line.
+            if let Some(boost) = def.boost {
+                let last = at + Point::new(0, (rows as i32 - 1) * line);
+                boost_icon(boost).draw_fit(d, last + Point::new(0, -1), Size::new(12, 12))?;
+                ui::text(
+                    d,
+                    boost.name(),
+                    last + Point::new(15, 0),
+                    boost_color(boost),
+                )?;
+            }
+        }
+        let game_over = self.phase == Phase::Lost && !self.sparring;
+        if game_over {
+            let area = Rectangle::new(
+                Point::new(10, size.height as i32 / 2 - 16),
+                Size::new(size.width.saturating_sub(20), 2 * line as u32 + 12),
+            );
+            ui::window(d, &area)?;
+            let center = |text: &str, y: i32| {
+                let width = (text.len() as u32 * CHAR.width) as i32;
+                Point::new(area.top_left.x + (area.size.width as i32 - width) / 2, y)
+            };
+            ui::text(
+                d,
+                "GAME OVER",
+                center("GAME OVER", area.top_left.y + 5),
+                WHITE,
+            )?;
+            ui::text(
+                d,
+                "A: try again",
+                center("A: try again", area.top_left.y + 5 + line + 2),
+                GREY,
+            )?;
+        }
+        if !self.message.is_empty() && !game_over && !matches!(self.phase, Phase::Won(_)) {
+            self.message_box(d, &self.message, false)?;
+        }
+        // A monster using an item: its icon and name, centred where
+        // messages go; whose turn it is shows in the column.
+        let using = match self.phase {
+            Phase::Act(play, _) => play.scroll().or(self.using),
+            _ => None,
+        };
+        if let Some(item) = using {
+            let area = message_window(size, 1, self.panel_top);
+            ui::window(d, &area)?;
+            let (icon, max) = (ITEMS[item].icon, Size::new(12, 12));
+            let fit = icon.fit_size(max);
+            let name = ITEMS[item].name;
+            let width = 14 + name.len() as i32 * CHAR.width as i32;
+            let at = Point::new(area.center().x - width / 2, area.top_left.y + 4);
+            let middle = Point::new((12 - fit.width as i32) / 2, (line - fit.height as i32) / 2);
+            icon.draw_fit(d, at + middle, max)?;
+            ui::text(d, name, at + Point::new(14, 0), WHITE)?;
+        }
+        Ok(())
+    }
+
+    /// A message where the menu goes, in up to two lines; `wide` as wide
+    /// as the screen, without the turns beside it.
+    pub(super) fn message_box<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        text: &str,
+        wide: bool,
+    ) -> Result<(), D::Error> {
+        let size = d.bounding_box().size;
+        let top = self.panel_top;
+        let window = |rows, height| {
+            let mut area = message_window(size, rows, top);
+            area.size.height = rows as u32 * height + 8;
+            area.top_left.y = edge(size, area.size.height, top);
+            if wide {
+                area.size.width = size.width - 2 * area.top_left.x as u32;
+            }
+            area
+        };
+        let width = window(1, CHAR.height).size.width.saturating_sub(10);
+        // With icons, rows as tall as they are, broken where it fits.
+        let (lines, height) = if rich::has_icons(text) {
+            let fits = text
+                .match_indices(' ')
+                .map(|(i, _)| i)
+                .take_while(|&i| rich::width(&text[..i]) <= width)
+                .last();
+            match fits.filter(|_| rich::width(text) > width) {
+                Some(i) => ([Some(&text[..i]), Some(&text[i + 1..])], rich::ICON.height),
+                None => ([Some(text), None], rich::ICON.height),
+            }
+        } else {
+            let columns = (width / CHAR.width).max(1) as usize;
+            let mut wrapped = lines(text, columns);
+            let (first, second, more) = (wrapped.next(), wrapped.next(), wrapped.next().is_some());
+            // What doesn't fit in two lines scrolls by on the second.
+            let second = second.map(|line| match more {
+                true => &text[line.as_ptr() as usize - text.as_ptr() as usize..],
+                false => line,
+            });
+            ([first, second], CHAR.height)
+        };
+        let area = window(lines.iter().flatten().count().max(1), height);
+        ui::window(d, &area)?;
+        for (i, line) in lines.into_iter().flatten().enumerate() {
+            let start = area.top_left + Point::new(5, 4 + i as i32 * height as i32);
+            let offset = ui::marquee_offset(rich::width(line), width, self.tick.into());
+            let mut row = d.clipped(&Rectangle::new(start, Size::new(width, height)));
+            rich::draw(&mut row, line, start - Point::new(offset, 0), height)?;
+        }
+        Ok(())
+    }
+
+    /// What Scan sees in monster `e`: its HP, its element, what it has,
+    /// and what's said of it, in a window as wide as the screen.
+    pub(super) fn scan_box<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        e: usize,
+    ) -> Result<(), D::Error> {
+        let enemy = &self.enemies[e];
+        let def = enemy.def;
+        let mut text: heapless::Vec<heapless::String<96>, 6> = heapless::Vec::new();
+        let mut line = heapless::String::new();
+        let _ = write!(line, "{} HP {}/{}", def.name, enemy.hp, enemy.max_hp);
+        let _ = text.push(line);
+        if let Some((affinity, spell)) = def.element {
+            let mut line = heapless::String::new();
+            let _ = match affinity {
+                Affinity::Immune => write!(line, "Immune to {}", spell.name()),
+                Affinity::Absorb => write!(line, "Absorbs {}", spell.name()),
+            };
+            let _ = text.push(line);
+        }
+        // What it has to steal, or else what it drops.
+        let mut has = heapless::String::<96>::new();
+        let drops = def.ops.iter().filter_map(|op| match *op {
+            Op::Drop { item, .. } => Some(item),
+            _ => None,
+        });
+        let items: heapless::Vec<u16, 8> = match enemy.steals.is_empty() {
+            false => enemy.steals.iter().map(|&(item, _)| item).collect(),
+            true => drops.take(8).collect(),
+        };
+        for (n, &item) in items.iter().enumerate() {
+            let _ = write!(
+                has,
+                "{}{}",
+                if n > 0 { ", " } else { "Has: " },
+                ITEMS[usize::from(item)].name
+            );
+        }
+        if !has.is_empty() {
+            let _ = text.push(has);
+        }
+        let size = d.bounding_box().size;
+        let mut area = message_window(size, 4, self.panel_top);
+        area.size.width = size.width - 2 * area.top_left.x as u32;
+        let columns = ((area.size.width - 10) / CHAR.width).max(1) as usize;
+        for about in lines(def.about, columns) {
+            let mut line = heapless::String::new();
+            let _ = line.push_str(about);
+            let _ = text.push(line);
+        }
+        area.size.height = text.len() as u32 * CHAR.height + 8;
+        area.top_left.y = edge(size, area.size.height, self.panel_top);
+        ui::window(d, &area)?;
+        // What doesn't fit scrolls by.
+        let width = area.size.width - 10;
+        for (i, line) in text.iter().enumerate() {
+            let start = area.top_left + Point::new(5, 4 + i as i32 * CHAR.height as i32);
+            let offset = ui::marquee_offset(rich::width(line), width, self.tick.into());
+            let mut row = d.clipped(&Rectangle::new(start, Size::new(width, CHAR.height)));
+            rich::draw(&mut row, line, start - Point::new(offset, 0), CHAR.height)?;
+        }
+        Ok(())
+    }
+
+    /// The colour of the ring around party member `m` with a boost, while
+    /// it blinks on.
+    /// With a Mirror too, the two take turns.
+    pub fn boost_ring(&self, m: usize) -> Option<Rgb565> {
+        let blink = self.tick / RING_BLINK;
+        let boost = self.boost(m).map(boost_color);
+        let mirror = (self.mirrors[m] > 0).then_some(MIRROR_RING);
+        let ring = if blink.is_multiple_of(4) {
+            boost.or(mirror)
+        } else {
+            mirror.or(boost)
+        };
+        ring.filter(|_| blink.is_multiple_of(2))
+    }
+
+    /// The colour of the ring around monster `e`, while it blinks on.
+    /// With a Mirror too, the two take turns.
+    pub fn ring(&self, e: usize) -> Option<Rgb565> {
+        let blink = self.tick / RING_BLINK;
+        let status = self.status(e).map(|status| status.look().0);
+        let mirror = (self.enemies.get(e)?.mirror > 0).then_some(MIRROR_RING);
+        let ring = if blink.is_multiple_of(4) {
+            status.or(mirror)
+        } else {
+            mirror.or(status)
+        };
+        ring.filter(|_| blink.is_multiple_of(2))
+    }
+
+    /// Where `skill` is among `member`'s spells, for the cursor.
+    pub(super) fn skill_cursor(&self, party: &Party, member: usize, skill: usize) -> usize {
+        let spells = skill_list(party, member);
+        let listed = |&(s, _, with): &Listed| s == skill && (with.is_none() || with == self.with);
+        spells.iter().position(listed).unwrap_or(0)
+    }
+}

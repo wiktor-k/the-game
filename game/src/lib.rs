@@ -48,6 +48,7 @@ mod npc;
 #[cfg(test)]
 mod npc_tests;
 mod pastimes;
+mod rich;
 mod save;
 mod scaled;
 mod scene;
@@ -238,10 +239,7 @@ impl Note {
             Note::Got(..) => NOTE_TICKS,
             Note::Line(text, long, _) => {
                 let base = if *long { LONG_NOTE_TICKS } else { NOTE_TICKS };
-                base.max(ui::marquee_ticks(
-                    battle::rich_width(text),
-                    line_room(width),
-                ))
+                base.max(ui::marquee_ticks(rich::width(text), line_room(width)))
             }
         }
     }

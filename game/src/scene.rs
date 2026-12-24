@@ -19,6 +19,7 @@ use crate::{
     items::{Gain, MAX_PARTY, Slot, Stats},
     line_room,
     npc::{self, Npc},
+    rich,
     scaled::{self, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
     spell_fx, ui, weather,
 };
@@ -669,9 +670,9 @@ impl Game {
         };
         // A line: as wide as it is, or the screen, scrolling then.
         if let Some(Note::Line(text, ..)) = self.notes.front() {
-            let len = battle::rich_width(text);
+            let len = rich::width(text);
             let room = len.min(line_room(size.width));
-            let row = if battle::has_icons(text) {
+            let row = if rich::has_icons(text) {
                 16
             } else {
                 ui::CHAR.height
@@ -687,7 +688,7 @@ impl Game {
             );
             let offset = ui::marquee_offset(len, room, self.note_ticks);
             let at = inner.top_left - Point::new(offset, 0);
-            battle::draw_rich(&mut screen.clipped(&inner), text, at, row)?;
+            rich::draw(&mut screen.clipped(&inner), text, at, row)?;
         }
         if let Some(&Note::Got(gain, count)) = self.notes.front() {
             // "Got", the item's icon and its name, how many after it if

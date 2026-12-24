@@ -1,0 +1,208 @@
+//! Where everyone in a battle is, and how they look, as it goes.
+
+use super::*;
+
+impl Battle {
+    /// Where a fighter's sprite stands.
+    pub(super) fn at(&self, who: Fighter) -> Point {
+        match who {
+            Fighter::Party(m) => self.spots[m],
+            Fighter::Enemy(e) => self.enemies[e].at,
+        }
+    }
+
+    /// What a fighter's sprite covers: 16×16 at [`Battle::at`], or a boss
+    /// standing on that square.
+    pub(super) fn body(&self, who: Fighter) -> Rectangle {
+        let size = match who {
+            Fighter::Party(_) => 16,
+            Fighter::Enemy(e) => self.enemies[e].sprite.size() as i32,
+        };
+        Rectangle::new(
+            self.at(who) + Point::new(8 - size / 2, 16 - size),
+            Size::new(size as u32, size as u32),
+        )
+    }
+
+    /// Where numbers and cursors go over a fighter's head: the top left of
+    /// a 16-wide square centred on top of its sprite.
+    pub(super) fn over(&self, who: Fighter) -> Point {
+        let body = self.body(who);
+        Point::new(body.center().x - 8, body.top_left.y)
+    }
+
+    /// The middle of a fighter's sprite.
+    pub(super) fn middle(&self, who: Fighter) -> Point {
+        self.body(who).center()
+    }
+
+    /// The monsters in the bit mask `hit`, and their middles.
+    pub(super) fn middles(&self, hit: u8) -> heapless::Vec<(usize, Point), MAX_ENEMIES> {
+        (0..self.enemies.len())
+            .filter(|&e| hit & 1 << e != 0)
+            .map(|e| (e, self.middle(Fighter::Enemy(e))))
+            .collect()
+    }
+
+    /// How to draw a fighter now: stepping in to strike, arms up casting,
+    /// blinking from a hit, down, cheering.
+    pub fn look(&self, who: Fighter, party: &Party) -> Look {
+        let mut look = Look {
+            offset: Point::zero(),
+            visible: true,
+            pose: Pose::Stand,
+            face: None,
+            walk: 0,
+            trail: [None; 2],
+            flinch: None,
+        };
+        // A weak point shows only through Scan★.
+        if self.weak(who) && self.focus.is_none() {
+            look.visible = false;
+        }
+        if let Fighter::Party(m) = who {
+            let down = party.get(m).is_some_and(|s| s.hp == 0);
+            if down {
+                look.pose = Pose::Down;
+            } else if matches!(self.phase, Phase::Won(_)) {
+                look.pose = Pose::Cheer;
+            }
+        }
+        // Everyone walks to where they fight; an ambush appears there.
+        if let Phase::Gather(t) = self.phase {
+            let (from, at) = match who {
+                Fighter::Enemy(e) if self.enemies[e].ambush => {
+                    look.visible = t >= AMBUSH_SHOWS;
+                    (self.enemies[e].at, self.enemies[e].at)
+                }
+                Fighter::Enemy(e) => (self.enemies[e].from, self.enemies[e].at),
+                Fighter::Party(m) => (self.party_from[m], self.spots[m]),
+            };
+            if from != at {
+                let left = i32::from(GATHER_TICKS - t);
+                look.offset = (from - at) * left / i32::from(GATHER_TICKS);
+                look.face = Some(Dir::towards(from, at));
+                look.walk = u32::from(t) + 1;
+            }
+        }
+        if let Phase::Act(played, t) = self.phase {
+            self.look_playing(&mut look, who, &played, t);
+        }
+        look
+    }
+
+    /// How `who` looks as `played` plays, `t` ticks in: whoever does it as
+    /// its animation has them, whoever gives a double its element arms up
+    /// first, and those it lands on flinching.
+    pub(super) fn look_playing(&self, look: &mut Look, who: Fighter, played: &Played, t: u16) {
+        let play = self.play(played);
+        let party = matches!(who, Fighter::Party(_));
+        if played.partner.map(Fighter::Party) == Some(who) {
+            match play.partner(t) {
+                Pose::Stand => {}
+                pose => look.pose = pose,
+            }
+        }
+        if who == played.who {
+            let shot = play.shot(t);
+            (look.offset, look.trail) = (shot.offset, shot.trail);
+            look.face = shot.face.or(look.face);
+            if party && shot.pose != Pose::Stand {
+                look.pose = shot.pose;
+            }
+        }
+        match played.impact {
+            Impact::Heal { .. } | Impact::Aid | Impact::Reflect { .. } => return,
+            Impact::Vanish | Impact::Appear => {
+                if let (true, Fighter::Enemy(e)) = (played.reaches(who), who) {
+                    let now = play.hits().next().is_some_and(|(when, _)| t >= when);
+                    // Gone in smoke without a blink when it got away.
+                    let blink = (t / 2).is_multiple_of(2) || self.enemies[e].retreated;
+                    match played.impact {
+                        Impact::Appear => look.visible = now,
+                        _ => look.visible &= !now && blink,
+                    }
+                }
+                return;
+            }
+            Impact::Revive => {
+                if played.reaches(who) {
+                    look.visible = t >= BLINK || (t / 2).is_multiple_of(2);
+                }
+                return;
+            }
+            _ => {}
+        }
+        let landed = || {
+            let landed = play.hits().map(|(when, _)| when);
+            landed.take_while(|&when| when <= t).last()
+        };
+        let hit = match played.reaches(who) {
+            true => played.cut(who).or_else(landed),
+            false => None,
+        };
+        if let Some(when) = hit {
+            self.flinch(look, who, t, when);
+        }
+    }
+
+    /// Hit at tick `at` of what's happening, now `t`: it blinks and
+    /// shakes a moment; a boss with frames of being hit plays them
+    /// instead of blinking, [`HIT_FRAME`] ticks each.
+    pub(super) fn flinch(&self, look: &mut Look, who: Fighter, t: u16, at: u16) {
+        let Some(since) = t.checked_sub(at) else {
+            return;
+        };
+        let sheet = match who {
+            Fighter::Enemy(e) => self.enemies[e].def.flinch,
+            Fighter::Party(_) => None,
+        };
+        match sheet {
+            Some(sheet) => {
+                let frames = sheet.size().width / sheet.size().height.max(1);
+                let frame = u32::from(since / HIT_FRAME);
+                look.flinch = (frame < frames).then_some(frame);
+            }
+            None if since < 8 => look.visible = (t / 2).is_multiple_of(2),
+            None => {}
+        }
+        if since < 8 {
+            look.offset.x += if (t / 4).is_multiple_of(2) { 1 } else { -1 };
+        }
+    }
+
+    /// Whether a critical hit is flashing the screen.
+    pub fn flashing(&self) -> bool {
+        self.flash > 0
+    }
+
+    /// How far the screen is off to a side, shaking.
+    pub fn shaking(&self) -> i32 {
+        match self.shake {
+            0 => 0,
+            t if (t / 2).is_multiple_of(2) => 2,
+            _ => -2,
+        }
+    }
+
+    /// Where Scan★'s look is centred while someone holds it: halfway from
+    /// the party to the weak point, or to the monsters if there's none.
+    pub fn scan_at(&self, party: &Party) -> Option<Point> {
+        self.focus?;
+        let middle = |points: &mut dyn Iterator<Item = Point>| {
+            let (sum, n) = points.fold((Point::zero(), 0), |(sum, n), p| (sum + p, n + 1));
+            (n > 0).then(|| sum / n)
+        };
+        let party_at = middle(&mut (0..party.len()).map(|m| self.spots[m]))?;
+        let alive = |e: &&Enemy| e.hp > 0;
+        let weak = middle(
+            &mut (self.enemies.iter())
+                .filter(alive)
+                .filter(|e| e.weak)
+                .map(|e| e.at),
+        );
+        let foes = middle(&mut (self.enemies.iter()).filter(alive).map(|e| e.at));
+        let foes = weak.or(foes)?;
+        Some((party_at + foes) / 2 + Point::new(8, 8))
+    }
+}

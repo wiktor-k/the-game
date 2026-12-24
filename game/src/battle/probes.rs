@@ -1,0 +1,373 @@
+//! What tests look at, and set, in a battle.
+
+use super::*;
+
+impl Battle {
+    /// Monster `i`'s HP.
+    #[cfg(test)]
+    pub fn reseed(&mut self, seed: u32) {
+        self.rng = seed | 1;
+    }
+
+    #[cfg(test)]
+    pub fn enemy_hp(&self, i: usize) -> u16 {
+        self.enemies[i].hp
+    }
+
+    /// Whether a monster's Mirror is turning a spell back now.
+    #[cfg(test)]
+    pub fn reflecting(&self) -> bool {
+        matches!(self.phase, Phase::Act(play, _) if matches!(play.impact, Impact::Reflect { .. }))
+    }
+
+    /// Whether one of the party strikes back on a monster's turn.
+    #[cfg(test)]
+    pub fn countering(&self) -> bool {
+        matches!(
+            (self.turn, self.phase),
+            (
+                Fighter::Enemy(_),
+                Phase::Act(
+                    Played {
+                        who: Fighter::Party(_),
+                        impact: Impact::Strike { .. },
+                        ..
+                    },
+                    _
+                )
+            )
+        )
+    }
+
+    /// The monster Scan shows now, if it does.
+    #[cfg(test)]
+    pub fn scanning(&self) -> Option<usize> {
+        match self.phase {
+            Phase::Scan(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// Puts a Mirror on monster `i` for so many of its turns.
+    #[cfg(test)]
+    pub fn set_enemy_mirror(&mut self, i: usize, turns: u8) {
+        self.enemies[i].mirror = turns;
+    }
+
+    #[cfg(test)]
+    pub fn choosing_skill(&self) -> bool {
+        matches!(self.phase, Phase::Skill(_))
+    }
+
+    /// Whether someone is choosing an item.
+    #[cfg(test)]
+    pub fn in_items(&self) -> bool {
+        self.phase == Phase::Item
+    }
+
+    /// Party member `m`'s attack now, a boost counted.
+    #[cfg(test)]
+    pub fn attack_now(&self, m: usize, party: &Party) -> u16 {
+        self.attack(m, party)
+    }
+
+    /// Whether someone is choosing who gets an item, or confirming one
+    /// for everyone.
+    #[cfg(test)]
+    pub fn choosing_item(&self) -> bool {
+        matches!(self.phase, Phase::ItemTarget { .. })
+    }
+
+    /// The monsters (a bit mask) being aimed at.
+    #[cfg(test)]
+    pub fn aimed_now(&self, party: &Party) -> u8 {
+        self.aimed(party)
+    }
+
+    #[cfg(test)]
+    pub fn is_boss(&self, e: usize) -> bool {
+        self.enemies[e].def.boss
+    }
+
+    /// Whose turn it is, and how long until party member `m`'s next.
+    #[cfg(test)]
+    pub fn turn_and_wait(&self, m: usize) -> (Fighter, u32) {
+        (self.turn, self.wait[m])
+    }
+
+    #[cfg(test)]
+    pub fn set_enemy_hp(&mut self, i: usize, hp: u16) {
+        self.enemies[i].hp = hp;
+    }
+
+    /// What monster `e` still has to steal.
+    #[cfg(test)]
+    pub fn steal_list(&self, e: usize) -> &[(u16, u8)] {
+        &self.enemies[e].steals
+    }
+
+    /// `who` tries to steal from `target` there and then.
+    #[cfg(test)]
+    pub fn try_steal(
+        &mut self,
+        who: Fighter,
+        target: Fighter,
+        party: &mut Party,
+        inventory: &mut [u8],
+    ) -> Sfx {
+        self.steal(who, target, party, inventory)
+    }
+
+    /// Party member `member` gives monster `e` `item` there and then.
+    #[cfg(test)]
+    pub fn try_give(
+        &mut self,
+        (e, item, member): (usize, usize, usize),
+        party: &Party,
+        inventory: &mut [u8],
+        npcs: &mut [Npc],
+    ) {
+        self.phase = self.give(e, item, member, (party, inventory, npcs)).0;
+    }
+
+    /// Monster `e`'s turns so far.
+    #[cfg(test)]
+    pub fn enemy_turns(&self, e: usize) -> u16 {
+        self.enemies[e].turns
+    }
+
+    /// Turns party member `m` has left behind a Mirror.
+    #[cfg(test)]
+    pub fn mirror(&self, m: usize) -> u8 {
+        self.mirrors[m]
+    }
+
+    /// Party member `member` casts `skill` at `target` there and then.
+    #[cfg(test)]
+    pub fn try_cast(
+        &mut self,
+        party: &mut Party,
+        member: usize,
+        skill: usize,
+        target: Fighter,
+    ) -> Option<Sfx> {
+        self.cast(party, member, skill, target)
+    }
+
+    /// Marks monster `i` as felled by an overkill.
+    #[cfg(test)]
+    pub fn set_overkilled(&mut self, i: usize) {
+        self.enemies[i].overkilled = true;
+    }
+
+    /// Whether monster `i` was felled by an overkill.
+    #[cfg(test)]
+    pub fn overkilled(&self, i: usize) -> bool {
+        self.enemies[i].overkilled
+    }
+
+    /// Makes monster `i` another kind, for trying out scripts.
+    #[cfg(test)]
+    pub fn set_def(&mut self, i: usize, def: &'static MonsterDef) {
+        self.enemies[i].def = def;
+    }
+
+    /// What a scroll left on monster `e`.
+    #[cfg(test)]
+    pub fn status_of(&self, e: usize) -> Option<Status> {
+        self.status(e)
+    }
+
+    /// The scroll a monster is casting, while it plays.
+    #[cfg(test)]
+    pub fn casting(&self) -> Option<usize> {
+        match self.phase {
+            Phase::Act(play, _) => play.scroll(),
+            _ => None,
+        }
+    }
+
+    /// The item a monster is using on its side, while it plays.
+    #[cfg(test)]
+    pub fn using(&self) -> Option<usize> {
+        self.using
+    }
+
+    /// What was left goes in the bag and the Cards.
+    #[cfg(test)]
+    pub fn take_drops(&mut self, inventory: &mut [u8], cards: &mut cards::Collection) {
+        self.collect(inventory, cards);
+    }
+
+    /// What monster `e` leaves behind as it falls, alone: items, cards.
+    #[cfg(test)]
+    pub fn leaves(&mut self, e: usize) -> (u32, u32) {
+        (self.dropped, self.dropped_cards) = ([0; ITEM_COUNT], [0; CARD_COUNT]);
+        self.levelled_cards = [0; CARD_COUNT];
+        self.decide(e, self.enemies[e].def.dead);
+        let sum = |counts: &[u8]| counts.iter().map(|&n| u32::from(n)).sum();
+        (sum(&self.dropped), sum(&self.dropped_cards))
+    }
+
+    /// The numbers rising over heads: HP back, damage, MP back and taken.
+    #[cfg(test)]
+    pub fn numbers(&self) -> [std::vec::Vec<u16>; 4] {
+        // An overkill's is damage too.
+        let of = |kind: Number| {
+            let as_damage = |n| {
+                if matches!(n, Number::Overkill | Number::Sneak) {
+                    Number::Damage
+                } else {
+                    n
+                }
+            };
+            let numbers = self
+                .popups
+                .iter()
+                .filter(move |p| as_damage(p.kind) == kind);
+            numbers.map(|p| p.value).collect()
+        };
+        [
+            of(Number::Hp),
+            of(Number::Damage),
+            of(Number::Mp),
+            of(Number::MpLost),
+        ]
+    }
+
+    #[cfg(test)]
+    pub fn enemy_name(&self, i: usize) -> &str {
+        self.enemies[i].def.name
+    }
+
+    /// Battle time between party member `m`'s turns.
+    #[cfg(test)]
+    pub fn delay_of(&self, m: usize, party: &Party) -> u32 {
+        self.delay(Fighter::Party(m), party)
+    }
+
+    #[cfg(test)]
+    pub fn enemy_count(&self) -> usize {
+        self.enemies.len()
+    }
+
+    #[cfg(test)]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// What winning brought, once it's won, a line after another.
+    #[cfg(test)]
+    pub fn result(&self) -> Option<std::string::String> {
+        let lines = self.results.iter().map(|(line, ..)| line.as_str());
+        let lines: Vec<&str> = lines.collect();
+        matches!(self.phase, Phase::Won(_)).then(|| lines.join(" "))
+    }
+
+    /// The party member choosing what to do: a bot's cue, see
+    /// [`Battle::choose`].
+    #[cfg(test)]
+    pub fn choosing(&self) -> Option<usize> {
+        match (self.phase, self.turn) {
+            (Phase::Command(_), Fighter::Party(m)) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// The foes standing: which, their HP and most HP, and whether a
+    /// mirror would turn a spell back.
+    #[cfg(test)]
+    pub fn foes(&self) -> impl Iterator<Item = (usize, u16, u16, bool)> + '_ {
+        self.targets().map(|e| {
+            let enemy = &self.enemies[e];
+            (e, enemy.hp, enemy.max_hp, enemy.mirror > 0)
+        })
+    }
+
+    /// Puts the menus on `choice`, for a bot: the next A does it, as a
+    /// player's would.
+    #[cfg(test)]
+    pub fn choose(&mut self, choice: Choice) {
+        if !matches!(self.turn, Fighter::Party(_)) {
+            return;
+        }
+        self.with = None;
+        self.phase = match choice {
+            Choice::Attack(enemy) => Phase::Target {
+                enemy,
+                item: None,
+                skill: None,
+            },
+            Choice::Skill(skill, Fighter::Enemy(enemy)) => Phase::Target {
+                enemy,
+                item: None,
+                skill: Some(skill),
+            },
+            Choice::Skill(skill, Fighter::Party(member)) => Phase::SkillTarget { skill, member },
+            Choice::Item(item, who) => Phase::ItemTarget { item, who },
+            Choice::Defend => Phase::Defend,
+        };
+    }
+
+    /// Where party member `i` stands.
+    #[cfg(test)]
+    pub fn spot(&self, i: usize) -> Point {
+        self.spots[i]
+    }
+
+    /// Whether a party member is choosing what to do.
+    #[cfg(test)]
+    pub fn commanding(&self) -> bool {
+        matches!(self.phase, Phase::Command(_))
+    }
+
+    /// Whether HP and damage vary by [`SPREAD`] from now on.
+    #[cfg(test)]
+    pub fn set_steady(&mut self, steady: bool) {
+        self.steady = steady;
+    }
+
+    /// The small words over numbers rising over heads.
+    #[cfg(test)]
+    pub fn popup_words(&self) -> Vec<&'static str> {
+        let word = |p: &Popup| match p.kind {
+            Number::Overkill => Some("OVERKILL"),
+            Number::Sneak => Some("SNEAK"),
+            _ => None,
+        };
+        self.popups.iter().filter_map(word).collect()
+    }
+
+    /// What the numbers rising over heads say.
+    #[cfg(test)]
+    pub fn popup_texts(&self) -> Vec<String> {
+        self.popups
+            .iter()
+            .map(|p| p.text().as_str().into())
+            .collect()
+    }
+
+    /// How far up those numbers are, the oldest first.
+    #[cfg(test)]
+    pub fn popup_rises(&self) -> Vec<i32> {
+        self.popups.iter().map(Popup::rise).collect()
+    }
+
+    /// How often Card takes a monster from now on.
+    #[cfg(test)]
+    pub fn set_capture_chance(&mut self, chance: u32) {
+        self.capture_chance = Some(chance);
+    }
+
+    /// How often every weapon kills outright from now on.
+    #[cfg(test)]
+    pub fn set_kill_chance(&mut self, chance: u32) {
+        self.kill_chance = Some(chance);
+    }
+
+    /// Whether statuses always stick from now on.
+    #[cfg(test)]
+    pub fn set_sure_statuses(&mut self, sure: bool) {
+        self.sure_statuses = sure;
+    }
+}
