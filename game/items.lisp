@@ -365,7 +365,7 @@
   "A blank card, pressed flat."
   (teaches card))
 
-; The shrine's own, for Hana alone: Suzu keeps it (suzu.lisp).
+; The shrine's own, for Hana alone: Sumire gives it (sumire.lisp).
 (item call-scroll "Call Scroll" "Object/ScrollPlant.png" scroll
   "Pressed leaves, hundreds of them, and a name on each."
   (teaches call) (only hana))

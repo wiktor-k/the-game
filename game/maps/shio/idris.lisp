@@ -1,6 +1,6 @@
 ; Idris, from far away, watching Shiohama play cards and hardly bearing it:
 ; where he's from they're for something else. A hint at Call, which Hana gets
-; at the shrine (shrine/suzu.lisp); with it, he sees that somebody knows.
+; at the shrine (shrine/sumire.lisp); with it, he sees that somebody knows.
 (on start
   (loop
     (face left)

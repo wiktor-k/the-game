@@ -1,6 +1,25 @@
 ; Sumire, the shrine's oldest, sitting before the lotus door since that
 ; night: Care brings her back. What she saw; and she knows the Hero's walk.
+; She gives Hana the scroll that calls monsters, and cards to call them by,
+; two or more of each, as the last is kept (suzu-gave: Suzu used to).
+(on event sumire-gives
+  (lock)
+  (wait 40)
+  (emote dots)
+  (wait 60)
+  (say "Sumire: Oh, and Hana. You mend what's hurt. You can wake what's asleep, too. Read it softly.")
+  (set suzu-gave)
+  (give call-scroll)
+  (say "Sumire: These have slept longer than I've been here. Always keep one back.")
+  (unless (has card-case) (give card-case))
+  (give (flam-card 3) (mushroom-card 2)))
+
 (on interact
+  ; Back with them before she had it to give.
+  (when (and shrine-sumire (not suzu-gave))
+    (face player)
+    (trigger sumire-gives)
+    (end))
   (if shrine-sumire
     (do
       (face player)
@@ -32,7 +51,8 @@
   (say "Sumire: They'll be on the sea by now. Take this, Hana. Ring it if you get lost.")
   (give evening-bell)
   (goal "Tsukishiro" "By ship, from Shiohama.")
-  (set shrine-sumire))
+  (set shrine-sumire)
+  (unless suzu-gave (trigger sumire-gives)))
 (on cast else)
 
 (test "Care brings her back; where to go next"
@@ -44,5 +64,25 @@
   (expect (has evening-bell))
   (expect (goal "Tsukishiro"))
   (shot shrine-hall)
+  (expect (said "Read it softly"))
+  (expect (and (has call-scroll) (has card-case)))
+  (expect (and (has-card flam-card) (has-card mushroom-card)))
+  (interact)
+  (expect (said "small key"))
+  (expect (= (count call-scroll) 1)))
+
+(test "the scroll for those she sent on before she had it"
+  (join hana)
+  (set shrine-sumire)
+  (interact)
+  (expect (said "keep one back"))
+  (expect (has call-scroll))
   (interact)
   (expect (said "small key")))
+
+(test "no second scroll for who has it from Suzu"
+  (join hana)
+  (set suzu-gave)
+  (cast heal)
+  (expect (said "Ring it"))
+  (expect (not (has call-scroll))))
