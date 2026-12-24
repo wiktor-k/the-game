@@ -948,7 +948,10 @@ again and again, start sections that are only `(when x (hide))`
 (`unless x` says that; not for what a script hides before x is set, like
 a scene's zone), and items nothing gives at all (`unused`: no script,
 chest, shop, drop, steal, catch, box, Card★, purifying, burning in or
-starting gear). In the graph, blue dotted arrows run from where a gate's
+starting gear); and loose ends (`loose.rs`), by the scripts alone:
+flags set and never asked about, favours never done, songs that do
+nothing and nobody minds. It ends with the people who always say the
+same. In the graph, blue dotted arrows run from where a gate's
 flag, or what its own script needs, comes from.
 
 The test fails on findings `world.lisp` doesn't allow (`(allow key)`, the

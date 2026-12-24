@@ -40,6 +40,8 @@ mod leaves;
 #[cfg(test)]
 mod level_tests;
 mod loading;
+#[cfg(test)]
+mod loose;
 mod map;
 mod melody;
 mod menu;

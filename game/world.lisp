@@ -5,7 +5,13 @@
 ;
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
 ; way-around map flag, repeatable map npc, start-hide map npc (an NPC
-; without a name: at-x-y), unreachable-warp map at-x-y, unused item.
+; without a name: at-x-y), unreachable-warp map at-x-y, unused item,
+; unread flag (set, never asked about), undone errand, unheard song. The
+; report ends with the people who always say the same, nothing wrong with
+; that.
+
+; Kagemaru's master has it; the story isn't there yet.
+(allow undone amulet)
 
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)

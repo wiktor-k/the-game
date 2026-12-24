@@ -1679,10 +1679,17 @@ fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             format!("{} gives {} again and again", place(m, n), gains.join(", ")),
         );
     }
+    for (key, text) in crate::loose::ends() {
+        find(key, text);
+    }
     problems.dedup_by(|a, b| a.key == b.key);
     let _ = writeln!(out, "\n{} to look at:", problems.len());
     for p in &problems {
         let _ = writeln!(out, "  {} ({})", p.text, p.key);
+    }
+    let _ = writeln!(out, "\nPeople who always say the same:");
+    for (map, names) in crate::loose::same_words() {
+        let _ = writeln!(out, "  {map}: {}", names.join(", "));
     }
     (out, problems)
 }
