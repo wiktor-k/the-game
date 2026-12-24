@@ -11,13 +11,15 @@
   (set asked-for-help)
   (join rin)
   (interact)
-  (expect (said "Rin:")))
+  (expect (said "Rin:"))
+  (interact)
+  (expect (not (said "Rin:"))))
 
 (test "the Amulet, leaving home the first time"
   (at Mom)
   (press down 40)
   (interact)
-  (expect (said "amulet"))
+  (expect (said "Your grandfather's"))
   (expect (and (has amulet) got-amulet)))
 
 (test "the herb's picked"
@@ -29,7 +31,7 @@
   (set got-allowance)
   (set asked-for-help)
   (interact)
-  (expect (said "errand is done"))
+  (expect (said "Come home"))
   (give gold-cup)
   (interact)
   (expect (said "Hungry"))

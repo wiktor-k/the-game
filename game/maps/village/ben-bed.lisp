@@ -4,8 +4,7 @@
   (ask "Ben's bed. Rest a while?"
     ("{yes-please}"
       (sleep)
-      (heal)
-      (say "You wake up rested. Everyone is in top shape."))
+      (heal))
     ("Not now.")))
 
 (test "a rest heals everyone"
@@ -13,5 +12,4 @@
   (wound 1)
   (interact)
   (answer "{yes-please}")
-  (expect (said "rested"))
   (expect (full-hp)))

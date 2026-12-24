@@ -38,14 +38,13 @@
       (shop worms))
     (do
       (say "Shh, the fish are... oh, who am I kidding."
-           "Not a single bite in three days. I'm starving!")
+           "Three days without a bite. The fish haven't had one either.")
       (ask "Got anything to eat?"
         ("{yes}"
           (pick-item "Give what?"
             (food
               (take picked)
-              (say "Mmm! I feel alive again. Thank you!"
-                   "Here, take my rod. I've had enough fishing for a while.")
+              (say "Mmm! ...Mmm. Here, take my rod. I've had enough of fish for a while.")
               (give (worms 10) fishing-rod)
               (say "Face the water, hold A and let go to cast. When it bites, A, quick!"
                    "Hold A to reel in, and ease off when it thrashes."
@@ -58,7 +57,7 @@
   (give apple permit)
   (at fisher)
   (interact)
-  (expect (said "starving"))
+  (expect (said "without a bite"))
   (answer "{yes}")
   (press a)
   (interact)

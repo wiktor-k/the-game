@@ -10,15 +10,15 @@
     (if shrine-sumire
       (say "I've sent soup to the shrine. The long way round, the poor pot.")
       (when met-hana
-        (say "That poor girl. Has she eaten? Nobody ever asks if they've eaten."))))
+        (say "That shrine girl looked at me, and I swear she knew my whole hand."))))
   (unless (has card-case)
     (if met-old-man
       (say "Ben gave you some of his yakitori? He must like you.")
-      (say "Ben's out in the garden, tending the cabbages."))
-    (say "Do you play cards? Here, take my old ones.")
+      (say "Ben's out with his cabbages. He talks to them more than to me."))
+    (say "No cards? At your age? Here, my old ones.")
     (give card-case mouse-card slime-card larva-card mushroom-card bat-card)
     (say
-      "An arrow takes the card unless that one points back: then the stronger wins."))
+      "An arrow takes the card it points at. If that one points back, the stronger wins."))
   ; An errand: three carrots for her soup, a rare seed for them.
   (unless errand-carrots
     (if (has carrot 3)
@@ -27,7 +27,7 @@
           (take carrot 3)
           (set errand-carrots)
           (done carrots)
-          (say "Thank you, dear! Here, a strange seed I found by the river.")
+          (say "Perfect. Here, a seed from the river bank. Ben won't go near it.")
           (give question-seed))
         ("No"))
       (do
@@ -43,7 +43,7 @@
 
 (test "the Cards with five cards in them"
   (interact)
-  (expect (said "take my old ones"))
+  (expect (said "my old ones"))
   (answer "{not-now}")
   (expect
     (and (has card-case) (has-card mouse-card) (has-card slime-card) (has-card larva-card)
@@ -58,7 +58,7 @@
   (give card-case (carrot 3))
   (interact)
   (answer "{yes}")
-  (expect (said "strange seed"))
+  (expect (said "a seed from the river"))
   (answer "{not-now}")
   (expect (and (has question-seed) (not (has carrot))))
   (give (carrot 3))

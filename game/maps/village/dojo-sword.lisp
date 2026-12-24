@@ -6,10 +6,10 @@
 (on interact "take"
   (ask "Master: Your eyes are on my sword. Do you want it?"
     ("{i-want-it}"
-      (say "Master: Then take it from me. Show me what you've got!")
+      (say "Master: Then come and take it.")
       (fight monk master)
       (if (won)
-        (do (say "Master: Well fought! It's yours. Use it well.")
+        (do (say "Master: ...It never did hang straight on that wall.")
             (give dojo-blade)
             (set dojo-blade-won))
         (one-of
@@ -31,5 +31,5 @@
   (interact)
   (answer "{i-want-it}")
   (fight win)
-  (expect (said "Well fought"))
+  (expect (said "hang straight"))
   (expect (and (has dojo-blade) dojo-blade-won)))

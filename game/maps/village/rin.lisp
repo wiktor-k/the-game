@@ -9,18 +9,16 @@
   (if met-rin
     (one-of
       (say "Hey, you! Back to lose at arm wrestling again?")
-      (say "Everyone's playing cards these days. Not me: I'm not getting lazy like them."))
+      (say "Cards, cards, cards. Does nobody punch things any more?"))
     (do
-      (say "Hey, it's you! I wondered when you'd drop by."
-           "Remember when we were kids and you fell in the pond chasing a frog? I still laugh about it."
-           "Everyone in the village is playing cards these days. Not me: I'm not getting lazy like them."
-           "I even threw my own card in the bin. Practice, practice, practice!")
+      (say "Hey! Fallen into any ponds lately? That frog's still laughing."
+           "The whole village plays cards now. Mine's in the bin. I've got wood to punch!")
       (set met-rin)))
-  (ask "Going into that old mine? Want me to come along?"
+  (ask "You're going down the old mine? Take me along!"
     ("{yes-join-me}"
       (if (party-full)
         (say "Your party's full. Make some room and come back.")
-        (do (say "Just like old times! Lead the way.")
+        (do (say "Finally, something that hits back!")
             (join rin)
             (hide))))
     ("{not-now}"
@@ -34,7 +32,7 @@
   (at Rin)
   (interact)
   (answer "{yes-join-me}")
-  (expect (said "old times"))
+  (expect (said "hits back"))
   (expect (in-party rin)))
 
 (test "not with a full party"

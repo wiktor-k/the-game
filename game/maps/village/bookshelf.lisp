@@ -18,7 +18,7 @@
   (at bookshelf)
   (interact)
   (expect (said "with Mom on it"))
-  (expect (said "don't play anymore"))
+  (expect (said "that hair"))
   (at bookshelf)
   (interact)
   (expect (said "old books")))

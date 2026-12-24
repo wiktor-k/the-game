@@ -12,8 +12,8 @@
 (on event new-game
   (fade out)
   (join hiro)
-  (say "Good morning, Hero!"
-       "The elder is waiting for you.")
+  (say "Up you get, dear!"
+       "The elder's asked for you twice already.")
   (wake home bed-side))
 
 (on event credits

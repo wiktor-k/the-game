@@ -25,38 +25,38 @@
               (say "The Silver Cup? Ha! You want a friendly game?")
               (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3) friendly)
               (if (won)
-                (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
+                (say "Ho! I let you win. Bring me the Gold Cup, and I won't.")
                 (say "Practice makes perfect. Come back any time.")))
             (say "Yes, yes, the Silver Cup. We need the Gold one.")))
         (gold-cup
           (set brought-gold-cup)
-          (say "The Gold Cup! The mine is ours again, thanks to you."
-               "While you were down there, our workers cleared the fallen tree past the bridge.")
+          (say "The Gold Cup! Ho ho! Tonight I'm going to sleep."
+               "With nothing left to chase, the workers have cleared that tree past the bridge.")
           (if (has card-case)
             (do
-              (say "And now you've earned my trial: the hardest game of cards in the village.")
+              (say "Now sit. The hardest game of cards in the village, and no mercy.")
               (cards elder (deck spider-card snake-card owl-card eye-card skull-card flam-card master-card elder-card cyclops-card) (skill 3))
               (if (won)
-                (say "Remarkable. I haven't lost like that in forty years.")
+                (say "Ho! Forty years since I lost like that.")
                 (if (lost)
                   (say "Beat me in a rematch, and the card is yours again.")
                   (say "Another time, then. I'm not going anywhere."))))
-            (say "Rest now, you've earned it."))
-          (say "Your mother will certainly want to hear all about it.")
+            (say "Now sit down, before you fall down."))
+          (say "And go home. Your mother's been at my door three times.")
           (goal "The forest" "The trail past the bridge is clear.")
           (errand tell-mom "Tell Mom" gold-cup "She'll want to hear all about it."))))
     (do
       (unless asked-for-help
-        (say "Ah, there you are. Sit, sit."
-             "Monsters have crept into the old mine. More come out every night.")
+        (say "Ah, there you are. Sit, sit. Mind the jar."
+             "Something's moved into the old mine, and every night it comes out.")
         (ask "Will you help us?"
           ("{of-course}")
           ("Do I have to?"
-            (say "Ha! You'll help anyway, I can see it in your eyes.")))
+            (say "Ho! Your grandfather always asked that. Then he always went.")))
         (set asked-for-help))
       (if (not (has silver-cup))
         (do
-          (say "First, find the Silver Cup, our token of courage.")
+          (say "Nobody goes down there without the Silver Cup, our token of courage. And it's gone missing.")
           (goal "The Silver Cup" "Find it, our token of courage."))
         (if (not (in-party rin))
           (do
@@ -66,10 +66,10 @@
             (goal "Take Rin along" "She trains at the dojo."))
           (do
             (done river)
-            (say "The Silver Cup, and Rin at your side. Very well."
-                 "Here is a permit for the mine.")
+            (say "The cup, and Rin. Poor monsters!"
+                 "The guard will want a permit. He always does.")
             (give permit)
-            (say "And take these, in case of trouble.")
+            (say "And these are for running away. No shame in it, I'm eighty.")
             (give (smoke-bomb 3))
             (set got-permit)
             (goal "The Gold Cup" "Bring it back from the old mine.")))))))

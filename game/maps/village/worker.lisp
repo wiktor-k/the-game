@@ -1,4 +1,4 @@
 (on interact
   (face player)
-  (say "Careful! A tree came down across the trail to Hinoki Forest."
-       "We'd clear it, but with monsters coming out of the mine, the elder needs every hand in the village."))
+  (say "Careful! It takes ten of us to shift a tree like that."
+       "And all ten are up every night, chasing things back into the mine."))

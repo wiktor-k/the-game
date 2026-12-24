@@ -948,7 +948,9 @@ pub(super) mod tests {
     #[test]
     fn everything_fits() {
         let mut save = save();
-        save.flags = [true; FLAG_COUNT];
+        // All but what lasts only while on a map: that's never on for more
+        // than one of them.
+        save.flags = core::array::from_fn(|f| !FLAG_NAMES[f].starts_with("here:"));
         save.inventory = [99; ITEM_COUNT];
         // As many cards as there's room for, each of its own.
         save.cards = Collection(
@@ -967,6 +969,7 @@ pub(super) mod tests {
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
         // Room for many more flags than there are now.
-        assert!(save.encode().len() + 4 * 200 < SAVE_SIZE);
+        let len = save.encode().len();
+        assert!(len + 4 * 200 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
     }
 }

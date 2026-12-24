@@ -3,12 +3,12 @@
 (test "help asked once, then a permit for the Silver Cup with Rin along"
   (at Elder)
   (interact)
-  (expect (said "Monsters"))
+  (expect (said "the old mine"))
   (answer "{of-course}")
-  (expect (said "find the Silver Cup"))
+  (expect (said "without the Silver Cup"))
   (at Elder)
   (interact)
-  (expect (not (said "Monsters")))
+  (expect (not (said "the old mine")))
   (expect (not (has permit)))
   (give silver-cup)
   (at Elder)
@@ -18,7 +18,7 @@
   (join rin)
   (at Elder)
   (interact)
-  (expect (said "a permit for the mine"))
+  (expect (said "want a permit"))
   (expect (and (has permit) (has smoke-bomb 3) (has silver-cup) got-permit)))
 
 (test "shown the Silver Cup, a friendly game with the Cards"
@@ -40,4 +40,4 @@
   (at Elder)
   (interact)
   (pick gold-cup)
-  (expect (said "earned my trial")))
+  (expect (said "no mercy")))

@@ -22,8 +22,8 @@
         (say "Is it true a ninja exploded? Did he EXPLODE?"))))
   (say "I'm not allowed on the bridge alone!")
   (unless (has silver-cup)
-    (say "...Can you keep a secret? I wanted to wash the dusty Silver Cup in the river."
-         "But I slipped and it fell in! Don't tell the elder!")
+    (say "...Can you keep a secret? The Silver Cup was all dusty, so I washed it in the river."
+         "And now it's IN the river! Don't tell the elder!")
     (errand river "In the river" silver-cup "The Silver Cup is down there. Shh!"))
   (when (has card-case)
     ; An errand: takoyaki, for his lucky card.
