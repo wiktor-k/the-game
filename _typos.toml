@@ -1,0 +1,15 @@
+# Slips in the text, the code and the documents, looked for by `just check`
+# with typos (https://github.com/crate-ci/typos).
+
+[default]
+# Slips written about.
+extend-ignore-re = ["`unles`", "PNGs"]
+
+[default.extend-words]
+rin = "rin"
+
+# Slips made on purpose, in tests of what's typed wrong.
+[type.rust.extend-words]
+apear = "apear"
+hel = "hel"
+welcom = "welcom"

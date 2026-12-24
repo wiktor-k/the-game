@@ -2,24 +2,43 @@
 # Extra arguments to `web` and `firmware` go to cargo, e.g.
 # `just firmware --features flash-4m`.
 
-# Formats the code, then fails on clippy warnings, tests or unformatted scripts; warnings about scripts are only shown
+# Formats the code, then fails on clippy warnings, tests, unformatted scripts or typos, side by side; warnings about scripts are only shown
 [group('check')]
 check: format checks
 
 # The same for GitHub's checks (.github/workflows/check.yml), failing on unformatted code too
 [group('check')]
-ci: && checks
-    cargo fmt --all --check
+[parallel]
+ci: formatted checks
 
 [private]
 format:
     cargo fmt --all
 
 [private]
-checks:
+formatted:
+    cargo fmt --all --check
+
+[parallel]
+[private]
+checks: clippy tests scripts typos
+
+[private]
+clippy:
     cargo clippy -p game -p defs -p script -p replay -p sim -p pi -p script-lsp --all-targets -- -D warnings
+
+[private]
+tests:
     cargo test -q -p game -p defs -p script -p replay -p script-lsp
+
+[private]
+scripts:
     cargo run -q -p script --bin fmt -- --check
+
+# Looks for typos in the game's text, the code and the documents; needs `cargo install typos-cli` or `pipx install typos`
+[group('check')]
+typos:
+    typos
 
 # Runs the tests in a script, or only the one named, e.g. `just script-test game/maps/frog.lisp`
 [group('check')]

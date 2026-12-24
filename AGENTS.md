@@ -55,8 +55,9 @@ is told, and who talks how: [`STORY.md`](STORY.md). Known gaps and plans:
 ## Before committing
 
 Run `just check`: it formats the code, and fails on any clippy warning,
-failing test or unformatted script. Never commit when it fails. Then
-commit and push to `main`.
+failing test, unformatted script or typo (`pipx install typos` if it's
+missing; a word it's wrong about goes in `_typos.toml`). Never commit when
+it fails. Then commit and push to `main`.
 
 - Message: a short summary line, then what changed and why in plain
   sentences (see `git log`).
