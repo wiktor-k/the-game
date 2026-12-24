@@ -147,7 +147,7 @@ impl Game {
         let map = &self.map;
         let wet = wet && (map.rain() || map.snow());
         let mut weather = weather::Weather::new(map.clouds(), wet, map.snow());
-        weather.faded = map.memory().is_some();
+        weather.faded = map.faded();
         weather
     }
 

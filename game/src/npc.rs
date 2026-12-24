@@ -52,7 +52,7 @@ fn castable(world: &World, spell: usize) -> bool {
 /// Whether someone in `party` knows `spell` or a scroll of it is in the bag.
 pub fn can_cast(party: &Party, inventory: &[u8], spell: usize) -> bool {
     let scroll = (0..inventory.len()).any(|i| inventory[i] > 0 && skills::taught(i) == Some(spell));
-    scroll || party.iter().any(|s| s.learnt[spell] > 0)
+    scroll || party.iter().any(|s| s.knows(spell))
 }
 
 /// The next of `rng`'s numbers, xorshift.
@@ -1171,6 +1171,9 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::Snatch(item) => {
+                    crate::items::lose(item.into(), world.party, world.inventory);
+                }
                 Op::LiftCurse => {
                     for stats in world.party.iter_mut() {
                         stats.lift_curse(world.inventory);
@@ -1209,7 +1212,6 @@ impl Npc {
                 | Op::Revive
                 | Op::Flee
                 | Op::Retreat
-                | Op::Snatch(_)
                 | Op::Tech(_)
                 | Op::Mirror(_)
                 | Op::Drop { .. }
@@ -1347,7 +1349,8 @@ impl Npc {
                     let at = self.actor.feet() - Point::new(0, 8);
                     let _ = world.puffs.push((at, 0));
                 }
-                Op::Show => self.hidden = false,
+                // Beaten in a scene's fight, it's back on its feet.
+                Op::Show => (self.hidden, self.beaten) = (false, false),
                 Op::Notes => {
                     let _ = world.notes.push(self.actor.px() + Point::new(8, 0));
                 }

@@ -64,8 +64,10 @@ pub struct MapParts {
     pub snow: bool,
     /// Whether it's an overworld: the world from further away, no battles.
     pub overworld: bool,
-    /// Whose memory it is, an index into the characters.
-    pub memory: Option<usize>,
+    /// Who walks there in the party's place, their sprite as code; and
+    /// whether its colours are faded, a memory's.
+    pub played_as: Option<String>,
+    pub faded: bool,
     /// Whether it's dark, seen only by lights; its torches' points.
     pub dark: bool,
     pub torches: Vec<(i32, i32)>,
@@ -200,13 +202,17 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             None => false,
             _ => fail("overworld must be a bool"),
         },
-        memory: match map.properties.get("memory") {
+        played_as: match map.properties.get("as") {
             Some(tiled::PropertyValue::StringValue(who)) => {
-                let found = ctx.characters.iter().position(|c| c.id == *who);
-                Some(found.unwrap_or_else(|| fail(&format!("memory: no character {who}"))))
+                Some(ctx.npc_sprite(who).unwrap_or_else(|e| fail(&e)))
             }
             None => None,
-            _ => fail("memory must be a character's id"),
+            _ => fail("as must be a sprite's name"),
+        },
+        faded: match map.properties.get("faded") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("faded must be a bool"),
         },
         dark: match map.properties.get("dark") {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -379,7 +385,8 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     rain: {},
     snow: {},
     overworld: {},
-    memory: {:?},
+    played_as: {},
+    faded: {},
     dark: {},
     torches: &[{}],
     music: {:?},
@@ -408,7 +415,8 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.rain,
         parts.snow,
         parts.overworld,
-        parts.memory,
+        (parts.played_as.as_ref()).map_or("None".into(), |sprite| format!("Some({sprite})")),
+        parts.faded,
         parts.dark,
         (parts.torches.iter())
             .map(|(x, y)| format!("Point::new({x}, {y})"))
@@ -537,11 +545,11 @@ pub fn add_layer(
                 {
                     // Battles need the party spread out, and their windows
                     // and the world at one scale.
-                    if (parts.overworld || parts.memory.is_some())
+                    if (parts.overworld || parts.played_as.is_some())
                         && object.properties.contains_key("monster")
                     {
                         return Err(format!(
-                            "NPC \"{}\": no monsters on an overworld or in a memory, there are no battles",
+                            "NPC \"{}\": no monsters on an overworld or where someone else walks (as), there are no battles",
                             object.name
                         ));
                     }

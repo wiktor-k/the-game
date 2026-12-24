@@ -515,6 +515,17 @@
   (weapon (attack 3) (slots 2) (burned heal-scroll))
   "A shrine maiden's wand.")
 
+; Left at the shrine, in its ruins.
+(item lotus-wand "Lotus Wand" "WeaponCharacter/MagicWand/Sprite.png"
+  (weapon (attack 9) (slots 2) (burned heal-scroll) (only hana))
+  "Cut from the pond's oldest root.")
+
+(item shrine-robe "Shrine Robe" "Equipment/Cloth/KimonoWhite.png" (armor (defense 9) (speed 1) (only hana))
+  "White, for the bells at evening.")
+
+(item evening-bell "Evening Bell" "Gear/Bell.png" (accessory (defense 2) (burned mind-scroll) (only hana))
+  "Small enough for a sleeve, loud enough for a valley.")
+
 ; Cursed: once worn, they won't come off until the frog lifts the curse.
 (item night-fang "Night Fang" "WeaponCharacter/NightFang/Sprite.png"
   (weapon (attack 12) (critical 10) (slots 2) (burned blood-scroll))

@@ -231,9 +231,11 @@ pub struct MapData {
     /// Whether it's an overworld, from `overworld`: drawn a scale smaller,
     /// the leader walking alone.
     pub overworld: bool,
-    /// Whose memory it is, one of [`CHARACTERS`], from `memory`: they walk
-    /// there alone, in faded colours, with no menu.
-    pub memory: Option<u16>,
+    /// Who walks there, alone, in the party's place, from `as`: a memory's
+    /// or a scene's; no menu, no spells, no battles.
+    pub played_as: Option<Sprite>,
+    /// Whether its colours are faded, as in a memory, from `faded`.
+    pub faded: bool,
     /// Whether it's dark, from `dark`: black but around lights, its
     /// `torches` (where their flames are) and the party.
     pub dark: bool,

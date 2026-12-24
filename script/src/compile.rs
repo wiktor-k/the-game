@@ -6,8 +6,8 @@ mod deeds;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_SELF_FLAGS, MESSAGE,
-    Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES, MAX_SELF_FLAGS,
+    MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
 use self::deeds::{DEEDS, DEEDS_TOO};
@@ -20,7 +20,7 @@ use crate::{
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
     skills::Skill,
-    songs::{HUM_TICKS, NOTES, SONG_FLAG, Song, notes, tune_event},
+    songs::{HUM_TICKS, NOTES, SONG_FLAG, Song, buttons, notes, tune_event},
 };
 
 /// Most things one `(give …)` gives.
@@ -874,6 +874,10 @@ impl<'a> Compiler<'a> {
                 }
                 self.ops.extend(items.into_iter().chain(cards));
             }
+            "snatch" => {
+                arity(1..=1)?;
+                self.ops.push(Op::Snatch(self.item(&args[0])?));
+            }
             "take" => {
                 arity(1..=2)?;
                 let (item, count) = self.item_count(args)?;
@@ -902,7 +906,11 @@ impl<'a> Compiler<'a> {
                 let Expr::List(list, at) = &args[0] else {
                     return Err(format!("line {line}: expected (hum (left up …))"));
                 };
-                for note in notes(list, *at)? {
+                let notes = buttons(list, "note")?;
+                if !(1..=MAX_NOTES).contains(&notes.len()) {
+                    return Err(format!("line {at}: hum 1 to {MAX_NOTES} notes"));
+                }
+                for note in notes {
                     let sound = self.sounds.len() + usize::from(note);
                     self.ops.push(Op::Sound(sound as u16));
                     self.ops.push(Op::Wait(HUM_TICKS));

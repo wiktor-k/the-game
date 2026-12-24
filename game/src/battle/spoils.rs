@@ -254,20 +254,9 @@ impl Battle {
             return Sfx::Denied;
         };
         let name = self.enemies[e].def.name;
-        let wearer = party
-            .iter_mut()
-            .find(|s| s.gear.contains(&Some(item as u16)));
-        match (inventory[item], wearer) {
-            (1.., _) => inventory[item] -= 1,
-            (0, Some(stats)) => {
-                if let Some(slot) = stats.gear.iter_mut().find(|g| **g == Some(item as u16)) {
-                    *slot = None;
-                }
-            }
-            (0, None) => {
-                self.say(format_args!("{name} found nothing."));
-                return Sfx::Denied;
-            }
+        if !crate::items::lose(item, party, inventory) {
+            self.say(format_args!("{name} found nothing."));
+            return Sfx::Denied;
         }
         self.say(format_args!("{name} took the {}!", ITEMS[item].name));
         Sfx::Item

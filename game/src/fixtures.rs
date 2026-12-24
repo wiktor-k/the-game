@@ -30,7 +30,8 @@ pub(crate) const BARE: MapData = MapData {
     rain: false,
     snow: false,
     overworld: false,
-    memory: None,
+    played_as: None,
+    faded: false,
     dark: false,
     torches: &[],
     music: None,
@@ -94,11 +95,14 @@ pub(crate) fn tile(x: i32, y: i32) -> Rectangle {
     Rectangle::new(Point::new(x, y) * TILE, Size::new(16, 16))
 }
 
-/// A door on tile (`x`, `y`), out to the first of the game's maps.
+/// A door on tile (`x`, `y`), out to one of the game's maps, any where the
+/// party walks as it is.
 pub(crate) fn door(x: i32, y: i32) -> Warp {
+    let plain = |m: &&MapData| m.played_as.is_none() && !m.overworld;
+    let out = assets::MAPS.iter().position(plain);
     Warp {
         area: tile(x, y),
-        map: 0,
+        map: out.expect("a map to walk") as u8,
         to: on(2, 2),
         facing: None,
         secret: false,

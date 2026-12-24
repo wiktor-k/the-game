@@ -866,16 +866,19 @@ fn painted_ice_is_slid_on() {
     }
 }
 
-/// In a memory whoever's it is walks alone, with no menu to open and
-/// nothing to cast; on the next map all's as it was.
+/// Where someone else walks in the party's place they walk alone, with no
+/// menu to open and nothing to cast; on the next map all's as it was.
 #[test]
-fn a_memory_is_walked_alone() {
+fn someone_else_is_walked_alone() {
     let hana = assets::CHARACTERS
         .iter()
         .position(|c| c.name == "Hana")
         .expect("no Hana") as u16;
     let map = MapData {
-        memory: Some(hana),
+        played_as: Some(Sprite::Character(
+            assets::CHARACTERS[usize::from(hana)].sprite,
+        )),
+        faded: true,
         ..drawn(&[&["...", "...", "..."]])
     };
     let mut game = game_on(map, 1, 1);
@@ -1215,7 +1218,8 @@ fn the_party_follows_in_the_players_steps() {
         30,
     );
     press(&mut game, Buttons::default(), TRANSITION.into());
-    assert_eq!(game.map.size_px(), Map::new(assets::MAPS[0]).size_px());
+    let out = assets::MAPS[usize::from(door(1, 0).map)];
+    assert_eq!(game.map.size_px(), Map::new(out).size_px());
     assert_eq!(game.followers[0].pos, game.player.pos);
 }
 

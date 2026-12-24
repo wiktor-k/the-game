@@ -7,8 +7,8 @@ use super::*;
 /// What only monsters do.
 pub(super) const DEEDS: &[&str] = &[
     "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all", "revive",
-    "drop", "flee", "pass", "become", "summon", "split", "use", "snatch", "retreat", "tech",
-    "mirror", "hurt",
+    "drop", "flee", "pass", "become", "summon", "split", "use", "retreat", "tech", "mirror",
+    "hurt",
 ];
 
 /// What NPCs do too, in another way.
@@ -50,10 +50,6 @@ impl Compiler<'_> {
                     "retreat" => Op::Retreat,
                     _ => Op::Revive,
                 });
-            }
-            "snatch" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Snatch(self.item(&args[0])?));
             }
             "tech" => {
                 arity(1..=1)?;

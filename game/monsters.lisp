@@ -218,6 +218,22 @@
   (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
+; The Pilgrims' Way's, in the snow.
+; Frost is a cold flame: ice feeds it, fire hurts it three times over.
+(monster frost "Frost" "Flam2" (hp 90) (attack 20) (defense 7) (speed 11) (ap 36) (gold 18)
+  (about "A flame that burns cold. Warm it.")
+  (anim burn)
+  (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
+  (absorb ice)
+  (on turn (when (chance 25) (ice 35)) (attack))
+  (on dead (drop question-seed 1) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
+; A yeti is slow, and hits like a hill; it dozes a lot.
+(monster yeti "Yeti" "Grey Trex" (hp 170) (attack 30) (defense 9) (speed 5) (ap 50) (gold 30)
+  (about "Slow, strong, and mostly asleep.")
+  (anim smash)
+  (routine (doze 420) (wander 1) (wait 90))
+  (on item hot-pot (say "It sniffs the pot and forgets about you.") (end-battle))
+  (on dead (drop question-seed 1) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating.")
@@ -247,20 +263,14 @@
 ; The rogue ninja hunting Hana, met on the bridge (ambush.lisp): stronger
 ; than the Cyclops, but softer, so the party's blows tell. A Mirror for
 ; three of his turns, then two without, for spells; the techniques the
-; scrolls teach; Sap now and then. Below 40% HP he takes the Hero's
-; Amulet, for good (the bridge's villain sets amulet-stolen on
-; took-amulet); beaten, he gets away in smoke, the battle won.
+; scrolls teach; Sap now and then. Beaten, he's still on his feet: the
+; bridge's scene goes on with him.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
   (anim two-cuts) (anim sap wisp)
   (music "17 - Fight") (boss) (weak-point kagemaru-heart)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
-    (when (and (hp-below 40) (not self:took))
-      (set self:took)
-      (trigger took-amulet)
-      (say "Oh? What do we have here?")
-      (snatch amulet))
     (when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
     (when (chance 15) (say "Your magic is mine!") (sap 4))
     (one-of
@@ -271,16 +281,10 @@
       (tech falling-petals)
       (attack)
       (attack)))
-  (on hit
-    (when (and (hp-below 40) (not self:took))
-      (set self:took)
-      (trigger took-amulet)
-      (say "Oh? What do we have here?")
-      (snatch amulet)))
   (on dead
     (drop smoke-bomb 100)
     (drop leak-scroll 100)
-    (say "Tch... This isn't over!")
+    (say "Enough of this!")
     (retreat)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
   (about "A slime grown huge.")

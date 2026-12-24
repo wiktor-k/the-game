@@ -132,42 +132,18 @@ fn gather(game: &mut Game) {
     }
 }
 
-/// Kagemaru below 40% takes the Amulet for good, off whoever wears it
-/// or from the bag, said so; beaten, he gets away in smoke without a
-/// blink, the battle won: gold, AP and his Smoke Bomb, nothing stolen
-/// back, and he stays gone.
+/// Beaten, Kagemaru gets away in smoke without a blink, the battle won:
+/// gold, AP and his Smoke Bomb; and he stays gone.
 #[test]
-fn kagemaru_takes_the_amulet_and_gets_away() {
+fn kagemaru_gets_away() {
     let kagemaru = assets::MONSTERS.iter().position(|m| m.name == "Kagemaru");
     let mut game = fight(kagemaru.unwrap() as u16);
-    let amulet = item_index("amulet");
     let hero = &mut game.party[0];
-    hero.gear[Slot::Accessory as usize] = Some(amulet as u16);
     (hero.max_hp, hero.hp, hero.defense) = (9999, 9999, 999);
-    let battle = game.battle.as_mut().unwrap();
-    let most = battle.enemy_hp(0);
-    battle.set_enemy_hp(0, most * 30 / 100);
-    let said = std::cell::RefCell::new(std::string::String::new());
-    let hear = |game: &Game| {
-        let message = game.battle.as_ref().unwrap().message();
-        if !said.borrow().ends_with(message) {
-            said.borrow_mut().push_str(message);
-        }
-    };
-    fight_until(&mut game, &DEFEND, |game| {
-        hear(game);
-        game.party[0].worn(Slot::Accessory).is_none()
-    });
-    assert_eq!(game.inventory[amulet], 0);
-    fight_until(&mut game, &[], |game| {
-        hear(game);
-        said.borrow().contains("took the Amulet")
-    });
-    let mut said = said.into_inner();
     let (gold, bomb) = (game.gold, item_index("smoke-bomb"));
     game.battle.as_mut().unwrap().set_enemy_hp(0, 1);
     game.party[0].attack = 999;
-    let mut smoke = false;
+    let (mut said, mut smoke) = (std::string::String::new(), false);
     for _ in 0..3000 {
         let Some(battle) = &game.battle else { break };
         if !said.ends_with(battle.message()) {
@@ -177,9 +153,9 @@ fn kagemaru_takes_the_amulet_and_gets_away() {
         game.update(A);
         game.update(Buttons::default());
     }
-    assert!(said.contains("isn't over") && smoke, "{said}");
+    assert!(said.contains("Enough of this") && smoke, "{said}");
     assert_eq!(game.gold, gold + 500);
-    assert_eq!((game.inventory[bomb], game.inventory[amulet]), (1, 0));
+    assert_eq!(game.inventory[bomb], 1);
     assert!(game.npcs.iter().all(|n| n.monster.is_none() || n.hidden));
 }
 

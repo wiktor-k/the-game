@@ -587,13 +587,17 @@ impl Stats {
         }
     }
 
+    /// Whether they have `skill` in full: learnt, or lent by their weapon.
+    pub fn knows(&self, skill: usize) -> bool {
+        self.learnt[skill] > 0 || (0..MAX_SLOTS).any(|n| self.lent(n) == Some(skill))
+    }
+
     /// The spells they can cast, learnt, lent by their weapon or being
     /// learnt (with how far along), cheapest first; see [`by_mp`].
     pub fn spells(&self) -> heapless::Vec<(usize, Option<Progress>), { SKILL_COUNT + MAX_SLOTS }> {
-        let lent = |s: usize| (0..MAX_SLOTS).any(|n| self.lent(n) == Some(s));
         let learnt = (0..SKILL_COUNT).filter(|&s| match SKILLS[s].kind {
             Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } => self.mastered(of),
-            _ => SKILLS[s].cast() && (self.learnt[s] > 0 || lent(s)),
+            _ => SKILLS[s].cast() && self.knows(s),
         });
         let mut spells: heapless::Vec<_, { SKILL_COUNT + MAX_SLOTS }> =
             learnt.map(|s| (s, None)).collect();

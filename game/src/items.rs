@@ -267,6 +267,17 @@ pub type Message = heapless::String<{ defs::MESSAGE }>;
 pub const MAX_PARTY: usize = 3;
 pub type Party = heapless::Vec<Stats, MAX_PARTY>;
 
+/// Takes one of `item` for good: out of the bag, or off whoever wears it;
+/// whether there was any.
+pub fn lose(item: usize, party: &mut Party, inventory: &mut [u8]) -> bool {
+    if inventory[item] > 0 {
+        inventory[item] -= 1;
+        return true;
+    }
+    let worn = (party.iter_mut().flat_map(|s| &mut s.gear)).find(|g| **g == Some(item as u16));
+    worn.map(|slot| *slot = None).is_some()
+}
+
 /// A character who can be in the party, from `party.lisp`.
 pub struct CharacterDef {
     pub name: &'static str,

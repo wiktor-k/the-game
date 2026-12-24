@@ -71,7 +71,10 @@
               (sound revive)
               (flash)
               (wait 20)
-              (warp grod entrance)))
+              ; The first time, meanwhile, elsewhere (master.lisp).
+              (if (and amulet-stolen (not seen-master))
+                (warp black-hall doors)
+                (warp grod entrance))))
           (silver-cup
             (say "The cup shimmers like the village pond...")
             (sound revive)

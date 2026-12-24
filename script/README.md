@@ -664,7 +664,8 @@ a full party does nothing and traps: check `(party-full)` first.
 ```
 
 Map. Removes the NPC from the map until it's entered again, or brings it
-back; `vanish` hides it in a puff of smoke.
+back, one beaten in a scene's `(fight …)` too, on its feet again; `vanish`
+hides it in a puff of smoke.
 
 ```lisp
 (on start
@@ -911,7 +912,7 @@ script goes on. The Burrow's Kappa, in a loop:
 (hum (note …))
 ```
 
-Map. Hums the notes, a button each as in `(on song (left up …))`, 3 to 13
+Map. Hums the notes, a button each as in `(on song (left up …))`, 1 to 13
 of them, in the Pan Flute's voice, two a second; the script goes on once
 they're done. Mom, for someone to play it back to her:
 
@@ -1416,8 +1417,9 @@ top of it. An overkill gives each two goes. Cards drop only with the Cards.
 (mirror turns)
 ```
 
-Battle. `snatch` takes `item` for good, out of the bag or off whoever wears
-it, and says so: a scene's theft, it always lands. `retreat`: gone in a
+Battle, `snatch` on the map too. `snatch` takes `item` for good, out of the bag or off whoever wears
+it, and says so: a scene's theft, it always lands (on the map too, quietly:
+the script says it). `retreat`: gone in a
 puff of smoke, beaten as if it had fallen, even from a `fight`: its AP,
 gold and its `(on dead …)` drops the party's, what it stole gone with it.
 In `(on dead …)`, it gets away instead of falling. `tech`: a technique

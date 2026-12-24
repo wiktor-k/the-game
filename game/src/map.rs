@@ -193,9 +193,14 @@ impl Map {
         self.data.overworld
     }
 
-    /// Whose memory it is, if it's one.
-    pub fn memory(&self) -> Option<u16> {
-        self.data.memory
+    /// Who walks there in the party's place, if anyone.
+    pub fn played_as(&self) -> Option<crate::actor::Sprite> {
+        self.data.played_as
+    }
+
+    /// Whether its colours are faded.
+    pub fn faded(&self) -> bool {
+        self.data.faded
     }
 
     pub fn level_count(&self) -> usize {

@@ -16,8 +16,11 @@ Well defined: each is built once the owner says go. None now.
 - Fishing: a better rod, when there is one, replaces the old (only the
   best kept), stats on it from `items.lisp`.
 
-- Shiohama: the plot that ties it in, another way there than the Gold Cup
-  to Grod and the overworld, and where the Hayate sails.
+- Tsukishiro, where the goal points after the shrine: the Hayate sailing
+  there (wind and papers: `mizuki.lisp`, `kenji.lisp`), the town, the
+  master (`black-hall.tmx` is his). The shrine mended step by step, by
+  flags on `shrine.tmx`, its lotus door opened.
+- The lines of the trail, the shrine, Tetsu and the master are drafts.
 
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys

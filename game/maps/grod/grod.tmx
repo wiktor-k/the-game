@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="60">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="61">
  <properties>
   <property name="music" value="4 - Village"/>
  </properties>
@@ -488,6 +488,14 @@
   <object id="59" name="south" x="360" y="600">
    <properties>
     <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="60" name="Tetsu" x="504" y="238">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="script" type="file" value="tetsu.lisp"/>
+    <property name="sprite" value="ShamanLion"/>
    </properties>
    <point/>
   </object>

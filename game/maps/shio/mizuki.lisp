@@ -10,6 +10,10 @@
     (set met-mizuki)
     (say "The Hayate. Fastest ship on this coast, standing still."
          "No wind, no papers, no orders. Go aboard if you like. She enjoys the company."))
+  (when (and shrine-sumire (not mizuki-asked))
+    (set mizuki-asked)
+    (say "Tsukishiro? A black ship left for it four nights ago. Against the wind. Don't ask me how."
+      "Mine needs wind and papers. But I'll take you, and gladly."))
   (if (enough-cards)
     (ask "A game while we wait? For my own card."
       ("Deal."
@@ -29,3 +33,12 @@
   (expect (said "standing still"))
   (answer "Deal")
   (expect (up cards)))
+
+(test "asked about Tsukishiro, once"
+  (set met-mizuki)
+  (set shrine-sumire)
+  (at Mizuki)
+  (interact)
+  (expect (said "black ship"))
+  (interact)
+  (expect (not (said "black ship"))))

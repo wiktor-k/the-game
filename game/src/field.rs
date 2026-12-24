@@ -305,7 +305,7 @@ impl Game {
         if let Some(npc) = target {
             return Some(YDoes::Npc(npc));
         }
-        let ice = |&s: &u16| self.party.iter().any(|m| m.learnt[usize::from(s)] > 0);
+        let ice = |&s: &u16| self.party.iter().any(|m| m.knows(usize::from(s)));
         let scroll = |&i: &u16| self.inventory[usize::from(i)] > 0;
         let can = assets::ICE_SPELLS.iter().any(ice) || assets::ICE_SCROLLS.iter().any(scroll);
         let water = (1..=CAST_REACH / map::TILE)
@@ -340,7 +340,7 @@ impl Game {
     /// with a secret thing or way within its reach. A hint, that; Scan★
     /// still works anywhere.
     pub(crate) fn y_hint(&self) -> Option<&'static str> {
-        if self.map.memory().is_some() {
+        if self.map.played_as().is_some() {
             return None;
         }
         match self.y_does()? {
@@ -371,7 +371,7 @@ impl Game {
         if let Some(def) = ahead.map(|npc| npc.def).filter(|def| def.talk.is_some()) {
             return Some(def.plot.map_or(def.a, |plot| plot.a(&self.flags)));
         }
-        let fish = self.map.memory().is_none()
+        let fish = self.map.played_as().is_none()
             && self.has_rod()
             && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
         fish.then_some("FISH")

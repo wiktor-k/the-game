@@ -123,10 +123,10 @@ impl Game {
 
     /// A tick out on the map, with nothing over it but a talk.
     fn roam(&mut self, input: Buttons, mut pressed: Buttons) {
-        // Some talks keep the player there until they're over. A memory has
-        // no bag, no spells.
+        // Some talks keep the player there until they're over. Someone else
+        // walking in the party's place has no bag, no spells.
         let locked = self.npcs.iter().any(Npc::locks);
-        let bare = self.map.memory().is_some();
+        let bare = self.map.played_as().is_some();
         if pressed.x && self.dialogue.is_none() && !locked && !bare {
             self.open_menu();
             return;

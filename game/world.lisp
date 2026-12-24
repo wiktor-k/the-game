@@ -14,6 +14,10 @@
 (allow way-around shio-passage shio-seal-gone)
 (allow way-around shiohama tomorrow:shio-iced)
 
+; The shrine's: hidden in the open, and a gate of a dream that ends at it.
+(allow way-around shrine shrine-suzu)
+(allow way-around shrine-memory here:gate-open)
+
 ; To fix: (unless flag) says these, and is checked all the time.
 (allow start-hide cave rubble)
 (allow start-hide cave cracked wall)

@@ -260,8 +260,9 @@ Hana (`Princess`) joins on the bridge past the forest's frozen puddle
 (`(music …)`, the forest's again after), Rin hears footsteps, the
 camera follows Hana running from Kagemaru, a rogue ninja (`NinjaDark`,
 `kagemaru` in `monsters.lisp`); she falls, he raises his blade, she joins
-and they fight him, a deadly fight; beaten, he vanishes, swearing revenge.
-Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand
+and they fight him, a deadly fight; beaten, he gets up, sees the Hero's
+Amulet, makes off with it (`(snatch amulet)`, off whoever wears it or out
+of the bag; `amulet-stolen`) and vanishes. Once (`ambush-done`). She comes hurt (14 of 72 HP), with the Prayer Wand
 (Care burned in, lent while she holds it, and her own Care Scroll half
 learnt: `(scrolls …)` in `party.lisp`), on her way to the village elder. Walking into his house with her
 (`elder-hana.lisp`), once (`met-hana`): she asks for his best people to
@@ -269,14 +270,28 @@ guard her shrine, he says they're beside her, and has her wake the Gold
 Cup (`gold-cup-awake`), which the stone frog only takes once woken; and
 names his old friend Tetsu in Grod. Leaving home the first time, Mom
 calls the Hero back and gives the Amulet, a family heirloom (`got-amulet`,
-in `home.tmx`); Kagemaru takes it in the fight below 40% HP, off whoever
-wears it or out of the bag (`(snatch amulet)`), and beaten, he gets away
-in smoke (`(retreat)`), the battle won. Softer than the Cyclops (DEF 4)
+in `home.tmx`). Beaten in the battle, Kagemaru gets away in smoke
+(`(retreat)`), the battle won. Softer than the Cyclops (DEF 4)
 so blows tell, he keeps a Mirror up three of every five turns (spells at
 him come back), uses the techniques the scrolls teach (Pinwheel and
 Falling Petals hit those beside the target too) and Sap now and then.
 After the fight the party stands side by side, turned to Hana as she
 speaks (`(spread)`, `(turn-to hana)`); at the elder's, side by side.
+
+From there the story goes on in data. The first time the frog takes the
+party to Grod, a scene elsewhere comes first, played as Kagemaru
+(`black-hall.tmx`, `master.lisp`; `seen-master`). In Grod, Tetsu
+(`tetsu.lisp`) sends them over the mountain with a Fire Scroll. The
+Pilgrims' Way (`trail.tmx`, off the overworld's west road): a bridge over
+a gorge, then down into it by a vine Care grows (`trail-vine`) and under
+the bridge to a drift Fire melts (`trail-drift`), a frozen lake to slide
+over, a camp, where Hana dreams of the shrine as it was
+(`shrine-memory.tmx`; `trail-camped`, `shrine-dreamt`). The shrine in
+ruins (`shrine.tmx`, `shrine-found`), the same map, its people woken with
+Care, one flag each (`shrine-daigo`, …); the hall (`shrine-hall.tmx`)
+opens to the three bells, rung or played to (a right down)
+(`bell-1.lisp`; `shrine-open`). Sumire in there sends them on
+(`shrine-sumire`).
 
 ## Battles
 

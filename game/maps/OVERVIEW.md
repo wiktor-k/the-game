@@ -13,7 +13,8 @@ examples: [`README.md`](README.md).
 - Maps sit in folders under `maps/`, one per location: `village/` (and
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow),
   `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
-  (the mountain trail, the lotus shrine, and it whole, remembered); the
+  (the mountain trail, the lotus shrine, and it whole, remembered),
+  `tsukishiro/` (so far a hall); the
   overworld at the top, with `frog.lisp`, the frog's script
   on maps in several of them. The id
   is the file stem alone (`maps/caves/cave2.tmx` → `cave2`), so stems
@@ -32,7 +33,8 @@ examples: [`README.md`](README.md).
 | `rain` | bool | Rain, on rainy days |
 | `snow` | bool | Always snow, hard on those days |
 | `overworld` | bool | Drawn a scale smaller, the leader alone; no monsters |
-| `memory` | string | A character's memory: they walk there alone, colours faded, no menu |
+| `as` | string | Sprite of who walks there alone, in the party's place; no menu |
+| `faded` | bool | Colours faded, a memory's |
 | `dark` | bool | Black but around torches and the party (`dark.rs`) |
 
 ## Tile layers

@@ -118,10 +118,10 @@ one. A script file is found from its map's folder: beside it, or
   `overworld.tmx`, an island with Grod in the north and Shiohama, the
   port town, in the south, is one; Grod's south edge and Shiohama's
   north gate lead out to it.
-- A map property `memory`, a character's id from `party.lisp`, makes it
-  their memory: they walk there alone, whoever leads the party, the
-  colours faded, with no menu, spells or battles. A script brings the
-  party there and back (`(warp …)`).
+- A map property `as`, a sprite's name as an NPC's, has them walk there,
+  alone, in the party's place, with no menu, spells or battles: someone's
+  memory, or a scene elsewhere. `faded`, a bool, fades its colours like an
+  old picture. A script brings the party there and back (`(warp …)`).
 - A map property `dark`, a bool, makes it dark (`dark.rs`), as caves in
   Link to the Past: black, battles too, but for circles of light round
   its torches (point objects named `torch`, where the flame burns; a
