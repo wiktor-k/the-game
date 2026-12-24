@@ -2194,6 +2194,69 @@ fn sections_and_movement() {
     );
 }
 
+/// What a script's warned of.
+fn warnings(src: &str) -> Vec<String> {
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    script.warnings
+}
+
+/// A start section that only hides on a flag: a property does that. Not on
+/// something else, nor if it's hidden before the flag's set too.
+#[test]
+fn warns_of_hiding_at_start() {
+    let set = "(on touch (set open) (hide) (say \"Click.\"))";
+    let found = warnings(&format!("\n(on start (when open (hide)))\n{set}"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("line 2:1: give the object the property unless, open,"),
+        "{found:?}"
+    );
+    let found = warnings("(on start (unless open (hide)))");
+    assert!(found[0].contains("property when, open,"), "{found:?}");
+    for fine in [
+        "(on start (when open (hide))) (on touch (hide) (wait 9) (set open))",
+        "(on start (when open (hide))) (on touch (hide))",
+        "(on start (when (in-party rin) (hide)))",
+        "(on start (when open (hide)) (wait 9))",
+        "(on start (hide))",
+    ] {
+        assert_eq!(warnings(fine), Vec::<String>::new(), "{fine}");
+    }
+    let defs = Defs {
+        props: &[("unless".to_string(), "shut".to_string())],
+        ..defs()
+    };
+    let start = "(on start (when open (hide)))";
+    let script = compile(start, &mut Flags::default(), defs).unwrap();
+    assert!(script.warnings.is_empty(), "it has another flag's");
+}
+
+/// Given, then text, then the flag that keeps it from being given again:
+/// whoever walks away from the text gets it again.
+#[test]
+fn warns_of_flags_set_late() {
+    let gives = |body: &str| warnings(&format!("(on interact (unless got {body}))"));
+    let found = gives("(give potion) (say \"Plant it.\") (set got)");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("line 1:58: (set got) comes after text"),
+        "{found:?}"
+    );
+    assert_eq!(
+        gives("(give-money 5) (say \"Hi\") (tomorrow got)").len(),
+        0,
+        "not the flag it hangs on"
+    );
+    for fine in [
+        "(say \"Here.\") (give potion) (set got)",
+        "(give potion) (set got) (say \"Plant it.\")",
+        "(give potion) (say \"Hi\") (set other)",
+        "(lock) (give potion) (say \"Hi\") (set got)",
+    ] {
+        assert_eq!(gives(fine), Vec::<String>::new(), "{fine}");
+    }
+}
+
 #[test]
 fn errors() {
     assert_eq!(

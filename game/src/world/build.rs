@@ -312,10 +312,7 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.takes = true;
                 }
                 Op::Heal | Op::Sleep => path.rests = true,
-                Op::Hide | Op::Vanish => {
-                    path.hides = true;
-                    path.hid_after.get_or_insert_with(|| path.sets.clone());
-                }
+                Op::Hide | Op::Vanish => path.hides = true,
                 Op::JumpIf {
                     flag,
                     value,

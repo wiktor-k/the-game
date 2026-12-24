@@ -378,51 +378,6 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             );
         }
     }
-    // A start section that's only (when x (hide)): (unless x) says it,
-    // and is checked all the time.
-    for (m, data) in assets::MAPS.iter().enumerate() {
-        for (n, def) in data.npcs.iter().enumerate() {
-            let Some(start) = def.start.map(usize::from) else {
-                continue;
-            };
-            // Not if a script hides it before the flag's set, like a
-            // scene's zone: `unless` would show it again.
-            let hides_early = |f: u16| {
-                (world.rules.iter())
-                    .filter(|r| r.map == m && r.npc == n && r.trigger != Trigger::Start)
-                    .any(|r| {
-                        r.path
-                            .hid_after
-                            .as_ref()
-                            .is_some_and(|set| !set.contains(&f))
-                    })
-            };
-            if let [
-                Op::JumpIf {
-                    flag: f,
-                    value: false,
-                    target,
-                },
-                Op::Hide,
-                Op::End,
-                ..,
-            ] = def.ops[start..]
-                && usize::from(target) == start + 2
-                && def.unless.is_none()
-                && !hides_early(f)
-            {
-                find(
-                    format!("start-hide {} {}", data.id, who(def)),
-                    format!(
-                        "{}: (on start (when {} (hide))) is (unless {}) said longer",
-                        place(m, n),
-                        flag(f),
-                        flag(f)
-                    ),
-                );
-            }
-        }
-    }
     // Given for nothing again and again.
     let mut again: BTreeMap<(usize, usize), BTreeSet<String>> = BTreeMap::new();
     for rule in &world.rules {

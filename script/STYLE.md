@@ -45,12 +45,15 @@ scripts use them. What each command does is in [`README.md`](README.md).
   (`here:puddle-frozen`); set by `tomorrow` after a night's sleep
   (`(tomorrow egg-laid)`); `self:` a monster's own, across its turns.
   `prop:` isn't a flag but a property, written in when it's built.
-- Whether something's there: the object's `when` or `unless` property, or
-  `(on start (when done (hide)))` first in its script, so it's never seen.
+- Whether something's there: the object's `when` or `unless` property, a
+  flag. `(on start (when … (hide)))` is for what no flag says, `(in-party
+  rin)`, and for a scene's zone, hidden before its flag is set.
 
 ## Once, and one at a time
 
 - Once: check, then set it first: `(unless met-snake (set met-snake) …)`.
+  What's given, right before or after: walking away from a text ends the
+  script there, and it'd be given again.
 - One a visit, like songs taught: each ends with `(end)`, so the next
   waits for the next talk (`miners-wife.lisp`).
 - A scene that plays once: a touch trigger that `(lock)`s and `(hide)`s

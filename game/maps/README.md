@@ -200,17 +200,15 @@ A point with a `script` and an `icon` property, an item's id, is that item
 lying about, drawn small, like the egg in the hen's pen (`when egg-laid`).
 
 A tile object (a tile placed with Tiled's Insert Tile tool) with a `script`
-is an NPC drawn as that tile, a prop like a locked door:
+is an NPC drawn as that tile, a prop like a locked door, its `unless`
+property `stairs-unlocked`:
 
 ```lisp
-(on start
-  (when stairs-unlocked (hide)))
 (on touch
   (pick-item small-key)
   (take small-key)
   (sound door)
-  (set stairs-unlocked)
-  (hide))
+  (set stairs-unlocked))
 ```
 
 A tile object with `flat` (a bool) lies flat on the ground instead: drawn

@@ -92,8 +92,6 @@ struct Path {
     sets: BTreeSet<u16>,
     clears: BTreeSet<u16>,
     hides: bool,
-    /// What it had set when it hid its NPC first.
-    hid_after: Option<BTreeSet<u16>>,
     /// The shops it opens: wares and prices.
     shops: Vec<&'static [(u16, u16)]>,
     /// The gold it gives, so much a time.

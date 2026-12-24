@@ -2,15 +2,19 @@
 
 mod asking;
 mod deeds;
+mod habits;
 
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
     Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES, MAX_SELF_FLAGS,
-    MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell, left_alone,
+    MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
-use self::deeds::{DEEDS, DEEDS_TOO};
+use self::{
+    deeds::{DEEDS, DEEDS_TOO},
+    habits::StartHides,
+};
 use crate::{
     cards::{Card, each_row},
     items::Item,
@@ -80,6 +84,7 @@ fn compile_with(
         wanted: Vec::new(),
         awaited: Vec::new(),
         warnings: Vec::new(),
+        start_hides: None,
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -91,7 +96,8 @@ fn compile_with(
     {
         return Err("(take-spell) needs an (on cast spell …) section".into());
     }
-    for (event, line) in c.awaited {
+    c.scene_zones();
+    for &(event, line) in &c.awaited {
         if !c.ops.contains(&Op::Trigger(event)) {
             return Err(format!(
                 "line {line}: (over {event}), but nothing here does (trigger {event})"
@@ -172,6 +178,7 @@ struct Compiler<'a> {
     awaited: Vec<(&'static str, Pos)>,
     /// See [`Script::warnings`].
     warnings: Vec<String>,
+    start_hides: Option<StartHides>,
 }
 
 /// A flag: global, by number in [`Flags`], or a monster's own.
@@ -542,6 +549,9 @@ impl<'a> Compiler<'a> {
         };
         self.run(&args[body..])?;
         self.ops.push(Op::End);
+        if section == Some("start") {
+            self.hides_at_start(&args[body..], line);
+        }
         // A monster leaves one thing behind, the first drop that comes up,
         // so they're listed rarest first; a sure one (100) comes on top.
         let chances = self.ops[start..].iter().filter_map(|op| match op {
@@ -732,24 +742,6 @@ impl<'a> Compiler<'a> {
 
     fn place(&mut self, label: u16) {
         self.labels[usize::from(label)] = self.ops.len() as u16;
-    }
-
-    /// Text for a text box, with a warning if it leaves a word or two alone
-    /// in the last one.
-    fn boxed(&mut self, expr: &Expr) -> Result<&'static str, String> {
-        let text = keep(ascii(string(expr)?, expr.pos())?);
-        if let Some(alone) = left_alone(text) {
-            let alone = alone.trim_matches('"');
-            let warning = format!(
-                "line {}: \"{alone}\" is left alone in a text box: make the text shorter",
-                expr.pos()
-            );
-            // Once, if it's written out more than once, as in (each-row …).
-            if !self.warnings.contains(&warning) {
-                self.warnings.push(warning);
-            }
-        }
-        Ok(text)
     }
 
     fn stmt(&mut self, expr: &Expr) -> Result<(), String> {
@@ -1260,7 +1252,11 @@ impl<'a> Compiler<'a> {
 
     /// Commands one after another.
     fn run(&mut self, body: &[Expr]) -> Result<(), String> {
-        body.iter().try_for_each(|stmt| self.stmt(stmt))
+        for (i, stmt) in body.iter().enumerate() {
+            self.stmt(stmt)?;
+            self.set_late(&body[..=i]);
+        }
+        Ok(())
     }
 
     /// `(cards who (deck card…) (skill n [most]) friendly open sudden-death)`.

@@ -11,9 +11,16 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   sets: no `(set …)` or `(tomorrow …)` anywhere, no monster's `defeated` or
   `away` in a map; not the game's own (`raining`, `chest:`, `plot:`,
   `self:`).
-- Warnings for text that leaves a word or two of a sentence alone in its
-  last text box, on a 120-pixel screen: a little shorter, it fits one box
-  less. The build prints these too, for the scripts inside maps as well.
+- The compiler's warnings, which the build prints too, for the scripts
+  inside maps as well:
+  - text that leaves a word or two of a sentence alone in its last text
+    box, on a 120-pixel screen: a little shorter, it fits one box less;
+  - `(on start (when flag (hide)))` and no more: the object's `unless`
+    property does that at any time (`when` for `unless`); not for what a
+    script hides before the flag's set, like a scene's zone;
+  - something given, then text, and only then the flag that keeps it from
+    being given again: walking away from the text ends the script there.
+    Not after `(lock)`.
 - Quick fixes: "Did you mean …?" for an unknown item, monster, character,
   sound, card, skill or command, or a flag never set: the nearest real
   ones of its kind.

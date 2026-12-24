@@ -670,8 +670,11 @@ hides it in a puff of smoke.
 
 ```lisp
 (on start
-  (when wall-broken (hide)))
+  (when (in-party rin) (hide)))
 ```
+
+For a flag, the object's `unless` or `when` property does it at any time
+(`game/maps/README.md`).
 
 ## `lift-curse`
 

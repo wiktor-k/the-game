@@ -962,9 +962,7 @@ gives) it opens up in
 rounds, each item with where it first comes from, and reports what's never
 reached (maps, warps, chests and NPCs), things needed but never got, gates with a way around (not
 switches, whose flag another script reads), things given for nothing
-again and again, start sections that are only `(when x (hide))`
-(`unless x` says that; not for what a script hides before x is set, like
-a scene's zone), and items nothing gives at all (`unused`: no script,
+again and again, and items nothing gives at all (`unused`: no script,
 chest, shop, drop, steal, catch, box, Card★, purifying, burning in or
 starting gear); and loose ends (`loose.rs`), by the scripts alone:
 flags set and never asked about, favours never done, songs that do
