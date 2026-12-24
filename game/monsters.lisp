@@ -124,9 +124,15 @@
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
-  (about "Lies in the grass, quick to bite.")
+  (about "Coiled, it waits for a blow to answer.")
   (anim bite)
   (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))
+  (on turn
+    (when self:coiled (clear self:coiled) (attack))
+    (when (chance 35) (set self:coiled) (emote dots) (say "The snake coils up and waits.") (pass))
+    (attack))
+  (on hit
+    (when self:coiled (clear self:coiled) (say "Just what it waited for!") (attack 150)))
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (about "Old bones that throw rocks.")
@@ -141,8 +147,9 @@
     (drop apple 50)
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (ap 20) (gold 10)
-  (about "A bigger slime: slow, and tough.")
+  (about "Like rubber: blows bounce, spells don't.")
   (anim tackle)
+  (on hit (when (chance 40) (say "The blow bounces right back!") (attack 50)))
   (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (about "A living flame. Fire feeds it.")
@@ -223,10 +230,14 @@
   (on turn (when (and (hp-below 60) (chance 40)) (say "It shuts itself up!") (heal 20)) (attack))
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 30) (gold 16)
-  (about "Quick, and gone again.")
+  (about "Darts at whoever struck last. Hates cold.")
   (anim dart)
   (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
+  (on turn
+    (when self:cold (clear self:cold) (say "The lizard's too cold to move.") (pass))
+    (attack last))
+  (on cast ice (set self:cold))
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; The Pilgrims' Way's, in the snow.
 ; Frost is a cold flame: ice feeds it, fire hurts it three times over.

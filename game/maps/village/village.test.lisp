@@ -177,3 +177,14 @@
   (at Ben)
   (interact)
   (expect (said "Cabbages like them")))
+
+(test "Ben tells of Mitsu's present, now and then"
+  (at Ben)
+  (set met-old-man)
+  (set ben-seeds)
+  (interact)
+  (expect (sells turnip-seeds))
+  (seed 60000)
+  (press b)
+  (interact)
+  (expect (said "from Mitsu")))

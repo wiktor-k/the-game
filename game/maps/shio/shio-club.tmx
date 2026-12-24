@@ -150,7 +150,7 @@
   <object id="6" name="lantern" x="184" y="94">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;Lantern: The light in the cliff? Me. Somebody has to see the stairs.&quot;))&#10;(on cast scan (think &quot;A bit more to the left, and I'd see their cards.&quot;))"/>
+    <property name="script" value="(on interact (face player) (if (and shio-lamp-lit (not here:lantern-news)) (do (set here:lantern-news) (say &quot;Lantern: The big one's lit again! I blinked. It blinked. We're getting on.&quot;)) (say &quot;Lantern: The light in the cliff? Me. Somebody has to see the stairs.&quot;)))&#10;(on cast scan (think &quot;A bit more to the left, and I'd see their cards.&quot;))"/>
     <property name="sprite" value="LanternGreen"/>
    </properties>
    <point/>

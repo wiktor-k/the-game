@@ -3,6 +3,11 @@
 ; that only Scan★ shows.
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (when (and (and met-hoshi shio-lamp-lit) (not here:hoshi-news))
+    (set here:hoshi-news)
+    (say "Misaki's lit, and I've lost eleven stars. They're still there. I checked my notes.")
+    (end))
   (unless met-hoshi
     (set met-hoshi)
     (say "Stones in a ring, and nothing in the middle? Then you're not looking properly."

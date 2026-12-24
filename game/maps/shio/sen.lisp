@@ -7,6 +7,12 @@
 
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (when (and shio-lamp-lit (not here:sen-news))
+    (set here:sen-news)
+    (say "Misaki's lit. Good for ships. Now the fish can see my face.")
+    (face left)
+    (end))
   (one-of
     (say "Good bites off the end. Octopus, if you've the arms.")
     (say "No music here. Uncle hummed once. We found his hat."))

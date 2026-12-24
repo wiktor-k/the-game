@@ -23,7 +23,10 @@
         (set ben-seeds))
       (do
         (say "Still here? The river won't cross itself. Seeds?")
-        (shop turnip-seeds carrot-seeds cabbage-seeds)))))
+        (shop turnip-seeds carrot-seeds cabbage-seeds)
+        ; The statue's seed (statue.lisp).
+        (when (chance 30)
+          (say "My mother planted something once. A present from Mitsu, she said. He'd been dead three hundred years."))))))
 
 ; Scanned: his ring, hidden at home (a secret chest there, its code too).
 (on cast scan

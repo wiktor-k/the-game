@@ -135,7 +135,7 @@
   <object id="5" name="bosun" x="200" y="110">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" value="(on interact (face player) (say &quot;Captain says wait. We wait very well by now.&quot;))&#10;(on cast scan (think &quot;The captain says good morning to the barnacles. By name.&quot;))"/>
+    <property name="script" value="(on interact (face player) (if (and shio-lamp-lit (not here:bosun-news)) (do (set here:bosun-news) (say &quot;Captain saw the lamp and had us coil every rope. Twice.&quot;)) (say &quot;Captain says wait. We wait very well by now.&quot;)))&#10;(on cast scan (think &quot;The captain says good morning to the barnacles. By name.&quot;))"/>
     <property name="sprite" value="FighterRed"/>
    </properties>
    <point/>

@@ -177,7 +177,7 @@
   <object id="10" name="drinker" x="40" y="94">
    <properties>
     <property name="facing" value="down"/>
-    <property name="script" value="(on interact (face player) (one-of (say &quot;A ghost took the fish. I saw it. It paid.&quot;) (say &quot;It had eight arms, that ghost.&quot;)))&#10;(on cast scan (think &quot;It wasn't eight arms. I counted the glasses.&quot;))"/>
+    <property name="script" value="(on interact (face player) (when (and shio-lamp-lit (not here:drinker-news)) (set here:drinker-news) (say &quot;Two moons last night. I'm giving it up. ...Tomorrow.&quot;) (end)) (one-of (say &quot;A ghost took the fish. I saw it. It paid.&quot;) (say &quot;It had eight arms, that ghost.&quot;)))&#10;(on cast scan (think &quot;It wasn't eight arms. I counted the glasses.&quot;))"/>
     <property name="sprite" value="Villager"/>
    </properties>
    <point/>

@@ -1,6 +1,12 @@
 ; Renzo, the old priest by the frog's square.
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (when (and shrine-sumire (not here:renzo-news))
+    (set here:renzo-news)
+    (say "Three notes over the mountain this morning. The frog was wet, and it hadn't rained.")
+    (face up)
+    (end))
   (one-of
     (say "The day's first catch goes to the frog. Skip it, and the sea skips you.")
     (say "No music on the piers. Music calls the wind, and the wind calls for roofs.")

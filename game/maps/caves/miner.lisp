@@ -3,9 +3,11 @@
   (face player)
   (say "Careful! Something hisses in the dark further in."
        "I saw a chest up on that ledge, but how do you get up there?")
-  (unless rubble-cleared
-    (say "The stairs down are buried, and my lunch with them. My wife keeps a rock scroll for that; she walks the village square.")
-    (errand rubble "The rubble" rock-scroll "Ask the miner's wife for a scroll.")))
+  (if rubble-cleared
+    (say "And one of those slimes was solid gold, I swear. My pick bounced right off.")
+    (do
+      (say "The stairs down are buried, and my lunch with them. My wife keeps a rock scroll for that; she walks the village square.")
+      (errand rubble "The rubble" rock-scroll "Ask the miner's wife for a scroll."))))
 
 (on cast scan
   (think "Up east there's an orb that lit the whole mine once. A spark would do it, if the pipe were whole."))
@@ -44,3 +46,11 @@
   (at ore)
   (interact)
   (expect (and (= (count ore) 1) ore-1)))
+
+(test "a gold slime, once the rubble's gone"
+  (no-monsters)
+  (interact)
+  (expect (not (said "solid gold")))
+  (set rubble-cleared)
+  (interact)
+  (expect (said "solid gold")))

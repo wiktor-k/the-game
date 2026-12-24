@@ -3,10 +3,13 @@
 
 (on interact
   (face player)
-  (unless met-hunter
-    (set met-hunter)
-    (say "Ho there! Not many come this deep into Hinoki."
-         "Mind the bear, he doesn't share."))
+  (if met-hunter
+    (when (chance 30)
+      (say "Saw a racoon shine like a coin, once. It saw me first, and that was that."))
+    (do
+      (set met-hunter)
+      (say "Ho there! Not many come this deep into Hinoki."
+           "Mind the bear, he doesn't share.")))
   (when (and bear-beaten (not hunter-heard))
     (set hunter-heard)
     (say "No more bear at my supper! There's raw meat to spare now, if you cook."))
@@ -53,3 +56,10 @@
   (answer "{cards}")
   (expect (up cards))
   (shot cards))
+
+(test "a racoon that shines, he says now and then"
+  (at hunter)
+  (set met-hunter)
+  (seed 5)
+  (interact)
+  (expect (said "racoon")))

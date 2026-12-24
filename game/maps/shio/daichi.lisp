@@ -1,6 +1,11 @@
 ; Daichi, at Shiohama's gate.
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (when (and (and met-daichi shrine-sumire) (not here:daichi-news))
+    (set here:daichi-news)
+    (say "A pot of soup came by, for the lotus shrine. Wrong road! I sent it back. I had one spoon.")
+    (end))
   (if met-daichi
     (one-of
       (say "A goat came through last spring. You're the most since.")
@@ -40,3 +45,10 @@
   (at 12 33)
   (exit up)
   (expect (on-map shio-nori)))
+
+(test "the soup from Hinoki, once the shrine's cared for"
+  (interact)
+  (expect (said "Welcome"))
+  (set shrine-sumire)
+  (interact)
+  (expect (said "pot of soup")))

@@ -10,6 +10,10 @@
     (set met-mizuki)
     (say "The Hayate. Fastest ship on this coast, standing still."
          "No wind, no papers, no orders. Go aboard if you like. She enjoys the company."))
+  ; The lamp of Misaki, once a visit.
+  (when (and shio-lamp-lit (not here:mizuki-news))
+    (set here:mizuki-news)
+    (say "There's the lamp. I never leave port without something to come back to."))
   (when (and shrine-sumire (not mizuki-asked))
     (set mizuki-asked)
     (say "Tsukishiro? A black ship left for it four nights ago. Against the wind. Don't ask me how."

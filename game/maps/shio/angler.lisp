@@ -1,6 +1,12 @@
 ; An old angler at the end of the short pier.
 (on interact
   (face player)
+  ; What's going round, once a visit.
+  (when (and shio-lamp-lit (not here:angler-news))
+    (set here:angler-news)
+    (say "That lamp's on the water all night. The big one came up to look at it. So did I.")
+    (face right)
+    (end))
   (one-of
     (say "Six days, six fish. Five went to the frog.")
     (say "The young reel. I wait. The fish gets bored first."))
