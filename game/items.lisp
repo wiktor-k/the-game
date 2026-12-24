@@ -80,6 +80,8 @@
 ;   Shops don't sell or buy items without one, like key items.
 ; - (forged weapon card gold): for a weapon, what a forge, (forge), makes it
 ;   from, all used up: another weapon, a card to spare and gold.
+; - (finer weapon level): for a weapon, what a forge makes instead of that
+;   one, which is (forged …), from a card at this level, 1 to 3, or up.
 ; - (tint "light" "middle" "dark"): for a weapon, the colours of its metal
 ;   and its strike, from light to dark, red, green and blue as "ffecaa": one
 ;   picture, many blades.
@@ -555,36 +557,62 @@
   "Thorns on the grip, too.")
 
 ; Forged by Yaki in Shiohama (yaki.lisp): what slept in the card is in the
-; blade.
+; blade; from a card that's played a lot, a finer one, named after the
+; monsters of old tales: of fire, an octopus, a snake, a bat and bones.
 (item flam-katana "Flam Katana" "WeaponCharacter/Katana/Sprite.png"
   (weapon (attack 7) (critical 15) (element fire))
   "Warm to the touch. It never quite goes out."
   (forged katana flam-card 300)
   (tint "ffecaa" "f68c42" "c44236"))
+(item kagutsuchi "Kagutsuchi" "WeaponCharacter/Katana/Sprite.png"
+  (weapon (attack 10) (critical 15) (element fire) (inflicts burn 20))
+  "It burned through its first scabbard."
+  (finer flam-katana 2)
+  (tint "ffffe6" "ffbe32" "eb5a28"))
 
 (item ink-harpoon "Ink Harpoon" "WeaponCharacter/Fork/Sprite.png"
   (weapon (attack 9) (critical 14) (slots 1) (inflicts slow 25))
   "It drips. What it sticks drags its feet."
   (forged harpoon octopus-card 400)
   (tint "c8b4f0" "8264be" "503c82"))
+(item akkorokamui "Akkorokamui" "WeaponCharacter/Fork/Sprite.png"
+  (weapon (attack 11) (critical 14) (slots 1) (inflicts slow 40))
+  "Eight barbs now. They wriggle."
+  (finer ink-harpoon 2)
+  (tint "e6c8ff" "a546dc" "461478"))
 
 (item snake-sword "Snake Sword" "WeaponCharacter/Sword/Sprite.png"
   (weapon (attack 7) (critical 10) (slots 1) (inflicts poison 30))
   "The scabbard hisses."
   (forged sword snake-card 300)
   (tint "b4e664" "92d65c" "4c8e4e"))
+(item orochi "Orochi" "WeaponCharacter/Sword/Sprite.png"
+  (weapon (attack 10) (critical 10) (slots 1) (inflicts poison 50))
+  "It strikes before it's drawn."
+  (finer snake-sword 2)
+  (tint "78ff50" "50dc3c" "1e8c32"))
 
 (item bat-ninjaku "Bat Ninjaku" "WeaponCharacter/Ninjaku/Sprite.png"
   (weapon (attack 6) (critical 8) (drains 25))
   "What it takes, it shares."
   (forged ninjaku bat-card 250)
   (tint "f0a0aa" "c85064" "82283c"))
+(item nobusuma "Nobusuma" "WeaponCharacter/Ninjaku/Sprite.png"
+  (weapon (attack 9) (critical 8) (drains 40))
+  "Old bats turn into this. So do old blades."
+  (finer bat-ninjaku 2)
+  (tint "ff7d8c" "dc283c" "780a1e"))
 
 (item skull-blade "Skull Blade" "WeaponCharacter/BigSword/Sprite.png"
   (weapon (attack 10) (kill 6))
   "It grins. The rest of it is teeth."
   (forged big-sword skull-card 500)
   (tint "f5f0d2" "b4aa8c" "6e6450"))
+(item gashadokuro "Gashadokuro" "WeaponCharacter/BigSword/Sprite.png"
+  (weapon (attack 13) (kill 10))
+  "It used to grin. Now it laughs."
+  (finer skull-blade 2)
+  (tint "ffffff" "d2dcb4" "96825a"))
 
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
   "Iron-ring armor."

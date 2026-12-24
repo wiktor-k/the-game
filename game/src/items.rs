@@ -10,7 +10,7 @@ use crate::{
         BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS,
         SKILL_COUNT, SKILLS, Sheet,
     },
-    cards::Calls,
+    cards::{Calls, Card},
     skills::{Kind, MAX_SLOTS, Socketed},
 };
 
@@ -39,8 +39,10 @@ pub struct ItemDef {
     pub drains: u8,
     /// A tinted weapon's own slash, for its Attacks.
     pub slash: Option<&'static Fx>,
-    /// For weapons: what it's forged from.
+    /// For weapons: what it's forged from; and what a forge makes instead
+    /// from a card at this level or up, an index into `ITEMS`.
     pub forged: Option<Recipe>,
+    pub finer: Option<(u16, u8)>,
     /// Hidden, for gear: chance in a hundred of striking back when hit.
     pub counter: u8,
     /// For gear: another stat it changes, up or down.
@@ -135,6 +137,15 @@ pub fn boost_icon(boost: Boost) -> &'static Sheet {
 pub const SLOTS: [Slot; 3] = [Slot::Weapon, Slot::Armor, Slot::Accessory];
 
 pub const STATS: [Stat; 4] = [Stat::Attack, Stat::Defense, Stat::Speed, Stat::Luck];
+
+/// What a forge makes of weapon `item` with `card`: a finer one, from one
+/// at its level.
+pub fn makes(item: usize, card: Card) -> usize {
+    match ITEMS[item].finer {
+        Some((finer, level)) if card.level() >= level => finer.into(),
+        _ => item,
+    }
+}
 
 impl ItemDef {
     /// Whether it's for the whole party at once, not one of them: then

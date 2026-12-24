@@ -60,6 +60,7 @@ impl Game {
         let action = match menu
             .case_update(pressed, &self.cards)
             .filter(|_| !pressed.x)
+            .or_else(|| menu.forge_update(pressed, inventory, &self.cards))
         {
             Some(action) => action,
             None => menu.update(pressed, inventory, party, gold, &self.saves),
@@ -123,6 +124,10 @@ impl Game {
             Action::Cast(member, skill) if let Some((npc, monster)) = self.sneaking => {
                 (self.menu, self.sneaking) = (None, None);
                 self.strike_first(npc, monster, Strike::Skill { member, skill });
+            }
+            Action::Forge(made, card) => {
+                self.menu = None;
+                self.pick = Pick::Smithing(made as u16, card);
             }
             Action::Picked(picked) => {
                 self.menu = None;

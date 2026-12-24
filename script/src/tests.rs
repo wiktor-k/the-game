@@ -2108,6 +2108,13 @@ fn forging() {
     assert!(err("(on interact (forge))").contains("something (forged"));
     let wrong = |more: &str| crate::items(&format!("{ITEMS} {more}")).unwrap_err();
     assert!(wrong(&weapon("keen", "(forged potion slime-card 5)")).contains("another weapon"));
+    let keen = weapon("dull", "") + &weapon("keen", "(forged dull slime-card 5)");
+    let finer = |id: &str, than: &str| weapon(id, &format!("(finer {than} 2)"));
+    assert!(crate::items(&(keen.clone() + &finer("keenest", "keen"))).is_ok());
+    let wrong_after = |more: &str| wrong(&(keen.clone() + more));
+    assert!(wrong_after(&finer("odd", "dull")).contains("isn't forged"));
+    let twice = finer("keenest", "keen") + &finer("sharpest", "keen");
+    assert!(wrong_after(&twice).contains("already"));
     let tint = r#"(tint "ffecaa" "f68c42" "red")"#;
     assert!(wrong(&weapon("keen", tint)).contains("tint"));
     assert!(

@@ -487,7 +487,15 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
             };
             format!("Some(Only {{ whom: {whom:?}, who: &{who:?} }})")
         });
-        let forged = item.forged.as_ref().map_or("None".into(), |recipe| {
+        // A finer one's is that of the one it's finer than.
+        let base = item.finer.as_ref().map(|(than, _)| ctx.item_index(than));
+        let made = base.map_or(&item, |base| &ctx.items[base]);
+        let finer = ctx.items.iter().zip(0u16..).find_map(|(other, n)| {
+            let (than, level) = other.finer.as_ref()?;
+            (*than == item.id).then(|| format!("Some(({n}, {level}))"))
+        });
+        let finer = finer.unwrap_or("None".into());
+        let forged = made.forged.as_ref().map_or("None".into(), |recipe| {
             let card = ctx.cards.iter().position(|c| c.id == recipe.card);
             let card = card.unwrap_or_else(|| {
                 panic!(
@@ -504,7 +512,7 @@ pub fn items(ctx: &mut Context, out: &Path) -> String {
         writeln!(
             code,
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
-             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, slash: {}, forged: {forged}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, element: {}, inflicts: {}, drains: {}, slash: {}, forged: {forged}, finer: {finer}, \
              counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
              only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",

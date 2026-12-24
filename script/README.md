@@ -730,7 +730,8 @@ with a branch for each piece of bad gear, so it needs one in items.lisp.
 ```
 
 Map. The forge: the player picks one of the weapons `(forged …)` in
-items.lisp, all of them listed; the commands run, for what there's to see
+items.lisp, all of them listed, and which copy of its card goes in, a good
+one maybe making a `(finer …)` weapon; the commands run, for what there's to see
 of it, then it's given and what it's made from is taken, at once, so a
 player who walks away meanwhile loses nothing. `(else …)` runs if nothing
 is picked; without it the script ends. With `(free cond)`, it takes no gold

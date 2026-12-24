@@ -197,13 +197,16 @@ A weapon may be `(forged weapon card gold)`: at a forge, `(forge)`
 (script/README.md), a list as a shop's (`Menu::forge`) shows all there
 are, those there isn't all of it for greyed, with the weapon and the card
 each takes, faded if missing, and the gold of what there is. It takes the
-weapon from the bag, not off anyone, and a spare card, the worst one, never
-the last of its kind (`Recipe::lacks`). `(tint "light" "middle" "dark")`
+weapon from the bag, not off anyone, and a spare card, never the last of
+its kind (`Recipe::lacks`): which copy is chosen first, from the worst on
+(`menu/forge.rs`), under the list what it'd make. A weapon `(finer other
+level)` is what comes of a card at that level or up instead of the other
+(`items::makes`), its name in yellow. `(tint "light" "middle" "dark")`
 draws a weapon's metal, on its icon and in the hand, and the slash of its
 Attacks in other colours, done by the build (`tinted` in
 `build/images.rs`): the lightest shade of its own gets the first, the next
-the second, the others the third. The five there are come from Yaki in
-Shiohama.
+the second, the others the third. The five there are, each with a finer
+one, come from Yaki in Shiohama.
 
 Sap and Haste, the spells the bad scrolls purify into: Sap, `(sap n)`,
 ice magic for 0 MP, draws n MP (by the caster's ice affinity) out of a

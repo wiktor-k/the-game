@@ -40,48 +40,6 @@ impl Menu {
         }
     }
 
-    /// The weapons to have forged, if it's a forge.
-    pub(super) fn forges(&self) -> Option<&'static [(u16, u16)]> {
-        match self.wares {
-            Some(Shop::Forge(wares)) => Some(wares),
-            _ => None,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn is_forge(&self) -> bool {
-        self.forges().is_some()
-    }
-
-    /// What there isn't enough of to have `item` forged here, if it's a
-    /// forge.
-    pub(super) fn lacks(&self, item: usize, inventory: &[u8], gold: u32) -> Option<Lack> {
-        self.forges()?;
-        let price = u32::from(self.each(item)?);
-        (ITEMS[item].forged?).lacks(inventory, &self.cards, gold, price)
-    }
-
-    /// Asks whether to have `item` forged, or says what's missing.
-    pub(super) fn ask_forge(&mut self, item: usize, inventory: &[u8], gold: u32) -> Sfx {
-        let Some(recipe) = ITEMS[item].forged else {
-            return Sfx::Denied;
-        };
-        match self.lacks(item, inventory, gold) {
-            None => {
-                (self.confirm, self.message_ticks) = (Some((Asking::Forge, false)), 0);
-                return Sfx::Open;
-            }
-            Some(Lack::Weapon) => {
-                self.say(format_args!("No {} in the bag.", ITEMS[recipe.weapon].name));
-            }
-            Some(Lack::Card) => {
-                self.say(format_args!("No spare {} Card.", CARDS[recipe.card].name));
-            }
-            Some(Lack::Gold) => self.say(format_args!("Not enough gold.")),
-        }
-        Sfx::Denied
-    }
-
     /// Asks how many of `item` to buy or sell, if any can be.
     pub(super) fn ask_amount(&mut self, item: usize, inventory: &[u8], gold: u32) -> Sfx {
         if self.most(item, inventory, gold) == 0 {

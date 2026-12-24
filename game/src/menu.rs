@@ -13,6 +13,7 @@
 mod casting;
 mod draw;
 mod equip;
+mod forge;
 mod shop;
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ mod tests;
 use casting::*;
 pub use casting::{Need, casts};
 use equip::*;
+use forge::Smithing;
 
 use core::{cell::Cell, fmt::Write};
 
@@ -31,7 +33,7 @@ use crate::{
         CARD_CASE, CARD_COUNT, CARDS, CHARACTERS, GOLD, ITEM_COUNT, ITEMS, PAN_FLUTE, SCALE,
         SKILL_COUNT, SKILLS, Sfx, Sheet,
     },
-    cards,
+    cards::{self, Card, Collection},
     case::Case,
     dialogue,
     items::{
@@ -120,8 +122,6 @@ const MESSAGE_ROOM: u32 = 84;
 enum Asking {
     /// Opening the item at the cursor.
     Open,
-    /// Having the weapon at the cursor forged.
-    Forge,
     /// Changing the scroll in a slot, losing what it taught so far.
     Reset,
     /// Changing the piece in a slot, losing what its scrolls taught, or
@@ -145,6 +145,8 @@ pub enum Action {
     Play(Sfx),
     /// Close the menu.
     Close,
+    /// Have this weapon forged, with this card.
+    Forge(usize, Card),
     /// Close the item picker, with the item picked if one was.
     Picked(Option<usize>),
     /// Close the cast picker: party member `.0` casts spell `.1`.
@@ -168,6 +170,8 @@ pub struct Menu {
     wares: Option<Shop>,
     /// How many of each card there are, for a forge.
     cards: [u8; CARD_COUNT],
+    /// Choosing the card that goes into the weapon at the cursor, there.
+    smithing: Option<Smithing>,
     /// The items a script asks the player to pick from, see [`Menu::pick`],
     /// and what it asks instead of "Use what?".
     wanted: Option<&'static [u16]>,
@@ -243,6 +247,7 @@ impl Menu {
             slots,
             wares: None,
             cards: [0; CARD_COUNT],
+            smithing: None,
             wanted: None,
             also: None,
             pairs: &[],
@@ -287,8 +292,8 @@ impl Menu {
         }
     }
 
-    /// A forge: one of these weapons picked, at these prices, is
-    /// [`Action::Picked`]. There are so many of each of the `cards`.
+    /// A forge: one of these weapons, at these prices, and a card for it is
+    /// [`Action::Forge`]. There are so many of each of the `cards`.
     pub fn forge(wares: &'static [(u16, u16)], cards: [u8; CARD_COUNT]) -> Self {
         Self {
             title: Some("Forge"),
@@ -489,9 +494,9 @@ impl Menu {
         }
     }
 
-    /// Whether the Cards are open on the copies of a kind.
+    /// Whether the Cards are open on the copies of a kind, or a forge is.
     pub fn browsing_cards(&self) -> bool {
-        self.case.as_ref().is_some_and(Case::browsing)
+        self.case.as_ref().is_some_and(Case::browsing) || self.smithing.is_some()
     }
 
     /// Whether the Items are open, the Cards among them.
@@ -511,11 +516,7 @@ impl Menu {
 
     /// A tick of the Cards, if they're open: B closes them, unless a kind
     /// is being browsed; the player's `cards`. None if they're not open.
-    pub fn case_update(
-        &mut self,
-        pressed: Buttons,
-        cards: &crate::cards::Collection,
-    ) -> Option<Action> {
+    pub fn case_update(&mut self, pressed: Buttons, cards: &Collection) -> Option<Action> {
         let case = self.case.as_mut()?;
         if pressed.b && !case.browsing() {
             self.case = None;
@@ -736,7 +737,7 @@ impl Menu {
             }
             let escape = self.escape && ITEMS[item].effect == Effect::Flee;
             sound = Some(match self.tab {
-                Tab::Buy if self.forges().is_some() => self.ask_forge(item, inventory, *gold),
+                Tab::Buy if self.forges().is_some() => self.choose_card(item, inventory, *gold),
                 Tab::Buy | Tab::Sell => self.ask_amount(item, inventory, *gold),
                 Tab::Items if item == CARD_CASE => {
                     self.case = Some(Case::default());
@@ -861,7 +862,6 @@ impl Menu {
             Asking::Open => self
                 .row(inventory, self.cursor)
                 .map_or(Action::None, Action::Open),
-            Asking::Forge => Action::Picked(self.row(inventory, self.cursor)),
             Asking::Reset => {
                 let slot = self.equip_slot(party).unwrap_or(0);
                 self.scroll_pick = Some(usize::from(scrolls(inventory, slot).next().is_some()));

@@ -63,8 +63,8 @@ fn y_shows_an_items_details() {
     assert!(!shop.details);
 }
 
-/// At a forge A asks, No to begin with, and Yes picks the weapon; not
-/// without the other weapon in the bag, a card to spare and the gold.
+/// At a forge A goes on to the card, not without the other weapon in the
+/// bag, one to spare and the gold; then asks, No to begin with.
 #[test]
 fn a_forge_asks_for_all_of_it() {
     let none = Buttons::default();
@@ -76,22 +76,28 @@ fn a_forge_asks_for_all_of_it() {
     let wares: &'static [(u16, u16)] = Box::leak(Box::new([(made as u16, 30)]));
     let mut party = [Stats::new(0)];
     let saves = core::array::from_fn(|_| None);
-    for (weapons, copies, mut gold, picks) in [
+    for (weapons, copies, mut gold, goes) in [
         (0, 2, 30, false),
         (1, 1, 30, false),
         (1, 2, 29, false),
         (1, 2, 30, true),
     ] {
-        let (mut inventory, mut cards) = ([0; ITEM_COUNT], [0; CARD_COUNT]);
-        (inventory[recipe.weapon], cards[recipe.card]) = (weapons, copies);
-        let mut menu = Menu::forge(wares, cards);
-        let mut press =
-            |pressed| menu.update(pressed, &mut inventory, &mut party, &mut gold, &saves);
-        let sound = if picks { Sfx::Open } else { Sfx::Denied };
-        assert_eq!(press(a), Action::Play(sound));
-        press(up);
-        let yes = press(a) == Action::Picked(Some(made));
-        assert_eq!(yes, picks, "{weapons} {copies} {gold}");
+        let (mut inventory, mut cards) = ([0; ITEM_COUNT], Collection::default());
+        inventory[recipe.weapon] = weapons;
+        cards.set(recipe.card, copies);
+        let mut menu = Menu::forge(wares, cards.counts());
+        let sound = if goes { Sfx::Open } else { Sfx::Denied };
+        let action = menu.update(a, &mut inventory, &mut party, &mut gold, &saves);
+        assert_eq!(action, Action::Play(sound), "{weapons} {copies} {gold}");
+        let mut press = |pressed| menu.forge_update(pressed, &inventory, &cards);
+        if goes {
+            assert_eq!(press(a), Some(Action::Play(Sfx::Open)));
+            assert_eq!(press(up), Some(Action::Play(Sfx::Cursor)));
+            let card = Card::plain(recipe.card);
+            assert_eq!(press(a), Some(Action::Forge(made, card)));
+        } else {
+            assert_eq!(press(a), None);
+        }
     }
 }
 

@@ -20,6 +20,7 @@ use crate::{
         Warp,
     },
     battle::Pose,
+    cards::Card,
     dialogue::Dialogue,
     duel::Rules,
     items::{self, Party, Poses, SLOTS, Stats, cursed},
@@ -118,6 +119,8 @@ pub enum Pick {
     /// Waiting for the player to pick a weapon to have forged, at these
     /// prices, see [`Op::Forge`].
     Forging(&'static [(u16, u16)]),
+    /// This weapon's to be forged, with this card of the player's.
+    Smithing(u16, Card),
     /// The one they picked, if they did: an item, or after `Casting` a
     /// spell.
     Picked(Option<u16>),
@@ -393,6 +396,8 @@ pub struct Npc {
     acting: Option<&'static str>,
     /// What the player last picked when the script asked, see [`Op::Use`].
     picked: Option<u16>,
+    /// The card that goes into what's forged, see [`Op::Forge`].
+    burnt: Option<Card>,
     /// Whether the party won the script's last battle or game of cards, or
     /// lost it, see [`Fight::Fought`].
     won: Option<bool>,
@@ -424,6 +429,7 @@ impl Npc {
             talk: None,
             acting: None,
             picked: None,
+            burnt: None,
             won: None,
             stuck: false,
             wet: 0,

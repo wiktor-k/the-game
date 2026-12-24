@@ -405,7 +405,8 @@ impl Play {
                 menu.point_at(item, inventory);
                 self.tap(button(A));
                 if forge {
-                    // Yes, not No.
+                    // The card it's on, and Yes, not No.
+                    self.tap(button(A));
                     self.tap(button(UP));
                     self.tap(button(A));
                 }

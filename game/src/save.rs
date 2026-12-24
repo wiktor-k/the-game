@@ -1055,8 +1055,9 @@ pub(super) mod tests {
         // than one of them.
         save.flags = core::array::from_fn(|f| !FLAG_NAMES[f].starts_with("here:"));
         save.inventory = [99; ITEM_COUNT];
-        // As many cards as there's room for, each of its own.
-        save.cards.all = (0..crate::cards::MAX_CARDS)
+        // As many cards as the player keeps, each of its own: a few more,
+        // for a moment, find room too.
+        save.cards.all = (0..crate::cards::KEPT)
             .map(|i| Card {
                 exp: i as u8,
                 ..Card::plain(i % CARD_COUNT)

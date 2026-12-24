@@ -110,9 +110,9 @@ impl Menu {
                 about => draw_skill_details(d, &area, party, (self.member, about), scroll)?,
             }
         }
+        self.draw_smithing(d, cards, area.center())?;
         match self.confirm {
             Some((Asking::Open, yes)) => ui::question(d, "Open it?", area.center(), yes)?,
-            Some((Asking::Forge, yes)) => ui::question(d, "Forge it?", area.center(), yes)?,
             Some((Asking::Reset, yes)) => {
                 let lines = [
                     "Changing the",
@@ -516,7 +516,10 @@ impl Menu {
                 draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
             }
             _ => {
-                let _ = write!(s, "x{}", inventory[item]);
+                // Where a weapon's rings are, one goes without saying.
+                if inventory[item] > 1 || def.slots == 0 {
+                    let _ = write!(s, "x{}", inventory[item]);
+                }
                 draw_name(d, item, at + Point::new(20, 0), color, |_| false)?;
             }
         }
@@ -525,29 +528,6 @@ impl Menu {
             ui::cursor(d, at + Point::new(3, 4), false)?;
         }
         Ok(())
-    }
-
-    /// What a weapon's forged from, at `at`: the other weapon and the card,
-    /// each faded without one to use up.
-    fn draw_recipe<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        recipe: Recipe,
-        at: Point,
-        inventory: &[u8],
-    ) -> Result<(), D::Error> {
-        let light = |there: bool| if there { 8 } else { 3 };
-        let mut weapon = Dim {
-            inner: d,
-            light: light(inventory[recipe.weapon] > 0),
-        };
-        draw_icon(&mut weapon, recipe.weapon, at - Point::new(3, 0), ROW, ICON)?;
-        ui::text(d, "+", at + Point::new(12, 0), GREY)?;
-        let mut card = Dim {
-            inner: d,
-            light: light(self.cards[recipe.card] > 1),
-        };
-        cards::draw_small(&mut card, recipe.card, at + Point::new(21, -1), ICON)
     }
 
     pub(super) fn draw_list<D: DrawTarget<Color = Rgb565>>(
@@ -611,13 +591,18 @@ impl Menu {
 
         let width = (right - left) as u32;
         // With nothing that fits there's no cursor, so no item to describe.
-        let selected = self
+        let row = self
             .row(inventory, self.cursor)
             .filter(|_| !picking || usable > 0);
+        // At a forge, what it makes with the card being chosen, its name first.
+        let made = self.made();
+        let selected = made.or(row);
         let first_line = if self.message_ticks > 0 {
             self.message.as_str()
         } else if picking && usable == 0 {
             "Nothing here fits."
+        } else if let Some(item) = made {
+            ITEMS[item].name
         } else if let Some(item) = selected {
             ITEMS[item].description
         } else if shop {
@@ -625,7 +610,13 @@ impl Menu {
         } else {
             "No items."
         };
-        ui::marquee(d, first_line, at(0), width, self.shown_ticks, WHITE)?;
+        // A finer weapon than usual stands out.
+        let color = if made == row {
+            WHITE
+        } else {
+            made.map_or(WHITE, |_| YELLOW)
+        };
+        ui::marquee(d, first_line, at(0), width, self.shown_ticks, color)?;
         let mut s = heapless::String::<EFFECT>::new();
         if let Some(item) = selected {
             ITEMS[item].write_effect(&mut s);
@@ -654,7 +645,7 @@ impl Menu {
         // The gold, or Scales: a coin and the amount, on the right; at a
         // forge, after what it asks for.
         s.clear();
-        let price = (self.forges().and(selected)).and_then(|item| self.each(item));
+        let price = (self.forges().and(row)).and_then(|item| self.each(item));
         let _ = match price {
             Some(0) => write!(s, "free"),
             Some(price) => write!(s, "{price}/{gold}"),

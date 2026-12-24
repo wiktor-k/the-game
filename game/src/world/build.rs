@@ -307,7 +307,9 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 }
                 // The weapon picked at the forge, for another and a card.
                 Op::Forged { .. } => {
-                    path.gains.extend(picked.map(Gain::Item));
+                    let finer = picked.and_then(|i| assets::ITEMS[usize::from(i)].finer);
+                    let made = picked.into_iter().chain(finer.map(|(item, _)| item));
+                    path.gains.extend(made.map(Gain::Item));
                     path.takes = true;
                 }
                 Op::Take(..) | Op::TakeGold(_) | Op::TakePicked => path.takes = true,

@@ -222,6 +222,10 @@ impl Npc {
                 Pick::Asking { .. } | Pick::Casting { .. } | Pick::Forging(_) => {
                     return Waits::Still;
                 }
+                Pick::Smithing(made, card) => {
+                    *world.pick = Pick::None;
+                    (self.picked, self.burnt) = (Some(made), Some(card));
+                }
                 Pick::Picked(picked) => {
                     *world.pick = Pick::None;
                     self.picked = picked;
@@ -855,18 +859,19 @@ impl Npc {
                 }
                 Op::Forged { free } => {
                     let made = self.picked.map(usize::from);
-                    let Some((made, recipe)) = made.and_then(|i| Some((i, ITEMS[i].forged?)))
-                    else {
+                    let recipe = made.and_then(|made| Some((made, ITEMS[made].forged?)));
+                    // The very card, or one just like it.
+                    let burnt = self.burnt.take();
+                    let card = world.cards.all.iter().position(|&c| Some(c) == burnt);
+                    let (Some((made, recipe)), Some(card)) = (recipe, card) else {
                         continue;
                     };
-                    let gold = if free { 0 } else { u32::from(recipe.gold) };
-                    if recipe
-                        .lacks(world.inventory, &world.cards.counts(), *world.gold, gold)
-                        .is_none()
-                    {
+                    let price = if free { 0 } else { u32::from(recipe.gold) };
+                    let counts = world.cards.counts();
+                    if (recipe.lacks(world.inventory, &counts, *world.gold, price)).is_none() {
                         world.inventory[recipe.weapon] -= 1;
-                        world.cards.take_worst(recipe.card);
-                        *world.gold -= gold;
+                        world.cards.remove(card);
+                        *world.gold -= price;
                         crate::items::add(world.inventory, made, 1);
                         *world.given = Some(made);
                     }

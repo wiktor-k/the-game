@@ -1174,6 +1174,51 @@ fn cards_for_scales() {
     assert_eq!(text, Some("Thanks."));
 }
 
+/// `(forge …)`: on the worst copy of the card to begin with, along to the
+/// best, at a level for the finer weapon; that copy goes, the other weapon
+/// and the gold with it.
+#[test]
+fn a_better_card_makes_a_finer_weapon() {
+    use crate::tests::tap;
+    let base = |item: &items::ItemDef| item.finer.is_some();
+    let made = assets::ITEMS.iter().position(base).unwrap();
+    let recipe = assets::ITEMS[made].forged.unwrap();
+    let (finer, level) = assets::ITEMS[made].finer.unwrap();
+    let wares: &'static [(u16, u16)] = Box::leak(Box::new([(made as u16, recipe.gold)]));
+    let ops: &'static [Op] = Box::leak(Box::new([
+        Op::Forge {
+            wares,
+            otherwise: None,
+        },
+        Op::Forged { free: false },
+        Op::End,
+    ]));
+    let plain = cards::Card::plain(recipe.card);
+    let best = cards::Card {
+        exp: cards::LEVELS[usize::from(level) - 1],
+        ..plain
+    };
+    let left = Buttons { left: true, ..NONE };
+    let up = Buttons { up: true, ..NONE };
+    for (to, got, kept) in [(NONE, made, best), (left, finer.into(), plain)] {
+        let mut game = talking(ops);
+        game.gold = u32::from(recipe.gold);
+        game.inventory[recipe.weapon] = 1;
+        for card in [plain, best] {
+            game.cards.add(card);
+        }
+        tap(&mut game, A);
+        tap(&mut game, A);
+        tap(&mut game, to);
+        crate::shots::shot(&mut game, &std::format!("forge-{}", assets::ITEM_IDS[got]));
+        for button in [A, up, A] {
+            tap(&mut game, button);
+        }
+        assert_eq!((game.inventory[got], game.inventory[recipe.weapon]), (1, 0));
+        assert_eq!((game.cards.all.as_slice(), game.gold), (&[kept][..], 0));
+    }
+}
+
 /// `(leave …)` takes anyone but the last one out of the party, gear
 /// into the bag; the next one leads. `(join …)` brings them back as
 /// they were.
