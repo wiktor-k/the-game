@@ -1,0 +1,221 @@
+//! What scripts name on the maps, numbered as their commands have it, and
+//! the start screen.
+
+use super::*;
+
+/// The start screen: a map of its own, nothing on it but its script; and
+/// where a game begins.
+pub fn start_screen(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    let start = data(START_SCRIPT, |src| ctx.compile(src, Some(Path::new(""))));
+    let section = |event: &str| {
+        let pc = start
+            .events
+            .iter()
+            .find(|(e, _)| e == event)
+            .map(|&(_, pc)| pc);
+        pc.unwrap_or_else(|| panic!("{START_SCRIPT}: no (on event {event} …)"))
+    };
+    section("credits");
+    // Where a game begins: where new-game's wake takes the leader.
+    let begins = (start.ops[section("new-game")..].iter())
+        .take_while(|op| **op != script::Op::End)
+        .find_map(|op| match *op {
+            script::Op::WakeAt(n) => match &start.names[usize::from(n)] {
+                script::Name::Place { map, point } => Some((map.clone(), point.clone())),
+                _ => None,
+            },
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "{START_SCRIPT}: (on event new-game …) needs (wake map point), where a game begins"
+            )
+        });
+    writeln!(
+        code,
+        "/// The start screen's map: nothing on it but its script, `{START_SCRIPT}`'s.\n\
+         pub static TITLE: MapData = MapData {{ width: 1, height: 1, \
+         levels: &[Level {{ layers: &[&[0]], collision: &[0], ground: 0 }}], above: &[], zones: &[], \
+         fishing: &[], lying: &[], flowing: &[], plates: &[], gaps: &[], warps: &[], npcs: &[{}], birds: &[], \
+         leaves: 0, clouds: 0, rain: false, overworld: false, dark: false, torches: &[], music: None, \
+         exit: None, id: \"\", name: \"\" }};",
+        hidden_npc(":start", &start, ctx)
+    )
+    .unwrap();
+    let new_game = ctx.warps.iter().position(|w| *w == begins).unwrap();
+    writeln!(
+        code,
+        "/// Where a game begins, in `SCRIPT_WARPS`: where the start screen's\n\
+         /// new-game wakes the leader. For tests and the world check.\n\
+         #[cfg(test)]\npub const NEW_GAME: usize = {new_game};"
+    )
+    .unwrap();
+    code
+}
+
+/// Where scripts' `(warp map point)` go.
+pub fn warps(ctx: &Context, maps: &[MapParts]) -> String {
+    let mut code = String::new();
+    let warps: Vec<String> = ctx
+        .warps
+        .iter()
+        .map(|(map, point)| {
+            warp_code((0, 0, 0, 0), map, point, maps)
+                .unwrap_or_else(|e| panic!("a script's (warp {map} {point}): {e}"))
+        })
+        .collect();
+    writeln!(
+        code,
+        "pub static SCRIPT_WARPS: &[Warp] = &[{}];",
+        warps.join(", ")
+    )
+    .unwrap();
+    code
+}
+
+/// What scripts note in the journal, and favours by name, for `(done id)`.
+pub fn errands(ctx: &Context) -> String {
+    let mut code = String::new();
+    for (id, map) in &ctx.done {
+        if !ctx.errands.iter().any(|n| n.errand.id == *id) {
+            panic!("{map}: a script's (done {id}): no (errand {id} …)");
+        }
+    }
+    let errands: Vec<String> = (ctx.errands.iter())
+        .map(|noted| {
+            let script::Errand {
+                id,
+                title,
+                item,
+                text,
+            } = &noted.errand;
+            let icon = item.as_ref().map(|id| ctx.item_index(id) as u16);
+            let face = (noted.face.as_ref()).map_or("None".into(), |f| format!("Some(&{f})"));
+            format!(
+                "ErrandDef {{ id: {id:?}, title: {title:?}, icon: {icon:?}, text: {text:?}, \
+                 who: {:?}, place: {:?}, face: {face} }}",
+                noted.who, noted.place
+            )
+        })
+        .collect();
+    writeln!(
+        code,
+        "/// What scripts note in the journal, `(errand …)` and `(goal …)`.\n\
+         pub static ERRANDS: [ErrandDef; ERRAND_COUNT] = [{}];\n\
+         pub const ERRAND_COUNT: usize = {};",
+        errands.join(", "),
+        errands.len()
+    )
+    .unwrap();
+    // Favours by name, for `(done id)`: some never are, but in tests.
+    for (n, noted) in ctx.errands.iter().enumerate() {
+        if noted.errand.item.is_some() {
+            let name = errand_name(&noted.errand.id);
+            writeln!(code, "#[allow(dead_code)]\npub const {name}: u8 = {n};").unwrap();
+        }
+    }
+    code
+}
+
+/// Where scripts' `(spark line)` run.
+pub fn lines(ctx: &Context, maps: &[MapParts]) -> String {
+    let mut code = String::new();
+    let lines: Vec<String> = (ctx.lines.iter())
+        .map(|(map, name)| {
+            let parts = maps.iter().find(|m| m.name == *map).unwrap();
+            let Some(line) = parts.lines.get(name) else {
+                panic!("{map}: a script's (spark {name}): no polyline named \"{name}\"");
+            };
+            let points: Vec<String> = (line.iter())
+                .map(|(x, y)| format!("Point::new({x}, {y})"))
+                .collect();
+            format!("&[{}]", points.join(", "))
+        })
+        .collect();
+    writeln!(
+        code,
+        "pub static SCRIPT_LINES: &[&[Point]] = &[{}];",
+        lines.join(", ")
+    )
+    .unwrap();
+    code
+}
+
+/// Every garden square.
+pub fn plots(ctx: &Context) -> String {
+    let mut code = String::new();
+    for (n, plot) in ctx.plots.iter().enumerate() {
+        writeln!(code, "static PLOT_{n}: Plot = {plot};").unwrap();
+    }
+    let plots: Vec<String> = (0..ctx.plots.len()).map(|n| format!("&PLOT_{n}")).collect();
+    writeln!(
+        code,
+        "/// Every garden square, to ripen overnight.\npub static PLOTS: &[&Plot] = &[{}];",
+        plots.join(", ")
+    )
+    .unwrap();
+    code
+}
+
+/// Tests in scripts; one naming a map its NPC isn't on would never be
+/// played.
+pub fn tests(ctx: &Context) -> String {
+    let mut code = String::new();
+    for (file, line, map) in &ctx.elsewhere {
+        if !ctx.tested.contains(&(file.clone(), *line)) {
+            panic!(
+                "{file}: line {line}: the test plays on {map}, where its NPC isn't; \
+                 a map's own tests go in {map}.test.lisp beside it"
+            );
+        }
+    }
+    writeln!(
+        code,
+        "/// Tests in scripts, `(test …)`: NPCs' and maps' own.\n#[cfg(test)]\npub static TESTS: &[TestDef] = &[{}];",
+        ctx.tests.join(", ")
+    )
+    .unwrap();
+    code
+}
+
+/// The flags, and those a night's sleep or entering a map changes.
+pub fn flags(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    // `(tomorrow flag)`'s flags and the ones a night's sleep sets for them.
+    let names = ctx.flags.names().to_vec();
+    let tomorrow: Vec<(u16, u16)> = names
+        .iter()
+        .enumerate()
+        .filter_map(|(n, name)| Some((n as u16, name.strip_prefix(script::TOMORROW)?)))
+        .map(|(n, flag)| (n, ctx.flags.id(flag)))
+        .collect();
+    writeln!(
+        code,
+        "/// `(tomorrow …)`'s flags, and what a night's sleep turns each into.\npub static TOMORROW: &[(u16, u16)] = &{tomorrow:?};"
+    )
+    .unwrap();
+    let here: Vec<u16> = (names.iter().enumerate())
+        .filter(|(_, name)| name.starts_with(script::HERE))
+        .map(|(n, _)| n as u16)
+        .collect();
+    writeln!(
+        code,
+        "/// `here:` flags, cleared when a map is entered.\npub static HERE: &[u16] = &{here:?};"
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "/// NPCs' `away` flags, cleared by a night's sleep.\npub static AWAY: &[u16] = &{:?};",
+        ctx.away
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "pub const FLAG_COUNT: usize = {};\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
+        ctx.flags.names().len(),
+        ctx.flags.names()
+    )
+    .unwrap();
+    code
+}

@@ -1,0 +1,590 @@
+//! What `*.lisp` lists, as the game's tables: characters, monsters, cards,
+//! songs, items, skills and animations.
+
+use super::*;
+
+/// The characters, `CHARACTERS`.
+pub fn characters(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    writeln!(code, "pub static CHARACTERS: &[CharacterDef] = &[").unwrap();
+    for c in ctx.characters.clone() {
+        // A character's looks, or a monster's: one without poses of its own
+        // strikes, falls and cheers as it stands.
+        let (sprite, posed) = match ctx.sprite(&c.sprite) {
+            Ok(sheet) => (sheet, true),
+            Err(e) => match ctx.monster_static(&c.sprite) {
+                Ok(sheet) => (sheet, false),
+                Err(_) => panic!("party.lisp: {e}, nor in {MONSTERS}"),
+            },
+        };
+        // Poses: attacking (four directions), down, cheering, jumping.
+        let [attack, down, cheer, jump] = match posed {
+            true => ctx
+                .poses(&c.sprite)
+                .unwrap_or_else(|e| panic!("party.lisp: {e}")),
+            false => [(); 4].map(|_| sprite.clone()),
+        };
+        // What they start with on, a piece per slot.
+        let mut gear = [const { None }; 3];
+        for name in &c.gear {
+            let found = ctx
+                .items
+                .iter()
+                .enumerate()
+                .find(|(_, item)| &item.id == name);
+            let Some((
+                n,
+                script::Item {
+                    effect: script::Effect::Equip(slot, ..),
+                    ..
+                },
+            )) = found
+            else {
+                panic!(
+                    "party.lisp: {}'s gear {name} isn't a weapon, armor or accessory in items.lisp",
+                    c.id
+                );
+            };
+            let worn = &mut gear[*slot as usize];
+            assert!(
+                worn.is_none(),
+                "party.lisp: {} has two pieces of gear for one slot",
+                c.id
+            );
+            *worn = Some(n);
+        }
+        let favorite = c.favorite.as_ref().map(|id| {
+            let item = ctx.items.iter().position(|i| i.id == *id);
+            let edible = item.filter(|&n| ctx.items[n].effect.edible());
+            edible.unwrap_or_else(|| panic!("party.lisp: {}'s favorite {id} isn't food", c.id))
+        });
+        // Scrolls in their weapon's free slots, each one that teaches.
+        let weapon = c.gear.iter().find_map(|id| {
+            let item = ctx.items.iter().find(|i| i.id == *id)?;
+            matches!(item.effect, script::Effect::Equip(script::Slot::Weapon, ..)).then_some(item)
+        });
+        let free = weapon.map_or(0, |w| usize::from(w.slots) - w.burned.len());
+        if c.scrolls.len() > free {
+            panic!(
+                "party.lisp: {} has {} scrolls, room for {free}",
+                c.id,
+                c.scrolls.len()
+            );
+        }
+        let scrolls: Vec<(u16, u16)> = (c.scrolls.iter())
+            .map(|(id, ap)| {
+                let item = ctx
+                    .items
+                    .iter()
+                    .position(|i| i.id == *id && i.teaches.is_some());
+                let item =
+                    item.unwrap_or_else(|| panic!("party.lisp: {id} isn't a scroll that teaches"));
+                (item as u16, *ap)
+            })
+            .collect();
+        writeln!(
+            code,
+            "    CharacterDef {{ name: {:?}, sprite: &{sprite}, \
+             poses: Poses {{ attack: &{attack}, down: &{down}, cheer: &{cheer}, jump: &{jump} }}, hp: {}, max_hp: {}, \
+             mp: {}, max_mp: {}, attack: {}, defense: {}, speed: {}, luck: {}, gear: {gear:?}, favorite: {favorite:?}, \
+             refuses: &{:?}, affinity: {:?}, scrolls: &{scrolls:?} }},",
+            c.name, c.hp, c.max_hp, c.mp, c.max_mp, c.attack, c.defense, c.speed, c.luck, c.refuses, c.affinity
+        )
+        .unwrap();
+    }
+    code += "];\n";
+    code
+}
+
+/// The monsters, `MONSTERS`.
+pub fn monsters(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    writeln!(code, "pub static MONSTERS: &[MonsterDef] = &[").unwrap();
+    for m in ctx.monsters.clone() {
+        // Its looks go with its NPCs; here they only need to exist.
+        ctx.monster_sheet(&m.sprite)
+            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let music = m.music.as_deref().map(|track| {
+            ctx.track(track)
+                .unwrap_or_else(|e| panic!("monsters.lisp: {e}"))
+        });
+        let script = &m.script;
+        let ops: Vec<String> = script.ops.iter().map(script::rust).collect();
+        let sprite = ctx
+            .monster_sheet(&m.sprite)
+            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let flinch = ctx
+            .monster_flinch(&m.sprite)
+            .unwrap_or_else(|e| panic!("monsters.lisp: {e}"));
+        let rare = m.rare.as_ref().map(|(kind, chance)| {
+            let n = ctx.monsters.iter().position(|other| other.id == *kind);
+            (n.expect("checked by the script crate"), *chance)
+        });
+        let weak_point = (m.weak_point.as_ref()).map(|kind| {
+            ctx.monsters
+                .iter()
+                .position(|other| other.id == *kind)
+                .expect("checked")
+        });
+        let items: Vec<(usize, usize)> = (script.items.iter())
+            .map(|(item, at)| (ctx.item_index(item), *at))
+            .collect();
+        // What can be stolen: as it says, or what it may drop (not what
+        // it always does, like a key), rarest first.
+        let mut steals: Vec<(usize, u8)> = match m.steals.is_empty() {
+            false => (m.steals.iter())
+                .map(|(item, n)| (ctx.item_index(item), *n))
+                .collect(),
+            true => (script.ops.iter())
+                .filter_map(|op| match *op {
+                    script::Op::Drop { item, chance } if chance < 100 => {
+                        Some((usize::from(item), chance))
+                    }
+                    _ => None,
+                })
+                .collect(),
+        };
+        steals.sort_by_key(|&(_, n)| n);
+        let strike = m.anim.as_deref().unwrap_or("claw");
+        // Its card, for Card: the one it may drop.
+        let card = script.ops.iter().find_map(|op| match *op {
+            script::Op::DropCard { card, .. } => Some(card),
+            _ => None,
+        });
+        writeln!(
+            code,
+            "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
+             defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
+             element: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+            m.name,
+            m.hp,
+            m.attack,
+            m.defense,
+            m.speed,
+            m.luck,
+            m.ap,
+            m.gold,
+            m.about.as_deref().unwrap_or(""),
+            m.boss,
+            match m.element {
+                Some((affinity, spell)) =>
+                    format!("Some((Affinity::{affinity:?}, Spell::{spell:?}))"),
+                None => "None".into(),
+            },
+            ctx.anim(strike),
+            ctx.anim(m.drain_anim.as_deref().unwrap_or(strike)),
+            ctx.anim(m.sap_anim.as_deref().unwrap_or("ice")),
+            ops.join(", "),
+            script.turn,
+            script.attacked,
+            script.hit,
+            script.casts,
+            script.hurt,
+            script.dead,
+        )
+        .unwrap();
+    }
+    code += "];\n";
+    code
+}
+
+/// The static with effect `fx`'s sheet.
+pub fn fx_sheet(fx: &script::Fx) -> String {
+    format!("FX_{}_SHEET", fx.name.to_uppercase().replace('-', "_"))
+}
+
+/// The effects and animations of `anims.lisp`: a static for each effect,
+/// `FX_SLASH`, all of them in `EFFECTS`; `ANIMS`, and the numbers of those
+/// the game plays by itself.
+pub fn anims_code(anims: &script::Anims) -> String {
+    let mut code = String::new();
+    let mut all = Vec::new();
+    for fx in &anims.effects {
+        let sheet = fx_sheet(fx);
+        let name = sheet.trim_end_matches("_SHEET");
+        writeln!(
+            code,
+            "pub static {name}: Fx = Fx {{ sheet: &{sheet}, width: {}, pace: {}, frame: {:?} }};",
+            fx.width, fx.pace, fx.frame
+        )
+        .unwrap();
+        all.push(format!("&{name}"));
+    }
+    writeln!(code, "pub static EFFECTS: &[&Fx] = &[{}];", all.join(", ")).unwrap();
+    writeln!(code, "pub static ANIMS: &[&[Beat]] = &[").unwrap();
+    for anim in &anims.anims {
+        let steps: Vec<String> = anim.steps.iter().map(script::rust).collect();
+        writeln!(code, "    // {}\n    &[{}],", anim.name, steps.join(", ")).unwrap();
+    }
+    code += "];\n";
+    let n = |name: &str| anims.named(name).unwrap();
+    for name in [
+        "slash", "steal", "blast", "heal", "mirror", "boost", "revive",
+    ] {
+        let upper = name.to_uppercase();
+        writeln!(code, "pub const ANIM_{upper}: usize = {};", n(name)).unwrap();
+    }
+    let spells = ["fire", "ice", "thunder", "rock"];
+    writeln!(
+        code,
+        "/// The spells' animations, by element; and a scroll's, used by a monster.\n\
+         pub const SPELL_ANIMS: [usize; 4] = {:?};\n\
+         pub const SCROLL_ANIMS: [usize; 4] = {:?};",
+        spells.map(n),
+        spells.map(|s| n(&format!("{s}-scroll")))
+    )
+    .unwrap();
+    code
+}
+
+/// Notes the effects' sheets, checked to be whole frames.
+pub fn effect_sheets(ctx: &mut Context) {
+    for fx in &ctx.anims.effects {
+        let path = asset(Path::new(FX).join(&fx.file));
+        assert!(
+            path.is_file(),
+            "anims.lisp: effect {}: no {} in the assets",
+            fx.name,
+            fx.file
+        );
+        let sheet = ctx.images.get(&path).width;
+        assert!(
+            sheet.is_multiple_of(u32::from(fx.width)),
+            "anims.lisp: effect {}: its sheet is {sheet} wide, not so many frames of {}",
+            fx.name,
+            fx.width
+        );
+        ctx.sheets.insert(fx_sheet(fx), path);
+    }
+}
+
+/// The cards, `CARDS`, and the item that holds them.
+pub fn cards(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    // Cards, their pictures a character's or monster's sprite, an item's
+    // icon, or any picture in the assets (or in Items, as icons are named).
+    writeln!(code, "pub static CARDS: &[CardDef] = &[").unwrap();
+    for card in ctx.cards.clone() {
+        let item = ctx.items.iter().find(|i| i.id == card.sprite);
+        let picture = match item {
+            Some(item) => Some(asset(Path::new(ITEM_ICONS).join(&item.icon))),
+            None if card.sprite.ends_with(".png") => ["", ITEM_ICONS]
+                .iter()
+                .map(|dir| asset(Path::new(dir).join(&card.sprite)))
+                .find(|path| path.is_file()),
+            None => None,
+        };
+        let sprite = match (picture, ctx.sprite(&card.sprite)) {
+            (Some(path), _) => {
+                let name = format!("CARD_{}", card.id.to_uppercase().replace('-', "_"));
+                ctx.sheets.insert(name.clone(), path);
+                name
+            }
+            (None, Ok(sheet)) => sheet,
+            (None, Err(e)) => ctx.monster_static(&card.sprite).unwrap_or_else(|_| {
+                panic!(
+                    "cards.lisp: {}: {e}, nor in {MONSTERS}, nor an item, nor a picture in the assets",
+                    card.id
+                )
+            }),
+        };
+        writeln!(
+            code,
+            "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, \
+             unique: {}, becomes: [{}, {}] }},",
+            card.name,
+            card.strength,
+            card.arrows,
+            card.about,
+            card.unique,
+            ctx.item_index(&card.becomes[0]),
+            ctx.item_index(&card.becomes[1]),
+        )
+        .unwrap();
+    }
+    code += "];\n";
+    writeln!(code, "pub const CARD_COUNT: usize = {};", ctx.cards.len()).unwrap();
+    let row = script::CARD_ROW;
+    writeln!(
+        code,
+        "/// Cards in a row.\npub const CARD_ROW: usize = {row};"
+    )
+    .unwrap();
+    let ids: Vec<&str> = ctx.cards.iter().map(|c| c.id.as_str()).collect();
+    writeln!(code, "pub static CARD_IDS: [&str; CARD_COUNT] = {ids:?};").unwrap();
+    writeln!(
+        code,
+        "/// The item that holds cards: without it, none come in."
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "pub const CARD_CASE: usize = {};\n/// The snake's money, for cards given.\npub const SCALE: usize = {};",
+        ctx.item_index(CARD_CASE),
+        ctx.item_index("scale")
+    )
+    .unwrap();
+    code
+}
+
+/// The Pan Flute and its songs, `SONGS`, each with the flag learning it sets
+/// and the event it is to those nearby; two do something of their own.
+pub fn songs(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    writeln!(
+        code,
+        "pub const PAN_FLUTE: usize = {};\npub static SONGS: &[SongDef] = &[",
+        ctx.item_index(PAN_FLUTE)
+    )
+    .unwrap();
+    for song in ctx.songs.clone() {
+        let event = format!("{}{}", script::SONG_FLAG, song.id);
+        let flag = ctx.flags.id(&event);
+        let battle = match song.battle {
+            None => "None".into(),
+            Some(script::SongEffect::Sleep) => "Some(SongEffect::Sleep)".into(),
+            Some(script::SongEffect::Slow) => "Some(SongEffect::Slow)".into(),
+            Some(script::SongEffect::Boost(boost)) => {
+                format!("Some(SongEffect::Boost(Boost::{boost:?}))")
+            }
+        };
+        let map = song
+            .map
+            .map_or("None".into(), |m| format!("Some(OnMap::{m:?})"));
+        writeln!(
+            code,
+            "    SongDef {{ name: {:?}, notes: &{:?}, beats: &{:?}, flag: {flag}, event: {event:?}, battle: {battle}, map: {map} }},",
+            song.name, song.notes, song.beats
+        )
+        .unwrap();
+    }
+    writeln!(code, "];").unwrap();
+    // For tests.
+    for (name, id) in [("SUN_SONG", "sun"), ("LULLABY", "lullaby")] {
+        let n = ctx.songs.iter().position(|s| s.id == id);
+        let n = n.unwrap_or_else(|| panic!("songs.lisp needs the song {id}"));
+        writeln!(code, "#[cfg(test)]\npub const {name}: usize = {n};").unwrap();
+    }
+    writeln!(
+        code,
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};\n\
+         pub const NO_SLOTTED_BAIT_SAY: &str = {NO_SLOTTED_BAIT_SAY:?};",
+        ctx.item_index(FISHING_ROD),
+        ctx.item_index(BAIT)
+    )
+    .unwrap();
+    code
+}
+
+/// The items, `ITEMS`, and which of them are of use in battle.
+pub fn items(ctx: &mut Context, out: &Path) -> String {
+    let mut code = String::new();
+    writeln!(code, "pub static ITEMS: &[ItemDef] = &[").unwrap();
+    let mut held_code = String::new();
+    for item in ctx.items.clone() {
+        let icon = format!("ICON_{}", item.id.to_uppercase().replace('-', "_"));
+        let icon_path = Path::new(ITEM_ICONS).join(&item.icon);
+        let path = asset(&icon_path);
+        ctx.sheets.insert(icon.clone(), path.clone());
+        // A weapon held when striking, if there's one next to the icon.
+        let held = asset(icon_path.with_file_name("SpriteInHand.png"));
+        let in_hand = match item.effect {
+            script::Effect::Equip(script::Slot::Weapon, ..) if held.exists() => {
+                let name = format!("IN_HAND_{}", item.id.to_uppercase().replace('-', "_"));
+                let image = in_hand(&ctx.images.get(&held));
+                let bin = out.join(format!("{name}.bin"));
+                fs::write(&bin, to_bytes(&image.pixels)).unwrap();
+                writeln!(
+                    held_code,
+                    "pub static {name}: Sheet = Sheet::new({}, include_bytes!({bin:?}));",
+                    image.width
+                )
+                .unwrap();
+                format!("Some(&{name})")
+            }
+            _ => "None".into(),
+        };
+        let teaches = item.teaches.as_ref().map(|skill| {
+            let n = ctx.skills.iter().position(|s| s.id == *skill);
+            n.unwrap_or_else(|| {
+                panic!(
+                    "items.lisp: {} teaches {skill}, not in skills.lisp",
+                    item.id
+                )
+            })
+        });
+        // What it turns into may be cards too.
+        let choices: Vec<(script::Gain, u8)> = (item.gives.iter())
+            .map(|(id, n)| match ctx.cards.iter().position(|c| c.id == *id) {
+                Some(card) => (script::Gain::Card(card), *n),
+                None => (script::Gain::Item(ctx.item_index(id)), *n),
+            })
+            .collect();
+        let effect = match item.effect {
+            script::Effect::Random(_) => script::Effect::Random(choices.leak()),
+            effect => effect,
+        };
+        let effect = script::rust(&effect);
+        // Gear only some can wear: who, and what they're called.
+        let only = item.only.as_ref().map_or("None".into(), |only| {
+            let fits = |(_, c): &(usize, &script::Character)| only.fits(c);
+            let who: Vec<usize> = (ctx.characters.iter().enumerate().filter(fits))
+                .map(|(n, _)| n)
+                .collect();
+            let whom = match only {
+                script::Only::One(id) => match who[..] {
+                    [n] => &ctx.characters[n].name,
+                    _ => panic!("items.lisp: {} only for {id}, not in party.lisp", item.id),
+                },
+                script::Only::Girls => "girls",
+                script::Only::Boys => "boys",
+            };
+            format!("Some(Only {{ whom: {whom:?}, who: &{who:?} }})")
+        });
+        let bait = item
+            .bait
+            .map_or("None".into(), |bait| format!("Some(Bait::{bait:?})"));
+        writeln!(
+            code,
+            "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
+             price: {:?}, most: {}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
+             curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
+             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
+            item.name,
+            effect,
+            item.description,
+            item.price,
+            item.most,
+            item.critical,
+            item.kill,
+            item.counter,
+            item.also
+                .map_or("None".into(), |(stat, n)| format!("Some((Stat::{stat:?}, {n}))")),
+            item.slots,
+            item.curse
+                .map_or("None".into(), |curse| format!("Some(Curse::{curse:?})")),
+            item.ap_times.unwrap_or(1),
+            item.passive
+                .map_or("None".into(), |p| format!("Some({})", script::rust(&p))),
+            item.empty,
+            item.catches,
+            item.rod,
+            item.bad.map_or("None".into(), |bad| match bad {
+                script::Bad::Leak(n) => format!("Some(Bad::Leak({n}))"),
+                script::Bad::Stat(stat, n) => format!("Some(Bad::Stat(Stat::{stat:?}, {n}))"),
+            }),
+            item.purifies.as_ref().map(|id| ctx.item_index(id)),
+            item.burned.iter().map(|id| ctx.item_index(id)).collect::<Vec<_>>(),
+            item.boost
+                .map_or("None".into(), |boost| format!("Some(Boost::{boost:?})")),
+        )
+        .unwrap();
+    }
+    code += "];\n";
+    code += &held_code;
+    writeln!(code, "pub const ITEM_COUNT: usize = {};", ctx.items.len()).unwrap();
+    // Saves name things, so they still load after the lists change.
+    let ids: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
+    writeln!(code, "pub static ITEM_IDS: [&str; ITEM_COUNT] = {ids:?};").unwrap();
+    // What can be used in battle: food, scrolls' spells and smoke bombs,
+    // and whatever a monster does something with.
+    let given = |id: &str| {
+        let mut handled = ctx.monsters.iter().flat_map(|m| &m.script.items);
+        handled.any(|(item, _)| item == id)
+    };
+    let consumables: Vec<usize> = (ctx.items.iter().enumerate())
+        .filter(|(_, i)| {
+            given(&i.id)
+                || !matches!(
+                    i.effect,
+                    script::Effect::Key
+                        | script::Effect::Equip(..)
+                        | script::Effect::Seed(..)
+                        | script::Effect::Random(_)
+                        | script::Effect::Scroll
+                )
+        })
+        .map(|(n, _)| n)
+        .collect();
+    writeln!(code, "pub static CONSUMABLES: &[u16] = &{consumables:?};").unwrap();
+    code
+}
+
+/// The skills, `SKILLS`, learnt from scrolls, each taught by some scroll;
+/// and those of use on the map.
+pub fn skills(ctx: &Context) -> String {
+    let mut code = String::new();
+    writeln!(code, "pub static SKILLS: &[SkillDef] = &[").unwrap();
+    for skill in &ctx.skills {
+        // Doubles aren't learnt.
+        assert!(
+            matches!(
+                skill.kind,
+                script::Kind::Double { .. }
+                    | script::Kind::Star { .. }
+                    | script::Kind::Redeem { .. }
+                    | script::Kind::Reveal { .. }
+            ) || ctx
+                .items
+                .iter()
+                .any(|i| i.teaches.as_ref() == Some(&skill.id)),
+            "skills.lisp: no scroll teaches {}",
+            skill.id
+        );
+        writeln!(
+            code,
+            "    SkillDef {{ name: {:?}, kind: {}, mp: {}, learn: {}, about: {:?}, rank: {}, master: {}, anim: {:?} }},",
+            skill.name,
+            script::rust(&skill.kind),
+            skill.mp,
+            skill.learn,
+            skill.about,
+            skill.rank,
+            script::rust(&skill.master),
+            skill.anim().map(|name| ctx.anim(name)),
+        )
+        .unwrap();
+    }
+    writeln!(
+        code,
+        "];\npub const SKILL_COUNT: usize = {};",
+        ctx.skills.len()
+    )
+    .unwrap();
+    let ids: Vec<&str> = ctx.skills.iter().map(|s| s.id.as_str()).collect();
+    writeln!(code, "pub static SKILL_IDS: [&str; SKILL_COUNT] = {ids:?};").unwrap();
+    // What freezes water on the map: the Ice spell, or a scroll of it.
+    let ice: Vec<usize> = (ctx.skills.iter().position(|s| s.id == ICE_SPELL))
+        .into_iter()
+        .collect();
+    let scrolls: Vec<usize> = (ctx.items.iter().enumerate())
+        .filter(|(_, item)| item.teaches.as_deref() == Some(ICE_SPELL))
+        .map(|(i, _)| i)
+        .collect();
+    writeln!(
+        code,
+        "/// What freezes water on the map, see `Map::freeze`: spells, scrolls.\npub static ICE_SPELLS: &[u16] = &{ice:?};\npub static ICE_SCROLLS: &[u16] = &{scrolls:?};"
+    )
+    .unwrap();
+    let reveal: Vec<usize> = (ctx.skills.iter().enumerate())
+        .filter(|(_, s)| matches!(s.kind, script::Kind::Reveal { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    writeln!(code, "/// Scan★, which reveals what's hidden on the map.\npub static REVEAL_SPELLS: &[u16] = &{reveal:?};").unwrap();
+    // What lights a dark map: Fire, or a scroll of it; with Scan★, what Y
+    // offers there.
+    let light: Vec<usize> = (ctx.skills.iter().position(|s| s.id == LIGHT_SPELL))
+        .into_iter()
+        .collect();
+    let scrolls: Vec<usize> = (ctx.items.iter().enumerate())
+        .filter(|(_, item)| item.teaches.as_deref() == Some(LIGHT_SPELL))
+        .map(|(i, _)| i)
+        .collect();
+    let both: Vec<usize> = reveal.iter().chain(&light).copied().collect();
+    writeln!(
+        code,
+        "/// What lights a dark map round the party: spells, scrolls; and with\n/// Scan★.\npub static LIGHT_SPELLS: &[u16] = &{light:?};\npub static LIGHT_SCROLLS: &[u16] = &{scrolls:?};\npub static REVEAL_LIGHT_SPELLS: &[u16] = &{both:?};"
+    )
+    .unwrap();
+    code
+}

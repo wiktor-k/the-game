@@ -1,0 +1,103 @@
+//! Pictures the game draws by itself: chests, bubbles, clouds, keys.
+
+use super::*;
+
+/// Notes the pictures the game's code names.
+pub fn pictures(ctx: &mut Context) {
+    for (name, path) in [
+        ("CHEST", CHEST),
+        ("GOLD", GOLD),
+        ("ROCK", ROCK),
+        ("LEAF", LEAF),
+        ("RAIN", RAIN),
+        ("RAIN_FLOOR", RAIN_FLOOR),
+        ("CARD_ICON", CARD),
+        ("EMOTE_WAIT", EMOTE_WAIT),
+        ("EMOTE_BITE", EMOTE_BITE),
+    ]
+    .iter()
+    .chain(&GARDEN)
+    .chain(&BOOST_ICONS)
+    .chain(&KEY_ICONS)
+    {
+        ctx.sheets.insert(name.to_string(), asset(path));
+    }
+    for (name, file) in EMOTE_BATTLE {
+        ctx.sheets
+            .insert(name.into(), asset(format!("Ui/Emote/{file}.png")));
+    }
+}
+
+/// A cloud's shadow as bits, and its middle, two pixels in from the edge,
+/// darker.
+pub fn cloud() -> String {
+    let mut code = String::new();
+    let cloud = decode(&asset(CLOUD));
+    let height = cloud.pixels.len() as u32 / cloud.width;
+    assert!(cloud.width <= 128, "{CLOUD}: at most 128 wide");
+    let inside = |x: i32, y: i32| {
+        (0..cloud.width as i32).contains(&x)
+            && (0..height as i32).contains(&y)
+            && cloud.pixels[(y as u32 * cloud.width + x as u32) as usize] != TRANSPARENT
+    };
+    let rows = |core: bool| -> Vec<u128> {
+        (0..height as i32)
+            .map(|y| {
+                (0..cloud.width as i32)
+                    .filter(|&x| match core {
+                        false => inside(x, y),
+                        true => (-2..=2).all(|d| inside(x + d, y) && inside(x, y + d)),
+                    })
+                    .fold(0, |row, x| row | 1 << x)
+            })
+            .collect()
+    };
+    writeln!(
+        code,
+        "/// A cloud's shadow, a row of bits each, bit x for column x; and its\n\
+         /// middle, darker.\npub const CLOUD_SIZE: Size = Size::new({}, {height});\n\
+         pub static CLOUD: [u128; {height}] = {:?};\npub static CLOUD_CORE: [u128; {height}] = {:?};",
+        cloud.width,
+        rows(false),
+        rows(true),
+    )
+    .unwrap();
+    code
+}
+
+/// Bubbles for a script's `(emote …)`, numbered as the pack's, and those the
+/// game puts up by itself.
+pub fn emotes(ctx: &mut Context) -> String {
+    let mut code = String::new();
+    let emotes: Vec<String> = (1..=script::EMOTES.len())
+        .map(|n| {
+            let path = asset(format!("Ui/Emote/emote{n}.png"));
+            ctx.sheets.insert(format!("EMOTE{n}"), path);
+            format!("&EMOTE{n}")
+        })
+        .collect();
+    writeln!(
+        code,
+        "/// Bubbles for `(emote …)`, as `script::EMOTES` names them.\npub static EMOTES: [&Sheet; {}] = [{}];",
+        emotes.len(),
+        emotes.join(", ")
+    )
+    .unwrap();
+    let sleepy = script::EMOTES.iter().position(|&e| e == "sleepy").unwrap();
+    writeln!(
+        code,
+        "/// Over monsters a Lullaby put to sleep.\npub const SLEEPY: usize = {sleepy};"
+    )
+    .unwrap();
+    let emote = |name: &str| script::EMOTES.iter().position(|&e| e == name).unwrap();
+    writeln!(
+        code,
+        "/// Over monsters chatting, in turn; over one woken.\npub static CHATTER: [usize; 3] = [{}, {}, {}];\npub const ALERT: usize = {};",
+        emote("dots"),
+        emote("question"),
+        emote("content"),
+        emote("alert")
+    )
+    .unwrap();
+    code
+}
