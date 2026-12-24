@@ -60,6 +60,7 @@ Drawn or changed for this game, in the pack's style:
   cookie and water, gone off.
 - `Items/Food/KelpSoba.png`, `CurryUdon.png`, `Ramen.png` and
   `GoldRamen.png`: the pack's `Noodle.png` recoloured, with toppings drawn.
+- `Actor/Animal/Gull`: drawn, the size and pose of the pack's parrots.
 - `Actor/Animal/CatWhite`: the pack's two cats, cut to the 32×16 of its
   other animals.
 - `Items/Gear/RingCoral.png`, `RingEmber.png`, `RingPearl.png` and
