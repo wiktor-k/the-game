@@ -730,8 +730,13 @@ mod tests {
     /// Two of the same folded: "Apple x2".
     #[test]
     fn what_cards_yield() {
-        assert_eq!(yields(card("mouse")), "Apple x2");
-        assert_eq!(yields(card("slime")), "Onigiri and Apple");
+        let is_twice = |c: &usize| CARDS[*c].becomes[0] == CARDS[*c].becomes[1];
+        let (twice, two): (Vec<_>, Vec<_>) = (0..CARD_COUNT).partition(is_twice);
+        let names = |c: usize| CARDS[c].becomes.map(|i| ITEMS[usize::from(i)].name);
+        let [a, _] = names(twice[0]);
+        assert_eq!(yields(twice[0]), format!("{a} x2").as_str());
+        let [a, b] = names(two[0]);
+        assert_eq!(yields(two[0]), format!("{a} and {b}").as_str());
     }
 
     /// A asks, Yes to begin with; Yes takes the card for its two items.
@@ -757,7 +762,7 @@ mod tests {
             Step::Redeemed(slime)
         );
         assert_eq!(cards.count(slime), 0);
-        assert_eq!(redeeming.said, "Got Onigiri and Apple.");
+        assert_eq!(redeeming.said, format!("Got {}.", yields(slime)).as_str());
         // Rin: A twice only says No.
         redeeming.grid.cursor = rin;
         press(&mut redeeming, A, &mut cards, true);

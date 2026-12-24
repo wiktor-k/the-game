@@ -445,20 +445,28 @@ mod tests {
         }
     }
 
-    /// The pond's edges are solid only where the water is: the top half of
-    /// its top edge is grass to walk on, the corners only their corner.
+    /// A tile may be solid in part, as a pond's edges, only where the water
+    /// is: something in the way only of what's on that part.
     #[test]
-    fn pond_edges_are_partly_solid() {
-        let map = Map::new(&assets::VILLAGE);
-        let hitbox = |x, y| Rectangle::new(Point::new(x, y), Size::new(10, 7));
-        // Its top edge is row 12, from x 19 to 24.
-        let (edge, top) = (20 * TILE, 12 * TILE);
-        assert!(!map.is_blocked(&hitbox(edge + 3, top), 0));
-        assert!(map.is_blocked(&hitbox(edge + 3, top + 9), 0));
-        // The top left corner tile: free but for its bottom right corner.
-        let corner = 19 * TILE;
-        assert!(!map.is_blocked(&hitbox(corner, top + 6), 0));
-        assert!(map.is_blocked(&hitbox(corner + 6, top + 9), 0));
+    fn some_tiles_are_partly_solid() {
+        let first = assets::SHAPES.first().expect("a tile solid in part");
+        let map = Map::new(crate::fixtures::leak(MapData {
+            levels: crate::fixtures::leak([assets::Level {
+                layers: &[],
+                collision: &[2],
+                ground: 0,
+            }]),
+            width: 1,
+            height: 1,
+            ..crate::fixtures::BARE
+        }));
+        for (x, y) in (0..TILE).flat_map(|y| (0..TILE).map(move |x| (x, y))) {
+            let pixel = Rectangle::new(Point::new(x, y), Size::new(1, 1));
+            let solid = first[y as usize] & 1 << x != 0;
+            assert_eq!(map.is_blocked(&pixel, 0), solid, "{x}, {y}");
+        }
+        let all = Rectangle::new(Point::zero(), Size::new(16, 16));
+        assert!(map.is_blocked(&all, 0));
     }
 
     /// Scripts only pick fights with NPCs on their map.
@@ -478,9 +486,14 @@ mod tests {
     /// tall: there until taken, no flag or script needed.
     #[test]
     fn a_tile_holding_something_is_there_till_taken() {
-        let herb = assets::HOME.npcs.iter().find(|n| n.name == "herb").unwrap();
-        assert!(matches!(herb.sprite, Sprite::Tall([_, _])));
-        assert!(herb.unless.is_some() && herb.chest.is_none());
+        let npcs = assets::MAPS.iter().flat_map(|m| m.npcs);
+        let gives = |n: &&crate::npc::NpcDef| {
+            matches!(n.sprite, Sprite::Tall(_))
+                && (n.ops.iter()).any(|op| matches!(op, crate::npc::Op::Give(..)))
+        };
+        let mut held = npcs.filter(gives).peekable();
+        assert!(held.peek().is_some(), "none on any map");
+        assert!(held.all(|n| n.unless.is_some() && n.chest.is_none()));
     }
 
     /// Arriving through a warp must not land in a wall. It may land on

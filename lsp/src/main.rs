@@ -1182,6 +1182,10 @@ fn check(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Result<(), 
         .ok()
         .and_then(Path::to_str)
         .unwrap_or("");
+    // Made for the game's Rust tests, which say what's wrong in it.
+    if name.starts_with("src/") {
+        return Ok(());
+    }
     let mut open = open.clone();
     open.insert(path.to_path_buf(), src.to_owned());
     // Each data file, its includes in place; this one maybe among them.

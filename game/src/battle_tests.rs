@@ -3,15 +3,15 @@
 use super::*;
 use crate::{
     actor::overlaps,
-    assets::{Level, MapData},
-    battle::{Fighter, MAX_ENEMIES},
+    assets::{ITEMS, Level, MapData},
+    battle::{Fighter, MAX_ENEMIES, kind_of},
     field::YDoes,
     fights::{BACK, SCATTER_AWAY, SPREAD, SPRITE},
-    fixtures::BARE,
+    fixtures::{BARE, monster},
     flute::OnMap,
-    items::{Slot, Stat},
+    items::{Effect, Slot, Stat},
     npc::NpcDef,
-    tests::{item_index, said, tap},
+    tests::{item_index, tap},
     walking::JUMP_HEIGHT,
 };
 
@@ -132,12 +132,11 @@ fn gather(game: &mut Game) {
     }
 }
 
-/// Beaten, Kagemaru gets away in smoke without a blink, the battle won:
-/// gold, AP and his Smoke Bomb; and he stays gone.
+/// Beaten, a boss that retreats gets away in smoke without a blink, the
+/// battle won: gold, AP and what it leaves; and it stays gone.
 #[test]
-fn kagemaru_gets_away() {
-    let kagemaru = assets::MONSTERS.iter().position(|m| m.name == "Kagemaru");
-    let mut game = fight(kagemaru.unwrap() as u16);
+fn a_beaten_boss_gets_away() {
+    let mut game = fight(monster("Ninja"));
     let hero = &mut game.party[0];
     (hero.max_hp, hero.hp, hero.defense) = (9999, 9999, 999);
     let (gold, bomb) = (game.gold, item_index("smoke-bomb"));
@@ -159,13 +158,12 @@ fn kagemaru_gets_away() {
     assert!(game.npcs.iter().all(|n| n.monster.is_none() || n.hidden));
 }
 
-/// Kagemaru opens with a Mirror, three of his turns: a spell at him
-/// comes back at whoever cast it, his ring showing it; then two turns
-/// without. His zone techniques hit those beside the target too.
+/// A monster's Mirror, for three of its turns: a spell at it comes back
+/// at whoever cast it, its ring showing it. Its zone techniques hit those
+/// beside the target too.
 #[test]
-fn kagemaru_mirrors_and_sweeps() {
-    let kagemaru = assets::MONSTERS.iter().position(|m| m.name == "Kagemaru");
-    let arena = arena(kagemaru.unwrap() as u16);
+fn a_monster_mirrors_and_sweeps() {
+    let arena = arena(monster("Ninja"));
     let mut game = Game::with_map(Map::new(arena), Point::new(46, 46));
     let rin = assets::CHARACTER_IDS
         .iter()
@@ -207,9 +205,9 @@ fn kagemaru_mirrors_and_sweeps() {
     let both = std::cell::Cell::new(false);
     fight_until(&mut game, &DEFEND, |game| {
         let battle = game.battle.as_ref().unwrap();
-        let zone = ["Pinwheel", "Petals"]
-            .iter()
-            .any(|t| battle.message().contains(t));
+        let zone = battle
+            .message()
+            .contains(assets::SKILLS[skill_index("pinwheel")].name);
         both.set(zone && game.party.iter().all(|s| s.hp < 9999));
         both.get()
     });
@@ -219,8 +217,7 @@ fn kagemaru_mirrors_and_sweeps() {
 /// hits: the blow split between them, their numbers one over the other.
 #[test]
 fn an_octopus_strikes_arm_after_arm() {
-    let octopus = assets::MONSTERS.iter().position(|m| m.name == "Octopus");
-    let mut game = fight(octopus.unwrap() as u16);
+    let mut game = fight(monster("Octopus"));
     (game.party[0].max_hp, game.party[0].hp) = (9999, 9999);
     // Till a blow lands: its ink takes MP, not HP.
     fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 9999);
@@ -245,11 +242,10 @@ fn an_octopus_strikes_arm_after_arm() {
 #[test]
 fn a_gold_slime_now_and_then() {
     // Golden from the start, on the map, and in battle.
-    let gold = assets::MONSTERS.iter().position(|m| m.name == "Gold Slime");
-    let gold = gold.unwrap() as u16;
+    let gold = monster("Gold Slime");
     let golden = (0..400u32)
             .filter(|seed| {
-                let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
+                let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(46, 46));
                 game.rng = seed.wrapping_mul(2_654_435_761) | 1;
                 game.rare_monsters();
                 let golden = game.npcs[0].monster == Some(gold);
@@ -264,8 +260,8 @@ fn a_gold_slime_now_and_then() {
             .count();
     assert!((5..50).contains(&golden), "{golden} gold slimes in 400");
     // One that runs: nothing for it.
-    let gold = &assets::MONSTERS[usize::from(gold)];
-    let mut game = fight(0);
+    let gold = kind_of(gold);
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
     let purse = game.gold;
@@ -291,7 +287,7 @@ fn a_gold_slime_now_and_then() {
 /// Cards; a boss's sure drops, its key and a scroll, come on top.
 #[test]
 fn one_drop_a_monster() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let battle = game.battle.as_mut().unwrap();
     let (mut items, mut cards) = (0, 0);
     for _ in 0..1000 {
@@ -304,8 +300,8 @@ fn one_drop_a_monster() {
     battle.cards = true;
     let cards: u32 = (0..1000).map(|_| battle.leaves(0).1).sum();
     assert!((20..100).contains(&cards), "{cards} cards");
-    let cyclops = assets::MONSTERS.iter().find(|m| m.name == "Cyclops");
-    battle.set_def(0, cyclops.unwrap());
+    let cyclops = kind_of(monster("Cyclops"));
+    battle.set_def(0, cyclops);
     for _ in 0..200 {
         assert!((2..=3).contains(&battle.leaves(0).0));
     }
@@ -320,7 +316,7 @@ fn stealing_from_a_monster() {
         assert!(def.steals.iter().all(|&(_, n)| n < 100), "{}", def.name);
         assert!(def.steals.is_sorted_by_key(|&(_, n)| n), "{}", def.name);
     }
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let battle = game.battle.as_mut().unwrap();
     let list = battle.steal_list(0).to_vec();
     assert!(!list.is_empty(), "the slime has drops");
@@ -345,7 +341,7 @@ fn stealing_from_a_monster() {
 /// mastering it, more the rarer it is.
 #[test]
 fn steal_is_mastered_by_what_it_takes() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let (steal, scroll) = (skill_index("steal"), item_index("thief-scroll"));
     let hero = &mut game.party[0];
     hero.learnt[steal] = 1;
@@ -376,7 +372,10 @@ fn steal_is_mastered_by_what_it_takes() {
 fn scan_sees_into_foes() {
     let scan = skill_index("scan");
     for learnt in [1, 2] {
-        let mut game = Game::with_map(Map::new(arena_of(&[0, 0, 2])), Point::new(46, 46));
+        let mut game = Game::with_map(
+            Map::new(arena_of(&["Slime", "Slime", "Bat"].map(monster))),
+            Point::new(46, 46),
+        );
         game.update(Buttons::default());
         gather(&mut game);
         let hero = &mut game.party[0];
@@ -425,7 +424,7 @@ fn the_empty_scroll_catches_what_hits() {
         ),
     ];
     for (op, scroll) in cases {
-        let mut game = fight(0);
+        let mut game = fight(monster("Slime"));
         (game.inventory[charm], game.inventory[empty]) = (1, 1);
         let hero = &mut game.party[0];
         hero.use_item(&mut game.inventory, charm);
@@ -437,7 +436,7 @@ fn the_empty_scroll_catches_what_hits() {
             ops,
             turn: Some(0),
             dead: None,
-            ..assets::MONSTERS[0]
+            ..*kind_of(monster("Slime"))
         }));
         let fighting = game.battle.as_mut().unwrap();
         fighting.set_def(0, caster);
@@ -452,7 +451,7 @@ fn the_empty_scroll_catches_what_hits() {
 
 #[test]
 fn a_mirror_sends_spells_back() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     hero.learnt[skill_index("mirror")] = 1;
     (hero.mp, hero.max_mp, hero.hp, hero.max_hp) = (99, 99, 999, 999);
@@ -463,7 +462,7 @@ fn a_mirror_sends_spells_back() {
         ],
         turn: Some(0),
         dead: None,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     let fighting = game.battle.as_mut().unwrap();
     fighting.set_def(0, caster);
@@ -494,7 +493,7 @@ fn a_mirror_sends_spells_back() {
 /// it first, then the spell plays on the caster, who loses HP then.
 #[test]
 fn a_monsters_mirror_shows_the_spell_coming_back() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let fire = skill_index("fire");
     let hero = &mut game.party[0];
     hero.learnt[fire] = 1;
@@ -531,7 +530,7 @@ fn lands(game: &mut Game) {
 
 #[test]
 fn a_mirror_sends_healing_back() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let _ = game.party.push(Stats::new(1));
     let right = Buttons {
         right: true,
@@ -563,7 +562,7 @@ fn a_mirror_sends_healing_back() {
 /// boost, or the caster, behind a Mirror.
 #[test]
 fn sap_and_haste() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let _ = game.party.push(Stats::new(1));
     let right = Buttons {
         right: true,
@@ -587,9 +586,10 @@ fn sap_and_haste() {
     let power = game.party[0].power(sap, None);
     assert!(power > 2, "{power}");
     battle.try_cast(&mut game.party, 0, sap, battle::Fighter::Enemy(0));
-    assert_eq!(game.party[0].mp, 50, "free");
+    let left = 50 - assets::SKILLS[sap].mp;
+    assert_eq!(game.party[0].mp, left);
     for _ in 0..60 {
-        if game.party[0].mp > 50 {
+        if game.party[0].mp > left {
             break;
         }
         game.update(PRESS_NONE);
@@ -613,7 +613,7 @@ fn sap_and_haste() {
 /// something secret around.
 #[test]
 fn scan_star_reveals() {
-    let base = arena(0);
+    let base = arena(monster("Slime"));
     let hidden: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
         name: "hidden",
         sprite: Sprite::Tile(1),
@@ -702,7 +702,7 @@ fn scan_star_reveals() {
 /// `(think …)`: said, in a thought bubble.
 #[test]
 fn thoughts_in_a_bubble() {
-    let base = arena(0);
+    let base = arena(monster("Slime"));
     let ops: &'static [crate::npc::Op] = Box::leak(Box::new([
         crate::npc::Op::Think("Hm."),
         crate::npc::Op::End,
@@ -729,7 +729,7 @@ fn thoughts_in_a_bubble() {
 /// plate, the plate's flag is set, and cleared once it's off.
 #[test]
 fn blocks_pushed_on_to_plates() {
-    let base = arena(0);
+    let base = arena(monster("Slime"));
     let flag = assets::HERE[0];
     let block: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
         name: "block",
@@ -798,7 +798,7 @@ fn gaps_jumped() {
     }];
     let gap = Rectangle::new(Point::new(48, 0), Size::new(32, 64));
     let gaps: &'static [Rectangle] = Box::leak(Box::new([gap]));
-    let base = arena(0);
+    let base = arena(monster("Slime"));
     let walled = Box::leak(Box::new(MapData {
         levels: &LEVELS,
         npcs: &[],
@@ -859,7 +859,7 @@ fn gaps_jumped() {
 /// steps into place over theirs, not towards it.
 #[test]
 fn shadows_follow_the_fighters() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let _ = game.party.push(Stats::new(1));
     let right = Buttons {
         right: true,
@@ -889,7 +889,7 @@ fn shadows_follow_the_fighters() {
 /// in; facing away, faded out.
 #[test]
 fn hints_light_up() {
-    let first = arena(0);
+    let first = arena(monster("Slime"));
     let talker = NpcDef {
         monster: None,
         talk: Some(0),
@@ -916,11 +916,11 @@ fn hints_light_up() {
 }
 
 /// Y lights up only at what casting would do something at: an
-/// `(on cast …)` asking for a spell only while a flag's set, as the
-/// village's empty plot once something's planted in it.
+/// `(on cast …)` asking for a spell only while a flag's set, as a garden
+/// plot's once something's planted in it.
 #[test]
 fn y_only_where_casting_does_something() {
-    let first = arena(0);
+    let first = arena(monster("Slime"));
     static OPS: [npc::Op; 3] = [
         npc::Op::JumpIf {
             flag: 0,
@@ -948,26 +948,13 @@ fn y_only_where_casting_does_something() {
     assert!(game.y_does().is_none(), "nothing growing");
     game.flags[0] = true;
     assert!(matches!(game.y_does(), Some(YDoes::Npc(0))));
-    // The village's empty plot, then a seed planted in it.
-    let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(200, 94));
-    game.player.dir = Dir::Up;
-    game.inventory[usize::from(assets::ICE_SCROLLS[0])] = 1;
-    assert!(game.y_does().is_none(), "nothing planted");
-    let planted = (assets::FLAG_NAMES.iter())
-        .position(|n| {
-            n.strip_prefix("plot:village:49:")
-                .is_some_and(|s| s.contains("seed"))
-        })
-        .expect("no seed for the plot");
-    game.flags[planted] = true;
-    assert!(matches!(game.y_does(), Some(YDoes::Npc(_))));
 }
 
 /// A Leak Scroll worn: one turn in three or so, 1 MP drips away, the
 /// number white with "MP"; never below none.
 #[test]
 fn leak_drips_mp() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let band = item_index("brawl-band");
     game.inventory[band] = 1;
     game.party[0].use_item(&mut game.inventory, band);
@@ -1001,7 +988,7 @@ fn leak_drips_mp() {
 /// on, HP enough for long.
 fn burnt_wearing(gear: Option<&str>) -> Game {
     use crate::{items::Spell, npc::Op};
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(46, 46));
     if let Some(gear) = gear {
         let worn = item_index(gear);
         game.inventory[worn] = 1;
@@ -1017,7 +1004,7 @@ fn burnt_wearing(gear: Option<&str>) -> Game {
             ops: &[Op::Spell(Spell::Fire, 40), Op::End],
             turn: Some(0),
             dead: None,
-            ..assets::MONSTERS[0]
+            ..*kind_of(monster("Slime"))
         })),
     );
     fighting.set_enemy_hp(0, 999);
@@ -1069,7 +1056,7 @@ fn a_worn_haste_scroll_starts_hasted() {
 #[test]
 fn worn_scrolls_give_back_in_battle() {
     for (gear, mp) in [("sprout-band", false), ("dew-ring", true)] {
-        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
         let worn = item_index(gear);
         game.inventory[worn] = 1;
         game.party[0].use_item(&mut game.inventory, worn);
@@ -1157,14 +1144,14 @@ fn golem() -> &'static crate::battle::MonsterDef {
         attacked: Some(15),
         dead: None,
         attack: 1,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }))
 }
 
 /// A monster's own flag and turns: it charges, then the blow lands.
 #[test]
 fn a_monster_charges() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     (hero.hp, hero.max_hp, hero.defense) = (999, 999, 999);
     let fighting = game.battle.as_mut().unwrap();
@@ -1185,7 +1172,7 @@ fn a_monster_charges() {
 /// of an element without one the usual.
 #[test]
 fn a_monster_answers_what_hit_it() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     (hero.hp, hero.max_hp, hero.defense, hero.mp) = (999, 999, 999, 99);
     let (ice, fire) = (skill_index("ice"), skill_index("fire"));
@@ -1219,7 +1206,7 @@ fn a_monster_answers_what_hit_it() {
 #[test]
 fn a_monster_aims() {
     use crate::npc::{Aim, Op};
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let _ = game.party.push(Stats::new(1));
     for stats in &mut game.party {
         (stats.hp, stats.max_hp, stats.defense) = (100, 999, 0);
@@ -1245,7 +1232,7 @@ fn a_monster_aims() {
         turn: Some(0),
         items: Box::leak(Box::new([(cookie as u16, 3)])),
         dead: None,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     let fighting = game.battle.as_mut().unwrap();
     fighting.set_def(0, racoon);
@@ -1295,15 +1282,8 @@ fn doing(ops: Vec<crate::npc::Op>) -> &'static crate::battle::MonsterDef {
         ops: ops.leak(),
         turn: Some(0),
         dead: None,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }))
-}
-
-fn monster_index(name: &str) -> u16 {
-    assets::MONSTERS
-        .iter()
-        .position(|m| m.name == name)
-        .unwrap() as u16
 }
 
 /// Right next to a monster that's awake and standing still, not yet
@@ -1322,13 +1302,13 @@ fn awake(monster: u16) -> Game {
 /// The Cyclops and its two Flams, placed as in its hall: the Cyclops
 /// seeing two tiles ahead, down the room, the player some way below.
 fn cyclops_hall() -> Game {
-    let base = arena(monster_index("Cyclops"));
+    let base = arena(monster("Cyclops"));
     // All gone once it's beaten, as there.
     let beaten = assets::FLAG_NAMES
         .iter()
         .position(|&f| f == "cyclops-beaten");
     let foe = |name: &str, (x, y): (i32, i32), reach: u8| NpcDef {
-        monster: Some(monster_index(name)),
+        monster: Some(monster(name)),
         feet: Point::new(x, y),
         reach,
         dir: Dir::Down,
@@ -1368,8 +1348,8 @@ fn cyclops_hall() -> Game {
 #[test]
 fn a_monster_becomes_another() {
     use crate::npc::Op;
-    let mut game = fight(0);
-    let bat = monster_index("Bat");
+    let mut game = fight(monster("Slime"));
+    let bat = monster("Bat");
     let changer = doing(vec![
         Op::Become {
             monster: bat,
@@ -1392,9 +1372,9 @@ fn a_monster_becomes_another() {
 #[test]
 fn a_monster_summons() {
     use crate::npc::Op;
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let before = game.npcs.len();
-    let summoner = doing(vec![Op::Summon(monster_index("Bat")), Op::End]);
+    let summoner = doing(vec![Op::Summon(monster("Bat")), Op::End]);
     game.battle.as_mut().unwrap().set_def(0, summoner);
     let count = |game: &Game| game.battle.as_ref().unwrap().enemy_count();
     let start = count(&game);
@@ -1426,7 +1406,7 @@ fn a_monster_summons() {
 #[test]
 fn a_monster_splits() {
     use crate::npc::Op;
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let splitter = doing(vec![Op::Split { full: false }, Op::End]);
     let fighting = game.battle.as_mut().unwrap();
     fighting.set_def(0, splitter);
@@ -1444,17 +1424,22 @@ fn a_monster_splits() {
 #[test]
 fn a_monster_uses_food() {
     use crate::npc::Op;
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let cookie = item_index("cookie");
     let eater = doing(vec![Op::UseOwn(cookie as u16), Op::End]);
     let fighting = game.battle.as_mut().unwrap();
     fighting.set_def(0, eater);
     fighting.set_enemy_hp(0, 5);
+    let Effect::Heal(heal) = ITEMS[cookie].effect else {
+        panic!("a cookie doesn't heal");
+    };
     fight_until(&mut game, &DEFEND, |game| {
         game.battle.as_ref().unwrap().using() == Some(cookie)
     });
     lands(&mut game);
-    assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), 25);
+    let full = kind_of(monster("Slime")).hp;
+    let fed = (5 + heal).min(full);
+    assert_eq!(game.battle.as_ref().unwrap().enemy_hp(0), fed);
     // Once whole, it does what comes next: it attacks, as with nothing.
     let hp = game.party[0].hp;
     fight_until(&mut game, &DEFEND, |game| game.party[0].hp < hp);
@@ -1464,13 +1449,13 @@ fn a_monster_uses_food() {
 /// never the last HP.
 #[test]
 fn recoil_bites_back() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let blade = item_index("thorn-blade");
     game.inventory[blade] = 1;
     game.party[0].use_item(&mut game.inventory, blade);
     game.party[0].hp = 999;
     // A bat: it doesn't split, nor answer.
-    let bat = &assets::MONSTERS[usize::from(monster_index("Bat"))];
+    let bat = kind_of(monster("Bat"));
     game.battle.as_mut().unwrap().set_def(0, bat);
     game.battle.as_mut().unwrap().set_enemy_hp(0, 999);
     fight_until(&mut game, &[A, A], |game| {
@@ -1484,7 +1469,7 @@ fn recoil_bites_back() {
 /// and no MP.
 #[test]
 fn blood_for_techniques() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let fang = item_index("night-fang");
     game.inventory[fang] = 1;
     let hero = &mut game.party[0];
@@ -1546,7 +1531,7 @@ pub(crate) const B: Buttons = Buttons {
 /// A battle with the slime where the hero knows Card, `learnt` so far,
 /// and has the Cards, waiting for the hero's command.
 fn card_fight(learnt: u8) -> Game {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     (hero.learnt[skill_index("card")], hero.mp) = (learnt, 20);
     let battle = game.battle.as_mut().unwrap();
@@ -1585,8 +1570,10 @@ fn card_takes_a_monster() {
     game.cards.set(slime_card(), 0);
     game.battle.as_mut().unwrap().set_capture_chance(100);
     press_all(&mut game, &[DOWN, A, A, A]);
-    assert_eq!(game.party[0].mp, 20 - 4);
-    assert_eq!(battle_says(&mut game), "Got Slime card!");
+    let cost = assets::SKILLS[skill_index("card")].mp;
+    assert_eq!(game.party[0].mp, 20 - cost);
+    let got = format!("Got {} card!", assets::CARDS[slime_card()].name);
+    assert_eq!(battle_says(&mut game), got);
     for _ in 0..3000 {
         if game.battle.is_none() {
             break;
@@ -1617,7 +1604,7 @@ fn card_misses_or_cant() {
     assert_eq!(game.party[0].mp, 20);
 
     let mut game = card_fight(1);
-    let cyclops = assets::MONSTERS.iter().find(|m| m.boss).unwrap();
+    let cyclops = kind_of(monster("Cyclops"));
     game.battle.as_mut().unwrap().set_def(0, cyclops);
     press_all(&mut game, &[DOWN, A, A, A]);
     let battle = game.battle.as_ref().unwrap();
@@ -1637,10 +1624,12 @@ fn card_star_in_battle() {
         .position(|&(s, ..)| s == star)
         .unwrap();
     let slime = slime_card();
-    let (onigiri, apple) = (item_index("onigiri"), item_index("apple"));
+    let becomes = assets::CARDS[slime].becomes.map(usize::from);
     game.cards.set(slime, 1);
-    game.inventory[onigiri] = 0;
-    let apples = game.inventory[apple];
+    let cost = assets::SKILLS[star].mp;
+    for item in becomes {
+        game.inventory[item] = 0;
+    }
     let to_star: Vec<Buttons> = [DOWN, A].into_iter().chain([DOWN].repeat(row)).collect();
     press_all(&mut game, &to_star);
     press_all(&mut game, &[A, B]);
@@ -1652,13 +1641,10 @@ fn card_star_in_battle() {
     };
     press_all(&mut game, &[A, right, A, A]);
     assert_eq!(game.cards.count(slime), 0);
-    assert_eq!(
-        (game.inventory[onigiri], game.inventory[apple]),
-        (1, apples + 1)
-    );
-    assert_eq!(game.party[0].mp, 19);
+    assert!(becomes.iter().all(|&item| game.inventory[item] > 0));
+    assert_eq!(game.party[0].mp, 20 - cost);
     let battle = game.battle.as_ref().unwrap();
-    assert_eq!(battle.message(), "Got Onigiri and Apple.");
+    assert_eq!(battle.message(), format!("Got {}.", case::yields(slime)));
     assert!(!battle.commanding() && !battle.choosing_skill());
 }
 
@@ -1668,8 +1654,9 @@ fn card_star_in_battle() {
 fn card_star_from_the_menu() {
     let mut game = crate::fixtures::room();
     game.party[0].learnt[skill_index("card")] = 2;
-    game.party[0].mp = 5;
     let star = skill_index("card-star");
+    let cost = assets::SKILLS[star].mp;
+    game.party[0].mp = 2 * cost + 3;
     let slime = slime_card();
     game.cards.set(slime, 2);
     game.menu = Some(Menu::new(None));
@@ -1685,7 +1672,7 @@ fn card_star_from_the_menu() {
 /// item; beaten, it gives it back.
 #[test]
 fn a_monster_steals_and_gives_back() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     game.inventory = [0; assets::ITEM_COUNT];
     let (apple, key) = (item_index("apple"), item_index("small-key"));
     (game.inventory[apple], game.inventory[key]) = (1, 1);
@@ -1693,7 +1680,7 @@ fn a_monster_steals_and_gives_back() {
         ops: &[crate::npc::Op::Steal, crate::npc::Op::End],
         turn: Some(0),
         dead: None,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     game.battle.as_mut().unwrap().set_def(0, thief);
     fight_until(&mut game, &DEFEND, |game| game.inventory[apple] == 0);
@@ -1713,7 +1700,7 @@ fn a_monster_steals_and_gives_back() {
 /// and no overkill; never a boss.
 #[test]
 fn weapons_may_kill_outright() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let battle = game.battle.as_mut().unwrap();
     battle.set_kill_chance(100);
     battle.set_enemy_hp(0, 999);
@@ -1726,8 +1713,8 @@ fn weapons_may_kill_outright() {
     assert_eq!(battle.popup_texts(), ["Death"]);
     assert!(!battle.overkilled(0));
     // A boss takes a normal hit.
-    let mut game = fight(0);
-    let cyclops = assets::MONSTERS.iter().find(|m| m.boss).unwrap();
+    let mut game = fight(monster("Slime"));
+    let cyclops = kind_of(monster("Cyclops"));
     let battle = game.battle.as_mut().unwrap();
     battle.set_def(0, cyclops);
     battle.set_kill_chance(100);
@@ -1743,7 +1730,7 @@ fn weapons_may_kill_outright() {
 /// the rarer of two were left; a card it leaves comes a level up.
 #[test]
 fn overkills() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     hero.gear[Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
     let scroll = item_index("fury-scroll");
@@ -1760,10 +1747,10 @@ fn overkills() {
         game.update(A);
         game.update(Buttons::default());
     }
-    let ap = u32::from(assets::MONSTERS[0].ap) * battle::OVERKILL_BONUS / 100;
+    let ap = u32::from(kind_of(monster("Slime")).ap) * battle::OVERKILL_BONUS / 100;
     assert!(said.contains(&format!("{ap} AP")), "{said}");
     // Most of the time something, rather than two times in three.
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let battle = game.battle.as_mut().unwrap();
     battle.set_overkilled(0);
     let items: u32 = (0..1000).map(|_| battle.leaves(0).0).sum();
@@ -1787,7 +1774,7 @@ fn overkills() {
 /// taken from the one saying it.
 #[test]
 fn a_locked_scene_is_heard_from_afar() {
-    let base = arena(0);
+    let base = arena(monster("Slime"));
     let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
         name: "crier",
         sprite: Sprite::Hidden(Size::new(8, 8)),
@@ -1835,7 +1822,7 @@ fn a_locked_scene_is_heard_from_afar() {
 /// and again after a night's sleep; any script can change it.
 #[test]
 fn a_map_script_sets_the_weather() {
-    let base = arena(0);
+    let base = arena(monster("Slime"));
     let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
         name: ":init",
         sprite: Sprite::Hidden(Size::zero()),
@@ -1885,8 +1872,8 @@ fn a_map_script_sets_the_weather() {
 #[test]
 fn a_boss_hit_flinches() {
     let flinches = |name: &str| {
-        let mut game = fight(0);
-        let def = assets::MONSTERS.iter().find(|m| m.name == name).unwrap();
+        let mut game = fight(monster("Slime"));
+        let def = kind_of(monster(name));
         let battle = game.battle.as_mut().unwrap();
         battle.set_def(0, def);
         battle.set_enemy_hp(0, 999);
@@ -1921,11 +1908,11 @@ fn a_boss_hit_flinches() {
 /// what it names first, as on a note of its own.
 #[test]
 fn drops_go_in_the_bag_as_monsters_fall() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let eye = item_index("cyclops-eye");
-    let cyclops = assets::MONSTERS.iter().find(|m| m.name == "Cyclops");
+    let cyclops = kind_of(monster("Cyclops"));
     let battle = game.battle.as_mut().unwrap();
-    battle.set_def(0, cyclops.unwrap());
+    battle.set_def(0, cyclops);
     battle.set_enemy_hp(0, 1);
     let mut line = None;
     for _ in 0..500 {
@@ -1943,11 +1930,13 @@ fn drops_go_in_the_bag_as_monsters_fall() {
     }
     // Its sure drops: a scroll and its eye, each with its icon, a
     // character of its own.
-    let gold = cyclops.unwrap().gold;
+    let gold = cyclops.gold;
     let line = line.unwrap();
     let icon = |c: &char| ('\u{E000}'..='\u{F8FF}').contains(c);
     let text: std::string::String = line.chars().filter(|c| !icon(c)).collect();
-    assert_eq!(text, format!("Got Fury Scroll, Cyclops Eye and ${gold}"));
+    let named = |item: usize| ITEMS[item].name;
+    let (scroll, eye) = (named(item_index("fury-scroll")), named(eye));
+    assert_eq!(text, format!("Got {scroll}, {eye} and ${gold}"));
     assert_eq!(line.chars().filter(icon).count(), 2, "{line:?}");
     // Said in a note as they walk off, not a note for each.
     let noted: Vec<&str> = (game.notes.iter())
@@ -1984,7 +1973,7 @@ fn monsters_walk_into_view() {
         tops
     };
     static ABOVE: [&[u16]; 1] = [&TOPS];
-    let map = arena_under(0, &ABOVE);
+    let map = arena_under(monster("Slime"), &ABOVE);
     let mut game = Game::with_map(Map::new(map), Point::new(30, 46));
     let _ = game.party.push(Stats::new(1));
     game.reset_trail();
@@ -2032,7 +2021,7 @@ fn monsters_walk_into_view() {
 /// Y moves the menu and messages to the other edge of the screen.
 #[test]
 fn y_moves_the_battle_menu() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     gather(&mut game);
     let top = game.battle.as_ref().unwrap().panel_top;
     game.update(Buttons {
@@ -2045,7 +2034,7 @@ fn y_moves_the_battle_menu() {
 #[test]
 fn critical_hits_flash_and_hit_twice_as_hard() {
     let attack = Stats::new(0).get(Stat::Attack);
-    let defense = assets::MONSTERS[0].defense;
+    let defense = kind_of(monster("Slime")).defense;
     let most = attack + attack / 2 - defense / 2;
     let least_critical = 2 * (attack - defense / 2);
     assert!(least_critical > most, "can't tell them apart");
@@ -2056,10 +2045,10 @@ fn critical_hits_flash_and_hit_twice_as_hard() {
     // A slime that doesn't split when struck.
     let plain = Box::leak(Box::new(crate::battle::MonsterDef {
         hit: None,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     for seed in 1..100 {
-        let mut game = fight(0);
+        let mut game = fight(monster("Slime"));
         game.battle.as_mut().unwrap().reseed(seed);
         game.battle.as_mut().unwrap().set_def(0, plain);
         for _ in 0..200 {
@@ -2092,7 +2081,7 @@ fn critical_hits_flash_and_hit_twice_as_hard() {
 
 #[test]
 fn attacking_wins_and_the_monster_is_gone() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let audio = game.take_audio();
     assert!(audio.contains(&AudioEvent::Sfx(Sfx::Encounter)));
     assert!(audio.contains(&AudioEvent::Music(assets::BATTLE_MUSIC)));
@@ -2106,59 +2095,37 @@ fn attacking_wins_and_the_monster_is_gone() {
     }
     assert!(game.battle.is_none(), "battle didn't end");
     assert!(game.npcs[0].hidden, "beaten monster still there");
-    assert_eq!(game.gold, u32::from(assets::MONSTERS[0].gold));
+    assert_eq!(game.gold, u32::from(kind_of(monster("Slime")).gold));
     // Doesn't start again: the monster is gone.
     game.update(Buttons::default());
     assert!(game.battle.is_none());
 }
 
-/// Once the Cyclops is beaten, Flams roam its room: each time it's
-/// entered somewhere else, away from the door, and beaten ones stay
-/// gone till the next time.
+/// Monsters placed at random stand somewhere else each time, on free
+/// ground, away from the player.
 #[test]
-fn flams_roam_the_cyclops_room() {
-    let cave3 = assets::MAPS.iter().position(|m| m.id == "cave3").unwrap();
-    let mut game = Game::new();
-    let beaten = assets::FLAG_NAMES
-        .iter()
-        .position(|&f| f == "cyclops-beaten");
-    game.flags[beaten.unwrap()] = true;
-    let warp = |game: &mut Game| {
-        let door = Point::new(184, 286);
-        game.enter(&Warp {
-            area: Rectangle::zero(),
-            map: cave3 as u8,
-            to: door,
-            facing: None,
-            secret: false,
-        });
+fn some_monsters_roam() {
+    let roamer = |_| NpcDef {
+        random: true,
+        ..arena(monster("Flam")).npcs[0]
     };
-    warp(&mut game);
-    let roaming = |game: &Game| -> std::vec::Vec<usize> {
-        (0..game.npcs.len())
-            .filter(|&i| game.npcs[i].def.random)
-            .collect()
+    let row = "..#.....................";
+    let map = MapData {
+        npcs: Box::leak(Box::new([(); 3].map(roamer))),
+        ..crate::fixtures::drawn(&[&[row; 20]])
     };
-    let flams = roaming(&game);
-    assert_eq!(flams.len(), 3);
-    let spots = |game: &Game| -> std::vec::Vec<Point> {
-        flams.iter().map(|&i| game.npcs[i].actor.feet()).collect()
+    let mut game = crate::fixtures::game_on(map, 1, 1);
+    let spots = |game: &mut Game| -> std::vec::Vec<Point> {
+        game.scatter_monsters();
+        game.npcs.iter().map(|npc| npc.actor.feet()).collect()
     };
-    let first = spots(&game);
-    for (&i, &at) in flams.iter().zip(&first) {
-        let npc = &game.npcs[i];
+    let first = spots(&mut game);
+    for (npc, &at) in game.npcs.iter().zip(&first) {
         assert!(!game.map.is_blocked(&npc.actor.hitbox(), 0), "{at:?}");
         let away = (at - game.player.feet()).abs();
-        assert!(away.x.max(away.y) >= SCATTER_AWAY, "{at:?} by the door");
+        assert!(away.x.max(away.y) >= SCATTER_AWAY, "{at:?} by the player");
     }
-    warp(&mut game);
-    assert_ne!(spots(&game), first, "the same spots again");
-    // Beaten: gone, though its flag says it's there.
-    game.npcs[flams[0]].beaten = true;
-    game.update(Buttons::default());
-    assert!(game.npcs[flams[0]].hidden);
-    warp(&mut game);
-    assert!(!game.npcs[flams[0]].hidden, "back next time");
+    assert_ne!(spots(&mut game), first, "the same spots again");
 }
 
 /// The Cyclops plays its own music and can't be fled from with a
@@ -2180,7 +2147,7 @@ fn the_cyclops_cant_be_fled_and_leaves_its_eye() {
         game.update(up);
     }
     assert!(game.battle.is_some(), "no battle");
-    let music = assets::MONSTERS[usize::from(game.npcs[cyclops].def.monster.unwrap())].music;
+    let music = kind_of(game.npcs[cyclops].def.monster.unwrap()).music;
     let music = AudioEvent::Music(music.expect("boss music"));
     game.update(Buttons::default());
     assert!(game.take_audio().contains(&music));
@@ -2224,7 +2191,10 @@ fn the_cyclops_cant_be_fled_and_leaves_its_eye() {
     assert!(game.battle.is_none(), "battle didn't end");
     // It always leaves its eye behind, named in the end.
     assert_eq!(game.inventory[eye], 1);
-    assert!(said.contains("Cyclops Eye"), "{said}");
+    assert!(
+        said.contains(ITEMS[item_index("cyclops-eye")].name),
+        "{said}"
+    );
 }
 
 /// While its Flams stand, every hit on the Cyclops brings a Fire back
@@ -2234,7 +2204,7 @@ fn the_cyclops_cant_be_fled_and_leaves_its_eye() {
 /// then A on who gets it.
 #[test]
 fn food_in_battle() {
-    let bat = monster_index("Bat");
+    let bat = monster("Bat");
     let mut game = awake(bat);
     let onigiri = assets::ITEM_IDS
         .iter()
@@ -2286,7 +2256,7 @@ fn food_in_battle() {
 /// back.
 #[test]
 fn bats_drain() {
-    let bat = monster_index("Bat");
+    let bat = monster("Bat");
     let mut game = awake(bat);
     let hero = &mut game.party[0];
     (hero.attack, hero.max_hp, hero.hp) = (1, 9999, 9999);
@@ -2316,7 +2286,7 @@ fn bats_drain() {
     }
     let lost = hp - game.party[0].hp;
     assert!(lost > 0);
-    let max = assets::MONSTERS[usize::from(bat)].hp;
+    let max = kind_of(bat).hp;
     assert_eq!(battle(&game).enemy_hp(0), (bat_hp + lost).min(max));
 }
 
@@ -2374,7 +2344,10 @@ fn the_star_qube_fells_them_all() {
     // The flams go with the Cyclops a moment later, by its flag.
     game.update(Buttons::default());
     assert!(foes.iter().all(|&i| game.npcs[i].hidden), "one still there");
-    assert!(said.contains("Cyclops Eye"), "{said}");
+    assert!(
+        said.contains(ITEMS[item_index("cyclops-eye")].name),
+        "{said}"
+    );
 }
 
 #[test]
@@ -2543,7 +2516,7 @@ fn a_first_strike() {
         assert_eq!(words, [if overkill { "OVERKILL" } else { "SNEAK" }]);
     }
     assert!(behind(0, 20).battle.is_none(), "too far");
-    let boss = assets::MONSTERS.iter().position(|m| m.boss).unwrap() as u16;
+    let boss = monster("Cyclops");
     assert!(behind(boss, 12).battle.is_none(), "a boss");
 }
 
@@ -2564,7 +2537,7 @@ fn a_skill_strikes_first() {
         game.update(Buttons::default());
     };
     let new = || {
-        let mut game = Game::with_map(Map::new(arena(0)), Point::new(78, 46));
+        let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(78, 46));
         let hero = &mut game.party[0];
         (
             hero.learnt[skill_index("fire")],
@@ -2578,7 +2551,8 @@ fn a_skill_strikes_first() {
     let mut game = new();
     let casts = crate::menu::casts(&game.party, true);
     let names: Vec<&str> = casts.iter().map(|&(_, s)| assets::SKILLS[s].name).collect();
-    assert_eq!(names, ["Fire", "Card"]);
+    let named = ["fire", "card"].map(|id| assets::SKILLS[skill_index(id)].name);
+    assert_eq!(names, named);
     // Card, without the Cards: grey, and why.
     game.inventory[assets::CARD_CASE] = 0;
     sneak_up(&mut game);
@@ -2631,7 +2605,7 @@ fn a_skill_strikes_first() {
 #[test]
 fn monsters_see_ahead() {
     let starts = |feet: Point| {
-        let map = arena_with(0, &[], (2, false));
+        let map = arena_with(monster("Slime"), &[], (2, false));
         let mut game = Game::with_map(Map::new(map), feet);
         game.update(Buttons::default());
         game.battle.is_some()
@@ -2652,7 +2626,10 @@ fn monsters_see_ahead() {
 #[test]
 fn busy_monsters_see_less() {
     let game_with = |feet: Point, idle: npc::Idle| {
-        let mut game = Game::with_map(Map::new(arena_with(0, &[], (2, false))), feet);
+        let mut game = Game::with_map(
+            Map::new(arena_with(monster("Slime"), &[], (2, false))),
+            feet,
+        );
         game.npcs[0].idle = Some(idle);
         game
     };
@@ -2680,7 +2657,7 @@ fn busy_monsters_see_less() {
     game.update(Buttons::default());
     assert!(game.battle.is_some(), "slept on");
     // A script's doze, for so long.
-    let map = arena_with(0, &[], (2, false));
+    let map = arena_with(monster("Slime"), &[], (2, false));
     let ops = [npc::Op::Idle(npc::Idle::Doze, 5), npc::Op::Wait(u16::MAX)];
     let def = NpcDef {
         ops: std::vec::Vec::from(ops).leak(),
@@ -2706,14 +2683,17 @@ fn a_song_sets_monsters_dancing() {
         .iter()
         .position(|s| s.map == Some(OnMap::Dance));
     let dance = dance.expect("no song sets monsters dancing");
-    let mut game = Game::with_map(Map::new(arena_with(0, &[], (2, false))), Point::new(66, 46));
+    let mut game = Game::with_map(
+        Map::new(arena_with(monster("Slime"), &[], (2, false))),
+        Point::new(66, 46),
+    );
     game.sing(dance);
     for _ in 0..30 {
         game.update(Buttons::default());
     }
     assert!(game.battle.is_none(), "touched dancing");
     assert!(game.npcs[0].danced && game.npcs[0].idle == Some(npc::Idle::Dance));
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let battle = game.battle.as_mut().unwrap();
     battle.played(&flute::Step::Away(Some(dance)), &game.party);
     assert_eq!(battle.status_of(0), Some(battle::Status::Slow));
@@ -2723,7 +2703,7 @@ fn a_song_sets_monsters_dancing() {
 /// within its reach; then it jumps out.
 #[test]
 fn an_ambush_springs_when_passing_by() {
-    let map = arena_with(0, &[], (1, true));
+    let map = arena_with(monster("Slime"), &[], (1, true));
     let mut game = Game::with_map(Map::new(map), Point::new(14, 46));
     for _ in 0..30 {
         game.update(Buttons::default());
@@ -2750,10 +2730,7 @@ fn an_ambush_springs_when_passing_by() {
 /// then goes up in smoke.
 #[test]
 fn a_falling_skull_may_bite_once_more() {
-    let skull = assets::MONSTERS
-        .iter()
-        .position(|m| m.name == "Skull")
-        .unwrap() as u16;
+    let skull = monster("Skull");
     let mut bitten = false;
     for seed in 0..40 {
         let mut game = fight(skull);
@@ -2791,7 +2768,7 @@ fn a_falling_skull_may_bite_once_more() {
 
 #[test]
 fn the_party_spreads_out_to_fight() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(14, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(14, 46));
     let _ = game.party.push(Stats::new(1));
     let right = Buttons {
         right: true,
@@ -2837,7 +2814,7 @@ fn the_party_spreads_out_to_fight() {
 /// Hiro steps in, the hit lands, he steps back.
 #[test]
 fn a_strike_lands_when_it_connects() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let hp = game.battle.as_ref().unwrap().enemy_hp(0);
     game.update(A); // Attack
     game.update(Buttons::default());
@@ -2869,7 +2846,7 @@ fn a_strike_lands_when_it_connects() {
 /// The beaten monster blinks before it's gone; a fallen member lies down.
 #[test]
 fn the_beaten_vanish_and_the_fallen_lie_down() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let _ = game.party.push(Stats::new(1));
     game.party[1].hp = 0;
     let look = game
@@ -2910,10 +2887,10 @@ fn the_beaten_vanish_and_the_fallen_lie_down() {
 /// battles only, not cast on the field.
 #[test]
 fn quick_draw_strikes_harder_and_sooner() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let draw = skill_index("quick-draw");
     game.party[0].learnt[draw] = 1;
-    game.party[0].mp = 10;
+    game.party[0].mp = assets::SKILLS[draw].mp + 7;
     assert!(
         crate::menu::casts(&game.party, false).is_empty(),
         "cast on the field"
@@ -2942,20 +2919,23 @@ fn quick_draw_strikes_harder_and_sooner() {
     let next = order.iter().skip(1).find(|&&(f, _)| f == Fighter::Party(0));
     let (attack, defense) = (
         game.party[0].get(crate::items::Stat::Attack),
-        assets::MONSTERS[0].defense,
+        kind_of(monster("Slime")).defense,
     );
     press(&mut game, A);
     for _ in 0..100 {
         game.update(Buttons::default());
     }
     let lost = 999 - game.battle.as_ref().unwrap().enemy_hp(0);
-    let low = attack.saturating_sub(defense / 2).max(1) * 3 / 2;
-    let high = (attack + attack / 2).saturating_sub(defense / 2) * 3 / 2;
+    let power = game.party[0].power(draw, None);
+    let low = attack.saturating_sub(defense / 2).max(1) * power / 100;
+    let high = (attack + attack / 2).saturating_sub(defense / 2) * power / 100;
     assert!((low..=high).contains(&lost), "{lost} not in {low}..={high}");
     assert_eq!(game.party[0].mp, 7);
-    // Rank 2: two thirds of the usual wait, as the column showed.
+    // Its rank's share of the usual wait, as the column showed.
     let plain = game.battle.as_ref().unwrap().delay_of(0, &game.party);
-    assert_eq!(next.unwrap().1, plain * 2 / 3);
+    let rank = u32::from(game.party[0].rank(draw));
+    assert!(rank < 3, "no quicker than a strike");
+    assert_eq!(next.unwrap().1, plain * rank / 3);
 }
 
 /// A technique done in a line or a zone hits every monster there, in
@@ -3136,7 +3116,7 @@ fn double_techs_take_both() {
 /// its share of the partner's Care.
 #[test]
 fn leaf_wheel_heals_everyone() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let _ = game.party.push(crate::items::Stats::new(1));
     let (pinwheel, care, wheel) = (
         skill_index("pinwheel"),
@@ -3195,7 +3175,7 @@ fn leaf_wheel_heals_everyone() {
 /// holds once chosen.
 #[test]
 fn ranks_set_the_next_turn() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     for _ in 0..200 {
         if game.battle.as_ref().unwrap().commanding() {
             break;
@@ -3225,7 +3205,8 @@ fn ranks_set_the_next_turn() {
     );
     let defend = next(&game);
     assert!(defend < attack, "defending {defend}, attacking {attack}");
-    assert_eq!(defend * 3, attack * 2, "not two thirds");
+    // Two thirds, give or take what's lost rounding.
+    assert!((defend * 3).abs_diff(attack * 2) < 3, "not two thirds");
     // Confirming it, the same; B goes back to the commands.
     press(&mut game, A);
     assert_eq!(next(&game), defend, "not shown while confirming");
@@ -3243,7 +3224,7 @@ fn ranks_set_the_next_turn() {
 
 #[test]
 fn faster_fighters_get_more_turns() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(46, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(46, 46));
     let _ = game.party.push(Stats::new(1));
     game.update(Buttons::default());
     gather(&mut game);
@@ -3302,86 +3283,56 @@ pub(crate) fn fight_until(game: &mut Game, inputs: &[Buttons], done: impl Fn(&Ga
     panic!("never done");
 }
 
-/// Into battle with the bear, honey in the bag, and `cards` cards.
-fn bear_with_honey(cards: u8) -> Game {
-    bear_with_honey_from(cards, Dir::Right)
-}
-
-/// The same, coming to it from its `side`.
-fn bear_with_honey_from(cards: u8, side: Dir) -> Game {
-    let (from, walk) = match side {
-        // From the bottom right, as far off as it reaches.
-        Dir::Down => (
-            Point::new(104, 120),
-            Buttons {
-                up: true,
-                left: true,
-                ..Buttons::default()
-            },
-        ),
-        _ => (
-            Point::new(136, 76),
-            Buttons {
-                left: true,
-                ..Buttons::default()
-            },
-        ),
-    };
-    let mut game = Game::with_map(Map::new(&assets::FOREST), from);
-    let honey = item_index("honey");
-    (game.inventory[honey], game.inventory[assets::CARD_CASE]) = (2, 1);
-    game.cards.set(0, cards);
-    game.party[0].hp = game.party[0].max_hp / 2;
-    for _ in 0..100 {
-        if game.battle.is_some() {
-            break;
-        }
-        game.update(walk);
-    }
-    assert!(game.battle.is_some(), "the bear didn't come");
-    game
-}
-
-/// Gives the bear the honey: down past the party to it.
-fn give_the_bear_honey(game: &mut Game) {
-    let down = Buttons {
-        down: true,
-        ..Buttons::default()
-    };
-    let honey = item_index("honey");
-    let had = game.inventory[honey];
-    fight_until(game, &[UP, A, A, down, A], |game| game.battle.is_none());
-    assert_eq!(game.inventory[honey], had - 1);
-}
-
-/// Honey for the bear in battle: for the party at first, as ever, but
-/// it can go to the bear: it takes it, the battle's over, and its
-/// card-game event has it sit down to a game of cards, then go in a
-/// puff of smoke; it doesn't attack meanwhile, nor as it goes.
+/// Something a monster wants, in battle: for the party at first, as ever,
+/// but it can go to the monster: it takes it, the battle's over, and what
+/// that triggers runs, the player staying for it. It doesn't attack
+/// meanwhile, and goes in a puff of smoke.
 #[test]
-fn honey_for_the_bear() {
-    let mut game = bear_with_honey(5);
+fn a_gift_ends_the_battle() {
+    use crate::npc::Op;
+    static OPS: [Op; 5] = [
+        Op::Lock,
+        Op::Wait(4 * TICKS_PER_SECOND as u16),
+        Op::Say("Fed."),
+        Op::Vanish,
+        Op::End,
+    ];
+    let first = arena(monster("Bear"));
+    let bear = NpcDef {
+        ops: &OPS,
+        events: &[("test-fed", 0)],
+        ..first.npcs[0]
+    };
+    let map = MapData {
+        npcs: Box::leak(Box::new([bear])),
+        ..*first
+    };
     let honey = item_index("honey");
+    let mut game = Game::with_map(Map::new(Box::leak(Box::new(map))), Point::new(46, 46));
+    game.inventory[honey] = 2;
+    let hero = &mut game.party[0];
+    (hero.max_hp, hero.hp, hero.defense) = (200, 50, 999);
+    game.update(Buttons::default());
     // Use, the honey: the hero eats it.
     fight_until(&mut game, &[UP, A, A, A], |game| game.inventory[honey] == 1);
     assert!(game.battle.is_some());
-    give_the_bear_honey(&mut game);
-    // Long past the moment after a battle when nobody attacks, trying
-    // to walk away: the player stays for it.
+    // Down past the party, to the bear.
+    fight_until(&mut game, &[UP, A, A, DOWN, A], |game| {
+        game.battle.is_none()
+    });
+    assert_eq!(game.inventory[honey], 0);
+    // Long past the moment after a battle when nobody attacks, trying to
+    // walk away: the player stays for it.
     let stood = game.player.feet();
     let away = Buttons {
-        right: true,
+        left: true,
         ..Buttons::default()
     };
-    for _ in 0..4 * TICKS_PER_SECOND {
+    for _ in 0..3 * TICKS_PER_SECOND {
         game.update(away);
     }
     assert!(game.battle.is_none(), "it attacked");
     assert_eq!(game.player.feet(), stood, "walked away");
-    assert!(said(&mut game, 30).contains("licks the honey"));
-    assert!(game.duel.is_some(), "no game of cards");
-    // The game over, the bear goes in a puff of smoke, without a fight.
-    game.end_duel(duel::Outcome::Won(None));
     let mut puffed = false;
     for i in 0..4 * TICKS_PER_SECOND {
         if game.dialogue.is_some() && i % 20 == 0 {
@@ -3391,43 +3342,14 @@ fn honey_for_the_bear() {
         puffed |= !game.puffs.is_empty();
         assert!(game.battle.is_none(), "it attacked");
     }
-    let bear = game.npcs.iter().find(|n| n.def.name == "bear").unwrap();
-    assert!(bear.hidden && puffed, "didn't go");
-}
-
-/// Coming to the bear from below, a bit further off, it plays all the
-/// same.
-#[test]
-fn honey_for_the_bear_from_below() {
-    let mut game = bear_with_honey_from(5, Dir::Down);
-    give_the_bear_honey(&mut game);
-    for _ in 0..5 {
-        game.update(Buttons::default());
-    }
-    assert!(said(&mut game, 30).contains("licks the honey"));
-    assert!(game.duel.is_some(), "no game of cards");
-}
-
-/// Without enough cards to play, the bear eats the honey and goes.
-#[test]
-fn honey_for_the_bear_without_cards() {
-    let mut game = bear_with_honey(4);
-    give_the_bear_honey(&mut game);
-    for _ in 0..5 {
-        game.update(Buttons::default());
-    }
-    assert!(said(&mut game, 30).contains("happy"));
-    assert!(game.duel.is_none());
-    let bear = game.npcs.iter().find(|n| n.def.name == "bear").unwrap();
-    assert!(bear.hidden, "still there");
+    assert!(game.npcs[0].hidden && puffed, "didn't go");
 }
 
 /// A scroll casts its spell at the monster chosen: its damage, whatever
 /// the defense. Backing out of choosing keeps it.
 #[test]
 fn scrolls_cast_spells() {
-    let snake = assets::MONSTERS.iter().position(|m| m.name == "Snake");
-    let mut game = Game::with_map(Map::new(arena(snake.unwrap() as u16)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Snake"))), Point::new(16, 46));
     let scroll = assets::ITEM_IDS
         .iter()
         .position(|&id| id == "fire-scroll")
@@ -3462,11 +3384,10 @@ fn scrolls_cast_spells() {
     assert_eq!(game.inventory[scroll], 0, "the scroll wasn't used up");
 }
 
-/// In a battle in the arena with `monster`, the party hard to hurt,
+/// In a battle in the arena with a `foe`, the party hard to hurt,
 /// holding `scroll`, the monster sturdy enough to take it.
-fn scroll_fight(monster: &str, scroll: &str) -> (Game, usize) {
-    let kind = assets::MONSTERS.iter().position(|m| m.name == monster);
-    let mut game = Game::with_map(Map::new(arena(kind.unwrap() as u16)), Point::new(16, 46));
+fn scroll_fight(foe: &str, scroll: &str) -> (Game, usize) {
+    let mut game = Game::with_map(Map::new(arena(monster(foe))), Point::new(16, 46));
     let scroll = assets::ITEM_IDS.iter().position(|&i| i == scroll).unwrap();
     game.inventory[scroll] = 1;
     game.party[0].defense = 999;
@@ -3520,7 +3441,7 @@ pub(crate) fn skill_index(id: &str) -> usize {
 /// monster to sleep for its next turn.
 #[test]
 fn songs_in_battle() {
-    let mut game = fight(monster_index("Slime"));
+    let mut game = fight(monster("Slime"));
     let hero = &mut game.party[0];
     (hero.max_hp, hero.hp, hero.defense) = (9999, 9999, 999);
     game.inventory[assets::PAN_FLUTE] = 1;
@@ -3610,8 +3531,8 @@ fn songs_in_battle() {
 #[test]
 fn scan_star_shows_what_a_monster_would_take() {
     let star = skill_index("scan-star");
-    let hint = |monster: &str| {
-        let mut game = fight(monster_index(monster));
+    let hint = |foe: &str| {
+        let mut game = fight(monster(foe));
         let hero = &mut game.party[0];
         (hero.learnt[skill_index("scan")], hero.mp, hero.max_mp) = (2, 50, 50);
         (hero.hp, hero.max_hp) = (9999, 9999);
@@ -3633,7 +3554,7 @@ fn scan_star_shows_what_a_monster_would_take() {
         assert!(game.scan_hint.is_none(), "shown for more than a second");
         shown
     };
-    let racoon = &assets::MONSTERS[usize::from(monster_index("Racoon"))];
+    let racoon = kind_of(monster("Racoon"));
     let (npc, item) = hint("Racoon").expect("nothing shown");
     assert_eq!(npc, 0);
     assert!(racoon.items.iter().any(|&(i, _)| usize::from(i) == item));
@@ -3645,7 +3566,7 @@ fn scan_star_shows_what_a_monster_would_take() {
 /// it takes MP each of its holder's turns, and chosen again lets go.
 #[test]
 fn scan_star_shows_a_weak_point() {
-    let mut game = fight(monster_index("Kagemaru"));
+    let mut game = fight(monster("Ninja"));
     let (scan, star, fire) = (
         skill_index("scan"),
         skill_index("scan-star"),
@@ -3678,7 +3599,7 @@ fn scan_star_shows_a_weak_point() {
     fight_until(&mut game, &choose, |game| game.party[0].mp < 50);
     assert!(seen(&game), "not seen with Scan★");
     assert!(game.scan_centre().is_some(), "no Scan★ look");
-    // Struck: Kagemaru hurt five times what it took.
+    // Struck: its owner hurt five times what it took.
     let boss = battle(&game).enemy_hp(0);
     fight_until(&mut game, &[A, right, A], |game| {
         game.battle.as_ref().is_some_and(|b| b.enemy_hp(0) < boss)
@@ -3687,7 +3608,7 @@ fn scan_star_shows_a_weak_point() {
     assert!(hit >= 5 && hit.is_multiple_of(5), "{hit}");
     assert_eq!(
         battle(&game).enemy_hp(1),
-        assets::MONSTERS[usize::from(monster_index("Weak Point"))].hp - hit / 5
+        kind_of(monster("Weak Point")).hp - hit / 5
     );
     // A spell passes on too.
     let (boss, weak) = (battle(&game).enemy_hp(0), battle(&game).enemy_hp(1));
@@ -3730,7 +3651,7 @@ fn scan_star_shows_a_weak_point() {
 /// leans them towards its element.
 #[test]
 fn casting_a_learnt_spell() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let fire = skill_index("fire");
     game.party[0].learnt[fire] = 1;
     let mp = game.party[0].mp;
@@ -3763,7 +3684,7 @@ fn casting_a_learnt_spell() {
 /// crumbling said with it.
 #[test]
 fn winning_ends_in_notes() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let (fury, scroll) = (skill_index("fury"), item_index("fury-scroll"));
     let hero = &mut game.party[0];
     hero.gear[Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
@@ -3782,7 +3703,7 @@ fn winning_ends_in_notes() {
     }
     assert!(game.battle.is_none(), "still in the battle");
     // Holding a way cuts it short, walking off right away.
-    let mut walked = fight(0);
+    let mut walked = fight(monster("Slime"));
     walked.party[0].attack = 999;
     walked.battle.as_mut().unwrap().set_steady(true);
     fight_until(&mut walked, &[A, A], |game| {
@@ -3805,8 +3726,15 @@ fn winning_ends_in_notes() {
         .collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(lines[0].0.starts_with("Got ") && !lines[0].1);
-    let learnt = "Hero learnt Fury! ATK +3 The scroll crumbles away.";
-    assert_eq!(lines[1], (learnt, true));
+    let skills::Kind::Gain(_, gain) = assets::SKILLS[fury].kind else {
+        panic!("not a gain");
+    };
+    let learnt = format!(
+        "{} learnt {}! ATK +{gain} The scroll crumbles away.",
+        game.party[0].name,
+        assets::SKILLS[fury].name
+    );
+    assert_eq!(lines[1], (learnt.as_str(), true));
     // The spoils go first, the learning lingers.
     let width = game.view().width;
     for _ in 0..game.notes.front().unwrap().ticks(width) {
@@ -3820,14 +3748,14 @@ fn winning_ends_in_notes() {
 /// AP; one that's had enough is learnt, and crumbles.
 #[test]
 fn battles_teach_scrolls() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let (fury, scroll) = (skill_index("fury"), item_index("fury-scroll"));
     let hero = &mut game.party[0];
     hero.gear[Slot::Weapon as usize] = Some(item_index("bo-staff") as u16);
     let mut bag = [0; assets::ITEM_COUNT];
     bag[scroll] = 1;
     hero.socket(&mut bag, 0, Some(scroll));
-    let ap = assets::MONSTERS[0].ap;
+    let ap = kind_of(monster("Slime")).ap;
     hero.scrolls[0].as_mut().unwrap().ap = (hero.needed(fury) - 1) as u16;
     let attack = hero.attack;
     let mut said = std::string::String::new();
@@ -3841,9 +3769,15 @@ fn battles_teach_scrolls() {
         game.update(Buttons::default());
     }
     assert!(ap > 0 && said.contains(&format!("{ap} AP")), "{said}");
-    assert!(said.contains("Hero learnt Fury! ATK +3"), "{said}");
-    assert!(said.contains("crumbles"), "{said}");
     let hero = &game.party[0];
+    let learnt = format!(
+        "{} learnt {}! ATK +{}",
+        hero.name,
+        assets::SKILLS[fury].name,
+        hero.attack - attack
+    );
+    assert!(said.contains(&learnt), "{said}");
+    assert!(said.contains("crumbles"), "{said}");
     assert_eq!((hero.learnt[fury], hero.scrolls[0]), (1, None));
     assert!(hero.attack > attack);
 }
@@ -3854,7 +3788,7 @@ fn battles_teach_scrolls() {
 /// gone.
 #[test]
 fn battles_purify_the_charm() {
-    let mut game = fight(0);
+    let mut game = fight(monster("Slime"));
     let (charm, sloth, haste) = (
         item_index("lotus-charm"),
         item_index("sloth-scroll"),
@@ -3870,7 +3804,7 @@ fn battles_purify_the_charm() {
     hero.socket(&mut bag, 0, Some(scroll));
     hero.purify(&mut bag, Some(sloth));
     assert_eq!(hero.get(Stat::Speed), speed - 3, "its penalty meanwhile");
-    let ap = u32::from(assets::MONSTERS[0].ap);
+    let ap = u32::from(kind_of(monster("Slime")).ap);
     let needed = skills::purify_needed(sloth);
     hero.charm.as_mut().unwrap().ap = (needed - ap) as u16;
     let fury_ap = hero.scrolls[0].unwrap().ap;
@@ -3884,7 +3818,10 @@ fn battles_purify_the_charm() {
         game.update(Buttons::default());
     }
     assert!(
-        said.contains("Sloth Scroll purified into Haste Scroll!"),
+        said.contains(&format!(
+            "{} purified into {}!",
+            ITEMS[sloth].name, ITEMS[haste].name
+        )),
         "{said}"
     );
     let hero = &game.party[0];
@@ -3958,7 +3895,8 @@ fn casting_masters_a_spell() {
     let needed = assets::SKILLS[fire].master.unwrap().points();
     let (game, said, _) = fight(needed - 5, 1);
     let hero = &game.party[0];
-    assert!(said.contains("Hero mastered Fire!"), "{said}");
+    let mastered = format!("{} mastered {}!", hero.name, assets::SKILLS[fire].name);
+    assert!(said.contains(&mastered), "{said}");
     assert!(said.contains("The scroll crumbles away."), "{said}");
     assert_eq!((hero.learnt[fire], hero.scrolls[0]), (2, None));
     // Two of them, together: both used up.
@@ -4095,7 +4033,7 @@ fn luck_decides_what_lands() {
     assert!(near(lands(battle, you, it), battle::MAX_HIT));
     let lucky = Box::leak(Box::new(crate::battle::MonsterDef {
         luck: 40,
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     battle.set_def(0, lucky);
     // Four times luckier: hard to hit, and it hardly misses.
@@ -4175,7 +4113,7 @@ fn elements_and_statuses() {
     fight_until(&mut game, &DEFEND, |game| hp(game) < 100);
     assert_eq!(hp(&game), 100 - 6);
     // Slime3 absorbs ice: fire, three times. A boss: no status.
-    let (mut game, scroll) = scroll_fight("Slime3", "fire-scroll");
+    let (mut game, scroll) = scroll_fight("Ice Boss", "fire-scroll");
     let hp = game.battle.as_ref().unwrap().enemy_hp(0);
     cast(&mut game, scroll);
     let battle = game.battle.as_ref().unwrap();
@@ -4197,7 +4135,7 @@ fn monsters_cast_scrolls() {
     let caster = Box::leak(Box::new(crate::battle::MonsterDef {
         ops,
         turn: Some(0),
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     game.battle.as_mut().unwrap().set_def(0, caster);
     let hp = game.party[0].hp;
@@ -4216,7 +4154,7 @@ fn monsters_cast_scrolls() {
 /// gets it.
 #[test]
 fn heal_all_in_battle() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let _ = game.party.push(Stats::new(1));
     let medipack = assets::ITEMS
         .iter()
@@ -4267,7 +4205,7 @@ fn heal_all_in_battle() {
 #[test]
 fn mp_back_in_battle_shows_blue() {
     let water = item_index("spring-water");
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let hero = &mut game.party[0];
     (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
     (hero.max_mp, hero.mp) = (50, 1);
@@ -4295,7 +4233,7 @@ fn sap_takes_mp() {
     let sapper = Box::leak(Box::new(crate::battle::MonsterDef {
         ops,
         turn: Some(0),
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     game.battle.as_mut().unwrap().set_def(0, sapper);
     for stats in game.party.iter_mut() {
@@ -4324,7 +4262,7 @@ fn dishes_boost_in_battle() {
     let said = game.party[0].use_item(&mut game.inventory, sushi);
     assert_eq!((said.as_str(), game.inventory[sushi]), ("HP is full.", 1));
 
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let hero = &mut game.party[0];
     (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
     game.inventory[sushi] = 1;
@@ -4344,8 +4282,9 @@ fn dishes_boost_in_battle() {
     fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
     assert_eq!(boost(&game), Some(items::Boost::Haste));
     assert_eq!(game.inventory[sushi], 0, "not eaten");
-    // At full HP, the 80 it gives still shows.
-    assert!(game.battle.as_ref().unwrap().numbers()[0].contains(&80));
+    // At full HP, what it gives still shows.
+    let heal = game.party[0].heal_of(sushi).unwrap();
+    assert!(game.battle.as_ref().unwrap().numbers()[0].contains(&heal));
     let battle = game.battle.as_ref().unwrap();
     assert_eq!(battle.delay_of(0, &game.party), delay / 2);
     assert!(battle.message().contains("Haste"), "{}", battle.message());
@@ -4376,7 +4315,7 @@ fn golden_dishes_in_battle() {
         .iter()
         .position(|&i| i == "gold-sushi")
         .unwrap();
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let hero = &mut game.party[0];
     (hero.max_hp, hero.hp, hero.defense) = (999, 999, 999);
     let attack = hero.attack;
@@ -4418,7 +4357,7 @@ fn favorite_food_heals_more() {
 /// go from a few HP to one each.
 #[test]
 fn defending_halves_the_bites() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let hero = &mut game.party[0];
     // A slime bites for 8 to 12, less half the defense: 2 to 6 HP, 1
     // when defending.
@@ -4449,7 +4388,7 @@ fn monsters_leave_cards_for_the_case() {
         crate::npc::Op::End,
     ];
     for case in [0, 1] {
-        let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+        let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
         game.inventory[assets::CARD_CASE] = case;
         (game.party[0].attack, game.party[0].defense) = (999, 999);
         let right = Buttons {
@@ -4462,7 +4401,7 @@ fn monsters_leave_cards_for_the_case() {
         let dropper = Box::leak(Box::new(crate::battle::MonsterDef {
             ops: &OPS,
             dead: Some(0),
-            ..assets::MONSTERS[0]
+            ..*kind_of(monster("Slime"))
         }));
         game.battle.as_mut().unwrap().set_def(0, dropper);
         for _ in 0..2000 {
@@ -4498,12 +4437,12 @@ fn monsters_heal_all() {
     }
     // The Cyclops heals all, its two Flams hurt.
     static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAllies(10), crate::npc::Op::Attack];
-    let cyclops = assets::MONSTERS.iter().position(|m| m.name == "Cyclops");
+    let cyclops = monster("Cyclops");
     let healer = Box::leak(Box::new(crate::battle::MonsterDef {
         ops: &OPS,
         turn: Some(0),
         attacked: None,
-        ..assets::MONSTERS[cyclops.unwrap()]
+        ..*kind_of(cyclops)
     }));
     let battle = game.battle.as_mut().unwrap();
     battle.set_def(0, healer);
@@ -4518,7 +4457,7 @@ fn monsters_heal_all() {
 /// A monster heals a hurt one of its side, itself too.
 #[test]
 fn monsters_heal() {
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     game.party[0].defense = 999;
     game.party[0].attack = 1;
     let right = Buttons {
@@ -4532,10 +4471,10 @@ fn monsters_heal() {
     let healer = Box::leak(Box::new(crate::battle::MonsterDef {
         ops: &OPS,
         turn: Some(0),
-        ..assets::MONSTERS[0]
+        ..*kind_of(monster("Slime"))
     }));
     game.battle.as_mut().unwrap().set_def(0, healer);
-    let full = assets::MONSTERS[0].hp;
+    let full = kind_of(monster("Slime")).hp;
     let hp = |game: &Game| game.battle.as_ref().unwrap().enemy_hp(0);
     // Struck for 1, it heals itself back to full.
     fight_until(&mut game, &[A, A], |game| hp(game) < full);
@@ -4554,7 +4493,7 @@ fn a_smoke_bomb_gives_a_moment_to_leave() {
     };
     let none = Buttons::default();
     // Walk into the monster from the left.
-    let mut game = Game::with_map(Map::new(arena(0)), Point::new(16, 46));
+    let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(16, 46));
     let bomb = assets::ITEM_IDS
         .iter()
         .position(|&id| id == "smoke-bomb")

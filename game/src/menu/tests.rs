@@ -153,7 +153,7 @@ const RIGHT: Buttons = Buttons {
 fn redeeming_from_the_skills() {
     let (mut inventory, mut party) = ([0; ITEM_COUNT], [Stats::new(0)]);
     let star = skill("card-star");
-    (party[0].learnt[skill("card")], party[0].mp) = (2, 1);
+    (party[0].learnt[skill("card")], party[0].mp) = (2, SKILLS[star].mp);
     let row = party[0].spells().iter().position(|&(s, _)| s == star);
     let mut menu = Menu::new(None);
     menu.tab = Tab::Skills;
@@ -450,9 +450,9 @@ fn gear_for_girls() {
         hero.use_item(&mut inventory, kimono),
         "Only girls can wear it."
     );
-    let rin = crate::assets::CHARACTERS
+    let rin = crate::assets::CHARACTER_IDS
         .iter()
-        .position(|c| c.name == "Rin");
+        .position(|&c| c == "rin");
     let mut rin = Stats::new(rin.unwrap() as u16);
     assert_eq!(fitting(&inventory, Slot::Armor, rin.character).count(), 1);
     rin.use_item(&mut inventory, kimono);
@@ -482,16 +482,20 @@ fn a_rod_with_a_slot_for_bait() {
     let (rod, worms, shrimp) = (item("fishing-rod"), item("worms"), item("shrimp"));
     let mut message = Message::new();
     ITEMS[rod].write_effect(&mut message);
-    assert_eq!(message, "Bait in its slot, Hero only");
+    assert_eq!(
+        message,
+        format!("Bait in its slot, {} only", Stats::new(0).name).as_str()
+    );
     let mut inventory = [0; ITEM_COUNT];
     (inventory[rod], inventory[worms], inventory[shrimp]) = (1, 5, 3);
     inventory[item("apple")] = 1;
-    let rin = crate::assets::CHARACTERS
+    let rin = crate::assets::CHARACTER_IDS
         .iter()
-        .position(|c| c.name == "Rin");
+        .position(|&c| c == "rin");
     let mut rin = Stats::new(rin.unwrap() as u16);
     assert!(fitting(&inventory, Slot::Accessory, rin.character).all(|i| i != rod));
-    assert_eq!(rin.use_item(&mut inventory, rod), "Only Hero can wear it.");
+    let only = format!("Only {} can wear it.", Stats::new(0).name);
+    assert_eq!(rin.use_item(&mut inventory, rod), only.as_str());
     assert_eq!(inventory[rod], 1);
     let mut hero = Stats::new(0);
     assert!(fitting(&inventory, Slot::Accessory, 0).any(|i| i == rod));

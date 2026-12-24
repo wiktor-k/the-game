@@ -28,3 +28,21 @@
   (at bear)
   (press up 10)
   (expect (up fight)))
+
+(test "given honey, it plays for its own, then goes"
+  (give card-case)
+  (give (slime-card 5))
+  (trigger card-game)
+  (wait 5)
+  (interact)
+  (expect (said "licks the honey"))
+  (cards win)
+  (expect (said "lumbers off"))
+  (expect bear-away))
+
+(test "without cards enough, it just goes"
+  (trigger card-game)
+  (wait 5)
+  (interact)
+  (expect (said "happy"))
+  (expect bear-away))

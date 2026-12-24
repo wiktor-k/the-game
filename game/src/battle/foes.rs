@@ -161,7 +161,7 @@ impl Battle {
                 Op::Hurt { monster, damage } => {
                     let damage = damage.value(&self.leaf(e)).unwrap_or(0);
                     let damage = damage.min(u32::from(u16::MAX)) as u16;
-                    let kind = &MONSTERS[usize::from(monster)];
+                    let kind = kind_of(monster);
                     let hurt = (0..self.enemies.len()).find(|&b| {
                         b != e && self.enemies[b].hp > 0 && core::ptr::eq(self.enemies[b].def, kind)
                     });
@@ -332,7 +332,7 @@ impl Battle {
         if let Deed::Become(..) | Deed::Summon(_) | Deed::Split(_) = deed {
             let puff = match deed {
                 Deed::Become(kind, full) => {
-                    self.change(e, &MONSTERS[usize::from(kind)], full, npcs);
+                    self.change(e, kind_of(kind), full, npcs);
                     1 << e
                 }
                 _ => {
@@ -574,7 +574,7 @@ impl Battle {
         let enemy = &self.enemies[e];
         let (def, sprite, hp, max_hp) = match deed {
             Deed::Summon(kind) => {
-                let def = &MONSTERS[usize::from(kind)];
+                let def = kind_of(kind);
                 (def, def.sprite, def.hp, def.hp)
             }
             Deed::Split(true) => (enemy.def, enemy.sprite, enemy.max_hp, enemy.max_hp),
@@ -647,7 +647,7 @@ impl Battle {
     pub fn join(&mut self, npc: usize, summon: &Summon, npcs: &[Npc], party: &Party) {
         let mut enemy = Enemy::new(npc, summon.def, &npcs[npc], summon.max_hp);
         enemy.hp = summon.hp;
-        let weak_point = |b: &Enemy| b.def.weak_point.map(|k| &MONSTERS[usize::from(k)]);
+        let weak_point = |b: &Enemy| b.def.weak_point.map(kind_of);
         enemy.weak = (self.enemies.iter())
             .any(|b| weak_point(b).is_some_and(|w| core::ptr::eq(w, summon.def)));
         let e = self.enemies.len();

@@ -3,9 +3,10 @@
 use crate::{
     Buttons, Game,
     assets::{self, CARDS, MONSTERS},
-    battle::{Fighter, MonsterDef, Pose},
+    battle::{Fighter, MonsterDef, Pose, kind_of},
     battle_tests::{A, B, DOWN, fight, fight_until, press_all, skill_index},
     cards::{Card, LEVELS},
+    fixtures::monster,
     items::{Spell, Stats},
     skills::Kind,
 };
@@ -29,20 +30,20 @@ fn foe(element: Option<(Affinity, Spell)>) -> &'static MonsterDef {
         casts: [None; 4],
         hurt: None,
         dead: None,
-        ..MONSTERS[0]
+        ..*kind_of(monster("Snake"))
     }))
 }
 
 /// A battle with a tough monster, the hero alone, knowing Call and with
 /// `copies` of `card` in the Cards, waiting for his command.
 fn caller(card: usize, copies: &[Card]) -> Game {
-    let mut game = fight(0);
+    let mut game = fight(monster("Snake"));
     game.party.truncate(1);
     let hero = &mut game.party[0];
     hero.learnt = [0; assets::SKILL_COUNT];
     hero.scrolls = [None; 2];
     hero.learnt[skill_index("call")] = 1;
-    (hero.max_hp, hero.hp) = (200, 77);
+    hero.max_hp = 200;
     for &copy in copies {
         game.cards.add(copy);
     }
@@ -53,6 +54,7 @@ fn caller(card: usize, copies: &[Card]) -> Game {
     fight_until(&mut game, &[], |game| {
         game.battle.as_ref().unwrap().commanding()
     });
+    game.party[0].hp = 77;
     // To the Skill list, its only one, and the cards.
     press_all(&mut game, &[DOWN, A, A]);
     assert!(game.battle.as_ref().unwrap().calling());

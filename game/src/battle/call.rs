@@ -20,7 +20,7 @@ impl Stats {
     /// The monster `calls` brings, by a card this `strength`, in the place
     /// of `character`.
     pub fn called(character: u16, calls: &'static Calls, strength: u8) -> Self {
-        let def = &MONSTERS[usize::from(calls.monster)];
+        let def = kind_of(calls.monster);
         let points = u16::from(strength);
         let hp = def.hp + CALLED_HP * points;
         let mp = CALLED_MP.0 + CALLED_MP.1 * points;
@@ -49,7 +49,7 @@ impl Stats {
 
     /// The monster they are, if they were called.
     pub fn monster(&self) -> Option<&'static MonsterDef> {
-        Some(&MONSTERS[usize::from(self.called?.monster)])
+        Some(kind_of(self.called?.monster))
     }
 
     /// How they look standing and walking.

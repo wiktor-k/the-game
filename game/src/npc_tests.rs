@@ -258,14 +258,8 @@ fn a_marker_over_what_a_starts() {
 #[test]
 fn slipping_into_a_doorway() {
     use crate::tests::press;
-    let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
-    let door = assets::Warp {
-        area: Rectangle::new(Point::new(32, 16), Size::new(16, 16)),
-        map: house.unwrap() as u8,
-        to: Point::new(72, 110),
-        facing: None,
-        secret: false,
-    };
+    let door = crate::fixtures::door(2, 1);
+    let house = usize::from(door.map);
     // A wall but for the door.
     let wall: Vec<u8> = (0..64)
         .map(|i| u8::from(i / 8 == 1 && i % 8 != 2))
@@ -283,7 +277,7 @@ fn slipping_into_a_doorway() {
         let mut game = Game::with_map(Map::new(map), Point::new(40 + dx, 62));
         press(&mut game, Buttons { up: true, ..NONE }, 40);
         press(&mut game, NONE, TRANSITION.into());
-        let inside = assets::MAPS[game.map.index()].id == "house-ben";
+        let inside = game.map.index() == house && game.map.size_px() != Map::new(map).size_px();
         assert_eq!(inside, enters, "{dx} px off");
     }
 }
@@ -293,14 +287,7 @@ fn slipping_into_a_doorway() {
 #[test]
 fn arriving_on_an_exit_waits_until_stepped_off() {
     use crate::tests::press;
-    let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
-    let stairs = assets::Warp {
-        area: Rectangle::new(Point::new(32, 32), Size::new(16, 16)),
-        map: house.unwrap() as u8,
-        to: Point::new(72, 110),
-        facing: None,
-        secret: false,
-    };
+    let stairs = crate::fixtures::door(2, 2);
     let map: &'static MapData = Box::leak(Box::new(MapData {
         warps: Box::leak(Box::new([stairs])),
         ..open_map()
@@ -735,8 +722,10 @@ fn a_worm_a_bite() {
     // They can be eaten, just about.
     game.inventory[worms] = 1;
     game.party[0].hp = 1;
+    let heal = game.party[0].heal_of(worms).unwrap();
     let said = items::use_on(&mut game.party, 0, &mut game.inventory, worms);
-    assert_eq!((said.as_str(), game.party[0].hp), ("Yuck! +1 HP", 2));
+    assert_eq!(said, format!("Yuck! +{heal} HP").as_str());
+    assert_eq!(game.party[0].hp, 1 + heal);
 }
 
 /// The Silver Cup lies in the village's river by the fisher, the only
@@ -898,13 +887,15 @@ fn a_slow_hand_loses_the_fish() {
     assert_eq!(text, Some("It got away..."));
 }
 
-/// Fish swim about their own waters, the village's, and stay in them,
-/// away from the Silver Cup lying in the river.
+/// Fish swim about their own waters and stay in them, away from what lies
+/// there, on the first map with both.
 #[test]
 fn fish_stay_in_their_water() {
-    let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(350, 256));
-    let waters = assets::VILLAGE.fishing;
-    let cup = assets::VILLAGE.lying[0].at;
+    let both = |m: &&&MapData| !m.fishing.is_empty() && !m.lying.is_empty();
+    let map: &'static MapData = assets::MAPS.iter().find(both).expect("a cup in a river");
+    let waters = map.fishing;
+    let mut game = Game::with_map(Map::new(map), waters[0].area.center());
+    let cup = map.lying[0].at;
     assert!(game.pond.fish().count() >= waters.len(), "no fish");
     for _ in 0..1000 {
         game.update(NONE);
@@ -1003,15 +994,9 @@ fn smoke_bombs_leave_dungeons() {
     assert_eq!(game.inventory[bomb], 2);
     tap(&mut game, x);
     tap(&mut game, x);
-    let village = assets::MAPS.iter().position(|m| m.id == "village").unwrap();
+    let out = crate::fixtures::door(0, 0);
     let map: &'static MapData = Box::leak(Box::new(MapData {
-        exit: Some(assets::Warp {
-            area: Rectangle::zero(),
-            map: village as u8,
-            to: Point::new(72, 110),
-            facing: None,
-            secret: false,
-        }),
+        exit: Some(out),
         ..NPC_MAP
     }));
     let mut game = Game::with_map(Map::new(map), Point::new(40, 70));
@@ -1023,7 +1008,8 @@ fn smoke_bombs_leave_dungeons() {
     for _ in 0..TRANSITION {
         game.update(NONE);
     }
-    assert_eq!(assets::MAPS[game.map.index()].id, "village");
+    assert_eq!(game.map.index(), usize::from(out.map));
+    assert_ne!(game.map.size_px(), Map::new(map).size_px(), "still inside");
     assert_eq!(game.inventory[bomb], 1);
 }
 
@@ -1051,7 +1037,8 @@ fn cards_for_scales() {
     tap(&mut game, Buttons { down: true, ..NONE });
     tap(&mut game, A);
     let scales = game.inventory[assets::SCALE];
-    assert_eq!((game.cards.count(bear), scales), (1, 7));
+    let strength = assets::CARDS[bear].strength;
+    assert_eq!((game.cards.count(bear), scales), (1, strength));
     // The last one is kept.
     tap(&mut game, A);
     assert_eq!(game.cards.count(bear), 1, "gave the last one");
@@ -1061,7 +1048,7 @@ fn cards_for_scales() {
         ..cards::Card::plain(bear)
     });
     let best = game.cards.of(bear)[0];
-    assert_eq!(case::worth(&game.cards, best), 7 + 2);
+    assert_eq!(case::worth(&game.cards, best), strength + 2);
     tap(&mut game, Buttons { b: true, ..NONE });
     assert!(game.give.is_none());
     let text = game.dialogue.as_ref().map(|d| d.text);

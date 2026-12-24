@@ -196,7 +196,7 @@ impl Game {
         // stopped while it's chosen; or a spell at what's ahead.
         match self.monster_ahead() {
             Some(monster) if !menu::casts(&self.party, true).is_empty() => {
-                let card = assets::MONSTERS[usize::from(monster.1)].card;
+                let card = crate::battle::kind_of(monster.1).card;
                 let no_card = match () {
                     _ if self.inventory[assets::CARD_CASE] == 0 => Some("Needs the Cards"),
                     _ if card.is_none() => Some("No card for it."),

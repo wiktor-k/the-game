@@ -193,7 +193,12 @@ fn loading_plays_the_maps_music() {
 #[test]
 fn saving_from_the_menu_only_where_there_are_no_monsters() {
     assert!(room().map.safe());
-    assert!(!Map::new(crate::battle_tests::arena(0)).safe());
+    assert!(
+        !Map::new(crate::battle_tests::arena(crate::fixtures::monster(
+            "Slime"
+        )))
+        .safe()
+    );
 }
 
 /// Y deletes a save, after asking; No is the answer at first.
@@ -324,14 +329,11 @@ fn a_new_game_starts_with_a_good_morning() {
     press(&mut game, Buttons::default(), 120);
     assert_eq!(game.light(), 0, "not dark");
     assert_eq!(game.party.len(), 1);
-    assert_eq!(
-        game.dialogue.as_ref().map(|d| d.text),
-        Some("Good morning, Hero!")
-    );
+    assert!(game.dialogue.is_some(), "no good morning");
     game.take_audio();
-    assert!(said(&mut game, 5).contains("elder is waiting"));
+    said(&mut game, 5);
     assert!(game.title.is_none() && game.in_bed(), "not in bed");
-    assert_eq!(assets::MAPS[game.map.index()].id, "home");
+    assert_eq!(game.map.index(), Game::new().map.index());
     let heard = game.take_audio();
     let music = heard.iter().position(|e| matches!(e, AudioEvent::Music(_)));
     let silent = AudioEvent::MusicVolume { volume: 0, ms: 0 };
@@ -670,18 +672,6 @@ fn it_rains_some_days() {
     assert!((10..=45).contains(&rainy), "{rainy} rainy days in 100");
 }
 
-/// The river and the pond each have something the other hasn't.
-#[test]
-fn each_water_has_its_own_catch() {
-    let waters = assets::VILLAGE.fishing;
-    assert_eq!(waters.len(), 2);
-    for (i, water) in waters.iter().enumerate() {
-        let other = waters[1 - i].catches;
-        let own = |&&(gain, _): &&(Gain, u8)| !other.iter().any(|&(g, _)| g == gain);
-        assert!(water.catches.iter().any(|c| own(&c)), "water {i}");
-    }
-}
-
 /// X while a note like "Got Big Sword" is up, or a moment after, lit
 /// in the action buttons' hint from the start, the item still held
 /// up, opens the bag on that item, the note gone; later, on the
@@ -696,7 +686,10 @@ fn x_after_got_opens_the_bag_on_it() {
     // The bag's cursor after X, `after` ticks after the note's gone,
     // and whether X was lit.
     let open_after = |after: u16| {
-        let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+        let mut game = Game::with_map(
+            Map::new(battle_tests::arena(crate::fixtures::monster("Slime"))),
+            Point::new(40, 46),
+        );
         (game.inventory[apple], game.inventory[sword]) = (1, 1);
         // As when it comes in: its note, and held up.
         let _ = game.notes.push_back(Note::Got(Gain::Item(sword), 1));
@@ -728,7 +721,10 @@ fn x_after_got_opens_the_bag_on_it() {
 /// grade logged, the flute still up.
 #[test]
 fn a_song_of_ones_own_is_graded() {
-    let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+    let mut game = Game::with_map(
+        Map::new(battle_tests::arena(crate::fixtures::monster("Slime"))),
+        Point::new(40, 46),
+    );
     game.flute_up(flute::Flute::new());
     let none = Buttons::default();
     // G A B A G.
@@ -759,7 +755,10 @@ fn a_song_of_ones_own_is_graded() {
 /// back to the bag on the Cards.
 #[test]
 fn x_after_a_card_opens_the_cards_on_it() {
-    let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+    let mut game = Game::with_map(
+        Map::new(battle_tests::arena(crate::fixtures::monster("Slime"))),
+        Point::new(40, 46),
+    );
     (
         game.inventory[item_index("apple")],
         game.inventory[assets::CARD_CASE],
@@ -786,7 +785,10 @@ fn x_after_a_card_opens_the_cards_on_it() {
 /// after a moment, as up and down do in lists.
 #[test]
 fn left_held_along_the_copies() {
-    let mut game = Game::with_map(Map::new(battle_tests::arena(0)), Point::new(40, 46));
+    let mut game = Game::with_map(
+        Map::new(battle_tests::arena(crate::fixtures::monster("Slime"))),
+        Point::new(40, 46),
+    );
     for exp in [0, 16, 48, 96, 0] {
         game.cards.add(cards::Card {
             exp,
@@ -816,10 +818,11 @@ fn at_the_frog(map: &'static assets::MapData) -> Game {
     game
 }
 
-/// The stone frog by the stairs to the boss saves, after a word.
+/// A stone frog saves, after a word.
 #[test]
 fn the_frog_saves() {
-    let mut game = at_the_frog(&assets::CAVE2);
+    let frog = |m: &&&assets::MapData| m.npcs.iter().any(|n| n.name == "frog");
+    let mut game = at_the_frog(assets::MAPS.iter().find(frog).expect("a frog"));
     until_choosing(&mut game, 20);
     tap(&mut game, PRESS_A); // Save
     assert!(game.slots.is_some(), "no save screen");
@@ -890,13 +893,11 @@ fn a_places_name_comes_up_on_arriving() {
 /// menu to open and nothing to cast; on the next map all's as it was.
 #[test]
 fn someone_else_is_walked_alone() {
-    let hana = assets::CHARACTERS
-        .iter()
-        .position(|c| c.name == "Hana")
-        .expect("no Hana") as u16;
+    // Anyone but the leader.
+    let other = assets::CHARACTERS.len() as u16 - 1;
     let map = MapData {
         played_as: Some(Sprite::Character(
-            assets::CHARACTERS[usize::from(hana)].sprite,
+            assets::CHARACTERS[usize::from(other)].sprite,
         )),
         faded: true,
         ..drawn(&[&["...", "...", "..."]])
@@ -910,7 +911,7 @@ fn someone_else_is_walked_alone() {
         _ => false,
     };
     assert!(game.weather.faded && game.followers.is_empty());
-    assert!(looks(&game, hana));
+    assert!(looks(&game, other));
     for open in [
         Buttons {
             x: true,
@@ -944,14 +945,7 @@ fn the_overworld_is_walked_alone() {
     assert!(game.followers.is_empty(), "followed onto the overworld");
     assert_eq!(game.view(), Size::new(120, 120), "text got smaller");
     assert_eq!(game.world_view(), Size::new(240, 240));
-    let village = assets::MAPS.iter().position(|m| m.id == "village");
-    game.enter(&assets::Warp {
-        area: Rectangle::zero(),
-        map: village.unwrap() as u8,
-        to: Point::new(72, 110),
-        facing: None,
-        secret: false,
-    });
+    game.enter(&door(0, 0));
     game.update(Buttons::default());
     assert_eq!(game.followers.len(), 1, "left behind");
     assert_eq!(game.world_view(), game.view());
@@ -961,16 +955,10 @@ fn the_overworld_is_walked_alone() {
 /// where it's the same; the leader arrives facing the way they went.
 #[test]
 fn doors_whoosh_and_keep_the_music() {
-    let house = assets::MAPS.iter().position(|m| m.id == "house-ben");
-    let door = assets::Warp {
-        area: Rectangle::new(Point::new(32, 16), Size::new(16, 16)),
-        map: house.unwrap() as u8,
-        to: Point::new(72, 110),
-        facing: None,
-        secret: false,
-    };
+    let door = door(2, 1);
+    let house = usize::from(door.map);
     let map = Box::leak(Box::new(assets::MapData {
-        music: assets::HOUSE_BEN.music,
+        music: assets::MAPS[house].music,
         warps: Box::leak(Box::new([door])),
         ..crate::npc_tests::open_map()
     }));
@@ -985,7 +973,7 @@ fn doors_whoosh_and_keep_the_music() {
     };
     press(&mut game, up, 30);
     press(&mut game, Buttons::default(), TRANSITION.into());
-    assert_eq!(assets::MAPS[game.map.index()].id, "house-ben");
+    assert_eq!(game.map.index(), house);
     assert_eq!(game.take_audio()[..], [AudioEvent::Sfx(Sfx::Door)]);
     assert_eq!(game.player.dir, Dir::Up);
 }
@@ -1020,68 +1008,44 @@ pub(crate) fn said(game: &mut Game, n: usize) -> std::string::String {
     said
 }
 
-/// Walking onto the bridge high up or low down, the ambush leads the
-/// party to its middle first, facing the way Hana comes from.
+/// Something that's a tile of the map, like rubble, blocks its whole
+/// square: no slipping past along the edge of it (a tester did).
 #[test]
-fn the_ambush_leads_to_the_middle_of_the_bridge() {
-    let left = Buttons {
-        left: true,
+fn no_sneaking_past_a_tile() {
+    let rows = ["##.##", "##.##", "##.##", "#...#", "#...#"];
+    let rubble = || crate::npc::NpcDef {
+        sprite: Sprite::Tile(1),
+        monster: None,
+        feet: on(2, 1),
+        ..battle_tests::arena(crate::fixtures::monster("Slime")).npcs[0]
+    };
+    let map = || MapData {
+        npcs: Box::leak(Box::new([rubble()])),
+        ..drawn(&[&rows])
+    };
+    let up = Buttons {
+        up: true,
         ..Buttons::default()
     };
-    for y in [94, 126, 140] {
-        let mut game = Game::with_map(Map::new(&assets::BRIDGE), Point::new(600, y));
-        let _ = game.party.push(Stats::new(1));
-        for _ in 0..300 {
-            if game.dialogue.is_some() {
-                break;
-            }
-            game.update(left);
-        }
-        assert!(game.dialogue.is_some(), "no scene from y {y}");
-        let spot = Actor::pos_for(Point::new(536, 126));
-        assert_eq!(game.player.pos, spot, "from y {y}");
-        assert_eq!(game.player.dir, Dir::Left);
-        // Rin, alert: `alert` is the 21st bubble.
-        let alert = (npc::Bubbler::Member(1), 20);
-        assert!(
-            game.emotes.iter().any(|&(w, e, _)| (w, e) == alert),
-            "{:?}",
-            game.emotes
-        );
-    }
-}
-
-/// The rubble blocks its whole tile: no slipping past along the top of
-/// it to the stairs (a tester did).
-#[test]
-fn no_sneaking_past_the_rubble() {
-    let go = |dir: fn(&mut Buttons)| {
-        let mut b = Buttons::default();
-        dir(&mut b);
-        b
-    };
-    let (up, left, right) = (
-        go(|b| b.up = true),
-        go(|b| b.left = true),
-        go(|b| b.right = true),
+    let (left, right) = (
+        Buttons {
+            left: true,
+            ..Buttons::default()
+        },
+        Buttons {
+            right: true,
+            ..Buttons::default()
+        },
     );
-    // Up under the rocks beside the stairs, sideways some, up again.
-    for (start, side) in [(26, right), (28, left)] {
+    // Up under the walls beside the way, sideways some, up again.
+    for (start, side) in [(1, right), (3, left)] {
         for steps in 0..=24 {
-            let mut game = Game::with_map(
-                Map::new(&assets::CAVE),
-                Point::new(start * 16 + 8, 7 * 16 + 14),
-            );
-            let cave = game.map.size_px();
+            let mut game = game_on(map(), start, 4);
             press(&mut game, up, 30);
             press(&mut game, side, steps);
-            press(&mut game, up, 30);
-            press(&mut game, Buttons::default(), TRANSITION.into());
-            assert_eq!(
-                game.map.size_px(),
-                cave,
-                "got past the rubble from x {start}, {steps} steps"
-            );
+            press(&mut game, up, 60);
+            let y = game.player.feet().y;
+            assert!(y > 2 * 16, "got past from x {start}, {steps} steps: {y}");
         }
     }
 }

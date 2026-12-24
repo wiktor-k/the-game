@@ -14,6 +14,8 @@ heapless = "0.9"
 libm = "0.2"
 
 [dev-dependencies]
+# Monsters made for tests, see src/fixtures.rs.
+script = { version = "0.1.0", path = "../script" }
 # Pictures of the screen, see src/shots.rs.
 png = "0.18"
 

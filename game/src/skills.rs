@@ -1074,7 +1074,7 @@ mod tests {
         inventory[fang] = 1;
         assert_eq!(
             stats.use_item(&mut inventory, fang).as_str(),
-            "It won't let go of Hero!"
+            format!("It won't let go of {}!", Stats::new(0).name)
         );
         assert_eq!(stats.worn(Slot::Weapon), Some(fang));
         assert!(stats.burned(0) && !stats.burned(1));
@@ -1124,9 +1124,9 @@ mod tests {
     /// her own Care Scroll, half learnt, learns alone and crumbles alone.
     #[test]
     fn the_prayer_wand_lends_care() {
-        let hana = crate::assets::CHARACTERS
+        let hana = crate::assets::CHARACTER_IDS
             .iter()
-            .position(|c| c.name == "Hana");
+            .position(|&c| c == "hana");
         let mut stats = Stats::new(hana.unwrap() as u16);
         let care = skill("heal");
         assert!(stats.burned(0) && !stats.burned(1));
@@ -1259,15 +1259,18 @@ mod tests {
         let ice = skill("ice");
         let (mut stats, mut bag) = hero(&["ice-scroll"]);
         stats.affinity = [0; 5];
+        // Each slot three quarters of it: just short of it all.
+        let needed = stats.needed(ice);
+        let most = (needed - 20 - 1) * 2 / 3;
         stats.teach(20);
         bag[item("ice-scroll")] = 1;
         stats.socket(&mut bag, 1, Some(item("ice-scroll")));
         assert_eq!(stats.learning(1).unwrap().1.ap, 20, "theirs together");
         assert!(!stats.begun(1), "the later one has done nothing yet");
-        assert_eq!(stats.needed(ice), 160);
-        stats.teach(80);
-        assert_eq!(stats.learning(0).unwrap().1.ap, 20 + 60 + 60);
-        assert_eq!(stats.teach(20).as_slice(), [ice]);
+        stats.teach(most);
+        let ap = stats.learning(0).unwrap().1.ap;
+        assert_eq!(ap, 20 + 2 * (most * 3 / 4));
+        assert_eq!(stats.teach(needed).as_slice(), [ice]);
         assert_eq!((stats.learnt[ice], stats.scrolls), (1, [None; MAX_SLOTS]));
     }
 

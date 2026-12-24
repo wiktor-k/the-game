@@ -185,13 +185,13 @@ mod tests {
     use super::*;
     use crate::assets;
 
-    /// The village's birds fly off when the player comes near, and land
+    /// Birds, on the first map with some, fly off when the player comes near, and land
     /// again, away from the player.
     #[test]
     fn birds_fly_off_and_land_again() {
-        let defs = assets::VILLAGE.birds;
+        let some = assets::MAPS.iter().find(|m| !m.birds.is_empty());
+        let defs = some.expect("birds on a map").birds;
         let mut birds = spawn(defs);
-        assert!(!birds.is_empty(), "no birds in the village");
         let bird = &mut birds[0];
         let home = defs[0].feet;
         assert!(

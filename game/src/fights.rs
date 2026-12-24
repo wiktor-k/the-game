@@ -235,7 +235,7 @@ impl Game {
             let can = !npc.hidden
                 && !npc.busy()
                 && !npc.def.ambush
-                && !assets::MONSTERS[usize::from(m)].boss
+                && !battle::kind_of(m).boss
                 && npc.actor.level == p.level
                 && overlaps(&npc.actor.hitbox(), &ahead);
             can.then_some((i, m))
@@ -367,7 +367,7 @@ impl Game {
         // A boss brings its own music; it starts with the turns shown.
         let music = foes
             .iter()
-            .find_map(|&(_, m)| assets::MONSTERS[usize::from(m)].music)
+            .find_map(|&(_, m)| battle::kind_of(m).music)
             .unwrap_or(assets::BATTLE_MUSIC);
         battle.music = Some(music);
         self.battle = Some(battle);
@@ -478,12 +478,12 @@ impl Game {
             let Some(monster) = npc.monster else {
                 continue;
             };
-            let Some((rare, chance)) = assets::MONSTERS[usize::from(monster)].rare else {
+            let Some((rare, chance)) = battle::kind_of(monster).rare else {
                 continue;
             };
             if npc::roll(&mut self.rng) % 100 < u32::from(chance) {
                 npc.monster = Some(rare);
-                npc.actor.sprite = assets::MONSTERS[usize::from(rare)].sprite;
+                npc.actor.sprite = battle::kind_of(rare).sprite;
                 break;
             }
         }

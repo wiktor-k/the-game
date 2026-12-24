@@ -730,26 +730,43 @@ fn swapping_gear_shows_what_else_changes() {
     let mut inventory = [1; assets::ITEM_COUNT];
     let mut stats = Stats::new(0);
     let (def, spd) = (stats.get(Stat::Defense), stats.get(Stat::Speed));
+    // What each raises, and what else it changes.
+    let raises = |item: usize| match ITEMS[item].effect {
+        Effect::Equip(_, _, n) => n,
+        _ => panic!("not gear"),
+    };
+    let also = |item: usize| ITEMS[item].also.unwrap().1;
+    let plus = |stat: u16, n: i16| stat.saturating_add_signed(n);
+    let mut ringed = stats;
+    ringed.use_item(&mut inventory, ring);
+    let guard = ringed.get(Stat::Defense);
     // Chain mail: DEF up, SPD down, its own.
     let mut others = stats.side_effects(Slot::Armor, Some(mail));
-    assert_eq!(others.pop(), Some((mail, "SPD", spd, spd - 1)));
+    assert_eq!(
+        others.pop(),
+        Some((mail, "SPD", spd, plus(spd, also(mail))))
+    );
     assert!(others.is_empty());
     // Boots, then a ring over them: SPD goes with the boots, and their
     // DEF down too, not listed, DEF is the ring's line.
     stats.use_item(&mut inventory, boots);
-    assert_eq!(stats.get(Stat::Defense), def - 1);
+    let lower = plus(def, also(boots));
+    assert_eq!(stats.get(Stat::Defense), lower);
     let mut others = stats.side_effects(Slot::Accessory, Some(ring));
-    assert_eq!(others.pop(), Some((boots, "SPD", spd + 3, spd)));
+    assert_eq!(others.pop(), Some((boots, "SPD", spd + raises(boots), spd)));
     assert!(others.is_empty());
-    assert_eq!(stats.effect_of(ring), Some(("DEF", def - 1, def + 6)));
+    assert_eq!(stats.effect_of(ring), Some(("DEF", lower, guard)));
     // Taking them off: DEF back up too.
     let mut others = stats.side_effects(Slot::Accessory, None);
-    assert_eq!(others.pop(), Some((boots, "DEF", def - 1, def)));
+    assert_eq!(others.pop(), Some((boots, "DEF", lower, def)));
     // The same again changes nothing.
     assert!(stats.side_effects(Slot::Accessory, Some(boots)).is_empty());
     let mut effect = heapless::String::<24>::new();
     ITEMS[boots].write_effect(&mut effect);
-    assert_eq!(effect, "SPD +3, DEF -1");
+    assert_eq!(
+        effect,
+        format!("SPD +{}, DEF {:+}", raises(boots), also(boots)).as_str()
+    );
 }
 
 #[test]
@@ -920,7 +937,7 @@ fn leaf_refuses_cursed_weapons() {
     let mut hana = Stats::new(hana.unwrap() as u16);
     let worn = hana.worn(Slot::Weapon);
     let said = hana.use_item(&mut bag, fang);
-    assert!(said.starts_with("Hana: "), "{said}");
+    assert!(said.starts_with(&format!("{}: ", hana.name)), "{said}");
     assert_eq!((bag[fang], hana.worn(Slot::Weapon)), (2, worn));
     let lines: std::collections::BTreeSet<_> = (0..9).map(|dice| hana.refusal(dice)).collect();
     assert!(lines.len() > 1, "always the same line");
@@ -935,7 +952,8 @@ fn leaf_refuses_cursed_weapons() {
     hero.affinity = [10, 0, 0, 0, 10];
     assert!(hero.refuses(fang), "as much leaf as fire");
     assert_eq!(hero.worn(Slot::Weapon), Some(fang));
-    assert_eq!(hero.refusal(3), "Hero refuses to equip it.");
+    let refusal = format!("{} refuses to equip it.", hero.name);
+    assert_eq!(hero.refusal(3), refusal.as_str());
 }
 
 /// A Life or Mind Scroll burned into an accessory: more HP or MP to have

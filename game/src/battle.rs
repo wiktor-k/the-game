@@ -104,6 +104,15 @@ pub struct MonsterDef {
     pub dead: Option<u16>,
 }
 
+/// The kind of monster numbered `n`, in `MONSTERS`; tests' own after them.
+pub fn kind_of(n: u16) -> &'static MonsterDef {
+    #[cfg(test)]
+    if let Some(n) = usize::from(n).checked_sub(MONSTERS.len()) {
+        return &crate::fixtures::TEST_MONSTERS[n];
+    }
+    &MONSTERS[usize::from(n)]
+}
+
 /// What a scroll leaves on a monster it hurt, for some of its turns: it
 /// loses its turn, burns away at the start of them, they come half as
 /// often, or its defense is halved. Or the Lullaby: asleep, it loses its
@@ -931,7 +940,7 @@ impl Battle {
     ) -> Self {
         let mut enemies = heapless::Vec::new();
         for (&(npc, monster), &from) in foes.iter().zip(from).take(MAX_ENEMIES) {
-            let def = &MONSTERS[usize::from(monster)];
+            let def = kind_of(monster);
             let mut enemy = Enemy::new(npc, def, &npcs[npc], def.hp);
             (enemy.from, enemy.ambush) = (from, npcs[npc].lurking);
             let _ = enemies.push(enemy);
@@ -1021,7 +1030,7 @@ impl Battle {
         for e in 0..battle.enemies.len() {
             let enemy = &battle.enemies[e];
             if let Some(kind) = enemy.def.weak_point {
-                let def = &MONSTERS[usize::from(kind)];
+                let def = kind_of(kind);
                 let summon = Summon {
                     npc: enemy.npc,
                     def,
@@ -1770,10 +1779,7 @@ impl Battle {
 
     /// Monster `e`'s weak points, which go when it does.
     fn gone_with(&self, e: usize) -> impl Iterator<Item = usize> + '_ {
-        let kind = self.enemies[e]
-            .def
-            .weak_point
-            .map(|k| &MONSTERS[usize::from(k)]);
+        let kind = self.enemies[e].def.weak_point.map(kind_of);
         (0..self.enemies.len()).filter(move |&w| {
             let enemy = &self.enemies[w];
             enemy.weak && kind.is_some_and(|k| core::ptr::eq(k, enemy.def))

@@ -180,7 +180,7 @@ pub struct Data {
 }
 
 /// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
-/// sorted.
+/// sorted; not those of its Rust tests, in `src`.
 pub fn scripts(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -190,8 +190,10 @@ pub fn scripts(root: &Path) -> Vec<PathBuf> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() && !path.ends_with("assets") {
-                stack.push(path);
+            if path.is_dir() {
+                if !path.ends_with("assets") && !path.ends_with("src") {
+                    stack.push(path);
+                }
             } else if matches!(
                 path.extension().and_then(|e| e.to_str()),
                 Some("lisp" | "tmx")
