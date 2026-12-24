@@ -1,6 +1,7 @@
-; Idris, from far away, watching Shiohama play cards and hardly bearing it:
-; where he's from they're for something else. A hint at Call, which Hana gets
-; at the shrine (shrine/sumire.lisp); with it, he sees that somebody knows.
+; Ensei, a monk, watching Shiohama play cards and hardly bearing it: he
+; knows what they're for, as they do at the shrine (shrine/haru.lisp). A hint
+; at Call, which Hana gets there (shrine/sumire.lisp); with it, he sees that
+; somebody else knows.
 (on start
   (loop
     (face left)
@@ -17,24 +18,25 @@
     (wait 60)
     (say "Somebody READS them. Softly, please. They've slept a long while.")
     (end))
-  (if here:met-idris
+  (if here:met-ensei
     (one-of
       (say "Two of a kind, and they boast. Two is one to keep, and one to... No. You'd only play with it.")
-      (say "Where I'm from, nobody shuffles them. You don't shuffle people."))
+      (say "It does make them stronger, all that flicking. I hate that.")
+      (say "Nobody shuffles them, at a temple. You don't shuffle the sleeping."))
     (do
-      (set here:met-idris)
+      (set here:met-ensei)
       (say "They FLICK them. Across a table! You'd be cross too, woken like that."))))
 
 (on cast scan
-  (think "Grandmother kept a racoon in a card. It swept. Things went missing."))
+  (think "Our abbot kept a racoon in a card. It swept the yard. Things went missing."))
 
 (test "he can't watch"
   (learn scan)
-  (at Idris)
+  (at Ensei)
   (press a)
   (wait 90)
-  (shot shio-idris)
-  (at Idris)
+  (shot shio-ensei)
+  (at Ensei)
   (interact)
   (expect (said "FLICK"))
   (interact)
@@ -44,6 +46,6 @@
 
 (test "somebody who reads them"
   (set suzu-gave)
-  (at Idris)
+  (at Ensei)
   (interact)
   (expect (said "Somebody READS them")))

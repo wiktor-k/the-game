@@ -28,6 +28,8 @@
 
 ; Soup, from Hinoki (tome.lisp).
 (on event supper (when shrine-daigo (emote love)))
+; Cards, played with (haru.lisp).
+(on event cards-played (when shrine-daigo (emote gasp)))
 
 (test "Care gets him up"
   (join hana)

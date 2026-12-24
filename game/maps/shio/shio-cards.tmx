@@ -164,11 +164,11 @@
     <property name="when" value="shio-cup-won"/>
    </properties>
   </object>
-  <object id="11" name="Idris" x="184" y="78">
+  <object id="11" name="Ensei" x="184" y="78">
    <properties>
     <property name="facing" value="left"/>
-    <property name="script" type="file" value="idris.lisp"/>
-    <property name="sprite" value="Sultan"/>
+    <property name="script" type="file" value="ensei.lisp"/>
+    <property name="sprite" value="Monk2"/>
    </properties>
    <point/>
   </object>
