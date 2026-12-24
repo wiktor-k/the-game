@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="60" height="60" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="151">
  <properties>
+  <property name="announced" type="bool" value="true"/>
   <property name="clouds" type="int" value="3"/>
   <property name="music" value="31 - Sunny"/>
   <property name="name" value="Shiohama"/>

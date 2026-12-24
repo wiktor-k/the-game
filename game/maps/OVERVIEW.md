@@ -27,6 +27,7 @@ examples: [`README.md`](README.md).
 |---|---|---|
 | `music` | string | Required. Track played there |
 | `name` | string | Shown name; default is the stem, capitalised |
+| `announced` | bool | The name comes up as the party arrives |
 | `exit` | string | `"map point"`, where an escape item leads out |
 | `init` | string | Script commands run `on start`, before any NPC's |
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |

@@ -236,6 +236,9 @@ pub struct MapData {
     pub played_as: Option<Sprite>,
     /// Whether its colours are faded, as in a memory, from `faded`.
     pub faded: bool,
+    /// Whether its name comes up as the party arrives, from `announced`:
+    /// a town's, not its houses'.
+    pub announced: bool,
     /// Whether it's dark, from `dark`: black but around lights, its
     /// `torches` (where their flames are) and the party.
     pub dark: bool,

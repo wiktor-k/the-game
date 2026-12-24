@@ -198,6 +198,11 @@ impl Map {
         self.data.played_as
     }
 
+    /// Its name, if that comes up as the party arrives.
+    pub fn announced(&self) -> Option<&'static str> {
+        self.data.announced.then_some(self.data.name)
+    }
+
     /// Whether its colours are faded.
     pub fn faded(&self) -> bool {
         self.data.faded

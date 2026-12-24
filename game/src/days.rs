@@ -171,6 +171,7 @@ impl Game {
         self.birds = birds::spawn(self.map.birds());
         self.leaves = leaves::Leaves::new(self.map.leaves());
         self.weather = self.weather_here();
+        self.announce(warp.map);
         let dir = warp.facing.unwrap_or(self.player.dir);
         self.player = Actor::new(Sprite::Character(NINJA), &self.map, warp.to, 0, dir);
         self.arrived = self.map.warp_at(self.player.feet());

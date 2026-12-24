@@ -866,6 +866,26 @@ fn painted_ice_is_slid_on() {
     }
 }
 
+/// A place's name comes up as the party arrives, once: not again out of a
+/// house there, but again after an overworld.
+#[test]
+fn a_places_name_comes_up_on_arriving() {
+    let place = |m: &&MapData| m.announced;
+    let town = assets::MAPS.iter().position(place).expect("no place") as u8;
+    let house = door(0, 0).map;
+    let world = assets::MAPS.iter().position(|m| m.overworld).unwrap() as u8;
+    let mut game = room();
+    let mut shown = |map: u8| {
+        game.enter(&Warp { map, ..door(0, 0) });
+        let new = game.place == Some((map, 0));
+        press(&mut game, Buttons::default(), 5);
+        new
+    };
+    assert!(shown(town), "not on arriving");
+    assert!(!shown(house) && !shown(town), "again, out of a house");
+    assert!(!shown(world) && shown(town), "not after the overworld");
+}
+
 /// Where someone else walks in the party's place they walk alone, with no
 /// menu to open and nothing to cast; on the next map all's as it was.
 #[test]

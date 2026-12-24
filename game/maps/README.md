@@ -108,7 +108,9 @@ one. A script file is found from its map's folder: beside it, or
   track. A map with the track that's playing already keeps it going rather
   than starting over.
 - A map property `name` is what save slots and the journal call the place, e.g. `Hinoki
-  Village` (default: the file name).
+  Village` (default: the file name). With `announced`, a bool, it comes up
+  for a moment as the party arrives: for a town, not for its houses, as
+  it comes up again only after another such place, or an overworld.
 - A map property `overworld`, a bool, makes it an overworld, the world
   seen from further away: the map is drawn one scale step smaller (2× is
   drawn at 1×; 1× stays), text and menus at the scale chosen, and the

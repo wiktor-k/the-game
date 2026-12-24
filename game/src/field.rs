@@ -23,6 +23,8 @@ use crate::{
     skills, spell_fx, ui, within,
 };
 
+/// Ticks the name of a place arrived at is up.
+const PLACE_TICKS: u16 = 150;
 /// The words by the buttons, smaller than the buttons' letters.
 const HINT_FONT: MonoFont = FONT_5X7;
 /// How fast a spark runs, in pixels a tick, how far apart the glints it
@@ -221,6 +223,9 @@ impl Game {
             true => (self.a_does(), self.y_hint()),
             false => (None, None),
         };
+        if let Some((_, t)) = &mut self.place {
+            *t = (*t + 1).min(PLACE_TICKS);
+        }
         // X as soon as what came is held up, as it works then (above).
         let new = self.recent.is_some() && self.dialogue.is_none() && !locked;
         let x = new.then_some("BAG");
@@ -375,6 +380,46 @@ impl Game {
             && self.has_rod()
             && Fishing::water(&self.map, self.player.feet(), self.player.dir).is_some();
         fish.then_some("FISH")
+    }
+
+    /// On map `to` now: its name's to come up if it's a place that has it
+    /// announced, and not where the party just was, like a town come out to
+    /// from one of its houses. An overworld leaves every place behind.
+    pub(crate) fn announce(&mut self, to: u8) {
+        if self.map.overworld() {
+            self.place = None;
+        } else if self.map.announced().is_some() && self.place.is_none_or(|(at, _)| at != to) {
+            self.place = Some((to, 0));
+        }
+    }
+
+    /// The name of the place arrived at, near the top, faded in and out.
+    pub(crate) fn draw_place<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+    ) -> Result<(), D::Error> {
+        let (Some(name), Some((_, t))) = (self.map.announced(), self.place) else {
+            return Ok(());
+        };
+        let light = t.min(PLACE_TICKS.saturating_sub(t)) / 3;
+        if light == 0 {
+            return Ok(());
+        }
+        let wide = name.len() as i32 * ui::CHAR.width as i32;
+        let at = Point::new((d.bounding_box().size.width as i32 - wide) / 2, 12);
+        let mut d = Dim {
+            inner: d,
+            light: light.min(8) as u8,
+        };
+        // Edged in black, to read on snow too.
+        let edge = [(-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)].map(|off| (off, Rgb565::BLACK));
+        for ((x, y), color) in edge.into_iter().chain([((0, 0), ui::WHITE)]) {
+            let at = at + Point::new(x, y);
+            ui::text(&mut d, name, at, color)?;
+            let line = Rectangle::new(at + Point::new(-4, 12), Size::new(wide as u32 + 7, 1));
+            d.fill_solid(&line, color)?;
+        }
+        Ok(())
     }
 
     /// The action buttons in the corner: A, Y and X lit while they'd do

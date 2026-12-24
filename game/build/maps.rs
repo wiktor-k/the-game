@@ -68,6 +68,8 @@ pub struct MapParts {
     /// whether its colours are faded, a memory's.
     pub played_as: Option<String>,
     pub faded: bool,
+    /// Whether its name comes up as the party arrives.
+    pub announced: bool,
     /// Whether it's dark, seen only by lights; its torches' points.
     pub dark: bool,
     pub torches: Vec<(i32, i32)>,
@@ -208,6 +210,11 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             }
             None => None,
             _ => fail("as must be a sprite's name"),
+        },
+        announced: match map.properties.get("announced") {
+            Some(tiled::PropertyValue::BoolValue(b)) => *b,
+            None => false,
+            _ => fail("announced must be a bool"),
         },
         faded: match map.properties.get("faded") {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -387,6 +394,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     overworld: {},
     played_as: {},
     faded: {},
+    announced: {},
     dark: {},
     torches: &[{}],
     music: {:?},
@@ -417,6 +425,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.overworld,
         (parts.played_as.as_ref()).map_or("None".into(), |sprite| format!("Some({sprite})")),
         parts.faded,
+        parts.announced,
         parts.dark,
         (parts.torches.iter())
             .map(|(x, y)| format!("Point::new({x}, {y})"))

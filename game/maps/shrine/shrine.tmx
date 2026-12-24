@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="24">
  <properties>
+  <property name="announced" type="bool" value="true"/>
   <property name="clouds" type="int" value="3"/>
   <property name="exit" value="overworld trail"/>
   <property name="music" value="29 - Lament"/>

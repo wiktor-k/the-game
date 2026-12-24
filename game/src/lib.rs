@@ -435,6 +435,9 @@ pub struct Game {
     /// A song a script is teaching, `SONGS[n]`, till the flute's put away.
     teach: Option<u16>,
     hints: Hints,
+    /// The place last arrived at, its map, and for how many ticks its name's
+    /// been up; see [`Game::announce`].
+    place: Option<(u8, u16)>,
     /// A scene's light in eighths, and what it fades to, see
     /// [`npc::Op::Fade`]; as usual again on another map.
     scene_light: (u8, u8),
@@ -596,6 +599,7 @@ impl Game {
             flute: None,
             teach: None,
             hints: Hints::default(),
+            place: None,
             scene_light: (8, 8),
             dawn: 0,
             holding: None,
