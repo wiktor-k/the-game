@@ -24,7 +24,8 @@
 ; - (anim name): optional, how its plain attack plays out, one of
 ;   anims.lisp's; claw if not.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
-;   placed without a `reach`.
+;   placed without a `reach`. 2 at most: the screen shows some four each
+;   way, and the party should see it first.
 ; - (routine [name] …): optional, what it does on the map, over and over,
 ;   placed without a script or an ambush, starting a random while in so
 ;   two don't go in step; one unnamed, the default, and any named ones, for
@@ -109,7 +110,6 @@
   (on dead (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (about "Drinks blood to heal.")
-  (sight 2)
   (routine (wander 3) (wait 20) (wander 3) (wait 20) (wander 3) (doze 360))
   (routine restless (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (doze 60))
   (routine sleepy (doze 900) (wander 1) (wait 60))
@@ -119,12 +119,11 @@
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
   (about "Lies in the grass, quick to bite.")
-  (sight 2)
   (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (about "Old bones that throw rocks.")
-  (sight 3)
+  (sight 2)
   (routine (wander 3) (wait 50) (wander 3) (wait 50))
   (immune ice)
   (on turn (when (chance 10) (rock 35)) (attack))
@@ -138,7 +137,6 @@
   (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (about "A living flame. Fire feeds it.")
-  (sight 2)
   (routine (wander 3) (wait 30) (chat 300) (wander 3) (wait 40))
   (absorb fire)
   (on turn (when (chance 15) (fire 30)) (attack))
@@ -154,7 +152,7 @@
     (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (about "Its bite drains.")
-  (sight 3)
+  (sight 2)
   (routine (wait 150) (wander 2) (wander 2) (wander 2))
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
   (on dead
@@ -163,7 +161,6 @@
 ; Fed an apple or a cookie, a racoon shares: it heals whoever fed it.
 (monster racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
   (about "Fond of apples and cookies.")
-  (sight 2)
   (routine (wander 3) (wait 30) (eat 240) (wander 3) (wait 40))
   (rare gold-racoon 5)
   (on item apple (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
@@ -189,7 +186,6 @@
 ; hurts it twice.
 (monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 23) (defense 7) (speed 10) (ap 34) (gold 20)
   (about "Eight arms, and ink that clouds the mind.")
-  (sight 2)
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
   (immune rock)
   (on turn (when (chance 25) (say "Ink!") (sap 4)) (attack))
@@ -205,7 +201,7 @@
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 30) (gold 16)
   (about "Quick, and gone again.")
-  (sight 3)
+  (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; Sparring in the dojo; looks like the master.
@@ -276,7 +272,6 @@
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (about "Saps MP.")
-  (sight 2)
   (routine (wander 3) (wait 25) (wander 3) (wait 25) (doze 240))
   (immune rock)
   (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))

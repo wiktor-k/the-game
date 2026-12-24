@@ -2563,7 +2563,7 @@ pub struct Monster {
     /// `(rare gold-slime 5)`.
     pub rare: Option<(String, u8)>,
     /// How far ahead it sees, in tiles, placed without a `reach`:
-    /// `(sight n)`, 1 if not given.
+    /// `(sight n)`, 1 if not given, 2 at most.
     pub sight: u8,
     /// A monster that comes with it into battle, in the middle, seen only
     /// through Scan★, doing nothing: `(weak-point id)`.
@@ -2657,7 +2657,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                     continue;
                 }
                 ("sight", [n], _) => {
-                    m.sight = int(n, 0..=8)? as u8;
+                    m.sight = int(n, 0..=2)? as u8;
                     continue;
                 }
                 ("routine", args, line) => {
