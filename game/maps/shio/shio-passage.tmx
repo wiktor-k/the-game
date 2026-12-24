@@ -173,9 +173,9 @@
    </properties>
    <point/>
   </object>
-  <object id="4" name="to the strong room" x="512" y="64" width="16" height="16">
+  <object id="4" name="to the warehouse" x="512" y="64" width="16" height="16">
    <properties>
-    <property name="map" value="shio-store3"/>
+    <property name="map" value="shio-store"/>
     <property name="to" value="hatch"/>
    </properties>
   </object>
