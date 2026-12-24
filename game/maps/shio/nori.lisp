@@ -17,6 +17,13 @@
         (errand fish "Missing fish" fish "Nori's fish vanish at night. Who?"))))
   (shop fish shrimp calamari octopus))
 
+; His tub iced (tub.lisp).
+(on event iced
+  (face player)
+  (say "Nori: Ahh, cold! They'll last till evening. Take one.")
+  (give fish)
+  (face down))
+
 (test "his fish gone, found out, and a scroll for it"
   (at Nori)
   (interact)

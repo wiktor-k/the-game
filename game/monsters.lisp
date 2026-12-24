@@ -190,7 +190,7 @@
   (immune rock)
   (on turn (when (chance 25) (say "Ink!") (sap 4)) (attack))
   (on dead
-    (drop question-seed 1) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
+    (drop question-seed 1) (drop sap-scroll 4) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
     (drop shrimp 50)))
 ; A mollusc shuts itself up, now and then, and mends.
 (monster mollusc "Mollusc" "Mollusc" (hp 80) (attack 19) (defense 15) (speed 4) (ap 32) (gold 18)

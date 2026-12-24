@@ -1,9 +1,20 @@
-; Kiku, the spice seller: things to cook with that Mom hasn't got.
+; Kiku, the spice seller: things to cook with that Mom hasn't got. Her
+; pepper plant has withered (pepper.lisp); brought back, a pouch of curry
+; a day, on her.
 (on interact
   (face player)
-  (one-of
-    (say "Kelp, wasabi, curry. Somebody's mother would know what to do with these.")
-    (say "Wasabi with fish. Curry with rings. Kelp with anything."))
+  (if shio-pepper
+    (if tomorrow:shio-curry
+      (say "Look at it! It winks at customers.")
+      (do
+        (say "My pepper! Look at the colour. Here, today's curry is on the plant.")
+        (give curry-spice)
+        (tomorrow shio-curry)))
+    (do
+      (one-of
+        (say "Kelp, wasabi, curry. My pepper plant's withered, so no pepper. Poor thing needs care.")
+        (say "Wasabi with fish. Curry with rings. Kelp with anything. Pepper with nothing, it's dying."))
+      (errand pepper "Withered plant" heal-scroll "Kiku's pepper needs some care.")))
   (shop kelp wasabi curry-spice))
 
 (test "what Mom hasn't got"

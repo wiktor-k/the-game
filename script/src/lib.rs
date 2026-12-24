@@ -3765,7 +3765,12 @@ impl<'a> Compiler<'a> {
             Some(n)
                 if matches!(
                     self.skills[n].kind,
-                    SkillKind::Spell(..) | SkillKind::Heal(_) | SkillKind::Scan
+                    SkillKind::Spell(..)
+                        | SkillKind::Heal(_)
+                        | SkillKind::Mirror(_)
+                        | SkillKind::Sap(_)
+                        | SkillKind::Boost(_)
+                        | SkillKind::Scan
                 ) =>
             {
                 Ok(n as u16)

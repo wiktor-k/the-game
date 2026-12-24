@@ -60,3 +60,6 @@ Drawn or changed for this game, in the pack's style:
   `Spyglass.png`: drawn.
 - `Backgrounds/Tilesets/TilesetRing.png`: drawn, a ring of stones: Scan★
   here.
+- `Backgrounds/Tilesets/TilesetShio.png`: `TilesetHarbour.png`'s crane
+  mirrored, the pack's tub of fish iced, its chest sealed by magic and on a
+  rope, and a pepper plant, withered and well, drawn in its pot.

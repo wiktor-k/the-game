@@ -562,7 +562,7 @@ a pair).
 ```
 
 Map. Spells cast at an NPC run its `(on cast spell …)` sections, one per
-spell, and `(on cast else …)` for nothing cast. Y casts at the first NPC
+spell (any that's cast, Mirror, Sap and Haste too; no technique), and `(on cast else …)` for nothing cast. Y casts at the first NPC
 with one up to three tiles ahead (`CAST_REACH`), while anyone knows a spell
 or the bag holds a scroll of one; `(take-spell)` asks the same, so talking
 can offer it too, and the script ends there.

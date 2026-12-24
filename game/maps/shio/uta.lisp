@@ -1,5 +1,5 @@
 ; Uta, an old musician in a town with rules about music. He judges what's
-; played to him.
+; played to him, and for something played well (an A), teaches Raindrop.
 (on interact
   (face player)
   (one-of
@@ -14,12 +14,21 @@
     (if (>= (grade) 2)
       (do (emote smile) (say "Uta: Yes. Come home at the end, and it's a song."))
       (do (emote nervous) (say "Uta: That was certainly notes."))))
+  (when (and (>= (grade) 3) (not (knows-song raindrop)))
+    (say "Uta: You've earned one of mine. Slow, like drops on a roof. After me.")
+    (teach-song raindrop)
+    (if (knows-song raindrop)
+      (say "Uta: Hear it? Fish bite twice as well in the rain. Not that I'd know.")
+      (say "Uta: Slower. Play me something nice, and we'll try again.")))
   (face down))
 
 (test "he judges what's played to him"
   (give pan-flute)
   (at Uta)
+  (play (down y down y down y))
+  (expect (said "certainly notes"))
   (play (down left right down))
   (expect (said "the one"))
-  (play (down y down y down y))
-  (expect (said "certainly notes")))
+  (expect (said "earned one"))
+  (play raindrop)
+  (expect (knows-song raindrop)))

@@ -10,6 +10,10 @@
 ; One in a hundred rubs, on purpose.
 (allow repeatable village statue)
 
+; Not in anyone's way: there one way, then another, for a spell.
+(allow way-around shio-passage shio-seal-gone)
+(allow way-around shiohama tomorrow:shio-iced)
+
 ; To fix: (unless flag) says these, and is checked all the time.
 (allow start-hide cave rubble)
 (allow start-hide cave cracked wall)
@@ -21,8 +25,3 @@
 (allow start-hide grod-system-domow at-328-300)
 
 ; To fix: we need ice on the water to reach that chest
-
-; To come: what Shiohama's riddles give.
-(allow unused glass-charm)
-(allow unused storm-ring)
-(allow unused pearl-ring)
