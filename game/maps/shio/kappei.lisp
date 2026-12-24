@@ -12,3 +12,11 @@
             (say "Kappei: Later, then."))))
       ("Not now."))
     (say "Kappei: No cards? Then what are your hands for?")))
+
+(test "a game, with five cards"
+  (interact)
+  (expect (said "what are your hands for"))
+  (give card-case (mouse-card 5))
+  (interact)
+  (answer "For keeps")
+  (expect (up cards)))

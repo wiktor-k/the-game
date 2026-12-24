@@ -12,3 +12,11 @@
             (say "Run along, then."))))
       ("No."))
     (say "Five cards, and I'll look at you. Not before.")))
+
+(test "a game, with five cards"
+  (interact)
+  (expect (said "Not before"))
+  (give card-case (mouse-card 5))
+  (interact)
+  (answer "Yes")
+  (expect (up cards)))

@@ -13,3 +13,15 @@
             (say "Plink.")))
         (say "Not a coin to your name.")))
     ("No.")))
+
+(test "a coin in, and now and then thirty back"
+  (interact)
+  (answer "Yes")
+  (expect (said "Not a coin"))
+  (give-money 10)
+  (interact)
+  (answer "No")
+  (expect (= (money) 10))
+  (interact)
+  (answer "Yes")
+  (expect (or (= (money) 9) (= (money) 39))))

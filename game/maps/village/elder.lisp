@@ -19,7 +19,7 @@
               (if (won)
                 (say "Not bad at all. Now bring me the Gold Cup, and we'll play for real.")
                 (say "Practice makes perfect. Come back any time.")))
-            (say "Yes, yes, the Silver Cup. we need the Gold one.")))
+            (say "Yes, yes, the Silver Cup. We need the Gold one.")))
         (gold-cup
           (set brought-gold-cup)
           (say "The Gold Cup! The mine is ours again, thanks to you."
@@ -34,7 +34,7 @@
                   (say "Beat me in a rematch, and the card is yours again.")
                   (say "Another time, then. I'm not going anywhere."))))
             (say "Rest now, you've earned it."))
-          (say "Your monther will certainly want to hear all about it.")
+          (say "Your mother will certainly want to hear all about it.")
           (goal "The forest" "The trail past the bridge is clear.")
           (errand tell-mom "Tell Mom" gold-cup "She'll want to hear all about it."))))
     (do
