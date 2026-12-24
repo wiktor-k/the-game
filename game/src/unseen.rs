@@ -1,10 +1,11 @@
 //! What came into the bag, or a card into the Cards, and hasn't been looked
-//! at there yet: the menu marks it with a star, till the cursor's been on it.
+//! at there yet: the menu marks it with a star, pale once the cursor's been on it, till the Items
+//! are left.
 
 use crate::{
     assets::{CARD_CASE, CARD_COUNT, ITEM_COUNT},
     items::Gain,
-    ui::STAR_SIZES,
+    ui::{STAR_SIZES, Star},
 };
 
 /// A yes or no for each kind of item and of card.
@@ -19,6 +20,22 @@ impl Kinds {
         items: [false; ITEM_COUNT],
         cards: [false; CARD_COUNT],
     };
+
+    fn has(&self, gain: Gain) -> bool {
+        match gain {
+            Gain::Item(i) => self.items[i],
+            Gain::Card(c) => self.cards[c],
+            Gain::Cards => false,
+        }
+    }
+
+    fn set(&mut self, gain: Gain, to: bool) {
+        match gain {
+            Gain::Item(i) => self.items[i] = to,
+            Gain::Card(c) => self.cards[c] = to,
+            Gain::Cards => {}
+        }
+    }
 }
 
 /// How long the stars take to shrink and grow again, in ticks.
@@ -27,6 +44,8 @@ const BREATH: u8 = 96;
 #[derive(Clone, Copy)]
 pub struct Unseen {
     new: Kinds,
+    /// What the cursor's been on since the Items were opened.
+    looked: Kinds,
     /// What there was some of a tick ago, see [`Unseen::update`].
     had: Kinds,
     /// Ticks into the stars' breath, out of [`BREATH`].
@@ -37,6 +56,7 @@ impl Default for Unseen {
     fn default() -> Self {
         Self {
             new: Kinds::NONE,
+            looked: Kinds::NONE,
             had: Kinds::NONE,
             clock: 0,
         }
@@ -61,44 +81,39 @@ impl Unseen {
     /// `gain` came, out of something opened in the menu; new if there was
     /// none.
     pub fn came(&mut self, gain: Gain) {
-        let had = match gain {
-            Gain::Item(i) => self.had.items[i],
-            Gain::Card(c) => self.had.cards[c],
-            Gain::Cards => true,
-        };
-        if !had {
+        if !self.had.has(gain) {
             self.mark(gain);
         }
     }
 
     pub fn mark(&mut self, gain: Gain) {
-        self.set(gain, true);
+        self.new.set(gain, true);
+        self.looked.set(gain, false);
     }
 
-    /// It's been looked at.
-    pub fn seen(&mut self, gain: Gain) {
-        self.set(gain, false);
+    /// The cursor's on it: its star pales, till [`Unseen::leave`].
+    pub fn look(&mut self, gain: Gain) {
+        self.looked.set(gain, true);
     }
 
-    fn set(&mut self, gain: Gain, new: bool) {
-        match gain {
-            Gain::Item(i) => self.new.items[i] = new,
-            Gain::Card(c) => self.new.cards[c] = new,
-            Gain::Cards => {}
-        }
+    /// Out of the Items, or the menu: what's been looked at is new no more.
+    pub fn leave(&mut self) {
+        let forget = |new: &mut [bool], looked: &mut [bool]| {
+            for (new, looked) in new.iter_mut().zip(looked) {
+                *new &= !core::mem::take(looked);
+            }
+        };
+        forget(&mut self.new.items, &mut self.looked.items);
+        forget(&mut self.new.cards, &mut self.looked.cards);
     }
 
     pub fn is_new(&self, gain: Gain) -> bool {
-        match gain {
-            Gain::Item(i) => self.new.items[i],
-            Gain::Card(c) => self.new.cards[c],
-            Gain::Cards => self.new.cards.contains(&true),
-        }
+        self.new.has(gain)
     }
 
     /// How big the stars are now, out of [`STAR_SIZES`]: they breathe, from
     /// big to a pixel and back, resting a little at either end.
-    pub fn breath(&self) -> usize {
+    fn breath(&self) -> usize {
         // How far from the biggest, either way.
         match self.clock.min(BREATH - self.clock) {
             0..=14 => STAR_SIZES - 1,
@@ -108,14 +123,32 @@ impl Unseen {
         }
     }
 
-    /// Whether item `i` has a star: new, or the Cards with a new one in them.
-    pub fn marked(&self, i: usize) -> bool {
-        self.is_new(Gain::Item(i)) || i == CARD_CASE && self.is_new(Gain::Cards)
+    /// The star for any of `gains` that's new, if one is; pale once they've
+    /// all been looked at.
+    fn star(&self, gains: impl Iterator<Item = Gain>) -> Option<Star> {
+        let mut new = gains.filter(|&gain| self.is_new(gain)).peekable();
+        new.peek()?;
+        Some(Star {
+            size: self.breath(),
+            pale: new.all(|gain| self.looked.has(gain)),
+        })
     }
 
-    /// Whether anything in the bag has a star.
-    pub fn any(&self) -> bool {
-        self.new.items.contains(&true) || self.new.cards.contains(&true)
+    /// Item `i`'s star, if it's new; the Cards', if one in them is.
+    pub fn item(&self, i: usize) -> Option<Star> {
+        let cards = (0..CARD_COUNT).filter(|_| i == CARD_CASE);
+        self.star([Gain::Item(i)].into_iter().chain(cards.map(Gain::Card)))
+    }
+
+    /// Card `c`'s star, if it's new.
+    pub fn card(&self, c: usize) -> Option<Star> {
+        self.star([Gain::Card(c)].into_iter())
+    }
+
+    /// The Items tab's star, if anything in the bag has one.
+    pub fn tab(&self) -> Option<Star> {
+        let items = (0..ITEM_COUNT).map(Gain::Item);
+        self.star(items.chain((0..CARD_COUNT).map(Gain::Card)))
     }
 }
 

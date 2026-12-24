@@ -325,8 +325,8 @@ impl Menu {
                 return ui::text(&mut faded, name, Point::new(x, top), color);
             }
             ui::text(d, name, Point::new(x, top), color)?;
-            if tab == Tab::Items && self.unseen.any() {
-                ui::star(d, Point::new(end + 1, top + 1), self.unseen.breath())?;
+            if let Some(star) = self.unseen.tab().filter(|_| tab == Tab::Items) {
+                ui::star(d, Point::new(end + 1, top + 1), star)?;
             }
             x = end + char;
         }
@@ -491,8 +491,8 @@ impl Menu {
         };
         let color = if unusable { GREY } else { WHITE };
         draw_icon(d, item, at, ROW, ICON)?;
-        if self.tab == Tab::Items && self.unseen.marked(item) {
-            ui::star(d, at + Point::new(16, 1), self.unseen.breath())?;
+        if let Some(star) = self.unseen.item(item).filter(|_| self.tab == Tab::Items) {
+            ui::star(d, at + Point::new(16, 1), star)?;
         }
         let mut s = heapless::String::<12>::new();
         match self.tab {

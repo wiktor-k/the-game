@@ -57,7 +57,6 @@ impl Game {
         let gold = if scales { &mut purse } else { &mut self.gold };
         let (inventory, party) = (&mut self.inventory, &mut self.party);
         menu.dice = self.rng;
-        let looked = menu.looking(inventory);
         let action = match menu
             .case_update(pressed, &self.cards)
             .filter(|_| !pressed.x)
@@ -69,12 +68,13 @@ impl Game {
             self.inventory[assets::SCALE] = purse as u8;
         }
         self.chosen(action);
-        // Looked at, once the cursor's gone on.
-        let looking = (self.menu.as_ref()).and_then(|menu| menu.looking(&self.inventory));
-        if let Some(gain) = looked.filter(|_| looked != looking) {
-            self.unseen.seen(gain);
-        }
         if let Some(menu) = &mut self.menu {
+            if let Some(gain) = menu.looking(&self.inventory) {
+                self.unseen.look(gain);
+            }
+            if !menu.in_items() {
+                self.unseen.leave();
+            }
             menu.unseen = self.unseen;
         }
     }

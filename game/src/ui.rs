@@ -31,22 +31,35 @@ pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
 
-/// How many sizes a [`star`] has.
+/// How many sizes a [`Star`] has.
 pub const STAR_SIZES: usize = 4;
 
-/// A star on something new, its middle at `at`, in one of [`STAR_SIZES`]:
-/// from a single pixel to five across, the tips dim just before.
+/// A star on something new.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Star {
+    /// Below [`STAR_SIZES`]: from a single pixel to five across, the tips dim
+    /// just before.
+    pub size: usize,
+    /// Looked at already.
+    pub pale: bool,
+}
+
+/// `star`, its middle at `at`.
 pub fn star<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
-    size: usize,
+    star: Star,
 ) -> Result<(), D::Error> {
-    const DIM: Rgb565 = Rgb565::new(18, 34, 4);
-    let (reach, tips) = match size {
-        0 => (0, WHITE),
-        1 => (1, YELLOW),
-        2 => (2, DIM),
-        _ => (2, YELLOW),
+    // The middle, the tips, and those dim.
+    let (middle, bright, dim) = match star.pale {
+        false => (WHITE, YELLOW, Rgb565::new(18, 34, 4)),
+        true => (GREY, Rgb565::new(11, 23, 16), Rgb565::new(7, 15, 14)),
+    };
+    let (reach, tips) = match star.size {
+        0 => (0, middle),
+        1 => (1, bright),
+        2 => (2, dim),
+        _ => (2, bright),
     };
     // Dark between its rays, to stand out on an icon.
     let back = Point::new(1, 1) * reach.min(1);
@@ -55,7 +68,7 @@ pub fn star<D: DrawTarget<Color = Rgb565>>(
         Rgb565::BLACK,
     )?;
     for ray in [Point::new(1, 0), Point::new(0, 1)] {
-        for (reach, color) in [(reach, tips), (reach - 1, WHITE)] {
+        for (reach, color) in [(reach, tips), (reach - 1, middle)] {
             if reach >= 0 {
                 let line = Rectangle::with_corners(at - ray * reach, at + ray * reach);
                 d.fill_solid(&line, color)?;

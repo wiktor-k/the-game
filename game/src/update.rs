@@ -44,6 +44,9 @@ impl Game {
         }
         // What the last tick brought; bought or taken off, it's no news.
         let came = self.menu.is_none();
+        if came {
+            self.unseen.leave();
+        }
         (self.unseen).update(&self.inventory, &self.cards.counts(), came);
         self.drift();
         let mut pressed = input.pressed_since(self.prev);

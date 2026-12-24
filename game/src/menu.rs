@@ -475,12 +475,17 @@ impl Menu {
         self.case.as_ref().is_some_and(Case::browsing)
     }
 
+    /// Whether the Items are open, the Cards among them.
+    pub fn in_items(&self) -> bool {
+        self.tab == Tab::Items
+    }
+
     /// What has the cursor of what may be new: a card in the Cards, or an
     /// item in the bag.
     pub fn looking(&self, inventory: &[u8]) -> Option<Gain> {
         match &self.case {
             Some(case) => Some(Gain::Card(case.card())),
-            None if self.tab == Tab::Items => self.row(inventory, self.cursor).map(Gain::Item),
+            None if self.in_items() => self.row(inventory, self.cursor).map(Gain::Item),
             None => None,
         }
     }

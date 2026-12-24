@@ -465,8 +465,8 @@ others, both MP shown ("4+6"); gains are in their stats. The Journal
 [`script/README.md`](../script/README.md): the main goal on top, then the
 favours asked, the newest first, those done grey at the bottom; A shows
 who asked and where. What came into the bag, and cards, have a little
-star, growing and shrinking, till the cursor's been on them
-(`src/unseen.rs`), the Items tab while
+star, growing and shrinking, paler once the cursor's been on them, gone
+when the Items are left (`src/unseen.rs`), the Items tab while
 there's one in it; not what's bought, taken off, or more of what's
 there. Status, Equip and
 Skills share a top: sprite, name, and which of the party ("1/2"), with a
