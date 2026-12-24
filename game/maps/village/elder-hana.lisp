@@ -3,6 +3,7 @@
 ; Gold Cup for the frog (frog.lisp), the way to Grod.
 (on start (unless (and (in-party hana) (not met-hana)) (hide)))
 (on touch
+  (unless (in-party hana) (end))
   (lock)
   (hide)
   (spread)

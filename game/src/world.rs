@@ -1250,10 +1250,13 @@ pub(crate) fn way_to(boss: u16) -> Option<Way> {
         .collect();
     wares.sort_unstable();
     wares.dedup_by_key(|w| w.0);
-    let gold = (world.rules.iter().enumerate())
-        .filter(|(r, _)| before(r))
-        .map(|(_, rule)| rule.path.gold)
-        .sum();
+    // Of the ways through one person's scripts, the one that gives most.
+    let mut given: BTreeMap<(usize, usize), u32> = BTreeMap::new();
+    for (_, rule) in world.rules.iter().enumerate().filter(|(r, _)| before(r)) {
+        let most = given.entry((rule.map, rule.npc)).or_default();
+        *most = (*most).max(rule.path.gold);
+    }
+    let gold = given.values().sum();
     let rests: BTreeSet<usize> = (world.rules.iter().enumerate())
         .filter(|(r, rule)| rule.path.rests && have.ran.get(r).is_some_and(|&got| got <= round))
         .map(|(_, rule)| rule.map)

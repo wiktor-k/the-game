@@ -36,6 +36,12 @@ world:
 journeys bosses="Bear,Master,Cyclops,Kagemaru" runs="200":
     BENCH_MONSTER={{bosses}} BENCH_RUNS={{runs}} cargo test -q -p game --release journeys -- --ignored --nocapture
 
+# Shows what a change to the data did to the whole way: run it before, change things, run it again; `just balance keep` compares with now from here on
+[group('check')]
+balance keep="" monsters="Skull,Bear,Cyclops,Kagemaru,Lizard,Yeti" runs="60":
+    BALANCE={{justfile_directory()}}/target/balance.txt BENCH_KEEP={{keep}} BENCH_MONSTER={{monsters}} BENCH_RUNS={{runs}} \
+        cargo test -q -p game --release balance -- --ignored --nocapture
+
 # Plays campaigns of cards against each opponent, a bot for the party (see game/src/card_bench.rs)
 [group('check')]
 cards runs="20" games="60" who="":

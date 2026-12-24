@@ -1009,6 +1009,15 @@ each player (`Player::tweaked`), to see what one's worth.
 BENCH_MONSTER=Cyclops cargo test -q -p game --release journeys -- --ignored --nocapture
 ```
 
+`just balance` shows what a change to the data does to the whole way: for
+a monster of each stretch (Skull, Bear, Cyclops, Kagemaru, Lizard, Yeti)
+and each player, how many of a hundred win, in how many turns, with what
+HP left, how often they were beaten before, and the spells and gold they
+have. The first time it's kept (`target/balance.txt`); after a change to
+the data what's different is shown as `was > is`, the rest as it was, the
+same seeds playing the same. `just balance keep` compares with now from
+then on.
+
 ## Card bench
 
 `src/card_bench.rs` (an ignored test, `just cards [runs] [games] [who]`)

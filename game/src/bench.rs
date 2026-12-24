@@ -6,7 +6,8 @@
 //! BENCH_MONSTER=Kagemaru cargo test -q -p game --release bench -- --ignored --nocapture
 //! ```
 //!
-//! Journeys from the start to bosses: `just journeys Bear,Kagemaru 200`.
+//! Journeys from the start to bosses: `just journeys Bear,Kagemaru 200`;
+//! and what a change to the data did to them all: `just balance`.
 //!
 //! - `BENCH_MONSTER`: a monster's name, or several: `Slime,Bat,Snake`.
 //! - `BENCH_SAVE=~/.starcube/save1.bin`: that save's party and bag; else
@@ -642,15 +643,23 @@ fn outfit(party: &mut Party, bag: &mut [u8; ITEM_COUNT], slots_first: bool) {
     }
 }
 
+/// A journey to a boss, see [`journey`].
+struct Journey {
+    /// The fight with the boss.
+    fight: Run,
+    /// The party as it came to it, its bag, the gold left and that spent.
+    party: Party,
+    bag: [u8; ITEM_COUNT],
+    gold: u32,
+    spent: u32,
+    /// How often it was beaten on the way.
+    beaten: u32,
+}
+
 /// One journey to `boss`: the party as it'd be, fighting each monster on
 /// the way once (asleep whenever under half their HP, or beaten), dressed
-/// and slotted after each fight; then, rested, the boss. The party as it
-/// came, and how often they were beaten on the way.
-fn journey(
-    way: &crate::world::Way,
-    seed: u32,
-    player: Player,
-) -> (Run, Party, [u8; ITEM_COUNT], u32, u32) {
+/// and slotted after each fight; then, rested, the boss.
+fn journey(way: &crate::world::Way, seed: u32, player: Player) -> Journey {
     let mut party = Party::new();
     for &c in &way.members {
         let _ = party.push(Stats::new(c));
@@ -660,6 +669,7 @@ fn journey(
         crate::items::add(&mut bag, i.into(), 1);
     }
     let mut gold = way.gold;
+    let spent = std::cell::Cell::new(0);
     let slots_first = player.gear != Gear::Power;
     // Resting on `map`: where there's somewhere to, on it or a warp away,
     // there; else home for a night's sleep, by the shops.
@@ -667,7 +677,9 @@ fn journey(
         |map: Option<usize>, party: &mut Party, bag: &mut [u8; ITEM_COUNT], gold: &mut u32| {
             sleep(party);
             if !map.is_some_and(|m| way.rest_near.contains(&m)) {
+                let had = *gold;
                 shop(party, bag, gold, &way.wares, player);
+                spent.set(spent.get() + had - *gold);
             }
         };
     outfit(&mut party, &mut bag, slots_first);
@@ -710,7 +722,24 @@ fn journey(
     let came = party.clone();
     let (had, left) = (bag, gold);
     let ran = fight(&way.boss, &mut party, &mut bag, &mut gold, seed, player);
-    (ran, came, had, beaten, left)
+    Journey {
+        fight: ran,
+        party: came,
+        bag: had,
+        gold: left,
+        spent: spent.get(),
+        beaten,
+    }
+}
+
+/// `BENCH_RUNS` journeys by `player`, or `runs` of them, each its own seed.
+fn many(way: &crate::world::Way, player: Player, runs: u32) -> Vec<Journey> {
+    let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse().ok());
+    let first = number("BENCH_SEED").unwrap_or(1u32);
+    let runs = number("BENCH_RUNS").unwrap_or(runs);
+    (first..first + runs)
+        .map(|seed| journey(way, seed, player))
+        .collect()
 }
 
 /// A journey to each boss in `BENCH_MONSTER` from the start, fighting all
@@ -719,10 +748,6 @@ fn journey(
 #[test]
 #[ignore = "a benchmark: BENCH_MONSTER=name, see the module"]
 fn journeys() {
-    let runs = std::env::var("BENCH_RUNS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(1000u32);
     let names = std::env::var("BENCH_MONSTER").unwrap_or_else(|_| "Cyclops".into());
     for name in names.split(',') {
         let boss = MONSTERS
@@ -762,32 +787,23 @@ fn journeys() {
             items.join(", ")
         );
         for player in Player::chosen(&Player::ALL) {
-            let first = std::env::var("BENCH_SEED")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1u32);
-            let results: Vec<(Run, Party, [u8; ITEM_COUNT], u32, u32)> = (first..first + runs)
-                .map(|seed| journey(&way, seed, player))
-                .collect();
+            let results = many(&way, player, 1000);
             // The first journey's party at the boss, as a save to play it.
             if let Ok(path) =
                 std::env::var("BENCH_SAVE_OUT").map(|p| p.replace("{player}", player.name))
             {
                 let path = path.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1);
-                let (_, party, bag, ..) = &results[0];
+                let Journey { party, bag, .. } = &results[0];
                 std::fs::write(&path, save_at(&way, party, bag))
                     .unwrap_or_else(|e| panic!("{path}: {e}"));
-                let _ = writeln!(
-                    out,
-                    "saved the {} party at {name} (seed {first}) to {path}",
-                    player.name
-                );
+                let _ = writeln!(out, "saved the {} party at {name} to {path}", player.name);
             }
-            let won = results.iter().filter(|(r, ..)| r.won == Some(true)).count();
+            let won = results.iter().filter(|j| j.fight.won == Some(true)).count();
             let _ = writeln!(
                 out,
-                "{}: won {won} of {runs} ({}%)",
+                "{}: won {won} of {} ({}%)",
                 player.name,
+                results.len(),
                 won * 100 / results.len().max(1)
             );
             let median = |mut v: Vec<u32>| {
@@ -802,26 +818,21 @@ fn journeys() {
             let _ = writeln!(
                 out,
                 "beaten on the way: {}; gold at the boss: {}",
-                median(results.iter().map(|(.., b, _)| *b).collect()),
-                median(results.iter().map(|(.., g)| *g).collect())
+                median(results.iter().map(|j| j.beaten).collect()),
+                median(results.iter().map(|j| j.gold).collect())
             );
-            let timed_out = results.iter().filter(|(r, ..)| r.won.is_none()).count();
+            let timed_out = results.iter().filter(|j| j.fight.won.is_none()).count();
             let _ = writeln!(
                 out,
                 "the boss: {} turns, party HP left {}%, its HP left {}%; timed out: {timed_out}",
-                median(results.iter().map(|(r, ..)| r.turns).collect()),
-                median(results.iter().map(|(r, ..)| r.hp).collect()),
-                median(results.iter().map(|(r, ..)| r.foe).collect())
+                median(results.iter().map(|j| j.fight.turns).collect()),
+                median(results.iter().map(|j| j.fight.hp).collect()),
+                median(results.iter().map(|j| j.fight.foe).collect())
             );
             // How each came, and what they'd learnt.
-            for (m, stats) in results[0].1.iter().enumerate() {
+            for (m, stats) in results[0].party.iter().enumerate() {
                 let of = |f: fn(&Stats) -> u16| {
-                    median(
-                        results
-                            .iter()
-                            .map(|(_, p, ..)| u32::from(f(&p[m])))
-                            .collect(),
-                    )
+                    median(results.iter().map(|j| u32::from(f(&j.party[m]))).collect())
                 };
                 let _ = writeln!(
                     out,
@@ -836,7 +847,7 @@ fn journeys() {
                 for skill in 0..SKILLS.len() {
                     let k = results
                         .iter()
-                        .filter(|(_, p, ..)| p[m].learnt[skill] > 0)
+                        .filter(|j| j.party[m].learnt[skill] > 0)
                         .count();
                     if k > 0 {
                         learnt.push(format!(
@@ -852,5 +863,84 @@ fn journeys() {
             }
         }
         println!("{out}");
+    }
+}
+
+/// Something measured of the journeys to one fight: what it's called, and
+/// how.
+type Measure = (&'static str, fn(&[Journey]) -> u32);
+
+/// What [`balance`] shows.
+const MEASURES: [Measure; 7] = [
+    ("won %", |all| {
+        let won = all.iter().filter(|j| j.fight.won == Some(true)).count();
+        (won * 100 / all.len().max(1)) as u32
+    }),
+    ("turns", |all| middle(all, |j| j.fight.turns)),
+    ("HP left %", |all| middle(all, |j| j.fight.hp)),
+    ("beaten before", |all| middle(all, |j| j.beaten)),
+    ("spells known", |all| {
+        middle(all, |j| {
+            let learnt = |s: &Stats| s.learnt.iter().filter(|&&n| n > 0).count() as u32;
+            j.party.iter().map(learnt).sum()
+        })
+    }),
+    ("gold spent", |all| middle(all, |j| j.spent)),
+    ("gold left", |all| middle(all, |j| j.gold)),
+];
+
+/// The median of `of` over all journeys.
+fn middle(all: &[Journey], of: fn(&Journey) -> u32) -> u32 {
+    let mut values: Vec<u32> = all.iter().map(of).collect();
+    values.sort_unstable();
+    percentile(&values, 50)
+}
+
+/// The balance of the whole way: journeys to each monster in
+/// `BENCH_MONSTER` by each kind of player, a row each, kept in the file
+/// `BALANCE`; the next time what's changed since is shown beside it. With
+/// `BENCH_KEEP` set, or no file yet, it's this time's that's kept.
+#[test]
+#[ignore = "a benchmark: just balance"]
+fn balance() {
+    let path = std::env::var("BALANCE").expect("BALANCE, the file it's kept in");
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    let names = std::env::var("BENCH_MONSTER").expect("BENCH_MONSTER, who to fight");
+    let mut now = String::new();
+    let wide = 15;
+    let mut head = format!("{:<20}", "");
+    for (measure, _) in MEASURES {
+        let _ = write!(head, "{measure:>wide$}");
+    }
+    println!("{head}");
+    for name in names.split(',') {
+        let boss = (MONSTERS.iter()).position(|m| m.name.eq_ignore_ascii_case(name));
+        let boss = boss.unwrap_or_else(|| panic!("no monster {name}")) as u16;
+        let way = crate::world::way_to(boss).unwrap_or_else(|| panic!("{name} is never fought"));
+        for player in Player::chosen(&Player::ALL) {
+            let all = many(&way, player, 100);
+            let who = format!("{name} {}", player.name);
+            let mut row = format!("{who:<20}");
+            for (measure, of) in MEASURES {
+                let (key, value) = (format!("{who}: {measure}"), of(&all));
+                let was = (kept.lines()).find_map(|line| {
+                    let was = line.strip_prefix(&key)?.trim();
+                    was.parse::<u32>().ok()
+                });
+                let shown = match was {
+                    Some(was) if was != value => format!("{was} > {value}"),
+                    _ => format!("{value}"),
+                };
+                let _ = write!(row, "{shown:>wide$}");
+                let _ = writeln!(now, "{key} {value}");
+            }
+            println!("{row}");
+        }
+    }
+    if kept.is_empty() || std::env::var("BENCH_KEEP").is_ok_and(|v| !v.is_empty()) {
+        std::fs::write(&path, now).unwrap_or_else(|e| panic!("{path}: {e}"));
+        println!("Kept in {path}, to compare with.");
+    } else {
+        println!("Was > is, since what's kept in {path}.");
     }
 }
