@@ -196,6 +196,9 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
                 ARROWS.join(" ")
             ));
         };
+        if bits & 1 << bit > 0 {
+            return Err(format!("line {}: the arrow {name} twice", dir.pos()));
+        }
         bits |= 1 << bit;
     }
     // Calling takes a card of more than one.

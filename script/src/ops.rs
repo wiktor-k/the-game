@@ -18,6 +18,8 @@ pub struct Script {
     pub names: Vec<Name>,
     /// What's likely a slip, but compiles.
     pub warnings: Vec<Warning>,
+    /// The object's properties it reads, `prop:name`.
+    pub props: Vec<String>,
     pub start: Option<usize>,
     pub talk: Option<usize>,
     /// Runs when the player walks into it.

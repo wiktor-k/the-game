@@ -183,6 +183,14 @@ impl Npc {
             Wait::Walk(dir, left, speed) if left > 0 => {
                 *moved = self.walk(dir, speed.min(left), me, world);
                 thread.wait = Wait::Walk(dir, left - *moved, speed);
+                // Whoever's in the way goes on some time; a wall doesn't.
+                if *moved == 0 && self.at_wall(dir, world.map) {
+                    thread.wait = Wait::Ready;
+                    let told = core::mem::replace(&mut self.stuck, true);
+                    if !told && self.talk.is_some() {
+                        let _ = world.traps.push("walk: into a wall");
+                    }
+                }
                 return Waits::Still;
             }
             Wait::Stroll(dir, left) if left > 0 => {
@@ -919,6 +927,13 @@ impl Npc {
             }
         }
         self.actor.walk = if moved > 0 { self.actor.walk + 1 } else { 0 };
+    }
+
+    /// Whether a wall of the map's is right ahead that way.
+    fn at_wall(&self, dir: Dir, map: &Map) -> bool {
+        let mut ahead = self.actor.hitbox();
+        ahead.top_left += dir.delta();
+        map.is_blocked(&ahead, self.actor.level)
     }
 
     /// Walks around the map's walls and the other actors on our level.

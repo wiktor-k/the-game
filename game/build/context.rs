@@ -140,6 +140,13 @@ impl Context {
         ctx.monsters = data("monsters.lisp", |src| {
             script::monsters(src, &mut ctx.flags, defs)
         });
+        let places = included("monsters.lisp");
+        for monster in &ctx.monsters {
+            for warning in &monster.script.warnings {
+                let warning = places.warning(warning);
+                println!("cargo:warning=monsters.lisp: {}: {warning}", monster.id);
+            }
+        }
         ctx.anims = data("anims.lisp", script::anims);
         (ctx.anims.check(&ctx.skills, &ctx.monsters)).unwrap_or_else(|e| panic!("{e}"));
         ctx

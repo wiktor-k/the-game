@@ -3,7 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::read::{Expr, read};
+use crate::{
+    ops::Warning,
+    read::{Expr, read},
+};
 
 /// How deep includes may nest, so a file including itself stops.
 const DEPTH: usize = 4;
@@ -21,6 +24,23 @@ pub struct Included {
 }
 
 impl Included {
+    /// The file line `line` of `src` is from, none for the one including,
+    /// and which line it is there.
+    fn place(&self, line: usize) -> Option<(Option<&str>, usize)> {
+        let (start, file, from) = self.runs.iter().rev().find(|run| run.0 <= line)?;
+        Some((file.as_deref(), from + line - start))
+    }
+
+    /// `warning` about `src`, as about the file it's in.
+    pub fn warning(&self, warning: &Warning) -> Warning {
+        let mut warning = warning.clone();
+        if let Some((file, line)) = self.place(warning.at.line) {
+            warning.file = file.unwrap_or_default().to_owned();
+            warning.at.line = line;
+        }
+        warning
+    }
+
     /// `error` about `src`, as about the file it's in: "slime: line 7:3:
     /// …" in an included file becomes "cave.lisp: slime: line 2:3: …".
     pub fn locate(&self, error: String) -> String {
@@ -32,11 +52,10 @@ impl Included {
         let Ok(line) = error[at + 5..end].parse::<usize>() else {
             return error;
         };
-        let Some((start, file, from)) = self.runs.iter().rev().find(|run| run.0 <= line) else {
+        let Some((file, line)) = self.place(line) else {
             return error;
         };
-        let line = from + line - start;
-        let file = file.as_ref().map_or(String::new(), |f| format!("{f}: "));
+        let file = file.map_or(String::new(), |f| format!("{f}: "));
         format!("{file}{}line {line}{}", &error[..at], &error[end..])
     }
 }

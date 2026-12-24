@@ -430,6 +430,41 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
             format!("{} gives {} again and again", place(m, n), gains.join(", ")),
         );
     }
+    for (c, m, n) in absent(world, have) {
+        let c = assets::CHARACTER_IDS[usize::from(c)];
+        let npc = who(&assets::MAPS[m].npcs[n]);
+        find(
+            format!("absent {c} {} {npc}", assets::MAPS[m].id),
+            format!("{} has {c} speak, who may not be along", place(m, n)),
+        );
+    }
+    for (m, n) in stuck() {
+        find(
+            format!(
+                "stuck {} {}",
+                assets::MAPS[m].id,
+                who(&assets::MAPS[m].npcs[n])
+            ),
+            format!("{} walks into a wall", place(m, n)),
+        );
+    }
+    // Bought here for less than shops pay for it.
+    let mut cheap = BTreeSet::new();
+    for rule in &world.rules {
+        for &(item, price) in rule.path.shops.iter().copied().flatten() {
+            let paid = assets::ITEMS[usize::from(item)].sell_price();
+            if let Some(paid) = paid.filter(|&paid| paid >= price) {
+                cheap.insert((rule.map, item, price, paid));
+            }
+        }
+    }
+    for (m, i, price, paid) in cheap {
+        let (map, i) = (assets::MAPS[m].id, item(i));
+        find(
+            format!("cheap {map} {i}"),
+            format!("{i} costs {price} on {map}, and any shop pays {paid} for it"),
+        );
+    }
     for (key, text) in crate::loose::ends() {
         find(key, text);
     }
@@ -443,6 +478,74 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
         let _ = writeln!(out, "  {map}: {}", names.join(", "));
     }
     (out, problems)
+}
+
+/// How long everyone's watched for walking into a wall, in ticks.
+const WATCHED: u32 = 1200;
+
+/// Who walks into a wall by themselves, going about on their map: which
+/// NPC's, on which map.
+fn stuck() -> Vec<(usize, usize)> {
+    let walks = |def: &NpcDef| {
+        let walk = |op: &Op| matches!(op, Op::Walk(..) | Op::Run(..));
+        def.start.is_some() && def.ops.iter().any(walk)
+    };
+    let mut stuck = Vec::new();
+    for (m, data) in assets::MAPS.iter().enumerate() {
+        let Some(&feet) = entries(m).first().filter(|_| data.npcs.iter().any(walks)) else {
+            continue;
+        };
+        let mut game = crate::Game::with_map(Map::new(data), feet);
+        for _ in 0..WATCHED {
+            game.update(crate::Buttons::default());
+        }
+        let npcs = game.npcs.iter().enumerate();
+        stuck.extend(npcs.filter(|(_, npc)| npc.stuck).map(|(n, _)| (m, n)));
+    }
+    stuck
+}
+
+/// Scenes that have someone of the party speak who may not be along: not
+/// joined by then, or gone again. Who, and which NPC's, on which map.
+fn absent(world: &World, have: &Have) -> BTreeSet<(u16, usize, usize)> {
+    let mut scenes: BTreeMap<u16, BTreeSet<(usize, usize)>> = BTreeMap::new();
+    for (r, rule) in world.rules.iter().enumerate() {
+        let map = assets::MAPS[rule.map];
+        for &c in rule
+            .path
+            .speaks
+            .iter()
+            .filter(|_| have.ran.contains_key(&r))
+        {
+            let name = assets::CHARACTERS[usize::from(c)].name;
+            // There as someone to talk to, or it's looked whether they're along.
+            let there = (map.npcs.iter()).any(|npc| npc.name.eq_ignore_ascii_case(name));
+            let asks = (map.npcs[rule.npc].ops.iter())
+                .any(|op| matches!(*op, Op::JumpIfMember { member, .. } if member == c));
+            if !there && !asks {
+                scenes.entry(c).or_default().insert((rule.map, rule.npc));
+            }
+        }
+    }
+    let mut absent = BTreeSet::new();
+    for (c, scenes) in scenes {
+        let joins = |rule: &Rule| rule.path.gains.contains(&Gain::Member(c));
+        let before = walk_without(world, joins);
+        let ran =
+            |have: &Have, is: &dyn Fn(&Rule) -> bool| have.ran.keys().any(|&r| is(&world.rules[r]));
+        for (m, n) in scenes {
+            let scene = |rule: &Rule| (rule.map, rule.npc) == (m, n);
+            let speaks = |rule: &Rule| scene(rule) && rule.path.speaks.contains(&c);
+            let early = !before.members.contains_key(&c) && ran(&before, &speaks);
+            // Gone before it's played.
+            let leaves = |rule: &Rule| rule.path.leaves.contains(&c);
+            let late = || ran(have, &leaves) && ran(&walk_without(world, scene), &leaves);
+            if early || late() {
+                absent.insert((c, m, n));
+            }
+        }
+    }
+    absent
 }
 
 /// Whether there's a way around `gates` on map `m`: what's on their

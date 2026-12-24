@@ -141,6 +141,19 @@ impl<'a> Compiler<'a> {
         if branches.is_empty() && pairs.is_empty() {
             return Err(format!("line {line}: (pick-item …) needs an item"));
         }
+        // What's always offered further up is picked there.
+        for (n, (items, _)) in branches.iter().enumerate() {
+            let above = |item| {
+                (0..n).any(|above| guard_of[above].is_none() && branches[above].0.contains(item))
+            };
+            if items.iter().all(above) {
+                let ids = items
+                    .iter()
+                    .map(|&i| self.items[usize::from(i)].id.as_str());
+                let ids: Vec<&str> = ids.collect();
+                return Err(format!("line {line}: {} is there already", ids.join(", ")));
+            }
+        }
         // Each item means one thing when picked first.
         let items: Vec<u16> = branches
             .iter()
@@ -280,11 +293,12 @@ impl<'a> Compiler<'a> {
             let Some((text, body)) = parts.split_first() else {
                 return Err(format!("line {line}: expected (\"Option\" commands…)"));
             };
-            let text = keep(ascii(string(text)?, *line)?);
+            let text = self.text(text)?;
             choices.push((text, *line, body));
             branches.push((text, self.label(), body));
         }
-        self.choices(&choices);
+        let guard_of: Vec<_> = arms.iter().map(|&(_, guard)| guard).collect();
+        self.choices(&choices, &guard_of);
         // The question and the choices offered right after it, one
         // copy for each way the guards can go, then the branches.
         self.guarded(&guards, &mut |c, offered| {
@@ -388,6 +402,9 @@ impl<'a> Compiler<'a> {
             go(c, guards, offered, header)?;
             offered.pop();
             Ok(())
+        }
+        for (cond, _) in guards {
+            self.asked(cond, &Vec::new());
         }
         if guards.len() > MAX_GUARDS {
             return Err(format!(

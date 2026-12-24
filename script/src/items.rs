@@ -4,7 +4,7 @@ use defs::{Bad, Bait, Boost, Curse, Effect, Growth, Kind, Passive, Slot, Spell, 
 
 use crate::{
     party::Character,
-    read::{Expr, ascii, form, int, read, string, symbol},
+    read::{Expr, ascii, form, int, once_each, read, string, symbol},
     skills::Skill,
 };
 
@@ -224,6 +224,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut most, mut gives) = (99, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
         let (mut empty, mut bait, mut only_scroll) = (false, None, None);
+        once_each(rest, &[])?;
         for option in rest {
             match form(option)? {
                 ("bait", [], _) if bait.is_none() => bait = Some(Bait::Any),
@@ -290,6 +291,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         if items.iter().any(|item| item.id == id) {
             return Err(format!("line {line}: item {id} defined twice"));
         }
+        if let Some(other) = items.iter().find(|item| string(name) == Ok(&item.name)) {
+            return Err(format!("line {line}: {id} is called as {} is", other.id));
+        }
         let wrong = || {
             format!(
                 "line {}: expected (heal hp), (heal full), (heal-all hp), (revive hp), (fire n), (ice n), (thunder n), (rock n), key, flee, scroll, \
@@ -348,7 +352,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 (name, [n], _) if let Some(spell) = Spell::named(name) => {
                     Effect::Spell(spell, int(n, 1..=9999)? as u16)
                 }
-                (slot @ ("weapon" | "armor" | "accessory"), [first, extra @ ..], _) => {
+                (slot @ ("weapon" | "armor" | "accessory"), given @ [first, extra @ ..], _) => {
+                    once_each(given, &[])?;
                     let slot = match slot {
                         "weapon" => Slot::Weapon,
                         "armor" => Slot::Armor,

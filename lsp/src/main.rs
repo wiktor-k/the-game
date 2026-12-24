@@ -1354,7 +1354,19 @@ fn check(
     };
     anims.check(&skills, &monsters).map_err(own)?;
     if DATA.contains(&name) || name == "world.lisp" || fragment {
-        return Ok(Vec::new());
+        // Its monsters', those in this file.
+        let places = &included["monsters.lisp"];
+        let warnings = (monsters.iter()).flat_map(|m| &m.script.warnings);
+        let mine = |w: &script::Warning| match w.file.as_str() {
+            "" => name == "monsters.lisp",
+            file => name == file,
+        };
+        return Ok((warnings.map(|w| places.warning(w)).filter(mine))
+            .map(|warning| script::Warning {
+                file: String::new(),
+                ..warning
+            })
+            .collect());
     }
     // Its prop:names from a map object that uses it.
     let props = complete::props_for(root, path);
@@ -1619,6 +1631,15 @@ mod tests {
         let open = HashMap::from([(extra.clone(), good.to_owned())]);
         assert!(diagnostics(&monsters, &src, &open).is_empty());
         assert!(diagnostics(&extra, good, &open).is_empty());
+        // What a monster's warned of, only in the file it's in.
+        let slip =
+            "\n(monster zz \"Zz\" \"Slime\" (hp 5) (speed 1)\n  (on turn (pass) (say \"Hm.\")))\n";
+        let open = HashMap::from([(extra.clone(), slip.to_owned())]);
+        assert!(diagnostics(&monsters, &src, &open).is_empty());
+        let found = diagnostics(&extra, slip, &open);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].message.contains("never runs"), "{found:?}");
+        assert_eq!(found[0].range.start.line, 2);
         // Ctrl+click on the name.
         let line = src.lines().count() - 1;
         let at = Position::new(line as u32, 12);
@@ -2027,6 +2048,31 @@ mod tests {
                 "Add \"Not now.\" last",
                 "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp village entrance))\n    (\"Rest\" (sleep))))\n",
                 "(on interact\n  (ask \"Well?\"\n    (\"Leave\" (warp village entrance))\n    (\"Rest\" (sleep))\n    (\"Not now.\")))\n",
+            ),
+            (
+                "Add a (break) to \"No\"",
+                "(on interact\n  (loop\n    (ask \"Well?\"\n      (\"Hum\" (notes))\n      (\"No\"))))\n",
+                "(on interact\n  (loop\n    (ask \"Well?\"\n      (\"Hum\" (notes))\n      (\"No\" (break)))))\n",
+            ),
+            (
+                "Write \"To {rin}, or the sea?\"",
+                "(on interact (say \"To {rin},or the the  sea?\"))\n",
+                "(on interact (say \"To {rin}, or the sea?\"))\n",
+            ),
+            (
+                "Add (fade in) at the end",
+                "(on interact\n  (fade out)\n  (heal))\n",
+                "(on interact\n  (fade out)\n  (heal)\n  (fade in))\n",
+            ),
+            (
+                "Write only (say \"Hi\")",
+                "(on interact (one-of (say \"Hi\")))\n",
+                "(on interact (say \"Hi\"))\n",
+            ),
+            (
+                "Delete it",
+                "(on interact\n  (say \"Hi\")\n  (when met-rin))\n",
+                "(on interact\n  (say \"Hi\"))\n",
             ),
             (
                 "Only if there's enough: (when (has apple 2) …)",

@@ -92,3 +92,17 @@
   (shot call)
   (press a)
   (shot called))
+
+(test "the morning after the dream waits till both are along"
+  (join hana)
+  (set shrine-dreamt)
+  (warp trail entrance)
+  (wait 90)
+  (expect (not (said "humming in your sleep")))
+  (expect (not trail-morning))
+  (join rin)
+  (warp village entrance)
+  (warp trail entrance)
+  (interact)
+  (expect (said "humming in your sleep"))
+  (expect trail-morning))

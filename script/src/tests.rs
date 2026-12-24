@@ -2063,9 +2063,16 @@ fn refining_bad_gear() {
 fn shops_sell_priced_items() {
     let script = compile("(on interact (shop potion))", &mut Flags::default(), defs()).unwrap();
     assert!(script.ops.contains(&Op::Shop(&[(0, 30)])));
-    let src = "(on interact (shop (potion 1) (medipack 5) potion))";
+    let src = "(on interact (shop (medipack 5) potion))";
     let script = compile(src, &mut Flags::default(), defs()).unwrap();
-    assert!(script.ops.contains(&Op::Shop(&[(0, 1), (1, 5), (0, 30)])));
+    assert!(script.ops.contains(&Op::Shop(&[(1, 5), (0, 30)])));
+    for twice in [
+        "shop (potion 1) potion",
+        "shop-scales (potion 1) (potion 2)",
+    ] {
+        let e = err(&format!("(on interact ({twice}))"));
+        assert!(e.contains("potion is sold there already"), "{e}");
+    }
     assert!(err("(on interact (shop (medipack)))").contains("(item price)"));
     assert!(err("(on interact (refine))").contains("needs bad gear"));
     assert!(err("(on interact (shop band))").contains("no shop sells"));
@@ -2375,6 +2382,61 @@ fn warns_of_habits() {
             "(const yes \"Yes\") (on interact (hide)) (test \"t\" (expect (said \"{yes}\")))",
         ),
         (
+            "never runs: the loop before has no (break)",
+            "(on start (loop (wait 5)) (hide))",
+            "(on start (loop (wait 5) (one-of (break) (wait 2))) (hide))",
+        ),
+        (
+            "never runs: the (if …) ends it before, whichever way it goes",
+            "(on interact (if met (do (hide) (end)) (warp cave door)) (say \"Hi.\"))",
+            "(on interact (if met (end) (hide)) (say \"Hi.\"))",
+        ),
+        (
+            "nothing in it",
+            "(on interact (say \"Hi.\")) (on touch)",
+            "(on cast rock (hide)) (on cast else)",
+        ),
+        (
+            "nothing in it",
+            "(on interact (when met) (say \"Hi.\"))",
+            "(on interact (ask \"Hm?\" (\"Yes\" (hide)) (\"No\")))",
+        ),
+        (
+            "\"Yes\" is there already",
+            "(on interact (ask \"Hm?\" (\"Yes\" (hide)) (when met (\"Yes\" (show))) (\"No\")))",
+            "(on interact (ask \"Hm?\" (when met (\"Yes\" (hide))) (unless met (\"Yes\" (show))) (\"No\")))",
+        ),
+        (
+            "a space missing: \"Hello, you. What?\"",
+            "(on interact (say \"Hello,you.What?\"))",
+            "(on interact (say \"Well...what, 9.30? S.O.S! Bye bye.\"))",
+        ),
+        (
+            "a word too many, or a space missing: \"To the sea.\"",
+            "(on interact (ask \"Where?\" (\"To the  the sea.\" (hide)) (\"No\")))",
+            "(on interact (ask \"Where?\" (\"To the sea.\" (hide)) (\"No\")))",
+        ),
+        (
+            "asks again and again",
+            "(on interact (loop (ask \"Hm?\" (\"Yes\" (emote star)) (\"No\"))))",
+            "(on interact (loop (ask \"Hm?\" (\"Yes\" (emote star)) (\"No\" (break)))))",
+        ),
+        (
+            "the screen stays dark",
+            "(on interact (fade out) (say \"Hm.\"))",
+            "(on interact (darken 4) (say \"Hm.\") (darken 8))",
+        ),
+        (
+            "(won) never holds: no (fight …)",
+            "(on interact (when (won) (say \"Ha!\")))",
+            "(on interact (fight foo slime) (when (won) (say \"Ha!\")))",
+        ),
+        (
+            "(picked key) never holds",
+            "(on interact (pick-item potion) (when (picked key) (hide)))",
+            "(on interact (pick-item potion key) (when (picked key) (hide)))",
+        ),
+        (
             "a test that expects nothing",
             "(on interact (hide)) (test \"t\" (interact))",
             "(on interact (hide)) (test \"t\" (interact) (shot here))",
@@ -2384,6 +2446,144 @@ fn warns_of_habits() {
         assert_eq!(found.len(), 1, "{src}: {found:?}");
         assert!(found[0].contains(what), "{src}: {found:?}");
         assert_eq!(warnings(fine), Vec::<String>::new(), "{fine}");
+    }
+}
+
+/// Conditions that come out the same whatever happens.
+#[test]
+fn warns_of_what_is_sure() {
+    for (what, cond) in [
+        ("(chance 100) always holds", "(chance 100)"),
+        ("(>= (money) 0) always holds", "(and met (>= (money) 0))"),
+        ("(> (count potion) 99) never holds", "(> (count potion) 99)"),
+        ("(< 5 4) never holds", "(not (< 5 4))"),
+        ("met always holds", "(and met (or met seen))"),
+        ("met never holds", "(or met (and seen met))"),
+    ] {
+        let found = warnings(&format!("(on interact (when {cond} (hide)))"));
+        assert!(
+            found.len() == 1 && found[0].contains(what),
+            "{cond}: {found:?}"
+        );
+    }
+    for (what, src) in [
+        (
+            "1:32: met always holds",
+            "(when met (do (if met (hide) (show))))",
+        ),
+        (
+            "met never holds",
+            "(unless met (when (and seen met) (hide)))",
+        ),
+        (
+            "seen never holds",
+            "(if (or met seen) (hide) (unless seen (show)))",
+        ),
+        ("met always holds", "(once met (when met (hide)))"),
+        ("the same either way, (hide)", "(if met (hide) (hide))"),
+        ("only one to pick from, (hide)", "(one-of (hide))"),
+    ] {
+        let found = warnings(&format!("(on interact {src})"));
+        assert!(found[0].contains(what), "{src}: {found:?}");
+    }
+    for fine in [
+        "(when (chance 50) (when (chance 50) (hide)))",
+        "(when met (clear met) (unless met (hide)))",
+        "(when met (until (not met)) (hide))",
+        "(when (and (>= (money) 5) (< (money) 9) (= (count key) 99)) (hide))",
+        "(if (and met seen) (hide) (when met (show)))",
+    ] {
+        let found = warnings(&format!("(on interact {fine})"));
+        assert_eq!(found, Vec::<String>::new(), "{fine}");
+    }
+}
+
+/// A monster's: what comes after its move, and its own flags; and what it
+/// can't do when it's only hurt.
+#[test]
+fn warns_of_monsters_habits() {
+    let of = |sections: &str| {
+        let src = format!(r#"(monster a "A" "A" (hp 5) (speed 3) {sections})"#);
+        monsters_of(&src).map(|m| {
+            m[0].script
+                .warnings
+                .iter()
+                .map(Warning::to_string)
+                .collect()
+        })
+    };
+    let warned = |sections: &str| -> Vec<String> { of(sections).unwrap() };
+    for (what, sections) in [
+        (
+            "never runs: (attack) ends it",
+            "(on turn (attack) (say \"Ha!\"))",
+        ),
+        (
+            "self:up is never set",
+            "(on turn (when self:up (pass)) (clear self:up))",
+        ),
+        ("self:up is set, and nothing", "(on turn (set self:up))"),
+    ] {
+        let found = warned(sections);
+        assert!(
+            found.len() == 1 && found[0].contains(what),
+            "{sections}: {found:?}"
+        );
+    }
+    let fine = "(on turn (heal 5) (when self:up (rock 9)) (attack)) (on hit (set self:up))";
+    assert_eq!(warned(fine), Vec::<String>::new());
+    let e = of("(on hurt (attack))").unwrap_err();
+    assert!(e.contains("(attack …) does nothing in (on hurt …)"), "{e}");
+    assert!(of("(hp 9)").unwrap_err().contains("(hp …) twice"));
+}
+
+/// Things that can't be meant: a text with nothing in it, more than the bag
+/// holds, the same twice.
+#[test]
+fn refuses_what_cannot_be_meant() {
+    let item = |id: &str, name: &str, rest: &str| {
+        format!(r#"(item {id} "{name}" "i.png" (weapon (attack 3) {rest}) "It.")"#)
+    };
+    assert!(items(&item("a", "A", "(critical 4)")).is_ok());
+    for (what, e) in [
+        ("an empty text", err("(on interact (say \"\"))")),
+        (
+            "an empty text",
+            err("(on interact (ask \"Hm?\" (\" \" (hide)) (\"No\")))"),
+        ),
+        (
+            "potion is there already",
+            err("(on interact (pick-item (potion (hide)) (potion (show))))"),
+        ),
+        (
+            "(critical …) twice",
+            items(&item("a", "A", "(critical 4) (critical 5)")).unwrap_err(),
+        ),
+        (
+            "b is called as a is",
+            items(&(item("a", "A", "") + &item("b", "A", ""))).unwrap_err(),
+        ),
+        (
+            "the arrow e twice",
+            cards(&CARDS.replace("arrows e s", "arrows e e")).unwrap_err(),
+        ),
+    ] {
+        assert!(e.contains(what), "{what}: {e}");
+    }
+    // One of the same offered only when the other isn't is fine.
+    let src = "(on interact (pick-item (when met (potion (hide))) (potion (show))))";
+    assert!(compile(src, &mut Flags::default(), defs()).is_ok());
+    let few = ITEMS.replace("(price 30)", "(price 30) (most 5)");
+    let few = Defs {
+        items: Box::leak(items(&few).unwrap().into_boxed_slice()),
+        ..defs()
+    };
+    for does in ["(give (potion 6))", "(when (has potion 6) (hide))"] {
+        let e = compile(&format!("(on interact {does})"), &mut Flags::default(), few).unwrap_err();
+        assert!(
+            e.contains("the bag holds 5 of potion at most, not 6"),
+            "{e}"
+        );
     }
 }
 

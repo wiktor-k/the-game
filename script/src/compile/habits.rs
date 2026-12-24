@@ -8,7 +8,7 @@ use defs::{CHOICE_COLUMNS, Num, Op, left_alone};
 use super::{Compiler, keep};
 use crate::{
     ops::{TOMORROW, Warning},
-    read::{Expr, Pos, ascii, form, string},
+    read::{Expr, Pos, ascii, form, string, symbol},
 };
 
 /// What takes time, or waits for the player: a loop needs one of them.
@@ -44,6 +44,9 @@ const PAUSES: &[&str] = &[
     "fade",
 ];
 
+/// What gets the player out of a question asked in a loop.
+const LEAVES: &[&str] = &["break", "end", "warp", "wake"];
+
 /// What a choice that only backs out doesn't do.
 const DOES: &[&str] = &[
     "take",
@@ -63,6 +66,50 @@ pub fn backs_out(choice: &Expr) -> bool {
     !has(choice, DOES)
 }
 
+/// What a monster's turn ends with, whatever happens. The rest of what it
+/// does it may not: with nobody to heal, say.
+const MOVES: &[&str] = &[
+    "attack", "drain", "steal", "snatch", "sap", "fire", "ice", "thunder", "rock", "cast", "tech",
+    "mirror", "become", "flee", "retreat", "pass",
+];
+
+/// Small words nobody writes twice on purpose.
+const SMALL: &[&str] = &[
+    "a", "an", "and", "at", "for", "from", "in", "is", "it", "my", "of", "on", "the", "to", "with",
+    "you", "your",
+];
+
+/// `text` with one space between words, and one after a comma or the end of
+/// a sentence, none around it, and no small word twice.
+pub fn tidy(text: &str) -> String {
+    let mut out = String::new();
+    let letters: Vec<char> = text.trim_matches(' ').chars().collect();
+    for (i, &c) in letters.iter().enumerate() {
+        let (last, before) = (out.chars().last(), i.checked_sub(2).map(|i| letters[i]));
+        let missing = match last {
+            Some(',' | ';' | ':' | '!' | '?') => c.is_alphabetic(),
+            // Not in "...you", "e.g." or "S.O.S".
+            Some('.') => c.is_uppercase() && before.is_some_and(char::is_lowercase),
+            _ => false,
+        };
+        if missing {
+            out.push(' ');
+        }
+        if c != ' ' || last != Some(' ') {
+            out.push(c);
+        }
+    }
+    let words: Vec<&str> = out.split(' ').collect();
+    let twice = |i: usize| {
+        i > 0 && words[i].eq_ignore_ascii_case(words[i - 1]) && {
+            let word = words[i].to_ascii_lowercase();
+            SMALL.contains(&word.as_str())
+        }
+    };
+    let kept = (0..words.len()).filter(|&i| !twice(i)).map(|i| words[i]);
+    kept.collect::<Vec<_>>().join(" ")
+}
+
 /// A warning only the rest of the script can settle, and what takes it
 /// back.
 pub(super) enum Doubt {
@@ -79,6 +126,16 @@ pub(super) enum Doubt {
     Polled(u16),
     /// A `(const …)`: its name in braces is in a text.
     Named(String),
+    /// The screen's darkened: something lights it, or leaves the map.
+    Dark,
+    /// A monster's own flag set: it's asked about.
+    Asked(u8),
+    /// A monster's own flag asked about: it's set.
+    SetSelf(u8),
+    /// It's asked how a fight or a game went: there's one.
+    Fought,
+    /// It's asked whether this was picked: it's offered.
+    Picked(u16),
 }
 
 /// The command of `expr`, "" if it isn't one.
@@ -97,7 +154,7 @@ fn has(expr: &Expr, commands: &[&str]) -> bool {
 impl Compiler<'_> {
     /// Warns of something at `at`, unless `doubt`, looked at in the end,
     /// takes it back; see [`Warning`] for the rest.
-    fn warn(&mut self, at: Pos, code: &'static str, doubt: Option<Doubt>, what: &str) {
+    pub(super) fn warn(&mut self, at: Pos, code: &'static str, doubt: Option<Doubt>, what: &str) {
         // Once, if it's written out more than once, as in (each-row …).
         if (self.warnings.iter()).any(|w| w.file.is_empty() && (w.at, w.code) == (at, code)) {
             return;
@@ -112,10 +169,24 @@ impl Compiler<'_> {
         self.doubts.extend(doubt.map(|doubt| (number, doubt)));
     }
 
+    /// Text the player reads, not empty, with a warning if it isn't tidy.
+    pub(super) fn text(&mut self, expr: &Expr) -> Result<&'static str, String> {
+        let text = keep(ascii(string(expr)?, expr.pos())?);
+        if text.trim().is_empty() {
+            return Err(format!("line {}: an empty text", expr.pos()));
+        }
+        let tidied = tidy(text);
+        if tidied != text {
+            let what = format!("a space or a word too many, or a space missing: \"{tidied}\"");
+            self.warn(expr.pos(), "untidy", None, &what);
+        }
+        Ok(text)
+    }
+
     /// Text for a text box, with a warning if it leaves a word or two alone
     /// in the last one.
     pub(super) fn boxed(&mut self, expr: &Expr) -> Result<&'static str, String> {
-        let text = keep(ascii(string(expr)?, expr.pos())?);
+        let text = self.text(expr)?;
         if let Some(alone) = left_alone(text) {
             let alone = alone.trim_matches('"');
             let what = format!("\"{alone}\" is left alone in a text box: make the text shorter");
@@ -124,10 +195,24 @@ impl Compiler<'_> {
         Ok(text)
     }
 
-    /// A question's choices, their texts and what they do: one that doesn't
-    /// fit, and a last one, which B picks to back out, that does something.
-    pub(super) fn choices(&mut self, choices: &[(&'static str, Pos, &[Expr])]) {
-        for &(text, line, _) in choices {
+    /// A question's choices, their texts and what they do, and the number of
+    /// the guard on each: one that doesn't fit, one that's there twice, and
+    /// a last one, which B picks to back out, that does something.
+    pub(super) fn choices(
+        &mut self,
+        choices: &[(&'static str, Pos, &[Expr])],
+        guards: &[Option<usize>],
+    ) {
+        for (i, &(text, line, _)) in choices.iter().enumerate() {
+            // Behind guards of their own, maybe only one at a time.
+            let same = |j: usize| {
+                choices[j].0 == text
+                    && (guards[j] == guards[i] || guards[i].is_none() || guards[j].is_none())
+            };
+            if (0..i).any(same) {
+                let what = format!("\"{text}\" is there already: nobody can tell them apart");
+                self.warn(line, "same-choice", None, &what);
+            }
             if text.len() > CHOICE_COLUMNS {
                 let what = format!(
                     "\"{text}\" is cut off: a choice shows {CHOICE_COLUMNS} letters, this is {}",
@@ -177,15 +262,43 @@ impl Compiler<'_> {
         self.warn(line, "hides-at-start", doubt, &what);
     }
 
+    /// Whether nothing after `expr`, a command, runs: the script, or the
+    /// loop, ends at it, whichever way it goes, or it goes on for good.
+    fn ends(&self, expr: &Expr) -> bool {
+        let Ok((head, args, _)) = form(expr) else {
+            return false;
+        };
+        match head {
+            "end" | "break" | "warp" => true,
+            "do" => args.iter().any(|e| self.ends(e)),
+            "if" => args.len() == 3 && args[1..].iter().all(|e| self.ends(e)),
+            "one-of" => args.iter().all(|e| self.ends(e)),
+            "loop" => !has(expr, &["break"]),
+            _ => self.monster && MOVES.contains(&head),
+        }
+    }
+
     /// Looks at commands one after another, `body`: what comes after one
-    /// the script, or the loop, ends at never runs.
+    /// it ends at never runs.
     pub(super) fn never_runs(&mut self, body: &[Expr]) {
-        let end = |e: &Expr| matches!(head(e), "end" | "break" | "warp");
-        if let Some(at) = body.iter().position(end)
+        if let Some(at) = body.iter().position(|e| self.ends(e))
             && let Some(next) = body.get(at + 1)
         {
-            let what = format!("never runs: {} ends it before", body[at]);
+            let what = match head(&body[at]) {
+                "loop" => "never runs: the loop before has no (break)".to_owned(),
+                head @ ("do" | "if" | "one-of") => {
+                    format!("never runs: the ({head} …) ends it before, whichever way it goes")
+                }
+                _ => format!("never runs: {} ends it before", body[at]),
+            };
             self.warn(next.pos(), "never-runs", None, &what);
+        }
+    }
+
+    /// A section, `body`: warned of if there's nothing in it.
+    pub(super) fn filled(&mut self, body: &[Expr], line: Pos) {
+        if body.is_empty() {
+            self.warn(line, "empty", None, "nothing in it: it does nothing");
         }
     }
 
@@ -224,8 +337,56 @@ impl Compiler<'_> {
                             time";
                 self.warn(line, "no-pause", None, what);
             }
+            ("loop", _) if has(expr, &["ask"]) && !has(expr, LEAVES) => {
+                let what = "asks again and again: a choice needs a (break)";
+                self.warn(line, "no-way-out", None, what);
+            }
+            ("when" | "unless", [_]) | ("do", []) => self.filled(&[], line),
+            ("if", [_, one, other]) if one.to_string() == other.to_string() => {
+                let what = format!("does the same either way, {one}");
+                self.warn(line, "sure", None, &what);
+            }
+            ("one-of", [only]) => {
+                let what = format!("only one to pick from, {only}");
+                self.warn(line, "sure", None, &what);
+            }
+            // Lit again by whoever triggered it, maybe.
+            ("fade" | "darken", [light])
+                if !matches!(light, Expr::Int(8, _))
+                    && symbol(light) != Ok("in")
+                    && self.section != "event" =>
+            {
+                let what = "the screen stays dark: (fade in) after it";
+                self.warn(line, "stays-dark", Some(Doubt::Dark), what);
+            }
             _ => {}
         }
+        self.conditions(expr, &Vec::new());
+    }
+
+    /// Warns of a monster's own flag, `name`, `set` or asked about, unless
+    /// it's the other somewhere too.
+    pub(super) fn own_flag(&mut self, name: &Expr, flag: u8, set: bool) {
+        let (doubt, what) = match set {
+            true => (Doubt::Asked(flag), "is set, and nothing asks about it"),
+            false => (Doubt::SetSelf(flag), "is never set"),
+        };
+        let what = format!("{name} {what}");
+        self.warn(name.pos(), "own-flag", Some(doubt), &what);
+    }
+
+    /// Warns of a question about something this script does, unless it does
+    /// it: a fight, for `(won)`, or `item` offered, for `(picked item)`.
+    pub(super) fn done_here(&mut self, cond: &Expr, item: Option<u16>) {
+        let (doubt, what) = match item {
+            Some(item) => (Doubt::Picked(item), "no (pick-item …) here offers it"),
+            None => (
+                Doubt::Fought,
+                "no (fight …), (cards …) or (simon …) in this script",
+            ),
+        };
+        let what = format!("{cond} never holds: {what}");
+        self.warn(cond.pos(), "sure", Some(doubt), &what);
     }
 
     /// Warns if text before the last of `done`, commands one after another,
@@ -339,6 +500,30 @@ impl Compiler<'_> {
             ),
             Doubt::Polled(flag) => any(&|op| matches!(op, Op::Set(f) | Op::Clear(f) if f == flag)),
             Doubt::Named(name) => self.sources.contains(name),
+            Doubt::Dark => any(&|op| {
+                matches!(
+                    op,
+                    Op::Fade(8)
+                        | Op::Warp(_)
+                        | Op::Wake
+                        | Op::WakeAt(_)
+                        | Op::Sleep
+                        | Op::Trigger(_)
+                )
+            }),
+            Doubt::Asked(own) => {
+                any(&|op| matches!(op, Op::JumpIfSelf { flag, .. } if flag == own))
+            }
+            Doubt::SetSelf(own) => any(&|op| matches!(op, Op::SetSelf(flag) if flag == own)),
+            Doubt::Fought => {
+                any(&|op| matches!(op, Op::Fight { .. } | Op::Cards { .. } | Op::Simon { .. }))
+            }
+            Doubt::Picked(item) => any(&|op| match op {
+                Op::Use { items, pairs, .. } => {
+                    items.contains(item) || pairs.iter().any(|(a, b)| a == item || b == item)
+                }
+                _ => false,
+            }),
         };
         let wrong: BTreeSet<usize> = (self.doubts.iter())
             .filter(|(_, doubt)| back(doubt))

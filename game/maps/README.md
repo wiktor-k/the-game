@@ -10,6 +10,11 @@ location; a map is named by its file name alone, so no two may share
 one. A script file is found from its map's folder: beside it, or
 `../frog.lisp` for one on maps in several.
 
+The build stops at a property that does nothing where it is, a slip like
+`unles` or an `unless` on a warp, and at a named object it doesn't know. It
+warns of objects that are nothing at all, of layers with an offset (the
+game draws them without) and of a layer's own properties.
+
 ## Layers, places and map properties
 
 - Tiles are 16×16. `game/maps/tilesets/` has a tileset for every PNG in

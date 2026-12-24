@@ -12,19 +12,30 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   `away` in a map; not the game's own (`raining`, `chest:`, `plot:`,
   `self:`).
 - The compiler's warnings (`script/src/compile/habits.rs`), which the build
-  prints too, for the scripts inside maps as well. Those marked * have a
+  prints too, for monsters and the scripts inside maps as well. Those marked * have a
   quick fix, the light bulb:
   - text that leaves a word or two of a sentence alone in its last text
-    box, on a 120-pixel screen; a choice too long to show;
+    box, on a 120-pixel screen; a choice too long to show, or there twice;
+  - * a space too many or missing in a text, or a small word twice, "the
+    the";
   - * something said between what's taken or set and what's given for it,
     or something given and the flag that keeps it from being given again:
     walking away from the text ends the script there, so it's lost, or got
     again. Not after `(lock)`, nor in a `(once …)`;
   - * something taken, or gold, without a look whether there's enough; a
     card given without a look whether there are the Cards;
-  - * commands after `(end)`, `(break)` or `(warp …)`, which never run;
-  - * a loop without anything that takes time; a flag another script sets,
-    asked about in a loop at the start, where an event would do;
+  - * commands after `(end)`, `(break)` or `(warp …)`, after an `if` that
+    ends so both ways, a loop without `(break)`, or a monster's move, which
+    never run; a section, `when` or `do` with nothing in it;
+  - conditions that come out the same whatever happens: asked just before
+    (`(when met … (unless met …))`), a number that never gets so high,
+    `(won)` without a fight, `(picked …)` of what isn't offered; * an `if`
+    that does the same either way, a `one-of` of one;
+  - * a loop without anything that takes time, or that asks again and again
+    without a way out; a flag another script sets, asked about in a loop at
+    the start, where an event would do;
+  - * the screen darkened and left so; a monster's own flag set and never
+    asked about, or the other way round;
   - * a question whose last choice, which B picks, does something;
   - * `(on start (when flag (hide)))` and no more: the object's `unless`
     property does that at any time (`when` for `unless`), and the fix puts

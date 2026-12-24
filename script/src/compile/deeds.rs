@@ -25,6 +25,11 @@ impl Compiler<'_> {
         if !self.monster {
             return Err(format!("line {line}: ({head} …) is for monsters"));
         }
+        if self.section == "hurt" && !matches!(head, "hurt" | "drop") {
+            return Err(format!(
+                "line {line}: ({head} …) does nothing in (on hurt …), it isn't its turn"
+            ));
+        }
         let args = match args.split_last() {
             Some((last, rest)) if AIMED.contains(&head) => {
                 match symbol(last).ok().and_then(Aim::named) {

@@ -116,6 +116,8 @@ mod images;
 mod look;
 #[path = "build/maps.rs"]
 mod maps;
+#[path = "build/props.rs"]
+mod props;
 #[path = "build/world.rs"]
 mod world;
 
@@ -229,15 +231,20 @@ fn main() {
     fs::write(out.join("assets.rs"), code).unwrap();
 }
 
-/// The data file `file`, `(include "file")`s in place, read by `parse`;
-/// an error names the file it's in.
-fn data<T>(file: &str, parse: impl FnOnce(&str) -> Result<T, String>) -> T {
+/// The data file `file`, its `(include "file")`s in place.
+fn included(file: &str) -> script::Included {
     let src = fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| e.to_string());
-    let included =
-        script::include(&src, Path::new(""), &read).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let included = script::include(&src, Path::new(""), &read);
+    let included = included.unwrap_or_else(|e| panic!("{file}: {e}"));
     for path in &included.files {
         println!("cargo:rerun-if-changed={}", path.display());
     }
+    included
+}
+
+/// The data file `file` read by `parse`; an error names the file it's in.
+fn data<T>(file: &str, parse: impl FnOnce(&str) -> Result<T, String>) -> T {
+    let included = included(file);
     parse(&included.src).unwrap_or_else(|e| panic!("{file}: {}", included.locate(e)))
 }

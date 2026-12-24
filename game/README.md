@@ -464,8 +464,9 @@ others, both MP shown ("4+6"); gains are in their stats. The Journal
 (`src/journal.rs`) lists what scripts note, see `errand` in
 [`script/README.md`](../script/README.md): the main goal on top, then the
 favours asked, the newest first, those done grey at the bottom; A shows
-who asked and where. What came into the bag, and cards, have a yellow dot
-till the cursor's been on them (`src/unseen.rs`), the Items tab while
+who asked and where. What came into the bag, and cards, have a yellow dot,
+a star every second or so, till the cursor's been on them
+(`src/unseen.rs`), the Items tab while
 there's one in it; not what's bought, taken off, or more of what's
 there. Status, Equip and
 Skills share a top: sprite, name, and which of the party ("1/2"), with a
@@ -968,7 +969,10 @@ reached (maps, warps, chests and NPCs), things needed but never got, gates with 
 switches, whose flag another script reads), things given for nothing
 again and again, and items nothing gives at all (`unused`: no script,
 chest, shop, drop, steal, catch, box, Card★, purifying, burning in or
-starting gear); and loose ends (`loose.rs`), by the scripts alone:
+starting gear); scenes where someone of the party speaks (`Rin: …`) who
+may not be along, not joined yet or gone again (an `(in-party …)` in the
+script settles it); who walks into a wall, everyone watched going about
+for a while; what a shop sells for less than shops pay; and loose ends (`loose.rs`), by the scripts alone:
 flags set and never asked about, favours never done, songs that do
 nothing and nobody minds. It ends with the people who always say the
 same. In the graph, blue dotted arrows run from where a gate's

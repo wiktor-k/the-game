@@ -426,6 +426,34 @@ fn a_tune_heard_nearby() {
     assert_eq!(game.dialogue.as_ref().map(|d| d.text), Some("Open!"));
 }
 
+/// A wall ends a walk, and the script goes on; in a talk, that traps.
+#[test]
+fn a_wall_ends_a_walk() {
+    use crate::fixtures::{drawn, leak};
+    let ops: &[Op] = &[Op::Walk(Dir::Right, 9), Op::Set(0), Op::End];
+    let walked = |start, talk| {
+        let walker = NpcDef {
+            ops,
+            start,
+            talk,
+            feet: Point::new(24, 30),
+            ..NPC_MAP.npcs[0]
+        };
+        let map = MapData {
+            npcs: leak([walker]),
+            ..drawn(&[&["#######", "#....##", "#.....#", "#######"]])
+        };
+        let mut game = Game::with_map(Map::new(leak(map)), Point::new(24, 38));
+        game.player.dir = Dir::Up;
+        crate::tests::tap(&mut game, A);
+        crate::tests::press(&mut game, NONE, 400);
+        assert!(game.flags[0] && game.npcs[0].stuck, "still at it");
+        game.take_traps()
+    };
+    assert!(walked(Some(0), None).is_empty());
+    assert_eq!(walked(None, Some(0))[..], ["walk: into a wall"]);
+}
+
 /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
 /// song learnt, there to play at once, its notes on the buttons; played
 /// to the end it puts the monster nearby to sleep: still, and no fight

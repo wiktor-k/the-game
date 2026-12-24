@@ -3,6 +3,7 @@
 mod asking;
 mod deeds;
 mod habits;
+mod sure;
 
 use std::{collections::BTreeSet, sync::Mutex};
 
@@ -11,7 +12,7 @@ use defs::{
     MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
-pub use self::habits::backs_out;
+pub use self::habits::{backs_out, tidy};
 use self::{
     deeds::{DEEDS, DEEDS_TOO},
     habits::Doubt,
@@ -108,6 +109,9 @@ fn compile_with(
         }
     }
     script.warnings = c.settled();
+    let names = c.props.iter().map(|(name, _)| name);
+    let read = |name: &&String| c.sources.contains(&format!("prop:{name}"));
+    script.props = names.filter(read).cloned().collect();
     // Jump targets are label numbers until here.
     script.ops = c.ops;
     for target in script.ops.iter_mut().filter_map(Op::target) {
@@ -342,7 +346,21 @@ impl<'a> Compiler<'a> {
 
     fn item_count(&self, args: &[Expr]) -> Result<(u16, u8), String> {
         let count = args.get(1).map_or(Ok(1), |n| int(n, 1..=99))?;
-        Ok((self.item(&args[0])?, count as u8))
+        let item = self.item(&args[0])?;
+        self.fits(item, count as u8, args[0].pos())?;
+        Ok((item, count as u8))
+    }
+
+    /// That the bag holds `count` of `item`.
+    fn fits(&self, item: u16, count: u8, at: Pos) -> Result<(), String> {
+        let def = &self.items[usize::from(item)];
+        match count <= def.most {
+            true => Ok(()),
+            false => Err(format!(
+                "line {at}: the bag holds {} of {} at most, not {count}",
+                def.most, def.id
+            )),
+        }
     }
 
     /// Compiles the sections in `src` into `script`; `(include "file")`
@@ -568,6 +586,10 @@ impl<'a> Compiler<'a> {
         };
         self.section = section.unwrap_or_default().to_owned();
         self.locked = false;
+        // Nothing cast, and nothing said about it.
+        if !(section == Some("cast") && args.get(1).map(symbol) == Some(Ok("else"))) {
+            self.filled(&args[body..], line);
+        }
         self.run(&args[body..])?;
         self.ops.push(Op::End);
         if section == Some("start") {
@@ -725,17 +747,13 @@ impl<'a> Compiler<'a> {
                 value: false,
                 target: next,
             });
-            for stmt in body {
-                self.stmt(stmt)?;
-            }
+            self.run(body)?;
             self.ops.push(Op::Jump(end));
             self.place(next);
         }
         if let (Some(none), Some(body)) = (none, otherwise) {
             self.place(none);
-            for stmt in body {
-                self.stmt(stmt)?;
-            }
+            self.run(body)?;
         }
         self.place(end);
         Ok(())
@@ -870,6 +888,9 @@ impl<'a> Compiler<'a> {
                 arity(1..=1)?;
                 let set = head == "set";
                 let flag = self.flag(&args[0])?;
+                if let (Flag::Own(own), true) = (&flag, set) {
+                    self.own_flag(&args[0], *own, true);
+                }
                 self.ops.push(match flag {
                     Flag::Global(flag) if set => Op::Set(flag),
                     Flag::Global(flag) => Op::Clear(flag),
@@ -908,7 +929,11 @@ impl<'a> Compiler<'a> {
                     };
                     match self.card(id) {
                         Some(card) => cards.push(Op::GiveCard(card, count)),
-                        None => items.push(Op::Give(self.item(id)?, count)),
+                        None => {
+                            let item = self.item(id)?;
+                            self.fits(item, count, id.pos())?;
+                            items.push(Op::Give(item, count));
+                        }
                     }
                 }
                 self.ops.extend(items.into_iter().chain(cards));
@@ -1400,7 +1425,22 @@ impl<'a> Compiler<'a> {
             };
             wares.push((item, price));
         }
+        self.sold_once(&wares, args)?;
         self.ops.push(Op::Shop(keep_all(wares)));
+        Ok(())
+    }
+
+    /// That a shop, of `wares` as in `args`, lists each once.
+    fn sold_once(&self, wares: &[(u16, u16)], args: &[Expr]) -> Result<(), String> {
+        for (n, (item, _)) in wares.iter().enumerate() {
+            if wares[..n].iter().any(|(other, _)| other == item) {
+                let id = &self.items[usize::from(*item)].id;
+                return Err(format!(
+                    "line {}: {id} is sold there already",
+                    args[n].pos()
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -1417,6 +1457,7 @@ impl<'a> Compiler<'a> {
             };
             wares.push((self.ware(item)?, int(price, 1..=999)? as u16));
         }
+        self.sold_once(&wares, args)?;
         self.ops.push(Op::ScaleShop(keep_all(wares)));
         Ok(())
     }
@@ -1552,6 +1593,9 @@ impl<'a> Compiler<'a> {
     fn cond(&mut self, cond: &Expr, when: bool, target: u16) -> Result<(), String> {
         if let Expr::Symbol(..) = cond {
             let flag = self.flag(cond)?;
+            if let Flag::Own(own) = flag {
+                self.own_flag(cond, own, false);
+            }
             self.ops.push(match flag {
                 Flag::Global(flag) => Op::JumpIf {
                     flag,
@@ -1734,6 +1778,7 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             ("won", []) => {
+                self.done_here(cond, None);
                 self.ops.push(Op::JumpIfWon {
                     value: when,
                     target,
@@ -1741,6 +1786,7 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             ("lost", []) => {
+                self.done_here(cond, None);
                 self.ops.push(Op::JumpIfLost {
                     value: when,
                     target,
@@ -1749,6 +1795,7 @@ impl<'a> Compiler<'a> {
             }
             ("picked", [item]) => {
                 let item = self.item(item)?;
+                self.done_here(cond, Some(item));
                 self.ops.push(Op::JumpIfPicked {
                     item,
                     value: when,

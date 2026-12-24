@@ -391,6 +391,9 @@ pub struct Npc {
     /// Whether the party won the script's last battle or game of cards, or
     /// lost it, see [`Fight::Fought`].
     won: Option<bool>,
+    /// It walked into a wall. In a scene that traps; going about, the world
+    /// check finds it.
+    pub stuck: bool,
     /// Where it started, see [`Op::Wander`].
     home: Point,
     /// A plot: ticks of rain on what's planted in it, see [`RAIN_RIPENS`].
@@ -417,6 +420,7 @@ impl Npc {
             acting: None,
             picked: None,
             won: None,
+            stuck: false,
             wet: 0,
         }
     }

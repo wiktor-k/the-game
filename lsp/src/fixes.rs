@@ -133,7 +133,29 @@ pub fn fixes(code: &str, src: &str, pos: Pos) -> Vec<(String, String)> {
             text.put(text.span(&list[n]).end - 1, &format!("\n{REST}"));
             Some(format!("Add a {REST}"))
         }
-        "unnamed" => {
+        "no-way-out" => let_out(&mut text, &list[n]),
+        "untidy" => match &list[n] {
+            Expr::Str(words, pos) => {
+                let tidied = Expr::Str(script::tidy(words), *pos).to_string();
+                text.edits.push((text.span(&list[n]), tidied.clone()));
+                Some(format!("Write {tidied}"))
+            }
+            _ => None,
+        },
+        "stays-dark" => {
+            text.put(text.span(&list[list.len() - 1]).end, "\n(fade in)");
+            Some("Add (fade in) at the end".into())
+        }
+        // Only one way it can go: that.
+        "sure"
+            if let Expr::List(parts, _) = &list[n]
+                && matches!(symbol(parts.first()), Some("one-of" | "if")) =>
+        {
+            let only = text.text(&parts[parts.len() - 1]).to_owned();
+            text.edits.push((text.span(&list[n]), only.clone()));
+            Some(format!("Write only {only}"))
+        }
+        "unnamed" | "empty" => {
             text.cut(text.span(&list[n]));
             Some("Delete it".into())
         }
@@ -237,6 +259,25 @@ fn back_out(text: &mut Text, list: &[Expr], n: usize) -> Option<String> {
         }
         None => None,
     }
+}
+
+/// A question asked again and again in `lap`, a loop: its last choice gets
+/// a `(break)`.
+fn let_out(text: &mut Text, lap: &Expr) -> Option<String> {
+    let Expr::List(parts, _) = lap else {
+        return None;
+    };
+    let ask = parts.iter().find(|e| head(e) == "ask")?;
+    let Expr::List(choices, _) = ask else {
+        return None;
+    };
+    let last = choices.last()?;
+    let Expr::List(choice, _) = last else {
+        return None;
+    };
+    let name = choice.first().filter(|e| matches!(e, Expr::Str(..)))?;
+    text.put(text.span(last).end - 1, " (break)");
+    Some(format!("Add a (break) to {name}"))
 }
 
 /// What's taken, `list[n]`, may not be there: all from it on only if it is.

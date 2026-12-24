@@ -311,6 +311,19 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.gains.push(Gain::Item(assets::SCALE as u16));
                     path.takes = true;
                 }
+                Op::Say(text) => {
+                    let who = assets::CHARACTERS.iter().position(|c| {
+                        text.strip_prefix(c.name)
+                            .is_some_and(|rest| rest.starts_with(": "))
+                    });
+                    path.speaks.extend(who.map(|c| c as u16));
+                }
+                Op::Leave(member) => {
+                    path.leaves.insert(member);
+                }
+                Op::TurnTo(member) => {
+                    path.speaks.insert(member);
+                }
                 Op::Heal | Op::Sleep => path.rests = true,
                 Op::Hide | Op::Vanish => path.hides = true,
                 Op::JumpIf {

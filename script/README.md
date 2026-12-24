@@ -267,8 +267,10 @@ line. A or B closes it, as a text box.
 ```
 
 Map. Walks `tiles` tiles `up`, `down`, `left` or `right`, waiting while
-something is in the way, so keep its route clear of walls and of other
-NPCs' routes. `run` is the same three times as fast, as fast as the party
+someone is in the way, so keep its route clear of other NPCs' routes. A
+wall ends the walk there: in a talk or an event that traps (see `trap`),
+and the world check watches everyone go about for a while and says who
+walks into one. `run` is the same three times as fast, as fast as the party
 runs.
 
 ```lisp
@@ -1107,7 +1109,8 @@ Map. `trap`: something that shouldn't happen, printed on the console
 (stderr in the simulator, the browser's console as an error, and in red
 on the line under the web page's links), nothing on the console
 hardware. Joining a full party, `cards` without enough cards, taking more
-money than there is and dividing by 0 trap too; a test fails on a trap.
+money than there is, dividing by 0 and, in a talk or an event, walking
+into a wall trap too; a test fails on a trap.
 `log`: a note, nothing wrong, to follow what a script does: the same, but
 as info, and in the line's usual colour. A song of the player's own on
 the flute logs its grade there too.

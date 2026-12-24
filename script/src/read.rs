@@ -178,6 +178,20 @@ impl Reader<'_> {
     }
 }
 
+/// That none of `options`, like `(hp 5)`, is there twice, but for those
+/// named in `many`.
+pub fn once_each(options: &[Expr], many: &[&str]) -> Result<(), String> {
+    let mut seen = Vec::new();
+    for option in options {
+        let (head, _, line) = form(option)?;
+        if seen.contains(&head) && !many.contains(&head) {
+            return Err(format!("line {line}: ({head} …) twice"));
+        }
+        seen.push(head);
+    }
+    Ok(())
+}
+
 /// Splits `(head args…)`.
 pub(crate) fn form(expr: &Expr) -> Result<(&str, &[Expr], Pos), String> {
     match expr {

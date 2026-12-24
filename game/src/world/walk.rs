@@ -81,6 +81,11 @@ impl Have {
 }
 
 pub(super) fn walk(world: &World) -> Have {
+    walk_without(world, |_| false)
+}
+
+/// As [`walk`], but for the rules that are `left` out.
+pub(super) fn walk_without(world: &World, left: impl Fn(&Rule) -> bool) -> Have {
     let mut have = Have::default();
     // A new game: what the start screen's new-game gives, and where it
     // wakes the leader.
@@ -167,7 +172,7 @@ pub(super) fn walk(world: &World) -> Have {
                 Trigger::Event(e) if played(e) => have.plays(e) && reached(4),
                 Trigger::Event(e) => have.events.contains_key(&(rule.map, e)),
             };
-            if triggered && rule.path.needs.iter().all(|&n| have.has(n)) {
+            if triggered && !left(rule) && rule.path.needs.iter().all(|&n| have.has(n)) {
                 have.ran.entry(r).or_insert(round);
                 gains.extend(rule.path.gains.iter().map(|g| (r, g.clone())));
             }

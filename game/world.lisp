@@ -6,7 +6,9 @@
 ; Keys: unreached map, never-runs map npc, missing item-or-flag,
 ; way-around map flag, repeatable map npc (an NPC without a name:
 ; at-x-y), unreachable-warp map at-x-y, unused item, unread flag (set,
-; never asked about), undone errand, unheard song. The report ends with
+; never asked about), undone errand, unheard song, absent character map
+; npc (they speak, and may not be along), stuck map npc (walks into a
+; wall), cheap map item (shops pay more for it). The report ends with
 ; the people who always say the same, nothing wrong with that.
 
 ; Kagemaru's master has it; the story isn't there yet.
@@ -24,3 +26,7 @@
 (allow way-around shrine-memory here:gate-open)
 
 ; To fix: we need ice on the water to reach that chest
+
+; To fix: these two slimes walk three tiles right, into a wall.
+(allow stuck grod at-151-119)
+(allow stuck grod at-51-136)

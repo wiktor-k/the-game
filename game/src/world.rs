@@ -94,6 +94,9 @@ struct Path {
     hides: bool,
     /// The shops it opens: wares and prices.
     shops: Vec<&'static [(u16, u16)]>,
+    /// Who of the party speaks, or turns; and who leaves it.
+    speaks: BTreeSet<u16>,
+    leaves: BTreeSet<u16>,
     /// The gold it gives, so much a time.
     gold: u32,
     /// Whether it heals the party, or puts them to bed.
@@ -152,11 +155,13 @@ fn npc_hitbox(map: &Map, def: &NpcDef) -> Rectangle {
 fn opens(def: &NpcDef) -> Option<u16> {
     def.unless.or_else(|| {
         let start = paths(def.ops, usize::from(def.start?));
+        let member = |n: &Need| matches!(n, Need::Member(_));
         start
             .iter()
             .filter(|p| p.hides)
             .find_map(|p| match *p.needs.iter().next()? {
-                Need::Flag(f) if p.needs.len() == 1 => Some(f),
+                // Not for someone's not being along: that may change.
+                Need::Flag(f) if p.needs.len() == 1 && !p.nots.iter().any(member) => Some(f),
                 _ => None,
             })
     })

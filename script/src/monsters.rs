@@ -7,7 +7,7 @@ use crate::{
     names::Defs,
     ops::{Flags, Script},
     party::LUCK,
-    read::{Expr, ascii, form, int, read, string, symbol},
+    read::{Expr, ascii, form, int, once_each, read, string, symbol},
 };
 
 /// A kind of monster.
@@ -109,6 +109,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             drain_anim: None,
             sap_anim: None,
         };
+        once_each(stats, &["on", "steal", "routine", "anim"])?;
         let mut sections = Vec::new();
         for expr in stats {
             let (stat, value) = match form(expr)? {

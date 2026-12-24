@@ -2,7 +2,7 @@
 
 use defs::{MESSAGE, Spell};
 
-use crate::read::{Expr, ascii, form, int, read, string, symbol};
+use crate::read::{Expr, ascii, form, int, once_each, read, string, symbol};
 
 /// A character who can be in the party.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +79,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             refuses: Vec::new(),
             affinity: [0; 5],
         };
+        once_each(stats, &[])?;
         let stat = |e: &Expr| int(e, 0..=9999).map(|n| n as u16);
         for expr in stats {
             match form(expr)? {

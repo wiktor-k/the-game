@@ -1,6 +1,6 @@
-; The morning after the dream, once.
+; The morning after the dream, once, with both along.
 (on start
-  (if (and shrine-dreamt (not trail-morning))
+  (if (and shrine-dreamt (not trail-morning) (in-party rin) (in-party hana))
     (do
       (lock)
       (set trail-morning)

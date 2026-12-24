@@ -128,6 +128,8 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         fail("tiles must be 16×16");
     }
 
+    props::check(&map.properties, props::MAP, &[]).unwrap_or_else(|e| fail(&e));
+
     let mut parts = MapParts {
         width: map.width,
         height: map.height,
@@ -278,6 +280,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             let script = ctx
                 .compile(&format!("(on start {init})"), Some(&parts.dir))
                 .unwrap_or_else(|e| fail(&format!("init: {e}")));
+            ctx.warn(&format!("{}.tmx, its init", ctx.map), &script);
             parts.npcs.insert(0, hidden_npc(":init", &script, ctx));
         }
         None => {}
@@ -495,6 +498,21 @@ pub fn add_layer(
     ctx: &mut Context,
 ) -> Result<(), String> {
     let name = layer.name.trim().to_lowercase();
+    let odd = |what: String| {
+        println!(
+            "cargo:warning={}.tmx, layer {}: {what}",
+            parts.name, layer.name
+        )
+    };
+    if (layer.offset_x, layer.offset_y) != (0.0, 0.0) {
+        odd(format!(
+            "moved by ({}, {}) in Tiled, but not in the game: set its offset to 0",
+            layer.offset_x, layer.offset_y
+        ));
+    }
+    for property in layer.properties.keys() {
+        odd(format!("property {property} does nothing on a layer"));
+    }
     match layer.layer_type() {
         tiled::LayerType::Tiles(tiled::TileLayer::Finite(tiles)) => {
             let (width, height) = (parts.width as i32, parts.height as i32);
@@ -546,6 +564,10 @@ pub fn add_layer(
         tiled::LayerType::Objects(objects) => {
             for object in objects.objects() {
                 parts.names.push(object.name.clone());
+                let only = |known| {
+                    props::check(&object.properties, known, &[])
+                        .map_err(|e| format!("object {} \"{}\": {e}", object.id(), object.name))
+                };
                 if [
                     "sprite", "animal", "monster", "script", "flat", "frozen", "push",
                 ]
@@ -569,26 +591,31 @@ pub fn add_layer(
                     .iter()
                     .any(|key| object.properties.contains_key(*key))
                 {
+                    only(props::CHEST)?;
                     let chest = convert_chest(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("chest \"{}\": {e}", object.name))?;
                     parts.npcs.push(chest);
                 } else if object.properties.contains_key("plot") {
+                    only(props::PLOT)?;
                     let plot = convert_plot(&object, level, &parts.name, ctx)
                         .map_err(|e| format!("plot \"{}\": {e}", object.name))?;
                     parts.npcs.push(plot);
                 } else if let Some(tiled::PropertyValue::StringValue(name)) =
                     object.properties.get("bird")
                 {
+                    only(&["bird"])?;
                     let (sheet, _) = ctx.animal(name).map_err(|e| format!("bird: {e}"))?;
                     let (x, y) = (object.x as i32, object.y as i32);
                     parts.birds.push(format!(
                         "BirdDef {{ feet: Point::new({x}, {y}), sheet: &{sheet} }}"
                     ));
                 } else if object.properties.contains_key("sign") {
+                    only(props::SIGN)?;
                     let sign = convert_sign(&object, level, ctx)
                         .map_err(|e| format!("sign \"{}\": {e}", object.name))?;
                     parts.npcs.push(sign);
                 } else if object.properties.contains_key("map") {
+                    only(props::WARP)?;
                     let warp = convert_warp(&object)
                         .map_err(|e| format!("warp \"{}\": {e}", object.name))?;
                     parts.warps.push(warp);
@@ -602,6 +629,7 @@ pub fn add_layer(
                         .map_err(|e| format!("object \"{}\": {e}", object.name))?;
                     parts.npcs.push(npc);
                 } else if object.name == "plate" {
+                    only(&["flag"])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("plate must be a rectangle".into());
                     };
@@ -616,6 +644,7 @@ pub fn add_layer(
                     let flag = ctx.flags.id(flag);
                     parts.plates.push((x, y, width as u32, height as u32, flag));
                 } else if object.name == "gap" || object.name == "ice" {
+                    only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err(format!("{} must be a rectangle", object.name));
                     };
@@ -630,11 +659,13 @@ pub fn add_layer(
                         _ => parts.ice.push(area),
                     }
                 } else if object.name == "torch" {
+                    only(&[])?;
                     let tiled::ObjectShape::Point(..) = object.shape else {
                         return Err("torch must be a point, where its flame is".into());
                     };
                     parts.torches.push((object.x as i32, object.y as i32));
                 } else if object.name == "flowing" {
+                    only(&["flow"])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("flowing must be a rectangle".into());
                     };
@@ -651,10 +682,12 @@ pub fn add_layer(
                         .flowing
                         .push((x, y, width as u32, height as u32, flow));
                 } else if object.properties.contains_key("catch") {
+                    only(&["catch", "say"])?;
                     let lying = convert_lying(&object, &parts.name, ctx)
                         .map_err(|e| format!("catch \"{}\": {e}", object.name))?;
                     parts.lying.push(lying);
                 } else if object.name == "fishing" {
+                    only(&["catches"])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err("fishing must be a rectangle".into());
                     };
@@ -665,6 +698,7 @@ pub fn add_layer(
                         .fishing
                         .push((x, y, width as u32, height as u32, catches));
                 } else if let Some(to) = parse_level(&object.name) {
+                    only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err(format!("object \"{}\" must be a rectangle", object.name));
                     };
@@ -679,6 +713,7 @@ pub fn add_layer(
                 } else if let tiled::ObjectShape::Polyline { points } = &object.shape
                     && !object.name.is_empty()
                 {
+                    only(&[])?;
                     let (x, y) = (object.x, object.y);
                     let line = points
                         .iter()
@@ -692,6 +727,7 @@ pub fn add_layer(
                 } else if matches!(object.shape, tiled::ObjectShape::Point(..))
                     && !object.name.is_empty()
                 {
+                    only(&["facing"])?;
                     let facing = match object.properties.get("facing") {
                         Some(tiled::PropertyValue::StringValue(dir)) => Some(dir.clone()),
                         None => None,
@@ -710,6 +746,20 @@ pub fn add_layer(
                     {
                         return Err(format!("two points named \"{}\"", object.name));
                     }
+                } else if !matches!(object.shape, tiled::ObjectShape::Text { .. }) {
+                    let at = (object.x as i32, object.y as i32);
+                    let what = format!(
+                        "object {} \"{}\" at {at:?} does nothing",
+                        object.id(),
+                        object.name
+                    );
+                    if !object.name.is_empty() || !object.properties.is_empty() {
+                        return Err(format!(
+                            "{what}: no name the game knows, like plate, gap, ice, torch, \
+                             flowing, fishing or level 1, nor a property that says what it is"
+                        ));
+                    }
+                    println!("cargo:warning={}.tmx: {what}, delete it", parts.name);
                 }
             }
         }
@@ -861,6 +911,7 @@ pub fn convert_npc(
     let script = ctx
         .compile_with(&source, Some(dir), &props)
         .map_err(named)?;
+    props::check(&object.properties, props::NPC, &script.props)?;
     // Where it's written, for what's found in it.
     let here = match &file {
         Some(path) => path.display().to_string(),
@@ -1139,6 +1190,7 @@ pub fn convert_chest(
     };
     let source = format!("(on interact (if {flag} (say \"{{chest-empty}}\") {take}))");
     let script = ctx.compile(&source, None)?;
+    ctx.warn(&format!("{map}.tmx, chest {}", object.id()), &script);
     let opened = ctx.flags.id(&flag);
     if !container {
         let feet = (object.x as i32, object.y as i32);
