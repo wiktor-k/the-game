@@ -56,7 +56,8 @@ one. A script file is found from its map's folder: beside it, or
   lies there, caught once with the rod; an optional `say` is said then.
 - `secret` (a bool) on an NPC object (a chest too) or a warp: it's there
   only while Scan★ reveals it, the leader within `REVEAL` pixels of where
-  it was cast. Hint at it with something to see, a ring of stones.
+  it was cast. Mark the spot with a ring of stones, the `ring`
+  tileset's nine tiles: what it means is said once, by Hoshi in Shiohama.
 - A tile object with `push` (a bool) is a block: leaning on it a moment
   (`PUSH_LEAN` ticks) slides it a tile away, if there's room. Rectangle
   objects named `plate` with a `flag` (a string) set that flag while a

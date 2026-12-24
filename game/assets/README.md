@@ -58,3 +58,5 @@ Drawn or changed for this game, in the pack's style:
 - `Items/Gear/RingCoral.png`, `RingEmber.png`, `RingPearl.png` and
   `RingStorm.png`: `Ring.png` recoloured; `CharmGlass.png`: `Charm.png`;
   `Spyglass.png`: drawn.
+- `Backgrounds/Tilesets/TilesetRing.png`: drawn, a ring of stones: Scan★
+  here.

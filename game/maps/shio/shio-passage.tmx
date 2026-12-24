@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="36" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="29">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="36" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="32">
  <properties>
   <property name="dark" type="bool" value="true"/>
   <property name="exit" value="shiohama cave-mouth"/>
@@ -10,6 +10,8 @@
  <tileset firstgid="166" source="../tilesets/interior-floor.tsx"/>
  <tileset firstgid="540" source="../tilesets/wall-simple.tsx"/>
  <tileset firstgid="650" source="../tilesets/collision.tsx"/>
+ <tileset firstgid="651" source="../tilesets/ring.tsx"/>
+ <tileset firstgid="660" source="../tilesets/dungeon.tsx"/>
  <layer id="1" name="ground" width="36" height="20">
   <data encoding="csv">
 590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,590,
@@ -76,9 +78,9 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,651,652,653,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,654,655,656,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,657,658,659,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
@@ -215,6 +217,19 @@
   <object id="14" name="torch" x="488" y="68">
    <point/>
   </object>
+  <object id="30" name="to the nook" x="240" y="272" width="16" height="16">
+   <properties>
+    <property name="map" value="shio-nook"/>
+    <property name="secret" type="bool" value="true"/>
+    <property name="to" value="ladder"/>
+   </properties>
+  </object>
+  <object id="31" name="nook" x="280" y="286">
+   <properties>
+    <property name="facing" value="right"/>
+   </properties>
+   <point/>
+  </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
   <object id="15" name="Keeper" x="136" y="78">
@@ -305,6 +320,12 @@
   <object id="28" name="scratches" x="192" y="64" width="16" height="16">
    <properties>
     <property name="script" value='(on interact (say "Scratched in the rock: a fish, an arrow, a door."))'/>
+   </properties>
+  </object>
+  <object id="29" name="hatch" gid="675" x="240" y="288" width="16" height="16">
+   <properties>
+    <property name="flat" type="bool" value="true"/>
+    <property name="secret" type="bool" value="true"/>
    </properties>
   </object>
  </objectgroup>

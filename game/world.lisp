@@ -24,8 +24,5 @@
 
 ; To come: what Shiohama's riddles give.
 (allow unused glass-charm)
-(allow unused gull-feather)
-(allow unused coral-ring)
 (allow unused storm-ring)
-(allow unused ember-ring)
 (allow unused pearl-ring)
