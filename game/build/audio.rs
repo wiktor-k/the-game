@@ -103,17 +103,26 @@ pub fn track_path(name: &str) -> Result<std::path::PathBuf, String> {
 /// Rust code for the `TRACKS` table.
 pub fn tracks_code(tracks: &[String], out_dir: &Path) -> String {
     let mut code = String::from("pub static TRACKS: &[Sound] = &[\n");
-    for (i, name) in tracks.iter().enumerate() {
+    for name in tracks {
         let path = track_path(name).unwrap();
-        let sound = convert(&path, &out_dir.join(format!("track-{i}.adpcm")));
+        let file = name.replace('/', "-");
+        let sound = convert(&path, &out_dir.join(format!("track-{file}.adpcm")));
         writeln!(code, "    {sound}, // {name}").unwrap();
     }
     code + "];\n"
 }
 
-/// Converts a file, returns a `Sound` expression.
+/// Converts a file, returns a `Sound` expression. One converted already,
+/// by a build before, is kept: it takes most of a build's time.
 fn convert(path: &Path, out: &Path) -> String {
     let fail = |e: String| -> ! { panic!("{}: {e}", path.display()) };
+    let changed = |p: &Path| fs::metadata(p).and_then(|m| m.modified());
+    let from = [path, Path::new("build/audio.rs"), Path::new("src/adpcm.rs")];
+    if let Ok(converted) = changed(out)
+        && from.iter().all(|p| changed(p).is_ok_and(|t| t < converted))
+    {
+        return sound(out);
+    }
     let (samples, rate) = match path.extension().and_then(|e| e.to_str()) {
         Some("ogg") => read_ogg(path),
         Some("wav") => read_wav(path),
@@ -132,14 +141,26 @@ fn encode(samples: &[f32], out: &Path) -> String {
         .iter()
         .map(|&s| state.encode((s * 32767.0).clamp(-32768.0, 32767.0) as i16))
         .collect();
+    // Two samples a byte.
     let bytes: Vec<u8> = codes
         .chunks(2)
         .map(|c| c[0] | c.get(1).unwrap_or(&0) << 4)
         .collect();
-    fs::write(out, bytes).unwrap_or_else(|e| fail(e.to_string()));
+    // Whole or not at all, as it's kept for the next build.
+    let part = out.with_extension("part");
+    fs::write(&part, bytes)
+        .and_then(|()| fs::rename(&part, out))
+        .unwrap_or_else(|e| fail(e.to_string()));
+    sound(out)
+}
+
+/// The `Sound` expression for a converted file.
+fn sound(out: &Path) -> String {
+    let bytes = fs::metadata(out).map(|m| m.len());
+    let bytes = bytes.unwrap_or_else(|e| panic!("{}: {e}", out.display()));
     format!(
         "Sound {{ data: include_bytes!({out:?}), samples: {} }}",
-        samples.len()
+        2 * bytes
     )
 }
 
