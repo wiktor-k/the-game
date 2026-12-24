@@ -159,13 +159,18 @@ impl Game {
 
     /// Moves the player through `warp` to another map.
     pub(crate) fn enter(&mut self, warp: &Warp) {
+        self.arrive(Map::new(assets::MAPS[usize::from(warp.map)]), warp);
+    }
+
+    /// The player on `map`, `warp`'s, where it leads.
+    pub(crate) fn arrive(&mut self, map: Map, warp: &Warp) {
         // Off the start screen's map, it's gone.
         self.title = None;
         // What lasts only while the player's there, like ice, is gone.
         for &flag in assets::HERE {
             self.flags[usize::from(flag)] = false;
         }
-        self.map = Map::new(assets::MAPS[usize::from(warp.map)]);
+        self.map = map;
         self.npcs = npcs(&self.map);
         self.rare_monsters();
         self.birds = birds::spawn(self.map.birds());

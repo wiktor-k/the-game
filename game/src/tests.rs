@@ -78,29 +78,27 @@ fn the_zoom_fits_the_screen() {
     }
 }
 
+/// Scripts run once on arriving, before anything's drawn: someone who
+/// hides right away, as Rin at the dojo once she's joined, never shows.
 #[test]
-fn rin_is_gone_from_the_dojo_from_the_first_frame() {
-    let mut game = Game::new();
-    let _ = game.party.push(Stats::new(1));
-    let dojo = assets::MAPS
-        .iter()
-        .position(|map| core::ptr::eq(*map, &assets::DOJO))
-        .expect("the dojo");
-    game.enter(&assets::Warp {
-        area: Rectangle::zero(),
-        map: dojo as u8,
-        to: Point::new(7 * 16 + 8, 6 * 16),
-        facing: None,
-        secret: false,
-    });
+fn who_hides_at_once_never_shows() {
+    use crate::npc::{NpcDef, Op};
+    let hider = NpcDef {
+        ops: &[Op::Hide, Op::End],
+        start: Some(0),
+        monster: None,
+        feet: on(2, 1),
+        ..NpcDef::PROBE
+    };
+    let map = MapData {
+        npcs: Box::leak(Box::new([hider])),
+        ..drawn(&[&[".....", ".....", "....."]])
+    };
+    let mut game = room();
     // Entered half way through the fade, so it's drawn before the next
     // update runs any script.
-    let rin = game
-        .npcs
-        .iter()
-        .find(|npc| npc.def.name == "Rin")
-        .expect("Rin");
-    assert!(rin.hidden, "Rin is still there with Rin in the party");
+    game.arrive(Map::new(crate::fixtures::leak(map)), &door(0, 0));
+    assert!(game.npcs[0].hidden, "there for a moment");
 }
 
 pub(crate) fn tap(game: &mut Game, button: Buttons) {
@@ -302,21 +300,6 @@ fn load_and_credits_go_back_to_the_start_screen() {
     assert!(game.title.is_some(), "left the start screen");
 }
 
-/// Up to `n` taps of A until the dialogue offers its choices.
-fn until_choosing(game: &mut Game, n: usize) {
-    for _ in 0..n {
-        if game
-            .dialogue
-            .as_ref()
-            .is_some_and(|d| d.choosing(game.view().width))
-        {
-            return;
-        }
-        tap(game, PRESS_A);
-    }
-    panic!("no choices");
-}
-
 /// A new game: the start screen fades out, the hero joins, the good
 /// morning's said in the dark; then the Hero wakes in bed where the
 /// game begins, its music silent till then, and gets up beside it; not
@@ -359,14 +342,18 @@ pub(crate) fn through_the_start(game: &mut Game) {
     panic!("the game didn't begin");
 }
 
+/// A map where it rains, or never does.
+fn under_the_sky(rain: bool) -> MapData {
+    MapData {
+        rain,
+        ..drawn(&[&["...", "...", "..."]])
+    }
+}
+
 /// The Sun Song on a rainy day, where it rains: dry for the day.
 #[test]
 fn sun_song_clears_the_rain() {
-    let wet = assets::MAPS
-        .iter()
-        .find(|m| m.rain)
-        .expect("a map with rain");
-    let mut game = Game::with_map(Map::new(wet), wet.npcs[0].feet);
+    let mut game = game_on(under_the_sky(true), 1, 1);
     let raining = usize::from(assets::RAINING);
     game.flags[raining] = true;
     game.weather = game.weather_here();
@@ -386,21 +373,13 @@ fn rain_songs_bring_rain() {
     assert!(!rainy.is_empty(), "no rain song");
     let raining = usize::from(assets::RAINING);
     for song in rainy {
-        let kinds: [fn(&MapData) -> bool; 2] = [|m| m.rain, |m| !m.rain && !m.snow];
-        for kind in kinds {
-            let map = assets::MAPS.iter().copied().find(|m| kind(m));
-            let map = map.expect("maps with rain and without");
-            let mut game = Game::with_map(Map::new(map), map.npcs[0].feet);
+        for rains in [true, false] {
+            let mut game = game_on(under_the_sky(rains), 1, 1);
             game.flags[raining] = false;
             game.sing(song);
-            assert_eq!(
-                game.flags[raining],
-                map.rain,
-                "{} on {}",
-                assets::SONGS[song].name,
-                map.id
-            );
-            assert_eq!(game.weather.wanted().1, map.rain);
+            let name = assets::SONGS[song].name;
+            assert_eq!(game.flags[raining], rains, "{name}, rain: {rains}");
+            assert_eq!(game.weather.wanted().1, rains);
         }
     }
 }
@@ -809,22 +788,12 @@ fn left_held_along_the_copies() {
     assert_eq!(which(&game), Some(1), "pressed, then twice by itself");
 }
 
-/// Standing below the stone frog of `map`, facing it.
-fn at_the_frog(map: &'static assets::MapData) -> Game {
-    let frog = map.npcs.iter().find(|n| n.name == "frog").unwrap();
-    let below = Point::new(frog.feet.x, frog.feet.y + 10);
-    let mut game = Game::with_map(Map::new(map), below);
-    game.player.dir = Dir::Up;
-    game
-}
-
-/// A stone frog saves, after a word.
+/// `(save)` brings up the save screen; a save made, it stays, till B.
 #[test]
-fn the_frog_saves() {
-    let frog = |m: &&&assets::MapData| m.npcs.iter().any(|n| n.name == "frog");
-    let mut game = at_the_frog(assets::MAPS.iter().find(frog).expect("a frog"));
-    until_choosing(&mut game, 20);
-    tap(&mut game, PRESS_A); // Save
+fn a_script_saves() {
+    use crate::npc::Op;
+    let mut game = crate::npc_tests::talking(&[Op::Save, Op::End]);
+    tap(&mut game, PRESS_A);
     assert!(game.slots.is_some(), "no save screen");
     tap(&mut game, PRESS_A); // the first slot, empty
     assert!(game.slots.is_some(), "closed after saving");
@@ -837,15 +806,40 @@ fn the_frog_saves() {
     };
     tap(&mut game, b);
     assert!(game.slots.is_none(), "didn't close");
+}
 
-    // Loading it, A still held from choosing the slot doesn't talk to
-    // the frog again.
+/// A save made in front of someone: loading it, A still held from choosing
+/// the slot doesn't talk to them; pressed again, it does.
+#[test]
+fn loading_talks_to_nobody() {
+    // Whoever's there to talk to, on any map.
+    let facing = |map: &'static MapData, npc: &crate::npc::NpcDef| {
+        let below = Point::new(npc.feet.x, npc.feet.y + 10);
+        let mut game = Game::with_map(Map::new(map), below);
+        game.player.dir = Dir::Up;
+        game
+    };
+    let (map, npc) = (assets::MAPS.iter())
+        .flat_map(|map| map.npcs.iter().map(move |npc| (*map, npc)))
+        .filter(|(_, npc)| npc.talk.is_some() && npc.monster.is_none())
+        .find(|(map, npc)| {
+            let mut game = facing(map, npc);
+            tap(&mut game, PRESS_A);
+            game.dialogue.is_some()
+        })
+        .expect("someone to talk to");
+    let mut game = facing(map, npc);
+    game.save_to(0);
+    let (_, bytes) = game.take_save().unwrap();
     let mut game = Game::boot([&bytes, &[], &[]]);
-    for _ in 0..10 {
+    for _ in 0..DAWN + 10 {
         game.update(PRESS_A);
     }
-    assert!(game.slots.is_none(), "the save screen came up again");
-    assert!(game.dialogue.is_none(), "talking to the frog again");
+    assert!(game.title.is_none() && game.slots.is_none(), "not loaded");
+    assert!(game.dialogue.is_none(), "talking already");
+    game.update(Buttons::default());
+    tap(&mut game, PRESS_A);
+    assert!(game.dialogue.is_some(), "nobody there");
 }
 
 /// On ice painted on the map the leader slides till a rock's in the way,

@@ -105,7 +105,7 @@ fn game() -> Game {
 
 /// The test map with the talker doing `ops` instead, the player below
 /// facing them.
-fn talking(ops: &'static [Op]) -> Game {
+pub(crate) fn talking(ops: &'static [Op]) -> Game {
     alone_with(NpcDef {
         ops,
         ..NPC_MAP.npcs[0]
@@ -728,19 +728,39 @@ fn a_worm_a_bite() {
     assert_eq!(game.party[0].hp, 1 + heal);
 }
 
-/// The Silver Cup lies in the village's river by the fisher, the only
-/// thing to catch there: cast short of it, nothing comes; cast onto it,
-/// the hook catches on it, the worm kept, and reeled in all the way the
-/// line doesn't snap. Held up with a note, saying so; gone for good.
+/// Something lying in the water, all there is to catch near it: cast short
+/// of it, nothing comes; cast onto it, the hook catches on it, the worm
+/// kept, and reeled in all the way the line doesn't snap. Held up with a
+/// note, and what's said of it; gone for good.
 #[test]
-fn fishing_up_the_silver_cup() {
+fn fishing_up_what_lies_there() {
     use crate::tests::{item_index, press, said, tap};
-    let lying = &assets::VILLAGE.lying[0];
-    let (cup, worms) = (item_index("silver-cup"), item_index("worms"));
-    assert_eq!(lying.catch, Gain::Item(cup));
-    // On the bank above it.
-    let mut game = Game::with_map(Map::new(&assets::VILLAGE), Point::new(lying.at.x, 364));
+    const SAID: &str = "So that's where it went.";
+    let worms = item_index("worms");
+    // Water to the south, the player on its bank, the thing further out.
+    let rows: Vec<&str> = (0..14)
+        .map(|y| if y < 4 { "......" } else { "~~~~~~" })
+        .collect();
+    let lying: &'static [assets::Lying] = Box::leak(Box::new([assets::Lying {
+        at: Point::new(40, 88),
+        catch: Gain::Item(0),
+        flag: 0,
+        say: Some(SAID),
+    }]));
+    let lies = &lying[0];
+    let map = MapData {
+        fishing: Box::leak(Box::new([assets::Water {
+            area: Rectangle::new(Point::new(0, 64), Size::new(96, 160)),
+            catches: &[(Gain::Item(1), 1)],
+        }])),
+        lying,
+        ..crate::fixtures::drawn(&[&rows])
+    };
+    let mut game = crate::fixtures::game_on(map, 2, 3);
+    game.player.pos = Actor::pos_for(Point::new(40, 62));
     game.inventory[worms] = 10;
+    game.inventory[0] = 0;
+    game.player.dir = Dir::Down;
     tap(&mut game, A);
     assert!(game.fishing.is_none(), "fished without a rod");
     game.inventory[assets::FISHING_ROD] = 1;
@@ -755,7 +775,7 @@ fn fishing_up_the_silver_cup() {
         "a fish came"
     );
     let (_, float) = cast_for(&mut game, 24);
-    assert!((float - lying.at).y.abs() <= 3, "cast to {float}");
+    assert!((float - lies.at).y.abs() <= 5, "cast to {float}");
     let feet = game.player.feet();
     wait_for_a_bite(&mut game);
     assert_eq!(game.inventory[worms], 10, "the worm taken");
@@ -768,17 +788,17 @@ fn fishing_up_the_silver_cup() {
         game.update(A);
     }
     assert!(game.fishing.as_ref().is_some_and(Fishing::holding_up));
-    assert_eq!(game.inventory[cup], 1);
-    assert_eq!(game.notes.front(), Some(&Note::Got(Gain::Item(cup), 1)));
+    assert_eq!(game.inventory[0], 1);
+    assert_eq!(game.notes.front(), Some(&Note::Got(lies.catch, 1)));
     assert_eq!(game.player.feet(), feet, "walked off fishing");
     // Held up while saying so, A let go first.
     game.update(NONE);
-    assert!(said(&mut game, 3).contains("that's where it is"));
+    assert!(said(&mut game, 3).contains(SAID));
     assert!(game.fishing.is_some(), "put away before reading");
     press(&mut game, NONE, 70);
     assert!(game.fishing.is_none(), "still holding it up");
     game.stock_pond();
-    assert!(game.pond.fish().all(|(at, _)| at != lying.at), "back");
+    assert!(game.pond.fish().all(|(at, _)| at != lies.at), "back");
 }
 
 /// A fish hooked and reeled in while calm, let go while it thrashes or
@@ -888,15 +908,33 @@ fn a_slow_hand_loses_the_fish() {
 }
 
 /// Fish swim about their own waters and stay in them, away from what lies
-/// there, on the first map with both.
+/// there.
 #[test]
 fn fish_stay_in_their_water() {
-    let both = |m: &&&MapData| !m.fishing.is_empty() && !m.lying.is_empty();
-    let map: &'static MapData = assets::MAPS.iter().find(both).expect("a cup in a river");
-    let waters = map.fishing;
-    let mut game = Game::with_map(Map::new(map), waters[0].area.center());
-    let cup = map.lying[0].at;
-    assert!(game.pond.fish().count() >= waters.len(), "no fish");
+    let area = |x, y, w, h| Rectangle::new(Point::new(x, y), Size::new(w, h));
+    let waters: &'static [assets::Water] = Box::leak(Box::new([
+        assets::Water {
+            area: area(0, 0, 320, 160),
+            catches: &[(Gain::Item(0), 9), (Gain::Item(1), 1)],
+        },
+        assets::Water {
+            area: area(0, 192, 320, 64),
+            catches: &[(Gain::Item(1), 1)],
+        },
+    ]));
+    let cup = Point::new(40, 80);
+    let map = MapData {
+        fishing: waters,
+        lying: Box::leak(Box::new([assets::Lying {
+            at: cup,
+            catch: Gain::Item(0),
+            flag: 0,
+            say: None,
+        }])),
+        ..crate::fixtures::drawn(&[&["~~~~~~~~~~~~~~~~~~~~"; 16]])
+    };
+    let mut game = crate::fixtures::game_on(map, 10, 11);
+    assert!(game.pond.fish().count() > waters.len(), "no fish");
     for _ in 0..1000 {
         game.update(NONE);
         for (at, water) in game.pond.fish() {

@@ -163,15 +163,13 @@ fn awake(monster: u16) -> Game {
 fn cyclops_hall() -> Game {
     let base = arena(monster("Cyclops"));
     // All gone once it's beaten, as there.
-    let beaten = assets::FLAG_NAMES
-        .iter()
-        .position(|&f| f == "cyclops-beaten");
+    let beaten = Some(0);
     let foe = |name: &str, (x, y): (i32, i32), reach: u8| NpcDef {
         monster: Some(monster(name)),
         feet: Point::new(x, y),
         reach,
         dir: Dir::Down,
-        defeated: beaten.map(|f| f as u16),
+        defeated: beaten,
         ..base.npcs[0]
     };
     // The Flams staying put beside it, where they'd come to in the
