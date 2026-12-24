@@ -845,6 +845,68 @@ fn the_frog_saves() {
     assert!(game.dialogue.is_none(), "talking to the frog again");
 }
 
+/// On ice painted on the map the leader slides till a rock's in the way,
+/// or off it.
+#[test]
+fn painted_ice_is_slid_on() {
+    let map = || MapData {
+        ice: leak([Rectangle::new(Point::new(16, 0), Size::new(64, 32))]),
+        ..drawn(&[&["....#..", "......."]])
+    };
+    let right = Buttons {
+        right: true,
+        ..Default::default()
+    };
+    for (row, stops) in [(0, 3), (1, 5)] {
+        let mut game = game_on(map(), 0, row);
+        press(&mut game, right, 20);
+        press(&mut game, Buttons::default(), 60);
+        assert_eq!(map::tile_of(game.player.feet()), Point::new(stops, row));
+        assert!(game.slide.is_none());
+    }
+}
+
+/// In a memory whoever's it is walks alone, with no menu to open and
+/// nothing to cast; on the next map all's as it was.
+#[test]
+fn a_memory_is_walked_alone() {
+    let hana = assets::CHARACTERS
+        .iter()
+        .position(|c| c.name == "Hana")
+        .expect("no Hana") as u16;
+    let map = MapData {
+        memory: Some(hana),
+        ..drawn(&[&["...", "...", "..."]])
+    };
+    let mut game = game_on(map, 1, 1);
+    let _ = game.party.push(Stats::new(1));
+    game.weather = game.weather_here();
+    game.update(Buttons::default());
+    let looks = |game: &Game, c: u16| match game.player.sprite {
+        Sprite::Character(sheet) => core::ptr::eq(sheet, assets::CHARACTERS[usize::from(c)].sprite),
+        _ => false,
+    };
+    assert!(game.weather.faded && game.followers.is_empty());
+    assert!(looks(&game, hana));
+    for open in [
+        Buttons {
+            x: true,
+            ..Default::default()
+        },
+        Buttons {
+            y: true,
+            ..Default::default()
+        },
+    ] {
+        tap(&mut game, open);
+        assert!(game.menu.is_none());
+    }
+    game.enter(&door(0, 0));
+    game.update(Buttons::default());
+    assert!(!game.weather.faded);
+    assert!(looks(&game, game.party[0].character));
+}
+
 /// On the overworld the leader walks alone, the world drawn a scale
 /// smaller, the text not; back on a map, the others follow again.
 #[test]

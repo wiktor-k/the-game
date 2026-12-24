@@ -40,8 +40,14 @@ impl Map {
         ((0..w).contains(&tx) && (0..h).contains(&ty)).then_some((ty * w + tx) as usize)
     }
 
-    /// Whether tile (tx, ty) is ice: water on the ground Ice froze.
+    /// Whether tile (tx, ty) is ice: painted there, or water Ice froze.
     pub fn iced(&self, tx: i32, ty: i32) -> bool {
+        let middle = Point::new(tx, ty) * TILE + Point::new(TILE / 2, TILE / 2);
+        self.froze(tx, ty) || self.data.ice.iter().any(|area| area.contains(middle))
+    }
+
+    /// Whether tile (tx, ty) is water on the ground Ice froze.
+    fn froze(&self, tx: i32, ty: i32) -> bool {
         (self.cell(tx, ty)).is_some_and(|i| self.ice[i / 32] & 1 << (i % 32) != 0)
     }
 
@@ -68,17 +74,17 @@ impl Map {
     /// Freezes the water in the 3×3 tiles around (tx, ty), to walk on
     /// until the map is left; whether any froze.
     pub fn freeze(&mut self, tx: i32, ty: i32) -> bool {
-        let mut froze = false;
+        let mut any = false;
         for (x, y) in (ty - 1..=ty + 1).flat_map(|y| (tx - 1..=tx + 1).map(move |x| (x, y))) {
             if let Some(i) = self
                 .cell(x, y)
-                .filter(|_| self.freezable(x, y) && !self.iced(x, y))
+                .filter(|_| self.freezable(x, y) && !self.froze(x, y))
             {
                 self.ice[i / 32] |= 1 << (i % 32);
-                froze = true;
+                any = true;
             }
         }
-        froze
+        any
     }
 
     pub fn size_px(&self) -> Size {
@@ -97,7 +103,7 @@ impl Map {
 
     /// The water to fish in at `at`, if any and not frozen over.
     pub fn fishing_at(&self, at: Point) -> Option<&'static Water> {
-        if self.iced(at.x.div_euclid(TILE), at.y.div_euclid(TILE)) {
+        if self.froze(at.x.div_euclid(TILE), at.y.div_euclid(TILE)) {
             return None;
         }
         self.data
@@ -187,6 +193,11 @@ impl Map {
         self.data.overworld
     }
 
+    /// Whose memory it is, if it's one.
+    pub fn memory(&self) -> Option<u16> {
+        self.data.memory
+    }
+
     pub fn level_count(&self) -> usize {
         self.data.levels.len()
     }
@@ -210,7 +221,7 @@ impl Map {
     /// What the tile blocks on `level`: 0 nothing, 1 all of it (also
     /// outside the map), n the part drawn in `SHAPES[n - 2]`.
     fn collision(&self, tx: i32, ty: i32, level: u8) -> u8 {
-        if level == 0 && self.iced(tx, ty) {
+        if level == 0 && self.froze(tx, ty) {
             return 0;
         }
         let (Ok(x), Ok(y)) = (u32::try_from(tx), u32::try_from(ty)) else {
@@ -341,7 +352,7 @@ impl Map {
             for ty in y0..=y1 {
                 for tx in x0..=x1 {
                     let mut tile = layer[(ty * w + tx) as usize];
-                    if self.iced(tx, ty) {
+                    if self.froze(tx, ty) {
                         tile = assets::frozen(tile).unwrap_or(tile);
                     }
                     assets::draw_tile(d, tile, Point::new(tx, ty) * TILE, time_ms)?;

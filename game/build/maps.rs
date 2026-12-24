@@ -21,6 +21,8 @@ pub struct MapParts {
     pub flowing: Vec<(i32, i32, u32, u32, &'static str)>,
     /// `plate` rectangles and the flag each sets while a block's on it.
     pub plates: Vec<(i32, i32, u32, u32, u16)>,
+    /// `ice` rectangles: slid on.
+    pub ice: Vec<(i32, i32, u32, u32)>,
     /// `gap` rectangles: jumped over.
     pub gaps: Vec<(i32, i32, u32, u32)>,
     /// Water to fish in: x, y, width, height.
@@ -62,6 +64,8 @@ pub struct MapParts {
     pub snow: bool,
     /// Whether it's an overworld: the world from further away, no battles.
     pub overworld: bool,
+    /// Whose memory it is, an index into the characters.
+    pub memory: Option<usize>,
     /// Whether it's dark, seen only by lights; its torches' points.
     pub dark: bool,
     pub torches: Vec<(i32, i32)>,
@@ -129,6 +133,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         fishing: Vec::new(),
         lying: Vec::new(),
         flowing: Vec::new(),
+        ice: Vec::new(),
         gaps: Vec::new(),
         plates: Vec::new(),
         points: HashMap::new(),
@@ -194,6 +199,14 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
             None => false,
             _ => fail("overworld must be a bool"),
+        },
+        memory: match map.properties.get("memory") {
+            Some(tiled::PropertyValue::StringValue(who)) => {
+                let found = ctx.characters.iter().position(|c| c.id == *who);
+                Some(found.unwrap_or_else(|| fail(&format!("memory: no character {who}"))))
+            }
+            None => None,
+            _ => fail("memory must be a character's id"),
         },
         dark: match map.properties.get("dark") {
             Some(tiled::PropertyValue::BoolValue(b)) => *b,
@@ -317,9 +330,14 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
             format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), Dir::{flow})")
         })
         .collect();
-    let gaps: Vec<String> = (parts.gaps.iter())
-        .map(|(x, y, w, h)| format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))"))
-        .collect();
+    let areas = |areas: &[(i32, i32, u32, u32)]| {
+        (areas.iter())
+            .map(|(x, y, w, h)| {
+                format!("Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h}))")
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let plates: Vec<String> = (parts.plates.iter())
         .map(|(x, y, w, h, flag)| {
             format!("(Rectangle::new(Point::new({x}, {y}), Size::new({w}, {h})), {flag})")
@@ -351,6 +369,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     lying: &[{}],
     flowing: &[{}],
     plates: &[{}],
+    ice: &[{}],
     gaps: &[{}],
     warps: &[{}],
     npcs: &[{}],
@@ -360,6 +379,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     rain: {},
     snow: {},
     overworld: {},
+    memory: {:?},
     dark: {},
     torches: &[{}],
     music: {:?},
@@ -378,7 +398,8 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         lying.join(", "),
         flowing.join(", "),
         plates.join(", "),
-        gaps.join(", "),
+        areas(&parts.ice),
+        areas(&parts.gaps),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
@@ -387,6 +408,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
         parts.rain,
         parts.snow,
         parts.overworld,
+        parts.memory,
         parts.dark,
         (parts.torches.iter())
             .map(|(x, y)| format!("Point::new({x}, {y})"))
@@ -515,9 +537,11 @@ pub fn add_layer(
                 {
                     // Battles need the party spread out, and their windows
                     // and the world at one scale.
-                    if parts.overworld && object.properties.contains_key("monster") {
+                    if (parts.overworld || parts.memory.is_some())
+                        && object.properties.contains_key("monster")
+                    {
                         return Err(format!(
-                            "NPC \"{}\": no monsters on an overworld, it has no battles",
+                            "NPC \"{}\": no monsters on an overworld or in a memory, there are no battles",
                             object.name
                         ));
                     }
@@ -574,12 +598,20 @@ pub fn add_layer(
                     let (x, y) = (object.x as i32, object.y as i32);
                     let flag = ctx.flags.id(flag);
                     parts.plates.push((x, y, width as u32, height as u32, flag));
-                } else if object.name == "gap" {
+                } else if object.name == "gap" || object.name == "ice" {
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
-                        return Err("gap must be a rectangle".into());
+                        return Err(format!("{} must be a rectangle", object.name));
                     };
-                    let (x, y) = (object.x as i32, object.y as i32);
-                    parts.gaps.push((x, y, width as u32, height as u32));
+                    let area = (
+                        object.x as i32,
+                        object.y as i32,
+                        width as u32,
+                        height as u32,
+                    );
+                    match object.name.as_str() {
+                        "gap" => parts.gaps.push(area),
+                        _ => parts.ice.push(area),
+                    }
                 } else if object.name == "torch" {
                     let tiled::ObjectShape::Point(..) = object.shape else {
                         return Err("torch must be a point, where its flame is".into());

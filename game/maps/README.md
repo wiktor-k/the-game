@@ -83,7 +83,9 @@ one. A script file is found from its map's folder: beside it, or
   river's say, with `flow` the way it goes (`up`, `down`, `left` or
   `right`): light glints drift that way on its water, and now and then a
   leaf floats by along the middle. Water is a tile with the pack's water
-  colour in it, on level 0, with collision.
+  colour in it, on level 0, with collision. Rectangle objects named `ice`
+  mark ice painted on the map, slid on the same way: rocks on it are what
+  one stops at.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -116,6 +118,10 @@ one. A script file is found from its map's folder: beside it, or
   `overworld.tmx`, an island with Grod in the north and Shiohama, the
   port town, in the south, is one; Grod's south edge and Shiohama's
   north gate lead out to it.
+- A map property `memory`, a character's id from `party.lisp`, makes it
+  their memory: they walk there alone, whoever leads the party, the
+  colours faded, with no menu, spells or battles. A script brings the
+  party there and back (`(warp …)`).
 - A map property `dark`, a bool, makes it dark (`dark.rs`), as caves in
   Link to the Past: black, battles too, but for circles of light round
   its torches (point objects named `torch`, where the flame burns; a

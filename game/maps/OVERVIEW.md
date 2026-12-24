@@ -12,7 +12,8 @@ examples: [`README.md`](README.md).
 - 16×16 tiles, finite (not infinite) maps, no image collection tilesets.
 - Maps sit in folders under `maps/`, one per location: `village/` (and
   its houses), `caves/`, `forest/` (the bridge, the tent, the burrow),
-  `grod/`, `shio/` (Shiohama, its houses, caves and ship); the
+  `grod/`, `shio/` (Shiohama, its houses, caves and ship), `shrine/`
+  (the mountain trail, the lotus shrine, and it whole, remembered); the
   overworld at the top, with `frog.lisp`, the frog's script
   on maps in several of them. The id
   is the file stem alone (`maps/caves/cave2.tmx` → `cave2`), so stems
@@ -28,8 +29,10 @@ examples: [`README.md`](README.md).
 | `exit` | string | `"map point"`, where an escape item leads out |
 | `init` | string | Script commands run `on start`, before any NPC's |
 | `leaves`, `clouds` | int | Falling leaves (0–8), cloud shadows (0–4) |
-| `rain` | bool | Rain |
+| `rain` | bool | Rain, on rainy days |
+| `snow` | bool | Always snow, hard on those days |
 | `overworld` | bool | Drawn a scale smaller, the leader alone; no monsters |
+| `memory` | string | A character's memory: they walk there alone, colours faded, no menu |
 | `dark` | bool | Black but around torches and the party (`dark.rs`) |
 
 ## Tile layers
@@ -75,6 +78,7 @@ An object's properties decide what it is, checked in this order:
 | `catch` (point in a `fishing` rectangle) | Something lying in the water, caught once (`say` said then) |
 | name `fishing` (rectangle) | Water to fish in |
 | name `flowing` (rectangle), `flow` | Water Ice doesn't freeze, a river's; which way it flows, glints and a leaf showing it |
+| name `ice` (rectangle) | Ice painted there, slid on |
 | name `plate` (rectangle) + `flag` | Sets `flag` while a pushed block is on it |
 | name `torch`, as a point | A torch on a wall, its flame there, lighting a dark map |
 | name `level N` (rectangle) | Level zone, see above |

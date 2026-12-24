@@ -551,6 +551,7 @@ impl Game {
         for &(who, emote, _) in &self.emotes {
             let actor = match who {
                 npc::Bubbler::Npc(i) => self.npcs.get(i).filter(|n| n.present()).map(|n| &n.actor),
+                npc::Bubbler::Member(c) if self.map.memory() == Some(c) => Some(&self.player),
                 npc::Bubbler::Member(c) => (self.party.iter())
                     .position(|s| s.character == c)
                     .and_then(|k| core::iter::once(&self.player).chain(&self.followers).nth(k)),

@@ -350,14 +350,6 @@ fn chest_gives_its_item_once() {
 /// A shopkeeper selling the first item, with something to say before
 /// and after.
 static SHOP_MAP: MapData = MapData {
-    birds: &[],
-    leaves: 0,
-    clouds: 0,
-    rain: false,
-    snow: false,
-    overworld: false,
-    dark: false,
-    torches: &[],
     npcs: &[NpcDef {
         name: "shopkeeper",
         sprite: Sprite::Character(assets::NINJA),
@@ -377,14 +369,6 @@ static SHOP_MAP: MapData = MapData {
 
 /// A door that wants the first key item: walking into it asks for it.
 static DOOR_MAP: MapData = MapData {
-    birds: &[],
-    leaves: 0,
-    clouds: 0,
-    rain: false,
-    snow: false,
-    overworld: false,
-    dark: false,
-    torches: &[],
     npcs: &[NpcDef {
         name: "door",
         sprite: Sprite::Tile(1),

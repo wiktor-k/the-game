@@ -145,7 +145,10 @@ impl Game {
     pub(crate) fn weather_here(&self) -> weather::Weather {
         let wet = self.flags[usize::from(assets::RAINING)];
         let map = &self.map;
-        weather::Weather::new(map.clouds(), wet && (map.rain() || map.snow()), map.snow())
+        let wet = wet && (map.rain() || map.snow());
+        let mut weather = weather::Weather::new(map.clouds(), wet, map.snow());
+        weather.faded = map.memory().is_some();
+        weather
     }
 
     /// Whether it's raining on this map: a rainy day, and a map where it

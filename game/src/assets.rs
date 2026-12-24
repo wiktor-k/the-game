@@ -210,6 +210,8 @@ pub struct MapData {
     pub flowing: &'static [(Rectangle, Dir)],
     /// Plates, and the flag each sets while a block pushed is on it.
     pub plates: &'static [(Rectangle, u16)],
+    /// Ice painted on the ground, slid on like water Ice froze.
+    pub ice: &'static [Rectangle],
     /// Gaps the party jumps over, see [`crate::Game`]'s leaping.
     pub gaps: &'static [Rectangle],
     /// Doors and exits to other maps.
@@ -224,10 +226,14 @@ pub struct MapData {
     pub clouds: u8,
     /// Whether it rains there on rainy days, from `rain`.
     pub rain: bool,
+    /// Whether it snows there, hard on those, from `snow`.
     pub snow: bool,
     /// Whether it's an overworld, from `overworld`: drawn a scale smaller,
     /// the leader walking alone.
     pub overworld: bool,
+    /// Whose memory it is, one of [`CHARACTERS`], from `memory`: they walk
+    /// there alone, in faded colours, with no menu.
+    pub memory: Option<u16>,
     /// Whether it's dark, from `dark`: black but around lights, its
     /// `torches` (where their flames are) and the party.
     pub dark: bool,

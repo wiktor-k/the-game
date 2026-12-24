@@ -92,13 +92,15 @@ impl Game {
     /// Puts each party member after the first a few steps behind the one
     /// before, walking if the player is. The first is the player.
     pub(crate) fn update_followers(&mut self, walking: bool) {
-        if let Some(leader) = self.party.first() {
-            let sheet = assets::CHARACTERS[usize::from(leader.character)].sprite;
+        let leader = self.party.first().map(|leader| leader.character);
+        if let Some(leader) = self.map.memory().or(leader) {
+            let sheet = assets::CHARACTERS[usize::from(leader)].sprite;
             self.player.sprite = Sprite::Character(sheet);
         }
-        // On an overworld the leader walks alone; the others come back,
-        // gathered on the leader, with the next map.
-        let members = match self.map.overworld() {
+        // On an overworld the leader walks alone, and in a memory whoever's
+        // it is; the others come back, gathered on the leader, with the
+        // next map.
+        let members = match self.map.overworld() || self.map.memory().is_some() {
             true => 0,
             false => self.party.len().saturating_sub(1),
         };

@@ -76,6 +76,8 @@ pub struct Weather {
     /// Whether it snows, not rains.
     cold: bool,
     drops: heapless::Vec<Drop, MAX_DROPS>,
+    /// Its colours faded, as in a memory.
+    pub faded: bool,
     /// Their own numbers, so the weather doesn't change the game's.
     rng: u32,
 }
@@ -91,6 +93,7 @@ impl Weather {
             wet,
             cold,
             drops: heapless::Vec::new(),
+            faded: false,
             rng: 0x9e37_79b9,
         }
     }
@@ -271,6 +274,19 @@ impl Weather {
     }
 }
 
+/// `c` as in an old picture: half of it, half brown by how light it is.
+fn faded(c: Rgb565) -> Rgb565 {
+    let (r, g, b) = (u16::from(c.r()), u16::from(c.g()), u16::from(c.b()));
+    // Of 64, the eye taking green for lightest.
+    let light = (r * 6 + g * 6 + b * 2) / 10;
+    let mix = |c: u16, brown: u16| ((c + brown) / 2) as u8;
+    Rgb565::new(
+        mix(r, light / 2),
+        mix(g, light * 15 / 16),
+        mix(b, light * 3 / 8),
+    )
+}
+
 /// Draw target that darkens what's drawn through it where the weather
 /// does: under clouds, in the rain. In map coordinates.
 pub struct Shaded<'a, D> {
@@ -293,6 +309,10 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         let weather = self.weather;
+        if weather.faded {
+            let pixels = pixels.into_iter().map(|Pixel(p, c)| Pixel(p, faded(c)));
+            return self.inner.draw_iter(pixels);
+        }
         if !weather.shades() {
             return self.inner.draw_iter(pixels);
         }
