@@ -31,10 +31,6 @@ const ANIMALS: &str = "Actor/Animal";
 const MONSTERS: &str = "Actor/Monster";
 const BOSSES: &str = "Actor/Boss";
 const FX: &str = "FX";
-/// Music while fighting, in `audio::AUDIO`'s Musics.
-const BATTLE_MUSIC: &str = "17 - Fight";
-/// Music for the card game.
-const CARD_MUSIC: &str = "27 - Chill";
 /// A card, in notes for cards.
 const CARD: &str = "Items/Object/Card.png";
 /// A rock on the card game's board.
@@ -52,19 +48,10 @@ const RAINING: &str = "raining";
 const CARD_CASE: &str = "card-case";
 /// Plays songs, see `src/flute.rs`.
 const PAN_FLUTE: &str = "pan-flute";
-/// Fishing: the rod that lets the player fish, the bait one cast uses up
-/// and what's said without it, and the catch while the player hasn't got it
-/// and what's said on landing it. The rest of what's caught is each
-/// `fishing` rectangle's `catches`.
+/// Fishing: the rod that lets the player fish, and the bait one cast uses
+/// up. What's caught is each `fishing` rectangle's `catches`.
 const FISHING_ROD: &str = "fishing-rod";
-/// The spell that freezes water on the map.
-const ICE_SPELL: &str = "ice";
-/// The spell that lights a dark map round the party, cast there.
-const LIGHT_SPELL: &str = "fire";
 const BAIT: &str = "worms";
-const NO_BAIT_SAY: &str = "No bait left. The fisher by the river sells worms.";
-/// Said casting with bait in the rod's slot and none of it in the bag.
-const NO_SLOTTED_BAIT_SAY: &str = "None of the rod's bait left. Change it, or buy some.";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "Ui/Emote/emote22.png";
@@ -161,9 +148,9 @@ fn main() {
     let mut code = String::new();
     code += &content::characters(&mut ctx);
     code += &content::monsters(&mut ctx);
-    let battle = ctx.track(BATTLE_MUSIC).unwrap();
+    let battle = ctx.track_named("battle-music");
     writeln!(code, "pub const BATTLE_MUSIC: u8 = {battle};").unwrap();
-    let cards = ctx.track(CARD_MUSIC).unwrap();
+    let cards = ctx.track_named("card-music");
     writeln!(code, "pub const CARD_MUSIC: u8 = {cards};").unwrap();
     writeln!(code, "/// The player on the map: the first character.\npub const NINJA: &Sheet = CHARACTERS[0].sprite;").unwrap();
     look::pictures(&mut ctx);

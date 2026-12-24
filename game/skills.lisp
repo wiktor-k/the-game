@@ -38,6 +38,11 @@
 ;   at: (zone shuriken), a shuriken flies round it, or (zone spin), the
 ;   user spins there in a swirl of petals.
 ;
+; (map what), optional, in a spell: what it does cast on the map where
+;   nobody takes one: (map freeze), the water ahead to ice; (map light),
+;   light round the party on a dark map; (map ripen), what's planted in a
+;   garden square ripe at once. Its scroll does the same.
+;
 ; (anim name), optional, in a spell, a technique, a double, Steal or Card:
 ;   how it plays out in battle, one of anims.lisp's; unless given, by its
 ;   element or what it helps with, or how it reaches; a double's, its
@@ -103,15 +108,16 @@
 
 ; Mastering: a long grind, a few thousand HP of uses.
 (spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120))
+  (map light)
   "A burst of flame.")
-(spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9))
+(spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9)) (map freeze)
   "A blast of frost.")
 (spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) (master 5000 (all) (mp 14))
   "A crack of lightning.")
 (spell rock "Rock" (rock 45) (mp 5) (learn 160) (master 4000 (power 150))
   "A falling boulder.")
 ; Care: leaf magic. Its id stays heal, for saves.
-(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10))
+(spell heal "Care" (heal 30) (mp 4) (learn 120) (master 3000 (all) (mp 10)) (map ripen)
   "Leaf magic that heals.")
 (spell mirror "Mirror" (mirror 3) (mp 6) (learn 100) (master 1000 (power 200))
   "A barrier of ice that sends spells back.")

@@ -5,6 +5,17 @@ use defs::{Boost, Growth, Kind, Master, NORMAL_RANK, Reach, Spell, Spread, Stat}
 
 use crate::read::{Expr, Pos, ascii, form, int, read, string, symbol};
 
+/// What a spell does cast on the map where nobody takes one, `(map what)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnMapSpell {
+    /// Turns the water ahead to ice.
+    Freeze,
+    /// Lights a dark map round the party.
+    Light,
+    /// Has what's planted in a garden square ripe at once.
+    Ripen,
+}
+
 /// A skill learnt from a scroll in a weapon's slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skill {
@@ -25,6 +36,8 @@ pub struct Skill {
     /// How it plays out, `(anim name)`, and where that's said; see
     /// [`Skill::anim`].
     pub anim: Option<(String, Pos)>,
+    /// What it does on the map.
+    pub map: Option<OnMapSpell>,
 }
 
 /// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
@@ -103,11 +116,24 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         let mut reach = None;
         let mut mastery = None;
         let mut anim = None;
+        let mut map = None;
         let mut args = Vec::new();
         for arg in all {
             match form(arg) {
                 Ok(("rank", [n], _)) => rank = Some(int(n, 1..=8)? as u8),
                 Ok(("anim", name, line)) => anim = Some(crate::anims::named(name, line)?),
+                Ok(("map", [what], line)) => {
+                    map = Some(match symbol(what)? {
+                        "freeze" => OnMapSpell::Freeze,
+                        "light" => OnMapSpell::Light,
+                        "ripen" => OnMapSpell::Ripen,
+                        _ => {
+                            return Err(format!(
+                                "line {line}: expected (map freeze), (map light) or (map ripen)"
+                            ));
+                        }
+                    })
+                }
                 Ok(("master", what, line)) => mastery = Some((what.to_vec(), line)),
                 Ok((shape @ ("line" | "zone"), [how], _)) => {
                     reach = Some(match (shape, symbol(how)?) {
@@ -134,6 +160,11 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if anim.is_some() && !matches!(head, "spell" | "tech" | "double" | "steal" | "card") {
             return Err(format!(
                 "line {line}: only a spell, a technique, a double, stealing or Card has an anim"
+            ));
+        }
+        if map.is_some() && head != "spell" {
+            return Err(format!(
+                "line {line}: only a spell does something on the map"
             ));
         }
         if head == "double" {
@@ -255,6 +286,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             rank: rank.unwrap_or(NORMAL_RANK),
             master,
             anim,
+            map,
         };
         // Mastered beside it: a skill of its own, right after it.
         let star = match master {
@@ -278,6 +310,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 .into(),
                 master: None,
                 anim: skill.anim().map(|a| (a.to_owned(), line)),
+                map: None,
                 ..skill.clone()
             }),
             _ => None,
@@ -350,6 +383,7 @@ pub(crate) fn double(
             let like = if how == "heal" { spell } else { tech };
             Some((skills[like].anim()?.to_owned(), line))
         }),
+        map: None,
     })
 }
 
@@ -401,5 +435,6 @@ pub(crate) fn beside(
         rank: rank.unwrap_or(NORMAL_RANK),
         master: None,
         anim: None,
+        map: None,
     })
 }

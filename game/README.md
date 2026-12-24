@@ -3,7 +3,8 @@
 The game's rules, and the lists they read: `items.lisp`, `party.lisp`,
 `monsters.lisp`, `skills.lisp`, `anims.lisp`, `cards.lisp` and
 `consts.lisp` here, read by `build.rs` with the `script` crate;
-`start.lisp` is the start screen's script. Maps are in
+`start.lisp` is the start screen's script. What the game itself says and
+plays, of chests, garden squares and fishing, is in `consts.lisp` too. Maps are in
 [`maps/README.md`](maps/README.md), scripts in
 [`script/README.md`](../script/README.md).
 
@@ -743,8 +744,8 @@ emptying again (`CHARGE`); let go, the float flies out, the fuller the
 farther, from the nearest water `NEAREST` up to `FARTHEST` pixels out,
 where there's water. The bait is what's in the slot of a rod worn, else
 `BAIT` (worms, in `game/build.rs`), from the bag, the one in the slot
-staying there; with none of it in the bag, `NO_BAIT_SAY` is said
-instead, or for the slot's, `NO_SLOTTED_BAIT_SAY`. `(bait big)`, the
+staying there; with none of it in the bag, `no-bait` is said instead, or
+for the slot's, `no-slotted-bait` (`consts.lisp`). `(bait big)`, the
 Shrimp, brings only big fish, from farther (`NOTICE`). A fish within
 `NOTICE` pixels of the float may notice it (one tick in `NOTICES`, twice
 as often in the rain), comes over, nibbles 0 to 2 times (the float dips;
@@ -799,7 +800,7 @@ they won it from the player. Every other card must come again and again,
 which a test checks: dropped by a monster on a map, in the deck of a game
 that isn't `friendly`, among fishing `catches`, or in an item's `(random
 …)`. The Cards show those not found yet as silhouettes. A game started
-with `(cards …)` plays `CARD_MUSIC` (`game/build.rs`).
+with `(cards …)` plays `card-music` (`consts.lisp`).
 
 Each card the player has is one of its own (`cards::Card`, kept in a
 `cards::Collection`): its kind, its arrows and its experience. A new

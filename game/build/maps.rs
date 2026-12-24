@@ -2,9 +2,6 @@
 
 use super::*;
 
-/// The spell that ripens what's planted in a garden plot at once.
-pub const CARE: &str = "heal";
-
 /// Tile layers that are the ground, or lie flat on it: shadows fall on
 /// them; the rest (trees, walls, furniture) stand over shadows.
 pub const GROUND_LAYERS: [&str; 4] = ["ground", "details", "rugs", "bridge"];
@@ -1062,20 +1059,20 @@ pub fn convert_chest(
     let take = format!("(do (open) {first} (set {flag}) (give ({id} {count})) {then})");
     let take = match card {
         true => {
-            let leave = say.unwrap_or_else(|| "\"Huh? Just a card.\"".into());
+            let leave = say.unwrap_or_else(|| "\"{chest-card}\"".into());
             format!("(if (has {CARD_CASE}) {take} (do (open) (say {leave})))")
         }
         false => take,
     };
     // Locked with a code, the buttons to press.
     let take = match props.get("code") {
-        Some(StringValue(code)) => format!(
-            "(code \"Locked. The code?\" (({code}) {take}) (else (say \"It won't open.\")))"
-        ),
+        Some(StringValue(code)) => {
+            format!("(code \"{{chest-code}}\" (({code}) {take}) (else (say \"{{chest-shut}}\")))")
+        }
         None => take,
         _ => return Err("code must be buttons, as in (code …)".into()),
     };
-    let source = format!("(on interact (if {flag} (say \"It's empty.\") {take}))");
+    let source = format!("(on interact (if {flag} (say \"{{chest-empty}}\") {take}))");
     let script = ctx.compile(&source, None)?;
     let opened = ctx.flags.id(&flag);
     if !container {
@@ -1186,23 +1183,27 @@ pub fn convert_plot(
         harvest += &format!("(when {planted} (clear {planted}) (give ({crop} {n})))");
         growing.push(planted.clone());
         have.push(format!("(has {seed})"));
-        plant += &format!(
-            "({seed} (take {seed} 1) (set {planted}) (say \"Planted! It'll be ready tomorrow.\"))"
-        );
+        plant += &format!("({seed} (take {seed} 1) (set {planted}) (say \"{{soil-planted}}\"))");
     }
     // Care, cast or its scroll, ripens it at once, asked for after "Something's
-    // growing", or with Y.
-    let care = format!("(when (can-cast {CARE}) (take-spell))");
+    // growing", or with Y; and any other spell with `(map ripen)`.
+    let (ripeners, _) = ctx.map_spells(script::OnMapSpell::Ripen);
+    let ripeners = ripeners.iter().map(|&n| &ctx.skills[n].id);
+    let (mut can, mut arms) = (String::new(), String::new());
+    for spell in ripeners {
+        can += &format!("(can-cast {spell}) ");
+        arms += &format!("({spell} (set {ripe}) (say \"{{soil-ripened}}\")) ");
+    }
+    let care = format!("(when (or {can}) (take-spell))");
     let care_ask = format!(
-        "(when (and (not {ripe}) (or {})) \
-         (take-spell ({CARE} (set {ripe}) (say \"It shoots up, ripe already!\")) (else)))",
+        "(when (and (not {ripe}) (or {})) (take-spell {arms} (else)))",
         growing.join(" "),
     );
     let empty = format!(
-        "(if {weeds} (do (clear {weeds}) (say \"You pull out the weeds.\")) \
+        "(if {weeds} (do (clear {weeds}) (say \"{{soil-weeds}}\")) \
          (if {ripe} (do {harvest} (clear {ripe})) \
-         (if (or {}) (do (say \"Something's growing. It'll be ready tomorrow.\") {care}) \
-         (if (or {}) (pick-item \"Plant what?\" {plant} (else)) (say \"Soft soil, good for seeds.\")))))",
+         (if (or {}) (do (say \"{{soil-growing}}\") {care}) \
+         (if (or {}) (pick-item \"{{soil-ask}}\" {plant} (else)) (say \"{{soil}}\")))))",
         growing.join(" "),
         have.join(" "),
     );
@@ -1210,11 +1211,11 @@ pub fn convert_plot(
         "" => format!("(on interact {empty}) (on cast {care_ask})"),
         "bush" => format!(
             "(on interact (if {flag} {empty} (do \
-             (say \"A tough bush. Nothing can grow here unless something is done about it.\") \
+             (say \"{{bush}}\") \
              (take-spell)))) \
              (on cast (if {flag} {care_ask} \
-             (take-spell (fire (set {flag}) (say \"The bush burns away!\") {then}) \
-             (rock (set {flag}) (say \"Rocks smash the bush to bits!\") {then}) \
+             (take-spell (fire (set {flag}) (say \"{{bush-burns}}\") {then}) \
+             (rock (set {flag}) (say \"{{bush-smashed}}\") {then}) \
              (else))))"
         ),
         item => {

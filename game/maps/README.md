@@ -76,7 +76,8 @@ one. A script file is found from its map's folder: beside it, or
   moment jumps to the nearest spot past it with room, up to `MAX_JUMP`
   pixels (three tiles, a gap two tiles across at most). Put collision
   under the gap, so it's not walked into. The world check jumps them too.
-- Water on the ground freezes under Ice cast at it on the map (Y facing
+- Water on the ground freezes under Ice (a spell with `(map freeze)`,
+  `skills.lisp`) cast at it on the map (Y facing
   it), the 3×3 tiles around the one aimed at, to slide on until the map
   is left. Rectangle objects named `flowing` mark water that doesn't, a
   river's say, with `flow` the way it goes (`up`, `down`, `left` or

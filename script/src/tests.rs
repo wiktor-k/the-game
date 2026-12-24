@@ -1563,6 +1563,13 @@ fn skills_scrolls_slots_and_affinity() {
     assert_eq!(list[2].kind, Kind::Gain(Growth::MaxHp, 15));
     assert!(skills(r#"(gain x "X" (luck 1) (learn 1) "")"#).is_err());
     assert!(skills(r#"(spell x "X" (fire 1) (learn 1) "")"#).is_err());
+    // What it does on the map, not its star's.
+    let ice =
+        skills(r#"(spell x "X" (ice 1) (mp 1) (learn 1) (master 9 (all) (mp 2)) (map freeze) "")"#);
+    let maps: Vec<_> = ice.unwrap().iter().map(|s| s.map).collect();
+    assert_eq!(maps, [Some(OnMapSpell::Freeze), None]);
+    let tech = skills(r#"(tech x "X" (hit 1) (mp 1) (learn 1) (map freeze) "")"#);
+    assert!(tech.unwrap_err().contains("only a spell does something"));
     let scroll = items(r#"(item p "Power Scroll" "s.png" scroll "" (teaches power))"#).unwrap();
     assert_eq!(
         (scroll[0].effect, scroll[0].teaches.as_deref()),

@@ -148,6 +148,35 @@ impl Context {
         self.anims.named(name).unwrap()
     }
 
+    /// What `consts.lisp` has the game itself say or play, `(const id …)`.
+    pub fn text(&self, id: &str) -> &str {
+        let text = self.consts.iter().find(|(name, _)| name == id);
+        text.map(|(_, text)| text.as_str())
+            .unwrap_or_else(|| panic!("consts.lisp needs {id}"))
+    }
+
+    /// The track such a const names.
+    pub fn track_named(&mut self, id: &str) -> u8 {
+        let name = self.text(id).to_owned();
+        self.track(&name)
+            .unwrap_or_else(|e| panic!("consts.lisp: {id}: {e}"))
+    }
+
+    /// The spells, by number, which do `what` cast on the map, and the
+    /// scrolls of them, by item.
+    pub fn map_spells(&self, what: script::OnMapSpell) -> (Vec<usize>, Vec<usize>) {
+        let does = |s: &script::Skill| s.map == Some(what);
+        let spells = (self.skills.iter().enumerate()).filter(|(_, s)| does(s));
+        let scrolls = (self.items.iter().enumerate()).filter(|(_, item)| {
+            let mut taught = self.skills.iter().filter(|s| does(s));
+            taught.any(|s| item.teaches.as_deref() == Some(&s.id))
+        });
+        (
+            spells.map(|(n, _)| n).collect(),
+            scrolls.map(|(n, _)| n).collect(),
+        )
+    }
+
     /// Index of the item `id`; items.lisp must have it.
     pub fn item_index(&self, id: &str) -> usize {
         let n = self.items.iter().position(|item| item.id == id);

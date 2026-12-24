@@ -367,10 +367,12 @@ pub fn songs(ctx: &mut Context) -> String {
     }
     writeln!(
         code,
-        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {NO_BAIT_SAY:?};\n\
-         pub const NO_SLOTTED_BAIT_SAY: &str = {NO_SLOTTED_BAIT_SAY:?};",
+        "#[cfg(test)]\npub const FISHING_ROD: usize = {};\npub const BAIT: usize = {};\npub const NO_BAIT_SAY: &str = {:?};\n\
+         pub const NO_SLOTTED_BAIT_SAY: &str = {:?};",
         ctx.item_index(FISHING_ROD),
-        ctx.item_index(BAIT)
+        ctx.item_index(BAIT),
+        ctx.text("no-bait"),
+        ctx.text("no-slotted-bait")
     )
     .unwrap();
     code
@@ -553,37 +555,27 @@ pub fn skills(ctx: &Context) -> String {
     .unwrap();
     let ids: Vec<&str> = ctx.skills.iter().map(|s| s.id.as_str()).collect();
     writeln!(code, "pub static SKILL_IDS: [&str; SKILL_COUNT] = {ids:?};").unwrap();
-    // What freezes water on the map: the Ice spell, or a scroll of it.
-    let ice: Vec<usize> = (ctx.skills.iter().position(|s| s.id == ICE_SPELL))
-        .into_iter()
-        .collect();
-    let scrolls: Vec<usize> = (ctx.items.iter().enumerate())
-        .filter(|(_, item)| item.teaches.as_deref() == Some(ICE_SPELL))
-        .map(|(i, _)| i)
-        .collect();
-    writeln!(
-        code,
-        "/// What freezes water on the map, see `Map::freeze`: spells, scrolls.\npub static ICE_SPELLS: &[u16] = &{ice:?};\npub static ICE_SCROLLS: &[u16] = &{scrolls:?};"
-    )
-    .unwrap();
+    // What freezes water on the map, and what lights a dark one round the
+    // party; with Scan★, what Y offers there.
+    let (ice, ice_scrolls) = ctx.map_spells(script::OnMapSpell::Freeze);
+    let (light, light_scrolls) = ctx.map_spells(script::OnMapSpell::Light);
     let reveal: Vec<usize> = (ctx.skills.iter().enumerate())
         .filter(|(_, s)| matches!(s.kind, script::Kind::Reveal { .. }))
-        .map(|(i, _)| i)
-        .collect();
-    writeln!(code, "/// Scan★, which reveals what's hidden on the map.\npub static REVEAL_SPELLS: &[u16] = &{reveal:?};").unwrap();
-    // What lights a dark map: Fire, or a scroll of it; with Scan★, what Y
-    // offers there.
-    let light: Vec<usize> = (ctx.skills.iter().position(|s| s.id == LIGHT_SPELL))
-        .into_iter()
-        .collect();
-    let scrolls: Vec<usize> = (ctx.items.iter().enumerate())
-        .filter(|(_, item)| item.teaches.as_deref() == Some(LIGHT_SPELL))
         .map(|(i, _)| i)
         .collect();
     let both: Vec<usize> = reveal.iter().chain(&light).copied().collect();
     writeln!(
         code,
-        "/// What lights a dark map round the party: spells, scrolls; and with\n/// Scan★.\npub static LIGHT_SPELLS: &[u16] = &{light:?};\npub static LIGHT_SCROLLS: &[u16] = &{scrolls:?};\npub static REVEAL_LIGHT_SPELLS: &[u16] = &{both:?};"
+        "/// What freezes water on the map, see `Map::freeze`: spells, scrolls.\n\
+         pub static ICE_SPELLS: &[u16] = &{ice:?};\n\
+         pub static ICE_SCROLLS: &[u16] = &{ice_scrolls:?};\n\
+         /// Scan★, which reveals what's hidden on the map.\n\
+         pub static REVEAL_SPELLS: &[u16] = &{reveal:?};\n\
+         /// What lights a dark map round the party: spells, scrolls; and with\n\
+         /// Scan★.\n\
+         pub static LIGHT_SPELLS: &[u16] = &{light:?};\n\
+         pub static LIGHT_SCROLLS: &[u16] = &{light_scrolls:?};\n\
+         pub static REVEAL_LIGHT_SPELLS: &[u16] = &{both:?};"
     )
     .unwrap();
     code

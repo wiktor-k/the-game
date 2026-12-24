@@ -2,3 +2,32 @@
 ; Characters' names need no entry: {rin} is "Rin", from party.lisp.
 ;
 ; (const id "text")
+
+; What the game itself plays, says and asks, used by name.
+;
+; Music in battle, unless the monsters have their own, and over cards;
+; tracks as in the assets' Audio/Musics.
+(const battle-music "17 - Fight")
+(const card-music "27 - Chill")
+
+; Chests, and what's kept in things. A card stays in them till there are
+; the Cards to keep it in.
+(const chest-empty "It's empty.")
+(const chest-code "Locked. The code?")
+(const chest-shut "It won't open.")
+(const chest-card "Huh? Just a card.")
+
+; Garden squares.
+(const soil "Soft soil, good for seeds.")
+(const soil-ask "Plant what?")
+(const soil-planted "Planted! It'll be ready tomorrow.")
+(const soil-growing "Something's growing. It'll be ready tomorrow.")
+(const soil-ripened "It shoots up, ripe already!")
+(const soil-weeds "You pull out the weeds.")
+(const bush "A tough bush. Nothing can grow here unless something is done about it.")
+(const bush-burns "The bush burns away!")
+(const bush-smashed "Rocks smash the bush to bits!")
+
+; Fishing with no worms left, and with none left of what's in the rod.
+(const no-bait "No bait left. The fisher by the river sells worms.")
+(const no-slotted-bait "None of the rod's bait left. Change it, or buy some.")
