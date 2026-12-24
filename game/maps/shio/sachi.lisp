@@ -13,7 +13,7 @@
           (sleep)
           (heal)
           (say "Slept well? Breakfast's rice. It's always rice."))
-        (say "20 gold, dear. The sea's free to look at.")))
+        (say "20 gold. The sea's free to look at.")))
     ("Not now.")))
 
 (on cast scan

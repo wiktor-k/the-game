@@ -37,7 +37,7 @@
             (say "The frog gulps down the apple. Ribbit!"))
           (cookie
             (take cookie)
-            (say "The frog cracks the cookie and croaks out the fortune:")
+            (say "The frog cracks the cookie, and croaks:")
             (one-of
               (say "'What lives in fire drinks it. Bring the cold.'")
               (say "'Wings fear no falling rock, but lightning finds them.'")

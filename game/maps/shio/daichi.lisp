@@ -3,7 +3,7 @@
   (face player)
   (if met-daichi
     (one-of
-      (say "Nine years at this gate. You're the most that's ever happened.")
+      (say "A goat came through last spring. You're the most since.")
       (say "The guard in Hinoki has a mine. I have this road. It's a good road."))
     (do
       (set met-daichi)

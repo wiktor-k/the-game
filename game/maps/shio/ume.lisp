@@ -2,7 +2,7 @@
 (on interact
   (face player)
   (one-of
-    (say "Forty years I dived for pearls. Now children find them in buckets.")
+    (say "I dived for pearls till my ears gave out. Now children find them in buckets.")
     (say "The cave behind the beach breathes with the tide. Something in there breathes too.")
     (say "Freeze the pool in there and you'd walk where I swam. I'd call that cheating. Do it.")))
 

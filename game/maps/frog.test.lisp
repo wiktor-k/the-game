@@ -8,7 +8,7 @@
   (answer "{offer}")
   (press a)
   (interact)
-  (expect (said "fortune:"))
+  (expect (said "and croaks"))
   (expect (and (not (has cookie)) (has small-key))))
 
 (test "saves, after a word"

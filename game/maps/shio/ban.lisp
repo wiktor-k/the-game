@@ -21,7 +21,7 @@
           (say "Ramen. Six hours, that broth. You're welcome." "After a bowl of that, nothing knocks you over."))
         ((noodles gold-turnip) (take noodles) (take gold-turnip) (give gold-ramen)
           (say "Gold? In my broth? ...Give it here."
-               "I've cooked for forty years, and never one like this. It'll stay with you."))
+               "I've cooked since I could reach the pot, and never one like this. It'll stay with you."))
         (else (say "Noodles, and one thing. Kiku's got things. That's the whole secret."))))
     ("Nothing.")))
 

@@ -13,7 +13,7 @@
   (when (and shrine-sumire (not mizuki-asked))
     (set mizuki-asked)
     (say "Tsukishiro? A black ship left for it four nights ago. Against the wind. Don't ask me how."
-      "Mine needs wind and papers. But I'll take you, and gladly."))
+      "Mine needs wind and papers. The day she has both, we're going after that one."))
   (if (enough-cards)
     (ask "A game while we wait? For my own card."
       ("Deal."

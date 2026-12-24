@@ -9,7 +9,7 @@
       (say "Master: Then come and take it.")
       (fight monk master)
       (if (won)
-        (do (say "Master: ...It never did hang straight on that wall.")
+        (do (say "Master: It never hung straight up there.")
             (give dojo-blade)
             (set dojo-blade-won))
         (one-of
@@ -31,5 +31,5 @@
   (interact)
   (answer "{i-want-it}")
   (fight win)
-  (expect (said "hang straight"))
+  (expect (said "hung straight"))
   (expect (and (has dojo-blade) dojo-blade-won)))

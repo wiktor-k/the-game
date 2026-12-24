@@ -4,7 +4,7 @@
     ("Yes, please."
       (sleep)
       (heal)
-      (say "You wake to gulls. Everyone is in top shape."))
+      (say "You wake to gulls."))
     ("Not now.")))
 
 (test "everyone rested, or not"
@@ -15,5 +15,5 @@
   (expect (not (full-hp)))
   (interact)
   (answer "Yes")
-  (expect (said "top shape"))
+  (expect (said "gulls"))
   (expect (full-hp)))

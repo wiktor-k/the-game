@@ -284,7 +284,7 @@
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
     (when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
-    (when (chance 15) (say "Your magic is mine!") (sap 4))
+    (when (chance 15) (say "I'll borrow that.") (sap 4))
     (one-of
       (tech quick-draw)
       (tech passing-cut)
@@ -296,7 +296,7 @@
   (on dead
     (drop smoke-bomb 100)
     (drop leak-scroll 100)
-    (say "Enough of this!")
+    (say "...Enough.")
     (retreat)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
   (about "A slime grown huge.")

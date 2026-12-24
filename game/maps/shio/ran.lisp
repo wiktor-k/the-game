@@ -32,7 +32,7 @@
       ("Nothing."))
     (say "Five cards, and I'll look at you. Not before."))
   (unless ran-saw-herself
-    (say "Nine years in this mask. I couldn't tell you what's under it. No mirrors in Shio, I've checked.")))
+    (say "I put it on when I was little. I couldn't tell you what's under it now. No mirrors in Shio, I've checked.")))
 
 ; The Cup: a round each, on till someone wins it; out at the first loss.
 (on event shio-cup

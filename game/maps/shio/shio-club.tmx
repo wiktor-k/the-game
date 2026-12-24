@@ -166,7 +166,7 @@
   <object id="8" name="ghost" x="104" y="110">
    <properties>
     <property name="facing" value="right"/>
-    <property name="script" value="(on interact (face player) (say &quot;Spirit: Everyone blames me for the fish. I don't even have a stomach.&quot;))&#10;(on cast scan (think &quot;Was I somebody? I remember soup.&quot;))"/>
+    <property name="script" value="(on interact (face player) (say &quot;Spirit: Everyone blames me for the fish. I can't even lift a fish.&quot;))&#10;(on cast scan (think &quot;Was I somebody? I remember soup.&quot;))"/>
     <property name="sprite" value="Spirit"/>
    </properties>
    <point/>

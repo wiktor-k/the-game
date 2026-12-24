@@ -3,7 +3,7 @@
 (on interact
   (face player)
   (one-of
-    (say "Forty songs, and nobody lets me near the water with one.")
+    (say "A head full of songs, and nobody lets me near the water with one.")
     (say "Play me something, if you've got a flute. Indoors it only calls the neighbours."))
   (face down))
 
