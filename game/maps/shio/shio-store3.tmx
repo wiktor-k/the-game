@@ -2,7 +2,7 @@
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="10" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
  <properties>
   <property name="init" value="(set shio-vault-open)"/>
-  <property name="music" value="4 - Village"/>
+  <property name="music" value="31 - Sunny"/>
   <property name="name" value="The Strong Room"/>
  </properties>
  <tileset firstgid="1" source="../tilesets/dungeon.tsx"/>
