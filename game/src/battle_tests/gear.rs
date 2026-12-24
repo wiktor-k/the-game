@@ -134,7 +134,7 @@ fn a_worn_glass_scroll_bounces_some_spells() {
     let left = |game: &Game| (game.party[0].hp, game.battle.as_ref().unwrap().enemy_hp(0));
     fight_until(&mut game, &DEFEND, |game| {
         let (hero, monster) = left(game);
-        hero < 999 && monster < 999
+        hero < 999 && monster < 999 - 5 * 40
     });
     let (hero, monster) = left(&game);
     assert!(hero < monster, "one in four, but {hero} against {monster}");

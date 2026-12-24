@@ -20,28 +20,22 @@ impl Battle {
         } else {
             0
         };
-        // A status counts down with its turns.
-        let status = enemy.status;
-        if let Some((what, turns)) = status {
-            enemy.status = (turns > 1).then_some((what, turns - 1));
+        let who = Fighter::Enemy(i);
+        let status = self.endure(who);
+        if let Some(Status::Stun | Status::Sleep) = status {
+            self.phase = self.after_act();
+            return None;
         }
-        match status.map(|(what, _)| what) {
-            Some(Status::Stun | Status::Sleep) => {
-                self.phase = self.after_act();
-                return None;
+        let enemy = &mut self.enemies[i];
+        if let Some(lost) = status.and_then(|s| statuses::loses(s, enemy.max_hp)) {
+            enemy.hp = enemy.hp.saturating_sub(lost);
+            let gone = enemy.hp == 0;
+            self.popup(self.over(who), lost, Number::Damage);
+            if gone {
+                let (phase, sound) = self.after_hit(who, who, Blow::Other, party, npcs);
+                self.phase = phase;
+                return sound.or(Some(Sfx::Fire));
             }
-            Some(Status::Burn) => {
-                let burn = (enemy.max_hp / 10).max(1);
-                enemy.hp = enemy.hp.saturating_sub(burn);
-                let (who, gone) = (Fighter::Enemy(i), enemy.hp == 0);
-                self.popup(self.over(who), burn, Number::Damage);
-                if gone {
-                    let (phase, sound) = self.after_hit(who, who, Blow::Other, party, npcs);
-                    self.phase = phase;
-                    return sound.or(Some(Sfx::Fire));
-                }
-            }
-            _ => {}
         }
         let deed = self
             .decide(i, self.enemies[i].def.turn)
@@ -645,9 +639,10 @@ impl Battle {
         let share = u32::from(enemy.hp) * u32::from(def.hp) / u32::from(enemy.max_hp.max(1));
         enemy.hp = if full { def.hp } else { (share as u16).max(1) };
         (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
-        (enemy.flags, enemy.turns, enemy.status) = (0, 0, None);
+        (enemy.flags, enemy.turns) = (0, 0);
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
         npcs[enemy.npc].actor.sprite = def.sprite;
+        self.cure(Fighter::Enemy(e));
     }
 
     /// The monsters summoned, for the game to make their NPCs.

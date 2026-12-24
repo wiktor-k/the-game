@@ -14,7 +14,7 @@ use crate::{
     actor::{Dir, HITBOX, Sprite},
     anim::{Beat, Fx},
     audio::Sound,
-    battle::{Affinity, MonsterDef},
+    battle::{Affinity, MonsterDef, Status},
     birds::BirdDef,
     cards::{Calls, CardDef},
     flute::{OnMap, SongDef, SongEffect},

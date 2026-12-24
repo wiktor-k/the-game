@@ -461,6 +461,7 @@ impl Battle {
                     if healed > 0 || restored > 0 || boost.is_some() || grown.is_some() {
                         // What it gives, even past their max.
                         if let Some(heal) = party[who].heal_of(item) {
+                            self.cure(Fighter::Party(who));
                             self.popup(self.spots[who], heal, Number::Hp);
                         }
                         let anim = match before {
@@ -582,21 +583,16 @@ impl Battle {
                 self.help(ANIM_BOOST, self.turn, boosted, Impact::Aid)
             }
             Some(effect @ (SongEffect::Sleep | SongEffect::Slow)) => {
-                let (status, turns) = match effect {
-                    SongEffect::Sleep => (Status::Sleep, 1),
-                    _ => Status::of(Spell::Ice),
+                let status = match effect {
+                    SongEffect::Sleep => Status::Sleep,
+                    _ => Status::Slow,
                 };
                 for e in 0..self.enemies.len() {
                     let enemy = &self.enemies[e];
                     if enemy.hp == 0 || enemy.def.boss {
                         continue;
                     }
-                    // Slowed now: what's left of its wait doubles too.
-                    if status == Status::Slow && self.status(e) != Some(Status::Slow) {
-                        self.wait[Self::slot(Fighter::Enemy(e))] *= 2;
-                    }
-                    let enemy = &mut self.enemies[e];
-                    (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
+                    self.afflict(Fighter::Enemy(e), status);
                 }
                 self.phase = Phase::Show(SHOW_TICKS / 2);
                 None
@@ -638,6 +634,7 @@ impl Battle {
         // Everyone standing gets it, what it gives shown even past their max.
         for m in (0..party.len()).filter(|&m| party[m].hp > 0) {
             if let Some(heal) = party[m].heal_of(item) {
+                self.cure(Fighter::Party(m));
                 self.popup(self.spots[m], heal, Number::Hp);
             }
             if let Some(boost) = boost {

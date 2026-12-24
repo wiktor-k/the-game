@@ -1,6 +1,6 @@
 //! `monsters.lisp`: the monsters, and their scripts.
 
-use defs::{Affinity, Spell};
+use defs::{Affinity, Spell, Status};
 
 use crate::{
     compile::{compile, compile_monster},
@@ -39,6 +39,9 @@ pub struct Monster {
     pub boss: bool,
     /// What it makes of an element: `(immune fire)` or `(absorb fire)`.
     pub element: Option<(Affinity, Spell)>,
+    /// What its strikes leave on whoever they hurt, n in a hundred:
+    /// `(inflicts poison n)`.
+    pub inflicts: Option<(Status, u8)>,
     /// What it does: `(on turn …)`, `(on attacked …)`, `(on dead …)`.
     pub script: Script,
     /// A rare kind it is now and then instead, chance in a hundred:
@@ -99,6 +102,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             about: None,
             boss: false,
             element: None,
+            inflicts: None,
             script: Script::default(),
             rare: None,
             weak_point: None,
@@ -196,6 +200,15 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                         _ => Affinity::Absorb,
                     };
                     m.element = Some((affinity, spell));
+                    continue;
+                }
+                ("inflicts", [status, n], line) => {
+                    let Some(status) = Status::named(symbol(status)?) else {
+                        return Err(format!(
+                            "line {line}: expected stun, burn, slow, shock, sleep or poison"
+                        ));
+                    };
+                    m.inflicts = Some((status, int(n, 1..=100)? as u8));
                     continue;
                 }
                 ("hp", [n], _) => (&mut m.hp, n),

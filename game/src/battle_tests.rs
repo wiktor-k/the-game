@@ -4,6 +4,7 @@ mod casting;
 mod gear;
 mod meeting;
 mod monsters;
+mod statuses;
 
 use super::*;
 use crate::{

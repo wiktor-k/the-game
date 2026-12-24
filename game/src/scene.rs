@@ -150,7 +150,7 @@ impl Game {
                 if let (Some(frame), Some(sheet)) = (look.flinch, battle.foe(e).flinch) {
                     (shown.sprite, shown.walk) = (Sprite::Big(sheet), frame * 8);
                 }
-                if let Some(color) = battle.ring(e) {
+                if let Some(color) = battle.ring(Fighter::Enemy(e)) {
                     let area = shown.bounds_at(shown.px()).offset(1);
                     scaled::ring(d, area, color, |mask| shown.draw(mask))?;
                 }
@@ -170,8 +170,8 @@ impl Game {
                 Self::draw_member(d, &ghost, look.pose, &self.party[m])?;
             }
         }
-        // A dish's boost blinks a ring around them.
-        if let Some(color) = battle.boost_ring(m) {
+        // A dish's boost, or a status, blinks a ring around them.
+        if let Some(color) = battle.ring(Fighter::Party(m)) {
             let area = shown.bounds_at(shown.px()).offset(1);
             scaled::ring(d, area, color, |mask| {
                 Self::draw_member(mask, &shown, look.pose, &self.party[m])

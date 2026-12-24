@@ -291,6 +291,47 @@ impl Spell {
     }
 }
 
+/// What a spell or a bite leaves on whoever it hurts, for some of their
+/// turns: they lose their turn, burn away at the start of them, they come
+/// half as often, or their defense is halved. Or the Lullaby's: asleep,
+/// the turn's lost. Or poisoned: a little HP each turn till healed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Stun,
+    Burn,
+    Slow,
+    Shock,
+    Sleep,
+    Poison,
+}
+
+impl Status {
+    const ALL: [Status; 6] = [
+        Status::Stun,
+        Status::Burn,
+        Status::Slow,
+        Status::Shock,
+        Status::Sleep,
+        Status::Poison,
+    ];
+
+    /// The status named `name` in scripts, e.g. `poison`.
+    pub fn named(name: &str) -> Option<Status> {
+        Self::ALL.into_iter().find(|status| status.name() == name)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Status::Stun => "stun",
+            Status::Burn => "burn",
+            Status::Slow => "slow",
+            Status::Shock => "shock",
+            Status::Sleep => "sleep",
+            Status::Poison => "poison",
+        }
+    }
+}
+
 /// What a monster makes of an element: nothing, or HP. The opposite element
 /// does twice the damage to one immune, three times to one that absorbs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

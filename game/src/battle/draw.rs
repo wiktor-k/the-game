@@ -390,19 +390,22 @@ impl Battle {
         // A status's bubble, or its own, up and to the right of the head,
         // out of the numbers' way.
         for (e, enemy) in self.enemies.iter().enumerate() {
-            let status = self.status(e).filter(|_| enemy.bubble > 0);
+            let who = Fighter::Enemy(e);
             let own = enemy.emote.map(|n| EMOTES[usize::from(n)]);
-            let bubble = status.map(|status| status.look().1).or(own);
+            let bubble = self.status_bubble(who).or(own);
             if let Some(bubble) = bubble.filter(|_| enemy.hp > 0) {
-                let at = self.over(Fighter::Enemy(e)) + Point::new(9, -11);
+                let at = self.over(who) + Point::new(9, -11);
                 bubble.draw_all(d, at)?;
             }
         }
-        // A heart by whoever ate their favorite: beside the head, as
-        // whoever stands above would have it over theirs.
-        for (m, _) in self.hearts.iter().enumerate().filter(|(_, t)| **t > 0) {
-            let at = self.over(Fighter::Party(m)) + Point::new(13, -2);
-            EMOTE_HEART.draw_all(d, at)?;
+        // The party's, or a heart by whoever ate their favorite: beside the
+        // head, as whoever stands above would have it over theirs.
+        for (m, &heart) in self.hearts.iter().enumerate() {
+            let who = Fighter::Party(m);
+            let heart = (heart > 0).then_some(&EMOTE_HEART);
+            if let Some(bubble) = heart.or(self.status_bubble(who)) {
+                bubble.draw_all(d, self.over(who) + Point::new(13, -2))?;
+            }
         }
         Ok(())
     }
@@ -868,35 +871,6 @@ impl Battle {
             rich::draw(&mut row, line, start - Point::new(offset, 0), CHAR.height)?;
         }
         Ok(())
-    }
-
-    /// The colour of the ring around party member `m` with a boost, while
-    /// it blinks on.
-    /// With a Mirror too, the two take turns.
-    pub fn boost_ring(&self, m: usize) -> Option<Rgb565> {
-        let blink = self.tick / RING_BLINK;
-        let boost = self.boost(m).map(boost_color);
-        let mirror = (self.mirrors[m] > 0).then_some(MIRROR_RING);
-        let ring = if blink.is_multiple_of(4) {
-            boost.or(mirror)
-        } else {
-            mirror.or(boost)
-        };
-        ring.filter(|_| blink.is_multiple_of(2))
-    }
-
-    /// The colour of the ring around monster `e`, while it blinks on.
-    /// With a Mirror too, the two take turns.
-    pub fn ring(&self, e: usize) -> Option<Rgb565> {
-        let blink = self.tick / RING_BLINK;
-        let status = self.status(e).map(|status| status.look().0);
-        let mirror = (self.enemies.get(e)?.mirror > 0).then_some(MIRROR_RING);
-        let ring = if blink.is_multiple_of(4) {
-            status.or(mirror)
-        } else {
-            mirror.or(status)
-        };
-        ring.filter(|_| blink.is_multiple_of(2))
     }
 
     /// Where `skill` is among `member`'s spells, for the cursor.

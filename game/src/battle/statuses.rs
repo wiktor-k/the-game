@@ -1,0 +1,148 @@
+//! Statuses: what a spell or a bite leaves on a fighter, monster or party,
+//! for so many of their turns. They're the battle's, gone with it.
+
+use super::{draw::boost_color, *};
+
+/// The colour of the ring blinking around whoever has `status`, and its
+/// bubble.
+fn look(status: Status) -> (Rgb565, &'static Sheet) {
+    match status {
+        Status::Stun => (WHITE, &EMOTE_STUN),
+        Status::Burn => (Rgb565::new(31, 28, 5), &EMOTE_BURN),
+        Status::Slow => (Rgb565::new(12, 51, 31), &EMOTE_SLOW),
+        Status::Shock => (Rgb565::new(31, 56, 6), &EMOTE_SHOCK),
+        Status::Sleep => (Rgb565::new(20, 40, 31), EMOTES[SLEEPY]),
+        Status::Poison => (Rgb565::new(21, 18, 28), &EMOTE_POISON),
+    }
+}
+
+/// What `spell` leaves.
+pub(super) fn left_by(spell: Spell) -> Status {
+    match spell {
+        Spell::Rock => Status::Stun,
+        Spell::Fire => Status::Burn,
+        Spell::Ice => Status::Slow,
+        Spell::Thunder => Status::Shock,
+    }
+}
+
+/// For how many of their turns `status` lasts: poison till they're healed,
+/// or the battle's over.
+fn lasts(status: Status) -> u8 {
+    match status {
+        Status::Stun | Status::Sleep => 1,
+        Status::Burn | Status::Slow | Status::Shock => 3,
+        Status::Poison => u8::MAX,
+    }
+}
+
+/// HP lost to `status` at the start of a turn, out of `most`.
+pub(super) fn loses(status: Status, most: u16) -> Option<u16> {
+    let share = match status {
+        Status::Burn => 10,
+        Status::Poison => 20,
+        _ => return None,
+    };
+    Some((most / share).max(1))
+}
+
+impl Battle {
+    /// What `who` has, if anything.
+    pub(super) fn status(&self, who: Fighter) -> Option<Status> {
+        self.statuses[Self::slot(who)].map(|(status, _)| status)
+    }
+
+    /// `who` has `status` from now on, in place of any before.
+    pub(super) fn afflict(&mut self, who: Fighter, status: Status) {
+        // Slowed now: what's left of the wait doubles too.
+        if status == Status::Slow && self.status(who) != Some(Status::Slow) {
+            self.wait[Self::slot(who)] *= 2;
+        }
+        self.statuses[Self::slot(who)] = Some((status, lasts(status)));
+        self.show_status(who);
+    }
+
+    /// A bubble over `who`'s head for what they have, if anything.
+    pub(super) fn show_status(&mut self, who: Fighter) {
+        self.bubbles[Self::slot(who)] = self.status(who).map(|status| (status, BUBBLE_TICKS));
+    }
+
+    /// Whatever `who` had is gone.
+    pub(super) fn cure(&mut self, who: Fighter) {
+        if self.status(who) == Some(Status::Slow) {
+            self.wait[Self::slot(who)] /= 2;
+        }
+        self.statuses[Self::slot(who)] = None;
+        self.bubbles[Self::slot(who)] = None;
+    }
+
+    /// `who`'s turn: what they have for it, a turn less of it left.
+    pub(super) fn endure(&mut self, who: Fighter) -> Option<Status> {
+        let left = &mut self.statuses[Self::slot(who)];
+        let (status, turns) = (*left)?;
+        *left = (turns > 1).then_some((status, turns - 1));
+        Some(status)
+    }
+
+    /// Party member `m`'s turn comes with what they have: HP lost, never
+    /// their last; whether the turn's lost too.
+    pub(super) fn party_endures(&mut self, m: usize, party: &mut Party) -> bool {
+        let Some(status) = self.endure(Fighter::Party(m)) else {
+            return false;
+        };
+        let stats = &mut party[m];
+        if let Some(lost) = loses(status, stats.most_hp()) {
+            let lost = lost.min(stats.hp.saturating_sub(1));
+            stats.hp -= lost;
+            if lost > 0 {
+                self.popup(self.spots[m], lost, Number::Damage);
+            }
+        }
+        matches!(status, Status::Stun | Status::Sleep)
+    }
+
+    /// Whether a spell's status sticks this time, its caster having
+    /// `mastered` it or not.
+    pub(crate) fn status_sticks(&mut self, mastered: bool) -> bool {
+        self.sticks(match mastered {
+            true => STATUS_CHANCE_MASTERED,
+            false => STATUS_CHANCE,
+        })
+    }
+
+    /// Whether a status sticks, `chance` in a hundred.
+    pub(super) fn sticks(&mut self, chance: u32) -> bool {
+        #[cfg(test)]
+        if self.sure_statuses {
+            return true;
+        }
+        self.roll() % 100 < chance
+    }
+
+    /// The bubble over `who`'s head, while it shows.
+    pub(super) fn status_bubble(&self, who: Fighter) -> Option<&'static Sheet> {
+        self.bubbles[Self::slot(who)].map(|(status, _)| look(status).1)
+    }
+
+    /// The colour of the ring around `who`, while it blinks on: a dish's
+    /// boost, a status and a Mirror, taking turns.
+    pub fn ring(&self, who: Fighter) -> Option<Rgb565> {
+        let (boost, mirror) = match who {
+            Fighter::Party(m) => (self.boost(m), self.mirrors[m]),
+            Fighter::Enemy(e) => (None, self.enemies.get(e)?.mirror),
+        };
+        let rings: heapless::Vec<Rgb565, 3> = [
+            boost.map(boost_color),
+            self.status(who).map(|status| look(status).0),
+            (mirror > 0).then_some(MIRROR_RING),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let blink = usize::from(self.tick / RING_BLINK);
+        if rings.is_empty() || !blink.is_multiple_of(2) {
+            return None;
+        }
+        Some(rings[blink / 2 % rings.len()])
+    }
+}

@@ -71,6 +71,12 @@ impl Battle {
         self.attack(m, party)
     }
 
+    /// Party member `m`'s defense now, a boost and a status counted.
+    #[cfg(test)]
+    pub fn defense_now(&self, m: usize, party: &Party) -> u16 {
+        self.party_defense(m, party)
+    }
+
     /// Whether someone is choosing who gets an item, or confirming one
     /// for everyone.
     #[cfg(test)]
@@ -175,7 +181,19 @@ impl Battle {
     /// What a scroll left on monster `e`.
     #[cfg(test)]
     pub fn status_of(&self, e: usize) -> Option<Status> {
-        self.status(e)
+        self.status(Fighter::Enemy(e))
+    }
+
+    /// What party member `m` has.
+    #[cfg(test)]
+    pub fn party_status(&self, m: usize) -> Option<Status> {
+        self.status(Fighter::Party(m))
+    }
+
+    /// Gives party member `m` `status`.
+    #[cfg(test)]
+    pub fn give_status(&mut self, m: usize, status: Status) {
+        self.afflict(Fighter::Party(m), status);
     }
 
     /// What monster `e` has over its head, one of `EMOTES`.

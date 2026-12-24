@@ -17,6 +17,9 @@
 ; - speed: how often its turn comes, compared with the party's.
 ; - (luck n): optional, 10 if not; its strikes land its luck in a hundred of
 ;   the target's, from 25 to 95 times in a hundred.
+; - (inflicts poison n): optional, its strikes that hurt poison, n times in
+;   a hundred: a little HP each turn till they're healed, or the battle's
+;   over; or any other status, stun, burn, slow, shock or sleep.
 ; - (weak-point id): optional, monster id comes with it into battle,
 ;   halfway to the party: seen and struck only through Scan★, never taking
 ;   a turn, not to be beaten to win, gone when it goes. Its
@@ -62,10 +65,10 @@
 ; - (immune fire) or (absorb fire): optional, nothing or HP from that
 ;   element (fire, ice, thunder or rock); the opposite one (fire and ice,
 ;   thunder and rock) does it twice the damage, or three times if it absorbs.
-;   A scroll that hurts a monster leaves a status for some of its turns,
-;   never on a boss: rock stuns (one turn lost), fire burns (a tenth of its
-;   HP a turn), ice slows (turns half as often), thunder shocks (defense
-;   halved).
+;   A spell that hurts may leave a status for some of their turns, on the
+;   party too, never on a boss: rock stuns (one turn lost), fire burns (a
+;   tenth of their HP a turn), ice slows (turns half as often), thunder
+;   shocks (defense halved).
 ;
 ; Actions: (attack), or (attack n), n in a hundred as hard, but on whoever
 ; defends; (drain), a weaker bite that heals it as much; (steal),
@@ -124,6 +127,7 @@
     (if (chance 40) (do (say "Drain!") (drain)) (attack)))
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
+  (inflicts poison 25)
   (about "Coiled, it waits for a blow to answer.")
   (anim bite)
   (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))

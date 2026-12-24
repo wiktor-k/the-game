@@ -155,7 +155,7 @@ pub fn monsters(ctx: &mut Context) -> String {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, inflicts: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -169,6 +169,10 @@ pub fn monsters(ctx: &mut Context) -> String {
             match m.element {
                 Some((affinity, spell)) =>
                     format!("Some((Affinity::{affinity:?}, Spell::{spell:?}))"),
+                None => "None".into(),
+            },
+            match m.inflicts {
+                Some((status, n)) => format!("Some((Status::{status:?}, {n}))"),
                 None => "None".into(),
             },
             ctx.anim(strike),

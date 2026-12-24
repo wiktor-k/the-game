@@ -1121,6 +1121,10 @@ fn character_list() {
             .unwrap_err()
             .contains("lucky")
     );
+    let snake = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts poison 25))"#);
+    assert_eq!(snake.unwrap()[0].inflicts, Some((Status::Poison, 25)));
+    let odd = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts envy 25))"#);
+    assert!(odd.unwrap_err().contains("poison"));
     let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
                  (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
                  (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)) (heal-all 4) (cast rock-scroll))

@@ -53,11 +53,19 @@ fn a_monster_mirrors_and_sweeps() {
     });
     fight_until(&mut game, &[], |game| {
         let battle = game.battle.as_ref().unwrap();
-        seen.set(seen.get() || battle.ring(0).is_some());
+        seen.set(seen.get() || battle.ring(Fighter::Enemy(0)).is_some());
         battle.commanding()
     });
     for _ in 0..40 {
-        seen.set(seen.get() || game.battle.as_ref().unwrap().ring(0).is_some());
+        seen.set(
+            seen.get()
+                || game
+                    .battle
+                    .as_ref()
+                    .unwrap()
+                    .ring(Fighter::Enemy(0))
+                    .is_some(),
+        );
         game.update(Buttons::default());
     }
     assert!(seen.get(), "no ring");

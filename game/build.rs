@@ -60,13 +60,14 @@ const BAIT: &str = "worms";
 /// Bubbles over the player: waiting for a bite, and a bite.
 const EMOTE_WAIT: &str = "Ui/Emote/emote20.png";
 const EMOTE_BITE: &str = "Ui/Emote/emote22.png";
-/// Bubbles in battle: a monster stunned, burning, slowed, shocked; a party
-/// member eating their favorite food.
-const EMOTE_BATTLE: [(&str, &str); 5] = [
+/// Bubbles in battle: someone stunned, burning, slowed, shocked, poisoned; a
+/// party member eating their favorite food.
+const EMOTE_BATTLE: [(&str, &str); 6] = [
     ("EMOTE_STUN", "emote3"),
     ("EMOTE_BURN", "emote19"),
     ("EMOTE_SLOW", "emote28"),
     ("EMOTE_SHOCK", "emote21"),
+    ("EMOTE_POISON", "emote15"),
     ("EMOTE_HEART", "emote27"),
 ];
 /// Item icons.

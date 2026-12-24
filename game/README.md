@@ -370,22 +370,28 @@ damage to one immune, three times to one that absorbs. Strikes, the party's and 
 hundred of the target's (10 for anyone without), from `MIN_HIT` (25) to
 `MAX_HIT` (95) times in a hundred; a miss shows "Miss". Spells and
 techniques always land. Monsters' HP at the start of a battle and spells' damage vary by
-`SPREAD` (10%) either way; hits already vary with attack. A spell that
-hurts a monster may leave a status for some of its turns, shown by a
-blinking ring around it and a bubble on its turns; never on a boss. The
+`SPREAD` (10%) either way; hits already vary with attack.
+
+A spell that hurts someone may leave a status for some of their turns
+(`battle/statuses.rs`), on the party as on monsters, shown by a blinking
+ring around them and a bubble on their turns; never on a boss. The
 chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
-`STATUS_CHANCE_MASTERED` (40%) when the caster has mastered the spell:
+`STATUS_CHANCE_MASTERED` (40%) when one of the party has mastered the
+spell:
 
 | Spell | Status | |
 | ----- | ------ | - |
-| rock | stun | its next turn is lost |
-| fire | burn | 3 turns, a tenth of its HP at the start of each |
+| rock | stun | the next turn is lost |
+| fire | burn | 3 turns, a tenth of their HP at the start of each |
 | ice | slow | 3 turns, which come half as often |
-| thunder | shock | 3 turns, its defense halved |
+| thunder | shock | 3 turns, their defense halved |
+| | sleep | the next turn is lost: the Lullaby's (see The Pan Flute) |
+| | poison | till healed, a twentieth of their HP at the start of each turn |
 
-The Lullaby on the flute puts them to sleep: their next turn is lost
-(see The Pan Flute). A new status replaces the one before. Monsters' spells at the party do
-plain damage.
+A monster's strikes leave one with `(inflicts poison n)`, any of these, n
+in a hundred. A new status replaces the one before. The party's never
+take their last HP, and go with any spell or food that gives them HP
+(Regen doesn't), as they fall, and with the battle.
 
 A battle starts when the party touches a monster, or steps into its sight
 (its `reach`, ahead of it, see `maps/README.md`; its kind's `(sight n)`

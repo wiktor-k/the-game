@@ -3,7 +3,7 @@
 //! player. Turns come in an order set by speed, like in Final Fantasy X; a
 //! column on the right shows who's next.
 
-pub use defs::{Affinity, Pose};
+pub use defs::{Affinity, Pose, Status};
 
 mod call;
 mod casts;
@@ -15,6 +15,7 @@ mod orders;
 #[cfg(test)]
 mod probes;
 mod spoils;
+mod statuses;
 mod turns;
 
 pub use draw::windows;
@@ -33,9 +34,9 @@ use crate::{
     assets::{
         ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_HEAL, ANIM_MIRROR, ANIM_REFLECT,
         ANIM_REVIVE, ANIM_SLASH, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS, CHARACTERS,
-        CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES,
-        FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL, SKILL_COUNT,
-        SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
+        CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN,
+        EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL,
+        SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
@@ -71,6 +72,8 @@ pub struct MonsterDef {
     pub boss: bool,
     /// What it makes of an element; its opposite does it more harm.
     pub element: Option<(Affinity, Spell)>,
+    /// What its strikes leave on whoever they hurt, so many in a hundred.
+    pub inflicts: Option<(Status, u8)>,
     /// How it looks as a rare kind come instead of a usual one.
     pub sprite: Sprite,
     /// A boss's frames of being hit, as tall as its sprite's, played
@@ -115,42 +118,6 @@ pub fn kind_of(n: u16) -> &'static MonsterDef {
         return &crate::fixtures::TEST_MONSTERS[n];
     }
     &MONSTERS[usize::from(n)]
-}
-
-/// What a scroll leaves on a monster it hurt, for some of its turns: it
-/// loses its turn, burns away at the start of them, they come half as
-/// often, or its defense is halved. Or the Lullaby: asleep, it loses its
-/// turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Stun,
-    Burn,
-    Slow,
-    Shock,
-    Sleep,
-}
-
-impl Status {
-    /// What `spell` leaves, and for how many of its turns.
-    fn of(spell: Spell) -> (Status, u8) {
-        match spell {
-            Spell::Rock => (Status::Stun, 1),
-            Spell::Fire => (Status::Burn, 3),
-            Spell::Ice => (Status::Slow, 3),
-            Spell::Thunder => (Status::Shock, 3),
-        }
-    }
-
-    /// The colour of the ring blinking around it, and its bubble.
-    fn look(self) -> (Rgb565, &'static Sheet) {
-        match self {
-            Status::Stun => (WHITE, &EMOTE_STUN),
-            Status::Burn => (Rgb565::new(31, 28, 5), &EMOTE_BURN),
-            Status::Slow => (Rgb565::new(12, 51, 31), &EMOTE_SLOW),
-            Status::Shock => (Rgb565::new(31, 56, 6), &EMOTE_SHOCK),
-            Status::Sleep => (Rgb565::new(20, 40, 31), EMOTES[SLEEPY]),
-        }
-    }
 }
 
 /// `damage` of `spell` on a monster of `def`: times its element, and
@@ -218,6 +185,8 @@ const MAX_STEPS: usize = 256;
 
 /// Most monsters in one battle.
 pub const MAX_ENEMIES: usize = 4;
+/// Everyone in it, the party first: see [`Battle::slot`].
+const FIGHTERS: usize = MAX_PARTY + MAX_ENEMIES;
 /// Monsters this close (in pixels) to the one touched join the battle.
 pub const JOIN_DISTANCE: i32 = 48;
 /// A turn takes `TURN / speed` of battle time.
@@ -287,8 +256,8 @@ pub const SPREAD: u32 = 10;
 pub const MIN_HIT: u32 = 25;
 pub const MAX_HIT: u32 = 95;
 
-/// Chance in a hundred that a spell hurting a monster leaves its status;
-/// more if the caster has mastered it.
+/// Chance in a hundred that a spell hurting someone leaves its status;
+/// more if one of the party has mastered it.
 pub const STATUS_CHANCE: u32 = 20;
 pub const STATUS_CHANCE_MASTERED: u32 = 40;
 
@@ -339,10 +308,6 @@ struct Enemy {
     sprite: Sprite,
     /// Its turns since the others fell, for `revive`.
     alone: u8,
-    /// What a scroll left on it, for so many more of its turns.
-    status: Option<(Status, u8)>,
-    /// Ticks left of the status bubble.
-    bubble: u16,
     /// What its script has over its head, one of `EMOTES`, till its next
     /// turn.
     emote: Option<u8>,
@@ -392,8 +357,6 @@ impl Enemy {
             ambush: false,
             alone: 0,
             sprite: body.actor.sprite,
-            status: None,
-            bubble: 0,
             emote: None,
             fled: false,
             retreated: false,
@@ -822,7 +785,11 @@ pub(crate) fn affordable(party: &Party, m: usize, (skill, progress, with): Liste
 pub struct Battle {
     enemies: heapless::Vec<Enemy, MAX_ENEMIES>,
     /// Battle time until each fighter's turn: party members, then enemies.
-    wait: [u32; MAX_PARTY + MAX_ENEMIES],
+    wait: [u32; FIGHTERS],
+    /// What each of them has, for how many more of their turns; and the
+    /// bubble of it over their head, for how many more ticks.
+    statuses: [Option<(Status, u8)>; FIGHTERS],
+    bubbles: [Option<(Status, u16)>; FIGHTERS],
     turn: Fighter,
     phase: Phase,
     popups: heapless::Vec<Popup, 6>,
@@ -962,7 +929,9 @@ impl Battle {
         }
         let mut battle = Self {
             enemies,
-            wait: [0; MAX_PARTY + MAX_ENEMIES],
+            wait: [0; FIGHTERS],
+            statuses: [None; FIGHTERS],
+            bubbles: [None; FIGHTERS],
             turn: Fighter::Party(0),
             phase: Phase::Gather(0),
             popups: heapless::Vec::new(),
@@ -1019,7 +988,7 @@ impl Battle {
             let hp = battle.spread(battle.enemies[e].def.hp);
             (battle.enemies[e].hp, battle.enemies[e].max_hp) = (hp, hp);
         }
-        for i in 0..MAX_PARTY + MAX_ENEMIES {
+        for i in 0..FIGHTERS {
             let fighter = battle.fighter(i);
             battle.wait[i] = battle.delay(fighter, party);
         }
@@ -1131,11 +1100,14 @@ impl Battle {
     }
 
     /// Party member `m`'s defense: half as much again with Guard, a
-    /// quarter with a song's.
+    /// quarter with a song's; halved while shocked.
     fn party_defense(&self, m: usize, party: &Party) -> u16 {
-        let defense = party[m].get(Stat::Defense);
-        match self.boost(m) {
-            Some(Boost::Guard) => self.boosted(m, defense),
+        let mut defense = party[m].get(Stat::Defense);
+        if self.boost(m) == Some(Boost::Guard) {
+            defense = self.boosted(m, defense);
+        }
+        match self.status(Fighter::Party(m)) {
+            Some(Status::Shock) => defense / 2,
             _ => defense,
         }
     }
@@ -1189,15 +1161,10 @@ impl Battle {
         }
     }
 
-    /// What a scroll left on monster `e`.
-    fn status(&self, e: usize) -> Option<Status> {
-        self.enemies.get(e)?.status.map(|(status, _)| status)
-    }
-
     /// Monster `e`'s defense: halved while shocked.
     fn defense(&self, e: usize) -> u16 {
         let defense = self.enemies[e].def.defense;
-        match self.status(e) {
+        match self.status(Fighter::Enemy(e)) {
             Some(Status::Shock) => defense / 2,
             _ => defense,
         }
@@ -1311,8 +1278,8 @@ impl Battle {
         for popup in &mut self.popups {
             popup.ticks = popup.ticks.saturating_sub(1);
         }
-        for enemy in &mut self.enemies {
-            enemy.bubble = enemy.bubble.saturating_sub(1);
+        for bubble in &mut self.bubbles {
+            *bubble = bubble.and_then(|(status, ticks)| Some((status, ticks.checked_sub(1)?)));
         }
         for heart in &mut self.hearts {
             *heart = heart.saturating_sub(1);

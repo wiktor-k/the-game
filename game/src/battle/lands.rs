@@ -171,6 +171,15 @@ impl Battle {
                     enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
                     self.popup(self.over(who), damage, Number::Hp);
                 }
+                // What a monster's strikes leave, its bite's poison.
+                if let (Fighter::Enemy(e), Fighter::Party(m)) = (who, target)
+                    && let Some((status, chance)) = self.enemies[e].def.inflicts
+                    && part.last()
+                    && party[m].hp > 0
+                    && self.sticks(chance.into())
+                {
+                    self.afflict(target, status);
+                }
                 // One called: half of it.
                 if drain && matches!(who, Fighter::Party(_)) {
                     self.mend(who, damage.div_ceil(2), party);
@@ -247,10 +256,12 @@ impl Battle {
     }
 
     /// `hp` HP back to `target`, the number showing what's given: one of
-    /// the party's even past their most. What a spell gives practises it.
+    /// the party's even past their most, and what they had cured. What a
+    /// spell gives practises it.
     pub(super) fn mend(&mut self, target: Fighter, hp: u16, party: &mut Party) {
         match target {
             Fighter::Party(m) => {
+                self.cure(target);
                 let had = party[m].hp;
                 party[m].hp = had.saturating_add(hp).min(party[m].most_hp());
                 let gave = party[m].hp - had;
@@ -401,9 +412,9 @@ impl Battle {
     }
 
     /// A spell lands, or a part of it. On one of the party, what they wear
-    /// may halve it. On a monster, its element counts,
-    /// and if it hurt, the `last` of it may leave a status
-    /// ([`STATUS_CHANCE`]), but not on a boss.
+    /// may halve it; on a monster, its element counts. If it hurt, the
+    /// `last` of it may leave a status ([`STATUS_CHANCE`]), but not on a
+    /// boss.
     pub(super) fn spell_lands(
         &mut self,
         spell: Spell,
@@ -419,6 +430,9 @@ impl Battle {
             Fighter::Party(m) => {
                 let damage = party[m].resisted(spell, damage);
                 self.land(who, target, damage, party);
+                if last && damage > 0 && party[m].hp > 0 && self.status_sticks(false) {
+                    self.afflict(target, statuses::left_by(spell));
+                }
                 return;
             }
         };
@@ -445,31 +459,9 @@ impl Battle {
         let mastered = self
             .practising
             .is_some_and(|(m, skill)| party[m].mastered(skill) || party[m].starred(skill));
-        if !self.status_sticks(mastered) {
-            return;
+        if self.status_sticks(mastered) {
+            self.afflict(target, statuses::left_by(spell));
         }
-        let (status, turns) = Status::of(spell);
-        // Slowed now: what's left of its wait doubles too.
-        if status == Status::Slow && self.status(e) != Some(Status::Slow) {
-            self.wait[Self::slot(target)] *= 2;
-        }
-        let enemy = &mut self.enemies[e];
-        (enemy.status, enemy.bubble) = (Some((status, turns)), BUBBLE_TICKS);
-    }
-
-    /// Whether a spell's status sticks this time, its caster having
-    /// `mastered` it or not.
-    pub(crate) fn status_sticks(&mut self, mastered: bool) -> bool {
-        #[cfg(test)]
-        if self.sure_statuses {
-            return true;
-        }
-        let chance = if mastered {
-            STATUS_CHANCE_MASTERED
-        } else {
-            STATUS_CHANCE
-        };
-        self.roll() % 100 < chance
     }
 
     /// A strike lands: the damage, its number, its sound.
@@ -490,7 +482,7 @@ impl Battle {
                 self.popup(self.spots[m], back, Number::Damage);
             }
         }
-        match target {
+        let sound = match target {
             Fighter::Enemy(e) => {
                 let enemy = &self.enemies[e];
                 let taken = damage.min(enemy.hp);
@@ -529,6 +521,10 @@ impl Battle {
                 }
                 Sfx::Hit
             }
+        };
+        if !self.alive(target, party) {
+            self.cure(target);
         }
+        sound
     }
 }

@@ -14,9 +14,11 @@ impl Battle {
     /// Battle time between `fighter`'s turns: twice as long slowed, half
     /// as long with Haste, two thirds with a song's.
     pub(super) fn delay(&self, fighter: Fighter, party: &Party) -> u32 {
-        let delay = TURN / u32::from(self.speed(fighter, party).max(1));
+        let mut delay = TURN / u32::from(self.speed(fighter, party).max(1));
+        if self.status(fighter) == Some(Status::Slow) {
+            delay *= 2;
+        }
         match fighter {
-            Fighter::Enemy(e) if self.status(e) == Some(Status::Slow) => delay * 2,
             Fighter::Party(m) if self.boost(m) == Some(Boost::Haste) => self.hasted(m, delay),
             _ => delay,
         }
@@ -152,17 +154,18 @@ impl Battle {
         }
         self.wait[Self::slot(next)] = self.delay(next, party);
         self.turn = next;
-        match next {
-            Fighter::Party(m) => self.guarding &= !(1 << m),
-            // A status shows on each of its turns.
-            Fighter::Enemy(e) if self.enemies[e].status.is_some() => {
-                self.enemies[e].bubble = BUBBLE_TICKS;
-            }
-            Fighter::Enemy(_) => {}
-        }
         self.message.clear();
+        // A status shows on each of their turns; a monster has its as it
+        // moves.
+        self.show_status(next);
         self.phase = match next {
-            Fighter::Party(_) => Phase::Command(0),
+            Fighter::Party(m) => {
+                self.guarding &= !(1 << m);
+                match self.party_endures(m, party) {
+                    true => Phase::Show(SHOW_TICKS),
+                    false => Phase::Command(0),
+                }
+            }
             // The strike itself shows who attacks whom.
             Fighter::Enemy(_) => Phase::Windup(SHOW_TICKS / 2),
         };
