@@ -464,8 +464,8 @@ others, both MP shown ("4+6"); gains are in their stats. The Journal
 (`src/journal.rs`) lists what scripts note, see `errand` in
 [`script/README.md`](../script/README.md): the main goal on top, then the
 favours asked, the newest first, those done grey at the bottom; A shows
-who asked and where. What came into the bag, and cards, have a yellow dot,
-a star every second or so, till the cursor's been on them
+who asked and where. What came into the bag, and cards, have a little
+star, growing and shrinking, till the cursor's been on them
 (`src/unseen.rs`), the Items tab while
 there's one in it; not what's bought, taken off, or more of what's
 there. Status, Equip and

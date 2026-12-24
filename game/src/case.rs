@@ -86,7 +86,7 @@ impl Grid {
         owned: &Collection,
         left: &[u8],
         best: impl Fn(usize) -> Option<Card>,
-        new: impl Fn(usize) -> Option<bool>,
+        new: impl Fn(usize) -> Option<usize>,
     ) -> Result<i32, D::Error> {
         let counts = owned.counts();
         let face = |i: usize| {
@@ -104,8 +104,8 @@ impl Grid {
         };
         for i in (first * COLUMNS..CARD_COUNT).take(ROWS * COLUMNS) {
             draw_cell(d, face(i), counts[i], left[i], at(i), 8)?;
-            if let Some(glints) = new(i) {
-                ui::dot(d, at(i) + Point::new(CARD as i32 - 3, 0), glints)?;
+            if let Some(size) = new(i) {
+                ui::star(d, at(i) + Point::new(CARD as i32 - 2, 1), size)?;
             }
         }
         // What fits of the next row, faded.
@@ -263,7 +263,7 @@ impl Case {
             owned,
             cards,
             |_| None,
-            |c| unseen.is_new(Gain::Card(c)).then(|| unseen.glints()),
+            |c| unseen.is_new(Gain::Card(c)).then(|| unseen.breath()),
         )?;
         let card = self.grid.cursor;
         draw_name(

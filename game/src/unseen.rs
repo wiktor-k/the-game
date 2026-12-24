@@ -1,9 +1,10 @@
 //! What came into the bag, or a card into the Cards, and hasn't been looked
-//! at there yet: the menu marks it with a dot, till the cursor's been on it.
+//! at there yet: the menu marks it with a star, till the cursor's been on it.
 
 use crate::{
     assets::{CARD_CASE, CARD_COUNT, ITEM_COUNT},
     items::Gain,
+    ui::STAR_SIZES,
 };
 
 /// A yes or no for each kind of item and of card.
@@ -20,12 +21,15 @@ impl Kinds {
     };
 }
 
+/// How long the stars take to shrink and grow again, in ticks.
+const BREATH: u8 = 96;
+
 #[derive(Clone, Copy)]
 pub struct Unseen {
     new: Kinds,
     /// What there was some of a tick ago, see [`Unseen::update`].
     had: Kinds,
-    /// Ticks, for the dots' glint.
+    /// Ticks into the stars' breath, out of [`BREATH`].
     clock: u8,
 }
 
@@ -43,7 +47,7 @@ impl Unseen {
     /// Every tick: what there was none of till now is new, if it `came` from
     /// somewhere, not from a shop or off someone's back.
     pub fn update(&mut self, items: &[u8; ITEM_COUNT], cards: &[u8; CARD_COUNT], came: bool) {
-        self.clock = self.clock.wrapping_add(1);
+        self.clock = (self.clock + 1) % BREATH;
         let look = |new: &mut [bool], had: &mut [bool], now: &[u8]| {
             for ((new, had), &now) in new.iter_mut().zip(had).zip(now) {
                 *new = now > 0 && (*new || came && !*had);
@@ -92,18 +96,44 @@ impl Unseen {
         }
     }
 
-    /// Whether the dots glint now, as they do every second or so.
-    pub fn glints(&self) -> bool {
-        self.clock % 64 < 20
+    /// How big the stars are now, out of [`STAR_SIZES`]: they breathe, from
+    /// big to a pixel and back, resting a little at either end.
+    pub fn breath(&self) -> usize {
+        // How far from the biggest, either way.
+        match self.clock.min(BREATH - self.clock) {
+            0..=14 => STAR_SIZES - 1,
+            15..=22 => 2,
+            23..=32 => 1,
+            _ => 0,
+        }
     }
 
-    /// Whether item `i` has a dot: new, or the Cards with a new one in them.
+    /// Whether item `i` has a star: new, or the Cards with a new one in them.
     pub fn marked(&self, i: usize) -> bool {
         self.is_new(Gain::Item(i)) || i == CARD_CASE && self.is_new(Gain::Cards)
     }
 
-    /// Whether anything in the bag has a dot.
+    /// Whether anything in the bag has a star.
     pub fn any(&self) -> bool {
         self.new.items.contains(&true) || self.new.cards.contains(&true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The stars go through every size and back, one at a time, and on
+    /// without a jump.
+    #[test]
+    fn stars_breathe() {
+        let mut unseen = Unseen::default();
+        let mut sizes = std::vec::Vec::new();
+        for _ in 0..2 * u16::from(BREATH) {
+            sizes.push(unseen.breath());
+            unseen.update(&[0; ITEM_COUNT], &[0; CARD_COUNT], true);
+        }
+        assert!(sizes.windows(2).all(|two| two[0].abs_diff(two[1]) <= 1));
+        assert!((0..STAR_SIZES).all(|size| sizes.contains(&size)));
     }
 }

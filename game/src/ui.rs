@@ -31,27 +31,38 @@ pub const YELLOW: Rgb565 = Rgb565::new(31, 52, 0);
 /// Of death and curses.
 pub const VIOLET: Rgb565 = Rgb565::new(22, 16, 31);
 
-/// A dot on something new, three pixels wide with its top left at `at`; it
-/// `glints` now and then.
-pub fn dot<D: DrawTarget<Color = Rgb565>>(
+/// How many sizes a [`star`] has.
+pub const STAR_SIZES: usize = 4;
+
+/// A star on something new, its middle at `at`, in one of [`STAR_SIZES`]:
+/// from a single pixel to five across, the tips dim just before.
+pub fn star<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
-    glints: bool,
+    size: usize,
 ) -> Result<(), D::Error> {
-    let edge = Rectangle::new(at - Point::new(1, 1), Size::new(5, 5));
-    d.fill_solid(&edge, Rgb565::BLACK)?;
-    if !glints {
-        return d.fill_solid(&Rectangle::new(at, Size::new(3, 3)), YELLOW);
+    const DIM: Rgb565 = Rgb565::new(18, 34, 4);
+    let (reach, tips) = match size {
+        0 => (0, WHITE),
+        1 => (1, YELLOW),
+        2 => (2, DIM),
+        _ => (2, YELLOW),
+    };
+    // Dark between its rays, to stand out on an icon.
+    let back = Point::new(1, 1) * reach.min(1);
+    d.fill_solid(
+        &Rectangle::with_corners(at - back, at + back),
+        Rgb565::BLACK,
+    )?;
+    for ray in [Point::new(1, 0), Point::new(0, 1)] {
+        for (reach, color) in [(reach, tips), (reach - 1, WHITE)] {
+            if reach >= 0 {
+                let line = Rectangle::with_corners(at - ray * reach, at + ray * reach);
+                d.fill_solid(&line, color)?;
+            }
+        }
     }
-    // A star: rays, and a bright middle.
-    let across = Rectangle::new(at + Point::new(-1, 1), Size::new(5, 1));
-    let down = Rectangle::new(at + Point::new(1, -1), Size::new(1, 5));
-    d.fill_solid(&across, YELLOW)?;
-    d.fill_solid(&down, YELLOW)?;
-    let middle = Rectangle::new(at + Point::new(0, 1), Size::new(3, 1));
-    d.fill_solid(&middle, WHITE)?;
-    let middle = Rectangle::new(at + Point::new(1, 0), Size::new(1, 3));
-    d.fill_solid(&middle, WHITE)
+    Ok(())
 }
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
 /// How light what's under a popup window is, in eighths.
