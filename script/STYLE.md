@@ -72,7 +72,8 @@ can be, like a manga's speech bubbles
 - Write it, then cut it to a quarter. What a pose, an emote or someone
   walking off can say, they say.
 - A text box shows three lines of about 18 letters. One thought a box;
-  a question fits on one page beside its choices.
+  a question fits on one page beside its choices. What doesn't fit goes
+  on in the next box, from the last sentence's end if it can.
 - No greetings to get through, no "as you know", no recap of what was
   just seen.
 

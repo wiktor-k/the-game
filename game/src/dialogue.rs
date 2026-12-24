@@ -282,15 +282,14 @@ impl Dialogue {
     }
 
     fn last_page(&self, columns: usize) -> bool {
-        lines(self.text, columns)
-            .nth((self.page + 1) * self.rows)
+        pages(self.text, columns, self.rows)
+            .nth(self.page + 1)
             .is_none()
     }
 
     fn shown_page(&self, columns: usize) -> impl Iterator<Item = &'static str> {
-        lines(self.text, columns)
-            .skip(self.page * self.rows)
-            .take(self.rows)
+        let page = pages(self.text, columns, self.rows).nth(self.page);
+        lines(page.unwrap_or(""), columns)
     }
 
     fn page_len(&self, columns: usize) -> usize {
@@ -453,9 +452,81 @@ pub fn lines(text: &str, columns: usize) -> impl Iterator<Item = &str> {
     })
 }
 
+/// Splits `text` into boxes of at most `rows` lines. What doesn't fit goes on
+/// in the next; a box ends with a sentence then, or at least at a comma, so
+/// a last word isn't left alone, as long as that takes no more boxes.
+fn pages(text: &str, columns: usize, rows: usize) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    core::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        // How far a full box goes: past its last line, and what parts it
+        // from the next one.
+        let full = (lines(rest, columns).nth(rows)).map_or(rest.len(), |next| {
+            next.as_ptr() as usize - rest.as_ptr() as usize
+        });
+        let boxes = |text| lines(text, columns).count().div_ceil(rows);
+        let end = if full < rest.len() {
+            [&['.', '!', '?'][..], &[',', ';']]
+                .into_iter()
+                .filter_map(|marks| last_after(rest, full, marks))
+                .find(|&end| boxes(&rest[end..]) <= boxes(&rest[full..]))
+                .unwrap_or(full)
+        } else {
+            full
+        };
+        let (page, next) = rest.split_at(end);
+        rest = next;
+        Some(page.trim_end())
+    })
+}
+
+/// Where the last sentence, or part of one, ends in the first `full` bytes
+/// of `text`: after one of `marks`, a quote closing it, and the space.
+/// Trailing off, it goes on in small letters: that's no end.
+fn last_after(text: &str, full: usize, marks: &[char]) -> Option<usize> {
+    let mut starts = (text[..full].rmatch_indices(' ')).map(|(at, space)| at + space.len());
+    starts.find(|&at| {
+        let before = text[..at].trim_end().trim_end_matches(['"', '\'']);
+        let trails = before.ends_with("..") && text[at..].starts_with(char::is_lowercase);
+        before.ends_with(marks) && !trails
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_box_ends_with_a_sentence() {
+        let boxes = |text| pages(text, 18, 3).collect::<Vec<_>>();
+        assert_eq!(boxes("Hello. It fits."), ["Hello. It fits."]);
+        assert_eq!(
+            boxes("Elder: Back already? And with... ho. A shrine maiden."),
+            ["Elder: Back already? And with... ho.", "A shrine maiden."]
+        );
+        // Without one, at a comma; without that, when it's full.
+        assert_eq!(
+            boxes("A smoke bomb from the bag, and we're all out of here in a puff."),
+            [
+                "A smoke bomb from the bag,",
+                "and we're all out of here in a puff."
+            ]
+        );
+        assert_eq!(
+            boxes("One two three four five six seven eight nine ten eleven"),
+            ["One two three four five six seven eight nine ten", "eleven"]
+        );
+        // Not if it'd take a box more.
+        assert_eq!(
+            boxes("Hey! One two three four five six seven eight nine ten eleven twelve thirteen"),
+            [
+                "Hey! One two three four five six seven eight nine",
+                "ten eleven twelve thirteen"
+            ]
+        );
+    }
 
     #[test]
     fn wraps_at_spaces_and_newlines() {

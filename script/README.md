@@ -232,12 +232,13 @@ Map. As `say`, in a thought bubble: what Scan reads in a mind, in an
 (say "text" …)
 ```
 
-Both. On the map, a text box per string. In battle, a battle message, 40
-letters at most.
+Both. On the map, a text box per string; what doesn't fit its three lines
+goes on in the next box, from the last sentence's end if it can. In
+battle, a battle message, 40 letters at most.
 
 ```lisp
-(say "Good morning, Hero!"
-     "The elder is waiting for you. Don't keep him waiting!")
+(say "Up you get, dear!"
+     "The elder's asked for you twice already.")
 ```
 
 ## `page`
