@@ -965,7 +965,9 @@ The game reports what should be heard (`Game::take_audio`: start a track,
 play an effect) and `game::audio::Mixer` turns that into samples, so the
 simulator, the browser and the console sound the same. `game/build.rs`
 converts music (OGG) and effects (WAV) to mono 16 kHz IMA ADPCM, about 8 KB
-per second; the effects are listed in `SFX` in `game/build/audio.rs`. On the
+per second; the effects are listed in `SFX` in `game/build/audio.rs`. Of a
+track that plays the same music twice, as many of the pack's do, only the
+first half goes in: it loops anyway. The files stay as they are. On the
 console the mixer runs on the second core and streams to the amplifier over
 I2S (PIO and DMA).
 

@@ -233,6 +233,22 @@ mod tests {
         out.iter().map(|&s| i64::from(s).abs()).sum::<i64>() / out.len() as i64
     }
 
+    /// The build keeps only half of such a track (`once` in
+    /// `build/audio.rs`).
+    #[test]
+    fn no_track_is_the_same_music_twice() {
+        for (i, track) in TRACKS.iter().enumerate() {
+            let mut voice = Voice::new(track, false);
+            let samples: Vec<f64> = core::iter::from_fn(|| voice.next())
+                .map(f64::from)
+                .collect();
+            let (first, second) = samples.split_at(samples.len() / 2);
+            let apart: f64 = first.iter().zip(second).map(|(a, b)| (a - b).powi(2)).sum();
+            let power: f64 = second.iter().map(|s| s.powi(2)).sum();
+            assert!(apart > power / 10.0, "track {i} plays twice");
+        }
+    }
+
     #[test]
     fn silent_until_told_otherwise() {
         assert_eq!(loudness(&mut Mixer::new(), 44_100), 0);

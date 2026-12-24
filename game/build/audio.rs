@@ -44,6 +44,7 @@ pub fn sfx_code(out_dir: &Path) -> String {
         let sound = convert(
             &super::asset(Path::new(AUDIO).join(file)),
             &out_dir.join(format!("sfx-{name}.adpcm")),
+            |samples| samples,
         );
         writeln!(code, "    {sound},").unwrap();
     }
@@ -106,15 +107,39 @@ pub fn tracks_code(tracks: &[String], out_dir: &Path) -> String {
     for name in tracks {
         let path = track_path(name).unwrap();
         let file = name.replace('/', "-");
-        let sound = convert(&path, &out_dir.join(format!("track-{file}.adpcm")));
+        let sound = convert(&path, &out_dir.join(format!("track-{file}.adpcm")), once);
         writeln!(code, "    {sound}, // {name}").unwrap();
     }
     code + "];\n"
 }
 
-/// Converts a file, returns a `Sound` expression. One converted already,
-/// by a build before, is kept: it takes most of a build's time.
-fn convert(path: &Path, out: &Path) -> String {
+/// The last samples of a track, 5 ms, fade out: it starts over from
+/// silence, and would click.
+const FADE: usize = RATE as usize / 200;
+
+/// Only the first half of a track that plays the same music twice, as many
+/// do: it loops anyway, and music takes most of the flash. The halves are
+/// the same when what's between them is a fiftieth of the music's power, as
+/// they're never the same to the sample. Its end fades out, see [`FADE`].
+fn once(mut samples: Vec<f32>) -> Vec<f32> {
+    let half = samples.len() / 2;
+    let (first, second) = samples.split_at(half);
+    let apart: f32 = first.iter().zip(second).map(|(a, b)| (a - b).powi(2)).sum();
+    let power: f32 = second.iter().map(|s| s.powi(2)).sum();
+    if apart < power / 50.0 {
+        samples.truncate(half);
+    }
+    let start = samples.len().saturating_sub(FADE);
+    for (i, sample) in samples[start..].iter_mut().enumerate() {
+        *sample *= 1.0 - i as f32 / FADE as f32;
+    }
+    samples
+}
+
+/// Converts a file, returns a `Sound` expression, its samples through
+/// `edit` before they're encoded. One converted already, by a build before,
+/// is kept: it takes most of a build's time.
+fn convert(path: &Path, out: &Path, edit: fn(Vec<f32>) -> Vec<f32>) -> String {
     let fail = |e: String| -> ! { panic!("{}: {e}", path.display()) };
     let changed = |p: &Path| fs::metadata(p).and_then(|m| m.modified());
     let from = [path, Path::new("build/audio.rs"), Path::new("src/adpcm.rs")];
@@ -129,7 +154,7 @@ fn convert(path: &Path, out: &Path) -> String {
         _ => Err("only .ogg and .wav are supported".into()),
     }
     .unwrap_or_else(|e| fail(e));
-    let samples = resample(&samples, rate, RATE);
+    let samples = edit(resample(&samples, rate, RATE));
     encode(&samples, out)
 }
 
