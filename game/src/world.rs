@@ -618,6 +618,8 @@ fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 | Op::JumpIfAllCards { target, .. }
                 | Op::JumpIfLost { target, .. }
                 | Op::JumpIfOn { target, .. }
+                | Op::JumpIfOver { target, .. }
+                | Op::JumpIfCalm { target, .. }
                 | Op::JumpIfFull { target, .. }
                 | Op::JumpIfCursed { target, .. }
                 | Op::JumpIfChance { target, .. }

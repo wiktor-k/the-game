@@ -24,6 +24,5 @@
   (press a)
   (interact)
   (expect (and guard-moved (not (has permit))))
-  (press up 40)
-  (wait 40)
+  (exit up)
   (expect (on-map cave)))

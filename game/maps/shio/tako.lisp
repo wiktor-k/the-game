@@ -14,7 +14,7 @@
   (say "Tako: Eat something. You look dry.")
   (sound rest)
   (heal)
-  (wait 48))
+  (until (calm)))
 
 (test "it's he who takes the fish, and pays"
   (join rin)

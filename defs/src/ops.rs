@@ -278,6 +278,17 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Jump to `target` if whoever acts on this event is done with it.
+    JumpIfOver {
+        event: &'static str,
+        value: bool,
+        target: u16,
+    },
+    /// Jump to `target` if nothing's on its way or fading on the screen.
+    JumpIfCalm {
+        value: bool,
+        target: u16,
+    },
     /// A chest's lid, open until the talk is over.
     Open,
     /// Keeps the player from walking away until the talk is over.
@@ -424,7 +435,9 @@ impl Op {
             | Op::JumpIfAlone { target, .. }
             | Op::JumpIfHpBelow { target, .. }
             | Op::JumpIfSelf { target, .. }
-            | Op::JumpIfCanCast { target, .. } => Some(target),
+            | Op::JumpIfCanCast { target, .. }
+            | Op::JumpIfOver { target, .. }
+            | Op::JumpIfCalm { target, .. } => Some(target),
             Op::Use { otherwise, .. } | Op::AskCast { otherwise, .. } => otherwise.as_mut(),
             _ => None,
         }

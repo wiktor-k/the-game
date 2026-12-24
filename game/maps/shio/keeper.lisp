@@ -25,6 +25,5 @@
   (pick club-card)
   (expect (and shio-club-open (has club-card)))
   (at 8 5)
-  (press up 30)
-  (wait 40)
+  (exit up)
   (expect (on-map shio-club)))

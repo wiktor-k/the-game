@@ -2,11 +2,9 @@
 
 (test "the tent, in and out"
   (at tent-door)
-  (press up 30)
-  (wait 40)
+  (exit up)
   (expect (on-map tent))
-  (press down 30)
-  (wait 40)
+  (exit down)
   (expect (on-map forest)))
 
 (test "a hidden way behind the trees east of the camp"

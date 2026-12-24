@@ -245,6 +245,31 @@ fn err(src: &str) -> String {
     compile(src, &mut Flags::default(), defs()).unwrap_err()
 }
 
+/// `until` looks each tick till its condition holds; `(over event)` is of
+/// an event the script triggers.
+#[test]
+fn waiting_for_something() {
+    let src = "(on start (trigger go) (until (over go)) (until (calm)))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let over = |target| Op::JumpIfOver {
+        event: "go",
+        value: true,
+        target,
+    };
+    assert_eq!(
+        script.ops[..5],
+        [
+            Op::Trigger("go"),
+            Op::Wait(1),
+            over(4),
+            Op::Jump(1),
+            Op::Wait(1)
+        ]
+    );
+    assert!(err("(on start (until (over gone)))").contains("does (trigger gone)"));
+    assert!(err("(on start (until))").contains("wrong number"));
+}
+
 /// `(page …)`: its lines in one big window, each checked to fit.
 #[test]
 fn a_page_is_lines_that_fit() {

@@ -78,6 +78,7 @@ fn compile_with(
         cast_blocks: Vec::new(),
         self_flags: Vec::new(),
         wanted: Vec::new(),
+        awaited: Vec::new(),
     };
     let mut script = Script::default();
     sections(&mut c, &mut script)?;
@@ -88,6 +89,13 @@ fn compile_with(
         .is_some_and(|label| c.labels[usize::from(label)] == u16::MAX)
     {
         return Err("(take-spell) needs an (on cast spell …) section".into());
+    }
+    for (event, line) in c.awaited {
+        if !c.ops.contains(&Op::Trigger(event)) {
+            return Err(format!(
+                "line {line}: (over {event}), but nothing here does (trigger {event})"
+            ));
+        }
     }
     // Jump targets are label numbers until here.
     script.ops = c.ops;
@@ -158,6 +166,8 @@ struct Compiler<'a> {
     self_flags: Vec<String>,
     /// See [`Script::names`].
     wanted: Vec<Name>,
+    /// Events `(over …)` asks about, and where: what this script triggers.
+    awaited: Vec<(&'static str, Pos)>,
 }
 
 /// A flag: global, by number in [`Flags`], or a monster's own.
@@ -1125,6 +1135,17 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Jump(top));
                 self.place(end);
             }
+            // A look each tick; the first a tick on, once what's just been
+            // set off is under way.
+            "until" => {
+                arity(1..=1)?;
+                let (top, end) = (self.label(), self.label());
+                self.place(top);
+                self.ops.push(Op::Wait(1));
+                self.cond(&args[0], true, end)?;
+                self.ops.push(Op::Jump(top));
+                self.place(end);
+            }
             "end-battle" if !self.monster => {
                 return Err(format!("line {line}: {head} is for monsters' scripts"));
             }
@@ -1515,6 +1536,23 @@ impl<'a> Compiler<'a> {
             }
             ("player-on", []) if !self.monster => {
                 self.ops.push(Op::JumpIfOn {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("over", [event]) if !self.monster => {
+                let event = keep(symbol(event)?);
+                self.awaited.push((event, line));
+                self.ops.push(Op::JumpIfOver {
+                    event,
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("calm", []) if !self.monster => {
+                self.ops.push(Op::JumpIfCalm {
                     value: when,
                     target,
                 });

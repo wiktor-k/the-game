@@ -51,12 +51,16 @@ pub enum Target {
 pub enum Does {
     /// The probe's section for this event.
     Script(&'static str),
+    /// The same, an `expect` of a script condition: it traps till it holds.
+    Holds(&'static str),
     At(Target),
     WalkTo(Target),
     Interact,
     Answer(&'static str),
     /// A button, by `script::TEST_BUTTONS`, held for so many ticks.
     Press(u8, u16),
+    /// Walking that way till the party's on another map.
+    Exit(Dir),
     Push(Dir),
     Wait(u16),
     Cast(usize),
@@ -99,6 +103,11 @@ pub enum Does {
 
 /// How long a step may take, in ticks, before the test fails.
 const PATIENCE: usize = 3000;
+/// A picture's taken this long after the step before it.
+const SHOT_TICKS: usize = 90;
+/// Before what a script trapped while an `expect` was looked at: no use
+/// waiting for that to pass.
+const TRAPPED: &str = "trapped: ";
 /// Tiles to walk on from a place beside someone, for it not to be a
 /// corner shut in, see [`Play::at`].
 const ROOM: usize = 8;
@@ -245,26 +254,26 @@ impl Play {
     }
 
     fn step(&mut self, step: &Step) -> Result<(), String> {
-        if !matches!(
-            step.does,
-            Does::Said(..)
-                | Does::Thought(..)
-                | Does::OnMap(..)
-                | Does::Sells(..)
-                | Does::Up(..)
-                | Does::FullHp(_)
-                | Does::Foes(..)
-                | Does::Offers(..)
-                | Does::Errand(..)
-                | Does::Goal(..)
-                | Does::Shot(_)
-        ) {
+        // An `expect` holds now or in a while: nobody counts ticks.
+        if let Some(mut seen) = self.look(step) {
+            for _ in 0..PATIENCE {
+                match seen {
+                    Err(ref why) if !why.starts_with(TRAPPED) => {}
+                    _ => break,
+                }
+                self.tick(Buttons::default());
+                seen = self.look(step).unwrap_or(Ok(()));
+            }
+            return seen;
+        }
+        if !matches!(step.does, Does::Shot(_)) {
             self.settle();
             self.heard.clear();
             self.hear();
         }
         match step.does {
             Does::Script(event) => self.script(event),
+            Does::Exit(dir) => self.exit(dir),
             Does::At(ref target) => self.at(target),
             Does::WalkTo(ref target) => self.walk_to(target),
             // On with what's being said, if anything, else A to talk.
@@ -293,7 +302,11 @@ impl Play {
             Does::Play(song) => self.play(Some(song), assets::SONGS[song].notes),
             Does::Tune(notes) => self.play(None, notes),
             Does::Enter(code) => self.enter(code),
+            // Once what moves, fades or spells itself out has.
             Does::Shot(name) => {
+                for _ in 0..SHOT_TICKS {
+                    self.tick(Buttons::default());
+                }
                 shot(&mut self.game, name);
                 Ok(())
             }
@@ -374,10 +387,29 @@ impl Play {
                 }
                 Ok(())
             }
+            Does::Pick(item) => {
+                let inventory = &self.game.inventory;
+                let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
+                if inventory[item] == 0 {
+                    return Err("not in the bag".into());
+                }
+                menu.point_at(item, inventory);
+                self.tap(button(A));
+                self.read_on()
+            }
+            _ => unreachable!("an expect, looked at above"),
+        }
+    }
+
+    /// How things are, for an `expect`: whether it holds, or what's there
+    /// instead; `None` for any other step.
+    fn look(&mut self, step: &Step) -> Option<Result<(), String>> {
+        Some(match step.does {
+            Does::Holds(event) => self.holds(event),
             Does::Offers(text, want) => {
                 let width = self.game.view().width;
                 let asked = (self.game.dialogue.as_ref()).filter(|d| d.choosing(width));
-                let choices = asked.ok_or("nothing asked")?.choices();
+                let choices = asked.map(|d| d.choices().to_vec()).unwrap_or_default();
                 match choices.iter().any(|c| c.contains(text)) == want {
                     true => Ok(()),
                     false => Err(format!("choices {choices:?}")),
@@ -417,16 +449,6 @@ impl Play {
                     false => Err(format!("HP {hp:?}")),
                 }
             }
-            Does::Pick(item) => {
-                let inventory = &self.game.inventory;
-                let menu = self.game.menu.as_mut().ok_or("nothing to pick from")?;
-                if inventory[item] == 0 {
-                    return Err("not in the bag".into());
-                }
-                menu.point_at(item, inventory);
-                self.tap(button(A));
-                self.read_on()
-            }
             Does::Said(text, want) | Does::Thought(text, want) => {
                 let thought = matches!(step.does, Does::Thought(..));
                 let found = (self.heard.iter()).any(|&(t, th)| th == thought && t.contains(text));
@@ -459,19 +481,38 @@ impl Play {
                 }
             }
             Does::OnMap(id, want) => {
-                for _ in 0..PATIENCE {
-                    if self.game.transition.is_none() {
-                        break;
-                    }
-                    self.tick(Buttons::default());
-                }
-                let here = assets::MAPS[self.game.map.index()].id;
+                let here = match self.game.transition {
+                    Some(_) => "the way",
+                    None => assets::MAPS[self.game.map.index()].id,
+                };
                 match (here == id) == want {
                     true => Ok(()),
                     false => Err(format!("on {here}")),
                 }
             }
+            _ => return None,
+        })
+    }
+
+    /// Whether the probe's section `event`, an `expect`, runs without a
+    /// trap.
+    fn holds(&mut self, event: &str) -> Result<(), String> {
+        let probe = self.probe()?;
+        self.game.npcs[probe].trigger(event);
+        for _ in 0..PATIENCE {
+            if !self.game.npcs[probe].busy() {
+                let traps = self.game.take_traps();
+                return match traps.iter().find(|t| !t.starts_with("expected ")) {
+                    Some(trap) => Err(format!("{TRAPPED}{trap}")),
+                    None if traps.is_empty() => Ok(()),
+                    None => Err(traps.join("; ")),
+                };
+            }
+            self.tick(Buttons::default());
         }
+        Err(format!(
+            "{TRAPPED}never looked: something's up over the map"
+        ))
     }
 
     /// Till the leader's free to act: on a map, holding nothing up, the
@@ -550,20 +591,21 @@ impl Play {
         Err("still talking".into())
     }
 
+    /// Where the probe is among the NPCs, put on another map too.
+    fn probe(&mut self) -> Result<usize, String> {
+        let here = (self.game.npcs.iter()).position(|n| n.def.name == NpcDef::PROBE.name);
+        if let Some(probe) = here {
+            return Ok(probe);
+        }
+        let mut probe = Npc::new(self.probe, &self.game.map);
+        probe.hidden = true;
+        (self.game.npcs.push(probe)).map_err(|_| "no room on the map for the test's NPC")?;
+        Ok(self.game.npcs.len() - 1)
+    }
+
     /// The probe's section `event` run to its end.
     fn script(&mut self, event: &str) -> Result<(), String> {
-        let here = (self.game.npcs.iter()).position(|n| n.def.name == NpcDef::PROBE.name);
-        let probe = match here {
-            Some(probe) => probe,
-            // On another map now: there too.
-            None => {
-                let mut probe = Npc::new(self.probe, &self.game.map);
-                probe.hidden = true;
-                (self.game.npcs.push(probe))
-                    .map_err(|_| "no room on the map for the test's NPC")?;
-                self.game.npcs.len() - 1
-            }
-        };
+        let probe = self.probe()?;
         self.game.npcs[probe].trigger(event);
         for _ in 0..PATIENCE {
             if !self.game.npcs[probe].busy() {
@@ -743,6 +785,28 @@ impl Play {
             };
         }
         Err("never got there".into())
+    }
+
+    /// Out that way: walking till it's another map, all of the way there.
+    fn exit(&mut self, dir: Dir) -> Result<(), String> {
+        let mut still = 0;
+        while self.game.transition.is_none() {
+            let was = self.game.player.pos;
+            self.tick(walk(dir));
+            still = if self.game.player.pos == was {
+                still + 1
+            } else {
+                0
+            };
+            if still > 60 {
+                return Err(format!(
+                    "no way out there, from {:?}",
+                    self.game.player.feet()
+                ));
+            }
+        }
+        self.settle();
+        Ok(())
     }
 
     /// Into a block that way till it slides, and on till it's still.

@@ -1336,7 +1336,9 @@ pub fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Resu
     let mut steps = Vec::new();
     for (k, step) in test.steps.iter().enumerate() {
         let does = match &step.does {
-            TestDoes::Script(_) | TestDoes::Expect(_) => Ok(format!("Does::Script(\"step-{k}\")")),
+            TestDoes::Script(_) => Ok(format!("Does::Script(\"step-{k}\")")),
+            TestDoes::Expect(_) => Ok(format!("Does::Holds(\"step-{k}\")")),
+            TestDoes::Exit(dir) => Ok(format!("Does::Exit(Dir::{dir:?})")),
             TestDoes::At(p) => place(p).map(|t| format!("Does::At({t})")),
             TestDoes::WalkTo(p) => place(p).map(|t| format!("Does::WalkTo({t})")),
             TestDoes::Interact => Ok("Does::Interact".into()),

@@ -378,6 +378,12 @@ pub struct World<'a> {
     pub music: &'a mut Option<Option<u8>>,
     /// Events a script triggered this tick, see [`Op::Trigger`].
     pub events: &'a mut heapless::Vec<&'static str, 4>,
+    /// Those NPCs are acting on, see [`Op::JumpIfOver`].
+    pub acting: &'a [&'static str],
+    /// Whether nothing's on its way or fading, see [`Game::calm`].
+    ///
+    /// [`Game::calm`]: crate::Game::calm
+    pub calm: bool,
     /// The map's clouds, rain and falling leaves.
     pub weather: &'a mut crate::weather::Weather,
     pub leaves: &'a mut crate::leaves::Leaves,
@@ -535,6 +541,8 @@ pub struct Npc {
     start: Thread,
     /// Runs instead of `start` while talking.
     talk: Option<Thread>,
+    /// The event `talk` last was for, see [`Npc::acting`].
+    acting: Option<&'static str>,
     /// What the player last picked when the script asked, see [`Op::Use`].
     picked: Option<u16>,
     /// Whether the party won the script's last battle or game of cards, or
@@ -563,6 +571,7 @@ impl Npc {
             monster: def.monster,
             start: Thread::new(def.start),
             talk: None,
+            acting: None,
             picked: None,
             won: None,
             wet: 0,
@@ -685,9 +694,15 @@ impl Npc {
     /// Runs its `(on event name …)` section if it has one, like talking.
     pub fn trigger(&mut self, event: &str) {
         let section = self.def.events.iter().find(|&&(e, _)| e == event);
-        if let Some(&(_, start)) = section {
+        if let Some(&(event, start)) = section {
             self.talk = Some(self.section(Some(start)));
+            self.acting = Some(event);
         }
+    }
+
+    /// The event it's acting on, till it's done.
+    pub fn acting(&self) -> Option<&'static str> {
+        self.acting.filter(|_| self.talk.is_some())
     }
 
     /// Whether it's there and does something on `event`.
@@ -1018,6 +1033,20 @@ impl Npc {
                 }
                 Op::JumpIfLost { value, target } => {
                     if (self.won == Some(false)) == value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfOver {
+                    event,
+                    value,
+                    target,
+                } => {
+                    if world.acting.contains(&event) != value {
+                        thread.pc = target;
+                    }
+                }
+                Op::JumpIfCalm { value, target } => {
+                    if world.calm == value {
                         thread.pc = target;
                     }
                 }

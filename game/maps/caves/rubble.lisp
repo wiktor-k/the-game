@@ -39,6 +39,5 @@
   (pick rock-scroll)
   (expect (said "BOOM"))
   (expect (and rubble-cleared (not (has rock-scroll))))
-  (press up 30)
-  (wait 40)
+  (exit up)
   (expect (on-map cave2)))

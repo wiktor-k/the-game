@@ -32,7 +32,6 @@
   (learn bolt)
   (shot shio-crane)
   (cast bolt)
-  (wait 200)
   (expect (done crane))
   (expect shio-crane)
   (shot shio-crane-up)

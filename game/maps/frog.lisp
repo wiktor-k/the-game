@@ -33,7 +33,7 @@
             (take apple)
             (sound rest)
             (heal)
-            (wait 48)
+            (until (calm))
             (say "The frog gulps down the apple. Ribbit!"))
           (cookie
             (take cookie)

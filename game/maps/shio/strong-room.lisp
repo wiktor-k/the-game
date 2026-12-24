@@ -18,6 +18,5 @@
   (enter (down down up left a))
   (expect shio-vault-open)
   (shot shio-vault-open)
-  (press up 40)
-  (wait 40)
+  (exit up)
   (expect (on-map shio-store3)))

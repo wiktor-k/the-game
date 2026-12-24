@@ -25,7 +25,6 @@
   (sleep)
   (expect (not bear-away))
   (warp forest bridge)
-  (wait 40)
   (at bear)
   (press up 10)
   (expect (up fight)))

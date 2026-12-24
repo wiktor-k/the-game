@@ -58,6 +58,8 @@ pub enum TestDoes {
     Answer(String),
     /// A button, by [`TEST_BUTTONS`], held for so many ticks.
     Press(u8, u16),
+    /// Walking that way till the party's on another map.
+    Exit(Dir),
     /// Walking into a block that way, by [`Dir`], till it slides.
     Push(Dir),
     Wait(u16),
@@ -295,6 +297,7 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
                 let ticks = ticks.first().map_or(Ok(1), |t| int(t, 1..=9999))?;
                 TestDoes::Press(button as u8, ticks as u16)
             }
+            ("exit", [way]) => TestDoes::Exit(dir(way)?),
             ("push", [way]) => TestDoes::Push(dir(way)?),
             ("wait", ticks) if ticks.len() <= 1 => {
                 TestDoes::Wait(ticks.first().map_or(Ok(60), |t| int(t, 1..=9999))? as u16)
@@ -331,9 +334,9 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
             }
             (
-                "interact" | "answer" | "press" | "push" | "wait" | "cast" | "play" | "enter"
-                | "shot" | "learn" | "master" | "learn-song" | "no-monsters" | "seed" | "pick"
-                | "wear" | "wound" | "sleep" | "fight" | "cards" | "expect",
+                "interact" | "answer" | "press" | "exit" | "push" | "wait" | "cast" | "play"
+                | "enter" | "shot" | "learn" | "master" | "learn-song" | "no-monsters" | "seed"
+                | "pick" | "wear" | "wound" | "sleep" | "fight" | "cards" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),

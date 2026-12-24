@@ -18,8 +18,6 @@
   (expect (sells sea-kimono))
   (press down)
   (press y)
-  (wait 20)
   (shot shio-kimono)
   (press down)
-  (wait 20)
   (shot shio-tunic))

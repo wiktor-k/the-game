@@ -32,7 +32,6 @@
   (walk-to orb)
   (interact)
   (press a)
-  (wait 300)
   (expect (not mine-power))
   ; The west one: a block left, then up two.
   (walk-to 46 7)
@@ -44,7 +43,6 @@
   (walk-to orb)
   (interact)
   (press a)
-  (wait 300)
   (expect mine-power)
   ; Past the sunk spikes, to the chest.
   (walk-to 40 3)

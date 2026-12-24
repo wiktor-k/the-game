@@ -673,6 +673,9 @@ impl Game {
         }
         let (mut warp, mut wake, mut healed, mut news) = (None, None, false, None);
         let mut events = heapless::Vec::new();
+        let acting: heapless::Vec<&'static str, MAX_NPCS> =
+            self.npcs.iter().filter_map(Npc::acting).collect();
+        let calm = self.calm();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
@@ -714,6 +717,8 @@ impl Game {
                 camera: &mut camera,
                 music: &mut music,
                 events: &mut events,
+                acting: &acting,
+                calm,
                 joined_at: &mut self.joined_at,
                 stage: &mut stage,
                 lead: &mut lead,
@@ -780,6 +785,23 @@ impl Game {
         }
         // Gone right away when a script sets the flag, not a tick later.
         self.hide_by_flags();
+    }
+
+    /// Whether nothing's on its way or fading on the map, for `(calm)`: the
+    /// camera's there, the light as it should be, no flash, sparkles,
+    /// notes, smoke or spark, no block sliding. Bubbles don't count, nor
+    /// do people walking.
+    fn calm(&self) -> bool {
+        self.shift == self.shift_to
+            && self.scene_light.0 == self.scene_light.1
+            && self.flash == 0
+            && self.healing.is_none()
+            && self.notes_up.is_empty()
+            && self.puffs.is_empty()
+            && self.spark.is_none()
+            && self.pushing.is_none()
+            && self.spell_fx.is_none()
+            && self.transition.is_none()
     }
 
     /// Some NPCs are only there while a flag is set, some gone once it is.

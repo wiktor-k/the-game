@@ -74,7 +74,7 @@
 (test "teaches his songs, one a visit, each till it's played right"
   (interact)
   (press down)
-  (wait 120)
+  (expect (not (up flute)))
   (interact)
   (expect (said "Not quite"))
   (expect (has pan-flute))

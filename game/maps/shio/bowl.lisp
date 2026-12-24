@@ -10,7 +10,7 @@
       (tomorrow shio-fed)
       (sound rest)
       (heal)
-      (wait 48)
+      (until (calm))
       (say "A warm breeze off the sea. Everyone feels rested."))))
 
 (test "a fish a day, and everyone's rested"

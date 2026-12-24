@@ -321,6 +321,28 @@ Map. Turns `up`, `down`, `left`, `right`, or towards the player.
 
 Map. Waits; 60 ticks a second.
 
+
+## `until`
+
+```
+(until cond)
+```
+
+Map. Waits till `cond` holds (see Conditions), looking each tick: for
+scenes, rather than counting ticks that a longer walk or another line puts
+out of step. With `(over event)`, till everyone acting on an event this
+script triggers is done; with `(calm)`, till the camera's there, a fade or
+a flash is over, sparkles, notes and smoke are gone. `wait` is for a pause
+as such, a beat before someone speaks.
+
+```lisp
+(camera Hana)
+(until (calm))
+(trigger chase)
+(until (over chase))
+(say "Kagemaru: Nowhere left to run, shrine maiden.")
+```
+
 ## `lock`
 
 ```
@@ -1423,6 +1445,9 @@ Map:
 - `(has item n)`: at least `n` (1 if left out) in the bag.
 - `(in-party character)`.
 - `(party-full)`.
+- `(over event)`: nobody's acting on `event` any more, which this script
+  triggers; see `until`.
+- `(calm)`: nothing's on its way or fading on the screen, see `until`.
 - `(player-on)`: the leader stands on the object, a rectangle, as on a
   stage.
 - `(knows-song id)`: the song's learnt, see `teach-song`.
@@ -1483,7 +1508,7 @@ Where a number is compared or given:
 (when (>= (money) (* 2 (count apple))) …)
 ```
 
-## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`, `sleep`, `fight`
+## Tests: `test`, `map`, `at`, `walk-to`, `interact`, `answer`, `press`, `exit`, `push`, `wait`, `play`, `learn`, `master`, `learn-song`, `no-monsters`, `seed`, `pick`, `wear`, `wound`, `sleep`, `fight`
 
 ```
 (test "name" step …)
@@ -1505,9 +1530,11 @@ one named. Steps:
 - Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
   run as an NPC's would be, nowhere to be seen.
 - `(expect cond)`: `cond` holds, a script condition or one of the test's
-  (see Conditions). A script condition is checked once nothing's asked or
-  up (a shop, a game): answer or close it first; `said` is for right
-  after what said it, before any other step.
+  (see Conditions), now or after a while with no button pressed: a scene
+  may go on, a door open, a fight come up, no need to wait for it. `(not
+  …)` holds as soon as it does. A script condition is checked once
+  nothing's asked or up (a shop, a game): answer or close it first; `said`
+  is for right after what said it, before any other step.
 - `(at name)`, `(at x y)`: beside someone, facing them, or on a point or a
   tile, at once.
 - `(walk-to name)`, `(walk-to x y)`: walked there, the way found around
@@ -1521,11 +1548,14 @@ one named. Steps:
 - `(enter (up down a))`: these buttons on the keypad up, then on as
   `interact`.
 - `(shot name)`: a picture of the screen, `name.png`, for `just shots`
-  (in `target/shots`); else nothing.
+  (in `target/shots`), a second and a half on, for what moves in or
+  spells itself out; else nothing.
 - `(press button)`, `(press button ticks)`: down, left, right, up, a, b, x
   or y, held for a tick or so many.
+- `(exit dir)`: walking that way till the party's on another map.
 - `(push dir)`: walking into a block that way till it slides.
-- `(wait)`, `(wait ticks)`: a second, or so many ticks.
+- `(wait)`, `(wait ticks)`: a second, or so many ticks; rarely needed, as
+  `expect` waits.
 - `(cast skill)`: Y, the skill picked and cast, then on as `interact`.
 - `(play song)`: the song on the Pan Flute (up from the bag, chosen if
   there's a choice), then on as `interact`. `(play (left up up …))`:
@@ -1553,7 +1583,7 @@ somewhere or holding something up, and the notes of what came in go.
 (test "teaches the Lullaby till it's played right"
   (interact)
   (press down) ; a wrong note
-  (wait 120)
+  (expect (not (up flute)))
   (interact)
   (expect (said "Not quite"))
   (interact)

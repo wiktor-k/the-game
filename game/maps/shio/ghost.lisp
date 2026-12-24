@@ -20,7 +20,6 @@
   (at 54 55)
   (shot shio-ring)
   (cast scan-star)
-  (wait 60)
   (shot shio-ghost)
   (walk-to ghost)
   (interact)

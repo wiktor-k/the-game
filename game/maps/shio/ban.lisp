@@ -28,7 +28,6 @@
 (test "up the ladder, and over the roofs to a chest"
   (join rin)
   (warp shiohama noodles-1)
-  (wait 40)
   (at 15 18)
   (press up 70)
   (press right 200)

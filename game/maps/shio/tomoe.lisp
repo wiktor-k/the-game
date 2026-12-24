@@ -33,8 +33,6 @@
   (interact)
   (wear spyglass)
   (warp shio-passage entrance)
-  (wait 40)
   (at 21 5)
-  (wait 90)
   (expect (foes 1))
   (shot spyglass))

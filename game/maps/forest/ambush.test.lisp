@@ -7,7 +7,6 @@
   (interact)
   (expect (said "Leave her"))
   (expect (up fight))
-  (wait 90)
   (shot battle)
   (fight win)
   (expect (said "I'm Hana"))
@@ -24,7 +23,6 @@
   (press left 40)
   (interact)
   (fight lose)
-  (wait 200)
   (expect (up save)))
 
 (test "walking on high up"
