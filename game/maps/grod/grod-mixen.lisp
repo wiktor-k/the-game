@@ -4,15 +4,15 @@
 (on interact
   (face player)
   (if met-MIKSEN
-    (say "Back again?NOW YOU GOING TO DEFEAT KING OF THE SLIMES?")
+    (say "Back again? NOW are you going to defeat the KING OF THE SLIMES?")
     (do
-      (say "I am a jus a traveler who want to defeat KING OF THE SLIMES"
-           "You going to defeat KING OF THE SLIMES?")
+      (say "I'm just a traveler who wants to defeat the KING OF THE SLIMES."
+           "Are you going to defeat the KING OF THE SLIMES?")
       (set met-MIKSEN)))
   (ask "Want me to come along?"
     ("Yes, join me!"
-      (say "We defeat king of the slimes")
+      (say "KING OF THE SLIMES, here we come!")
       (join MIKSEN)
       (hide))
     ("Not now."
-      (say "I will be waiting here"))))
+      (say "I'll be waiting here. So will HE."))))

@@ -4,10 +4,9 @@
 (on interact
   (face player)
   (if met-Slime-y
-    (say "Back again?NOW YOU GET ME TO THE SQUAD!?I am bored....")
+    (say "Back again? NOW you get me in the squad? I'm bored...")
     (do
-      (say "hello"
-           "You going to fun place?")
+      (say "Hello!" "You going to fun place?")
       (set met-Slime-y)))
   (ask "Want me to come along?"
     ("Yes, join me!"
@@ -15,4 +14,4 @@
       (join Knight)
       (hide))
     ("Not now."
-      (say "okay..."))))
+      (say "Okay..."))))

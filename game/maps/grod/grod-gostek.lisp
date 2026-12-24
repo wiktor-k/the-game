@@ -5,4 +5,4 @@
     (walk right 2)
     (wait 40)))
 (on interact
-  (say "Green slimes is stronger than blue slime but green is slowly."))
+  (say "Green slimes are stronger than blue ones, but slower."))

@@ -9,7 +9,7 @@
          "Mind the bear, he doesn't share."))
   (when (and bear-beaten (not hunter-heard))
     (set hunter-heard)
-    (say "I've got fresh meat now, if you want it raw. Excellent for cooking!"))
+    (say "No more bear at my supper! There's raw meat to spare now, if you cook."))
 
     (ask "Buy some, or a game of cards by the fire?"
       ("{meat}"
@@ -24,8 +24,7 @@
                 (say "The fire's luck is mine tonight."
                      "Come back and win it off me.")
                 (say "Another night, then."))))
-            (say "Oh, it seems you don't know how to play yet."
-              "Ask in the village.")))
+            (say "No cards on you? Ask in the village. Somebody always has an old pack.")))
       ("Leave")))
 
 (test "meat for sale, raw once the bear's beaten"
@@ -39,7 +38,7 @@
   (set bear-beaten)
   (at hunter)
   (interact)
-  (expect (said "fresh meat"))
+  (expect (said "raw meat"))
   (answer "{meat}")
   (expect (sells raw-meat)))
 
@@ -47,7 +46,7 @@
   (at hunter)
   (interact)
   (answer "{cards}")
-  (expect (said "don't know how to play"))
+  (expect (said "No cards on you"))
   (give card-case (mouse-card 5))
   (at hunter)
   (interact)

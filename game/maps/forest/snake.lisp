@@ -11,7 +11,7 @@
   (unless met-snake
     (set met-snake)
     (pose attack)
-    (say "A snake! It rears up, hissing.")
+    (say "SSSSSS!")
     (say "Easy, easy! Put those away. If I wanted to bite, you'd know it.")
     (pose stand)
     (say "I collect cards. Bring me yours and we can strike a deal.")
@@ -34,9 +34,8 @@
         (when (and (all-cards) (not star-qube-given))
           (set star-qube-given)
           (done snake)
-          (say "Wait... every card there is, all of them yours? Sss, a true collector!"
-               "Such a collection deserves my treasure: the Star Qube."
-               "Starlight in a box. Once, in battle, it hits every foe for 999.")
+          (say "Wait... that's every card there is. Sss. All my life I've wanted to see that."
+               "Here. My treasure, the Star Qube. Once, in battle, it hits every foe for 999.")
           (give star-qube)))
       ("{wares}"
         (shop-scales (ginseng 8) (fire-scroll 12) (ice-scroll 12) (thunder-scroll 12) (rock-scroll 12)

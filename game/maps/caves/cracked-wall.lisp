@@ -9,7 +9,7 @@
   (sound boom)
   (set wall-broken)
   (hide)
-  (say "The stones crumble away! A passage lies behind them."))
+  (say "The stones crumble away!"))
 (on cast else)
 
 (test "Rock breaks it; the sealed room behind, and back"

@@ -24,7 +24,7 @@
     (when (in-party rin)
       (emote angry rin)
       (wait 30)
-      (say "Rin: Kagemaru. I'll find him, Hana. On my sword, I'll find him."))
+      (say "Rin: Kagemaru. On my sword, Hana, I'll find him."))
     (emote alert hana)
     (wait 20)
     (say "Hana: ...Daigo. Daigo's breathing!")

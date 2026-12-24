@@ -9,4 +9,4 @@
   (sound door)
   (set stairs-unlocke)
   (hide)
-  (say "The key turns. The door swings open."))
+  (say "Something clicks."))

@@ -4,7 +4,7 @@
   (say "Careful! Something hisses in the dark further in."
        "I saw a chest up on that ledge, but how do you get up there?")
   (unless rubble-cleared
-    (say "The stairs down are buried. My wife keeps a rock scroll for that; she walks the village square.")
+    (say "The stairs down are buried, and my lunch with them. My wife keeps a rock scroll for that; she walks the village square.")
     (errand rubble "The rubble" rock-scroll "Ask the miner's wife for a scroll.")))
 
 (on cast scan

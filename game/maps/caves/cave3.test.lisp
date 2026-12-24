@@ -1,6 +1,6 @@
 ; The Cyclops' hall's own tests: the fight, the chests after it.
 
-(test "the Gold Cup taken, she says to hurry back, a smoke bomb away"
+(test "the Gold Cup taken, she says the way out: a smoke bomb"
   (set cyclops-beaten)
   (join rin)
   (at 11 8)

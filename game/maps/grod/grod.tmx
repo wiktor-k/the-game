@@ -419,7 +419,7 @@
   <object id="28" name="gość" x="364.517" y="268.841">
    <properties>
     <property name="script">(on interact
-  (say &quot;Be careful. right is abandoned version of village.&quot;))</property>
+  (say &quot;Careful. To the east is the old village. Nobody lives there now.&quot;))</property>
     <property name="sprite" value="oldman"/>
    </properties>
    <point/>
@@ -433,8 +433,8 @@
   </object>
   <object id="42" name="sign" x="389.029" y="506.845">
    <properties>
-    <property name="sign">(on interact
-  (say &quot;Don't go to this cave..&quot;))</property>
+    <property name="script">(on interact
+  (say &quot;Don't go into that cave...&quot;))</property>
     <property name="sprite" value="OldMan"/>
    </properties>
    <point/>
@@ -528,7 +528,7 @@
   </object>
   <object id="34" name="sign" x="278.33" y="458.611">
    <properties>
-    <property name="sign" value="city"/>
+    <property name="sign" value="Grod"/>
    </properties>
    <point/>
   </object>

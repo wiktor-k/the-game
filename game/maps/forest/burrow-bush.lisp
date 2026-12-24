@@ -5,7 +5,7 @@
   (take-spell))
 (on cast fire
   (set burrow-open)
-  (say "The bush burns away! A ladder leads down into the dark.")
+  (say "The bush burns away!")
   (hide))
 (on cast else)
 
@@ -25,7 +25,7 @@
   (expect (not (has fire-scroll)))
   (exit up)
   (interact)
-  (expect (said "rears up"))
+  (expect (said "SSS"))
   (expect (on-map burrow))
   (press up 10)
   (interact)

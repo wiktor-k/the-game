@@ -4,7 +4,7 @@
   (take-spell))
 (on cast ice
   (set here:puddle-frozen)
-  (say "The puddle freezes solid! The ice looks safe to walk on."))
+  (say "The puddle freezes solid!"))
 (on cast else)
 
 (test "too deep to wade; Ice freezes it to walk over, thawed once left"

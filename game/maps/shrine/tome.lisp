@@ -11,7 +11,7 @@
   (if shrine-tome
     (do
       (face player)
-      (say "'Shio by morning, then the boat to Tsukishiro.' I heard it plain. And they took my good ladle."))
+      (say "'Shio by morning, then the boat to Tsukishiro.' If you see a ladle there, it's mine."))
     (do
       (unless (can-cast heal) (say "He's breathing. One eye is open. Now it isn't."))
       (take-spell))))

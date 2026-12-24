@@ -19,9 +19,9 @@
       (say "Ribbit. Even the longest road is crossed one hop at a time.")
       (say "Ribbit. Rest is a weapon too.")
       (say "Ribbit. A full belly fights twice as hard.")
-      (say "Ribbit. The bravest step is the first one.")
+      (say "Ribbit. The first hop is the brave one. After that it's only hopping.")
       (say "Ribbit. Even the slimes were small once.")
-      (say "Ribbit. Gold shines, but friends shine longer.")
+      (say "Ribbit. Gold shines. So does a pond, and there are friends in it.")
       (say "Ribbit. Who runs today fights tomorrow.")
       (say "Ribbit. The frog knows. The frog always knows.")))
   (loop

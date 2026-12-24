@@ -8,5 +8,5 @@
   (sound heal)
   (set trail-vine))
 (on cast fire
-  (say "Bad idea. It's barely alive."))
+  (say "The vine's barely alive. Fire would be the end of it."))
 (on cast else)

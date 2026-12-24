@@ -8,7 +8,7 @@
   (at 37 7)
   (press left 40)
   (interact)
-  (expect (said "Leave her"))
+  (expect (said "hits back"))
   (expect (up fight))
   (shot battle)
   (fight win)
@@ -22,7 +22,7 @@
   (press right 40)
   (press left 40)
   (interact)
-  (expect (not (said "footsteps"))))
+  (expect (not (said "running"))))
 
 (test "losing to him is the end"
   (join rin)
@@ -37,7 +37,7 @@
   (at 37 5)
   (press left 40)
   (interact)
-  (expect (said "footsteps"))
+  (expect (said "running"))
   (expect (up fight)))
 
 (test "walking on low down"
@@ -45,5 +45,5 @@
   (at 37 8)
   (press left 40)
   (interact)
-  (expect (said "footsteps"))
+  (expect (said "running"))
   (expect (up fight)))
