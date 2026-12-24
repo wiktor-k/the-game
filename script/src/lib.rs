@@ -2636,8 +2636,12 @@ pub struct Monster {
     /// default, a named one picked by a `routine` property. Each starts a
     /// random while in, then loops, so two of a kind don't go in step.
     pub routines: Vec<(Option<String>, String)>,
-    /// How it strikes, `(anim name)`: `claw` if not given.
+    /// How it strikes, `(anim name)`: `claw` if not given; how it bites to
+    /// drain, `(anim drain name)`, as it strikes if not given; and saps,
+    /// `(anim sap name)`, `ice` if not given.
     pub anim: Option<String>,
+    pub drain_anim: Option<String>,
+    pub sap_anim: Option<String>,
 }
 
 /// What a monster makes of an element, see [`Monster::element`].
@@ -2690,6 +2694,8 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             sight: 1,
             routines: Vec::new(),
             anim: None,
+            drain_anim: None,
+            sap_anim: None,
         };
         let mut sections = Vec::new();
         for expr in stats {
@@ -2713,6 +2719,20 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                 ("steal", [item, n], _) => {
                     m.steals
                         .push((symbol(item)?.to_owned(), int(n, 1..=99)? as u8));
+                    continue;
+                }
+                ("anim", [what, name @ ..], line) if !name.is_empty() => {
+                    let name = Some(anims::named(name, line)?.0);
+                    match symbol(what)? {
+                        "drain" => m.drain_anim = name,
+                        "sap" => m.sap_anim = name,
+                        _ => {
+                            return Err(format!(
+                                "line {line}: expected (anim name), (anim drain name) or \
+                                 (anim sap name)"
+                            ));
+                        }
+                    }
                     continue;
                 }
                 ("anim", name, line) => {
@@ -6552,6 +6572,26 @@ mod tests {
         assert!(thief.script.ops.contains(&Op::Steal));
         let err = compile("(on interact (steal))", &mut Flags::default(), defs()).unwrap_err();
         assert!(err.contains("monsters"), "{err}");
+    }
+
+    /// How a monster strikes, bites and saps, each its own anim.
+    #[test]
+    fn monsters_anims() {
+        let monster = |anims: &str| {
+            let stats = "(hp 1) (attack 1) (defense 1) (speed 1) (ap 1) (gold 1)";
+            monsters_of(&format!(r#"(monster m "M" "S" {stats} {anims})"#))
+        };
+        let own = &monster("(anim arms) (anim sap ink) (anim drain bite)").unwrap()[0];
+        let named = [&own.anim, &own.sap_anim, &own.drain_anim];
+        assert_eq!(
+            named.map(|n| n.as_deref().unwrap()),
+            ["arms", "ink", "bite"]
+        );
+        assert!(
+            monster("(anim heal ink)")
+                .unwrap_err()
+                .contains("(anim sap")
+        );
     }
 
     /// A monster's own flags, its turn, passing, and sections for being

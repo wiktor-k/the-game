@@ -77,8 +77,7 @@ Well defined: each is built once the owner says go. None now.
     item/skill/flag completion.
   - `(button interact)` in text: the key's glyph (A in an inverse circle
     on the console, the key on web/sim; the assets have key graphics).
-- Animations, later (`anims.lisp`): a monster's technique played as the
-  party's (now its plain attack's), hits of so many in a hundred each (4
+- Animations, later (`anims.lisp`): hits of so many in a hundred each (4
   of 70%), and healing, Mirror, revives and doubles as anims too.
 
 ## Available, not used yet

@@ -403,10 +403,14 @@ bombs, spells, a monster's scrolls and techniques play out: a list of
 steps each, `(pose attack) (lunge) (effect slash) (hit) (wait 10)
 (back)`, the file's top saying what they are. A skill or a monster names
 its own with `(anim name)`; unless it does, by element or by how it
-reaches. The build checks that they're there and fit: a technique at a
+reaches. A monster may name one for its bite that drains, `(anim drain
+name)`, and its sap, `(anim sap name)`, too; its techniques play as the
+party's. The build checks that they're there and fit: a technique at a
 line or a zone cuts along it (`dash`, `throw`, `circle`, `spin`), all else
-lands, `(hit)`. Two hits split the damage (`anim::Part`), its status or
-its misses counting once.
+lands, `(hit)`, but a monster's may be either, cutting its target alone.
+Two hits split the damage (`anim::Part`), its status or its misses
+counting once, their numbers stacking up. A zone's cuts each it reaches as
+it passes, missing one or another.
 
 `anim.rs` (`Play`) works out from the ticks alone where whoever does it
 is, what effects show and when it lands; `battle.rs` keeps what lands

@@ -237,6 +237,31 @@ fn kagemaru_mirrors_and_sweeps() {
     });
 }
 
+/// An octopus strikes with one arm after another, `(anim arms)`'s three
+/// hits: the blow split between them, their numbers one over the other.
+#[test]
+fn an_octopus_strikes_arm_after_arm() {
+    let octopus = assets::MONSTERS.iter().position(|m| m.name == "Octopus");
+    let mut game = fight(octopus.unwrap() as u16);
+    (game.party[0].max_hp, game.party[0].hp) = (9999, 9999);
+    // Till a blow lands: its ink takes MP, not HP.
+    fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 9999);
+    let mut left = std::vec![9999, game.party[0].hp];
+    for _ in 0..24 {
+        game.update(Buttons::default());
+        if left.last() != Some(&game.party[0].hp) {
+            left.push(game.party[0].hp);
+        }
+    }
+    let blows: Vec<u16> = left.windows(2).map(|w| w[0] - w[1]).collect();
+    assert_eq!(blows.len(), 3, "{blows:?}");
+    assert!(blows[0] == blows[1] && blows[2] < blows[0] + 3, "{blows:?}");
+    let battle = game.battle.as_ref().unwrap();
+    let rises = battle.popup_rises();
+    let line = crate::ui::CHAR.height as i32;
+    assert!(rises.windows(2).all(|r| r[0] >= r[1] + line), "{rises:?}");
+}
+
 /// Now and then a slime is a gold one, worth a lot, which runs away
 /// leaving nothing.
 #[test]

@@ -122,10 +122,14 @@ impl Anims {
                     .map_err(|e| format!("skills.lisp: {}: {e}", skill.id))?;
             }
         }
+        // A monster's may be thrown, or dash through: at its target alone.
         for monster in monsters {
-            if let Some(name) = &monster.anim {
-                self.fits(name, Reach::One)
-                    .map_err(|e| format!("monsters.lisp: {}: {e}", monster.id))?;
+            let own = [&monster.anim, &monster.drain_anim, &monster.sap_anim];
+            for name in own.into_iter().flatten() {
+                self.named(name).ok_or_else(|| {
+                    let id = &monster.id;
+                    format!("monsters.lisp: {id}: no anim {name} in anims.lisp")
+                })?;
             }
         }
         Ok(())

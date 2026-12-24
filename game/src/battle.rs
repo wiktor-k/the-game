@@ -54,8 +54,10 @@ pub struct MonsterDef {
     /// A boss's frames of being hit, as tall as its sprite's, played
     /// instead of blinking when it's hit, see [`Look::flinch`].
     pub flinch: Option<&'static Sheet>,
-    /// How it strikes, see `anims.lisp`.
+    /// How it strikes, bites to drain and saps, see `anims.lisp`.
     pub anim: usize,
+    pub drain_anim: usize,
+    pub sap_anim: usize,
     /// A rare kind (index into `MONSTERS`) one of these on a map is now and
     /// then instead, chance in a hundred.
     pub rare: Option<(u16, u8)>,
@@ -443,9 +445,16 @@ struct Popup {
     value: u16,
     kind: Number,
     ticks: u16,
+    /// Moved up out of the way of a newer one, in pixels.
+    up: i32,
 }
 
 impl Popup {
+    /// How far up it is by now.
+    fn rise(&self) -> i32 {
+        i32::from((POPUP_TICKS - self.ticks) / 3) + self.up
+    }
+
     fn text(&self) -> heapless::String<6> {
         let mut text = heapless::String::new();
         let _ = match self.kind {
@@ -534,9 +543,10 @@ struct Played {
     who: Fighter,
     target: Fighter,
     impact: Impact,
-    /// The monsters it's at, a bit each, `target` among them if it's one.
+    /// Those it's at, a bit each: monsters or party members, whichever
+    /// `target` is, that one among them.
     at: u8,
-    /// When each monster is cut, a technique's at a line or a zone, 0 for
+    /// When each of them is cut, a technique's at a line or a zone, 0 for
     /// the rest; how long it all takes.
     cuts: [u16; MAX_ENEMIES],
     end: u16,
@@ -611,6 +621,23 @@ impl Played {
     /// Ticks before its animation starts: a double's element given first.
     fn lead(&self) -> u16 {
         self.with.map_or(0, |(element, _)| lead(element))
+    }
+
+    /// Whether it's at `who`.
+    fn reaches(&self, who: Fighter) -> bool {
+        match (who, self.target) {
+            (Fighter::Enemy(n), Fighter::Enemy(_)) | (Fighter::Party(n), Fighter::Party(_)) => {
+                self.at & 1 << n != 0
+            }
+            _ => false,
+        }
+    }
+
+    /// When what cuts gets to `who`, if anything does.
+    fn cut(&self, who: Fighter) -> Option<u16> {
+        let (Fighter::Enemy(n) | Fighter::Party(n)) = who;
+        let when = self.cuts[n.min(MAX_ENEMIES - 1)];
+        (when > 0 && self.reaches(who)).then_some(when)
     }
 
     /// The scroll a monster is using.
@@ -849,8 +876,8 @@ pub struct Battle {
     sung: u8,
     /// Turns each of the party has left behind a Mirror.
     mirrors: [u8; MAX_PARTY],
-    /// Those beside a monster's zone technique's target, hit with it, and
-    /// how hard: when it lands.
+    /// Those beside a monster's zone technique's target, cut by it too, and
+    /// how hard.
     splash: heapless::Vec<(usize, u16), MAX_PARTY>,
     /// Ticks left of the heart over a party member who ate their favorite.
     hearts: [u16; MAX_PARTY],
@@ -2047,11 +2074,18 @@ impl Battle {
         if self.popups.is_full() {
             self.popups.remove(0);
         }
+        // Blow after blow, the numbers stack up, the newest at the bottom.
+        let mut least = CHAR.height as i32;
+        for older in self.popups.iter_mut().rev().filter(|p| p.at == at) {
+            older.up += (least - older.rise()).max(0);
+            least = older.rise() + CHAR.height as i32;
+        }
         let _ = self.popups.push(Popup {
             at,
             value,
             kind,
             ticks: POPUP_TICKS,
+            up: 0,
         });
     }
 
@@ -2325,14 +2359,11 @@ impl Battle {
         target: Fighter,
         impact: Impact,
     ) -> (Phase, Option<Sfx>) {
-        let at = match target {
-            Fighter::Enemy(e) => 1 << e,
-            Fighter::Party(_) => 0,
-        };
-        self.stage_at(anim, (who, target), at, impact, None)
+        let (Fighter::Enemy(n) | Fighter::Party(n)) = target;
+        self.stage_at(anim, (who, target), 1 << n, impact, None)
     }
 
-    /// The same at the monsters in the bit mask `at`, `target` aimed at;
+    /// The same at those in the bit mask `at`, `target` aimed at;
     /// `with` an element someone gives it first, for a double.
     fn stage_at(
         &self,
@@ -2374,7 +2405,10 @@ impl Battle {
     fn play(&self, played: &Played) -> Play {
         let to = self.middle(played.target);
         let foes = match played.target {
-            Fighter::Party(m) => heapless::Vec::from_iter([(m, to)]),
+            Fighter::Party(_) => (0..MAX_PARTY)
+                .filter(|&m| played.at & 1 << m != 0)
+                .map(|m| (m, self.middle(Fighter::Party(m))))
+                .collect(),
             Fighter::Enemy(_) => self.middles(played.at),
         };
         let element = played.with.map(|(element, _)| element);
@@ -3228,8 +3262,15 @@ impl Battle {
                 return sound;
             }
         }
-        for e in (0..self.enemies.len()).filter(|&e| played.cuts[e] == ticks) {
-            sound = self.strikes(&played, Fighter::Enemy(e), Part::WHOLE, party, inventory);
+        let everyone = (0..self.enemies.len())
+            .map(Fighter::Enemy)
+            .chain((0..party.len()).map(Fighter::Party));
+        for cut in everyone.filter(|&who| played.cut(who) == Some(ticks)) {
+            sound = self.strikes(&played, cut, Part::WHOLE, party, inventory);
+            // A Mirror turned it back: that plays now.
+            if !matches!(self.phase, Phase::Act(Act::Play(_), _)) {
+                return sound;
+            }
         }
         if ticks < played.end {
             return sound;
@@ -3268,6 +3309,16 @@ impl Battle {
     ) -> Option<Sfx> {
         let who = played.who;
         match played.impact {
+            // Someone beside the target of a monster's zone technique.
+            Impact::Strike { .. } if target != played.target => {
+                let beside = |&&(m, _): &&(usize, u16)| target == Fighter::Party(m);
+                let &(_, damage) = self.splash.iter().find(beside)?;
+                if !self.lands(who, target, party) {
+                    self.popup(self.over(target), 0, Number::Miss);
+                    return None;
+                }
+                Some(self.land(who, target, damage, party))
+            }
             Impact::Strike {
                 damage,
                 critical,
@@ -3277,7 +3328,6 @@ impl Battle {
                 if part.first() {
                     self.missed = !self.lands(who, target, party);
                     if self.missed {
-                        self.splash.clear();
                         self.popup(self.over(target), 0, Number::Miss);
                     }
                 }
@@ -3292,16 +3342,13 @@ impl Battle {
                     return Some(Sfx::Slash);
                 }
                 let damage = part.share(damage);
+                // Too little to share out: the last has it all.
+                if damage == 0 && !part.last() {
+                    return None;
+                }
                 let sound = self.land(who, target, damage, party);
                 if critical {
                     self.flash = FLASH_TICKS;
-                }
-                // A zone technique's: those beside, too.
-                for (m, hurt) in self.splash.clone() {
-                    self.land(who, Fighter::Party(m), part.share(hurt), party);
-                }
-                if part.last() {
-                    self.splash.clear();
                 }
                 if let (true, Fighter::Enemy(e)) = (drain, who) {
                     let enemy = &mut self.enemies[e];
@@ -3874,7 +3921,7 @@ impl Battle {
                 None => most.unwrap_or(target),
             };
             let target = self.bounce(target, Fighter::Enemy(e), party);
-            let anim = SPELL_ANIMS[Spell::Ice as usize];
+            let anim = self.enemies[e].def.sap_anim;
             return self.stage(anim, Fighter::Enemy(e), target, Impact::sap(mp));
         }
         if let Deed::Mend(hp) = deed {
@@ -3960,13 +4007,15 @@ impl Battle {
                     self.enemies[e].def.name, SKILLS[skill].name
                 ));
                 self.splash.clear();
+                let mut at = 1 << target;
                 let (from, to) = (
                     self.middle(Fighter::Enemy(e)),
                     self.middle(Fighter::Party(target)),
                 );
                 for m in (0..party.len()).filter(|&m| m != target && party[m].hp > 0) {
-                    let at = self.middle(Fighter::Party(m));
-                    if zone && sweep::reaches(reach, from, to, at) {
+                    let beside = self.middle(Fighter::Party(m));
+                    if zone && sweep::reaches(reach, from, to, beside) {
+                        at |= 1 << m;
                         let guard = if self.guarding & 1 << m != 0 { 2 } else { 1 };
                         let defense = self.party_defense(m, party).saturating_mul(guard);
                         let hurt = self.damage(attack, defense);
@@ -3974,8 +4023,9 @@ impl Battle {
                     }
                 }
                 let strike = Impact::strike(self.damage(attack, defense));
-                let anim = self.enemies[e].def.anim;
-                self.stage(anim, Fighter::Enemy(e), Fighter::Party(target), strike)
+                let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
+                let between = (Fighter::Enemy(e), Fighter::Party(target));
+                self.stage_at(anim, between, at, strike, None)
             }
             _ => {
                 // Draining: half the damage, back to it.
@@ -3987,7 +4037,8 @@ impl Battle {
                     kill: false,
                     drain,
                 };
-                let anim = self.enemies[e].def.anim;
+                let def = self.enemies[e].def;
+                let anim = if drain { def.drain_anim } else { def.anim };
                 self.stage(anim, Fighter::Enemy(e), Fighter::Party(target), strike)
             }
         }
@@ -4321,6 +4372,12 @@ impl Battle {
             .collect()
     }
 
+    /// How far up those numbers are, the oldest first.
+    #[cfg(test)]
+    pub fn popup_rises(&self) -> Vec<i32> {
+        self.popups.iter().map(Popup::rise).collect()
+    }
+
     /// How often Card takes a monster from now on.
     #[cfg(test)]
     pub fn set_capture_chance(&mut self, chance: u32) {
@@ -4641,14 +4698,13 @@ impl Battle {
                 look.pose = shot.pose;
             }
         }
-        let hit = match who {
-            Fighter::Enemy(e) if played.cuts[e] > 0 => Some(played.cuts[e]),
-            Fighter::Enemy(e) if played.at & 1 << e == 0 => None,
-            Fighter::Party(_) if who != played.target => None,
-            _ => {
-                let landed = play.hits().map(|(when, _)| when + lead);
-                landed.take_while(|&when| when <= t).last()
-            }
+        let landed = || {
+            let landed = play.hits().map(|(when, _)| when + lead);
+            landed.take_while(|&when| when <= t).last()
+        };
+        let hit = match played.reaches(who) {
+            true => played.cut(who).or_else(landed),
+            false => None,
         };
         if let Some(when) = hit {
             self.flinch(look, who, t, when);
@@ -5023,7 +5079,7 @@ impl Battle {
         let screen = d.bounding_box();
         for popup in &self.popups {
             let text = popup.text();
-            let rise = i32::from((POPUP_TICKS - popup.ticks) / 3);
+            let rise = popup.rise();
             let digits = (text.len() as u32 * CHAR.width) as i32;
             let mp = matches!(popup.kind, Number::Mp | Number::MpLost);
             // Room for "OVERKILL" or "SNEAK" over it.

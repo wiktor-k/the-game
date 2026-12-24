@@ -29,7 +29,9 @@
 ; - (spin what [effect])*: up to it, spinning in a swirl of these.
 ;
 ; Skills (skills.lisp) and monsters' plain attacks (monsters.lisp) name
-; theirs with (anim name). Unless they do: slash and claw, the party's
+; theirs with (anim name), and monsters their bite to drain and their sap,
+; (anim drain name) and (anim sap name). A monster's may be one for a line
+; or a zone: it's at its target alone. Unless they do: slash and claw, the party's
 ; strikes and monsters'; steal, a theft, or Card; blast, a bomb at every
 ; foe; a spell's its element's, a scroll a monster uses fire-scroll and so
 ; on; a technique's dash, stone, shuriken or spin, by how it reaches.
@@ -55,6 +57,15 @@
 (effect shield "Magic/Shield/SpriteSheetBlue.png" 24)
 (effect ring "Magic/Circle/SpriteSheetOrange.png" 32)
 (effect smoke "Smoke/Smoke/SpriteSheet.png" 32)
+; Monsters'.
+(effect bite "Attack/ClawDouble/SpriteSheet.png" 32)
+(effect cuts "Attack/CutDouble/SpriteSheet.png" 32)
+(effect arm "Slash/SpriteSheetSlash01.png" 26 (pace 3))
+(effect splash "Elemental/Water/SpriteSheet.png" 44 (pace 3))
+(effect ink-ball "InkBall.png" 16)
+(effect ink-splash "InkSplash.png" 44 (pace 3))
+(effect spores "Smoke/SmokeCircular/SpriteSheet.png" 30 (pace 3))
+(effect wisp "Magic/Spirit/SpriteSheetBlue.png" 32 (pace 5))
 
 ; Strikes.
 (anim slash (pose attack) (lunge) (effect slash) (hit) (wait 10) (back))
@@ -82,3 +93,25 @@
 (anim stone (throw pebble))
 (anim shuriken (circle shuriken slash))
 (anim spin (spin petal slash) (back))
+
+; Monsters' own. A slime's whole body; a bat's from above and away; teeth.
+(anim tackle (run-to 3) (shake 3) (hit) (wait 4) (back 10))
+(anim swoop (run-to 5) (effect claw 3) (hit) (wait 6) (back 8))
+(anim bite (run-to 5) (effect bite 3) (hit) (wait 8) (back 8))
+; There and gone.
+(anim dart (run-to 8) (effect bite 3) (hit) (wait 10) (back 4))
+(anim hurl (throw pebble) (wait 10))
+(anim burn (lunge) (sound fire) (effect fire 2) (wait 8) (hit) (wait) (back))
+(anim puff (lunge 12) (effect spores) (wait 6) (hit) (wait) (back))
+; One paw, then the teeth.
+(anim maul (walk-to 3) (effect claw 3) (hit) (wait 12) (effect bite 3) (shake 6) (hit) (wait 8) (back))
+(anim palm (run-to 6) (effect star 3) (shake 4) (hit) (wait 10) (back))
+(anim smash (lunge 16) (wait 6) (run-to 6) (effect star) (shake 14) (hit) (wait 14) (back 14))
+(anim squash (run-to 2) (effect spores 4) (shake 18) (hit) (wait 14) (back 16))
+(anim two-cuts (run-to 8) (effect cuts 3) (hit) (wait 8) (hit) (wait 6) (back 6))
+; An octopus's: arm after arm, and ink. A shell brought down on the water.
+(anim arms (lunge) (effect arm) (hit) (wait 9) (effect arm) (hit) (wait 9) (effect arm) (hit) (wait 9) (back))
+(anim ink (throw ink-ball ink-splash) (wait 28))
+(anim slam (walk-to 2) (effect splash) (shake 10) (hit) (wait) (back 14))
+; MP drawn out.
+(anim wisp (sound ice) (effect wisp) (wait 14) (hit) (wait))

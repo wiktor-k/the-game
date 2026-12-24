@@ -321,6 +321,7 @@ fn main() {
                 .collect(),
         };
         steals.sort_by_key(|&(_, n)| n);
+        let strike = m.anim.as_deref().unwrap_or("claw");
         // Its card, for Card: the one it may drop.
         let card = script.ops.iter().find_map(|op| match *op {
             script::Op::DropCard { card, .. } => Some(card),
@@ -330,7 +331,7 @@ fn main() {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -346,7 +347,9 @@ fn main() {
                     format!("Some((Affinity::{affinity:?}, Spell::{spell:?}))"),
                 None => "None".into(),
             },
-            ctx.anim(m.anim.as_deref().unwrap_or("claw")),
+            ctx.anim(strike),
+            ctx.anim(m.drain_anim.as_deref().unwrap_or(strike)),
+            ctx.anim(m.sap_anim.as_deref().unwrap_or("ice")),
             ops.join(", "),
             script.turn,
             script.attacked,

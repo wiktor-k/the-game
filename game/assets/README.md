@@ -65,3 +65,5 @@ Drawn or changed for this game, in the pack's style:
 - `Backgrounds/Tilesets/TilesetShio.png`: `TilesetHarbour.png`'s crane
   mirrored, the pack's tub of fish iced, its chest sealed by magic and on a
   rope, and a pepper plant, withered and well, drawn in its pot.
+- `FX/InkSplash.png` and `InkBall.png`: the pack's water splash and energy
+  ball, dark as ink.

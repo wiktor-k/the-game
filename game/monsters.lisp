@@ -22,7 +22,8 @@
 ;   a turn, not to be beaten to win, gone when it goes. Its
 ;   (on hurt (hurt it (* (damage) 5))) passes blows on.
 ; - (anim name): optional, how its plain attack plays out, one of
-;   anims.lisp's; claw if not.
+;   anims.lisp's; claw if not. (anim drain name) and (anim sap name): its
+;   bite that drains, as its plain attack if not, and its sap, ice if not.
 ; - (sight n): optional, 1 if not: how many tiles ahead it sees the party,
 ;   placed without a `reach`. 2 at most: the screen shows some four each
 ;   way, and the party should see it first.
@@ -97,6 +98,7 @@
 ; Struck, a slime may split in two, each with half its HP.
 (monster slime "Slime" "Slime" (hp 30) (attack 8) (defense 4) (speed 6) (ap 6) (gold 3)
   (about "Splits when struck.")
+  (anim tackle)
   (routine (wander 2) (wait 40) (wander 2) (one-of (dance 150) (wait 60)) (wander 2) (wait 60))
   (routine lazy (wait 120) (wander 1) (doze 400))
   (routine dancer (dance 300) (wander 2) (wait 30))
@@ -106,10 +108,12 @@
 ; Now and then a slime is golden: tough, quick to run, worth a scroll.
 (monster gold-slime "Gold Slime" "GoldSlime" (hp 16) (attack 6) (defense 30) (speed 12) (ap 200) (gold 50)
   (about "Hard as metal, quick to flee.")
+  (anim tackle)
   (on turn (when (chance 35) (flee)))
   (on dead (drop question-seed 30) (drop golden-egg 40)))
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (about "Drinks blood to heal.")
+  (anim swoop) (anim drain bite)
   (routine (wander 3) (wait 20) (wander 3) (wait 20) (wander 3) (doze 360))
   (routine restless (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (doze 60))
   (routine sleepy (doze 900) (wander 1) (wait 60))
@@ -119,10 +123,12 @@
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
   (about "Lies in the grass, quick to bite.")
+  (anim bite)
   (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (about "Old bones that throw rocks.")
+  (anim hurl)
   (sight 2)
   (routine (wander 3) (wait 50) (wander 3) (wait 50))
   (immune ice)
@@ -134,9 +140,11 @@
     (when (chance 30) (say "One last bite!") (attack))))
 (monster slime2 "Slime2" "Slime2" (hp 50) (attack 12) (defense 4) (speed 3) (ap 20) (gold 10)
   (about "A bigger slime: slow, and tough.")
+  (anim tackle)
   (on dead (drop question-seed 1) (drop life-scroll 8) (drop yakitori 25) (drop apple 50)))
 (monster flam "Flam" "Flam" (hp 70) (attack 14) (defense 5) (speed 9) (ap 30) (gold 15)
   (about "A living flame. Fire feeds it.")
+  (anim burn)
   (routine (wander 3) (wait 30) (chat 300) (wander 3) (wait 40))
   (absorb fire)
   (on turn (when (chance 15) (fire 30)) (attack))
@@ -145,6 +153,7 @@
 ; Mushrooms are slow and tough and mend each other.
 (monster mushroom "Mushroom" "Mushroom" (hp 40) (attack 9) (defense 7) (speed 3) (ap 10) (gold 5)
   (about "Its spores heal it.")
+  (anim puff)
   (routine (doze 480) (wander 1) (wait 60))
   (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
   (on dead
@@ -152,6 +161,7 @@
     (drop apple 40)))
 (monster spider "Spider" "SpiderRed" (hp 26) (attack 11) (defense 3) (speed 14) (ap 9) (gold 4)
   (about "Its bite drains.")
+  (anim drain bite)
   (sight 2)
   (routine (wait 150) (wander 2) (wander 2) (wander 2))
   (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
@@ -176,6 +186,7 @@
 ; Hurt, it may eat a fish.
 (monster bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (about "Wants honey above all.")
+  (anim maul)
   (on item honey (end-battle) (trigger card-game))
   (on turn
     (when (and (hp-below 40) (chance 30)) (say "It snatches a fish!") (use fish))
@@ -186,6 +197,7 @@
 ; hurts it twice.
 (monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 23) (defense 7) (speed 10) (ap 34) (gold 20)
   (about "Eight arms, and ink that clouds the mind.")
+  (anim arms) (anim sap ink)
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
   (immune rock)
   (on turn (when (chance 25) (say "Ink!") (sap 4)) (attack))
@@ -195,22 +207,26 @@
 ; A mollusc shuts itself up, now and then, and mends.
 (monster mollusc "Mollusc" "Mollusc" (hp 80) (attack 19) (defense 15) (speed 4) (ap 32) (gold 18)
   (about "A shell first, a mollusc second. Fire opens it.")
+  (anim slam)
   (routine (doze 420) (wander 1) (wait 80))
   (immune ice)
   (on turn (when (and (hp-below 60) (chance 40)) (say "It shuts itself up!") (heal 20)) (attack))
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 30) (gold 16)
   (about "Quick, and gone again.")
+  (anim dart)
   (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
-  (about "The dojo master, testing, not hating."))
+  (about "The dojo master, testing, not hating.")
+  (anim palm))
 ; Its Flams stand by it: hitting it while they do gets fire back. Once
 ; they've fallen it counts down, and brings them back on its third turn.
 (monster cyclops "Cyclops" "DemonCyclop" (hp 360) (attack 24) (defense 8) (speed 6) (ap 300) (gold 400)
   (about "Its Flams guard it, and it calls them back.")
+  (anim smash)
   (music "34  - Fight") (boss) (immune fire)
   (on turn
     (when (alone 1) (say "Four..."))
@@ -236,6 +252,7 @@
 ; took-amulet); beaten, he gets away in smoke, the battle won.
 (monster kagemaru "Kagemaru" "NinjaDark" (hp 500) (attack 28) (defense 4) (speed 10) (ap 500) (gold 500)
   (about "Quick hands; spells bounce off his mirror.")
+  (anim two-cuts) (anim sap wisp)
   (music "17 - Fight") (boss) (weak-point kagemaru-heart)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
@@ -267,11 +284,13 @@
     (retreat)))
 (monster slime3 "Slime3" "Slime3" (hp 700) (attack 27 ) (defense 13) (speed 9) (ap 600) (gold 800)
   (about "A slime grown huge.")
+  (anim squash)
   (music "34  - Fight") (boss) (absorb ice)
   (on dead (drop small-key 100) (drop mind-scroll 100) (drop question-seed 2)))
 
 (monster YellowsBat "Yellow Bat" "YellowsBat" (hp 50) (attack 12) (defense 6) (speed 10) (ap 30) (gold 10)
   (about "Saps MP.")
+  (anim swoop) (anim sap wisp)
   (routine (wander 3) (wait 25) (wander 3) (wait 25) (doze 240))
   (immune rock)
   (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
