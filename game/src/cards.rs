@@ -353,16 +353,23 @@ fn nth_bit(bits: u8, n: u32) -> u8 {
     set.map(|b| 1u8 << b).nth(n as usize % count).unwrap_or(0)
 }
 
-/// The player's cards, each its own; and whether one came with no room
-/// left for it, to trap (see [`Collection::add`]).
+/// The player's cards, each its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Collection(pub heapless::Vec<Card, MAX_CARDS>, pub bool);
+pub struct Collection {
+    pub all: heapless::Vec<Card, MAX_CARDS>,
+    /// Whether one came with no room left for it, to trap (see
+    /// [`Collection::add`]).
+    pub lost: bool,
+    /// What those set free are worth, in Scales, till the snake pays for
+    /// them.
+    pub freed: u8,
+}
 
 impl Collection {
     /// How many of `card` there are.
     pub fn count(&self, card: usize) -> u8 {
         let n = self
-            .0
+            .all
             .iter()
             .filter(|c| usize::from(c.card) == card)
             .count();
@@ -372,7 +379,7 @@ impl Collection {
     /// How many of each kind there are.
     pub fn counts(&self) -> [u8; CARD_COUNT] {
         let mut counts = [0u8; CARD_COUNT];
-        for c in &self.0 {
+        for c in &self.all {
             let n = &mut counts[usize::from(c.card)];
             *n = n.saturating_add(1);
         }
@@ -380,7 +387,7 @@ impl Collection {
     }
 
     pub fn total(&self) -> usize {
-        self.0.len()
+        self.all.len()
     }
 
     /// Whether there are more than the player keeps.
@@ -389,31 +396,31 @@ impl Collection {
     }
 
     /// Adds `card`, past those the player keeps too; past [`MAX_CARDS`]
-    /// it's lost, noted in `.1` for the game to trap.
+    /// it's lost, noted for the game to trap.
     pub fn add(&mut self, card: Card) {
-        if self.0.push(card).is_err() {
-            self.1 = true;
+        if self.all.push(card).is_err() {
+            self.lost = true;
         }
     }
 
     /// Takes away the one at `i`, the others keeping their order.
     pub fn remove(&mut self, i: usize) -> Card {
-        self.0.remove(i)
+        self.all.remove(i)
     }
 
     /// Where the ones of `card` are, best first: by level, then arrows.
     pub fn of(&self, card: usize) -> heapless::Vec<u8, MAX_CARDS> {
-        let mut found: heapless::Vec<u8, MAX_CARDS> = (0..self.0.len())
-            .filter(|&i| usize::from(self.0[i].card) == card)
+        let mut found: heapless::Vec<u8, MAX_CARDS> = (0..self.all.len())
+            .filter(|&i| usize::from(self.all[i].card) == card)
             .map(|i| i as u8)
             .collect();
-        found.sort_unstable_by_key(|&i| (core::cmp::Reverse(self.0[usize::from(i)].rank()), i));
+        found.sort_unstable_by_key(|&i| (core::cmp::Reverse(self.all[usize::from(i)].rank()), i));
         found
     }
 
     /// The best of `card`, as [`Collection::of`] has them, if any.
     pub fn best(&self, card: usize) -> Option<Card> {
-        self.of(card).first().map(|&i| self.0[usize::from(i)])
+        self.of(card).first().map(|&i| self.all[usize::from(i)])
     }
 
     /// Takes away the worst of `card`, when giving one: the last as
@@ -428,7 +435,7 @@ impl Collection {
 impl Collection {
     /// `n` of `card`, as they come, and no others of it.
     pub fn set(&mut self, card: usize, n: u8) {
-        self.0.retain(|c| usize::from(c.card) != card);
+        self.all.retain(|c| usize::from(c.card) != card);
         for _ in 0..n {
             self.add(Card::plain(card));
         }

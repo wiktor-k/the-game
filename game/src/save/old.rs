@@ -285,7 +285,7 @@ mod tests {
             let of = save.cards.of(c);
             w.put(&[of.len() as u8]);
             for &i in &of {
-                let card = &save.cards.0[usize::from(i)];
+                let card = &save.cards.all[usize::from(i)];
                 w.put(&[card.arrows, card.exp]);
             }
         }
@@ -320,11 +320,12 @@ mod tests {
         w.seal()
     }
 
-    /// All of it, read back, is as it was; nothing's new, they didn't say.
+    /// All of it, read back, is as it was; nothing's new and no cards were
+    /// set free, they didn't say.
     #[test]
     fn a_whole_one_comes_back_as_it_was() {
         let mut save = save();
-        save.unseen = Unseen::default();
+        (save.unseen, save.cards.freed) = (Unseen::default(), 0);
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
     }
@@ -389,7 +390,7 @@ mod tests {
         let back = older(&save, tail(&save));
         assert_eq!(back.cards.counts(), save.cards.counts());
         let plain = |c: &Card| *c == Card::plain(usize::from(c.card));
-        assert!(back.cards.0.iter().all(plain));
+        assert!(back.cards.all.iter().all(plain));
         assert!(back.taken.iter().all(|(_, c)| plain(c)) && back.taken.len() == 2);
     }
 

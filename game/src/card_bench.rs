@@ -71,7 +71,7 @@ fn grown_after(game: &CardGame) -> u32 {
 /// The strongest hand in `cards`, the most arrows first among the same:
 /// each card's kind and level, as [`duel::Duel::new`] takes the last one.
 fn best_hand(cards: &Collection) -> heapless::Vec<(u8, u8), HAND> {
-    let mut best: Vec<&Card> = cards.0.iter().collect();
+    let mut best: Vec<&Card> = cards.all.iter().collect();
     best.sort_by_key(|c| core::cmp::Reverse((c.strength(), c.arrows.count_ones())));
     best.iter()
         .take(HAND)

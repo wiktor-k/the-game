@@ -309,7 +309,7 @@ pub fn draw_copies<D: DrawTarget<Color = Rgb565>>(
     };
     for (k, &i) in copies.iter().enumerate().skip(first).take(SHOWN) {
         let spot = spot(k - first);
-        let face = owned.0[usize::from(i)].placed(Side::You, i);
+        let face = owned.all[usize::from(i)].placed(Side::You, i);
         cards::draw_face(d, face, spot, HELD)?;
         if k == at {
             let mut level = heapless::String::<8>::new();
@@ -341,8 +341,9 @@ pub const HELD: u32 = 18;
 /// bag. A card is worth its strength, its kind's and a point for each
 /// level: A on a kind shows its copies, best first, to choose which goes.
 ///
-/// Or, with more cards than the player keeps, to set some free, for
-/// nothing: it won't close till the rest fit.
+/// Or, with more cards than the player keeps, to set some free: it won't
+/// close till the rest fit. What they're worth is kept, for the snake to
+/// pay (`(pay-freed)`).
 #[derive(Default)]
 pub struct Giving {
     pub(crate) grid: Grid,
@@ -361,7 +362,7 @@ pub struct Giving {
 /// What card `i` of `cards` is worth in Scales: its strength, its kind's
 /// and a point for each level.
 pub fn worth(cards: &Collection, i: u8) -> u8 {
-    cards.0[usize::from(i)].strength()
+    cards.all[usize::from(i)].strength()
 }
 
 impl Giving {
@@ -407,6 +408,7 @@ impl Giving {
                     let gain = worth(cards, i);
                     cards.remove(usize::from(i));
                     if self.free {
+                        cards.freed = cards.freed.saturating_add(gain);
                         (self.asking, self.which) = (None, None);
                         return (!cards.too_many(), Some(Sfx::Bird));
                     }

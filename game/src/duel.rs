@@ -264,11 +264,11 @@ impl Duel {
             let unused = duel.unused(owned, usize::from(card));
             let at_level = unused
                 .iter()
-                .find(|&&i| owned.0[usize::from(i)].level() == level);
+                .find(|&&i| owned.all[usize::from(i)].level() == level);
             if let Some(&i) = at_level.or(unused.first()) {
                 let _ = duel
                     .yours
-                    .push(owned.0[usize::from(i)].placed(Side::You, i));
+                    .push(owned.all[usize::from(i)].placed(Side::You, i));
             }
         }
         duel
@@ -302,7 +302,7 @@ impl Duel {
     /// grid shows of it while picking.
     fn best_left(&self, owned: &Collection, card: usize) -> Option<Card> {
         let unused = self.unused(owned, card);
-        unused.first().map(|&i| owned.0[usize::from(i)])
+        unused.first().map(|&i| owned.all[usize::from(i)])
     }
 
     /// How many of `card` the player has that aren't in the hand.
@@ -416,7 +416,7 @@ impl Duel {
                 return Some(Sfx::Denied);
             };
             let looks = |&i: &u8| {
-                let c = &owned.0[usize::from(i)];
+                let c = &owned.all[usize::from(i)];
                 (c.arrows, c.level())
             };
             if unused.iter().any(|i| looks(i) != looks(&best)) {
@@ -467,7 +467,7 @@ impl Duel {
     fn add(&mut self, owned: &Collection, i: u8) -> Option<Sfx> {
         let _ = self
             .yours
-            .push(owned.0[usize::from(i)].placed(Side::You, i));
+            .push(owned.all[usize::from(i)].placed(Side::You, i));
         if self.yours.is_full() {
             self.asking = Some((Ask::Play, true));
         }

@@ -412,7 +412,7 @@ impl Save {
             let of = self.cards.of(c);
             w.put(&[of.len() as u8]);
             for &i in &of {
-                let card = &self.cards.0[usize::from(i)];
+                let card = &self.cards.all[usize::from(i)];
                 w.put(&[card.arrows, card.exp]);
             }
         }
@@ -447,6 +447,7 @@ impl Save {
         // What's new in the bag and the Cards.
         w.marks(items().map(|i| self.unseen.is_new(Gain::Item(i))));
         w.marks(cards().map(|c| self.unseen.is_new(Gain::Card(c))));
+        w.put(&[self.cards.freed]);
         w.seal()
     }
 
@@ -474,7 +475,7 @@ impl Save {
         let (ticks, map, feet, level, dir, gold) = r.place()?;
         let (flags, (inventory, items)) = (r.flags()?, r.bag()?);
         let (party, bench) = (r.party()?, r.party()?);
-        let (cards, taken, kinds) = r.cards()?;
+        let (mut cards, taken, kinds) = r.cards()?;
         let mut hand = heapless::Vec::new();
         for _ in 0..r.u8()? {
             let (card, level) = (r.u32()?, r.u8()?);
@@ -483,7 +484,8 @@ impl Save {
             }
         }
         let (wins, journal) = (r.wins()?, r.journal()?);
-        // Older saves end here: nothing's new.
+        // Older saves end here, or after what's new: nothing's new, and no
+        // cards were set free.
         let mut unseen = Unseen::default();
         for i in r.marks(&items).into_iter().flatten() {
             unseen.mark(Gain::Item(i));
@@ -491,6 +493,7 @@ impl Save {
         for c in r.marks(&kinds).into_iter().flatten() {
             unseen.mark(Gain::Card(c));
         }
+        cards.freed = r.u8().unwrap_or(0);
         Some(Self {
             ticks,
             map,
@@ -850,8 +853,8 @@ pub(super) mod tests {
             gold: 99,
             flags,
             inventory,
-            cards: Collection(
-                (0..CARD_COUNT)
+            cards: Collection {
+                all: (0..CARD_COUNT)
                     .flat_map(|c| (0..c % 3).map(move |k| (c, k)))
                     .map(|(c, k)| Card {
                         exp: (5 * k) as u8,
@@ -859,8 +862,9 @@ pub(super) mod tests {
                         ..Card::plain(c)
                     })
                     .collect(),
-                false,
-            ),
+                lost: false,
+                freed: 7,
+            },
             hand: heapless::Vec::from_slice(&[(1, 0), (2, 1), (1, 2), (4, 0), (5, 0)]).unwrap(),
             taken: Taken::from_slice(&[
                 (
@@ -917,7 +921,7 @@ pub(super) mod tests {
         assert_eq!(back.journal, save.journal);
         // In an order of their own: best first in each kind.
         let own = |cards: &Collection| {
-            let mut own: std::vec::Vec<Card> = cards.0.to_vec();
+            let mut own: std::vec::Vec<Card> = cards.all.to_vec();
             own.sort_unstable_by_key(|c| (c.card, c.arrows, c.exp));
             own
         };
@@ -1033,9 +1037,12 @@ pub(super) mod tests {
         assert_eq!(new(&changed(0, ITEM_IDS[3], ITEM_IDS[9])), [5, 8]);
         assert_eq!(new(&changed(0, ITEM_IDS[5], ITEM_IDS[0])), [0, 8]);
         assert_eq!(new(&changed(0, ITEM_IDS[5], "gone")), [8]);
-        // Without the marks: a byte for the items, more for the cards.
+        // Without what cards set free are worth, a byte; without the marks
+        // before it: a byte for the items, more for the cards.
+        let old = changed(1, ITEM_IDS[3], ITEM_IDS[3]);
+        assert_eq!((new(&old), old.cards.freed), (std::vec![5, 8], 0));
         let kinds = (save.cards.counts().iter()).filter(|&&n| n > 0).count();
-        let old = changed(1 + kinds.div_ceil(8), ITEM_IDS[3], ITEM_IDS[3]);
+        let old = changed(2 + kinds.div_ceil(8), ITEM_IDS[3], ITEM_IDS[3]);
         assert_eq!(new(&old), []);
         assert_eq!(old.inventory, save.inventory);
         assert_eq!(old.journal.favours, save.journal.favours);
@@ -1049,15 +1056,12 @@ pub(super) mod tests {
         save.flags = core::array::from_fn(|f| !FLAG_NAMES[f].starts_with("here:"));
         save.inventory = [99; ITEM_COUNT];
         // As many cards as there's room for, each of its own.
-        save.cards = Collection(
-            (0..crate::cards::MAX_CARDS)
-                .map(|i| Card {
-                    exp: i as u8,
-                    ..Card::plain(i % CARD_COUNT)
-                })
-                .collect(),
-            false,
-        );
+        save.cards.all = (0..crate::cards::MAX_CARDS)
+            .map(|i| Card {
+                exp: i as u8,
+                ..Card::plain(i % CARD_COUNT)
+            })
+            .collect();
         save.hand = heapless::Vec::from_slice(&[(0, 0); HAND]).unwrap();
         let won = (0, Card::plain(0));
         save.taken = core::iter::repeat_n(won, crate::duel::TAKEN).collect();

@@ -823,6 +823,22 @@ buys nothing.
 Map. Opens the Cards to give cards away, each for its strength in Scales,
 asked first; the script waits until they're closed.
 
+## `pay-freed`
+
+```
+(pay-freed)
+```
+
+Map. Gives the Scales that cards set free are worth, those there was no
+room for in the Cards, as many as fit in the bag; the rest stay owed. Ask
+`(freed-cards)` before.
+
+```lisp
+(when (freed-cards)
+  (say "These came by themselves. Yours?")
+  (pay-freed))
+```
+
 ## `stance`
 
 ```
@@ -1532,6 +1548,8 @@ Map:
 - `(won)`, `(lost)`: the last `fight` or `cards`; running away is neither.
 - `(enough-cards)`: the Cards and a hand's worth to play.
 - `(all-cards)`: every card there is.
+- `(freed-cards)`: cards were set free that `(pay-freed)` hasn't paid for,
+  and there's room for some Scales.
 - `(has-card card)`: at least one of `card` in the Cards; of each, if
   there's more than one.
 

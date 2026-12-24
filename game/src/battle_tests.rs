@@ -256,7 +256,7 @@ fn overkills() {
     battle.take_drops(&mut bag, &mut cards);
     assert_eq!(
         cards
-            .0
+            .all
             .iter()
             .map(|c| c.level())
             .collect::<std::vec::Vec<_>>(),

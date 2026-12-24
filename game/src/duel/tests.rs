@@ -32,7 +32,10 @@ const X: Buttons = Buttons { x: true, ..NONE };
 /// Cards as they come: `n` of each of `kinds`.
 fn plain(kinds: &[usize], n: usize) -> Collection {
     let cards = kinds.iter().flat_map(|&c| [Card::plain(c)].repeat(n));
-    Collection(cards.collect(), false)
+    Collection {
+        all: cards.collect(),
+        ..Collection::default()
+    }
 }
 
 /// Two of each of the first cards.
@@ -93,7 +96,7 @@ fn which_of_a_kind() {
     // A game played, not friendly: a point each, more for what they
     // turned; the one a point short of a level up sparkles with it.
     let mut owned = owned;
-    owned.0[1].exp = cards::LEVELS[0] - 1;
+    owned.all[1].exp = cards::LEVELS[0] - 1;
     let mut duel = Duel::new(&[5, 6, 7, 8, 9], &[], (0, 0, 0), KEEPS, &owned, &[], 4);
     play_out(&mut duel, &owned);
     let levelled =
@@ -258,7 +261,7 @@ fn picking_a_hand() {
         duel.theirs.iter().all(|p| p.card == unique),
         "nothing to play"
     );
-    owned.0.retain(|c| c.card != unique);
+    owned.all.retain(|c| c.card != unique);
     let played = (1..20).any(|seed| {
         let duel = Duel::new(&deck, &[], (0, 0, 0), FRIENDLY, &owned, &[], seed);
         duel.theirs.iter().any(|p| p.card == unique)

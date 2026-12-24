@@ -124,7 +124,7 @@ fn a_game_of_cards_from_a_script() {
     game.inventory[assets::CARD_CASE] = 1;
     game.cards.set(0, 5);
     // A point short of a level each.
-    for card in &mut game.cards.0 {
+    for card in &mut game.cards.all {
         card.exp = cards::LEVELS[0] - 1;
     }
     tap(&mut game, A);
@@ -154,7 +154,7 @@ fn a_game_of_cards_from_a_script() {
     }
     // Each played a game: a point each, more for each card it turned;
     // up a level, each with a note.
-    let played = game.cards.0.iter().chain(game.taken.iter().map(|t| &t.1));
+    let played = game.cards.all.iter().chain(game.taken.iter().map(|t| &t.1));
     assert!(played.filter(|c| c.card == 0).all(|c| c.level() == 1));
     let level = |n: &Note| matches!(n, Note::Line(text, ..) if text.contains("level 1, strength"));
     assert!(game.notes.iter().any(level), "{:?}", game.notes);
@@ -288,7 +288,12 @@ fn too_many_cards_and_some_go_free() {
     assert!(game.give.is_none());
     assert_eq!(game.cards.count(0) as usize, cards::KEPT - 1);
     assert_eq!(game.cards.count(1), 1);
-    assert_eq!(game.inventory[assets::SCALE], 0);
+    // Paid for later, see `(pay-freed)`.
+    let worth = cards::Card::plain(0).strength();
+    assert_eq!(
+        (game.inventory[assets::SCALE], game.cards.freed),
+        (0, worth)
+    );
 }
 
 /// A card with no room at all for it is lost: a trap says so.
@@ -336,7 +341,7 @@ fn cards_change_hands() {
     use cards::{Card, Side};
     // The player's at `i`, lost; theirs, `card`, won.
     let lost = |game: &Game, i: usize| {
-        let p = game.cards.0[i].placed(Side::You, i as u8);
+        let p = game.cards.all[i].placed(Side::You, i as u8);
         duel::Outcome::Lost(Some(p))
     };
     let won = |card: Card| duel::Outcome::Won(Some(card.placed(Side::Them, cards::Placed::NONE)));
@@ -361,7 +366,7 @@ fn cards_change_hands() {
     end(&mut game, won(plain));
     assert_eq!(game.taken.len(), 1, "won back what wasn't theirs");
     end(&mut game, won(levelled));
-    assert_eq!(game.cards.0.last(), Some(&levelled));
+    assert_eq!(game.cards.all.last(), Some(&levelled));
     assert!(game.taken.is_empty(), "won back");
     assert_eq!(game.notes.back(), Some(&Note::Got(Gain::Card(0), 1)));
     // Full: the oldest one the player still has goes, not the oldest.

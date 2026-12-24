@@ -40,7 +40,7 @@ impl Game {
     pub fn update(&mut self, input: Buttons) {
         self.tick = self.tick.wrapping_add(1);
         // A card that came with no room for it: lost. To think about.
-        if core::mem::take(&mut self.cards.1) {
+        if core::mem::take(&mut self.cards.lost) {
             let _ = self.traps.push("cards: no room for another, it's lost");
         }
         // What the last tick brought; bought or taken off, it's no news.
@@ -141,7 +141,7 @@ impl Game {
             && self.notes.is_empty()
             && self.fishing.is_none()
             && !locked
-            && let Some(last) = self.cards.0.last()
+            && let Some(last) = self.cards.all.last()
         {
             self.give = Some(case::Giving::free(usize::from(last.card)));
             self.play(Sfx::Open);

@@ -18,6 +18,10 @@
     (errand snake "Snake's cards" card-case "The snake pays for cards, in scales.")))
 (on interact
   (face player)
+  ; Cards the player set free, having too many, end up here.
+  (when (freed-cards)
+    (say "Some cards crawled in here by themselves. Yours, by the smell. I pay for cards, sss.")
+    (pay-freed))
   ; A full row of the Cards, once each (cards.lisp says for how much), as
   ; long as the bag holds that many more scales.
   (each-row

@@ -1064,6 +1064,10 @@ impl<'a> Compiler<'a> {
                 arity(0..=0)?;
                 self.ops.push(Op::GiveCards);
             }
+            "pay-freed" => {
+                arity(0..=0)?;
+                self.ops.push(Op::PayFreed);
+            }
             "clouds" => {
                 arity(1..=1)?;
                 self.ops.push(Op::Clouds(int(&args[0], 0..=4)? as u8));
@@ -1750,6 +1754,13 @@ impl<'a> Compiler<'a> {
             }
             ("enough-cards", []) => {
                 self.ops.push(Op::JumpIfCards {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("freed-cards", []) => {
+                self.ops.push(Op::JumpIfFreed {
                     value: when,
                     target,
                 });

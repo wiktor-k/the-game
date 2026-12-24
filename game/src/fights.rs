@@ -411,7 +411,7 @@ impl Game {
         // one, or all after a perfect game, as they are.
         // A note for each that went up a level, and how strong it is now.
         for &(id, exp) in duel.gains() {
-            let Some(card) = self.cards.0.get_mut(usize::from(id)) else {
+            let Some(card) = self.cards.all.get_mut(usize::from(id)) else {
                 continue;
             };
             let was = card.level();

@@ -101,7 +101,7 @@ impl Battle {
         (skill, progress): (usize, Option<Progress>),
         (cards, card): (&mut cards::Collection, usize),
     ) -> Option<Sfx> {
-        let monster = Stats::called(&party[member], cards.0[card])?;
+        let monster = Stats::called(&party[member], cards.all[card])?;
         let price = party[member].price(skill, progress);
         self.pay(party, member, price);
         if self.fizzles(skill, progress) {

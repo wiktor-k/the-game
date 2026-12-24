@@ -2,6 +2,7 @@
 //! build time: what a script waits for, and its ops, one after another.
 
 use super::*;
+use crate::assets::{ITEMS, SCALE};
 
 /// Walking speed in sub-pixels per tick, a stroll; and running speed, as
 /// fast as the party runs.
@@ -453,6 +454,12 @@ impl Npc {
                         thread.pc = target;
                     }
                 }
+                Op::JumpIfFreed { value, target } => {
+                    let room = ITEMS[SCALE].most > world.inventory[SCALE];
+                    if (room && world.cards.freed > 0) == value {
+                        thread.pc = target;
+                    }
+                }
                 Op::EndBattle => {}
                 Op::Trigger(event) => {
                     if world.events.push(event).is_err() {
@@ -894,6 +901,12 @@ impl Npc {
                     }
                     *world.giving = true;
                     thread.wait = Wait::Giving;
+                }
+                Op::PayFreed => {
+                    let room = ITEMS[SCALE].most.saturating_sub(world.inventory[SCALE]);
+                    let paid = world.cards.freed.min(room);
+                    world.inventory[SCALE] += paid;
+                    world.cards.freed -= paid;
                 }
                 Op::Pose(pose) => *world.pose = pose,
                 Op::Clouds(n) => world.weather.set_clouds(n),

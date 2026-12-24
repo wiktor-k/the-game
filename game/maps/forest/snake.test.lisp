@@ -18,6 +18,21 @@
   (answer "{leave}")
   (expect (= (count scale) 14)))
 
+(test "a card set free finds its way here, once"
+  (set met-snake)
+  (at snake)
+  (give card-case (mouse-card 99) (slime-card 99) (bat-card 43))
+  (expect (up giving))
+  ; A bat, a copy of it, Yes.
+  (press a) (press a) (press up) (press a)
+  (interact)
+  (expect (said "by themselves"))
+  (answer "{leave}")
+  (expect (= (count scale) 2))
+  (interact)
+  (expect (not (said "by themselves")))
+  (answer "{leave}"))
+
 (test "a game of cards only with 20 scales to show"
   (give card-case (scale 19) (bear-card 5))
   (set met-snake)

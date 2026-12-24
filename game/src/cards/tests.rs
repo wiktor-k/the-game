@@ -220,7 +220,7 @@ fn best_first() {
     let order: std::vec::Vec<Card> = cards
         .of(1)
         .iter()
-        .map(|&i| cards.0[usize::from(i)])
+        .map(|&i| cards.all[usize::from(i)])
         .collect();
     assert_eq!(order, [best, two, more, plain]);
     assert_eq!(cards.best(1), Some(best));

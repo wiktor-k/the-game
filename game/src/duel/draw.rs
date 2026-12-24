@@ -168,7 +168,7 @@ impl Duel {
         let Some(p) = self.board.card(at) else {
             return false;
         };
-        let theirs = |&i: &u8| owned.0[usize::from(i)].level() == p.level();
+        let theirs = |&i: &u8| owned.all[usize::from(i)].level() == p.level();
         !owned.of(usize::from(p.card)).iter().any(theirs)
     }
 

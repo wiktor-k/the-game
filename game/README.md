@@ -881,7 +881,8 @@ level: once the game's over, a card that went up one sparkles on the
 board, its new pip there, and a note after the game says so. The player keeps `KEPT` (240):
 past that, wherever the last came from, the Cards open once it's told, and
 don't close till enough were set free, a spare one at a time
-(`Giving::free`). There's room for `MAX_CARDS` (255) meanwhile; one more is
+(`Giving::free`), their worth in Scales kept (`Collection::freed`) for a
+script's `(pay-freed)`, the snake's. There's room for `MAX_CARDS` (255) meanwhile; one more is
 lost, and traps.
 Opponents play their own of each card in their deck: from `WINDOW` (6)
 of it, weakest first whatever the order it's listed in, moving a card

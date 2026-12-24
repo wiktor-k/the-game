@@ -83,6 +83,12 @@ pub enum Op {
         value: bool,
         target: u16,
     },
+    /// Jump to `target` if there being Scales to pay for cards set free,
+    /// and room for some, equals `value`.
+    JumpIfFreed {
+        value: bool,
+        target: u16,
+    },
     /// A monster's: the battle is over, nobody won.
     EndBattle,
     /// Every NPC on the map with an `(on event name …)` runs it: right
@@ -239,6 +245,9 @@ pub enum Op {
     ScaleShop(&'static [(u16, u16)]),
     /// Opens the Cards to give them away, each for its strength in Scales.
     GiveCards,
+    /// Gives the Scales the cards set free are worth, as many as fit in the
+    /// bag; the rest stay owed.
+    PayFreed,
     /// The party stands in a pose on the map, `None` as usual.
     Pose(Option<Pose>),
     /// The NPC itself stands in a pose, `None` as usual.
@@ -437,6 +446,7 @@ impl Op {
             | Op::JumpIfPicked { target, .. }
             | Op::JumpIfCards { target, .. }
             | Op::JumpIfAllCards { target, .. }
+            | Op::JumpIfFreed { target, .. }
             | Op::JumpIfWon { target, .. }
             | Op::JumpIfLost { target, .. }
             | Op::JumpIfOn { target, .. }

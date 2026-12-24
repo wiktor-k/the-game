@@ -306,8 +306,8 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                     path.takes = true;
                 }
                 Op::Take(..) | Op::TakeGold(_) | Op::TakePicked => path.takes = true,
-                // Cards for scales, on the giving screen.
-                Op::GiveCards => {
+                // Cards for scales, on the giving screen or set free.
+                Op::GiveCards | Op::PayFreed => {
                     path.gains.push(Gain::Item(assets::SCALE as u16));
                     path.takes = true;
                 }
@@ -446,6 +446,7 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 Op::JumpIfWon { target, .. }
                 | Op::JumpIfCards { target, .. }
                 | Op::JumpIfAllCards { target, .. }
+                | Op::JumpIfFreed { target, .. }
                 | Op::JumpIfLost { target, .. }
                 | Op::JumpIfOn { target, .. }
                 | Op::JumpIfOver { target, .. }
