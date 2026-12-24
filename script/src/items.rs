@@ -59,7 +59,8 @@ pub struct Item {
     /// A rod, an accessory whose slot takes only bait, `(accessory
     /// (bait))`.
     pub rod: bool,
-    /// Gear only some can wear, `(only …)`.
+    /// Gear only some can wear, or a scroll only some can learn from,
+    /// `(only …)`.
     pub only: Option<Only>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into, by id.
@@ -85,6 +86,15 @@ pub enum Only {
 }
 
 impl Only {
+    /// As `(only …)` names them.
+    fn named(who: &str) -> Self {
+        match who {
+            "girls" => Only::Girls,
+            "boys" => Only::Boys,
+            id => Only::One(id.to_owned()),
+        }
+    }
+
     /// Whether `character` can wear it.
     pub fn fits(&self, character: &Character) -> bool {
         match self {
@@ -201,7 +211,8 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  (bad (leak n)) or (bad (speed -n)) (or attack, defense) and \
                  (purifies scroll), for one giving more AP, (ap-times n), for one \
                  that teaches, what it gives in an accessory, (passive what), hp n, mp n, \
-                 resist element, mirror n, boost name or scan, for what heals, \
+                 resist element, mirror n, boost name or scan, for one only some can learn \
+                 from, (only character, girls or boys), for what heals, \
                  (boost haste|guard|power|regen|focus), and for bait, (bait) or (bait big); \
                  and (most n), how many the bag holds, 250 at most"
             )
@@ -212,7 +223,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
         let (mut price, mut boost, mut teaches, mut cursed) = (None, None, None, None);
         let (mut most, mut gives) = (99, Vec::new());
         let (mut bad, mut purifies, mut ap_times, mut passive) = (None, None, None, None);
-        let (mut empty, mut bait) = (false, None);
+        let (mut empty, mut bait, mut only_scroll) = (false, None, None);
         for option in rest {
             match form(option)? {
                 ("bait", [], _) if bait.is_none() => bait = Some(Bait::Any),
@@ -220,6 +231,9 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                     bait = Some(Bait::Big);
                 }
                 ("price", [n], _) if price.is_none() => price = Some(int(n, 1..=9999)? as u16),
+                ("only", [who], _) if only_scroll.is_none() => {
+                    only_scroll = Some(Only::named(symbol(who)?));
+                }
                 ("most", [n], _) => most = int(n, 1..=250)? as u8,
                 ("teaches", [skill], _) if teaches.is_none() => {
                     teaches = Some(symbol(skill)?.to_owned());
@@ -389,11 +403,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 (slots, rod) = (1, true);
                             }
                             (_, ("only", [who], _)) if only.is_none() => {
-                                only = Some(match symbol(who)? {
-                                    "girls" => Only::Girls,
-                                    "boys" => Only::Boys,
-                                    id => Only::One(id.to_owned()),
-                                });
+                                only = Some(Only::named(symbol(who)?));
                             }
                             (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
                                 if !scrolls.is_empty() && burned.is_empty() =>
@@ -467,6 +477,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                 "line {line}: only a scroll is dark, bad or gives more AP"
             ));
         }
+        if only_scroll.is_some() && effect != Effect::Scroll {
+            return Err(format!(
+                "line {line}: gear has its (only …) inside; only a scroll has it after"
+            ));
+        }
         if passive.is_some() && teaches.is_none() {
             return Err(format!(
                 "line {line}: only a scroll that teaches has a (passive …)"
@@ -506,7 +521,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
             catches,
             bait,
             rod,
-            only,
+            only: only.or(only_scroll),
             bad,
             purifies,
             burned,

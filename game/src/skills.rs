@@ -117,7 +117,7 @@ const SHARED: u32 = 75;
 /// from the opposite one, and casting it; and how far it goes.
 const AFFINITY_STEP: i8 = 10;
 pub const CAST_STEP: i8 = 1;
-const MAX_AFFINITY: i8 = 50;
+pub(crate) const MAX_AFFINITY: i8 = 50;
 /// A spell being learnt, at progress p from 0 to 1: MP × (2 − p), power ×
 /// (½ + ½p), success (40 + 60p)%.
 const FIRST_SUCCESS: u32 = 40;
@@ -389,6 +389,7 @@ impl Stats {
                 | Kind::Steal
                 | Kind::Scan
                 | Kind::Card
+                | Kind::Call
                 | Kind::Redeem { .. }
                 | Kind::Reveal { .. }
                 | Kind::Double { .. }
@@ -482,10 +483,10 @@ impl Stats {
         })
     }
 
-    /// Whether `scroll` may go in their weapon's free slot: a dark one in it
-    /// keeps leaf scrolls out.
+    /// Whether `scroll` may go in their weapon's free slot: one only for
+    /// others doesn't, and a dark one in it keeps leaf scrolls out.
     pub fn takes(&self, scroll: usize) -> bool {
-        !leafy(scroll) || self.curses().next().is_none()
+        ITEMS[scroll].fits(self.character) && (!leafy(scroll) || self.curses().next().is_none())
     }
 
     /// Puts `scroll` in slot `n` (or nothing), taking out what was there,
@@ -684,6 +685,7 @@ impl Stats {
             Kind::Steal
             | Kind::Scan
             | Kind::Card
+            | Kind::Call
             | Kind::Redeem { .. }
             | Kind::Reveal { .. }
             | Kind::Boost(_) => 100,

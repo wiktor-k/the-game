@@ -5,6 +5,7 @@
 
 pub use defs::{Affinity, Pose};
 
+mod call;
 mod draw;
 mod foes;
 mod looks;
@@ -26,18 +27,18 @@ use crate::{
     actor::{Dir, Sprite},
     anim::{Beat, Fx, Part, Play},
     assets::{
-        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_HEAL, ANIM_MIRROR, ANIM_REFLECT, ANIM_REVIVE,
-        ANIM_SLASH, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS, CHARACTERS, CONSUMABLES,
-        EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES, FX_SMOKE, ITEM_COUNT,
-        ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL, SKILL_COUNT, SKILLS, SLEEPY, SONGS,
-        SPELL_ANIMS, Sfx, Sheet,
+        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_HEAL, ANIM_MIRROR, ANIM_REFLECT,
+        ANIM_REVIVE, ANIM_SLASH, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS, CHARACTERS,
+        CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN, EMOTES,
+        FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL, SKILL_COUNT,
+        SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
     },
     cards, case,
     dialogue::lines,
     flute::{self, SongEffect},
     items::{
-        self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Passive, Slot, Spell, Stat,
-        boost_icon,
+        self, Boost, Effect, Gain, MAX_PARTY, Message, Party, Passive, SLOTS, Slot, Spell, Stat,
+        Stats, boost_icon,
     },
     menu::{Action, Menu},
     npc::{Aim as Aimed, Npc, Num, Op},
@@ -549,6 +550,9 @@ enum Impact {
     Vanish,
     /// Monsters changed or come, there from its `(hit)` on.
     Appear,
+    /// A monster called and whoever called it trade places at its `(hit)`,
+    /// see [`Battle::trade_places`].
+    Trade,
 }
 
 impl Impact {
@@ -668,6 +672,8 @@ enum Phase {
     Flute,
     /// Redeeming a card with Card★, this skill, with `Battle::redeeming`.
     Redeem(usize),
+    /// Picking who to call with Call, this skill, with `Battle::calling`.
+    Call(usize),
     /// Who gets the item: one of the party, or a monster that does
     /// something with it.
     ItemTarget {
@@ -707,6 +713,8 @@ enum Command {
     Skill,
     Defend,
     Use,
+    /// A monster called goes home, whoever called it back.
+    Return,
 }
 
 impl Command {
@@ -716,6 +724,7 @@ impl Command {
             Command::Skill => "Skill",
             Command::Defend => "Defend",
             Command::Use => "Use",
+            Command::Return => "Return",
         }
     }
 }
@@ -727,6 +736,14 @@ const ALL_COMMANDS: [Command; 4] = [
     Command::Use,
 ];
 const NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Use];
+/// A monster called's: it doesn't use the bag.
+const CALLED: [Command; 4] = [
+    Command::Attack,
+    Command::Skill,
+    Command::Defend,
+    Command::Return,
+];
+const CALLED_NO_SKILL: [Command; 3] = [Command::Attack, Command::Defend, Command::Return];
 
 /// Those of the party standing, a bit each.
 fn standing(party: &Party) -> u8 {
@@ -736,9 +753,12 @@ fn standing(party: &Party) -> u8 {
 
 /// What party member `m` can do: Skill only with a spell to cast.
 fn commands(party: &Party, m: usize) -> &'static [Command] {
-    match skill_list(party, m).is_empty() {
-        true => &NO_SKILL,
-        false => &ALL_COMMANDS,
+    let called = party[m].called.is_some();
+    match (skill_list(party, m).is_empty(), called) {
+        (true, false) => &NO_SKILL,
+        (false, false) => &ALL_COMMANDS,
+        (true, true) => &CALLED_NO_SKILL,
+        (false, true) => &CALLED,
     }
 }
 
@@ -881,6 +901,10 @@ pub struct Battle {
     /// The item picker, while choosing an item and who gets it.
     items: Option<Menu>,
     redeeming: Option<case::Redeeming>,
+    calling: Option<case::Calling>,
+    /// Whoever isn't on the field, and whose place it is: who called a
+    /// monster, while it's there; or the monster, till it's come.
+    away: Option<(usize, Stats)>,
     /// Monsters to come into the battle, see [`Battle::join`].
     summons: heapless::Vec<Summon, MAX_ENEMIES>,
     /// The first NPC made for one, all of them gone when it's over.
@@ -954,6 +978,8 @@ impl Battle {
             music: None,
             items: None,
             redeeming: None,
+            calling: None,
+            away: None,
             summons: heapless::Vec::new(),
             summoned_from: None,
             using: None,
@@ -1148,10 +1174,13 @@ impl Battle {
     }
 
     /// Whether `skill` can be used here, the MP aside: Card only with the
-    /// Cards, to keep a card in.
+    /// Cards, to keep a card in; and Call, one monster at a time.
     fn allows(&self, skill: usize) -> bool {
-        let card = matches!(SKILLS[skill].kind, Kind::Card | Kind::Redeem { .. });
-        !card || self.cards
+        match SKILLS[skill].kind {
+            Kind::Card | Kind::Redeem { .. } => self.cards,
+            Kind::Call => self.cards && self.away.is_none(),
+            _ => true,
+        }
     }
 
     /// Who a spell cast by `caster` at party member `m` lands on: behind a
@@ -1402,6 +1431,20 @@ impl Battle {
         let _ = self.message.write_fmt(args);
     }
 
+    /// Whether `skill`, `progress` along being learnt, fizzles this time:
+    /// that says so, the turn gone.
+    fn fizzles(&mut self, skill: usize, progress: Option<Progress>) -> bool {
+        if self.roll() % 100 < skills::success(progress) {
+            return false;
+        }
+        match SKILLS[skill].kind {
+            Kind::Tech(..) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
+            _ => self.say(format_args!("The spell fizzles!")),
+        }
+        self.phase = Phase::Show(SHOW_TICKS);
+        true
+    }
+
     /// `member` casts `skill` at `target`: its MP used, and if it doesn't
     /// fizzle (while it's being learnt it may), the spell or the healing.
     fn cast(
@@ -1423,12 +1466,7 @@ impl Battle {
         let stats = &mut party[member];
         let (price, power) = (stats.price(skill, progress), stats.power(skill, progress));
         self.pay(party, member, price);
-        if self.roll() % 100 >= skills::success(progress) {
-            match SKILLS[skill].kind {
-                Kind::Tech(..) => self.say(format_args!("{} misses!", SKILLS[skill].name)),
-                _ => self.say(format_args!("The spell fizzles!")),
-            }
-            self.phase = Phase::Show(SHOW_TICKS);
+        if self.fizzles(skill, progress) {
             return Some(Sfx::Denied);
         }
         self.practising = Some((member, skill));
@@ -1879,6 +1917,9 @@ impl Battle {
         };
         let (turn, rank) = (self.turn, self.pending_rank(party));
         let result = self.play_phase(pressed, member, party, inventory, cards, gold, npcs);
+        if result.0 != Outcome::Fighting {
+            self.all_back(party);
+        }
         // Chosen: their next turn comes after what it was, by its rank.
         if let Some(rank) = rank
             && self.turn == turn
@@ -1904,9 +1945,10 @@ impl Battle {
         match self.phase {
             Phase::Command(cursor) => Some(match commands(party, m).get(cursor)? {
                 Command::Attack | Command::Skill => NORMAL_RANK,
-                Command::Defend | Command::Use => QUICK_RANK,
+                Command::Defend | Command::Use | Command::Return => QUICK_RANK,
             }),
             Phase::Skill(cursor) => skill_list(party, m).get(cursor).map(|&(s, ..)| skill(s)),
+            Phase::Call(s) => Some(skill(s)),
             Phase::SkillTarget { skill: s, .. } | Phase::Target { skill: Some(s), .. } => {
                 Some(skill(s))
             }
@@ -1957,9 +1999,12 @@ impl Battle {
                 if cursor != before {
                     sound = Some(Sfx::Cursor);
                 }
-                if pressed.a {
+                if pressed.a && commands[cursor] == Command::Return {
+                    sound = Some(self.send_home(member));
+                } else if pressed.a {
                     sound = Some(Sfx::Cursor);
                     self.phase = match commands[cursor] {
+                        Command::Return => self.phase,
                         Command::Attack => Phase::Target {
                             enemy: self.targets().next().unwrap_or(0),
                             item: None,
@@ -1993,6 +2038,9 @@ impl Battle {
                     } else if let Kind::Redeem { .. } = SKILLS[skill].kind {
                         self.redeeming = Some(case::Redeeming::default());
                         self.phase = Phase::Redeem(skill);
+                    } else if SKILLS[skill].kind == Kind::Call {
+                        self.calling = Some(case::Calling::default());
+                        self.phase = Phase::Call(skill);
                     } else if let Kind::Reveal { .. } = SKILLS[skill].kind {
                         self.scan_star(party, member, (skill, progress));
                     } else if skills::on_party(skill) {
@@ -2131,6 +2179,22 @@ impl Battle {
                         self.say(format_args!("Got {}.", case::yields(card)));
                         self.phase = Phase::Show(SHOW_TICKS);
                     }
+                }
+            }
+            // A monster by its card; B goes back to the skills.
+            Phase::Call(skill) => {
+                let calling = self.calling.get_or_insert_with(Default::default);
+                let (pick, sfx) = calling.update(pressed, cards);
+                sound = sfx;
+                if pick != case::Pick::Open {
+                    self.calling = None;
+                    self.phase = Phase::Skill(self.skill_cursor(party, member, skill));
+                }
+                if let case::Pick::Card(card) = pick {
+                    let spells = party[member].spells();
+                    let known = spells.iter().find(|&&(s, _)| s == skill);
+                    let known = known.copied().unwrap_or((skill, None));
+                    sound = self.call(party, member, known, (cards, card));
                 }
             }
             Phase::Item => {
@@ -2274,6 +2338,9 @@ impl Battle {
             }
             Phase::Scan(_) => {}
             Phase::Show(ticks) if ticks > 0 => self.phase = Phase::Show(ticks - 1),
+            Phase::Show(_) if let Some(m) = self.leaving(party) => {
+                sound = Some(self.send_home(m));
+            }
             Phase::Show(_) => {
                 // Weak points needn't be beaten.
                 if !self.enemies.iter().any(|e| e.hp > 0 && !e.weak) {
@@ -2357,6 +2424,10 @@ impl Battle {
                     }
                     sound
                 }
+                Impact::Trade => {
+                    self.trade_places(party);
+                    sound
+                }
                 _ => self.strikes(&played, target, part, party, inventory),
             };
             // A Mirror turned it back: that plays now.
@@ -2375,7 +2446,7 @@ impl Battle {
             return sound;
         }
         let blow = match played.impact {
-            Impact::Heal { .. } | Impact::Aid | Impact::Revive | Impact::Appear => {
+            Impact::Heal { .. } | Impact::Aid | Impact::Revive | Impact::Appear | Impact::Trade => {
                 self.phase = self.after_act();
                 return sound;
             }
@@ -2477,6 +2548,10 @@ impl Battle {
                     enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
                     self.popup(self.over(who), damage, Number::Hp);
                 }
+                // One called: half of it.
+                if drain && matches!(who, Fighter::Party(_)) {
+                    self.mend(who, damage.div_ceil(2), party);
+                }
                 Some(sound)
             }
             // It's there to take once.
@@ -2543,7 +2618,8 @@ impl Battle {
             | Impact::Revive
             | Impact::Reflect { .. }
             | Impact::Vanish
-            | Impact::Appear => None,
+            | Impact::Appear
+            | Impact::Trade => None,
         }
     }
 

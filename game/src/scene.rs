@@ -157,6 +157,11 @@ impl Game {
                 return shown.draw(d);
             }
         };
+        // A monster called: as itself, fidgeting.
+        if self.party[m].called.is_some() {
+            shown.sprite = self.party[m].sprite();
+            shown.walk = self.tick / 2 + 1;
+        }
         // Afterimages, dashing, every other tick.
         if self.tick.is_multiple_of(2) {
             for offset in look.trail.into_iter().flatten() {
@@ -182,6 +187,10 @@ impl Game {
         pose: Pose,
         member: &Stats,
     ) -> Result<(), D::Error> {
+        // Monsters have no poses.
+        if member.called.is_some() {
+            return shown.draw(d);
+        }
         let poses = &assets::CHARACTERS[usize::from(member.character)].poses;
         let (column, hand) = match shown.dir {
             Dir::Down => (0, Point::new(13, 12)),

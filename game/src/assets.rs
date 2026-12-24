@@ -16,7 +16,7 @@ use crate::{
     audio::Sound,
     battle::{Affinity, MonsterDef},
     birds::BirdDef,
-    cards::CardDef,
+    cards::{Calls, CardDef},
     flute::{OnMap, SongDef, SongEffect},
     items::{Bad, Bait, Boost, CharacterDef, Curse, Gain, ItemDef, Only, Poses, Spell, Stat},
     journal::ErrandDef,

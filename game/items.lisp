@@ -47,7 +47,8 @@
 ;   the bag. (accessory (bait)) is a fishing rod: its slot holds bait,
 ;   fished with while it's worn. Any gear may be for one character only:
 ;   (only hiro), or for the girls or the boys of party.lisp: (only girls).
-;   scroll: only goes in a weapon's slot, to learn its skill.
+;   scroll: only goes in a weapon's slot, to learn its skill; (only hana)
+;   after it, or girls or boys, only in theirs.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
 ; - price: optional; what shops ask for it, and they buy it back for half.
@@ -363,6 +364,11 @@
 (item card-scroll "Card Scroll" "Object/ScrollWritten.png" scroll
   "A blank card, pressed flat."
   (teaches card))
+
+; The shrine's own, for Hana alone: Suzu keeps it (suzu.lisp).
+(item call-scroll "Call Scroll" "Object/ScrollWritten.png" scroll
+  "Names, hundreds of them, no two in the same hand."
+  (teaches call) (only hana))
 
 (item mirror-scroll "Glass Scroll" "Object/ScrollIce.png" scroll
   "It shows your face back."

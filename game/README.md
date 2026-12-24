@@ -124,7 +124,7 @@ as saved), and another what its `(passive …)` in `items.lisp` says:
 | `(boost name)` | Haste | the dish's boost as a battle starts |
 | `(scan)` | Scan | a bar of HP under each monster |
 
-Techniques', Steal's and Card's have none, so they can't be burned into
+Techniques', Steal's, Card's and Call's have none, so they can't be burned into
 one. The Sprout Band (Care, behind the mine's spikes) and the Dew Ring
 (Sap, a secret chest in Ben's house, Scan★ shows it) are such, and those
 found in Shiohama. No accessory has an open slot for one.
@@ -509,6 +509,21 @@ x2", "Onigiri and Apple"); A asks "Redeem Slime for Onigiri and Apple?"
 answer at first, No for a `unique` card, which warns it may be gone for
 good. Not without the MP, or without room in the bag for both.
 
+Call, `(call id "Name" (mp n) (learn n) "About.")` (`battle/call.rs`; the
+Call Scroll teaches it, only to Hana), puts a monster in the caster's
+place by its card, for the rest of a battle. It opens the Cards
+(`case/calling.rs`): those with no `(calls …)` in `cards.lisp` dimmed, and
+those there's only one of, as the last is kept; A on another shows its
+copies, best first, and what comes: its kind's stats and, for each point
+of the copy's strength, 20 HP, 3 ATK, 1 DEF, 2 MP and 5 of affinity more.
+The copy is used up (not if it fizzles, being learnt). The monster acts at
+once, commanded like one of the party but for the bag: Attack, as its kind
+strikes, in the element it absorbs if any, healing it by half if it
+`drains`; the skills its card names; Defend; and Return, a turn. In the
+battle it's the `Stats` in the caster's place (`Stats::called`), theirs
+kept in `Battle::away` till it falls, returns or the battle's over: then
+they're back as they were, and learn from it if it's won.
+
 Mirror, `(spell id "Name" (mirror n) (mp n) (learn n) "About.")` (the
 Glass Scroll teaches it), is ice magic cast at one of the party: for `n`
 of their turns, as Reflect in Final Fantasy, a white ring blinks round
@@ -815,7 +830,9 @@ at the bottom right. A card with `(strength 0)` and no arrows is a
 blocker, half blue half red: put down, it's like the board's rocks, no
 one's, never flipped or counted, so never won or lost, but a perfect game
 takes it with the rest. `(becomes item item)`, after the line about it,
-is what Card★ redeems it for (see Skills); every card has one.
+is what Card★ redeems it for (see Skills); every card has one. `(calls
+monster skill … [drains])`, if there, is who comes when it's called, and
+what they know (see Call, in Skills); not on a `unique` one.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then

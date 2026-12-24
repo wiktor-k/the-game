@@ -31,6 +31,9 @@ pub enum Kind {
     Scan,
     /// Turning a foe into its card, the weaker the likelier: Card.
     Card,
+    /// A monster called by its card into the caster's place, for the rest of
+    /// a battle: Call.
+    Call,
     /// Card skill `of` mastered, beside it: a card redeemed for its two
     /// items (Card★). Never learnt: there once `of` is mastered.
     Redeem { of: usize },

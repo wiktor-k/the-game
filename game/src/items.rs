@@ -9,6 +9,7 @@ use crate::{
         BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS,
         SKILL_COUNT, SKILLS, Sheet,
     },
+    cards::Calls,
     skills::{Kind, MAX_SLOTS, Socketed},
 };
 
@@ -55,7 +56,7 @@ pub struct ItemDef {
     /// A rod: an accessory whose slot takes only bait, which it fishes
     /// with, worn.
     pub rod: bool,
-    /// Gear only some can wear.
+    /// Gear only some can wear, or a scroll only some can learn from.
     pub only: Option<Only>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into.
@@ -331,6 +332,8 @@ pub struct Poses {
 pub struct Stats {
     /// Index into [`CHARACTERS`].
     pub character: u16,
+    /// A monster called into their place, by what: see `battle/call.rs`.
+    pub called: Option<&'static Calls>,
     pub name: &'static str,
     pub hp: u16,
     pub max_hp: u16,
@@ -363,6 +366,7 @@ impl Stats {
         let def = &CHARACTERS[usize::from(character)];
         let mut stats = Self {
             character,
+            called: None,
             name: def.name,
             hp: def.hp,
             max_hp: def.max_hp,
@@ -396,7 +400,10 @@ impl Stats {
             Stat::Attack => self.attack,
             Stat::Defense => self.defense,
             Stat::Speed => self.speed,
-            Stat::Luck => CHARACTERS[usize::from(self.character)].luck,
+            Stat::Luck => match self.monster() {
+                Some(def) => def.luck,
+                None => CHARACTERS[usize::from(self.character)].luck,
+            },
         };
         let worn = self.gear.iter().flatten();
         let gear = worn
@@ -556,7 +563,8 @@ impl Stats {
 
     /// Whether `item` is their favorite food.
     pub fn loves(&self, item: usize) -> bool {
-        CHARACTERS[usize::from(self.character)].favorite == Some(item as u16)
+        self.called.is_none()
+            && CHARACTERS[usize::from(self.character)].favorite == Some(item as u16)
     }
 
     /// How much HP item `item` gives them, before their max cuts it: half
@@ -687,7 +695,9 @@ impl Stats {
             let _ = message.push_str("Keep it for later.");
             return message;
         };
-        if let Effect::Grow(growth, n) = ITEMS[item].effect {
+        if let (Effect::Grow(..), Some(_)) = (ITEMS[item].effect, self.called) {
+            let _ = message.push_str("It would be wasted.");
+        } else if let Effect::Grow(growth, n) = ITEMS[item].effect {
             self.grow(growth, n);
             inventory[item] -= 1;
             let _ = write!(message, "{} +{n} for good!", growth.label());

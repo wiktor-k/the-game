@@ -2,6 +2,10 @@
 //! not found yet as silhouettes, several of a kind as a pile. Under the grid, the
 //! one with the cursor: its name, how many, and a line about it.
 
+mod calling;
+
+pub use calling::{Calling, Pick};
+
 use core::fmt::Write;
 
 use embedded_graphics::{

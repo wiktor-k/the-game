@@ -45,7 +45,8 @@
 ; and revive. A Mirror turning a spell back shows reflect, then the
 ; element's own plays the other way. A monster beaten, or off in smoke, is
 ; gone at the (hit) of vanish; one changed or come is there from the (hit)
-; of appear. On the map, a spell shows its first effect, with its first
+; of appear; one called by its card and who called it trade places at that
+; of call. On the map, a spell shows its first effect, with its first
 ; sound.
 
 (effect slash "Attack/Cut/SpriteSheet.png" 32)
@@ -108,6 +109,7 @@
 (anim reflect (sound ice) (effect shield) (wait))
 (anim vanish (wait 12) (hit) (effect smoke) (wait))
 (anim appear (sound door) (effect smoke) (wait 8) (hit) (wait))
+(anim call (pose cheer) (sound revive) (effect ring) (wait 24) (sound door) (effect smoke) (wait 8) (hit) (wait))
 
 ; Techniques at a line or a zone.
 (anim dash (dash slash) (wait 10) (back))

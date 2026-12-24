@@ -139,9 +139,8 @@ What the game can do that no map or list uses yet, to use where it fits:
   number (the picker keeps spells and items in one slot), so it can be
   true by mistake. Nothing checks that now; keep them apart if needed.
 - Ore: a plot point later (it makes elemental scrolls; an empire wants it).
-- A simulator for balance: plays the game (prices, cooking, planting,
-  AP, battles: spell, technique and mastery numbers) to show what a change
-  does; records playthroughs to look at.
+- `just balance` plays fights and shops: cooking, planting, mastering and
+  Call aren't in it.
 - Vibration on the console: a small motor for `AudioEvent::buzz`.
 
 - Skills that raise the chance of rare drops like the ? Seed.

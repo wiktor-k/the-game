@@ -1503,11 +1503,15 @@ pub fn casts(
                         Kind::Spell(..) | Kind::Sap(_) | Kind::Tech(..) | Kind::Steal | Kind::Card
                     ) || matches!(kind, Kind::Star { .. }) && !skills::heals(skill)
                 }
-                // Techniques, Card and mastered skills beside their plain
+                // Techniques, Card, Call and mastered skills beside their plain
                 // ones are for battles (Card★ from the Skills tab).
                 false => !matches!(
                     kind,
-                    Kind::Tech(..) | Kind::Star { .. } | Kind::Card | Kind::Redeem { .. }
+                    Kind::Tech(..)
+                        | Kind::Star { .. }
+                        | Kind::Card
+                        | Kind::Call
+                        | Kind::Redeem { .. }
                 ),
             };
             if progress.is_none() && listed {

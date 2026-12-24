@@ -100,7 +100,7 @@ fn arena_with(
     }))
 }
 
-const A: Buttons = Buttons {
+pub(crate) const A: Buttons = Buttons {
     a: true,
     up: false,
     down: false,
@@ -114,7 +114,7 @@ const A: Buttons = Buttons {
 };
 
 /// A game standing right next to the monster, the battle started.
-fn fight(monster: u16) -> Game {
+pub(crate) fn fight(monster: u16) -> Game {
     let mut game = Game::with_map(Map::new(arena(monster)), Point::new(46, 46));
     game.update(Buttons::default());
     assert!(
@@ -1527,18 +1527,18 @@ fn lifting_a_curse() {
 }
 
 /// Presses `inputs` in turn, a tick apart.
-fn press_all(game: &mut Game, inputs: &[Buttons]) {
+pub(crate) fn press_all(game: &mut Game, inputs: &[Buttons]) {
     for &input in inputs {
         game.update(input);
         game.update(Buttons::default());
     }
 }
 
-const DOWN: Buttons = Buttons {
+pub(crate) const DOWN: Buttons = Buttons {
     down: true,
     ..PRESS_NONE
 };
-const B: Buttons = Buttons {
+pub(crate) const B: Buttons = Buttons {
     b: true,
     ..PRESS_NONE
 };
@@ -3286,7 +3286,7 @@ fn losing_brings_up_the_load_screen() {
 }
 
 /// Plays turns with `inputs` on the party's, until `done`.
-fn fight_until(game: &mut Game, inputs: &[Buttons], done: impl Fn(&Game) -> bool) {
+pub(crate) fn fight_until(game: &mut Game, inputs: &[Buttons], done: impl Fn(&Game) -> bool) {
     for _ in 0..5000 {
         if done(game) {
             return;
@@ -3509,7 +3509,7 @@ const DEFEND: [Buttons; 3] = [
     A,
 ];
 
-fn skill_index(id: &str) -> usize {
+pub(crate) fn skill_index(id: &str) -> usize {
     assets::SKILL_IDS.iter().position(|&s| s == id).unwrap()
 }
 

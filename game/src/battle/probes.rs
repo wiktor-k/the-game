@@ -370,4 +370,22 @@ impl Battle {
     pub fn set_sure_statuses(&mut self, sure: bool) {
         self.sure_statuses = sure;
     }
+
+    /// Whether the Cards are open to call from.
+    #[cfg(test)]
+    pub fn calling(&self) -> bool {
+        matches!(self.phase, Phase::Call(_))
+    }
+
+    /// Puts the cursor there on `card`.
+    #[cfg(test)]
+    pub fn call_from(&mut self, card: usize) {
+        self.calling.as_mut().unwrap().grid.cursor = card;
+    }
+
+    /// The battle's over, nobody having won.
+    #[cfg(test)]
+    pub fn break_off(&mut self) {
+        self.phase = Phase::Ending(0);
+    }
 }

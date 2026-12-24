@@ -24,6 +24,12 @@
 ; - About it: a line shown in the Cards.
 ; - (becomes item item): the two items Card★ redeems it for, the same twice
 ;   or two; every card has them.
+; - (calls monster skill … [drains]): optional, who comes when it's called
+;   (skills.lisp's call): one of monsters.lisp's, in the caster's place till
+;   the battle's over, it falls or it's sent home, stronger by the card's
+;   strength, the card used up. It takes two of a kind, so none that's
+;   unique. It strikes as its kind does, in the element it absorbs if any,
+;   healed by half of it if it drains, and knows the skills named.
 ; - unique: optional, one of a kind. Once the player has one, opponents
 ;   don't play it, so there's never two; unless they won it from the
 ;   player, to be won back.
@@ -32,46 +38,46 @@
 (row small (scales 14)
   (card mouse-card "Mouse" "Mouse" (strength 1) (arrows e s)
     "Small, and quick to run."
-    (becomes apple apple))
+    (becomes apple apple) (calls mouse steal))
   (card slime-card "Slime" "Slime" (strength 1) (arrows n e)
     "Sticky, but harmless."
-    (becomes onigiri apple))
+    (becomes onigiri apple) (calls slime))
   (card larva-card "Larva" "Larva" (strength 1) (arrows s w)
     "It wriggles."
-    (becomes worms worms))
+    (becomes worms worms) (calls larva))
   (card mushroom-card "Mushroom" "Mushroom" (strength 2) (arrows n s)
     "Don't eat it."
-    (becomes ginseng onigiri))
+    (becomes ginseng onigiri) (calls mushroom heal))
   (card bat-card "Bat" "BlueBat" (strength 2) (arrows ne nw)
     "Flaps about in the dark, high over falling rocks."
-    (becomes smoke-bomb apple)))
+    (becomes smoke-bomb apple) (calls bat drains)))
 
 ; Middling: of the mine and the woods.
 (row dark (scales 30)
   (card spider-card "Spider" "SpiderRed" (strength 2) (arrows se sw nw)
     "Eight legs, all of them quick."
-    (becomes yakitori smoke-bomb))
+    (becomes yakitori smoke-bomb) (calls spider drains))
   (card snake-card "Snake" "Snake" (strength 3) (arrows n e sw)
     "Hisses at everyone."
-    (becomes egg egg))
+    (becomes egg egg) (calls snake))
   (card owl-card "Owl" "Owl" (strength 3) (arrows ne se sw nw)
     "Wise, they say."
-    (becomes cookie mind-scroll))
+    (becomes cookie mind-scroll) (calls owl haste))
   (card eye-card "Eye" "Eye" (strength 3) (arrows n ne e se)
     "It sees you."
-    (becomes spring-water ice-scroll))
+    (becomes spring-water ice-scroll) (calls eye scan sap))
   (card skull-card "Skull" "Skull" (strength 4) (arrows e s w)
     "It may bite once more. Frost doesn't bother bones."
-    (becomes smoke-bomb life-scroll)))
+    (becomes smoke-bomb life-scroll) (calls skull rock)))
 
 ; Two more of theirs, and the first who play.
 (row home (scales 46)
   (card flam-card "Flam" "Flam" (strength 4) (arrows n e s w)
     "Burns bright, burns out. Feeds on fire."
-    (becomes fire-scroll roast-meat))
+    (becomes fire-scroll roast-meat) (calls flam fire))
   (card racoon-card "Racoon" "Racoon" (strength 3) (arrows n e w nw)
     "Whatever you dropped, it has it now."
-    (becomes honey cookie))
+    (becomes honey cookie) (calls racoon steal))
   (card mom-card "Mom" "Woman" (strength 5) (arrows n e s w nw)
     "Always right."
     unique
@@ -119,10 +125,10 @@
     (becomes sushi spring-water))
   (card octopus-card "Octopus" "GreenOctopus" (strength 4) (arrows ne e se sw nw)
     "An arm for every arrow, and three to spare."
-    (becomes octopus takoyaki))
+    (becomes octopus takoyaki) (calls octopus sap))
   (card mollusc-card "Mollusc" "Mollusc" (strength 5) (arrows n s)
     "Hard to move, harder to open."
-    (becomes kelp wall-scroll))
+    (becomes kelp wall-scroll) (calls mollusc mirror))
   (card captain-card "Mizuki" "NinjaWater" (strength 8) (arrows n ne e se s sw)
     "Captain of the Hayate. Hates waiting."
     unique

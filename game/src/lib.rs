@@ -17,6 +17,8 @@ mod battle_tests;
 mod bench;
 mod birds;
 #[cfg(test)]
+mod call_tests;
+#[cfg(test)]
 mod card_bench;
 mod cards;
 mod case;

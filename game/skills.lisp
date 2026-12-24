@@ -75,6 +75,10 @@
 ;   it's beaten, but leaves no AP, gold or drops, nor does its (on dead …).
 ;   (master n) without more: 100 for each capture.
 ;
+; (call id "Name" (mp n) (learn n) "About.")
+; - a monster by its card, in the caster's place: see (calls …) in
+;   cards.lisp. In battle only, and only with the Cards.
+;
 ; (redeem id "Name" (of card) (mp n) "About.")
 ; - Card mastered, beside it (Card★): redeems a card from the Cards for
 ;   the two items it becomes (cards.lisp). Never learnt: there once the
@@ -163,6 +167,9 @@
 
 (redeem card-star "Card" (of card) (mp 1) (rank 2)
   "Redeems a card for two items.")
+
+(call call "Call" (mp 0) (learn 120)
+  "A monster steps out of its card, and into your place.")
 
 (gain fury "Fury" (attack 3) (learn 100) "Hits harder.")
 (gain wall "Wall" (defense 6) (learn 100) "Shrugs off hits.")

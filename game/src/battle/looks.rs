@@ -62,7 +62,10 @@ impl Battle {
         }
         if let Fighter::Party(m) = who {
             let down = party.get(m).is_some_and(|s| s.hp == 0);
-            if down {
+            if down && party[m].called.is_some() {
+                // A monster called blinks till it's gone.
+                look.visible = (self.tick / 2).is_multiple_of(2);
+            } else if down {
                 look.pose = Pose::Down;
             } else if matches!(self.phase, Phase::Won(_)) {
                 look.pose = Pose::Cheer;
@@ -112,7 +115,7 @@ impl Battle {
             }
         }
         match played.impact {
-            Impact::Heal { .. } | Impact::Aid | Impact::Reflect { .. } => return,
+            Impact::Heal { .. } | Impact::Aid | Impact::Trade | Impact::Reflect { .. } => return,
             Impact::Vanish | Impact::Appear => {
                 if let (true, Fighter::Enemy(e)) = (played.reaches(who), who) {
                     let now = play.hits().next().is_some_and(|(when, _)| t >= when);

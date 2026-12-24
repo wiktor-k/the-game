@@ -256,6 +256,7 @@ impl Battle {
                     }
                     (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
                     (Kind::Card, _) => second.write_str("Its card, likelier weak"),
+                    (Kind::Call, _) => second.write_str("A monster by its card"),
                     (Kind::Redeem { .. }, _) => second.write_str("A card for two items"),
                     _ => write!(second, "Heals {power} HP"),
                 };
@@ -513,10 +514,7 @@ impl Battle {
             for (i, (&(fighter, _), &indent)) in order.iter().zip(&offsets).enumerate() {
                 let y = i as i32 * TAG.height as i32;
                 let (sprite, color) = match fighter {
-                    Fighter::Party(m) => (
-                        Sprite::Character(CHARACTERS[usize::from(party[m].character)].sprite),
-                        PARTY_TAG,
-                    ),
+                    Fighter::Party(m) => (party[m].sprite(), PARTY_TAG),
                     Fighter::Enemy(e) => (self.enemies[e].sprite, ENEMY_TAG),
                 };
                 let doing = matches!(fighter, Fighter::Party(m) if partner.is_some()
@@ -638,6 +636,13 @@ impl Battle {
                     redeeming.draw(d, &area, cards, party[m].mp)?;
                 }
             }
+            Phase::Call(_) => {
+                if let Some(calling) = &self.calling {
+                    let area =
+                        Rectangle::new(Point::new(2, 2), size.saturating_sub(Size::new(4, 4)));
+                    calling.draw(d, &area, cards)?;
+                }
+            }
             _ => {}
         }
         // A monster that does something with the item: its name.
@@ -671,8 +676,7 @@ impl Battle {
                 // A face and the HP before and after, a line each.
                 for (i, stats) in party.iter().enumerate() {
                     let at = at + Point::new(0, i as i32 * line);
-                    let sprite = CHARACTERS[usize::from(stats.character)].sprite;
-                    draw_face(d, Sprite::Character(sprite), at)?;
+                    draw_face(d, stats.sprite(), at)?;
                     if let Some((_, now, after)) = stats.effect_of(item) {
                         let change = at + Point::new(TAG.width as i32 + 4, 0);
                         ui::change(d, change, "", now, Some(after))?;

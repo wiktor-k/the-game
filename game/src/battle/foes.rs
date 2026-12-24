@@ -703,22 +703,27 @@ impl Battle {
         #[cfg(test)]
         let kill = self.kill_chance.unwrap_or(kill);
         let kill = kill > 0 && !self.enemies[target].def.boss && self.roll() % 100 < kill;
-        let strike = Impact::Strike {
-            damage: if critical {
-                damage.saturating_mul(2)
-            } else {
-                damage
-            },
+        let damage = if critical {
+            damage.saturating_mul(2)
+        } else {
+            damage
+        };
+        let mut strike = Impact::Strike {
+            damage,
             critical: critical && !kill,
             kill,
-            drain: false,
+            drain: party[member].called.is_some_and(|called| called.drains),
         };
-        self.stage(
-            ANIM_SLASH,
-            Fighter::Party(member),
-            Fighter::Enemy(target),
-            strike,
-        )
+        let mut anim = ANIM_SLASH;
+        // A monster called strikes as its kind does; one that feeds on an
+        // element, in it.
+        if let Some(def) = party[member].monster() {
+            anim = def.anim;
+            if let Some((Affinity::Absorb, spell)) = def.element {
+                strike = Impact::spell(spell, damage);
+            }
+        }
+        self.stage(anim, Fighter::Party(member), Fighter::Enemy(target), strike)
     }
 
     /// Events monsters' scripts triggered, for the NPCs once the battle's

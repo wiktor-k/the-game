@@ -157,9 +157,14 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 "line {line}: only a spell, a technique, stealing, Scan or Card is mastered"
             ));
         }
-        if anim.is_some() && !matches!(head, "spell" | "tech" | "double" | "steal" | "card") {
+        if anim.is_some()
+            && !matches!(
+                head,
+                "spell" | "tech" | "double" | "steal" | "card" | "call"
+            )
+        {
             return Err(format!(
-                "line {line}: only a spell, a technique, a double, stealing or Card has an anim"
+                "line {line}: only a spell, a technique, a double, stealing, Card or Call has an anim"
             ));
         }
         if map.is_some() && head != "spell" {
@@ -193,6 +198,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
+                 (call id \"Name\" (mp n) (learn n) \"About.\"); \
                  (redeem id \"Name\" (of card) (mp n) \"About.\"); \
                  (reveal id \"Name\" (of scan) (mp n) \"About.\"); \
                  or (gain id \"Name\" (attack n) (learn n) \"About.\"), \
@@ -225,7 +231,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = Kind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            (head @ ("steal" | "card" | "scan"), [id, name, mp, learn, about]) => {
+            (head @ ("steal" | "card" | "call" | "scan"), [id, name, mp, learn, about]) => {
                 let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
@@ -233,6 +239,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                     match head {
                         "steal" => Kind::Steal,
                         "card" => Kind::Card,
+                        "call" => Kind::Call,
                         _ => Kind::Scan,
                     },
                     int(mp, 0..=99)? as u16,

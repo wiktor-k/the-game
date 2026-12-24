@@ -234,6 +234,18 @@
   (routine (doze 420) (wander 1) (wait 90))
   (on item hot-pot (say "It sniffs the pot and forgets about you.") (end-battle))
   (on dead (drop question-seed 1) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
+; Only ever called, by their cards (cards.lisp).
+(monster mouse "Mouse" "Mouse" (hp 16) (attack 7) (defense 2) (speed 18) (ap 4) (gold 2)
+  (about "Small, and quick to run.")
+  (anim tackle))
+(monster larva "Larva" "Larva" (hp 40) (attack 5) (defense 8) (speed 5) (ap 4) (gold 2)
+  (about "It wriggles.")
+  (anim tackle))
+(monster owl "Owl" "Owl" (hp 36) (attack 12) (defense 4) (speed 14) (ap 12) (gold 8)
+  (about "Wise, they say.")
+  (anim swoop))
+(monster eye "Eye" "Eye" (hp 48) (attack 12) (defense 6) (speed 9) (ap 14) (gold 8)
+  (about "It sees you."))
 ; Sparring in the dojo; looks like the master.
 (monster master "Master" "Monk" (hp 150) (attack 14) (defense 8) (speed 12) (ap 40) (gold 0)
   (about "The dojo master, testing, not hating.")

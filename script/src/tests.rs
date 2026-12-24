@@ -804,6 +804,43 @@ fn bad_scrolls() {
     );
 }
 
+/// Call; who comes by a card, never one of a kind; and a scroll only some
+/// learn from.
+#[test]
+fn calling_monsters() {
+    let list = skills(r#"(call c "Call" (mp 0) (learn 9) "C.")"#).unwrap();
+    assert_eq!(
+        (list[0].kind, list[0].mp, list[0].anim()),
+        (Kind::Call, 0, Some("call"))
+    );
+    let card = |rest: &str| {
+        let card = format!(r#"(card a "A" "S" (strength 3) (arrows n) "x" (becomes a b) {rest})"#);
+        cards(&format!("(row r (scales 9) {card})"))
+    };
+    let calls = |rest: &str| card(rest).unwrap()[0].calls.clone();
+    assert_eq!(calls(""), None);
+    let flam = calls("(calls flam fire rock)").unwrap();
+    assert_eq!((flam.monster.as_str(), flam.drains), ("flam", false));
+    assert_eq!(flam.skills, ["fire", "rock"]);
+    let bat = calls("(calls bat drains)").unwrap();
+    assert!(bat.drains && bat.skills.is_empty());
+    assert!(
+        card("(calls flam) unique")
+            .unwrap_err()
+            .contains("one of a kind")
+    );
+    let only = |effect: &str| {
+        items(&format!(
+            r#"(item a "A" "a.png" {effect} "x" (teaches c) (only hana))"#
+        ))
+    };
+    assert_eq!(
+        only("scroll").unwrap()[0].only,
+        Some(Only::One("hana".into()))
+    );
+    assert!(only("(heal 5)").unwrap_err().contains("only a scroll"));
+}
+
 /// Card, mastered by points, and its redeeming star: of a Card skill
 /// before it that can be mastered.
 #[test]

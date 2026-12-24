@@ -24,4 +24,5 @@
   (interact)
   (expect (said "It's me"))
   (expect shrine-suzu)
-  (expect (said "I counted")))
+  (expect (said "I counted"))
+  (expect (has call-scroll)))

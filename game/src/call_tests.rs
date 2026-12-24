@@ -1,0 +1,237 @@
+//! Tests of Call: monsters out of cards, in battle.
+
+use crate::{
+    Buttons, Game,
+    assets::{self, CARDS, MONSTERS},
+    battle::{Fighter, MonsterDef, Pose},
+    battle_tests::{A, B, DOWN, fight, fight_until, press_all, skill_index},
+    cards::{Card, LEVELS},
+    items::{Spell, Stats},
+    skills::Kind,
+};
+use defs::Affinity;
+
+/// A card that can be called, the first `wanted`.
+fn callable(wanted: impl Fn(usize) -> bool) -> usize {
+    (0..CARDS.len())
+        .find(|&c| CARDS[c].calls.is_some() && wanted(c))
+        .expect("a card like that")
+}
+
+/// A monster of no element, or this one, that only ever attacks.
+fn foe(element: Option<(Affinity, Spell)>) -> &'static MonsterDef {
+    Box::leak(Box::new(MonsterDef {
+        element,
+        defense: 0,
+        turn: None,
+        attacked: None,
+        hit: None,
+        casts: [None; 4],
+        hurt: None,
+        dead: None,
+        ..MONSTERS[0]
+    }))
+}
+
+/// A battle with a tough monster, the hero alone, knowing Call and with
+/// `copies` of `card` in the Cards, waiting for his command.
+fn caller(card: usize, copies: &[Card]) -> Game {
+    let mut game = fight(0);
+    game.party.truncate(1);
+    let hero = &mut game.party[0];
+    hero.learnt = [0; assets::SKILL_COUNT];
+    hero.scrolls = [None; 2];
+    hero.learnt[skill_index("call")] = 1;
+    (hero.max_hp, hero.hp) = (200, 77);
+    for &copy in copies {
+        game.cards.add(copy);
+    }
+    let battle = game.battle.as_mut().unwrap();
+    battle.cards = true;
+    battle.set_def(0, foe(None));
+    battle.set_enemy_hp(0, 9999);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    // To the Skill list, its only one, and the cards.
+    press_all(&mut game, &[DOWN, A, A]);
+    assert!(game.battle.as_ref().unwrap().calling());
+    game.battle.as_mut().unwrap().call_from(card);
+    game
+}
+
+/// On, till whoever's turn it is chooses, or it's over.
+fn till_command(game: &mut Game) {
+    game.update(Buttons::default());
+    fight_until(game, &[], |game| {
+        (game.battle.as_ref()).is_none_or(|battle| battle.commanding())
+    });
+}
+
+/// Called by a card of two, a monster takes the caster's place at once,
+/// stronger by the card picked, which is used up; back home, the caster's
+/// as they were.
+#[test]
+fn a_monster_called_and_sent_home() {
+    let card = callable(|_| true);
+    let plain = Card::plain(card);
+    let best = Card {
+        exp: LEVELS[2],
+        ..plain
+    };
+    let mut game = caller(card, &[plain, best]);
+    // The best comes first.
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    let called = game.party[0];
+    let kind = &MONSTERS[usize::from(CARDS[card].calls.unwrap().monster)];
+    assert_eq!(called.name, kind.name);
+    let of =
+        |card: Card| Stats::called(0, CARDS[card.card as usize].calls.unwrap(), card.strength());
+    assert_eq!(called.max_hp, of(best).max_hp);
+    assert!(of(best).max_hp > of(plain).max_hp && of(best).attack > of(plain).attack);
+    assert_eq!(
+        (game.cards.count(card), game.cards.best(card)),
+        (1, Some(plain))
+    );
+    // Return, the last command.
+    game.party[0].hp -= 1;
+    let up = Buttons {
+        up: true,
+        ..Buttons::default()
+    };
+    press_all(&mut game, &[up, A]);
+    fight_until(&mut game, &[], |game| game.party[0].called.is_none());
+    assert_eq!((game.party[0].hp, game.party[0].max_hp), (77, 200));
+    assert_eq!(game.cards.count(card), 1, "it's used up");
+}
+
+/// The last of a kind stays in the Cards, and so do those of nobody
+/// who'd come.
+#[test]
+fn it_takes_two_and_a_monster() {
+    let card = callable(|_| true);
+    let mut game = caller(card, &[Card::plain(card)]);
+    press_all(&mut game, &[A, A]);
+    assert!(game.battle.as_ref().unwrap().calling());
+    let nobody = (0..CARDS.len()).find(|&c| CARDS[c].calls.is_none());
+    let nobody = nobody.expect("a card of nobody");
+    let mut game = caller(nobody, &[Card::plain(nobody); 3]);
+    press_all(&mut game, &[A, A]);
+    assert!(game.battle.as_ref().unwrap().calling());
+    press_all(&mut game, &[B]);
+    assert!(game.battle.as_ref().unwrap().choosing_skill());
+}
+
+/// Fallen, the monster's gone, and the caster fights on: it isn't lost.
+#[test]
+fn whoever_called_is_back_when_it_falls() {
+    let card = callable(|_| true);
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    assert!(game.party[0].called.is_some());
+    (game.party[0].hp, game.party[0].defense) = (1, 0);
+    fight_until(&mut game, &[A, A], |game| game.party[0].called.is_none());
+    assert_eq!(game.party[0].hp, 77);
+    till_command(&mut game);
+    assert!(game.battle.is_some());
+}
+
+/// Won with the monster on the field: the caster's back to cheer, and
+/// learns from it.
+#[test]
+fn whoever_called_is_back_when_its_won() {
+    let card = callable(|_| true);
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    game.battle.as_mut().unwrap().set_enemy_hp(0, 1);
+    press_all(&mut game, &[A, A]);
+    fight_until(&mut game, &[], |game| {
+        let battle = game.battle.as_ref().unwrap();
+        battle.look(Fighter::Party(0), &game.party).pose == Pose::Cheer
+            && game.party[0].called.is_none()
+    });
+    assert_eq!(game.party[0].hp, 77);
+    for _ in 0..500 {
+        press_all(&mut game, &[A]);
+    }
+    assert!(game.battle.is_none() && game.party[0].hp == 77);
+}
+
+/// However it ends, whoever's away is back: got away from, with a monster
+/// on the field.
+#[test]
+fn whoever_called_is_back_when_it_ends() {
+    let card = callable(|_| true);
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    game.battle.as_mut().unwrap().break_off();
+    for _ in 0..200 {
+        game.update(Buttons::default());
+    }
+    assert!(game.battle.is_none());
+    assert!(game.party[0].called.is_none() && game.party[0].hp == 77);
+}
+
+/// One that feeds on an element strikes in it: what's immune takes
+/// nothing, and what it hurts most, twice.
+#[test]
+fn its_element_is_in_its_blows() {
+    let feeds = |c: usize| {
+        let calls = CARDS[c].calls.unwrap();
+        matches!(
+            MONSTERS[usize::from(calls.monster)].element,
+            Some((Affinity::Absorb, _))
+        )
+    };
+    let card = callable(feeds);
+    let calls = CARDS[card].calls.unwrap();
+    let (_, spell) = MONSTERS[usize::from(calls.monster)].element.unwrap();
+    let hurt = |affinity| {
+        let mut game = caller(card, &[Card::plain(card); 2]);
+        press_all(&mut game, &[A, A]);
+        till_command(&mut game);
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, foe(affinity));
+        battle.reseed(7);
+        press_all(&mut game, &[A, A]);
+        till_command(&mut game);
+        9999 - game.battle.as_ref().unwrap().enemy_hp(0)
+    };
+    let plain = hurt(None);
+    assert!(plain > 0);
+    assert_eq!(hurt(Some((Affinity::Immune, spell))), 0);
+    assert!(hurt(Some((Affinity::Immune, spell.opposite()))) > plain * 3 / 2);
+}
+
+/// One that drains gets half of what its bite takes.
+#[test]
+fn a_bite_that_drains() {
+    let card = callable(|c| CARDS[c].calls.unwrap().drains);
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    (game.party[0].hp, game.party[0].defense) = (1, 9999);
+    press_all(&mut game, &[A, A]);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().enemy_hp(0) < 9999 && game.party[0].hp > 1
+    });
+}
+
+/// Only for who it's for: the others' weapons don't take its scroll.
+#[test]
+fn only_hers() {
+    let scroll = (0..assets::ITEM_COUNT)
+        .find(|&i| {
+            let skill = crate::skills::taught(i);
+            skill.is_some_and(|s| assets::SKILLS[s].kind == Kind::Call)
+        })
+        .expect("a scroll that teaches Call");
+    let only = assets::ITEMS[scroll].only.expect("only for someone");
+    for who in 0..assets::CHARACTERS.len() as u16 {
+        assert_eq!(Stats::new(who).takes(scroll), only.who.contains(&who));
+    }
+}

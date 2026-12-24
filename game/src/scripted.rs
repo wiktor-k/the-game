@@ -276,7 +276,11 @@ impl Play {
         match step.does {
             Does::Script(event) => self.script(event),
             Does::Exit(dir) => self.exit(dir),
-            Does::At(ref target) => self.at(target),
+            Does::At(ref target) => {
+                self.at(target)?;
+                self.game.reset_trail();
+                Ok(())
+            }
             Does::WalkTo(ref target) => self.walk_to(target),
             // On with what's being said, if anything, else A to talk.
             Does::Interact => {

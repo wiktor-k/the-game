@@ -339,6 +339,7 @@ impl Skill {
                 Reach::Spin => "spin",
             },
             Kind::Steal | Kind::Card => "steal",
+            Kind::Call => "call",
             Kind::Heal(_) => "heal",
             Kind::Mirror(_) => "mirror",
             Kind::Boost(_) => "boost",

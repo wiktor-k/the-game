@@ -22,6 +22,19 @@ pub struct CardDef {
     pub unique: bool,
     /// The two items it's redeemed for (Card★), indices into `ITEMS`.
     pub becomes: [u16; 2],
+    /// What Call brings with it, if it can.
+    pub calls: Option<&'static Calls>,
+}
+
+/// Who comes when a card's called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Calls {
+    /// Index into `MONSTERS`.
+    pub monster: u16,
+    /// The skills it knows, indices into `SKILLS`.
+    pub skills: &'static [u16],
+    /// Whether its plain attack heals it by half of what it does.
+    pub drains: bool,
 }
 
 pub const INK: Rgb565 = Rgb565::new(2, 4, 3);
