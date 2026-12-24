@@ -1708,8 +1708,8 @@ pub struct Item {
     /// A rod, an accessory whose slot takes only bait, `(accessory
     /// (bait))`.
     pub rod: bool,
-    /// Gear only one character can wear, `(only id)`, by id.
-    pub only: Option<String>,
+    /// Gear only some can wear, `(only …)`.
+    pub only: Option<Only>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into, by id.
     pub bad: Option<Bad>,
@@ -1720,6 +1720,28 @@ pub struct Item {
     pub burned: Vec<String>,
     /// For food: what it does in battle besides healing.
     pub boost: Option<Boost>,
+}
+
+/// Whom gear is for, if not for everyone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Only {
+    /// `(only id)`: one character, by id.
+    One(String),
+    /// `(only girls)`: every `(girl)` of party.lisp.
+    Girls,
+    /// `(only boys)`: every `(boy)`.
+    Boys,
+}
+
+impl Only {
+    /// Whether `character` can wear it.
+    pub fn fits(&self, character: &Character) -> bool {
+        match self {
+            Only::One(id) => *id == character.id,
+            Only::Girls => character.girl == Some(true),
+            Only::Boys => character.girl == Some(false),
+        }
+    }
 }
 
 /// Most scrolls burned into an accessory, as a weapon holds at most.
@@ -1960,7 +1982,7 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                  an accessory (burned scroll …), 1 or 2, with or without a stat of its own, \
                  or (slots 1), to purify a bad scroll in, (catches), a slot for the Empty \
                  Scroll, or (bait), a rod's, for bait, \
-                 any gear (counter n), (only character) \
+                 any gear (counter n), (only character, girls or boys) \
                  and another stat, up or down, like (speed -1)",
                 effect.pos()
             )
@@ -2060,7 +2082,11 @@ pub fn items(src: &str) -> Result<Vec<Item>, String> {
                                 (slots, rod) = (1, true);
                             }
                             (_, ("only", [who], _)) if only.is_none() => {
-                                only = Some(symbol(who)?.to_owned());
+                                only = Some(match symbol(who)? {
+                                    "girls" => Only::Girls,
+                                    "boys" => Only::Boys,
+                                    id => Only::One(id.to_owned()),
+                                });
                             }
                             (Slot::Weapon | Slot::Accessory, ("burned", scrolls, _))
                                 if !scrolls.is_empty() && burned.is_empty() =>
@@ -2436,6 +2462,9 @@ pub struct Character {
     pub scrolls: Vec<(String, u16)>,
     /// The id of a food that heals them half as much again.
     pub favorite: Option<String>,
+    /// Whether gear for girls fits them, `(girl)`, or for boys, `(boy)`;
+    /// neither if not given.
+    pub girl: Option<bool>,
     /// What they say, one or another, to a cursed weapon when most at home
     /// in leaf magic.
     pub refuses: Vec<String>,
@@ -2482,6 +2511,7 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
             gear: Vec::new(),
             scrolls: Vec::new(),
             favorite: None,
+            girl: None,
             refuses: Vec::new(),
             affinity: [0; 5],
         };
@@ -2500,6 +2530,8 @@ pub fn characters(src: &str) -> Result<Vec<Character>, String> {
                     }
                 }
                 ("favorite", [item], _) => c.favorite = Some(symbol(item)?.to_owned()),
+                ("girl", [], _) => c.girl = Some(true),
+                ("boy", [], _) => c.girl = Some(false),
                 ("refuses", lines @ [_, ..], _) => {
                     for said in lines {
                         let (said, at) = (string(said)?, said.pos());
@@ -7795,10 +7827,29 @@ mod tests {
             (Some(Bait::Any), Some(Bait::Big))
         );
         assert!(items[2].rod && items[2].slots == 1 && items[2].bait.is_none());
-        assert_eq!(items[2].only.as_deref(), Some("hiro"));
+        assert_eq!(items[2].only, Some(Only::One("hiro".into())));
         assert!(super::items(r#"(item w "W" "w.png" key "" (bait small))"#).is_err());
         let both = r#"(item r "R" "r.png" (accessory (bait) (catches)) "")"#;
         assert!(super::items(both).is_err(), "two slots");
+    }
+
+    /// Gear for one, for girls or for boys: whom it fits.
+    #[test]
+    fn whom_gear_fits() {
+        let party = super::characters(
+            r#"(character a "A" "a" (hp 1 1) (mp 0 0) (speed 1) (girl))
+               (character b "B" "b" (hp 1 1) (mp 0 0) (speed 1) (boy))
+               (character c "C" "c" (hp 1 1) (mp 0 0) (speed 1))"#,
+        )
+        .unwrap();
+        let fits = |only: &str| {
+            let item = format!(r#"(item i "I" "i.png" (armor (defense 1) (only {only})) "")"#);
+            let only = super::items(&item).unwrap()[0].only.clone().unwrap();
+            party.iter().map(|c| only.fits(c)).collect::<Vec<_>>()
+        };
+        assert_eq!(fits("girls"), [true, false, false]);
+        assert_eq!(fits("boys"), [false, true, false]);
+        assert_eq!(fits("c"), [false, false, true]);
     }
 
     #[test]

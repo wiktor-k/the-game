@@ -631,10 +631,21 @@ fn main() {
             }
             effect => effect.to_rust(),
         };
-        // Gear only one character wears: which.
-        let only = item.only.as_ref().map(|who| {
-            let n = ctx.characters.iter().position(|c| c.id == *who);
-            n.unwrap_or_else(|| panic!("items.lisp: {} only for {who}, not in party.lisp", item.id))
+        // Gear only some can wear: who, and what they're called.
+        let only = item.only.as_ref().map_or("None".into(), |only| {
+            let fits = |(_, c): &(usize, &script::Character)| only.fits(c);
+            let who: Vec<usize> = (ctx.characters.iter().enumerate().filter(fits))
+                .map(|(n, _)| n)
+                .collect();
+            let whom = match only {
+                script::Only::One(id) => match who[..] {
+                    [n] => &ctx.characters[n].name,
+                    _ => panic!("items.lisp: {} only for {id}, not in party.lisp", item.id),
+                },
+                script::Only::Girls => "girls",
+                script::Only::Boys => "boys",
+            };
+            format!("Some(Only {{ whom: {whom:?}, who: &{who:?} }})")
         });
         let bait = item
             .bait
@@ -644,7 +655,7 @@ fn main() {
             "    ItemDef {{ name: {:?}, icon: &{icon}, effect: {}, description: {:?}, in_hand: {in_hand}, \
              price: {:?}, critical: {}, kill: {}, counter: {}, also: {}, slots: {}, teaches: {teaches:?}, \
              curse: {}, ap_times: {}, passive: {}, empty: {}, catches: {}, bait: {bait}, rod: {}, \
-             only: {only:?}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
+             only: {only}, bad: {}, purifies: {:?}, burned: &{:?}, boost: {} }},",
             item.name,
             effect,
             item.description,

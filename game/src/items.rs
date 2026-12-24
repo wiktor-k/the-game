@@ -51,8 +51,8 @@ pub struct ItemDef {
     /// A rod: an accessory whose slot takes only bait, which it fishes
     /// with, worn.
     pub rod: bool,
-    /// Gear only one character can wear, an index into `CHARACTERS`.
-    pub only: Option<u16>,
+    /// Gear only some can wear.
+    pub only: Option<Only>,
     /// A bad scroll's penalty while it's worn, instead of teaching
     /// anything; and the scroll it purifies into.
     pub bad: Option<Bad>,
@@ -393,6 +393,14 @@ impl ItemDef {
             Effect::Equip(slot, stat, n) => write!(w, "{} {} +{n}", slot.name(), stat.label()),
             Effect::Grow(growth, n) => write!(w, "{} +{n} for good", growth.label()),
         };
+        if let Some(only) = self.only {
+            let _ = write!(w, ", {} only", only.whom);
+        }
+    }
+
+    /// Whether `character`, an index into `CHARACTERS`, can wear it.
+    pub fn fits(&self, character: u16) -> bool {
+        self.only.is_none_or(|only| only.who.contains(&character))
     }
 
     /// The scrolls burned into an accessory whose gift isn't one of its
@@ -505,6 +513,15 @@ pub struct CharacterDef {
     pub affinity: [i8; 5],
     /// Scrolls they start with in their weapon's free slots, and AP each.
     pub scrolls: &'static [(u16, u16)],
+}
+
+/// Whom a piece of gear is for, if not for everyone.
+#[derive(Clone, Copy)]
+pub struct Only {
+    /// What they're called: "girls", or a name.
+    pub whom: &'static str,
+    /// Which characters, indexes into `CHARACTERS`.
+    pub who: &'static [u16],
 }
 
 /// A character's battle poses, 16×16 sprites.
@@ -886,10 +903,10 @@ impl Stats {
             inventory[item] -= 1;
             let _ = write!(message, "{} +{n} for good!", growth.label());
         } else if let Effect::Equip(slot, ..) = ITEMS[item].effect {
-            // Some gear is for one of them only.
-            if let Some(only) = ITEMS[item].only.filter(|&only| only != self.character) {
-                let name = CHARACTERS[usize::from(only)].name;
-                let _ = write!(message, "Only {name} can wear it.");
+            if let Some(only) = ITEMS[item].only
+                && !ITEMS[item].fits(self.character)
+            {
+                let _ = write!(message, "Only {} can wear it.", only.whom);
                 return message;
             }
             if self.refuses(item) {

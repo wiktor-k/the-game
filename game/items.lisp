@@ -46,7 +46,7 @@
 ;   into takes, its penalty on meanwhile; then the clean scroll goes in
 ;   the bag. (accessory (bait)) is a fishing rod: its slot holds bait,
 ;   fished with while it's worn. Any gear may be for one character only:
-;   (only hiro).
+;   (only hiro), or for the girls or the boys of party.lisp: (only girls).
 ;   scroll: only goes in a weapon's slot, to learn its skill.
 ; - Description: one line under the item list, scrolling if it doesn't fit
 ;   (about 17 letters fit); the line under it says what the effect does.
@@ -481,6 +481,19 @@
 (item chain-mail "Chain Mail" "Gear/Armor.png" (armor (defense 4) (speed -1))
   "Iron-ring armor."
   (price 250))
+
+; Ayame's, in Shiohama (ayame.lisp).
+(item rain-poncho "Rain Poncho" "Equipment/Cloth/PonchoBlue.png" (armor (defense 6))
+  "Waxed. Rain runs right off it."
+  (price 400))
+
+(item sea-kimono "Sea Kimono" "Equipment/Cloth/KimonoBlue.png" (armor (defense 7) (speed 2) (only girls))
+  "Light as spray."
+  (price 700))
+
+(item sailor-tunic "Sailor Tunic" "Equipment/Cloth/Tunic.png" (armor (defense 8) (attack 2) (only boys))
+  "Sleeves made for hauling ropes."
+  (price 700))
 
 (item guard-ring "Guard Ring" "Gear/Ring.png" (accessory (burned wall-scroll))
   "Wards off blows."

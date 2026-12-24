@@ -1690,7 +1690,8 @@ impl Menu {
             Using::Heal { skill, .. } => skills::heals_all(skill),
         };
         let effect = |stats: &Stats| match using {
-            Using::Item(item, _) => stats.effect_of(item),
+            Using::Item(item, _) if ITEMS[item].fits(stats.character) => stats.effect_of(item),
+            Using::Item(..) => None,
             Using::Heal { power, .. } => {
                 let after = match stats.hp {
                     0 => 0,
@@ -1985,6 +1986,7 @@ fn draw_details<D: DrawTarget<Color = Rgb565>>(
     let effects = || {
         party
             .iter()
+            .filter(|stats| def.fits(stats.character))
             .filter_map(|stats| Some((stats, stats.effect_of(item)?, others(stats, item))))
     };
     // As tall as what's in it, in the middle of the menu.
@@ -3351,9 +3353,8 @@ fn fitting(inventory: &[u8], slot: Slot, who: u16) -> impl Iterator<Item = usize
         Effect::Equip(s, _, n) if s == slot => Some(n),
         _ => None,
     };
-    let theirs = |item: usize| ITEMS[item].only.is_none_or(|only| only == who);
     let mut gear: heapless::Vec<usize, ITEM_COUNT> = owned(inventory)
-        .filter(|&item| raise(item).is_some() && theirs(item))
+        .filter(|&item| raise(item).is_some() && ITEMS[item].fits(who))
         .collect();
     gear.sort_unstable_by_key(|&item| core::cmp::Reverse((raise(item), item)));
     gear.into_iter()
@@ -3819,8 +3820,28 @@ mod tests {
         assert_eq!(party[0].leak(), Some(3));
     }
 
-    /// The Fishing Rod, the Hero's only: worn, a slot for bait, the bait
-    /// in the bag to choose from, which stays in the bag but the one put
+    /// The Sea Kimono, for girls: not among a boy's armor to put on, and
+    /// he's told so from the bag; a girl wears it.
+    #[test]
+    fn gear_for_girls() {
+        let kimono = item("sea-kimono");
+        let mut inventory = [0; ITEM_COUNT];
+        inventory[kimono] = 1;
+        let mut hero = Stats::new(0);
+        assert_eq!(fitting(&inventory, Slot::Armor, 0).count(), 0);
+        assert_eq!(
+            hero.use_item(&mut inventory, kimono),
+            "Only girls can wear it."
+        );
+        let rin = crate::assets::CHARACTERS
+            .iter()
+            .position(|c| c.name == "Rin");
+        let mut rin = Stats::new(rin.unwrap() as u16);
+        assert_eq!(fitting(&inventory, Slot::Armor, rin.character).count(), 1);
+        rin.use_item(&mut inventory, kimono);
+        assert_eq!(rin.worn(Slot::Armor), Some(kimono));
+    }
+
     /// A picker reaches from the top of the tabs' text, where they're drawn,
     /// to a little past the menu's bottom border, on the whole screen.
     #[test]
@@ -3836,13 +3857,15 @@ mod tests {
         assert_eq!((end - bottom, end), (2, 119));
     }
 
+    /// The Fishing Rod, the Hero's only: worn, a slot for bait, the bait
+    /// in the bag to choose from, which stays in the bag but the one put
     /// in; others can't put it on, nor see it among their gear.
     #[test]
     fn a_rod_with_a_slot_for_bait() {
         let (rod, worms, shrimp) = (item("fishing-rod"), item("worms"), item("shrimp"));
         let mut message = Message::new();
         ITEMS[rod].write_effect(&mut message);
-        assert_eq!(message, "Bait in its slot");
+        assert_eq!(message, "Bait in its slot, Hero only");
         let mut inventory = [0; ITEM_COUNT];
         (inventory[rod], inventory[worms], inventory[shrimp]) = (1, 5, 3);
         inventory[item("apple")] = 1;

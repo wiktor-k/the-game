@@ -138,10 +138,14 @@ pillar in the mine; the Burrow's snake sells Empty Scrolls.
 
 An accessory with `(bait)` is a fishing rod: its slot (picker slot
 `BAIT`) takes items with `(bait)` only, the bait to fish with while it's
-worn (see Fishing). Any gear with `(only id)` is for that character
-alone: it's not among the others' gear to put on, and using it on them
-from the bag says "Only Hero can wear it." The Fishing Rod is the
-Hero's only.
+worn (see Fishing).
+
+Any gear with `(only id)` is for that character alone, with `(only
+girls)` or `(only boys)` for those with `(girl)` or `(boy)` in
+`party.lisp`: it's not among the others' gear to put on, and using it on
+them from the bag says "Only Hero can wear it." The Fishing Rod is the
+Hero's only; Ayame in Shiohama sews a kimono for girls and a tunic for
+boys.
 
 An accessory may have one or two scrolls burned in too, of a gain to
 attack, defense or speed (`script::burn_in`): their gains are its own
@@ -239,6 +243,7 @@ from `Actor/Monster` too, like `Skull`; those have no poses of their own,
 so they strike, fall and cheer as they stand. Stats are without gear;
 `(gear …)` lists what they start with on; `(favorite …)`, a food that
 heals them half as much again ("Loves it!", a heart in battle);
+`(girl)` or `(boy)`, whose gear fits them;
 `(affinity …)`, how at home they are in each element and in leaf magic
 (`(leaf n)`), −50 to 50 (0 if left out; see Skills). The party
 holds three
