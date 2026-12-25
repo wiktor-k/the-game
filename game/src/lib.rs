@@ -158,7 +158,7 @@ const LONG_NOTE_TICKS: u32 = 4 * TICKS_PER_SECOND;
 /// other way round on dispel.
 const SCAN_RAMP: u8 = 30;
 /// How long after a note like "Got Big Sword" X still opens the bag on it.
-const RECENT_TICKS: u16 = 2 * TICKS_PER_SECOND as u16;
+const RECENT_TICKS: u16 = 4 * TICKS_PER_SECOND as u16;
 /// A line for the console, see [`Game::take_logs`].
 pub type Log = heapless::String<96>;
 /// The player's last steps kept, enough for everyone following.
