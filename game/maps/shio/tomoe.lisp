@@ -31,6 +31,13 @@
 (on cast scan
   (think "I wave at every ship. One waved back, once."))
 
+(test "in at her door, and out"
+  (warp shiohama light-1)
+  (exit up)
+  (expect (on-map shio-light))
+  (exit down)
+  (expect (on-map shiohama)))
+
 (test "her spyglass, and the monsters' HP through it"
   (set shio-lamp-lit)
   (interact)

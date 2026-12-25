@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::{
+    actor::HITBOX,
     assets::MapData,
     days::SLEEP_TICKS,
     fixtures::{door, drawn, game_on, leak, on, room, tile},
@@ -118,6 +119,25 @@ pub(crate) const PRESS_A: Buttons = Buttons {
     y: false,
     repeat: false,
 };
+
+/// Every way out of every map has room to stand in it: its door isn't
+/// walled up. What the world check takes for a way in may be over ice.
+#[test]
+fn ways_out_are_open() {
+    let walled = assets::MAPS.iter().flat_map(|data| {
+        let map = Map::new(data);
+        let blocked = move |area: &Rectangle| {
+            area.points().all(|feet| {
+                let body = HITBOX.translate(feet - HITBOX.center());
+                (0..map.level_count()).all(|level| map.is_blocked(&body, level as u8))
+            })
+        };
+        let warps = data.warps.iter().filter(move |warp| blocked(&warp.area));
+        warps.map(|warp| (data.id, warp.area.top_left / map::TILE))
+    });
+    let walled: std::vec::Vec<_> = walled.collect();
+    assert!(walled.is_empty(), "walled up: {walled:?}");
+}
 
 /// Saved where there's no standing any more, the map painted anew since,
 /// it goes on where one comes in to it.

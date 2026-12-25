@@ -52,3 +52,13 @@
   (expect (said "black ship"))
   (interact)
   (expect (not (said "black ship"))))
+
+(test "aboard her ship, anywhere along the plank, and ashore again"
+  (at 20 38)
+  (exit right)
+  (expect (on-map shio-ship))
+  (warp shiohama gangway)
+  (exit right)
+  (expect (on-map shio-ship))
+  (exit down)
+  (expect (on-map shiohama)))
