@@ -13,10 +13,7 @@ use defs::{
 };
 
 pub use self::habits::{backs_out, tidy};
-use self::{
-    deeds::{DEEDS, DEEDS_TOO},
-    habits::Doubt,
-};
+use self::{deeds::DEEDS, habits::Doubt};
 use crate::{
     cards::{Card, each_row},
     items::Item,
@@ -216,23 +213,13 @@ const MONSTER_COMMANDS: &[&str] = &[
     "do",
     "one-of",
     "attack",
-    "drain",
-    "steal",
-    "sap",
-    "fire",
-    "ice",
-    "thunder",
-    "rock",
-    "cast",
-    "heal",
-    "heal-all",
+    "skill",
+    "defend",
     "revive",
     "drop",
     "flee",
     "retreat",
     "snatch",
-    "tech",
-    "mirror",
     "end-battle",
     "trigger",
     "set",
@@ -259,6 +246,15 @@ fn arity(
     }
 }
 
+/// Red, green and blue of a colour written `rrggbb`.
+pub(crate) fn rgb(hex: &str) -> Option<[u8; 3]> {
+    let colour = u32::from_str_radix(hex, 16)
+        .ok()
+        .filter(|_| hex.len() == 6)?;
+    let [_, r, g, b] = colour.to_be_bytes();
+    Some([r, g, b])
+}
+
 /// How long `(shake)` shakes, in ticks.
 const SHAKE: i64 = 30;
 
@@ -273,16 +269,12 @@ impl<'a> Compiler<'a> {
             Expr::Str(hex, _) => Some(hex.as_str()),
             _ => None,
         };
-        let colour = hex
-            .filter(|hex| hex.len() == 6)
-            .and_then(|hex| u32::from_str_radix(hex, 16).ok());
-        let [_, r, g, b] = colour.map(u32::to_be_bytes).ok_or_else(|| {
+        hex.and_then(rgb).ok_or_else(|| {
             format!(
                 "line {}: a colour, \"rrggbb\", one named in consts.lisp, or off, not {expr}",
                 expr.pos()
             )
-        })?;
-        Ok([r, g, b])
+        })
     }
 
     /// Number of the character named by `expr`.
@@ -851,7 +843,7 @@ impl<'a> Compiler<'a> {
         if self.monster && !MONSTER_COMMANDS.contains(&head) {
             return Err(format!("line {line}: monsters can't ({head} …)"));
         }
-        if DEEDS.contains(&head) || self.monster && DEEDS_TOO.contains(&head) {
+        if DEEDS.contains(&head) {
             return self.deed(head, args, line);
         }
         let arity = |range| arity(head, args, line, range);

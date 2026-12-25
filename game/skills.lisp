@@ -60,6 +60,13 @@
 ;   knows the technique and the other the spell. Each pays the MP of
 ;   theirs, and both wait (rank too) as if each had done it.
 ;
+; (drain id "Name" (hit n) (mp n) "About.")
+; - a bite: n in a hundred of a plain attack's damage, all of it back as HP.
+;   No scroll teaches it: it's for monsters, called ones too.
+;
+; Monsters use these too, (skill id) in monsters.lisp: as strong as just
+; learnt, for no MP.
+;
 ; (steal id "Name" (mp n) (learn n) "About.")
 ; (scan id "Name" (mp n) (learn n) "About."): at a foe, its HP, its
 ;   element, what it has and its (about …) from monsters.lisp; on the map,
@@ -107,15 +114,16 @@
 ;   - Beside it, the plain one still there: (zone) round the foe aimed at,
 ;     (line) from the caster through it, or (all) every foe (for healing,
 ;     the whole party), with (mp n), its own MP, and maybe (power n), n in
-;     a hundred of the plain one's. A spell only.
+;     a hundred of the plain one's, and (anim name), how it plays out, if
+;     not as the plain one. A spell only.
 ;
 ; Names: longer than 11 letters or so scroll in lists.
 
 ; Mastering: a long grind, a few thousand HP of uses.
-(spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120))
+(spell fire "Fire" (fire 40) (mp 4) (learn 150) (master 4000 (zone) (mp 8) (power 120) (anim fire-star))
   (map light)
   "A burst of flame.")
-(spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9)) (map freeze)
+(spell ice "Ice" (ice 50) (mp 5) (learn 160) (master 4000 (line) (mp 9) (anim ice-star)) (map freeze)
   "A blast of frost.")
 (spell bolt "Bolt" (thunder 60) (mp 6) (learn 180) (master 5000 (all) (mp 14))
   "A crack of lightning.")
@@ -156,6 +164,9 @@
 
 (steal steal "Steal" (mp 2) (learn 120) (master 100)
   "Takes something a foe has.")
+
+(drain drain "Drain" (hit 50) (mp 1)
+  "A bite that heals the biter.")
 
 (scan scan "Scan" (mp 1) (learn 100) (master 60)
   "Sees into a foe, or into a mind.")

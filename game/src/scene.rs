@@ -546,6 +546,11 @@ impl Game {
         let mut world = weather::Shaded {
             inner: &mut greyed,
             weather: &self.weather,
+            tint: (self.weather).tint(
+                self.battle
+                    .as_ref()
+                    .map_or([u8::MAX; 3], |battle| battle.tint()),
+            ),
         };
         let birds = self.birds.iter().filter(|_| self.battle.is_none());
         for level in 0..self.map.level_count() {
@@ -727,6 +732,8 @@ impl Game {
                 assets::FX_SPARK.draw(&mut world, at, t / 2)?;
             }
         }
+        // Spells keep their colours when they tint the rest.
+        world.tint = self.weather.tint([u8::MAX; 3]);
         if let Some(battle) = &self.battle {
             battle.draw_world(&mut world, &self.party)?;
         }

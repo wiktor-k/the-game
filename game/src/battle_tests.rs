@@ -567,6 +567,20 @@ pub(crate) fn skill_index(id: &str) -> usize {
     assets::SKILL_IDS.iter().position(|&s| s == id).unwrap()
 }
 
+/// A monster's op using skill `id`.
+fn uses(id: &str) -> crate::npc::Op {
+    crate::npc::Op::Skill(skill_index(id) as u16)
+}
+
+/// What skill `id` does just learnt: damage, HP or MP.
+fn strength(id: &str) -> u16 {
+    use defs::Kind;
+    match assets::SKILLS[skill_index(id)].kind {
+        Kind::Spell(_, n) | Kind::Heal(n) | Kind::Sap(n) => n,
+        kind => panic!("{kind:?}"),
+    }
+}
+
 /// Won, the party cheers a moment and walks off; what it brought comes
 /// in notes at the top, learning in one that lingers, the scroll
 /// crumbling said with it.

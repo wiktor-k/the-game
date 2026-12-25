@@ -642,18 +642,11 @@ impl Npc {
                 | Op::Split { .. }
                 | Op::UseOwn(_)
                 | Op::Attack(_)
-                | Op::Drain
-                | Op::Steal
-                | Op::Sap(_)
-                | Op::Spell(..)
-                | Op::Cast(_)
-                | Op::HealAlly(_)
-                | Op::HealAllies(_)
+                | Op::Skill(_)
+                | Op::Defend
                 | Op::Revive
                 | Op::Flee
                 | Op::Retreat
-                | Op::Tech(_)
-                | Op::Mirror(_)
                 | Op::Drop { .. }
                 | Op::DropCard { .. } => {}
                 Op::OneOf(n) => thread.pc += (roll(world.rng) % u32::from(n.max(1))) as u16,

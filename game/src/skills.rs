@@ -396,6 +396,7 @@ impl Stats {
                 | Kind::Call => self.lean_with(skill, AFFINITY_STEP),
                 Kind::Tech(..)
                 | Kind::Steal
+                | Kind::Drain(_)
                 | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
@@ -703,7 +704,11 @@ impl Stats {
                 let plain = u32::from(self.power(of, None));
                 return (plain * u32::from(power) / 100).max(1) as u16;
             }
-            Kind::Spell(_, n) | Kind::Heal(n) | Kind::Tech(n, _) | Kind::Sap(n) => n,
+            Kind::Spell(_, n)
+            | Kind::Heal(n)
+            | Kind::Tech(n, _)
+            | Kind::Sap(n)
+            | Kind::Drain(n) => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
             Kind::Steal
             | Kind::Scan
@@ -768,10 +773,15 @@ pub fn leafy(scroll: usize) -> bool {
 
 /// The scroll that teaches `skill`, for its icon.
 pub fn scroll_of(skill: usize) -> usize {
-    // A double's: its element's; a mastered one's, its plain one's.
+    // A double's: its element's; a mastered one's, its plain one's. None
+    // teaches Drain: it looks like Sap, which draws something out too.
     match SKILLS[skill].kind {
         Kind::Double { spell, .. } => return scroll_of(spell),
         Kind::Star { of, .. } | Kind::Redeem { of } | Kind::Reveal { of } => return scroll_of(of),
+        Kind::Drain(_) => {
+            let sap = (0..SKILL_COUNT).find(|&s| matches!(SKILLS[s].kind, Kind::Sap(_)));
+            return sap.map_or(0, scroll_of);
+        }
         _ => {}
     }
     (0..ITEMS.len())

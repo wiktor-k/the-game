@@ -67,19 +67,12 @@ impl Battle {
             let action = matches!(
                 op,
                 Op::Attack(_)
+                    | Op::Skill(_)
+                    | Op::Defend
                     | Op::Pass
                     | Op::Flee
-                    | Op::Drain
-                    | Op::Steal
                     | Op::Snatch(_)
                     | Op::Retreat
-                    | Op::Tech(_)
-                    | Op::Mirror(_)
-                    | Op::Sap(_)
-                    | Op::Spell(..)
-                    | Op::Cast(_)
-                    | Op::HealAlly(_)
-                    | Op::HealAllies(_)
                     | Op::Revive
             );
             if ending && action {
@@ -90,19 +83,13 @@ impl Battle {
                 Op::Pass => Some(Deed::Pass),
                 Op::Flee => Some(Deed::Flee),
                 Op::Retreat => Some(Deed::Retreat),
-                Op::Drain => Some(Deed::Drain),
-                Op::Steal => Some(Deed::Steal),
+                // What helps, only with someone to help; aimed, healing's
+                // for one of the party.
+                Op::Skill(skill) if aimed.is_some() || self.helps(e, skill.into()) => {
+                    Some(Deed::Skill(skill.into()))
+                }
+                Op::Defend => Some(Deed::Defend),
                 Op::Snatch(item) => Some(Deed::Snatch(item)),
-                Op::Tech(skill) => Some(Deed::Tech(skill)),
-                Op::Mirror(turns) => Some(Deed::Mirror(turns)),
-                Op::Sap(mp) => Some(Deed::Sap(mp)),
-                Op::Spell(spell, damage) => Some(Deed::Spell(spell, damage)),
-                Op::Cast(item) => Some(Deed::Cast(usize::from(item))),
-                // Aimed at one of the party, healing them; else only with
-                // someone to heal or bring back.
-                Op::HealAlly(hp) if aimed.is_some() => Some(Deed::Mend(hp)),
-                Op::HealAlly(hp) if self.hurt().next().is_some() => Some(Deed::Heal(hp)),
-                Op::HealAllies(hp) if self.hurt().next().is_some() => Some(Deed::HealAll(hp)),
                 Op::Revive if self.fallen_others(e) != 0 => Some(Deed::Revive),
                 // An item, as the party would; food and revives only with
                 // someone for them.
@@ -255,49 +242,25 @@ impl Battle {
     /// Scroll in their accessory's slot: the scroll of it, theirs now,
     /// the slot empty (in [`Battle::update`]).
     pub(super) fn catch(&mut self, deed: Deed, phase: Phase, party: &Party) {
-        let teaching = |skill: usize| (0..ITEM_COUNT).find(|&i| skills::taught(i) == Some(skill));
-        let (m, scroll) = match (phase, deed) {
-            (
-                Phase::Act(
-                    Played {
-                        who: Fighter::Enemy(_),
-                        target: Fighter::Party(m),
-                        impact:
-                            Impact::Spell {
-                                spell, scroll, sap, ..
-                            },
-                        ..
-                    },
-                    _,
-                ),
-                _,
-            ) => {
-                let spell_scroll = |i: usize| {
-                    ITEMS[i].teaches.is_some()
-                        && matches!(ITEMS[i].effect, Effect::Spell(s, _) if s == spell)
-                };
-                let sap_scroll = |i: usize| {
-                    skills::taught(i).is_some_and(|s| matches!(SKILLS[s].kind, Kind::Sap(_)))
-                };
-                let found = match (scroll, sap) {
-                    (Some(item), _) if ITEMS[item].teaches.is_some() => Some(item),
-                    (_, true) => (0..ITEM_COUNT).find(|&i| sap_scroll(i)),
-                    _ => (0..ITEM_COUNT).find(|&i| spell_scroll(i)),
-                };
-                (m, found)
-            }
-            (
-                Phase::Act(
-                    Played {
-                        target: Fighter::Party(m),
-                        impact: Impact::Strike { .. },
-                        ..
-                    },
-                    _,
-                ),
-                Deed::Tech(skill),
-            ) => (m, teaching(usize::from(skill))),
-            _ => return,
+        let Phase::Act(
+            Played {
+                target: Fighter::Party(m),
+                ..
+            },
+            _,
+        ) = phase
+        else {
+            return;
+        };
+        let scroll = match deed {
+            Deed::Skill(skill) => match SKILLS[skill].kind {
+                Kind::Spell(..) | Kind::Sap(_) | Kind::Tech(..) => {
+                    (0..ITEM_COUNT).find(|&i| skills::taught(i) == Some(skill))
+                }
+                _ => None,
+            },
+            Deed::Cast(item) => ITEMS[item].teaches.map(|_| item),
+            _ => None,
         };
         let taken = self.caught.iter().any(|&(c, _)| c == m);
         if let Some(scroll) = scroll
@@ -320,6 +283,7 @@ impl Battle {
         let aimed = aim.map(|aim| match aim {
             Aimed::Last => self.enemies[e].last.map(usize::from),
             Aimed::Giver => self.enemies[e].giver.map(usize::from),
+            Aimed::Seen => self.enemies[e].seen.take().map(usize::from),
             Aimed::Random => None,
         });
         let target = aimed.unwrap_or(target);
@@ -327,6 +291,10 @@ impl Battle {
             return (Phase::Ending(ENDING_TICKS), None);
         }
         if deed == Deed::Pass {
+            return (Phase::Show(SHOW_TICKS), None);
+        }
+        if deed == Deed::Defend {
+            self.guarding |= 1 << Self::slot(Fighter::Enemy(e));
             return (Phase::Show(SHOW_TICKS), None);
         }
         // Another kind, or another monster, in a puff of smoke.
@@ -366,7 +334,7 @@ impl Battle {
             // Even from a script's fight, where the beaten stay.
             return (self.gone(e), Some(Sfx::Door));
         }
-        // Food, shown while it heals as (heal …) does; a revive brings back
+        // Food, shown while it heals as a spell does; a revive brings back
         // one with so much HP.
         if let Deed::Eat(item) = deed {
             self.using = Some(item);
@@ -403,101 +371,156 @@ impl Battle {
             let between = (Fighter::Enemy(e), Fighter::Enemy(hurt[0]));
             return self.stage_at(ANIM_HEAL, between, healed, Impact::Heal { hp });
         }
-        let alive: heapless::Vec<usize, MAX_PARTY> =
-            (0..party.len()).filter(|&m| party[m].hp > 0).collect();
-        let target = match target.filter(|&m| party[m].hp > 0) {
-            Some(m) => m,
-            None if alive.is_empty() => return (self.after_act(), None),
-            None => alive[(self.roll() as usize) % alive.len()],
-        };
-        // Sapping: whoever has the most MP, unless aimed, an ice spell
-        // taking it.
-        if let Deed::Sap(mp) = deed {
-            let most = alive
-                .iter()
-                .copied()
-                .max_by_key(|&m| (party[m].mp, core::cmp::Reverse(m)));
-            let target = match aimed {
-                Some(_) => target,
-                None => most.unwrap_or(target),
-            };
-            let target = self.bounce(target, Fighter::Enemy(e), party);
-            let anim = self.enemies[e].def.sap_anim;
-            return self.stage(anim, Fighter::Enemy(e), target, Impact::sap(mp));
+        if let Deed::Skill(skill) = deed {
+            return self.use_skill(e, skill, (aimed.is_some(), target), party);
         }
-        if let Deed::Mend(hp) = deed {
-            let target = Fighter::Party(target);
-            return self.stage(ANIM_HEAL, Fighter::Enemy(e), target, Impact::Heal { hp });
-        }
-        // A Mirror on itself.
-        if let Deed::Mirror(turns) = deed {
-            self.enemies[e].mirror = turns;
-            let own = Fighter::Enemy(e);
-            return self.stage(ANIM_MIRROR, own, own, Impact::Aid);
-        }
-        let attack = self.enemies[e].def.attack;
-        let guard = if self.guarding & 1 << target != 0 {
-            2
-        } else {
-            1
+        let Some(target) = self.someone(target, party) else {
+            return (self.after_act(), None);
         };
-        let defense = self.party_defense(target, party).saturating_mul(guard);
-        let scroll = match deed {
-            Deed::Cast(item) => match ITEMS[item].effect {
-                Effect::Spell(spell, damage) => Some((item, spell, damage)),
-                _ => None,
-            },
-            _ => None,
-        };
+        let (who, at) = (Fighter::Enemy(e), Fighter::Party(target));
+        let def = self.enemies[e].def;
         match deed {
-            Deed::Steal | Deed::Snatch(_) => {
-                // A theft goes for whoever wears it, if anyone does.
-                let snatch = match deed {
-                    Deed::Snatch(item) => Some(item),
-                    _ => None,
-                };
-                let wearer = snatch.and_then(|item| {
-                    let worn = |s: &items::Stats| s.gear.contains(&Some(item));
-                    (0..party.len()).find(|&m| party[m].hp > 0 && worn(&party[m]))
-                });
+            // A theft goes for whoever wears it, if anyone does.
+            Deed::Snatch(item) => {
+                let worn = |s: &items::Stats| s.gear.contains(&Some(item));
+                let wearer = (0..party.len()).find(|&m| party[m].hp > 0 && worn(&party[m]));
                 let steal = Impact::Steal {
                     card: false,
-                    snatch,
+                    snatch: Some(item),
                 };
-                let target = Fighter::Party(wearer.unwrap_or(target));
-                self.stage(ANIM_STEAL, Fighter::Enemy(e), target, steal)
+                self.stage(ANIM_STEAL, who, wearer.map_or(at, Fighter::Party), steal)
             }
-            Deed::Spell(..) | Deed::Cast(_) => {
-                let (scroll, spell, damage) = match (deed, scroll) {
-                    (Deed::Spell(spell, damage), _) => (None, spell, damage),
-                    (_, Some((item, spell, damage))) => (Some(item), spell, damage),
-                    _ => return (self.after_act(), None),
-                };
-                // A scroll, an item, goes through a Mirror.
-                let target = match scroll {
-                    Some(_) => Fighter::Party(target),
-                    None => self.bounce(target, Fighter::Enemy(e), party),
-                };
-                let anims = match scroll {
-                    Some(_) => SCROLL_ANIMS,
-                    None => SPELL_ANIMS,
+            // A scroll, an item, goes through a Mirror.
+            Deed::Cast(item) => {
+                let Effect::Spell(spell, damage) = ITEMS[item].effect else {
+                    return (self.after_act(), None);
                 };
                 let cast = Impact::Spell {
                     spell,
                     damage,
-                    scroll,
+                    scroll: Some(item),
                     sap: false,
                 };
-                self.stage(anims[spell as usize], Fighter::Enemy(e), target, cast)
+                self.stage(SCROLL_ANIMS[spell as usize], who, at, cast)
+            }
+            _ => {
+                // Defended against, a hard one's as any other.
+                let hard = match deed {
+                    Deed::Attack(hard) if self.guards(at) => hard.min(100),
+                    Deed::Attack(hard) => hard,
+                    _ => 100,
+                };
+                let defense = self.party_defense(target, party);
+                let damage = self.damage(harder(def.attack, hard), defense);
+                self.stage(def.anim, who, at, Impact::strike(damage))
+            }
+        }
+    }
+
+    /// Party member `target`, if they're standing, or anyone who is.
+    fn someone(&mut self, target: Option<usize>, party: &Party) -> Option<usize> {
+        let alive: heapless::Vec<usize, MAX_PARTY> =
+            (0..party.len()).filter(|&m| party[m].hp > 0).collect();
+        match target.filter(|m| alive.contains(m)) {
+            Some(m) => Some(m),
+            None if alive.is_empty() => None,
+            None => Some(alive[self.roll() as usize % alive.len()]),
+        }
+    }
+
+    /// Whether monster `e` using `skill` now would do anything: healing with
+    /// one of its side hurt, Haste with one not hasted, a Mirror without
+    /// one; the rest always.
+    fn helps(&self, e: usize, skill: usize) -> bool {
+        match SKILLS[skill].kind {
+            Kind::Heal(_) => self.hurt().next().is_some(),
+            Kind::Boost(_) => self.unhurried().next().is_some(),
+            Kind::Mirror(_) => self.enemies[e].mirror == 0,
+            _ => true,
+        }
+    }
+
+    /// Monster `e` uses `skill`, as strong as it is just learnt, for no MP:
+    /// what helps, on its own side, the rest at party member `target`; or
+    /// anything, `aimed`, at them.
+    fn use_skill(
+        &mut self,
+        e: usize,
+        skill: usize,
+        (aimed, target): (bool, Option<usize>),
+        party: &Party,
+    ) -> (Phase, Option<Sfx>) {
+        let who = Fighter::Enemy(e);
+        let anim = self.enemies[e].def.skill_anim(skill);
+        let kind = SKILLS[skill].kind;
+        match kind {
+            Kind::Heal(hp) if !aimed => {
+                let hurt: heapless::Vec<usize, MAX_ENEMIES> = self.hurt().collect();
+                let one = Fighter::Enemy(hurt[self.roll() as usize % hurt.len()]);
+                return self.stage(anim, who, one, Impact::Heal { hp });
+            }
+            // A friend's before its own.
+            Kind::Boost(boost) => {
+                let mut slow: heapless::Vec<usize, MAX_ENEMIES> = self.unhurried().collect();
+                if slow.len() > 1 {
+                    slow.retain(|&o| o != e);
+                }
+                let one = Fighter::Enemy(slow[self.roll() as usize % slow.len()]);
+                self.give_boost(one, boost, false);
+                return self.stage(anim, who, one, Impact::Aid);
+            }
+            Kind::Mirror(turns) => {
+                self.enemies[e].mirror = turns;
+                return self.stage(anim, who, who, Impact::Aid);
+            }
+            _ => {}
+        }
+        let Some(target) = self.someone(target, party) else {
+            return (self.after_act(), None);
+        };
+        let at = Fighter::Party(target);
+        let attack = self.enemies[e].def.attack;
+        match kind {
+            Kind::Heal(hp) => self.stage(anim, who, at, Impact::Heal { hp }),
+            Kind::Spell(spell, damage) => {
+                let at = self.bounce(target, who, party);
+                self.stage(anim, who, at, Impact::spell(spell, damage))
+            }
+            // Whoever has the most MP, unless it's aimed.
+            Kind::Sap(mp) => {
+                let most = (0..party.len())
+                    .filter(|&m| !aimed && party[m].hp > 0)
+                    .max_by_key(|&m| (party[m].mp, core::cmp::Reverse(m)));
+                let at = self.bounce(most.unwrap_or(target), who, party);
+                self.stage(anim, who, at, Impact::sap(mp))
+            }
+            Kind::Steal => {
+                let steal = Impact::Steal {
+                    card: false,
+                    snatch: None,
+                };
+                self.stage(anim, who, at, steal)
+            }
+            // A stare: whom its next blow is for, see [`Aimed::Seen`].
+            Kind::Scan => {
+                self.enemies[e].seen = Some(target as u8);
+                self.stage(ANIM_STARE, who, at, Impact::Aid)
+            }
+            Kind::Drain(hit) => {
+                let damage = self.damage(attack, self.party_defense(target, party));
+                let damage = u32::from(damage) * u32::from(hit);
+                let bite = Impact::Strike {
+                    damage: damage.div_ceil(100) as u16,
+                    critical: false,
+                    kill: false,
+                    drain: true,
+                    weapon: None,
+                };
+                self.stage(anim, who, at, bite)
             }
             // A technique: a strike so much harder, named; a zone's at
             // those beside the target too.
-            Deed::Tech(skill) => {
-                let skill = usize::from(skill);
-                let (hit, reach) = match SKILLS[skill].kind {
-                    Kind::Tech(hit, reach) => (hit, reach),
-                    _ => (100, Reach::One),
-                };
+            Kind::Tech(hit, reach) => {
                 let zone = matches!(reach, Reach::Shuriken | Reach::Spin);
                 let attack = harder(attack, hit);
                 self.say(format_args!(
@@ -505,47 +528,21 @@ impl Battle {
                     self.enemies[e].def.name, SKILLS[skill].name
                 ));
                 self.splash.clear();
-                let mut at = 1 << target;
-                let (from, to) = (
-                    self.middle(Fighter::Enemy(e)),
-                    self.middle(Fighter::Party(target)),
-                );
+                let mut reached = 1 << target;
+                let (from, to) = (self.middle(who), self.middle(at));
                 for m in (0..party.len()).filter(|&m| m != target && party[m].hp > 0) {
                     let beside = self.middle(Fighter::Party(m));
                     if zone && sweep::reaches(reach, from, to, beside) {
-                        at |= 1 << m;
-                        let guard = if self.guarding & 1 << m != 0 { 2 } else { 1 };
-                        let defense = self.party_defense(m, party).saturating_mul(guard);
-                        let hurt = self.damage(attack, defense);
+                        reached |= 1 << m;
+                        let hurt = self.damage(attack, self.party_defense(m, party));
                         let _ = self.splash.push((m, hurt));
                     }
                 }
-                let strike = Impact::strike(self.damage(attack, defense));
-                let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
-                let between = (Fighter::Enemy(e), Fighter::Party(target));
-                self.stage_at(anim, between, at, strike)
+                let damage = self.damage(attack, self.party_defense(target, party));
+                self.stage_at(anim, (who, at), reached, Impact::strike(damage))
             }
-            _ => {
-                // Draining: half the damage, back to it.
-                let drain = deed == Deed::Drain;
-                // Defended against, a hard one's as any other.
-                let hard = match deed {
-                    Deed::Attack(hard) if guard > 1 => hard.min(100),
-                    Deed::Attack(hard) => hard,
-                    _ => 100,
-                };
-                let damage = self.damage(harder(attack, hard), defense);
-                let strike = Impact::Strike {
-                    damage: if drain { damage.div_ceil(2) } else { damage },
-                    critical: false,
-                    kill: false,
-                    drain,
-                    weapon: None,
-                };
-                let def = self.enemies[e].def;
-                let anim = if drain { def.drain_anim } else { def.anim };
-                self.stage(anim, Fighter::Enemy(e), Fighter::Party(target), strike)
-            }
+            // The script crate lets monsters use no others.
+            _ => (self.after_act(), None),
         }
     }
 
@@ -567,6 +564,12 @@ impl Battle {
     pub(super) fn hurt(&self) -> impl Iterator<Item = usize> + '_ {
         self.targets()
             .filter(|&o| self.enemies[o].hp < self.enemies[o].max_hp)
+    }
+
+    /// Living monsters without Haste.
+    fn unhurried(&self) -> impl Iterator<Item = usize> + '_ {
+        self.targets()
+            .filter(|&o| self.boost(Fighter::Enemy(o)) != Some(Boost::Haste))
     }
 
     /// Monster `e` has brought back those in the bit mask `revived`.
@@ -640,7 +643,7 @@ impl Battle {
         let share = u32::from(enemy.hp) * u32::from(def.hp) / u32::from(enemy.max_hp.max(1));
         enemy.hp = if full { def.hp } else { (share as u16).max(1) };
         (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
-        (enemy.flags, enemy.turns) = (0, 0);
+        (enemy.flags, enemy.turns, enemy.seen) = (0, 0, None);
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
         npcs[enemy.npc].actor.sprite = def.sprite;
         self.cure(Fighter::Enemy(e));
@@ -701,8 +704,9 @@ impl Battle {
         let attack = self.attack(member, party);
         let damage = self.damage(attack, self.defense(target));
         let weapon = party[member].worn(Slot::Weapon);
-        let focus = match self.boost(member) {
-            Some(Boost::Focus) if self.sung(member) => FOCUS_CRITICAL / 2,
+        let who = Fighter::Party(member);
+        let focus = match self.boost(who) {
+            Some(Boost::Focus) if self.sung(who) => FOCUS_CRITICAL / 2,
             Some(Boost::Focus) => FOCUS_CRITICAL,
             _ => 0,
         };
@@ -721,7 +725,7 @@ impl Battle {
             damage,
             critical: critical && !kill,
             kill,
-            drain: party[member].called.is_some_and(|called| called.drains),
+            drain: false,
             weapon,
         };
         let mut anim = ANIM_SLASH;
@@ -733,7 +737,7 @@ impl Battle {
                 strike = Impact::spell(spell, damage);
             }
         }
-        self.stage(anim, Fighter::Party(member), Fighter::Enemy(target), strike)
+        self.stage(anim, who, Fighter::Enemy(target), strike)
     }
 
     /// Events monsters' scripts triggered, for the NPCs once the battle's

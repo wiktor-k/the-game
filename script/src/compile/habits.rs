@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use defs::{ASK_LINES, CHOICE_COLUMNS, Num, Op, PAGE_COLUMNS, left_alone, lines};
+use defs::{ASK_LINES, CHOICE_COLUMNS, Kind, Num, Op, PAGE_COLUMNS, left_alone, lines};
 
 use super::{Compiler, keep};
 use crate::{
@@ -75,8 +75,7 @@ pub fn backs_out(choice: &Expr) -> bool {
 /// What a monster's turn ends with, whatever happens. The rest of what it
 /// does it may not: with nobody to heal, say.
 const MOVES: &[&str] = &[
-    "attack", "drain", "steal", "snatch", "sap", "fire", "ice", "thunder", "rock", "cast", "tech",
-    "mirror", "become", "flee", "retreat", "pass",
+    "attack", "defend", "snatch", "become", "flee", "retreat", "pass",
 ];
 
 /// Small words nobody writes twice on purpose.
@@ -289,6 +288,16 @@ impl Compiler<'_> {
         self.warn(line, "hides-at-start", doubt, &what);
     }
 
+    /// Whether a monster's `(skill id)` always happens: help it may not,
+    /// with nobody to help.
+    fn always(&self, id: &Expr) -> bool {
+        let skill = symbol(id)
+            .ok()
+            .and_then(|id| self.skills.iter().find(|s| s.id == id));
+        let helps = |kind| matches!(kind, Kind::Heal(_) | Kind::Boost(_) | Kind::Mirror(_));
+        skill.is_some_and(|s| !helps(s.kind))
+    }
+
     /// Whether nothing after `expr`, a command, runs: the script, or the
     /// loop, ends at it, whichever way it goes, or it goes on for good.
     fn ends(&self, expr: &Expr) -> bool {
@@ -301,6 +310,7 @@ impl Compiler<'_> {
             "if" => args.len() == 3 && args[1..].iter().all(|e| self.ends(e)),
             "one-of" => args.iter().all(|e| self.ends(e)),
             "loop" => !has(expr, &["break"]),
+            "skill" => self.monster && args.first().is_some_and(|id| self.always(id)),
             _ => self.monster && MOVES.contains(&head),
         }
     }

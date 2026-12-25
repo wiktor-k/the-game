@@ -21,7 +21,8 @@
 ;   last what's left. What strikes or heals needs one; a Mirror, a boost
 ;   or coming back doesn't.
 ; - (shake n): the screen shakes for n ticks. (flash): it flashes white, as
-;   at a critical hit.
+;   at a critical hit. (tint "rrggbb"): the field turns to a colour, so much
+;   red, green and blue left, till it's over; effects keep theirs.
 ; - (wait n)*: n ticks; (wait)*: till the effects playing are over.
 ; For a technique at a line or a zone of foes, one of these instead of
 ; (hit): each is hit as what cuts passes, with an effect on them if given,
@@ -46,7 +47,7 @@
 ; element's own plays the other way. A monster beaten, or off in smoke, is
 ; gone at the (hit) of vanish; one changed or come is there from the (hit)
 ; of appear; one called by its card and who called it trade places at that
-; of call. On the map, a spell shows its first effect, with its first
+; of call; stare is a monster's (skill scan), at someone. On the map, a spell shows its first effect, with its first
 ; sound.
 
 (effect slash "Attack/Cut/SpriteSheet.png" 32)
@@ -93,6 +94,9 @@
 (anim ice (pose cheer) (sound ice) (effect ice) (wait 12) (hit) (wait))
 (anim thunder (pose cheer) (sound thunder) (effect thunder) (wait 12) (hit) (wait))
 (anim rock (pose cheer) (sound rock) (effect rock) (wait 12) (shake 8) (hit) (wait))
+; Mastered, the whole field in their light.
+(anim fire-star (pose cheer) (sound fire) (tint "ff7c5c") (wait 8) (effect fire) (wait 12) (hit) (wait) (wait 8))
+(anim ice-star (pose cheer) (sound ice) (tint "7098ff") (wait 8) (effect ice) (wait 12) (hit) (wait) (wait 8))
 ; A monster's scroll shows first, and plays slower.
 (anim fire-scroll (wait 50) (sound fire) (effect fire 6) (wait 18) (hit) (wait))
 (anim ice-scroll (wait 50) (sound ice) (effect ice 6) (wait 18) (hit) (wait))
@@ -110,6 +114,8 @@
 (anim vanish (wait 12) (hit) (effect smoke) (wait))
 (anim appear (sound door) (effect smoke) (wait 8) (hit) (wait))
 (anim call (pose cheer) (sound revive) (effect ring) (wait 24) (sound door) (effect smoke) (wait 8) (hit) (wait))
+
+(anim stare (sound encounter) (effect ring 6) (wait 40))
 
 ; Techniques at a line or a zone.
 (anim dash (dash slash) (wait 10) (back))

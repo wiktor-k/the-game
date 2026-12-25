@@ -26,6 +26,9 @@ pub enum Kind {
     Mirror(u8),
     /// Taking an item a foe has: Steal.
     Steal,
+    /// A bite, so many in a hundred of a plain attack's damage, all of it
+    /// back as HP: Drain. Nobody learns it: monsters know it.
+    Drain(u16),
     /// Seeing into a foe: its HP, elements, what it has; on the map, into
     /// someone's mind. Scan.
     Scan,

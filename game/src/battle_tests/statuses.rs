@@ -3,7 +3,6 @@
 use super::*;
 use crate::{
     battle::{MonsterDef, Status},
-    items::Spell,
     npc::Op,
 };
 
@@ -38,12 +37,12 @@ fn give(game: &mut Game, status: Status) {
 #[test]
 fn spells_leave_statuses_on_the_party() {
     for (spell, status) in [
-        (Spell::Rock, Status::Stun),
-        (Spell::Fire, Status::Burn),
-        (Spell::Ice, Status::Slow),
-        (Spell::Thunder, Status::Shock),
+        ("rock", Status::Stun),
+        ("fire", Status::Burn),
+        ("ice", Status::Slow),
+        ("bolt", Status::Shock),
     ] {
-        let mut game = against(vec![Op::Spell(spell, 5)], None);
+        let mut game = against(vec![uses(spell)], None);
         fight_until(&mut game, &DEFEND, |game| has(game).is_some());
         assert_eq!(has(&game), Some(status));
     }
@@ -81,6 +80,7 @@ fn stunned_a_turn_is_lost() {
 #[test]
 fn slowed_and_shocked() {
     let mut game = against(vec![Op::Pass], None);
+    game.party[0].defense = 400;
     let commanding = |game: &Game| game.battle.as_ref().unwrap().commanding();
     fight_until(&mut game, &DEFEND, |game| !commanding(game));
     let wait = |game: &Game| game.battle.as_ref().unwrap().turn_and_wait(0).1;

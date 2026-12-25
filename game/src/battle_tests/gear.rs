@@ -9,17 +9,11 @@ use super::*;
 #[test]
 fn the_empty_scroll_catches_what_hits() {
     let (charm, empty) = (item_index("ink-charm"), item_index("empty-scroll"));
-    let dash = assets::SKILL_IDS
-        .iter()
-        .position(|&s| s == "passing-cut")
-        .unwrap();
+    let dash = skill_index("passing-cut");
     let cases = [
+        (uses("rock"), item_index("rock-scroll")),
         (
-            crate::npc::Op::Spell(crate::items::Spell::Rock, 30),
-            item_index("rock-scroll"),
-        ),
-        (
-            crate::npc::Op::Tech(dash as u16),
+            uses("passing-cut"),
             (0..assets::ITEM_COUNT)
                 .find(|&i| skills::taught(i) == Some(dash))
                 .unwrap(),
@@ -88,7 +82,7 @@ fn leak_drips_mp() {
 /// The Hero in battle with a monster that only casts fire at him, `gear`
 /// on, HP enough for long.
 fn burnt_wearing(gear: Option<&str>) -> Game {
-    use crate::{items::Spell, npc::Op};
+    use crate::npc::Op;
     let mut game = Game::with_map(Map::new(arena(monster("Slime"))), Point::new(46, 46));
     if let Some(gear) = gear {
         let worn = item_index(gear);
@@ -102,7 +96,7 @@ fn burnt_wearing(gear: Option<&str>) -> Game {
     fighting.set_def(
         0,
         Box::leak(Box::new(crate::battle::MonsterDef {
-            ops: &[Op::Spell(Spell::Fire, 40), Op::End],
+            ops: vec![uses("fire"), Op::End].leak(),
             turn: Some(0),
             dead: None,
             ..*kind_of(monster("Slime"))
@@ -121,9 +115,10 @@ fn a_worn_scroll_halves_its_element() {
         fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
         999 - game.party[0].hp
     };
-    assert_eq!(lost(None), 40);
-    assert_eq!(lost(Some("ember-ring")), 20);
-    assert_eq!(lost(Some("storm-ring")), 40, "that's for thunder");
+    let whole = strength("fire");
+    assert_eq!(lost(None), whole);
+    assert_eq!(lost(Some("ember-ring")), whole / 2);
+    assert_eq!(lost(Some("storm-ring")), whole, "that's for thunder");
 }
 
 /// The Glass Scroll worn: some of a monster's spells come back at it,
@@ -144,7 +139,7 @@ fn a_worn_glass_scroll_bounces_some_spells() {
 /// dish.
 #[test]
 fn a_worn_haste_scroll_starts_hasted() {
-    let boost = |game: &Game| game.battle.as_ref().unwrap().boost(0);
+    let boost = |game: &Game| game.battle.as_ref().unwrap().boost(Fighter::Party(0));
     assert_eq!(boost(&burnt_wearing(None)), None);
     let mut game = burnt_wearing(Some("gull-feather"));
     assert_eq!(boost(&game), Some(crate::items::Boost::Haste));
@@ -662,7 +657,7 @@ fn dishes_boost_in_battle() {
         game.update(right);
     }
     let delay = game.battle.as_ref().unwrap().delay_of(0, &game.party);
-    let boost = |game: &Game| game.battle.as_ref().unwrap().boost(0);
+    let boost = |game: &Game| game.battle.as_ref().unwrap().boost(Fighter::Party(0));
     fight_until(&mut game, &[up, A, A, A], |game| boost(game).is_some());
     assert_eq!(boost(&game), Some(items::Boost::Haste));
     assert_eq!(game.inventory[sushi], 0, "not eaten");

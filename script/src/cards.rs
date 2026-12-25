@@ -23,22 +23,11 @@ pub struct Card {
     /// The two items it's redeemed for (Card★), by id.
     pub becomes: [String; 2],
     /// What Call brings with it, if it can.
-    pub calls: Option<Calls>,
+    pub calls: Option<String>,
     /// The row of the Cards it's in, by id, and what the snake gives for
     /// all of that, in Scales.
     pub row: String,
     pub scales: u8,
-}
-
-/// `(calls monster skill … [drains])` of a card: who comes when it's called.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Calls {
-    /// In `monsters.lisp`, by id.
-    pub monster: String,
-    /// The skills it knows, by id.
-    pub skills: Vec<String>,
-    /// Whether its plain attack heals it by what it does.
-    pub drains: bool,
 }
 
 /// Cards in a row of `cards.lisp`, and side by side in the Cards.
@@ -140,7 +129,7 @@ fn in_row(forms: &[Expr], row: &[Card]) -> Vec<Expr> {
 }
 
 /// One `(card id "Name" "Sprite" (strength n) (arrows dir …) "About it."
-/// (becomes item item) [(calls monster skill … [drains])])` of the `row`
+/// (becomes item item) [(calls monster)])` of the `row`
 /// worth `scales`.
 pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
     let (head, args, line) = form(expr)?;
@@ -148,7 +137,7 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
         format!(
             "line {line}: expected (card id \"Name\" \"Sprite\" (strength 1-15) \
                  (arrows n ne e se s sw w nw) \"About it.\" (becomes item item)), maybe unique \
-                 after it, or (calls monster skill … [drains]); or (strength 0) (arrows) for a blocker"
+                 after it, or (calls monster); or (strength 0) (arrows) for a blocker"
         )
     };
     let ("card", [id, name, sprite, strength, arrows, about, rest @ ..]) = (head, args) else {
@@ -162,15 +151,8 @@ pub(crate) fn card(expr: &Expr, row: &str, scales: u8) -> Result<Card, String> {
                 Ok(("becomes", [a, b], _)) if becomes.is_none() => {
                     becomes = Some([symbol(a)?.to_owned(), symbol(b)?.to_owned()]);
                 }
-                Ok(("calls", [monster, rest @ ..], _)) if calls.is_none() => {
-                    let words = rest.iter().map(symbol).collect::<Result<Vec<_>, _>>()?;
-                    let (drains, skills): (Vec<&str>, Vec<&str>) =
-                        words.into_iter().partition(|&word| word == "drains");
-                    calls = Some(Calls {
-                        monster: symbol(monster)?.to_owned(),
-                        skills: skills.into_iter().map(str::to_owned).collect(),
-                        drains: !drains.is_empty(),
-                    });
+                Ok(("calls", [monster], _)) if calls.is_none() => {
+                    calls = Some(symbol(monster)?.to_owned());
                 }
                 _ => return Err(usage()),
             },

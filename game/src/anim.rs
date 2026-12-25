@@ -86,6 +86,8 @@ impl Fx {
 
 /// How long something thrown takes round them all, in ticks.
 const ROUND_TICKS: u16 = 40;
+/// Ticks a tint takes to come, and to go.
+const TINTING: u16 = 10;
 
 /// How far a lunge goes, in pixels.
 const LUNGE: i32 = 8;
@@ -211,7 +213,8 @@ impl Play {
                 | Beat::Partner(_)
                 | Beat::Hit
                 | Beat::Shake(_)
-                | Beat::Flash => 0,
+                | Beat::Flash
+                | Beat::Tint(_) => 0,
             };
             t += len;
             Span {
@@ -254,6 +257,21 @@ impl Play {
     /// What starts `t` ticks in: sounds, shakes, flashes.
     pub fn cues(&self, t: u16) -> impl Iterator<Item = Beat> + '_ {
         self.spans().filter(move |s| s.start == t).map(|s| s.beat)
+    }
+
+    /// How much red, green and blue is left of everything `t` ticks in, of
+    /// 255: a tint comes slowly, and goes as slowly by the end.
+    pub fn tint(&self, t: u16) -> [u8; 3] {
+        let tints = self.spans().take_while(|s| s.start <= t);
+        let last = tints.filter_map(|s| match s.beat {
+            Beat::Tint(colour) => Some((t - s.start, colour)),
+            _ => None,
+        });
+        let Some((since, colour)) = last.last() else {
+            return [u8::MAX; 3];
+        };
+        let k = since.min(self.end().saturating_sub(t)).min(TINTING);
+        colour.map(|left| u8::MAX - (u16::from(u8::MAX - left) * k / TINTING) as u8)
     }
 
     /// How the other of a double holds themselves, `t` ticks in.
@@ -405,6 +423,19 @@ mod tests {
         let mut play = Play::new(ANIM_SLASH, (FROM, TO), heapless::Vec::from_iter([(1, TO)]));
         play.beats = beats;
         play
+    }
+
+    /// A tint comes and goes slowly, whole in between; most animations
+    /// have none.
+    #[test]
+    fn a_tint_comes_and_goes() {
+        static TINTED: [Beat; 2] = [Beat::Tint([255, 105, 55]), Beat::Wait(Some(40))];
+        let tinted = play(&TINTED);
+        let at = |t| tinted.tint(t);
+        assert_eq!([at(0), at(40)], [[255; 3]; 2]);
+        assert_eq!([at(5), at(35)], [[255, 180, 155]; 2]);
+        assert_eq!([at(TINTING), at(30)], [[255, 105, 55]; 2]);
+        assert_eq!(play(ANIMS[ANIM_SLASH]).tint(5), [255; 3]);
     }
 
     /// The plain strike: in, a blow, a pause and back, arms swinging.

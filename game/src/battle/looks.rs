@@ -174,6 +174,15 @@ impl Battle {
         }
     }
 
+    /// How much red, green and blue what's happening leaves of the field, of
+    /// 255.
+    pub fn tint(&self) -> [u8; 3] {
+        match self.phase {
+            Phase::Act(played, t) => self.play(&played).tint(t),
+            _ => [u8::MAX; 3],
+        }
+    }
+
     /// Whether a critical hit is flashing the screen.
     pub fn flashing(&self) -> bool {
         self.flash > 0

@@ -124,21 +124,35 @@ impl Battle {
         self.bubbles[Self::slot(who)].map(|(status, _)| look(status).1)
     }
 
-    /// The colour of the ring around `who`, while it blinks on: a dish's
-    /// boost, a status and a Mirror, taking turns.
-    pub fn ring(&self, who: Fighter) -> Option<Rgb565> {
-        let (boost, mirror) = match who {
-            Fighter::Party(m) => (self.boost(m), self.mirrors[m]),
-            Fighter::Enemy(e) => (None, self.enemies.get(e)?.mirror),
+    /// The colours of the rings around `who`: a boost's, a status's and a
+    /// Mirror's, a monster's bracing itself, someone's it stares at.
+    pub(crate) fn rings(&self, who: Fighter) -> heapless::Vec<Rgb565, 4> {
+        let (mirror, own) = match who {
+            Fighter::Party(m) => {
+                let stares = |e: &Enemy| e.hp > 0 && e.seen == Some(m as u8);
+                let stared = self.enemies.iter().any(stares);
+                (self.mirrors[m], stared.then_some(STARED_RING))
+            }
+            Fighter::Enemy(e) => {
+                let braced = self.guards(who).then(|| boost_color(Boost::Guard));
+                (self.enemies.get(e).map_or(0, |e| e.mirror), braced)
+            }
         };
-        let rings: heapless::Vec<Rgb565, 3> = [
-            boost.map(boost_color),
+        [
+            own,
+            self.boost(who).map(boost_color),
             self.status(who).map(|status| look(status).0),
             (mirror > 0).then_some(MIRROR_RING),
         ]
         .into_iter()
         .flatten()
-        .collect();
+        .collect()
+    }
+
+    /// The colour of the ring around `who`, while it blinks on: each of
+    /// theirs in turn.
+    pub fn ring(&self, who: Fighter) -> Option<Rgb565> {
+        let rings = self.rings(who);
         let blink = usize::from(self.tick / RING_BLINK);
         if rings.is_empty() || !blink.is_multiple_of(2) {
             return None;

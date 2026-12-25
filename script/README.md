@@ -155,20 +155,20 @@ Sections:
 ```lisp
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (on turn
-    (if (chance 40) (do (say "Drain!") (drain)) (attack)))
+    (if (chance 40) (do (say "Drain!") (skill drain)) (attack)))
   (on dead (drop onigiri 25) (drop apple 50)))
 ```
 
 An action is at someone in the party as usual: a turn's at anyone
 standing, at random; an answer at whoever struck, cast or gave. A last
-word aims it otherwise, for `attack`, `drain`, `steal`, `sap`, spells,
-`cast`, `use` and `heal`: `last`, the last of the party to strike it, cast at it
-or steal from it (anyone if nobody has yet); `giver`, the last to give it
-an item; `random`, anyone. `heal` aimed heals that one of the party
-instead of its side. A racoon fed food heals whoever fed it:
+word aims it otherwise, for `attack`, `skill` and `use`: `last`, the last of
+the party to strike it, cast at it or steal from it (anyone if nobody has
+yet); `giver`, the last to give it an item; `seen`, the one it stared at
+with `(skill scan)`; `random`, anyone. Healing aimed heals that one of the
+party instead of its side. A racoon fed food heals whoever fed it:
 
 ```lisp
-(on item cookie (say "The racoon chitters happily.") (heal 20 giver))
+(on item cookie (say "The racoon chitters happily.") (skill heal giver))
 (on turn (attack last))
 ```
 
@@ -176,7 +176,7 @@ A charge, broken by ice:
 
 ```lisp
 (on turn
-  (when self:charging (clear self:charging) (say "Smash!") (rock 60))
+  (when self:charging (clear self:charging) (say "Smash!") (skill rock))
   (when (chance 30) (set self:charging) (say "The golem gathers its strength!") (pass))
   (attack))
 (on cast ice
@@ -1427,65 +1427,57 @@ in a hundred of its attack, `(attack 200)`, for a blow warned of the turn
 before (see `emote`): whoever defends against it takes no more than from
 any other.
 
-## `drain`
+## `skill`
 
 ```
-(drain)
+(skill id)
+(skill id aim)
 ```
 
-Battle action. A weaker bite, half the damage, that heals the monster as
-much.
+Battle action. A skill from `game/skills.lisp`, by its id, as strong as the
+party's just learnt, for no MP. Called by its card, the monster knows those
+its script uses anywhere, and no others. What each kind does:
+
+- A spell: at one of the party, whatever the defense, varying by `SPREAD`.
+- `sap`: MP, no more than they have, from whoever in the party has most
+  (unless aimed), the number white with a small "MP".
+- A technique: a strike that much harder, named; a zone's (`shuriken`,
+  `spin`) at those beside them too.
+- `steal`: an item from the bag, never a key item, its luck against the
+  target's; given back when it's beaten, lost if it flees.
+- `drain`: a bite, half the damage, that heals the monster as much.
+- `scan`: a stare. Whom it's at is ringed in red till the monster aims an
+  action at them, `seen`.
+- Healing: a hurt one of its side, at random, itself too.
+- `haste`: one of its side not hasted, a friend before itself.
+- `mirror`: a Mirror on itself, its ring showing it, unless it has one; the
+  party's spells at it come back at whoever cast them.
+
+Healing, `haste` and `mirror` only with someone to help; else the script
+goes on. The build refuses the rest: doubles, gains, other boosts, and what
+cards or the map are for.
+
+A stare, and the blow it warns of:
 
 ```lisp
-(on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
+(on turn
+  (when self:staring (clear self:staring) (attack 200 seen))
+  (when (chance 20) (set self:staring) (skill scan))
+  (when (chance 40) (skill bolt))
+  (attack))
 ```
 
-## `steal`
+## `defend`
 
 ```
-(steal)
+(defend)
 ```
 
-Battle action. An item from the bag, never a key item, its luck against
-the target's; given back when it's beaten, lost if it flees.
-
-## `sap`
-
-```
-(sap n)
-```
-
-Battle action. An ice spell taking `n` MP (no more than they have) from
-whoever in the party has most, the number white with a small "MP" (MP back
-is blue).
+Battle action. Braces itself, as Defend does: twice the defense against
+strikes till its next turn, ringed in blue; what it said shows.
 
 ```lisp
-(on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
-```
-
-## `fire`, `ice`, `thunder`, `rock`
-
-```
-(fire n)
-```
-
-Battle action. A spell at one of the party: `n` damage whatever the
-defense, varying by `SPREAD`.
-
-```lisp
-(on turn (when (chance 15) (fire 30)) (attack))
-```
-
-## `cast`
-
-```
-(cast item)
-```
-
-Battle action. A scroll's spell, the scroll shown with its icon and name.
-
-```lisp
-(cast fire-scroll)
+(when (hp-below 40) (say "It shuts itself up!") (defend))
 ```
 
 ## `use`
@@ -1496,29 +1488,13 @@ Battle action. A scroll's spell, the scroll shown with its icon and name.
 
 Battle action. Uses an item as the party would, any number of times, its
 icon and name shown while it plays out: food heals a hurt one of its side,
-itself too, as `heal` does (food for everyone, each hurt one); a revive
-brings back one of its side that fell, with that much HP; a scroll casts
-its spell at one of the party, as `cast` does. Food and revives only with
-someone for them; else the script goes on.
+itself too (food for everyone, each hurt one); a revive brings back one of
+its side that fell, with that much HP; a scroll casts its spell at one of
+the party, through a Mirror. Food and revives only with someone for them;
+else the script goes on.
 
 ```lisp
 (on turn (when (hp-below 50) (use onigiri)) (attack))
-```
-
-## `heal`, `heal-all`
-
-```
-(heal n)
-(heal n aim)
-(heal-all n)
-```
-
-Battle action. `n` HP back to a hurt one of its side, at random, itself
-too, or to each hurt one. Only if anyone is hurt; else the script goes on.
-Aimed (see Battle scripts), `n` HP to that one of the party.
-
-```lisp
-(when (and (hp-below 40) (chance 30)) (say "It gobbles some berries!") (heal 50))
 ```
 
 ## `revive`
@@ -1623,13 +1599,11 @@ top of it. An overkill gives each two goes. Cards drop only with the Cards.
 (on dead (drop raw-meat 100) (drop wall-scroll 10))
 ```
 
-## `snatch`, `retreat`, `tech`, `mirror`
+## `snatch`, `retreat`
 
 ```
 (snatch item)
 (retreat)
-(tech id)
-(mirror turns)
 ```
 
 Battle, `snatch` on the map too. `snatch` takes `item` for good, out of the bag or off whoever wears
@@ -1637,15 +1611,10 @@ it, and says so: a scene's theft, it always lands (on the map too, quietly:
 the script says it). `retreat`: gone in a
 puff of smoke, beaten as if it had fallen, even from a `fight`: its AP,
 gold and its `(on dead …)` drops the party's, what it stole gone with it.
-In `(on dead …)`, it gets away instead of falling. `tech`: a technique
-from `skills.lisp`, named, a strike that much harder at one of the party;
-a zone's (`shuriken`, `spin`) at those beside them too. `mirror`: a
-Mirror on itself for so many of its turns, its ring showing it; the
-party's spells at it come back at whoever cast them. All of them
-Kagemaru's in `monsters.lisp`, a Mirror every fifth turn:
+In `(on dead …)`, it gets away instead of falling:
 
 ```lisp
-(when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
+(on dead (drop smoke-bomb 100) (say "...Enough.") (retreat))
 ```
 
 ## `end-battle`, `trigger`

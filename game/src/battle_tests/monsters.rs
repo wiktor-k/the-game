@@ -144,11 +144,8 @@ fn one_drop_a_monster() {
 /// set, doing nothing; next, a rock spell; ice in between breaks it.
 /// Struck, it says so; anything else falls to `(on attacked …)`.
 fn golem() -> &'static crate::battle::MonsterDef {
-    use crate::{
-        items::Spell,
-        npc::{Num, Op},
-    };
-    static OPS: [Op; 17] = [
+    use crate::npc::{Num, Op};
+    let ops = vec![
         // (on turn
         Op::JumpIfSelf {
             flag: 0,
@@ -156,7 +153,7 @@ fn golem() -> &'static crate::battle::MonsterDef {
             target: 3,
         },
         Op::ClearSelf(0),
-        Op::Spell(Spell::Rock, 50),
+        uses("rock"),
         Op::JumpIfCompare {
             left: Num::Turn,
             cmp: defs::Cmp::Eq,
@@ -186,7 +183,7 @@ fn golem() -> &'static crate::battle::MonsterDef {
         Op::End,
     ];
     Box::leak(Box::new(crate::battle::MonsterDef {
-        ops: &OPS,
+        ops: ops.leak(),
         turn: Some(0),
         casts: [None, Some(9), None, None],
         hit: Some(13),
@@ -214,7 +211,7 @@ fn a_monster_charges() {
     });
     assert_eq!(game.party[0].hp, 999, "it did something");
     fight_until(&mut game, &DEFEND, |game| game.party[0].hp < 999);
-    assert_eq!(game.party[0].hp, 949);
+    assert_eq!(game.party[0].hp, 999 - strength("rock"));
 }
 
 /// Ice breaks the charge; a strike landing has its own answer, a spell
@@ -245,7 +242,7 @@ fn a_monster_answers_what_hit_it() {
     said(&mut game, &defend, "Gathering...");
     said(&mut game, &ice_it, "Broken!");
     fight_until(&mut game, &defend, |game| battle(game).enemy_turns(0) >= 3);
-    assert!(game.party[0].hp > 949, "the blow landed");
+    assert!(game.party[0].hp > 999 - strength("rock"), "the blow landed");
     said(&mut game, &[A, A], "Ouch!");
     said(&mut game, &fire_it, "Attacked");
 }
@@ -267,17 +264,17 @@ fn a_monster_aims() {
     while game.battle.is_none() {
         game.update(right);
     }
-    static OPS: [Op; 6] = [
+    let ops = vec![
         Op::Aim(Aim::Last),
         Op::Attack(100),
         Op::End,
         Op::Aim(Aim::Giver),
-        Op::HealAlly(20),
+        uses("heal"),
         Op::End,
     ];
     let cookie = item_index("cookie");
     let racoon = Box::leak(Box::new(crate::battle::MonsterDef {
-        ops: &OPS,
+        ops: ops.leak(),
         turn: Some(0),
         items: Box::leak(Box::new([(cookie as u16, 3)])),
         dead: None,
@@ -322,7 +319,7 @@ fn a_monster_aims() {
     for _ in 0..10 {
         game.update(Buttons::default());
     }
-    assert_eq!(game.party[0].hp, 120);
+    assert_eq!(game.party[0].hp, 100 + strength("heal"));
 }
 
 /// A monster that changes into another kind keeps its share of HP.
@@ -435,7 +432,7 @@ fn a_monster_steals_and_gives_back() {
     let (apple, key) = (item_index("apple"), item_index("small-key"));
     (game.inventory[apple], game.inventory[key]) = (1, 1);
     let thief = Box::leak(Box::new(crate::battle::MonsterDef {
-        ops: &[crate::npc::Op::Steal, crate::npc::Op::End],
+        ops: vec![uses("steal"), crate::npc::Op::End].leak(),
         turn: Some(0),
         dead: None,
         ..*kind_of(monster("Slime"))
@@ -866,8 +863,10 @@ fn monsters_cast_scrolls() {
         .iter()
         .position(|&i| i == "rock-scroll")
         .unwrap() as u16;
-    let ops: &'static [crate::npc::Op] =
-        Box::leak(Box::new([crate::npc::Op::Cast(rock), crate::npc::Op::End]));
+    let ops: &'static [crate::npc::Op] = Box::leak(Box::new([
+        crate::npc::Op::UseOwn(rock),
+        crate::npc::Op::End,
+    ]));
     let caster = Box::leak(Box::new(crate::battle::MonsterDef {
         ops,
         turn: Some(0),
@@ -892,8 +891,7 @@ fn monsters_cast_scrolls() {
 fn sap_takes_mp() {
     let (mut game, _) = scroll_fight("Snake", "rock-scroll");
     let _ = game.party.push(Stats::new(1));
-    let ops: &'static [crate::npc::Op] =
-        Box::leak(Box::new([crate::npc::Op::Sap(3), crate::npc::Op::End]));
+    let ops = vec![uses("sap"), crate::npc::Op::End].leak();
     let sapper = Box::leak(Box::new(crate::battle::MonsterDef {
         ops,
         turn: Some(0),
@@ -905,7 +903,10 @@ fn sap_takes_mp() {
     }
     (game.party[0].mp, game.party[1].mp) = (2, 10);
     fight_until(&mut game, &DEFEND, |game| game.party[1].mp < 10);
-    assert_eq!((game.party[0].mp, game.party[1].mp), (2, 7));
+    assert_eq!(
+        (game.party[0].mp, game.party[1].mp),
+        (2, 10 - strength("sap"))
+    );
     (game.party[0].mp, game.party[1].mp) = (2, 1);
     fight_until(&mut game, &DEFEND, |game| game.party[0].mp < 2);
     assert_eq!((game.party[0].mp, game.party[1].mp), (0, 1));
@@ -993,7 +994,7 @@ fn a_big_blow_is_warned_of() {
     }
 }
 
-/// A monster can heal everyone hurt on its side at once.
+/// A dish a monster eats is for everyone hurt on its side at once.
 #[test]
 fn monsters_heal_all() {
     let mut game = cyclops_hall();
@@ -1012,11 +1013,19 @@ fn monsters_heal_all() {
         }
         game.update(up);
     }
-    // The Cyclops heals all, its two Flams hurt.
-    static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAllies(10), crate::npc::Op::Attack(100)];
+    // The Cyclops has a dish for all, its two Flams hurt.
+    let dish = |i: &usize| matches!(ITEMS[*i].effect, Effect::HealAll(_));
+    let dish = (0..ITEMS.len()).find(dish).unwrap();
+    let Effect::HealAll(heals) = ITEMS[dish].effect else {
+        panic!()
+    };
+    let ops = vec![
+        crate::npc::Op::UseOwn(dish as u16),
+        crate::npc::Op::Attack(100),
+    ];
     let cyclops = monster("Cyclops");
     let healer = Box::leak(Box::new(crate::battle::MonsterDef {
-        ops: &OPS,
+        ops: ops.leak(),
         turn: Some(0),
         attacked: None,
         ..*kind_of(cyclops)
@@ -1028,7 +1037,7 @@ fn monsters_heal_all() {
     let hp = |game: &Game, e| game.battle.as_ref().unwrap().enemy_hp(e);
     // Defend until it does.
     fight_until(&mut game, &[down, A, A], |game| hp(game, 1) > 1);
-    assert_eq!((hp(&game, 1), hp(&game, 2)), (11, 11));
+    assert_eq!((hp(&game, 1), hp(&game, 2)), (1 + heals, 1 + heals));
 }
 
 /// A monster heals a hurt one of its side, itself too.
@@ -1044,9 +1053,9 @@ fn monsters_heal() {
     while game.battle.is_none() {
         game.update(right);
     }
-    static OPS: [crate::npc::Op; 2] = [crate::npc::Op::HealAlly(10), crate::npc::Op::Attack(100)];
+    let ops = vec![uses("heal"), crate::npc::Op::Attack(100)];
     let healer = Box::leak(Box::new(crate::battle::MonsterDef {
-        ops: &OPS,
+        ops: ops.leak(),
         turn: Some(0),
         ..*kind_of(monster("Slime"))
     }));
@@ -1056,4 +1065,133 @@ fn monsters_heal() {
     // Struck for 1, it heals itself back to full.
     fight_until(&mut game, &[A, A], |game| hp(game) < full);
     fight_until(&mut game, &[], |game| hp(game) == full);
+}
+
+/// Two slimes against the Hero and Rin, hard to hurt, the first of them
+/// doing only `ops`, the others nothing, seldom.
+fn two_foes(ops: Vec<crate::npc::Op>) -> Game {
+    use crate::npc::Op;
+    let mut game = cyclops_hall();
+    let _ = game.party.push(Stats::new(1));
+    for stats in &mut game.party {
+        (stats.hp, stats.max_hp, stats.defense) = (999, 999, 50);
+    }
+    let up = Buttons {
+        up: true,
+        ..Buttons::default()
+    };
+    while game.battle.is_none() {
+        game.update(up);
+    }
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, doing(ops));
+    for e in 1..battle.enemy_count() {
+        let slow = crate::battle::MonsterDef {
+            speed: 1,
+            ..*doing(vec![Op::Pass])
+        };
+        battle.set_def(e, Box::leak(Box::new(slow)));
+    }
+    battle.set_enemy_hp(0, 999);
+    game
+}
+
+/// Bracing itself, a monster takes less from a strike till its next turn,
+/// ringed as with Guard.
+#[test]
+fn a_monster_defends() {
+    use crate::npc::Op;
+    let hurt = |op| {
+        let mut game = fight(monster("Slime"));
+        let hero = &mut game.party[0];
+        (hero.attack, hero.hp, hero.max_hp) = (60, 999, 999);
+        let braced = Box::leak(Box::new(crate::battle::MonsterDef {
+            defense: 40,
+            ..*doing(vec![op])
+        }));
+        let battle = game.battle.as_mut().unwrap();
+        battle.set_def(0, braced);
+        battle.set_enemy_hp(0, 999);
+        fight_until(&mut game, &DEFEND, |game| {
+            let battle = game.battle.as_ref().unwrap();
+            battle.enemy_turns(0) == 1 && battle.commanding()
+        });
+        let battle = game.battle.as_mut().unwrap();
+        let ringed = battle.rings(Fighter::Enemy(0)).len();
+        battle.reseed(7);
+        fight_until(&mut game, &[A, A], |game| {
+            game.battle.as_ref().unwrap().enemy_hp(0) < 999
+        });
+        (999 - game.battle.as_ref().unwrap().enemy_hp(0), ringed)
+    };
+    let ((open, plain), (braced, ringed)) = (hurt(Op::Pass), hurt(Op::Defend));
+    assert!(braced < open, "{braced}, {open}");
+    assert_eq!((plain, ringed), (0, 1));
+}
+
+/// Haste goes to a friend before its own, once each; then there's nobody
+/// to help, and the script goes on.
+#[test]
+fn a_monster_hastes_its_friends() {
+    use crate::{items::Boost, npc::Op};
+    let mut game = two_foes(vec![uses("haste"), Op::Say("Hm."), Op::Pass]);
+    let foes = game.battle.as_ref().unwrap().enemy_count();
+    let hasted = |game: &Game| {
+        let boost = |e: &usize| game.battle.as_ref().unwrap().boost(Fighter::Enemy(*e));
+        let hasted = (0..foes).filter(|e| boost(e) == Some(Boost::Haste));
+        hasted.collect::<Vec<_>>()
+    };
+    fight_until(&mut game, &DEFEND, |game| !hasted(game).is_empty());
+    assert_ne!(hasted(&game), [0], "itself first");
+    let said = |game: &Game| game.battle.as_ref().unwrap().message() == "Hm.";
+    fight_until(&mut game, &DEFEND, said);
+    assert_eq!(hasted(&game).len(), foes);
+}
+
+/// A stare rings whom it's at in red, and the blow after it is theirs.
+#[test]
+fn a_monster_stares_then_strikes() {
+    use crate::npc::{Aim, Num, Op};
+    let mut game = two_foes(vec![
+        Op::JumpIfCompare {
+            left: Num::Turn,
+            cmp: defs::Cmp::Eq,
+            right: Num::Int(1),
+            value: false,
+            target: 3,
+        },
+        uses("scan"),
+        Op::End,
+        Op::Aim(Aim::Seen),
+        Op::Attack(200),
+    ]);
+    let ringed = |game: &Game| {
+        let battle = game.battle.as_ref().unwrap();
+        let ringed = (0..2).filter(|&m| !battle.rings(Fighter::Party(m)).is_empty());
+        ringed.collect::<Vec<_>>()
+    };
+    fight_until(&mut game, &DEFEND, |game| !ringed(game).is_empty());
+    let [seen] = ringed(&game)[..] else {
+        panic!("{:?}", ringed(&game));
+    };
+    assert_eq!([game.party[0].hp, game.party[1].hp], [999, 999]);
+    fight_until(&mut game, &DEFEND, |game| {
+        game.party.iter().any(|stats| stats.hp < 999)
+    });
+    assert!(game.party[seen].hp < 999, "the other was hit");
+    assert_eq!(ringed(&game), []);
+}
+
+/// Behind a Mirror already, a monster does something else.
+#[test]
+fn one_mirror_at_a_time() {
+    use crate::npc::Op;
+    let mut game = fight(monster("Slime"));
+    let battle = game.battle.as_mut().unwrap();
+    battle.set_def(0, doing(vec![uses("mirror"), Op::Say("Hm."), Op::Pass]));
+    battle.set_enemy_hp(0, 999);
+    let battle = |game: &Game| game.battle.as_ref().unwrap().message() == "Hm.";
+    fight_until(&mut game, &DEFEND, battle);
+    let turns = game.battle.as_ref().unwrap().enemy_turns(0);
+    assert_eq!(turns, 2);
 }

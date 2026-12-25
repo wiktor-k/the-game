@@ -37,9 +37,9 @@ pub struct Anims {
 /// another: the party's plain strike and a monster's, a theft, a bomb's
 /// blast over every foe, the spells by element, a scroll's, used by a
 /// monster, and what helps: healing, food too, a Mirror, a boost, and
-/// coming back from the fallen; a Mirror turning a spell back; and
-/// monsters going and coming.
-pub const ANIMS: [&str; 19] = [
+/// coming back from the fallen; a Mirror turning a spell back; monsters
+/// going and coming, and staring at someone.
+pub const ANIMS: [&str; 20] = [
     "slash",
     "claw",
     "steal",
@@ -59,6 +59,7 @@ pub const ANIMS: [&str; 19] = [
     "reflect",
     "vanish",
     "appear",
+    "stare",
 ];
 
 /// What an animation is for, which says what it has to do.
@@ -87,7 +88,7 @@ impl Anims {
     pub fn check(&self, skills: &[Skill], monsters: &[Monster]) -> Result<(), String> {
         for name in ANIMS {
             let what = match name {
-                "mirror" | "boost" | "revive" | "reflect" => For::Show,
+                "mirror" | "boost" | "revive" | "reflect" | "stare" => For::Show,
                 _ => For::One,
             };
             self.fits(name, what)
@@ -217,6 +218,7 @@ fn check_steps(steps: &[Beat]) -> Result<(), String> {
                 | Beat::Effect { .. }
                 | Beat::Shake(_)
                 | Beat::Flash
+                | Beat::Tint(_)
                 | Beat::Hit
         )
     };
@@ -296,6 +298,10 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         ("hit", []) => Beat::Hit,
         ("shake", [n]) => Beat::Shake(int(n, 1..=60)? as u8),
         ("flash", []) => Beat::Flash,
+        ("tint", [Expr::Str(colour, _)]) => Beat::Tint(
+            crate::compile::rgb(colour)
+                .ok_or_else(|| format!("line {line}: expected (tint \"rrggbb\")"))?,
+        ),
         ("wait", []) => Beat::Wait(None),
         ("wait", [n]) => Beat::Wait(Some(int(n, 1..=240)? as u8)),
         ("dash", effects) => cut(Reach::Dash, None, effects)?,
@@ -313,7 +319,7 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         _ => {
             return Err(format!(
                 "line {line}: expected (sound name), (pose attack), (lunge), (walk-to), (run-to), \
-                 (back), (effect name), (hit), (shake n), (flash), (wait), (dash), (throw what), \
+                 (back), (effect name), (hit), (shake n), (flash), (tint \"rrggbb\"), (wait), (dash), (throw what), \
                  (circle what), (spin what) or (round what)"
             ));
         }
@@ -339,6 +345,7 @@ impl Skill {
                 Reach::Spin => "spin",
             },
             Kind::Steal | Kind::Card => "steal",
+            Kind::Drain(_) => "claw",
             Kind::Call => "call",
             Kind::Heal(_) => "heal",
             Kind::Mirror(_) => "mirror",
@@ -365,6 +372,17 @@ mod tests {
 
     fn read_one(anim: &str) -> Result<Vec<Beat>, String> {
         anims(&format!("{EFFECTS} {anim}")).map(|a| a.anims[0].steps.clone())
+    }
+
+    /// A tint is a colour, no step that takes time.
+    #[test]
+    fn tints() {
+        let steps = read_one("(anim a (tint \"ff6937\") (wait 5) (hit))").unwrap();
+        assert_eq!(steps[0], Beat::Tint([255, 105, 55]));
+        for wrong in ["(tint evening)", "(tint \"red\")", "(tint)"] {
+            assert!(read_one(&format!("(anim a {wrong} (wait 5) (hit))")).is_err());
+        }
+        assert!(read_one("(anim a (tint \"ff6937\") (hit))").is_err());
     }
 
     /// Effects with their pace, and an animation's steps, naming them; what

@@ -10,7 +10,7 @@ use crate::{
         BOOST_FOCUS, BOOST_GUARD, BOOST_HASTE, BOOST_POWER, BOOST_REGEN, CHARACTERS, ITEMS,
         SKILL_COUNT, SKILLS, Sheet,
     },
-    cards::{Calls, Card},
+    cards::Card,
     skills::{Kind, MAX_SLOTS, Socketed},
 };
 
@@ -385,8 +385,9 @@ pub struct Poses {
 pub struct Stats {
     /// Index into [`CHARACTERS`].
     pub character: u16,
-    /// A monster called into their place, by what: see `battle/call.rs`.
-    pub called: Option<&'static Calls>,
+    /// A monster called into their place, an index into `MONSTERS`: see
+    /// `battle/call.rs`.
+    pub called: Option<u16>,
     pub name: &'static str,
     pub hp: u16,
     pub max_hp: u16,

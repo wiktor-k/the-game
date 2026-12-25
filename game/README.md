@@ -325,7 +325,7 @@ opens to the three bells, rung or played to (a right down)
 ```lisp
 (monster bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (on turn
-    (if (chance 40) (do (say "Drain!") (drain)) (attack)))
+    (if (chance 40) (do (say "Drain!") (skill drain)) (attack)))
   (on dead (drop onigiri 25) (drop apple 50)))
 ```
 
@@ -351,7 +351,9 @@ racoons eat, flams chat, spiders sit still a while, then scuttle; skulls
 just patrol.
 
 What a monster does in battle is its script: see
-[`script/README.md`](../script/README.md), Battle scripts. What it leaves
+[`script/README.md`](../script/README.md), Battle scripts. Its skills are the
+party's, from `skills.lisp`, `(skill id)`; those its script uses are what it
+knows when its card calls it (see Call, in Skills). What it leaves
 (its `drop`s) goes in the bag as it vanishes, kept even if the party then
 loses or runs (a note each then). Won, the party cheers for a second
 (`WIN_POSE`, cut short by any button held, so holding a way walks
@@ -470,8 +472,10 @@ is, what effects show and when it lands; `battle.rs` keeps what lands
 food's is there at once. A spell a Mirror turns back plays `reflect` on
 whoever's behind it, then its own the other way; monsters beaten, or off
 in smoke, play `vanish`, and those changed or come `appear`, gone or there
-from its `(hit)` on. Cast on the map, a spell shows its animation's first
-effect.
+from its `(hit)` on. `(tint "rrggbb")` turns the field to a colour till it's
+over, but not the effects (`Play::tint`): Fire★'s red and Ice★'s blue, theirs
+by `(anim name)` in `(master …)`. Cast on the map, a spell shows its
+animation's first effect.
 
 ## Skills
 
@@ -562,11 +566,15 @@ as on the same monster met: what it's immune to does nothing, what it
 absorbs heals it, the opposite hurts it twice or three times over.
 The copy is used up (not if it fizzles, being learnt). The monster acts at
 once, commanded like one of the party but for the bag: Attack, as its kind
-strikes, in the element it absorbs if any, healing it by half if it
-`drains`; the skills its card names; Defend; and Return, a turn. In the
+strikes, what that `(inflicts …)` too, in the element it absorbs if any; the
+skills its kind's script uses; Defend; and Return, a turn. In the
 battle it's the `Stats` in the caster's place (`Stats::called`), theirs
 kept in `Battle::away` till it falls, returns or the battle's over: then
 they're back as they were, and learn from it if it's won.
+
+Drain, `(drain id "Name" (hit n) (mp n) "About.")`, is for monsters, called
+ones too: no scroll teaches it. A bite, n in a hundred of a plain strike,
+all it takes back as HP.
 
 Mirror, `(spell id "Name" (mirror n) (mp n) (learn n) "About.")` (the
 Glass Scroll teaches it), is ice magic cast at one of the party: for `n`
@@ -910,8 +918,8 @@ blocker, half blue half red: put down, it's like the board's rocks, no
 one's, never flipped or counted, so never won or lost, but a perfect game
 takes it with the rest. `(becomes item item)`, after the line about it,
 is what Card★ redeems it for (see Skills); every card has one. `(calls
-monster skill … [drains])`, if there, is who comes when it's called, and
-what they know (see Call, in Skills); not on a `unique` one.
+monster)`, if there, is who comes when it's called (see Call, in Skills);
+not on a `unique` one.
 
 Cards come from chests (`chest` naming a card), `(give …)` and monsters'
 `(drop …)`, but only once the player has the `card-case` item; until then

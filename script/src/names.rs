@@ -92,7 +92,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
         ("join" | "leave" | "in-party" | "turn-to", 0) | ("emote", 1) => Arg::Character,
         ("emote", 0) => Arg::Emote,
         ("fight", 1) | ("summon" | "become" | "hurt", 0) => Arg::Monster,
-        ("cast" | "can-cast" | "tech", 0) => Arg::Skill,
+        ("cast" | "can-cast" | "skill", 0) => Arg::Skill,
         ("sound", 0) => Arg::Sound,
         ("music", 0) => Arg::Music,
         ("teach-song" | "knows-song", 0) => Arg::Song,

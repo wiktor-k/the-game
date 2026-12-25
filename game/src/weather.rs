@@ -116,6 +116,13 @@ impl Weather {
         self.tint.1 = tint;
     }
 
+    /// How much red, green and blue there is now, of 255, with `more` of a
+    /// tint over it.
+    pub fn tint(&self, more: [u8; 3]) -> [u8; 3] {
+        let (now, _) = self.tint;
+        core::array::from_fn(|i| (u16::from(now[i]) * u16::from(more[i]) / 255) as u8)
+    }
+
     /// Whether it's still going to another tint.
     pub fn tinting(&self) -> bool {
         self.tint.0 != self.tint.1
@@ -321,6 +328,8 @@ fn tinted(c: Rgb565, [r, g, b]: [u8; 3]) -> Rgb565 {
 pub struct Shaded<'a, D> {
     pub inner: &'a mut D,
     pub weather: &'a Weather,
+    /// See [`Weather::tint`].
+    pub tint: [u8; 3],
 }
 
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Shaded<'_, D> {
@@ -338,7 +347,7 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         let weather = self.weather;
-        let (tint, _) = weather.tint;
+        let tint = self.tint;
         if tint != [u8::MAX; 3] {
             let pixels = pixels.into_iter().map(|Pixel(p, c)| {
                 let c = if weather.faded { faded(c) } else { c };

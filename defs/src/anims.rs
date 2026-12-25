@@ -39,6 +39,9 @@ pub enum Beat {
     /// The screen shakes so many ticks.
     Shake(u8),
     Flash,
+    /// Everything but who's hit and what plays over them turns to a colour,
+    /// so much of its red, green and blue left, till it's over.
+    Tint([u8; 3]),
     /// So many ticks, or till the effects playing are over.
     Wait(Option<u8>),
     /// A line or a zone of them cut one by one, `each` an effect on them,

@@ -155,7 +155,7 @@ pub fn monsters(ctx: &mut Context) -> String {
             code,
             "    MonsterDef {{ name: {:?}, hp: {}, attack: {}, \
              defense: {}, speed: {}, luck: {}, ap: {}, gold: {}, music: {music:?}, about: {:?}, boss: {}, \
-             element: {}, inflicts: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
+             element: {}, inflicts: {}, sprite: {sprite}, flinch: {flinch}, anim: {}, drain_anim: {}, sap_anim: {}, rare: {rare:?}, weak_point: {weak_point:?}, items: &{items:?}, steals: &{steals:?}, card: {card:?}, skills: &{:?}, ops: &[{}], turn: {:?}, attacked: {:?}, hit: {:?}, casts: {:?}, hurt: {:?}, dead: {:?} }},",
             m.name,
             m.hp,
             m.attack,
@@ -178,6 +178,7 @@ pub fn monsters(ctx: &mut Context) -> String {
             ctx.anim(strike),
             ctx.anim(m.drain_anim.as_deref().unwrap_or(strike)),
             ctx.anim(m.sap_anim.as_deref().unwrap_or("ice")),
+            m.skills(),
             ops.join(", "),
             script.turn,
             script.attacked,
@@ -226,8 +227,8 @@ pub fn anims_code(anims: &script::Anims) -> String {
     code += "];\n";
     let n = |name: &str| anims.named(name).unwrap();
     for name in [
-        "slash", "steal", "blast", "heal", "mirror", "boost", "revive", "reflect", "vanish",
-        "appear", "call",
+        "slash", "steal", "blast", "heal", "boost", "revive", "reflect", "vanish", "appear",
+        "call", "stare",
     ] {
         let upper = name.to_uppercase();
         writeln!(code, "pub const ANIM_{upper}: usize = {};", n(name)).unwrap();
@@ -296,30 +297,16 @@ pub fn cards(ctx: &mut Context) -> String {
                 )
             }),
         };
-        let calls = card.calls.as_ref().map_or("None".into(), |calls| {
-            let monster = ctx.monsters.iter().position(|m| m.id == calls.monster);
-            let monster = monster.unwrap_or_else(|| {
-                panic!(
-                    "cards.lisp: {} calls {}, not in monsters.lisp",
-                    card.id, calls.monster
-                )
-            });
-            let skill = |id: &String| {
-                let skill = ctx.skills.iter().position(|s| s.id == *id);
-                skill.unwrap_or_else(|| {
-                    panic!("cards.lisp: {} knows {id}, not in skills.lisp", card.id)
-                })
-            };
-            let skills: Vec<usize> = calls.skills.iter().map(skill).collect();
-            format!(
-                "Some(&Calls {{ monster: {monster}, skills: &{skills:?}, drains: {} }})",
-                calls.drains
-            )
+        let calls = card.calls.as_ref().map(|id| {
+            let monster = ctx.monsters.iter().position(|m| m.id == *id);
+            monster.unwrap_or_else(|| {
+                panic!("cards.lisp: {} calls {id}, not in monsters.lisp", card.id)
+            })
         });
         writeln!(
             code,
             "    CardDef {{ name: {:?}, sprite: &{sprite}, strength: {}, arrows: {:#010b}, about: {:?}, \
-             unique: {}, becomes: [{}, {}], calls: {calls} }},",
+             unique: {}, becomes: [{}, {}], calls: {calls:?} }},",
             card.name,
             card.strength,
             card.arrows,
@@ -588,11 +575,12 @@ pub fn skills(ctx: &Context) -> String {
     let mut code = String::new();
     writeln!(code, "pub static SKILLS: &[SkillDef] = &[").unwrap();
     for skill in &ctx.skills {
-        // Doubles aren't learnt.
+        // Doubles aren't learnt, nor Drain, a monster's.
         assert!(
             matches!(
                 skill.kind,
                 script::Kind::Double { .. }
+                    | script::Kind::Drain(_)
                     | script::Kind::Star { .. }
                     | script::Kind::Redeem { .. }
                     | script::Kind::Reveal { .. }

@@ -235,6 +235,7 @@ fn test_monsters() -> Vec<MonsterDef> {
                     defs::Op::DropCard { card, .. } => Some(card),
                     _ => None,
                 }),
+                skills: m.skills().leak(),
                 ops: script.ops.clone().leak(),
                 turn: section(script.turn),
                 attacked: section(script.attacked),

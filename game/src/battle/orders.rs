@@ -452,7 +452,7 @@ impl Battle {
                         if healed == 0 {
                             inventory[item] -= 1;
                         }
-                        self.give_boost(who, boost, false);
+                        self.give_boost(Fighter::Party(who), boost, false);
                         self.say(format_args!("{}: {}!", party[who].name, boost.name()));
                     }
                     if party[who].loves(item) && (healed > 0 || boost.is_some()) {
@@ -574,7 +574,7 @@ impl Battle {
             Some(SongEffect::Boost(boost)) => {
                 let standing = (0..party.len()).filter(|&m| party[m].hp > 0);
                 let boosted = standing
-                    .filter(|&m| self.give_boost(m, boost, true))
+                    .filter(|&m| self.give_boost(Fighter::Party(m), boost, true))
                     .fold(0, |mask, m| mask | 1 << m);
                 if boosted == 0 {
                     return None;
@@ -638,7 +638,7 @@ impl Battle {
                 self.popup(self.spots[m], heal, Number::Hp);
             }
             if let Some(boost) = boost {
-                self.give_boost(m, boost, false);
+                self.give_boost(Fighter::Party(m), boost, false);
             }
             if party[m].loves(item) {
                 self.hearts[m] = BUBBLE_TICKS;

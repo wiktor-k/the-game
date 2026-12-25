@@ -137,9 +137,6 @@ impl Calling {
                 for (skill, _) in stats.spells() {
                     let _ = write!(s, " {}", SKILLS[skill].name);
                 }
-                if stats.called.is_some_and(|called| called.drains) {
-                    let _ = s.push_str(" drains");
-                }
                 let (width, ticks) = ((right - left) as u32, self.grid.shown_ticks);
                 ui::marquee(d, &s, at, width, ticks, WHITE)?;
             }

@@ -41,7 +41,8 @@ pub struct Skill {
 }
 
 /// Reads `(master n what…)`: in its place `(power n)` and `(rank n)`, or
-/// beside it `(zone)`, `(line)` or `(all)` with `(mp n)`.
+/// beside it `(zone)`, `(line)` or `(all)` with `(mp n)`. The `(anim name)`
+/// of one beside it is [`skills`]'s.
 pub(crate) fn master(args: &[Expr], kind: Kind, line: Pos) -> Result<Master, String> {
     let usage = || {
         format!(
@@ -160,7 +161,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if anim.is_some()
             && !matches!(
                 head,
-                "spell" | "tech" | "double" | "steal" | "card" | "call"
+                "spell" | "tech" | "double" | "steal" | "drain" | "card" | "call"
             )
         {
             return Err(format!(
@@ -174,6 +175,10 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         }
         if head == "double" {
             skills.push(double(&skills, &args, line, (rank, anim))?);
+            continue;
+        }
+        if head == "drain" {
+            skills.push(drain(&skills, &args, line, (rank, anim))?);
             continue;
         }
         if head == "redeem" || head == "reveal" {
@@ -196,6 +201,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
+                 (drain id \"Name\" (hit n) (mp n) \"About.\"); \
                  (scan id \"Name\" (mp n) (learn n) \"About.\"); \
                  (card id \"Name\" (mp n) (learn n) \"About.\"); \
                  (call id \"Name\" (mp n) (learn n) \"About.\"); \
@@ -279,8 +285,25 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
         if skills.iter().any(|s| s.id == id) {
             return Err(format!("line {line}: skill {id} defined twice"));
         }
+        // Mastered beside it, it may play out another way.
+        let mut star_anim = None;
         let master = match mastery {
-            Some((what, line)) => Some(master(&what, kind, line)?),
+            Some((mut what, line)) => {
+                let own = |arg: &Expr| matches!(form(arg), Ok(("anim", ..)));
+                if let Some(at) = what.iter().position(own) {
+                    let own = what.remove(at);
+                    let (_, name, line) = form(&own)?;
+                    star_anim = Some(crate::anims::named(name, line)?);
+                }
+                let master = master(&what, kind, line)?;
+                if star_anim.is_some() && !matches!(master, Master::Beside { .. }) {
+                    return Err(format!(
+                        "line {line}: only a skill mastered beside its plain one, \
+                         (zone), (line) or (all), has an anim of its own"
+                    ));
+                }
+                Some(master)
+            }
             None => None,
         };
         let skill = Skill {
@@ -316,7 +339,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 }
                 .into(),
                 master: None,
-                anim: skill.anim().map(|a| (a.to_owned(), line)),
+                anim: star_anim.or_else(|| Some((skill.anim()?.to_owned(), line))),
                 map: None,
                 ..skill.clone()
             }),
@@ -390,6 +413,38 @@ pub(crate) fn double(
             let like = if how == "heal" { spell } else { tech };
             Some((skills[like].anim()?.to_owned(), line))
         }),
+        map: None,
+    })
+}
+
+/// A monster's bite, `(hit n)`, all of it back as HP: nobody learns it.
+fn drain(
+    skills: &[Skill],
+    args: &[Expr],
+    line: Pos,
+    (rank, anim): (Option<u8>, Option<(String, Pos)>),
+) -> Result<Skill, String> {
+    let usage = || format!("line {line}: expected (drain id \"Name\" (hit n) (mp n) \"About.\")");
+    let [id, name, hit, mp, about] = args else {
+        return Err(usage());
+    };
+    let (("hit", [hit], _), ("mp", [mp], _)) = (form(hit)?, form(mp)?) else {
+        return Err(usage());
+    };
+    let id = symbol(id)?;
+    if skills.iter().any(|s| s.id == id) {
+        return Err(format!("line {line}: skill {id} defined twice"));
+    }
+    Ok(Skill {
+        id: id.to_owned(),
+        name: ascii(string(name)?, name.pos())?.to_owned(),
+        kind: Kind::Drain(int(hit, 1..=100)? as u16),
+        mp: int(mp, 0..=99)? as u16,
+        learn: 0,
+        about: ascii(string(about)?, about.pos())?.to_owned(),
+        rank: rank.unwrap_or(NORMAL_RANK),
+        master: None,
+        anim,
         map: None,
     })
 }

@@ -13,7 +13,9 @@ const ITEMS: &str = r#"
 const SKILLS: &str = r#"
         (spell rock "Rock" (rock 45) (mp 5) (learn 160) "A falling boulder.")
         (spell care "Care" (heal 30) (mp 4) (learn 120) "Leaf magic that heals.")
-        (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")"#;
+        (gain fury "Fury" (attack 3) (learn 100) "Hits harder, for good.")
+        (steal steal "Steal" (mp 2) (learn 120) "Takes something.")
+        (drain drain "Drain" (hit 50) (mp 1) "Heals the biter.")"#;
 
 const CHARACTERS: &str = r#"
         (character hiro "Hiro" "NinjaBlue" (hp 64 100) (mp 10 10) (attack 12) (defense 8) (speed 10))
@@ -819,11 +821,8 @@ fn calling_monsters() {
     };
     let calls = |rest: &str| card(rest).unwrap()[0].calls.clone();
     assert_eq!(calls(""), None);
-    let flam = calls("(calls flam fire rock)").unwrap();
-    assert_eq!((flam.monster.as_str(), flam.drains), ("flam", false));
-    assert_eq!(flam.skills, ["fire", "rock"]);
-    let bat = calls("(calls bat drains)").unwrap();
-    assert!(bat.drains && bat.skills.is_empty());
+    assert_eq!(calls("(calls flam)").as_deref(), Some("flam"));
+    assert!(card("(calls flam fire)").is_err());
     assert!(
         card("(calls flam) unique")
             .unwrap_err()
@@ -882,13 +881,36 @@ fn stealing() {
     };
     assert_eq!(list[0].master, Some(better));
     let src = r#"(monster t "T" "T" (hp 1) (speed 1) (steal potion 20) (steal medipack 5)
-                 (on turn (steal)))"#;
+                 (on turn (skill steal)))"#;
     let thief = &monsters_of(src).unwrap()[0];
     let steals = [("potion".to_owned(), 20), ("medipack".to_owned(), 5)];
     assert_eq!(thief.steals, steals);
-    assert!(thief.script.ops.contains(&Op::Steal));
-    let err = compile("(on interact (steal))", &mut Flags::default(), defs()).unwrap_err();
+    assert!(thief.script.ops.contains(&Op::Skill(3)));
+    let err = compile("(on interact (skill steal))", &mut Flags::default(), defs()).unwrap_err();
     assert!(err.contains("monsters"), "{err}");
+}
+
+/// The skills a monster's script uses, each once, wherever: what it knows
+/// called. Those that make no sense for one, refused, as unknown ones; and
+/// Drain, a skill nobody learns.
+#[test]
+fn monsters_skills() {
+    let monster =
+        |script: &str| monsters_of(&format!(r#"(monster m "M" "S" (hp 1) (speed 1) {script})"#));
+    let both = "(on hit (skill drain last)) (on turn (when (alone) (skill rock)) (skill drain))";
+    let mut known = monster(both).unwrap()[0].skills();
+    known.sort();
+    assert_eq!(known, [0, 4]);
+    assert_eq!(monster("(on turn (attack))").unwrap()[0].skills(), []);
+    let err = |script: &str| monster(script).unwrap_err();
+    assert!(err("(on turn (skill fury))").contains("can't use fury"));
+    assert!(err("(on turn (skill bite))").contains("no skill bite"));
+    assert!(err("(on turn (skill))").contains("wrong number"));
+    assert!(err("(on turn (skill rock 60))").contains("wrong number"));
+    let drain = &skills(SKILLS).unwrap()[4];
+    assert_eq!((drain.kind, drain.mp, drain.learn), (Kind::Drain(50), 1, 0));
+    assert_eq!(drain.anim(), Some("claw"));
+    assert!(skills(r#"(drain d "D" (mp 1) "D.")"#).is_err());
 }
 
 /// How a monster strikes, bites and saps, each its own anim.
@@ -917,7 +939,7 @@ fn monsters_anims() {
 fn monster_flags_turns_and_reactions() {
     let src = r#"(monster g "G" "G" (hp 1) (speed 1)
             (on turn
-              (when self:charging (clear self:charging) (rock 60))
+              (when self:charging (clear self:charging) (skill rock))
               (when (= (turn) 3) (set self:charging) (say "Gathering...") (pass))
               (attack))
             (on hit (when (chance 50) (set self:angry)))
@@ -938,11 +960,7 @@ fn monster_flags_turns_and_reactions() {
         Op::JumpIfSelf { target, .. } => Some(*target),
         _ => None,
     });
-    let after = ops
-        .iter()
-        .position(|op| *op == Op::Spell(Spell::Rock, 60))
-        .unwrap()
-        + 1;
+    let after = ops.iter().position(|op| *op == Op::Skill(0)).unwrap() + 1;
     assert_eq!(self_jump.map(usize::from), Some(after), "to after the when");
     assert!(m.script.hit.is_some());
     assert!(m.script.casts[Spell::Ice as usize].is_some());
@@ -954,16 +972,16 @@ fn monster_flags_turns_and_reactions() {
     assert!(err(&monster("(on cast heal (pass))")).contains("fire, ice"));
     // Aimed: the last word.
     let aimed =
-        monster("(on item potion (heal 20 giver)) (on turn (fire 30 random) (attack last))");
+        monster("(on item potion (skill care giver)) (on turn (skill rock random) (attack last))");
     let ops = &monsters_of(&aimed).unwrap()[0].script.ops;
     for pair in [
-        [Op::Aim(Aim::Giver), Op::HealAlly(20)],
-        [Op::Aim(Aim::Random), Op::Spell(Spell::Fire, 30)],
+        [Op::Aim(Aim::Giver), Op::Skill(1)],
+        [Op::Aim(Aim::Random), Op::Skill(0)],
         [Op::Aim(Aim::Last), Op::Attack(100)],
     ] {
         assert!(ops.windows(2).any(|w| w == pair), "{pair:?}");
     }
-    assert!(monsters_of(&monster("(on turn (heal-all 5 giver))")).is_err());
+    assert!(monsters_of(&monster("(on turn (defend giver))")).is_err());
     // A harder strike, and a bubble, over itself only.
     let warned = monster("(on turn (when self:up (attack 250 last)) (set self:up) (emote alarm))");
     let ops = &monsters_of(&warned).unwrap()[0].script.ops;
@@ -1126,8 +1144,8 @@ fn character_list() {
     let odd = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts envy 25))"#);
     assert!(odd.unwrap_err().contains("poison"));
     let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)
-                 (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (drain) (attack)))
-                 (on attacked (unless (alone) (fire 20)) (when (chance 50) (heal 9)) (heal-all 4) (cast rock-scroll))
+                 (on turn (when (alone 5) (say "Rise!") (revive)) (if (chance 40) (skill drain) (attack)))
+                 (on attacked (unless (alone) (skill rock)) (when (chance 50) (skill care)) (when (chance 5) (use rock-scroll)) (defend))
                  (on dead (drop potion 100) (when (hp-below 50) (attack))))"#;
     let boss = &monsters_of(src).unwrap()[0];
     assert_eq!((boss.music.as_deref(), boss.boss), (Some("Fight"), true));
@@ -1138,19 +1156,18 @@ fn character_list() {
         chance: 100
     }));
     assert!(script.ops.contains(&Op::Revive));
-    assert!(script.ops.contains(&Op::Spell(Spell::Fire, 20)));
-    assert!(script.ops.contains(&Op::Cast(3)));
-    assert!(script.ops.contains(&Op::HealAlly(9)));
-    assert!(script.ops.contains(&Op::HealAllies(4)));
+    for op in [Op::Skill(0), Op::Skill(1), Op::UseOwn(3), Op::Defend] {
+        assert!(script.ops.contains(&op), "{op:?}");
+    }
     assert_eq!((slime.music.as_deref(), slime.boss), (None, false));
-    // What it makes of an element: one at most, a scroll to cast.
+    // What it makes of an element: one at most, a scroll to use.
     let src = r#"(monster f "F" "F" (hp 9) (speed 1) (absorb fire))"#;
     let flam = &monsters_of(src).unwrap()[0];
     assert_eq!(flam.element, Some((Affinity::Absorb, Spell::Fire)));
     let twice = r#"(monster f "F" "F" (hp 9) (speed 1) (immune ice) (absorb fire))"#;
     assert!(monsters_of(twice).unwrap_err().contains("element already"));
-    let src = r#"(monster f "F" "F" (hp 9) (speed 1) (on turn (cast potion)))"#;
-    assert!(monsters_of(src).unwrap_err().contains("needs a scroll"));
+    let src = r#"(monster f "F" "F" (hp 9) (speed 1) (on turn (use key)))"#;
+    assert!(monsters_of(src).unwrap_err().contains("or a scroll"));
     assert_eq!(slime.script, Script::default());
     let monster_err = |script: &str| {
         let src = format!(r#"(monster b "B" "B" (hp 9) (speed 1) {script})"#);
@@ -1164,10 +1181,6 @@ fn character_list() {
         r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (snatch potion)) (on dead (retreat)))"#;
     let ops = &monsters_of(src).unwrap()[0].script.ops;
     assert!(ops.contains(&Op::Snatch(0)) && ops.contains(&Op::Retreat));
-    // A technique of its own, and a Mirror on itself.
-    let src = r#"(monster b "B" "B" (hp 9) (speed 1) (on turn (mirror 3) (tech fury)))"#;
-    assert!(monsters_of(src).unwrap_err().contains("no technique fury"));
-    assert!(monster_err("(on turn (mirror 10))").contains("1..=9"));
     assert!(err("(on interact (retreat))").contains("is for monsters"));
     // Running away is a monster's; a rare kind must be one.
     assert!(err("(on interact (flee))").contains("is for monsters"));
@@ -1199,9 +1212,8 @@ fn character_list() {
     );
     assert!(monster_err("(on interact (say \"Hi\"))").contains("expected (on turn"));
     assert!(err("(on interact (attack))").contains("is for monsters"));
-    assert!(err("(on interact (thunder 3))").contains("is for monsters"));
-    assert!(monster_err("(on turn (fire))").contains("wrong number"));
-    assert!(monster_err("(on turn (heal))").contains("wrong number"));
+    assert!(err("(on interact (skill rock))").contains("is for monsters"));
+    assert!(monster_err("(on turn (heal))").contains("monsters can't (heal"));
     assert!(err("(on interact (when (alone) (say \"x\")))").contains("expected a flag"));
     assert!(
         err("(on interact (join kai))").contains("unknown character kai (characters: hiro, rin)")
@@ -1616,6 +1628,13 @@ fn skills_scrolls_slots_and_affinity() {
             ..
         }))
     ));
+    // How the one beside it plays out, only its own.
+    let shown = |form: &str| skills(form).map(|s| s[1].anim().map(str::to_owned));
+    let own = r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8) (anim x)) "")"#;
+    assert_eq!(shown(own), Ok(Some("x".into())));
+    assert_eq!(skills(own).unwrap()[0].anim(), Some("fire"));
+    let stronger = r#"(tech c "C" (hit 1) (mp 1) (learn 1) (master 9 (power 150) (anim x)) "")"#;
+    assert!(skills(stronger).unwrap_err().contains("anim of its own"));
     // Beside it, a skill of its own right after it.
     let stars = skills(r#"(spell f "F" (fire 1) (mp 1) (learn 1) (master 9 (zone) (mp 8)) "")"#);
     let star = &stars.unwrap()[1];
@@ -2680,6 +2699,10 @@ fn warns_of_monsters_habits() {
             "(on turn (when self:up (pass)) (clear self:up))",
         ),
         ("self:up is set, and nothing", "(on turn (set self:up))"),
+        (
+            "never runs: (skill rock) ends it",
+            "(on turn (skill rock) (attack))",
+        ),
     ] {
         let found = warned(sections);
         assert!(
@@ -2687,7 +2710,7 @@ fn warns_of_monsters_habits() {
             "{sections}: {found:?}"
         );
     }
-    let fine = "(on turn (heal 5) (when self:up (rock 9)) (attack)) (on hit (set self:up))";
+    let fine = "(on turn (skill care) (when self:up (skill rock)) (attack)) (on hit (set self:up))";
     assert_eq!(warned(fine), Vec::<String>::new());
     let e = of("(on hurt (attack))").unwrap_err();
     assert!(e.contains("(attack …) does nothing in (on hurt …)"), "{e}");

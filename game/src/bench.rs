@@ -444,7 +444,7 @@ fn bots_call() {
     kit.bag[assets::CARD_CASE] = 1;
     let mut called = |spend| {
         kit.cards.add(crate::cards::Card::plain(card));
-        let foe = assets::CARDS[card].calls.unwrap().monster;
+        let foe = assets::CARDS[card].calls.unwrap();
         fight(&[foe], &mut kit.clone(), 1, Player::CASUAL, spend).called
     };
     assert_eq!([called(true), called(false), called(true)], [0, 0, 1]);

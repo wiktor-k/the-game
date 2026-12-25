@@ -104,10 +104,7 @@ fn a_mirror_sends_spells_back() {
     hero.learnt[skill_index("mirror")] = 1;
     (hero.mp, hero.max_mp, hero.hp, hero.max_hp) = (99, 99, 999, 999);
     let caster = Box::leak(Box::new(crate::battle::MonsterDef {
-        ops: &[
-            crate::npc::Op::Spell(crate::items::Spell::Rock, 30),
-            crate::npc::Op::End,
-        ],
+        ops: vec![uses("rock"), crate::npc::Op::End].leak(),
         turn: Some(0),
         dead: None,
         ..*kind_of(monster("Slime"))
@@ -242,10 +239,14 @@ fn sap_and_haste() {
     let party = &mut game.party;
     let them = battle::Fighter::Party(1);
     battle.try_cast(party, 0, haste, them);
-    assert_eq!(battle.boost(1), Some(items::Boost::Haste));
+    assert_eq!(battle.boost(Fighter::Party(1)), Some(items::Boost::Haste));
     battle.try_cast(party, 1, mirror, battle::Fighter::Party(1));
     battle.try_cast(party, 0, haste, them);
-    assert_eq!(battle.boost(0), Some(items::Boost::Haste), "bounced");
+    assert_eq!(
+        battle.boost(Fighter::Party(0)),
+        Some(items::Boost::Haste),
+        "bounced"
+    );
 }
 
 /// A battle with the slime where the hero knows Card, `learnt` so far,
@@ -734,7 +735,7 @@ fn songs_in_battle() {
     flute(&mut game);
     play(&mut game, assets::SONGS[joy].notes);
     let battle = game.battle.as_ref().unwrap();
-    assert_eq!(battle.boost(0), Some(items::Boost::Power));
+    assert_eq!(battle.boost(Fighter::Party(0)), Some(items::Boost::Power));
     assert_eq!(battle.attack_now(0, &game.party), attack + attack / 4);
     // Put away unplayed: back to the items, the turn still theirs.
     flute(&mut game);
@@ -860,7 +861,12 @@ fn scan_star_shows_a_weak_point() {
     let mut cast: std::vec::Vec<Buttons> = vec![down, A];
     cast.extend(std::iter::repeat_n(down, at.expect("no Fire")));
     cast.extend([A, right, A]);
-    fight_until(&mut game, &cast, |game| battle(game).enemy_hp(1) < weak);
+    let burnt = |game: &Game| battle(game).enemy_hp(1) < weak;
+    while !burnt(&game) {
+        // A blow may have made them let go.
+        fight_until(&mut game, &choose, held);
+        fight_until(&mut game, &cast, |game| burnt(game) || !held(game));
+    }
     let taken = weak - battle(&game).enemy_hp(1);
     assert!(
         battle(&game).enemy_hp(0) <= boss - 5 * taken,

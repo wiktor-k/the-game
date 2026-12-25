@@ -1,23 +1,34 @@
 //! What monsters do in battle.
 
-use defs::{Aim, Effect};
+use defs::{Aim, Boost, Effect, Kind};
 
 use super::*;
 
 /// What only monsters do.
 pub(super) const DEEDS: &[&str] = &[
-    "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "heal-all", "revive",
-    "drop", "flee", "pass", "become", "summon", "split", "use", "retreat", "tech", "mirror",
-    "hurt",
+    "attack", "skill", "defend", "revive", "drop", "flee", "pass", "become", "summon", "split",
+    "use", "retreat", "hurt",
 ];
-
-/// What NPCs do too, in another way.
-pub(super) const DEEDS_TOO: &[&str] = &["cast", "heal"];
 
 /// What may be done to someone in particular, their last word.
-const AIMED: &[&str] = &[
-    "attack", "drain", "steal", "sap", "fire", "ice", "thunder", "rock", "cast", "heal", "use",
-];
+const AIMED: &[&str] = &["attack", "skill", "use"];
+
+/// Whether a monster can use a skill of `kind`: not what's about cards or
+/// the map, nor what it takes two for. Of the boosts, only Haste.
+fn for_monsters(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Spell(..)
+            | Kind::Heal(_)
+            | Kind::Sap(_)
+            | Kind::Mirror(_)
+            | Kind::Boost(Boost::Haste)
+            | Kind::Tech(..)
+            | Kind::Steal
+            | Kind::Drain(_)
+            | Kind::Scan
+    )
+}
 
 impl Compiler<'_> {
     /// A monster's action.
@@ -50,38 +61,31 @@ impl Compiler<'_> {
                 let hard = args.first().map_or(Ok(100), |n| int(n, 1..=999))?;
                 self.ops.push(Op::Attack(hard as u16));
             }
-            "drain" | "steal" | "revive" | "flee" | "pass" | "retreat" => {
+            "defend" | "revive" | "flee" | "pass" | "retreat" => {
                 arity(0..=0)?;
                 self.ops.push(match head {
-                    "drain" => Op::Drain,
-                    "steal" => Op::Steal,
+                    "defend" => Op::Defend,
                     "flee" => Op::Flee,
                     "pass" => Op::Pass,
                     "retreat" => Op::Retreat,
                     _ => Op::Revive,
                 });
             }
-            "tech" => {
+            // (skill bolt): one the party could learn, or Drain.
+            "skill" => {
                 arity(1..=1)?;
                 let id = symbol(&args[0])?;
-                let tech = self.skills.iter().position(|s| s.id == id);
-                match tech.filter(|&n| matches!(self.skills[n].kind, Kind::Tech(..))) {
-                    Some(n) => self.ops.push(Op::Tech(n as u16)),
-                    None => return Err(format!("line {}: no technique {id}", args[0].pos())),
+                let Some(n) = self.skills.iter().position(|s| s.id == id) else {
+                    return Err(format!("line {}: no skill {id}", args[0].pos()));
+                };
+                if !for_monsters(self.skills[n].kind) {
+                    return Err(format!(
+                        "line {}: a monster can't use {id}, only spells, techniques, Steal, \
+                         Drain and Scan",
+                        args[0].pos()
+                    ));
                 }
-            }
-            "mirror" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Mirror(int(&args[0], 1..=9)? as u8));
-            }
-            "sap" => {
-                arity(1..=1)?;
-                self.ops.push(Op::Sap(int(&args[0], 1..=999)? as u16));
-            }
-            _ if let Some(spell) = Spell::named(head) => {
-                arity(1..=1)?;
-                self.ops
-                    .push(Op::Spell(spell, int(&args[0], 1..=9999)? as u16));
+                self.ops.push(Op::Skill(n as u16));
             }
             // (hurt id n): HP off another in the battle.
             "hurt" => {
@@ -148,27 +152,6 @@ impl Compiler<'_> {
                     ));
                 }
                 self.ops.push(Op::UseOwn(item));
-            }
-            // (cast fire-scroll): a scroll's spell, the scroll shown.
-            "cast" => {
-                arity(1..=1)?;
-                let item = self.item(&args[0])?;
-                if !matches!(self.items[usize::from(item)].effect, Effect::Spell(..)) {
-                    return Err(format!(
-                        "line {line}: (cast …) needs a scroll, a spell item"
-                    ));
-                }
-                self.ops.push(Op::Cast(item));
-            }
-            // A monster heals one of its side; an NPC, the party.
-            "heal" => {
-                arity(1..=1)?;
-                self.ops.push(Op::HealAlly(int(&args[0], 1..=9999)? as u16));
-            }
-            "heal-all" => {
-                arity(1..=1)?;
-                self.ops
-                    .push(Op::HealAllies(int(&args[0], 1..=9999)? as u16));
             }
             "drop" => {
                 arity(2..=2)?;

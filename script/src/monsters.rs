@@ -1,6 +1,6 @@
 //! `monsters.lisp`: the monsters, and their scripts.
 
-use defs::{Affinity, Spell, Status};
+use defs::{Affinity, Op, Spell, Status};
 
 use crate::{
     compile::{compile, compile_monster},
@@ -64,6 +64,22 @@ pub struct Monster {
     pub anim: Option<String>,
     pub drain_anim: Option<String>,
     pub sap_anim: Option<String>,
+}
+
+impl Monster {
+    /// The skills its script uses, by number, each once: what it knows,
+    /// called by its card.
+    pub fn skills(&self) -> Vec<u16> {
+        let mut skills = Vec::new();
+        for op in &self.script.ops {
+            if let Op::Skill(n) = *op
+                && !skills.contains(&n)
+            {
+                skills.push(n);
+            }
+        }
+        skills
+    }
 }
 
 /// Reads the monster list.

@@ -18,16 +18,15 @@ impl Battle {
         if self.status(fighter) == Some(Status::Slow) {
             delay *= 2;
         }
-        match fighter {
-            Fighter::Party(m) if self.boost(m) == Some(Boost::Haste) => self.hasted(m, delay),
+        match self.boost(fighter) {
+            Some(Boost::Haste) => self.hasted(fighter, delay),
             _ => delay,
         }
     }
 
-    /// `wait` with party member `m`'s Haste: half of it, two thirds with a
-    /// song's.
-    pub(super) fn hasted(&self, m: usize, wait: u32) -> u32 {
-        match self.sung(m) {
+    /// `wait` with `who`'s Haste: half of it, two thirds with a song's.
+    pub(super) fn hasted(&self, who: Fighter, wait: u32) -> u32 {
+        match self.sung(who) {
             true => wait * 2 / 3,
             false => wait / 2,
         }
@@ -102,14 +101,15 @@ impl Battle {
                 enemy.mirror = enemy.mirror.saturating_sub(1);
             }
         }
-        if let Fighter::Party(m) = next
-            && let Some((boost, turns)) = self.boosts[m]
-        {
-            self.boosts[m] = turns.checked_sub(1).map(|turns| (boost, turns));
+        let slot = Self::slot(next);
+        if let Some((boost, turns)) = self.boosts[slot] {
+            self.boosts[slot] = turns.checked_sub(1).map(|turns| (boost, turns));
+        }
+        if let Fighter::Party(m) = next {
             // As RPGs do, the number is what it gives, not what fits.
             let stats = &mut party[m];
-            if self.boosts[m].is_some() && boost == Boost::Regen && stats.hp > 0 {
-                let tenth = if self.sung(m) { 20 } else { 10 };
+            if self.boost(next) == Some(Boost::Regen) && stats.hp > 0 {
+                let tenth = if self.sung(next) { 20 } else { 10 };
                 let regen = (stats.most_hp() / tenth).max(1);
                 stats.hp = stats.hp.saturating_add(regen).min(stats.most_hp());
                 self.popup(self.spots[m], regen, Number::Hp);
@@ -158,14 +158,12 @@ impl Battle {
         // A status shows on each of their turns; a monster has its as it
         // moves.
         self.show_status(next);
+        self.guarding &= !(1 << slot);
         self.phase = match next {
-            Fighter::Party(m) => {
-                self.guarding &= !(1 << m);
-                match self.party_endures(m, party) {
-                    true => Phase::Show(SHOW_TICKS),
-                    false => Phase::Command(0),
-                }
-            }
+            Fighter::Party(m) => match self.party_endures(m, party) {
+                true => Phase::Show(SHOW_TICKS),
+                false => Phase::Command(0),
+            },
             // The strike itself shows who attacks whom.
             Fighter::Enemy(_) => Phase::Windup(SHOW_TICKS / 2),
         };

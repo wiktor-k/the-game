@@ -181,23 +181,25 @@ impl Battle {
                 if let (Some(weapon), Fighter::Party(m)) = (weapon, who) {
                     self.weapon_does(weapon, m, target, (damage, part.last()), party);
                 }
-                if let (true, Fighter::Enemy(e)) = (drain, who) {
-                    let enemy = &mut self.enemies[e];
-                    enemy.hp = (enemy.hp + damage).min(enemy.max_hp);
-                    self.popup(self.over(who), damage, Number::Hp);
+                if drain {
+                    self.drink(who, damage, party);
                 }
-                // What a monster's strikes leave, its bite's poison.
-                if let (Fighter::Enemy(e), Fighter::Party(m)) = (who, target)
-                    && let Some((status, chance)) = self.enemies[e].def.inflicts
+                // What a monster's strikes leave, its bite's poison; one
+                // called's too, but on a boss.
+                let striker = match who {
+                    Fighter::Enemy(e) => Some(self.enemies[e].def),
+                    Fighter::Party(m) => party[m].monster(),
+                };
+                let stands = match target {
+                    Fighter::Party(m) => party[m].hp > 0,
+                    Fighter::Enemy(e) => self.enemies[e].hp > 0 && !self.enemies[e].def.boss,
+                };
+                if let Some((status, chance)) = striker.and_then(|def| def.inflicts)
                     && part.last()
-                    && party[m].hp > 0
+                    && stands
                     && self.sticks(chance.into())
                 {
                     self.afflict(target, status);
-                }
-                // One called: half of it.
-                if drain && matches!(who, Fighter::Party(_)) {
-                    self.mend(who, damage.div_ceil(2), party);
                 }
                 Some(sound)
             }
@@ -281,11 +283,9 @@ impl Battle {
         party: &mut Party,
     ) {
         let (drains, inflicts) = (ITEMS[weapon].drains, ITEMS[weapon].inflicts);
-        // It heals nothing they have, unlike Care.
-        if drains > 0 && damage > 0 && party[m].hp > 0 {
+        if drains > 0 && damage > 0 {
             let hp = (u32::from(damage) * u32::from(drains)).div_ceil(100) as u16;
-            party[m].hp = (party[m].hp + hp).min(party[m].most_hp());
-            self.popup(self.spots[m], hp, Number::Hp);
+            self.drink(Fighter::Party(m), hp, party);
         }
         if let (Some((status, chance)), Fighter::Enemy(e)) = (inflicts, target)
             && last
@@ -294,6 +294,19 @@ impl Battle {
             && self.sticks(chance.into())
         {
             self.afflict(target, status);
+        }
+    }
+
+    /// `hp` HP drained out of someone, `who`'s now, if they're standing. It
+    /// heals nothing they have, unlike Care.
+    fn drink(&mut self, who: Fighter, hp: u16, party: &mut Party) {
+        let (most, had) = match who {
+            Fighter::Party(m) => (party[m].most_hp(), &mut party[m].hp),
+            Fighter::Enemy(e) => (self.enemies[e].max_hp, &mut self.enemies[e].hp),
+        };
+        if *had > 0 {
+            *had = had.saturating_add(hp).min(most);
+            self.popup(self.over(who), hp, Number::Hp);
         }
     }
 

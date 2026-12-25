@@ -16,7 +16,7 @@
 (monster test-bat "Bat" "BlueBat" (hp 22) (attack 9) (defense 2) (speed 15) (ap 8) (gold 4)
   (anim swoop) (anim drain bite)
   (immune rock)
-  (on turn (if (chance 40) (do (say "Drain!") (drain)) (attack))))
+  (on turn (if (chance 40) (do (say "Drain!") (skill drain)) (attack))))
 ; No element, no answer.
 (monster test-snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
   (anim bite))
@@ -31,8 +31,8 @@
   (absorb fire))
 ; Takes what's given it.
 (monster test-racoon "Racoon" "Racoon" (hp 34) (attack 10) (defense 5) (speed 10) (ap 10) (gold 12)
-  (on item apple (say "It shares a bite!") (heal 20 giver))
-  (on item cookie (say "It shares a bite!") (heal 20 giver)))
+  (on item apple (say "It shares a bite!") (skill heal giver))
+  (on item cookie (say "It shares a bite!") (skill heal giver)))
 ; Given what it wants, it stops fighting.
 (monster test-bear "Bear" "Bear" (hp 260) (attack 22) (defense 9) (speed 7) (ap 150) (gold 80)
   (anim maul)
@@ -53,7 +53,7 @@
     (when (alone 5) (say "Rise, my Flams!") (revive))
     (attack))
   (on attacked
-    (unless (alone) (say "Counter: Fire!") (fire 40)))
+    (unless (alone) (say "Counter: Fire!") (skill fire)))
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
 ; A boss that feeds on ice.
 (monster test-ice-boss "Ice Boss" "Slime3" (hp 700) (attack 27) (defense 13) (speed 9) (ap 600) (gold 800)
@@ -65,8 +65,8 @@
   (anim two-cuts)
   (boss) (weak-point test-heart)
   (on turn
-    (when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
-    (one-of (tech pinwheel) (attack)))
+    (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
+    (one-of (skill pinwheel) (attack)))
   (on dead
     (drop smoke-bomb 100)
     (say "Enough of this!")

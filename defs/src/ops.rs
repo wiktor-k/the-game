@@ -3,7 +3,7 @@
 
 use embedded_graphics::prelude::Point;
 
-use crate::{Pose, Spell};
+use crate::Pose;
 
 /// A script's command, one of a list that jumps go about in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -393,17 +393,16 @@ pub enum Op {
         each: u8,
         lesson: bool,
     },
-    /// A monster's actions, each ending its script: a strike at someone in
-    /// the party, or the one who attacked it; a weaker bite that heals it
-    /// as much; a spell; healing a hurt one of its side, itself too, or
-    /// all of them; bringing the fallen others back. Healing and reviving
-    /// only if there's anyone to heal or bring back, else the script goes
-    /// on. A strike comes with how hard it is, in a hundred of its attack.
+    /// A monster's action, ending its script: a strike at someone in the
+    /// party, or the one who attacked it, so hard, in a hundred of its
+    /// attack.
     Attack(u16),
-    Drain,
-    /// A monster takes an item from the party's bag, given back if it's
-    /// beaten.
-    Steal,
+    /// A monster's action: a skill from skills.lisp, by number, as strong
+    /// as the party's just learnt. What helps goes to its own side, only
+    /// if there's anyone to help, else the script goes on.
+    Skill(u16),
+    /// A monster braces itself: twice the defense till its next turn.
+    Defend,
     /// A monster takes this item for good, from the bag or off whoever
     /// wears it: a scene's theft, always landing.
     Snatch(u16),
@@ -433,19 +432,8 @@ pub enum Op {
     /// A monster uses an item: food heals its side, a scroll hits the
     /// party.
     UseOwn(u16),
-    /// So much MP from whoever in the party has most: an ice spell.
-    Sap(u16),
-    /// A technique from skills.lisp, by number: a strike that much harder,
-    /// at one of the party, and with a zone, those beside them too.
-    Tech(u16),
-    /// A Mirror on the monster itself, for so many of its turns: the
-    /// party's spells come back at whoever cast them.
-    Mirror(u8),
-    Spell(Spell, u16),
-    /// Uses up a scroll, an item, casting its spell; it shows which.
-    Cast(u16),
-    HealAlly(u16),
-    HealAllies(u16),
+    /// A monster brings the fallen others back, if there are any, else its
+    /// script goes on.
     Revive,
     /// A monster runs away: gone, without leaving anything.
     Flee,
@@ -582,12 +570,14 @@ impl Cmp {
 }
 
 /// Whom a monster's action is at, instead of as usual: the last of the
-/// party to attack it, the last to give it an item, or anyone.
+/// party to attack it, the last to give it an item, the one it stared at
+/// with Scan, or anyone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub enum Aim {
     Last,
     Giver,
+    Seen,
     Random,
 }
 
@@ -596,6 +586,7 @@ impl Aim {
         match name {
             "last" => Some(Aim::Last),
             "giver" => Some(Aim::Giver),
+            "seen" => Some(Aim::Seen),
             "random" => Some(Aim::Random),
             _ => None,
         }

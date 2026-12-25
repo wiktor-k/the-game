@@ -1,7 +1,7 @@
 //! Call: a monster out of a card in the caster's place, for the rest of the
 //! battle, until it falls or is sent home. It fights as one of the party
-//! does, chosen for the same way, with its own strikes and what its card
-//! says it knows.
+//! does, chosen for the same way, with its own strikes and the skills its
+//! script uses.
 
 use super::*;
 use crate::cards::Card;
@@ -24,8 +24,8 @@ impl Stats {
     /// arrows the quicker and better guarded. Leaf magic wakes it, so the
     /// more at home in that they are, the more life it has.
     pub fn called(caster: &Stats, card: Card) -> Option<Self> {
-        let calls = CARDS[usize::from(card.card)].calls?;
-        let def = kind_of(calls.monster);
+        let monster = CARDS[usize::from(card.card)].calls?;
+        let def = kind_of(monster);
         let strength = card.strength();
         let points = u16::from(strength);
         let arrows = card.arrows.count_ones() as u16;
@@ -34,12 +34,12 @@ impl Stats {
         let hp = (hp * leaf.max(0) as u32 / 100) as u16;
         let mp = CALLED_MP.0 + CALLED_MP.1 * points;
         let mut learnt = [0; SKILL_COUNT];
-        for &skill in calls.skills {
+        for &skill in def.skills {
             learnt[usize::from(skill)] = 1;
         }
         let mut called = Self {
             character: caster.character,
-            called: Some(calls),
+            called: Some(monster),
             name: def.name,
             hp,
             max_hp: hp,
@@ -56,7 +56,7 @@ impl Stats {
         };
         // As far from the opposite element as at home in its own.
         let by = CALLED_AFFINITY.saturating_mul(strength as i8);
-        for &skill in calls.skills {
+        for &skill in def.skills {
             called.lean_with(skill.into(), by);
         }
         if let Some((_, element)) = def.element
@@ -79,7 +79,7 @@ impl Stats {
 
     /// The monster they are, if they were called.
     pub fn monster(&self) -> Option<&'static MonsterDef> {
-        Some(kind_of(self.called?.monster))
+        Some(kind_of(self.called?))
     }
 
     /// How they look standing and walking.

@@ -2,7 +2,7 @@
 
 use crate::{
     Buttons, Game,
-    assets::{self, CARDS, MONSTERS},
+    assets::{self, CARDS, MONSTERS, SKILLS},
     battle::{Fighter, MonsterDef, Pose, elemental, kind_of},
     battle_tests::{A, B, DOWN, fight, fight_until, press_all, skill_index},
     cards::{Card, LEVELS},
@@ -22,7 +22,7 @@ fn callable(wanted: impl Fn(usize) -> bool) -> usize {
 /// Whether whoever `card` calls feeds on an element.
 fn feeds(card: usize) -> bool {
     let calls = CARDS[card].calls.unwrap();
-    let element = MONSTERS[usize::from(calls.monster)].element;
+    let element = MONSTERS[usize::from(calls)].element;
     matches!(element, Some((Affinity::Absorb, _)))
 }
 
@@ -101,7 +101,7 @@ fn a_monster_called_and_sent_home() {
     press_all(&mut game, &[A, left, A]);
     till_command(&mut game);
     let called = game.party[0];
-    let kind = &MONSTERS[usize::from(CARDS[card].calls.unwrap().monster)];
+    let kind = &MONSTERS[usize::from(CARDS[card].calls.unwrap())];
     assert_eq!(called.name, kind.name);
     let of = |card: Card| Stats::called(&Stats::new(0), card).unwrap();
     assert_eq!(called.max_hp, of(best).max_hp);
@@ -263,7 +263,7 @@ fn whoever_called_is_back_when_it_ends() {
 fn its_element_is_in_its_blows() {
     let card = callable(feeds);
     let calls = CARDS[card].calls.unwrap();
-    let (_, spell) = MONSTERS[usize::from(calls.monster)].element.unwrap();
+    let (_, spell) = MONSTERS[usize::from(calls)].element.unwrap();
     let hurt = |affinity| {
         let mut game = caller(card, &[Card::plain(card); 2]);
         press_all(&mut game, &[A, A]);
@@ -281,18 +281,48 @@ fn its_element_is_in_its_blows() {
     assert!(hurt(Some((Affinity::Immune, spell.opposite()))) > plain * 3 / 2);
 }
 
-/// One that drains gets half of what its bite takes.
+/// It knows the skills its kind's script uses, Drain among them: chosen as
+/// the party's are, for its MP, what it takes off a foe its own.
 #[test]
-fn a_bite_that_drains() {
-    let card = callable(|c| CARDS[c].calls.unwrap().drains);
+fn it_drains_when_told_to() {
+    let drains = |skill: &u16| matches!(SKILLS[usize::from(*skill)].kind, Kind::Drain(_));
+    let skills = |card: usize| kind_of(CARDS[card].calls.unwrap()).skills;
+    let card = callable(|c| skills(c).iter().any(drains));
+    let skill = usize::from(*skills(card).iter().find(|s| drains(s)).unwrap());
     let mut game = caller(card, &[Card::plain(card); 2]);
     press_all(&mut game, &[A, A]);
     till_command(&mut game);
-    (game.party[0].hp, game.party[0].defense) = (1, 9999);
+    let called = &mut game.party[0];
+    let known: Vec<usize> = called.spells().iter().map(|&(s, _)| s).collect();
+    assert_eq!(known.len(), skills(card).len());
+    (called.hp, called.defense) = (1, 9999);
+    let mp = called.mp;
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 0, skill, Fighter::Enemy(0));
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().enemy_hp(0) < 9999
+    });
+    let took = 9999 - game.battle.as_ref().unwrap().enemy_hp(0);
+    assert_eq!(game.party[0].hp, 1 + took);
+    assert_eq!(game.party[0].mp, mp - SKILLS[skill].mp);
+}
+
+/// Its blows leave what its kind's do, poison, on the foe.
+#[test]
+fn its_bite_poisons() {
+    let inflicts = |c: usize| kind_of(CARDS[c].calls.unwrap()).inflicts;
+    let card = callable(|c| inflicts(c).is_some() && !feeds(c));
+    let (status, _) = inflicts(card).unwrap();
+    let mut game = caller(card, &[Card::plain(card); 2]);
+    press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    game.battle.as_mut().unwrap().set_sure_statuses(true);
     press_all(&mut game, &[A, A]);
     fight_until(&mut game, &[], |game| {
-        game.battle.as_ref().unwrap().enemy_hp(0) < 9999 && game.party[0].hp > 1
+        game.battle.as_ref().unwrap().enemy_hp(0) < 9999
     });
+    let battle = game.battle.as_ref().unwrap();
+    assert_eq!(battle.status_of(0), Some(status));
 }
 
 /// Only for who it's for: the others' weapons don't take its scroll.

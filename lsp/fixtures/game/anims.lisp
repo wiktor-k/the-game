@@ -20,3 +20,4 @@
 (anim reflect (effect slash))
 (anim vanish (effect slash) (wait 8) (hit))
 (anim appear (effect slash) (wait 8) (hit))
+(anim stare (effect slash))

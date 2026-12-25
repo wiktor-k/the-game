@@ -43,7 +43,11 @@ impl Battle {
             return Some(Sfx::Denied);
         }
         self.practising = Some((member, skill));
-        let anim = SKILLS[skill].anim.unwrap_or(ANIM_SLASH);
+        // One called, as its kind does.
+        let anim = match party[member].monster() {
+            Some(def) => def.skill_anim(skill),
+            None => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
+        };
         match (SKILLS[skill].kind, target) {
             (Kind::Spell(spell, _), Fighter::Enemy(_)) => {
                 // Each cast a little more at home in its element.
@@ -78,6 +82,16 @@ impl Battle {
             (Kind::Tech(_, Reach::One), Fighter::Enemy(e)) => {
                 let strike = Impact::strike(self.tech_damage(member, e, power, party));
                 self.begin(anim, Fighter::Party(member), target, strike)
+            }
+            (Kind::Drain(_), Fighter::Enemy(e)) => {
+                let bite = Impact::Strike {
+                    damage: self.tech_damage(member, e, power, party),
+                    critical: false,
+                    kill: false,
+                    drain: true,
+                    weapon: None,
+                };
+                self.begin(anim, Fighter::Party(member), target, bite)
             }
             // At a line or a zone of them, one after another.
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
@@ -130,7 +144,7 @@ impl Battle {
                 let Fighter::Party(m) = self.bounce(m, Fighter::Party(member), party) else {
                     return None;
                 };
-                self.give_boost(m, boost, false);
+                self.give_boost(Fighter::Party(m), boost, false);
                 self.help(anim, Fighter::Party(member), 1 << m, Impact::Aid)
             }
             (Kind::Heal(_), Fighter::Party(m)) => {

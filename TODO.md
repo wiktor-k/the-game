@@ -27,10 +27,8 @@ Well defined: each is built once the owner says go. None now.
   `tent-apples`, `dojo-jar`, `ben-cabbage`.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
-- No monster ever defends (the owner noticed, 2026-12-25): an action for
-  their scripts, `(defend)`, for some to brace themselves, say before a
-  heavy blow or when badly hurt. The heavy blows of theirs that the party
-  defends against are the only use of it now.
+- Monsters' heavy blows, `(attack 200)` and the like, could be skills too,
+  with MP and a rank, for called ones to use (the owner's idea, 2026-12-25).
 
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
@@ -102,7 +100,7 @@ What the game can do that no map or list uses yet, to use where it fits:
   (the two-phase monster, for the next map); `(summon id)`; `(split
   full)`; `(pass)` and `(on cast element …)`, as in a charge that ice
   breaks; aiming `last` and `random`; `(use …)` with a revive or a
-  scroll, and `(cast scroll)`; `(luck n)`.
+  scroll; `(luck n)`.
 - Songs: nobody on a map hears Twinkle, the Bridal Chorus, Mountain King
   or Raindrop yet.
 - Cards: the `sudden-death` rule of `(cards …)`: after a draw it goes on,

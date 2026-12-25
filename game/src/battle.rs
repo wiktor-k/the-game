@@ -32,8 +32,8 @@ use crate::{
     actor::{Dir, Sprite},
     anim::{Beat, Fx, Part, Play},
     assets::{
-        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_HEAL, ANIM_MIRROR, ANIM_REFLECT,
-        ANIM_REVIVE, ANIM_SLASH, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS, CHARACTERS,
+        ANIM_APPEAR, ANIM_BLAST, ANIM_BOOST, ANIM_CALL, ANIM_HEAL, ANIM_REFLECT, ANIM_REVIVE,
+        ANIM_SLASH, ANIM_STARE, ANIM_STEAL, ANIM_VANISH, CARD_COUNT, CARDS, CHARACTERS,
         CONSUMABLES, EMOTE_BURN, EMOTE_HEART, EMOTE_POISON, EMOTE_SHOCK, EMOTE_SLOW, EMOTE_STUN,
         EMOTES, FX_SMOKE, ITEM_COUNT, ITEMS, MONSTERS, PAN_FLUTE, SCROLL_ANIMS, SFX_ALL,
         SKILL_COUNT, SKILLS, SLEEPY, SONGS, SPELL_ANIMS, Sfx, Sheet,
@@ -97,6 +97,9 @@ pub struct MonsterDef {
     pub steals: &'static [(u16, u8)],
     /// Its card, for Card: the one it may drop, an index into `CARDS`.
     pub card: Option<u16>,
+    /// The skills its script uses, indices into `SKILLS`: what it knows
+    /// called.
+    pub skills: &'static [u16],
     /// Its script, and where its sections start: deciding its turn, what
     /// it does when attacked, and as it falls.
     pub ops: &'static [Op],
@@ -109,6 +112,17 @@ pub struct MonsterDef {
     /// At once whenever any blow hurts it, `(on hurt …)`: no actions.
     pub hurt: Option<u16>,
     pub dead: Option<u16>,
+}
+
+impl MonsterDef {
+    /// How it uses `skill`: its own way to sap or drain, or everyone's.
+    pub fn skill_anim(&self, skill: usize) -> usize {
+        match SKILLS[skill].kind {
+            Kind::Sap(_) => self.sap_anim,
+            Kind::Drain(_) => self.drain_anim,
+            _ => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
+        }
+    }
 }
 
 /// The kind of monster numbered `n`, in `MONSTERS`; tests' own after them.
@@ -137,8 +151,6 @@ pub(crate) fn elemental(def: &MonsterDef, spell: Spell, damage: u16) -> (u16, bo
 enum Deed {
     /// Nothing this turn: what it said shows.
     Pass,
-    /// Healing one of the party by so much.
-    Mend(u16),
     /// Turning into a monster, keeping its share of HP unless `full`.
     Become(u16, bool),
     /// Another monster beside it.
@@ -149,20 +161,13 @@ enum Deed {
     Eat(usize),
     /// A strike, so many in a hundred of its attack.
     Attack(u16),
-    Drain,
-    /// An item from the party's bag.
-    Steal,
+    /// A skill, by number, see [`Battle::use_skill`].
+    Skill(usize),
+    /// Bracing itself: twice the defense till its next turn.
+    Defend,
     /// This item for good, from the bag or off whoever wears it.
     Snatch(u16),
-    /// A technique, skill `n`: a harder strike, a zone's at those beside
-    /// too.
-    Tech(u16),
-    /// A Mirror on itself, for so many of its turns.
-    Mirror(u8),
-    /// So much MP from whoever in the party has most: an ice spell.
-    Sap(u16),
-    Spell(Spell, u16),
-    /// Using up a scroll, an item: its spell.
+    /// Using a scroll, an item: its spell.
     Cast(usize),
     /// Healing a hurt one of its side by so much, or all of them.
     Heal(u16),
@@ -218,6 +223,8 @@ const BUBBLE_TICKS: u16 = 60;
 const RING_BLINK: u16 = 10;
 /// The ring around one of the party behind a Mirror.
 const MIRROR_RING: Rgb565 = Rgb565::new(31, 63, 31);
+/// The ring around someone a monster stares at.
+const STARED_RING: Rgb565 = Rgb565::new(31, 14, 6);
 /// What casting a Mirror teaches of it.
 const MIRROR_PRACTICE: u16 = 20;
 /// How many more of the eater's turns a dish's boost lasts, or a spell's.
@@ -329,9 +336,11 @@ struct Enemy {
     down: bool,
     /// Its own flags, `self:name` in its script, a bit each.
     flags: u8,
-    /// The last of the party to attack it, and to give it an item.
+    /// The last of the party to attack it, and to give it an item; and the
+    /// one it stares at, its next blow meant for them.
     last: Option<u8>,
     giver: Option<u8>,
+    seen: Option<u8>,
     /// Turned into its card: no AP, gold or drops.
     captured: bool,
     /// Its turns so far, `(turn)` in its script.
@@ -369,6 +378,7 @@ impl Enemy {
             turns: 0,
             last: None,
             giver: None,
+            seen: None,
             captured: false,
             weak: false,
             hit: 0,
@@ -835,17 +845,17 @@ pub struct Battle {
     shake: u16,
     /// Counts up every tick, for what blinks.
     tick: u16,
-    /// Party members defending, a bit each: twice the defense until their
-    /// next turn.
+    /// Those defending, a bit each by [`Battle::slot`]: twice the defense
+    /// until their next turn.
     guarding: u8,
-    /// A dish's boost on each party member, and for how many more of their
-    /// turns.
-    boosts: [Option<(Boost, u8)>; MAX_PARTY],
+    /// A dish's boost on each, or a spell's, and for how many more of their
+    /// turns. Monsters only have Haste.
+    boosts: [Option<(Boost, u8)>; FIGHTERS],
     /// Who does the double technique being chosen or done with the one
     /// whose turn it is, as picked from their list; none, the first who
     /// can.
     with: Option<usize>,
-    /// Party members, a bit each, whose boost is a song's: half as strong.
+    /// Those, a bit each, whose boost is a song's: half as strong.
     sung: u8,
     /// Turns each of the party has left behind a Mirror.
     mirrors: [u8; MAX_PARTY],
@@ -944,7 +954,7 @@ impl Battle {
             shake: 0,
             tick: 0,
             guarding: 0,
-            boosts: [None; MAX_PARTY],
+            boosts: [None; FIGHTERS],
             sung: 0,
             with: None,
             mirrors: [0; MAX_PARTY],
@@ -1001,7 +1011,7 @@ impl Battle {
         for (m, stats) in party.iter().enumerate() {
             for passive in stats.passives() {
                 if let Passive::Boost(boost) = passive {
-                    battle.give_boost(m, boost, false);
+                    battle.give_boost(Fighter::Party(m), boost, false);
                 }
             }
         }
@@ -1060,37 +1070,42 @@ impl Battle {
         }
     }
 
-    /// Whether party member `m`'s boost is a song's, half as strong: what
-    /// it adds is divided by this.
-    fn sung(&self, m: usize) -> bool {
-        self.sung & 1 << m != 0
+    /// Whether `who`'s boost is a song's, half as strong: what it adds is
+    /// divided by this.
+    fn sung(&self, who: Fighter) -> bool {
+        self.sung & 1 << Self::slot(who) != 0
     }
 
-    /// What party member `m`'s boost adds to `n`, a half of it: a quarter
-    /// with a song's.
-    fn boosted(&self, m: usize, n: u16) -> u16 {
-        n.saturating_add(n / if self.sung(m) { 4 } else { 2 })
+    /// Whether `who` is defending.
+    fn guards(&self, who: Fighter) -> bool {
+        self.guarding & 1 << Self::slot(who) != 0
     }
 
-    /// The boost party member `m` has from a dish.
-    pub(crate) fn boost(&self, m: usize) -> Option<Boost> {
-        self.boosts[m].map(|(boost, _)| boost)
+    /// What `who`'s boost adds to `n`, a half of it: a quarter with a
+    /// song's.
+    fn boosted(&self, who: Fighter, n: u16) -> u16 {
+        n.saturating_add(n / if self.sung(who) { 4 } else { 2 })
     }
 
-    /// Party member `m` gets a dish's `boost`, for their next few turns;
+    /// The boost `who` has, from a dish, a spell or a song.
+    pub(crate) fn boost(&self, who: Fighter) -> Option<Boost> {
+        self.boosts[Self::slot(who)].map(|(boost, _)| boost)
+    }
+
+    /// `who` gets a dish's `boost`, or a spell's, for their next few turns;
     /// or a song's, half as strong, unless they have a dish's: whether
     /// they got it.
-    fn give_boost(&mut self, m: usize, boost: Boost, song: bool) -> bool {
-        if song && self.boosts[m].is_some() && !self.sung(m) {
+    fn give_boost(&mut self, who: Fighter, boost: Boost, song: bool) -> bool {
+        let (slot, was) = (Self::slot(who), self.boost(who));
+        if song && was.is_some() && !self.sung(who) {
             return false;
         }
+        self.sung = (self.sung & !(1 << slot)) | u8::from(song) << slot;
         // Hasted now: what's left of the wait shortens too.
-        let was = self.boost(m);
-        self.sung = (self.sung & !(1 << m)) | u8::from(song) << m;
         if boost == Boost::Haste && was != Some(Boost::Haste) {
-            self.wait[m] = self.hasted(m, self.wait[m]);
+            self.wait[slot] = self.hasted(who, self.wait[slot]);
         }
-        self.boosts[m] = Some((boost, BOOST_TURNS));
+        self.boosts[slot] = Some((boost, BOOST_TURNS));
         true
     }
 
@@ -1098,22 +1113,33 @@ impl Battle {
     /// with a song's.
     fn attack(&self, m: usize, party: &Party) -> u16 {
         let attack = party[m].get(Stat::Attack);
-        match self.boost(m) {
-            Some(Boost::Power) => self.boosted(m, attack),
+        let who = Fighter::Party(m);
+        match self.boost(who) {
+            Some(Boost::Power) => self.boosted(who, attack),
             _ => attack,
         }
     }
 
     /// Party member `m`'s defense: half as much again with Guard, a
-    /// quarter with a song's; halved while shocked.
+    /// quarter with a song's; halved while shocked, doubled defending.
     fn party_defense(&self, m: usize, party: &Party) -> u16 {
+        let who = Fighter::Party(m);
         let mut defense = party[m].get(Stat::Defense);
-        if self.boost(m) == Some(Boost::Guard) {
-            defense = self.boosted(m, defense);
+        if self.boost(who) == Some(Boost::Guard) {
+            defense = self.boosted(who, defense);
         }
-        match self.status(Fighter::Party(m)) {
+        self.defending(who, defense)
+    }
+
+    /// `defense` of `who`: halved while shocked, doubled defending.
+    fn defending(&self, who: Fighter, defense: u16) -> u16 {
+        let defense = match self.status(who) {
             Some(Status::Shock) => defense / 2,
             _ => defense,
+        };
+        match self.guards(who) {
+            true => defense.saturating_mul(2),
+            false => defense,
         }
     }
 
@@ -1166,13 +1192,9 @@ impl Battle {
         }
     }
 
-    /// Monster `e`'s defense: halved while shocked.
+    /// Monster `e`'s defense, see [`Battle::defending`].
     fn defense(&self, e: usize) -> u16 {
-        let defense = self.enemies[e].def.defense;
-        match self.status(Fighter::Enemy(e)) {
-            Some(Status::Shock) => defense / 2,
-            _ => defense,
-        }
+        self.defending(Fighter::Enemy(e), self.enemies[e].def.defense)
     }
 
     fn alive(&self, fighter: Fighter, party: &Party) -> bool {

@@ -238,6 +238,7 @@ impl Battle {
                     (Kind::Spell(..), _) => write!(second, "{power} damage"),
                     (Kind::Heal(_), _) => write!(second, "Heals {power} HP"),
                     (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
+                    (Kind::Drain(_), _) => write!(second, "{power}% of a hit, as HP"),
                     (Kind::Star { .. }, _) if heals(skill) => {
                         write!(second, "Heals {power} HP each")
                     }

@@ -71,19 +71,20 @@
 ;   shocks (defense halved).
 ;
 ; Actions: (attack), or (attack n), n in a hundred as hard, but on whoever
-; defends; (drain), a weaker bite that heals it as much; (steal),
-; an item from the bag (never a key item, its luck against the target's),
-; given back when it's beaten, lost if it flees; (sap n),
-; an ice spell taking n MP from whoever in the party has most; spells,
-; (fire n), (ice n), (thunder n) and (rock n), n damage whatever the
-; defense, or (cast fire-scroll), a scroll's spell, the scroll shown; (heal n),
-; n HP back to a hurt one of its side, itself too, at random, or (heal-all n)
-; to each hurt one; (flee), running away, leaving nothing; (revive),
-; bringing the fallen others back; (pass), nothing this turn. Heal and
-; revive only happen if there's anyone to heal or bring back; else the
-; script goes on. A last word aims attack, drain, steal, sap, spells, cast
-; and heal: last (the last to attack it), giver (the last to give it an
-; item) or random; (heal 20 giver) heals that one of the party.
+; defends; (skill id), one of skills.lisp's, as strong as the party's just
+; learnt, for no MP: a spell, a technique, steal, an item from the bag
+; (never a key item, its luck against the target's), given back when it's
+; beaten, lost if it flees, drain, or scan, a stare at someone, ringed in
+; red till its next blow at them. Healing goes to a hurt one of its side,
+; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
+; with nobody to help, the script goes on. Those it uses here are the ones
+; it knows when its card calls it. (defend), bracing itself, ringed in blue:
+; twice the defense till its next turn; (flee), running away, leaving
+; nothing; (revive), bringing the fallen others back, if there are any, else
+; the script goes on; (pass), nothing this turn. A last word aims attack
+; and skill: last (the last to attack it), giver (the last to give it an
+; item), seen (the one it stared at) or random; (skill heal giver) heals
+; that one of the party.
 ; (hurt id n), not an action: monster id in the battle loses n HP, where
 ; (damage) in (on hit …) or (on hurt …) is the blow's damage.
 ; (become id), turning into that monster, keeping its share of HP, or
@@ -124,7 +125,7 @@
   (routine sleepy (doze 900) (wander 1) (wait 60))
   (immune rock)
   (on turn
-    (if (chance 40) (do (say "Drain!") (drain)) (attack)))
+    (if (chance 40) (do (say "Drain!") (skill drain)) (attack)))
   (on dead (drop question-seed 1) (drop thunder-scroll 4) (drop bat-card 5) (drop dash-scroll 6) (drop onigiri 25) (drop apple 50)))
 (monster snake "Snake" "Snake" (hp 45) (attack 13) (defense 5) (speed 11) (ap 16) (gold 8)
   (inflicts poison 25)
@@ -133,7 +134,7 @@
   (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))
   (on turn
     (when self:coiled (clear self:coiled) (attack))
-    (when (chance 35) (set self:coiled) (emote dots) (say "The snake coils up and waits.") (pass))
+    (when (chance 35) (set self:coiled) (emote dots) (say "The snake coils up and waits.") (defend))
     (attack))
   (on hit
     (when self:coiled (clear self:coiled) (say "Just what it waited for!") (attack 150)))
@@ -144,7 +145,7 @@
   (sight 2)
   (routine (wander 3) (wait 50) (wander 3) (wait 50))
   (immune ice)
-  (on turn (when (chance 10) (rock 35)) (attack))
+  (on turn (when (chance 10) (skill rock)) (attack))
   (on dead
     (drop question-seed 1) (drop skull-card 3) (drop sushi 5) (drop wall-scroll 8) (drop spring-water 10) (drop rock-scroll 15)
     (drop cookie 25)
@@ -160,7 +161,7 @@
   (anim burn)
   (routine (wander 3) (wait 30) (chat 300) (wander 3) (wait 40))
   (absorb fire)
-  (on turn (when (chance 15) (fire 30)) (attack))
+  (on turn (when (chance 15) (skill fire)) (attack))
   (on dead (drop question-seed 1) (drop flam-card 3) (drop fire-scroll 6) (drop fury-scroll 8) (drop noodles 20) (drop apple 50)))
 ; Hinoki Forest.
 ; Mushrooms are slow and tough and mend each other.
@@ -168,7 +169,7 @@
   (about "Its spores heal it.")
   (anim puff)
   (routine (doze 480) (wander 1) (wait 60))
-  (on turn (when (chance 50) (say "Spores!") (heal 15)) (attack))
+  (on turn (when (chance 50) (say "Spores!") (skill heal)) (attack))
   (on dead
     (drop question-seed 1) (drop heal-scroll 4) (drop mushroom-card 5) (drop life-scroll 6) (drop ginseng 8) (drop spring-water 12)
     (drop apple 40)))
@@ -177,7 +178,7 @@
   (anim drain bite)
   (sight 2)
   (routine (wait 150) (wander 2) (wander 2) (wander 2))
-  (on turn (if (chance 35) (do (say "Bite!") (drain)) (attack)))
+  (on turn (if (chance 35) (do (say "Bite!") (skill drain)) (attack)))
   (on dead
     (drop question-seed 1) (drop spider-card 5) (drop fury-scroll 6) (drop spring-water 10) (drop yakitori 15) (drop apple 40)))
 ; Racoons carry more gold than they should, and sometimes run off with it.
@@ -186,9 +187,9 @@
   (about "Fond of apples and cookies.")
   (routine (wander 3) (wait 30) (eat 240) (wander 3) (wait 40))
   (rare gold-racoon 5)
-  (on item apple (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
-  (on item cookie (say "The racoon nibbles it and shares a bite!") (heal 20 giver))
-  (on turn (when (chance 8) (flee)))
+  (on item apple (say "The racoon nibbles it and shares a bite!") (skill heal giver))
+  (on item cookie (say "The racoon nibbles it and shares a bite!") (skill heal giver))
+  (on turn (when (chance 8) (flee)) (when (chance 12) (skill steal)))
   (on dead (drop question-seed 1) (drop racoon-card 5) (drop dash-scroll 6) (drop cookie 15) (drop apple 40)))
 (monster gold-racoon "Gold Racoon" "GoldRacoon" (hp 20) (attack 8) (defense 30) (speed 14) (ap 150) (gold 120)
   (about "Shy and shiny, gone in a blink.")
@@ -222,19 +223,24 @@
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
   (immune rock)
   (on turn
-    (when (chance 25) (say "Ink!") (sap 4))
-    (when (chance 25) (tech pinwheel))
+    (when (chance 25) (say "Ink!") (skill sap))
+    (when (chance 25) (skill pinwheel))
     (attack))
   (on dead
     (drop question-seed 1) (drop sap-scroll 4) (drop octopus-card 5) (drop thunder-scroll 6) (drop mind-scroll 7) (drop spring-water 10) (drop octopus 20)
     (drop shrimp 50)))
-; A mollusc shuts itself up, now and then, and mends.
+; A mollusc shuts itself up, now and then, and mends; its shell shines.
 (monster mollusc "Mollusc" "Mollusc" (hp 80) (attack 19) (defense 15) (speed 4) (ap 32) (gold 18)
   (about "A shell first, a mollusc second. Fire opens it.")
   (anim slam)
   (routine (doze 420) (wander 1) (wait 80))
   (immune ice)
-  (on turn (when (and (hp-below 60) (chance 40)) (say "It shuts itself up!") (heal 20)) (attack))
+  (on turn
+    (when (hp-below 60)
+      (when (chance 40) (skill heal))
+      (when (chance 30) (say "It shuts itself up!") (defend)))
+    (when (chance 10) (skill mirror))
+    (attack))
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
 (monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 48) (gold 24)
   (about "Darts at whoever struck last. Hates cold.")
@@ -254,7 +260,7 @@
   (anim burn)
   (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
   (absorb ice) (inflicts slow 20)
-  (on turn (when (chance 25) (ice 35)) (attack))
+  (on turn (when (chance 25) (skill ice)) (attack))
   (on dead (drop question-seed 1) (drop frost-card 3) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
 ; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
 ; lifting both fists, for the turn after; fire makes it think again.
@@ -277,6 +283,7 @@
   (anim tackle)
   (sight 2)
   (routine (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (eat 60))
+  (on turn (when (chance 15) (skill steal)))
   (on dead (drop question-seed 1) (drop mouse-card 5) (drop cookie 15) (drop apple 30)))
 ; In the strong room, shut for years.
 (monster larva "Larva" "Larva" (hp 40) (attack 5) (defense 8) (speed 5) (ap 4) (gold 2)
@@ -290,20 +297,27 @@
   (anim swoop)
   (sight 2)
   (routine (wait 150) (wander 3) (wait 60) (wander 3))
+  (on turn (when (chance 25) (skill haste)))
   (on dead (drop question-seed 1) (drop owl-card 5) (drop mind-scroll 8) (drop egg 20)))
+; An eye stares at someone, and the turn after strikes them twice as hard.
 (monster eye "Eye" "Eye" (hp 40) (attack 16) (defense 4) (speed 12) (ap 34) (gold 20)
   (about "Frail, but what it sees, it strikes.")
   (sight 2)
   (routine (face left) (wait 90) (face right) (wait 90) (face down) (wait 60))
   (immune thunder)
-  (on turn (when (chance 60) (thunder 45)) (attack))
+  (on turn
+    (when self:staring (clear self:staring) (attack 200 seen))
+    (when (chance 20) (set self:staring) (skill scan))
+    (when (chance 10) (skill sap))
+    (when (chance 60) (skill bolt))
+    (attack))
   (on dead (drop question-seed 1) (drop eye-card 5) (drop thunder-scroll 8) (drop mind-scroll 8) (drop spring-water 20)))
 ; A chest till somebody opens it (`chest` and `monster` on one object). It
 ; swallows things out of the bag; beaten, it gives them back, and opens.
 (monster mimic "Mimic" "Mimic" (hp 260) (attack 42) (defense 10) (speed 12) (ap 120) (gold 150)
   (about "All teeth. What it eats, it keeps.")
   (anim bite)
-  (on turn (when (chance 25) (say "Gulp!") (steal)) (attack))
+  (on turn (when (chance 25) (say "Gulp!") (skill steal)) (attack))
   (on dead (drop question-seed 5) (drop spring-water 40)))
 
 ; Sparring in the dojo; looks like the master.
@@ -324,7 +338,7 @@
     (when (alone 5) (say "Rise, my Flams!") (revive))
     (attack))
   (on attacked
-    (unless (alone) (say "Counter: Fire!") (fire 40)))
+    (unless (alone) (say "Counter: Fire!") (skill fire)))
   (on dead (drop cyclops-eye 100) (drop fury-scroll 100) (drop question-seed 2)))
 ; Kagemaru's weak point, seen only through Scan★: a blow to it hurts him
 ; five times as much.
@@ -344,14 +358,14 @@
   (music "17 - Fight") (boss) (weak-point kagemaru-heart)
   (steal thorn-blade 8) (steal brawl-band 12) (steal mirror-scroll 30) (steal onigiri 60)
   (on turn
-    (when (= (% (turn) 5) 1) (say "Mirror!") (mirror 3))
-    (when (chance 15) (say "I'll borrow that.") (sap 4))
+    (when (= (% (turn) 5) 1) (say "Mirror!") (skill mirror))
+    (when (chance 15) (say "I'll borrow that.") (skill sap))
     (one-of
-      (tech quick-draw)
-      (tech passing-cut)
-      (tech stone-skip)
-      (tech pinwheel)
-      (tech falling-petals)
+      (skill quick-draw)
+      (skill passing-cut)
+      (skill stone-skip)
+      (skill pinwheel)
+      (skill falling-petals)
       (attack)
       (attack)))
   (on dead
@@ -376,5 +390,5 @@
   (anim swoop) (anim sap wisp)
   (routine (wander 3) (wait 25) (wander 3) (wait 25) (doze 240))
   (immune rock)
-  (on turn (if (chance 30) (do (say "Sap!") (sap 3)) (attack)))
+  (on turn (if (chance 30) (do (say "Sap!") (skill sap)) (attack)))
   (on dead (drop question-seed 1) (drop bat-card 5) (drop thunder-scroll 6) (drop dash-scroll 8) (drop onigiri 25) (drop apple 50)))
