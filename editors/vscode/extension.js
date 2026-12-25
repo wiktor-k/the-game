@@ -1,7 +1,7 @@
 // Starts script-lsp for the game's scripts: the one in the settings
 // (`gameScript.server`), else the repository's, with `cargo run`. Its
-// "Run Test" and "Play" lenses run `just script-test` and `just play` for
-// the test.
+// "Run Test" lenses run `just script-test` for the test. "Play" ones debug
+// it, as does F5 in a script, its first test: `just debug` is the debugger.
 const vscode = require('vscode');
 const { LanguageClient } = require('vscode-languageclient/node');
 
@@ -17,17 +17,48 @@ exports.activate = (context) => {
     documentSelector: [{ language: 'game-script' }],
   });
   client.start();
-  const runs = (command, recipe) =>
-    vscode.commands.registerCommand(command, (file, name) => {
-      // `just` itself, no shell in between: a name like "Ben's garden"
-      // needs no quoting then.
-      const run = new vscode.ProcessExecution('just', [recipe, file, name], { cwd: folder });
+  const debugging = (file, test) => ({ type: 'gameScript', request: 'launch', name: test || 'Play', file, test });
+  context.subscriptions.push(
+    // `just` itself, no shell in between: a name like "Ben's garden" needs
+    // no quoting then.
+    vscode.commands.registerCommand('gameScript.runTest', (file, name) => {
+      const run = new vscode.ProcessExecution('just', ['script-test', file, name], { cwd: folder });
       const task = new vscode.Task({ type: 'process' }, vscode.TaskScope.Workspace, name, 'game', run);
       vscode.tasks.executeTask(task);
-    });
-  context.subscriptions.push(
-    runs('gameScript.runTest', 'script-test'),
-    runs('gameScript.playTest', 'play'),
+    }),
+    vscode.commands.registerCommand('gameScript.playTest', (file, name) =>
+      vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], debugging(file, name)),
+    ),
+    vscode.debug.registerDebugConfigurationProvider('gameScript', {
+      // F5 without a launch.json: the script that's open, its first test.
+      resolveDebugConfiguration: (_, config) => {
+        const script = vscode.window.activeTextEditor?.document;
+        if (config.type || /^\(test /m.test(script?.getText() ?? '')) {
+          return config.type ? config : debugging(script.fileName);
+        }
+        vscode.window.showErrorMessage('A test sets the scene to play, and there is none here: open a script with one.');
+      },
+    }),
+    vscode.debug.registerDebugAdapterDescriptorFactory('gameScript', {
+      createDebugAdapterDescriptor: ({ configuration: { file, test, line } }) =>
+        new vscode.DebugAdapterExecutable('just', ['debug', file, test ?? '', `${line ?? ''}`], { cwd: folder }),
+    }),
+    vscode.debug.registerDebugAdapterTrackerFactory('gameScript', {
+      createDebugAdapterTracker: () => ({
+        onExit: (code) => {
+          if (code) {
+            vscode.window.showErrorMessage("The game didn't start: see Problems for a mistake in a script, or run `just debug` in a terminal.");
+          }
+        },
+      }),
+    }),
+    // What's under the mouse, a flag or an item, dashes and all.
+    vscode.languages.registerEvaluatableExpressionProvider('game-script', {
+      provideEvaluatableExpression: (document, position) => {
+        const range = document.getWordRangeAtPosition(position, /[^\s()"]+/);
+        return range && new vscode.EvaluatableExpression(range);
+      },
+    }),
   );
 };
 

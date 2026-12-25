@@ -1,0 +1,2 @@
+# Windows runs it, wherever it was checked out.
+*.bat text eol=crlf

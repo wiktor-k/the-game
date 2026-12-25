@@ -4,23 +4,17 @@
 use embedded_graphics_simulator::sdl2::Keycode;
 use game::{Game, trace::Ran};
 
+use crate::watch::Watch;
+
+#[derive(Default)]
 pub struct Follow {
     paused: bool,
 }
 
-impl Follow {
-    /// Follows the scripts of `game`; routines, `(on start …)`, only in
-    /// `file`.
-    pub fn new(game: &mut Game, file: String) -> Self {
-        game.trace(file.leak());
-        println!("P pauses and goes on, N goes on to the next line");
-        Self { paused: false }
-    }
-
-    pub fn key(&mut self, game: &mut Game, key: Keycode) {
-        let stopped = self.paused || game.stopped().is_some();
+impl Watch for Follow {
+    fn key(&mut self, game: &mut Game, key: Keycode) {
         match key {
-            Keycode::P if !stopped => {
+            Keycode::P if !self.holds(game) => {
                 self.paused = true;
                 println!("paused");
             }
@@ -32,19 +26,17 @@ impl Follow {
         }
     }
 
-    /// Prints what `game` ran, and where it's stopped if it just did.
-    pub fn show(&self, game: &mut Game) {
+    fn holds(&self, game: &Game) -> bool {
+        self.paused || game.stopped().is_some()
+    }
+
+    fn show(&mut self, game: &mut Game) {
         for ran in game.take_ran() {
             println!("  {}", said(&ran));
         }
         if let Some(next) = game.stopped() {
             println!("> {}", said(&next));
         }
-    }
-
-    /// Whether the game's not to go on now.
-    pub fn holds(&self, game: &Game) -> bool {
-        self.paused || game.stopped().is_some()
     }
 }
 

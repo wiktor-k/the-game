@@ -1766,10 +1766,11 @@ pub fn lines_code(script: &script::Script, file: &str) -> String {
         .map(|line| {
             let file = Some(line.file.as_str())
                 .filter(|f| !f.is_empty())
-                .unwrap_or(file);
+                .unwrap_or(file)
+                .replace('\\', "/");
             format!(
-                "({}, crate::trace::Line {{ file: {file:?}, line: {}, text: {:?} }})",
-                line.op, line.at.line, line.text
+                "({}, crate::trace::Line {{ file: {file:?}, line: {}, column: {}, text: {:?} }})",
+                line.op, line.at.line, line.at.column, line.text
             )
         })
         .collect();

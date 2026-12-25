@@ -66,6 +66,7 @@ cargo run -- --replay run.rec --to 3:25            # or to a moment, -0:10 from 
 cargo run -- --replay run.rec --record more.rec    # recorded on
 cargo run -- --from save.bin                       # from a save, at once; none are kept
 cargo run -- --trace kid.lisp                      # script lines as they run; P pauses, N steps
+cargo run -- --debug kid.lisp                      # the same for an editor's debugger, see editors/vscode
 ```
 
 A recording holds the saves it started from and the buttons of every tick,

@@ -1,8 +1,8 @@
 {
   "name": "game-script",
   "displayName": "StarCube scripts",
-  "description": "Highlighting, errors as you type, completion and formatting for the game's .lisp scripts, with script-lsp.",
-  "version": "0.1.0",
+  "description": "Highlighting, errors as you type, completion, formatting and a debugger for the game's .lisp scripts, with script-lsp.",
+  "version": "0.2.0",
   "publisher": "starcube",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -12,7 +12,7 @@
   "engines": {
     "vscode": "^1.75.0"
   },
-  "categories": ["Programming Languages", "Formatters"],
+  "categories": ["Programming Languages", "Formatters", "Debuggers"],
   "main": "./extension.js",
   "activationEvents": [],
   "contributes": {
@@ -41,6 +41,33 @@
         }
       }
     },
+    "breakpoints": [{ "language": "game-script" }],
+    "debuggers": [
+      {
+        "type": "gameScript",
+        "label": "Game scripts",
+        "languages": ["game-script"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["file"],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "The script to play, as a test of it sets it up."
+              },
+              "test": {
+                "type": "string",
+                "description": "The test's name; the file's first without one."
+              },
+              "line": {
+                "type": "number",
+                "description": "Do all of the test before this line first."
+              }
+            }
+          }
+        }
+      }
+    ],
     "configurationDefaults": {
       "[game-script]": {
         "editor.formatOnSave": true,

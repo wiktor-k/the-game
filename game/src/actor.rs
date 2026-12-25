@@ -51,7 +51,6 @@ pub enum Sprite {
     Icon(&'static Sheet),
     /// A small blue dot on the ground, glinting now and then: something to
     /// find.
-    #[allow(dead_code)] // Only maps have it, if any does.
     Dot,
     /// A boss: square frames side by side, as tall as the sheet, played in
     /// a loop; drawn centred on and standing at the bottom of the usual

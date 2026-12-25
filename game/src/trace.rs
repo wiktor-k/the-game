@@ -1,10 +1,18 @@
-//! Following the scripts as they run, a line at a time, and stopping before
-//! one: for the simulator, `just play`. Only in dev builds: a release build
-//! has neither this nor which line an op comes from.
+//! Following the scripts as they run, a line at a time, stopping before one,
+//! and looking at what they read: for the simulator, `just play` and the
+//! debugger. Only in dev builds: a release build has neither this nor which
+//! line an op comes from.
 
 use defs::MAX_NPCS;
 
-use crate::Game;
+use crate::{
+    Game,
+    assets::{FLAG_NAMES, ITEM_IDS, MAPS},
+    npc::Npc,
+};
+
+/// The most breakpoints there are.
+const MAX_BREAKPOINTS: usize = 64;
 
 /// A command in a script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +21,7 @@ pub struct Line {
     /// it's written there.
     pub file: &'static str,
     pub line: u16,
+    pub column: u16,
     /// As written: the command, or as much as is on its first line.
     pub text: &'static str,
 }
@@ -33,8 +42,9 @@ pub struct Trace {
     /// their lines so far: only once each, routines never end.
     routines: &'static str,
     routine: heapless::Vec<&'static Line, 128>,
-    /// Stop before the next line that begins.
+    /// Stop before the next line that begins, and before each of these.
     step: bool,
+    breakpoints: heapless::Vec<&'static Line, MAX_BREAKPOINTS>,
     /// The line it's stopped before; nothing begins till it goes on.
     stopped: Option<Ran>,
     /// Who was stopped, and at which op: goes on from there.
@@ -53,6 +63,7 @@ impl Trace {
         routines: "",
         routine: heapless::Vec::new(),
         step: false,
+        breakpoints: heapless::Vec::new(),
         stopped: None,
         at: None,
         tick: 0,
@@ -87,7 +98,8 @@ impl Trace {
             (self.at, self.last[me]) = (None, (pc, self.tick));
             return false;
         }
-        if routine {
+        let broken = self.breakpoints.contains(&line);
+        if routine && !broken {
             let seen = self.routine.iter().any(|&had| core::ptr::eq(had, line));
             if seen || !self.routines.ends_with(line.file) {
                 return false;
@@ -97,16 +109,17 @@ impl Trace {
             return true;
         }
         self.last[me] = (pc, self.tick);
-        if again || routine && self.routine.push(line).is_err() {
+        if again || routine && !broken && self.routine.push(line).is_err() {
             return false;
         }
         let ran = Ran { who, line };
-        if self.step {
+        let stops = self.step || broken;
+        if stops {
             (self.stopped, self.at) = (Some(ran), Some((me, pc)));
         } else {
             let _ = self.ran.push(ran);
         }
-        self.step
+        stops
     }
 }
 
@@ -133,6 +146,59 @@ impl Game {
     pub fn stopped(&self) -> Option<Ran> {
         self.trace.stopped
     }
+
+    /// Takes the breakpoints in `file` away, for new ones.
+    pub fn clear_breakpoints(&mut self, file: &str) {
+        self.trace.breakpoints.retain(|line| line.file != file);
+    }
+
+    /// Stops from now on before what begins on line `line` of `file`, by
+    /// whomever it's run, or the next line there that begins something; which
+    /// one, if an NPC on any map runs any.
+    pub fn add_breakpoint(&mut self, file: &str, line: u16) -> Option<&'static Line> {
+        let found = (MAPS.iter())
+            .flat_map(|map| map.npcs.iter().flat_map(|npc| npc.lines))
+            .map(|(_, at)| at)
+            .filter(|at| at.file == file && at.line >= line)
+            .min_by_key(|at| (at.line, at.column))?;
+        self.trace.breakpoints.push(found).ok()?;
+        Some(found)
+    }
+
+    /// Who's in the middle of a scene or a talk, and the line they're at.
+    pub fn acting(&self) -> impl Iterator<Item = Ran> {
+        let busy = |(_, npc): &(usize, &Npc)| npc.busy();
+        (self.npcs.iter().enumerate())
+            .filter(busy)
+            .filter_map(|(i, npc)| {
+                let (pc, _) = self.trace.last[i];
+                let at = npc.def.lines.binary_search_by_key(&pc, |&(op, _)| op);
+                let (_, line) = &npc.def.lines[at.ok()?];
+                Some(Ran {
+                    who: npc.def.name,
+                    line,
+                })
+            })
+    }
+
+    /// The map's id, its file's name.
+    pub fn map_id(&self) -> &'static str {
+        MAPS[self.map.index()].id
+    }
+
+    pub fn gold(&self) -> u32 {
+        self.gold
+    }
+
+    /// Every flag, by its name in scripts, and whether it's set.
+    pub fn flags(&self) -> impl Iterator<Item = (&'static str, bool)> {
+        FLAG_NAMES.into_iter().zip(self.flags)
+    }
+
+    /// Every item, by its id, and how many the bag holds.
+    pub fn bag(&self) -> impl Iterator<Item = (&'static str, u8)> {
+        ITEM_IDS.into_iter().zip(self.inventory)
+    }
 }
 
 #[cfg(test)]
@@ -156,6 +222,7 @@ mod tests {
         let line = |n| Line {
             file: "maps/here.lisp",
             line: n + 1,
+            column: 1,
             text: "",
         };
         fixtures::leak((0..count).map(|n| (n, line(n))).collect::<Vec<_>>())
@@ -250,5 +317,43 @@ mod tests {
         others.trace("game/maps/elsewhere.lisp");
         update(&mut others, 60);
         assert_eq!(ran(&mut others), []);
+    }
+
+    /// A breakpoint stops each time, in a routine too, and it goes on from
+    /// there.
+    #[test]
+    fn stops_at_a_breakpoint() {
+        let mut game = game(&[Op::Wait(2), Op::Wait(3), Op::Jump(0)], true);
+        let line = &lines(3)[1].1;
+        game.trace("");
+        game.trace.breakpoints.push(line).unwrap();
+        for _ in 0..3 {
+            update(&mut game, 20);
+            assert_eq!(game.stopped().map(|ran| ran.line), Some(line));
+            game.go_on(false);
+        }
+        game.clear_breakpoints(line.file);
+        update(&mut game, 20);
+        assert_eq!(game.stopped(), None);
+        assert_eq!(ran(&mut game), []);
+    }
+
+    /// A breakpoint is put where an NPC's script has something to do, or at
+    /// the next such line; nowhere past the last, or in a file no one runs.
+    #[test]
+    fn breakpoints_go_where_something_begins() {
+        let mut game = game(&[Op::End], false);
+        let all = || {
+            MAPS.iter()
+                .flat_map(|map| map.npcs)
+                .flat_map(|npc| npc.lines)
+        };
+        let (_, first) = (all().filter(|(_, at)| at.file.ends_with(".lisp")))
+            .min_by_key(|(_, at)| (at.file, at.line, at.column))
+            .unwrap();
+        assert_eq!(game.add_breakpoint(first.file, 1), Some(first));
+        assert_eq!(game.trace.breakpoints[..], [first]);
+        assert_eq!(game.add_breakpoint(first.file, u16::MAX), None);
+        assert_eq!(game.add_breakpoint("maps/nobody.lisp", 1), None);
     }
 }

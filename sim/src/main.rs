@@ -18,10 +18,15 @@
 //!
 //! `--trace file.lisp` prints each line of the scripts as it runs, those
 //! NPCs do by themselves, `(on start …)`, only in that file; P pauses and
-//! goes on, N goes on to the next line. Not in release builds.
+//! goes on, N goes on to the next line. `--debug file.lisp` does it for an
+//! editor instead, over the Debug Adapter Protocol on standard input and
+//! output: `just debug`. Neither's in release builds.
 
 #[cfg(debug_assertions)]
+mod debug;
+#[cfg(debug_assertions)]
 mod follow;
+mod watch;
 
 use std::{
     fs,
@@ -42,6 +47,13 @@ use sdl2::{
     controller::{Axis, Button, GameController},
 };
 
+#[cfg(not(debug_assertions))]
+use dap as _;
+#[cfg(debug_assertions)]
+use {debug::Debugger, follow::Follow};
+
+use watch::{Unwatched, Watch};
+
 fn main() {
     let options = Options::parse();
     let saves = saves_dir();
@@ -59,10 +71,8 @@ fn main() {
         None => recording.play(|event| mixer.lock().unwrap().handle(event)),
     };
     let size = recording.size();
+    let mut watch = options.watch(&mut game);
     let mut recorder = (options.record).map(|file| Recorder { file, recording });
-
-    #[cfg(debug_assertions)]
-    let mut follow = (options.trace).map(|file| follow::Follow::new(&mut game, file));
 
     let mut display = SimulatorDisplay::<Rgb565>::new(size);
     let settings = OutputSettingsBuilder::new().scale(2).build();
@@ -77,13 +87,13 @@ fn main() {
     let mut next_tick = Instant::now();
 
     loop {
+        watch.listen(&mut game);
         let mut input = buttons;
         if let Some(pad) = &mut pad {
             pad.read(&mut input);
         }
         while next_tick <= Instant::now() {
-            #[cfg(debug_assertions)]
-            if follow.as_ref().is_some_and(|follow| follow.holds(&game)) {
+            if watch.holds(&game) {
                 next_tick = Instant::now();
                 break;
             }
@@ -102,15 +112,12 @@ fn main() {
                 mixer.handle(event);
             }
             for trap in game.take_traps() {
-                eprintln!("trap: {trap}");
+                watch.tell(&format!("trap: {trap}"));
             }
             for log in game.take_logs() {
-                eprintln!("log: {log}");
+                watch.tell(&format!("log: {log}"));
             }
-            #[cfg(debug_assertions)]
-            if let Some(follow) = &follow {
-                follow.show(&mut game);
-            }
+            watch.show(&mut game);
             next_tick += tick;
         }
         game.draw(&mut display).unwrap();
@@ -124,10 +131,7 @@ fn main() {
                     ..
                 } => return,
                 SimulatorEvent::KeyDown { keycode, .. } => {
-                    #[cfg(debug_assertions)]
-                    if let Some(follow) = &mut follow {
-                        follow.key(&mut game, keycode);
-                    }
+                    watch.key(&mut game, keycode);
                     set_key(&mut buttons, keycode, true);
                 }
                 SimulatorEvent::KeyUp { keycode, .. } => set_key(&mut buttons, keycode, false),
@@ -146,9 +150,10 @@ struct Options {
     to: Option<String>,
     /// A save to go on from.
     from: Option<PathBuf>,
-    /// Follow the scripts, see [`follow`]; with the routines in this file.
-    #[cfg(debug_assertions)]
+    /// Follow the scripts in the terminal, or for an editor; with the
+    /// routines in this file.
     trace: Option<String>,
+    debug: Option<String>,
 }
 
 impl Options {
@@ -159,8 +164,8 @@ impl Options {
             replay: None,
             to: None,
             from: None,
-            #[cfg(debug_assertions)]
             trace: None,
+            debug: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -170,8 +175,8 @@ impl Options {
                 "--replay" => options.replay = Some(value().into()),
                 "--to" => options.to = Some(value()),
                 "--from" => options.from = Some(value().into()),
-                #[cfg(debug_assertions)]
                 "--trace" => options.trace = Some(value()),
+                "--debug" => options.debug = Some(value()),
                 size => {
                     options.size = parse_size(size).expect("expected screen size like 320x240");
                 }
@@ -182,7 +187,32 @@ impl Options {
             options.from.is_none() || options.record.is_none() && options.replay.is_none(),
             "--from can't be recorded or replayed"
         );
+        assert!(
+            cfg!(debug_assertions) || options.trace.is_none() && options.debug.is_none(),
+            "--trace and --debug are only in dev builds"
+        );
         options
+    }
+
+    /// Who's to watch the scripts of `game`.
+    #[cfg(debug_assertions)]
+    fn watch(&self, game: &mut Game) -> Box<dyn Watch> {
+        let Some(file) = self.debug.as_ref().or(self.trace.as_ref()) else {
+            return Box::new(Unwatched);
+        };
+        game.trace(file.replace('\\', "/").leak());
+        if self.debug.is_some() {
+            let output = Box::new(std::io::stdout());
+            return Box::new(Debugger::new(std::io::stdin(), output));
+        }
+        println!("P pauses and goes on, N goes on to the next line");
+        Box::<Follow>::default()
+    }
+
+    /// No one, in a release build.
+    #[cfg(not(debug_assertions))]
+    fn watch(&self, _: &mut Game) -> Box<dyn Watch> {
+        Box::new(Unwatched)
     }
 }
 

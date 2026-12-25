@@ -214,7 +214,7 @@ pub fn flags(ctx: &mut Context) -> String {
     writeln!(
         code,
         "pub const FLAG_COUNT: usize = {};\n\
-         #[cfg(test)]\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
+         #[cfg(any(test, debug_assertions))]\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
         ctx.flags.names().len(),
         ctx.flags.names()
     )

@@ -29,7 +29,7 @@ clippy:
 
 [private]
 tests:
-    cargo test -q -p game -p defs -p script -p replay -p script-lsp -p maptool
+    cargo test -q -p game -p defs -p script -p replay -p sim -p script-lsp -p maptool
 
 [private]
 scripts:
@@ -63,10 +63,18 @@ script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":
     cargo test -q -p game tests_in_scripts
 
 # Sets the scene up as a script's test does, then it's yours to play: `just play game/maps/village/kid.lisp "takoyaki for his lucky card, once"`; the file's first test without a name; with a line too, all the test plays before it. Each script line is printed as it runs; P pauses, N goes on to the next line
-play $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="" $PLAY_LINE="":
+play file test="" line="": (scene file test line)
+    cargo run -q -p sim -- --from target/scene.bin --trace {{ quote(file) }}
+
+# The same for an editor's debugger to drive, over the Debug Adapter Protocol: VS Code runs it (editors/vscode)
+debug file test="" line="": (scene file test line)
+    cargo run -q -p sim -- --from target/scene.bin --debug {{ quote(file) }}
+
+# The scene for the two above, in target/scene.bin; what it prints isn't for the debugger
+[private]
+scene $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME $PLAY_LINE:
     mkdir -p target
-    PLAY_SAVE={{justfile_directory()}}/target/scene.bin cargo test -q -p game scripted::scene -- --ignored --nocapture
-    cargo run -q -p sim -- --from target/scene.bin --trace {{ quote(SCRIPT_TEST_FILE) }}
+    PLAY_SAVE={{justfile_directory()}}/target/scene.bin cargo test -q -p game scripted::scene -- --ignored --nocapture >&2
 
 # Writes Tiled's terrain brushes into the tilesets, from their pictures; run it after an update of the assets
 [group('maps')]
