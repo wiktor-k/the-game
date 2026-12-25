@@ -376,10 +376,12 @@ pub enum Op {
         rules: Rules,
     },
     /// A game of liar's dice, against someone as good as the one of
-    /// `levels` the player's got to, see [`DiceLevel`]; the first round
-    /// with the cups off in a `lesson`. Waits until it's over.
+    /// `levels` the player's got to, see [`DiceLevel`], with so many dice
+    /// each to begin with; the first round with the cups off in a
+    /// `lesson`. Waits until it's over.
     Dice {
         levels: &'static [DiceLevel],
+        each: u8,
         lesson: bool,
     },
     /// A monster's actions, each ending its script: a strike at someone in
@@ -644,6 +646,10 @@ pub struct DiceLevel {
     pub call: u8,
     pub sweat: u8,
 }
+
+/// The most dice each begins a game of liar's dice with, and as many
+/// unless said.
+pub const MOST_DICE: u8 = 3;
 
 /// A way to go or face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

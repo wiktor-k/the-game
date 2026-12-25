@@ -60,26 +60,25 @@ pub(crate) struct Hints {
     pub(crate) fade: u8,
 }
 
-/// The action buttons round `middle`: X, Y and A lit with what each does
+/// The action buttons round `middle`: X, Y, A and B lit with what each does
 /// beside it in a word, if anything; `light` eighths bright. The words are
 /// in the screen's own pixels, thinner than the game's.
 pub(crate) fn draw_pad<D: DrawTarget<Color = Rgb565>>(
     screen: &mut Scaled<D>,
     middle: Point,
-    [x, y, a]: [Option<&str>; 3],
+    [x, y, a, b]: [Option<&str>; 4],
     light: u8,
 ) -> Result<(), D::Error> {
     use embedded_graphics::primitives::{Circle, PrimitiveStyle};
     let scale = screen.scale() as i32;
     let letter = HINT_FONT.character_size.width as i32;
-    // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
-    // and A when lit, with their letters, three pixels by five, a row
-    // a number.
+    // As on a pad: X up, Y left, A right, B down: empty rings, but when
+    // lit with their letters, three pixels by five, a row a number.
     let buttons = [
         (0, -7, x, [5, 5, 2, 5, 5]),
         (-7, 0, y, [5, 5, 2, 2, 2]),
         (7, 0, a, [2, 5, 7, 5, 5]),
-        (0, 7, None, [0; 5]),
+        (0, 7, b, [6, 5, 6, 5, 6]),
     ];
     for (dx, dy, does, letters) in buttons {
         let centre = middle + Point::new(dx, dy);
@@ -505,7 +504,7 @@ impl Game {
         draw_pad(
             screen,
             middle,
-            [self.hints.x, self.hints.y, self.hints.a],
+            [self.hints.x, self.hints.y, self.hints.a, None],
             light,
         )
     }

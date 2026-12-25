@@ -884,12 +884,20 @@ impl Npc {
                     };
                     thread.wait = Wait::Fight;
                 }
-                Op::Dice { levels, lesson } => {
+                Op::Dice {
+                    levels,
+                    each,
+                    lesson,
+                } => {
                     if world.dialogue.is_some() || *world.fight != Fight::None {
                         thread.pc -= 1;
                         break;
                     }
-                    *world.fight = Fight::Dice { levels, lesson };
+                    *world.fight = Fight::Dice {
+                        levels,
+                        each,
+                        lesson,
+                    };
                     thread.wait = Wait::Fight;
                 }
                 Op::Sound(n) => {

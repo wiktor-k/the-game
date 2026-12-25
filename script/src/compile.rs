@@ -9,7 +9,7 @@ use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
     Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES,
-    MAX_SELF_FLAGS, MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    MAX_SELF_FLAGS, MESSAGE, MOST_DICE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -1500,15 +1500,18 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `(dice (lesson flag) (level (bluff n) (trust n) (call n) (sweat n))
+    /// `(dice (each n) (lesson flag) (level (bluff n) (trust n) (call n) (sweat n))
     /// …)`: a level's numbers in any order, 0 left out. With a lesson, two
     /// ways: a game that begins with it, setting the flag, or one without.
     fn dice(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
-        let (mut levels, mut lesson) = (Vec::new(), None);
+        let (mut levels, mut lesson, mut each) = (Vec::new(), None, MOST_DICE);
         for arg in args {
             match arg {
                 Expr::List(parts, _) if parts.len() == 2 && symbol(&parts[0]) == Ok("lesson") => {
                     lesson = Some(&parts[1]);
+                }
+                Expr::List(parts, _) if parts.len() == 2 && symbol(&parts[0]) == Ok("each") => {
+                    each = int(&parts[1], 1..=i64::from(MOST_DICE))? as u8;
                 }
                 Expr::List(parts, _) if parts.first().map(symbol) == Some(Ok("level")) => {
                     let mut level = DiceLevel::default();
@@ -1535,7 +1538,9 @@ impl<'a> Compiler<'a> {
                 }
                 other => {
                     let at = other.pos();
-                    return Err(format!("line {at}: expected (level …) or (lesson flag)"));
+                    return Err(format!(
+                        "line {at}: expected (level …), (each n) or (lesson flag)"
+                    ));
                 }
             }
         }
@@ -1543,7 +1548,11 @@ impl<'a> Compiler<'a> {
             return Err(format!("line {line}: (dice …) needs a (level …)"));
         }
         let levels = keep_all(levels);
-        let game = |lesson| Op::Dice { levels, lesson };
+        let game = |lesson| Op::Dice {
+            levels,
+            each,
+            lesson,
+        };
         let (taught, end) = (self.label(), self.label());
         if let Some(flag) = lesson {
             self.cond(flag, true, taught)?;

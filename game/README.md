@@ -868,8 +868,8 @@ fish fight as `SMALL` and `BIG` say.
 ## Liar's dice
 
 A script's `(dice …)` (`dice.rs`, `dice/draw.rs`; the pictures are
-`Ui/Dice.png`): one against one, three dice each (`EACH`), under cups, each
-seeing only their own. A bid is a tower of dice: how many of all of them
+`Ui/Dice.png`): one against one, up to three dice each, under cups, each seeing
+only their own. A bid is a tower of dice: how many of all of them
 show a number. Theirs is red, the player's blue: up and down make it higher
 or lower, left and right change the number, A bids it; it has to be
 taller than the one before, or as tall with a higher number, and there's no

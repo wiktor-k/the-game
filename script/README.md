@@ -1232,7 +1232,7 @@ nothing and traps: check `(enough-cards)` first.
 ## `dice`
 
 ```
-(dice (lesson flag) (level (bluff n) (trust n) (call n) (sweat n)) …)
+(dice (each n) (lesson flag) (level (bluff n) (trust n) (call n) (sweat n)) …)
 ```
 
 Map. A game of liar's dice, over the map, darkened (see `game/README.md`).
@@ -1248,6 +1248,8 @@ Waits until it's over, then `(won)` says whether the player won and
 - Several levels: they begin at the first, and play the next one after a
   game the player wins, the one before after one they lose. It's saved,
   and the same for whoever plays dice.
+- `each`: how many dice each begins with, 1 to 3, 3 if left out. A game
+  with two takes about 3 to 6 rounds, with three 7 to 11.
 - `lesson`: the first round with the cups off, to show how it goes, their
   first bid false. Once: unless `flag` is set; it sets it.
 

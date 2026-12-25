@@ -1,4 +1,4 @@
-//! Liar's dice against someone, started by a script: three dice each, under
+//! Liar's dice against someone, started by a script: a few dice each, under
 //! cups, everyone seeing only their own. By turns each bids how many of all
 //! the dice show a number, higher than the bid before: more dice, or as
 //! many of a higher number; or calls that one a lie. Then the cups come
@@ -8,7 +8,7 @@
 
 mod draw;
 
-use defs::DiceLevel;
+use defs::{DiceLevel, MOST_DICE};
 
 use crate::{
     Buttons,
@@ -21,9 +21,8 @@ use crate::{
 const THEM: usize = 0;
 const YOU: usize = 1;
 
-/// Dice each starts with, and all there are.
-const EACH: usize = 3;
-const ALL: usize = 2 * EACH;
+/// All the dice there can be.
+const ALL: usize = 2 * MOST_DICE as usize;
 /// The most a bid can say, two digits.
 const MOST: u8 = 99;
 
@@ -170,9 +169,9 @@ pub struct Dice {
 }
 
 impl Dice {
-    /// A game against someone as good as `level`, who begins; the first
-    /// round with the cups off in a `lesson`.
-    pub fn new(level: DiceLevel, lesson: bool, rng: &mut u32) -> Self {
+    /// A game against someone as good as `level`, who begins, so many dice
+    /// `each`; the first round with the cups off in a `lesson`.
+    pub fn new(level: DiceLevel, each: u8, lesson: bool, rng: &mut u32) -> Self {
         let mut dice = Self {
             level,
             hands: [Hand::new(), Hand::new()],
@@ -190,7 +189,7 @@ impl Dice {
             won: false,
         };
         for hand in &mut dice.hands {
-            let _ = hand.resize(EACH, 1);
+            let _ = hand.resize(each.into(), 1);
         }
         dice.throw(rng);
         dice
@@ -221,6 +220,11 @@ impl Dice {
     /// The bid to beat, or call: the last one, by whoever's turn it isn't.
     fn last(&self) -> Option<Bid> {
         self.bids[1 - self.turn]
+    }
+
+    /// How many dice there are, both sides'.
+    fn all(&self) -> usize {
+        self.hands.iter().map(|hand| hand.len()).sum()
     }
 
     /// How many dice show `face`, both sides'.
@@ -264,7 +268,7 @@ impl Dice {
         // The likeliest, any of the equals.
         let (mut best, mut equals) = (None, 0);
         let mut bid = Bid::over(last);
-        while usize::from(bid.count) <= hidden + self.hands[THEM].len() {
+        while usize::from(bid.count) <= self.all() {
             let odds = odds(bid, &claimed);
             match best {
                 Some((_, most)) if odds < most => {}
@@ -491,7 +495,7 @@ mod tests {
     }
 
     fn game(level: DiceLevel, theirs: &[u8], yours: &[u8]) -> Dice {
-        let mut game = Dice::new(level, false, &mut 1);
+        let mut game = Dice::new(level, MOST_DICE, false, &mut 1);
         game.hands = [theirs, yours].map(|hand| Hand::from_slice(hand).unwrap());
         game
     }
@@ -590,7 +594,7 @@ mod tests {
     #[test]
     fn a_lesson_begins_with_a_lie() {
         for seed in 1..200 {
-            let game = Dice::new(PLAIN, true, &mut seed.clone());
+            let game = Dice::new(PLAIN, 2, true, &mut seed.clone());
             let first = game.decide(&mut 1).unwrap();
             assert_eq!(usize::from(first.count), game.there(first.face) + 1);
         }
@@ -611,8 +615,8 @@ mod tests {
             until(&mut game, Phase::Verdict, &mut rng);
             assert_eq!(game.lost, Some((loser, 2)), "{count} fives");
             until(&mut game, Phase::Shake, &mut rng);
-            assert_eq!(game.hands[loser].len(), EACH - 1);
-            assert_eq!(game.hands[1 - loser].len(), EACH + 1);
+            assert_eq!(game.hands[loser].len(), 2);
+            assert_eq!(game.hands[1 - loser].len(), 4);
             assert_eq!(game.turn, loser);
         }
     }
@@ -648,7 +652,7 @@ mod tests {
         const GAMES: usize = 1000;
         let mut rng = 1;
         let won = (0..GAMES).filter(|_| {
-            let (levels, mut sizes) = ([one, other], [EACH; 2]);
+            let (levels, mut sizes) = ([one, other], [3; 2]);
             let mut turn = (roll(&mut rng) % 2) as usize;
             while sizes[0] > 0 && sizes[1] > 0 {
                 let mut hands: Vec<Hand> = Vec::new();
@@ -692,6 +696,7 @@ mod tests {
         let mut play = |won| {
             game.fight = Fight::Dice {
                 levels: &LEVELS,
+                each: 2,
                 lesson: false,
             };
             for _ in 0..3 {

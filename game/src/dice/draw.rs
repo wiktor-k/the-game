@@ -67,9 +67,14 @@ const STOREY: i32 = 11;
 /// screen.
 const ASIDE: i32 = 103;
 const DOWN: i32 = 46;
-/// Where dice stand off the middle of the row: three in it, then those won,
-/// a row closer to the middle of the table.
-const PLACES: [(i32, i32); ALL] = [(-17, 0), (0, 0), (17, 0), (9, 1), (-8, 1), (26, 1)];
+/// Where dice stand off the middle, beginning with one, two or three each:
+/// a row of those, then the ones won, a row closer to the middle of the
+/// table.
+const PLACES: [&[(i32, i32)]; MOST_DICE as usize] = [
+    &[(0, 0), (9, 1)],
+    &[(-8, 0), (9, 0), (0, 1), (17, 1)],
+    &[(-17, 0), (0, 0), (17, 0), (9, 1), (-8, 1), (26, 1)],
+];
 /// How far apart the rows are.
 const ROW: i32 = 16;
 
@@ -174,15 +179,16 @@ fn outline<D: DrawTarget<Color = Rgb565>>(
     scaled::ring(d, area, color, |mask| draw_die(mask, kind, 1, at))
 }
 
-/// Where die `i` of a side stands, `spread` of 64 on the way from the
-/// middle.
-fn spot(side: usize, i: usize, spread: i32) -> Point {
-    let (x, row) = PLACES[i.min(PLACES.len() - 1)];
-    let y = if side == THEM { ROW } else { -ROW } * row;
-    Point::new(MIDDLE, FEET[side]) + Point::new(x, y) * spread / 64
-}
-
 impl Dice {
+    /// Where die `i` of a side stands, `spread` of 64 on the way from the
+    /// middle.
+    fn spot(&self, side: usize, i: usize, spread: i32) -> Point {
+        let places = PLACES[self.all() / 2 - 1];
+        let (x, row) = places[i.min(places.len() - 1)];
+        let y = if side == THEM { ROW } else { -ROW } * row;
+        Point::new(MIDDLE, FEET[side]) + Point::new(x, y) * spread / 64
+    }
+
     /// How far each side's cup is off, of 64.
     fn off(&self, side: usize) -> i32 {
         let seen = side == YOU || self.open;
@@ -222,7 +228,7 @@ impl Dice {
         }
         for side in [THEM, YOU] {
             for (i, _) in self.standing(side) {
-                cast(d, spot(side, i, self.off(side)), 1)?;
+                cast(d, self.spot(side, i, self.off(side)), 1)?;
             }
             let cup = self.cup(side);
             let under = Rectangle::new(cup + Point::new(-10, -1), Size::new(24, 4));
@@ -260,10 +266,10 @@ impl Dice {
         }
         let words = match self.phase {
             Phase::Pick => match self.last() {
-                Some(_) => [None, Some("LIAR"), Some("RAISE")],
-                None => [None, None, Some("BID")],
+                Some(_) => [None, Some("LIAR"), Some("RAISE"), Some("GIVE UP")],
+                None => [None, None, Some("BID"), Some("GIVE UP")],
             },
-            Phase::Verdict => [None, None, Some("NEXT")],
+            Phase::Verdict => [None, None, Some("NEXT"), None],
             _ => return Ok(()),
         };
         if let Some(yes) = self.asking {
@@ -283,7 +289,10 @@ impl Dice {
         let (from, i) = self.lost.filter(|_| self.phase == Phase::Pass)?;
         let to = 1 - from;
         let k = ease(self.t.saturating_sub(PASS / 4), PASS / 2);
-        let (a, b) = (spot(from, i, 64), spot(to, self.hands[to].len(), 64));
+        let (a, b) = (
+            self.spot(from, i, 64),
+            self.spot(to, self.hands[to].len(), 64),
+        );
         Some((self.hands[from][i], a + (b - a) * k / 64))
     }
 
@@ -327,7 +336,7 @@ impl Dice {
             _ => 0,
         };
         for (i, face) in self.standing(side) {
-            let at = spot(side, i, spread);
+            let at = self.spot(side, i, spread);
             let lost = self.phase == Phase::Verdict && self.lost == Some((side, i));
             let bidden = counting && bid == Some(face);
             // Dark, and light again as the lost one goes.
@@ -439,9 +448,9 @@ impl Dice {
         let there = if counted {
             self.there(face)
         } else {
-            ALL.max(count.into())
+            count.into()
         };
-        let over = i32::from(count) - ALL as i32;
+        let over = i32::from(count) - self.all() as i32;
         let floor = |i: i32| {
             let step = self.tick as i32 * 9 / 16 + i * 27 / 32;
             let wave = WAVE[step as usize % 8] * if step / 8 % 2 == 0 { 1 } else { -1 };
@@ -519,8 +528,8 @@ impl Dice {
     fn bubble(&self) -> Option<usize> {
         match self.phase {
             Phase::Think if self.t > THINK / 4 => Some(0),
-            Phase::Pick if usize::from(self.pick.count) >= 2 * ALL => Some(2),
-            Phase::Pick if usize::from(self.pick.count) > ALL + 1 => Some(1),
+            Phase::Pick if usize::from(self.pick.count) >= 2 * self.all() => Some(2),
+            Phase::Pick if usize::from(self.pick.count) > self.all() + 1 => Some(1),
             _ => None,
         }
     }
@@ -574,9 +583,9 @@ mod tests {
             call: 40,
             sweat: 100,
         };
-        for (seed, scale) in [(1, 1), (2, 2)] {
-            let (mut rng, mut won) = (seed, None);
-            let mut dice = Dice::new(level, true, &mut rng);
+        for (each, scale) in [(1, 1), (2, 2), (3, 2)] {
+            let (mut rng, mut won) = (each.into(), None);
+            let mut dice = Dice::new(level, each, true, &mut rng);
             for t in 0..60 * 600 {
                 let press = Buttons {
                     up: t % 5 == 1,

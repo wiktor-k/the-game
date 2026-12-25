@@ -2787,6 +2787,7 @@ fn playing_dice() {
     let levels = [level(60, 0, 40, 0), level(0, 25, 0, 30)];
     let Op::Dice {
         levels: read,
+        each: MOST_DICE,
         lesson: false,
     } = script.ops[0]
     else {
@@ -2794,14 +2795,16 @@ fn playing_dice() {
     };
     assert_eq!(read, levels);
     let script = compile(
-        "(on interact (dice (lesson taught) (level)) (if (won) (say \"You.\")))",
+        "(on interact (dice (each 2) (lesson taught) (level)) (if (won) (say \"You.\")))",
         &mut Flags::default(),
         defs(),
     )
     .unwrap();
     let lessons: Vec<bool> = (script.ops.iter())
         .filter_map(|op| match op {
-            Op::Dice { lesson, .. } => Some(*lesson),
+            Op::Dice {
+                each: 2, lesson, ..
+            } => Some(*lesson),
             _ => None,
         })
         .collect();
@@ -2811,5 +2814,6 @@ fn playing_dice() {
     assert!(err("(on interact (dice))").contains("needs a (level"));
     assert!(err("(on interact (dice (level (luck 3))))").contains("(bluff n)"));
     assert!(err("(on interact (dice (level (bluff 101))))").contains("0..=100"));
+    assert!(err("(on interact (dice (each 4) (level)))").contains("1..=3"));
     assert!(err("(on interact (dice friendly (level)))").contains("(lesson flag)"));
 }

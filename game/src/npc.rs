@@ -76,6 +76,7 @@ pub enum Fight {
     /// A game of liar's dice, waiting for it to start and end.
     Dice {
         levels: &'static [DiceLevel],
+        each: u8,
         lesson: bool,
     },
     /// Whether the party won (`Some(true)`) or lost: neither if it ran
