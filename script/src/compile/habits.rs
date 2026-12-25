@@ -440,7 +440,7 @@ impl Compiler<'_> {
         if gives {
             let what = format!(
                 "walk away from the text before {last}, and it never comes, though {} is done: \
-                 say it first, then both",
+                 say it first, then both, or do it all in a (once …)",
                 before[first]
             );
             self.warn(last.pos(), "torn", None, &what);
@@ -454,7 +454,7 @@ impl Compiler<'_> {
             if self.ops.iter().any(asked) {
                 let what = format!(
                     "walk away from the text before {last}, and {} can be got again: say it \
-                     first, then both",
+                     first, then both, or do it all in a (once …)",
                     before[first]
                 );
                 self.warn(line, "torn", None, &what);
