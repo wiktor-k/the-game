@@ -745,7 +745,7 @@ pub fn script_files(dir: &Path, src: &str) -> Vec<PathBuf> {
 
 /// The properties of each object in the map `src`, by name, as written
 /// (one-line ones only).
-fn objects(src: &str) -> Vec<Vec<(String, String)>> {
+pub fn objects(src: &str) -> Vec<Vec<(String, String)>> {
     (src.split("<object ").skip(1))
         .map(|object| {
             let object = object.split("</object>").next().unwrap_or("");

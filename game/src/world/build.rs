@@ -286,7 +286,7 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 Op::Give(item, _) => path.gains.push(Gain::Item(item)),
                 Op::GiveCard(card, _) => path.gains.push(Gain::Card(card)),
                 Op::Cards { who, rules, .. } => {
-                    path.gains.push(Gain::Duel(who, rules.friendly));
+                    path.gains.push(Gain::Duel(who, rules));
                 }
                 Op::GiveGold(n) => {
                     path.gains.push(Gain::Gold);

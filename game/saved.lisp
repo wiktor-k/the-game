@@ -288,6 +288,11 @@
 (flag 246 soup-eaten "The shrine had the soup from Hinoki.")
 (flag 247 shrine-sumire "Sumire is up again: she said where they went.")
 (flag 248 suzu-gave "Sumire gave Hana the Call Scroll.")
+(flag 249 hinoki-cup-told)
+(flag 250 tomorrow:hinoki-cup)
+(flag 251 hinoki-cup-asked)
+(flag 252 hinoki-cup-won)
+(flag 253 hinoki-cup)
 
 ; Items.
 (item 0 onigiri)

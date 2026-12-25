@@ -171,7 +171,8 @@ impl Duel {
     /// A game against someone whose hand is the cards they `won` from the
     /// player, newest first, so they can be won back, then cards from
     /// `deck` (by index into `CARDS`), but for one of a kind the player
-    /// has: their own of each, from a window of the deck, weakest first,
+    /// has; in a friendly game all from the deck, no card being at stake:
+    /// their own of each, from a window of the deck, weakest first,
     /// moving up and getting better with the party's `wins` against them
     /// (see [`window`], [`bonus`], [`Card::theirs`]), from the level the
     /// `rules` say; they play from
@@ -190,12 +191,12 @@ impl Duel {
         let mut theirs: heapless::Vec<Placed, HAND> = won
             .iter()
             .rev()
-            .take(HAND)
+            .take(if rules.friendly { 0 } else { HAND })
             .map(|card| card.placed(Side::Them, Placed::NONE))
             .collect();
         // Each card of the deck at most once, unless it's too small. One of
         // a kind the player has is left out, so there's never two; unless
-        // it's all there is.
+        // it's friendly, or all there is.
         // Weakest first, as listed among the same strength.
         let mut sorted: heapless::Vec<(u8, usize, u16), 64> = (deck.iter().enumerate())
             .map(|(i, &card)| (CARDS[usize::from(card)].strength, i, card))
@@ -214,7 +215,7 @@ impl Duel {
         let other = |&(card, _): &(u16, usize)| {
             !(CARDS[usize::from(card)].unique && owned.count(usize::from(card)) > 0)
         };
-        if deck.iter().any(other) {
+        if !rules.friendly && deck.iter().any(other) {
             deck.retain(|card| other(card));
         }
         let mut pool = deck.clone();

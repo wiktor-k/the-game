@@ -885,7 +885,7 @@ stay shut. A card there's only one of belongs in a chest (or a script that
 checks `(has card-case)`), not in the drop of a monster that can be beaten
 only once. A card marked `unique` (after its line about it) is one of a
 kind: once the player has one, opponents leave it out of their hand, unless
-they won it from the player. Every other card must come again and again,
+they won it from the player, or the game's `friendly`. Every other card must come again and again,
 which a test checks: dropped by a monster on a map, in the deck of a game
 that isn't `friendly`, among fishing `catches`, or in an item's `(random
 …)`. The Cards show those not found yet as silhouettes. A game started
@@ -930,10 +930,14 @@ A game may have rules (`duel::Rules`), words at the end of `(cards …)`:
 `(level n)`, how many levels up their cards start; `friendly`; `open`,
 both hands shown, and the opponent playing by the player's too (from skill
 3 weighing the best answer to each move); `sudden-death`, a draw going on
-with the cards that are each side's on the board. Ran's Shio Cup in Shiohama (`ran.lisp`) is three open, friendly
-games in a row, each one's cards a level up from the last's (`(level n)`);
-its opponents have names of their own (`ran-cup`), so only the Cup makes
-them better at it.
+with the cards that are each side's on the board. Ran's Shio Cup in
+Shiohama (`ran.lisp`) and, once it's won, the elder's Hinoki Cup in the
+village (`hinoki-cup.lisp`) are three open, friendly games in a row, each
+one's cards a level up from the last's (`(level n)`). In the Shio Cup the
+opponents have names of their own (`ran-cup`), so only the Cup makes them
+better at it; in the Hinoki Cup their usual ones, and decks of five, so
+they play all of them, grown with every game won against them. Their
+guests share a script, `cup-guest.lisp`, and differ by their properties.
 
 ## Start screen
 

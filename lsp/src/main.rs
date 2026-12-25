@@ -2114,6 +2114,27 @@ mod tests {
         let fine = "(on touch (warp meadow entrance) ) (on event step-aside (lead gate) \
                     (camera Seller) (camera party) (music) (trigger step-aside))";
         assert_eq!(found(fine), []);
+        // An event a shared script has from its objects' properties.
+        let (map, seller) = (
+            game("maps/meadow/meadow.tmx"),
+            game("maps/meadow/seller.lisp"),
+        );
+        let object = "<property name=\"when\" value=\"guard-moved\"/>";
+        let called = format!("<property name=\"called\" value=\"knock\"/>{object}");
+        let open = HashMap::from([
+            (
+                map.clone(),
+                std::fs::read_to_string(&map)
+                    .unwrap()
+                    .replace(object, &called),
+            ),
+            (seller, "(on event prop:called (hide))".to_owned()),
+        ]);
+        assert!(diagnostics(&path, "(on touch (trigger knock))", &open).is_empty());
+        assert_eq!(
+            diagnostics(&path, "(on touch (trigger nock))", &open).len(),
+            1
+        );
         // The nearest one there is.
         let uri = Url::from_file_path(&path).unwrap();
         let src = "(on touch (warp meadw entrance))";

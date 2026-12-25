@@ -32,7 +32,7 @@
 ;   healed by half of it if it drains, and knows the skills named.
 ; - unique: optional, one of a kind. Once the player has one, opponents
 ;   don't play it, so there's never two; unless they won it from the
-;   player, to be won back.
+;   player, to be won back, or the game's friendly, and no card at stake.
 
 ; Weak: what Ben's wife starts you with, and what slimes and bats leave.
 (row small (scales 14)
@@ -135,7 +135,7 @@
     (becomes hot-pot harpoon)))
 
 ; Odds and ends; the last a blocker, like a rock where it's put, no one's.
-(row odd (scales 32)
+(row odd (scales 28)
   (card gold-turnip-card "Gold Turnip" "GoldTurnip" (strength 4) (arrows n ne e se s sw w nw)
     "Grown from a ? Seed. Lucky."
     (becomes gold-turnip turnip-seeds))
@@ -145,21 +145,28 @@
   (card parrot-card "Parrot" "Actor/Animal/Parrot/SpriteSheetRed.png" (strength 3) (arrows n ne se sw nw)
     "Says everything twice. Everything twice."
     (becomes cookie cookie))
-  (card tomoe-card "Tomoe" "OldWoman" (strength 7) (arrows n ne e se w nw)
-    "Sees everything from up there."
-    unique
-    (becomes sea-curry fire-scroll))
+  (card frost-card "Frost" "Flam2" (strength 5) (arrows ne se sw nw)
+    "Burns blue, burns cold. Feeds on ice."
+    (becomes ice-scroll spring-water) (calls frost ice))
   (card zero-card "Rock" "Resource/Rock.png" (strength 0) (arrows)
     "Blocks a square, like a rock."
     unique
     (becomes ore ore)))
 
-; Prizes: only ever won.
-(row prize (scales 32)
+; Only ever won: the Cups' prizes, and off people in Shiohama.
+(row prize (scales 66)
   (card ryujin-card "Ryujin" "Ryujin" (strength 10) (arrows n ne e se sw w nw)
     "King under the sea. Whoever wins the Shio Cup holds it, and there's only the one."
     unique
     (becomes mirror-scroll petal-scroll))
+  (card seiryu-card "Seiryu" "Seiryu" (strength 10) (arrows ne e se s sw w nw)
+    "King over the forest. Whoever wins the Hinoki Cup holds it, and there's only the one."
+    unique
+    (becomes life-scroll petal-scroll))
+  (card tomoe-card "Tomoe" "OldWoman" (strength 7) (arrows n ne e se w nw)
+    "Sees everything from up there."
+    unique
+    (becomes sea-curry fire-scroll))
   (card ponta-card "Ponta" "MaskRacoon" (strength 6) (arrows n e s w)
     "Does as you do, a moment later."
     unique

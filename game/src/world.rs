@@ -75,8 +75,8 @@ enum Gain {
     Event(&'static str),
     /// A card for the Cards.
     Card(u16),
-    /// A game of cards with someone: who, and whether it's friendly.
-    Duel(&'static str, bool),
+    /// A game of cards with someone: who, and its rules.
+    Duel(&'static str, crate::duel::Rules),
 }
 
 /// One way through a script section.

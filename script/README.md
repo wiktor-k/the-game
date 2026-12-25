@@ -506,9 +506,10 @@ Map. A question with 2 to 4 choices below it, one to a line, in the same
 box; runs the commands after the one picked. The last choice backs out: B
 picks it. Walking away answers nothing and ends the script.
 
-The box has 4 lines for the question and its choices, one more than for
-`say`; it grows if they take more, with a warning. What doesn't fit is said
-before; with 4 choices all of it, and nothing's left to ask:
+The box is as tall as for `say`, 3 lines, or a line more if the question
+and its choices take it; past 4 it still grows, with a warning. What
+doesn't fit is said before; with 4 choices all of it, and nothing's left to
+ask:
 
 ```lisp
 (say "Cards, wares, or a game?")
@@ -1154,7 +1155,9 @@ nothing and traps: check `(enough-cards)` first.
   from six of their deck, weakest first, moving up (see `game/README.md`).
 - `level`: how many levels up their cards are from the start, 0 to 3, on
   top of what their skill and the wins against them give.
-- `friendly`: no card changes hands, nor do the player's cards level up;
+- `friendly`: no card changes hands, nor do the player's cards level up,
+  and all of theirs are the deck's, those there's only one of too, though
+  the player has them;
   otherwise the winner takes one card it flipped, or all of them after a
   perfect game (every card on the board its own).
 - `open`: both hands are shown, so they see the player's cards too.

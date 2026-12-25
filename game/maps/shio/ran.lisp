@@ -38,7 +38,7 @@
 
 ; The Cup: a round each, on till someone wins it; out at the first loss.
 ; Everyone's cards are a level up from the one's before. Whoever plays comes
-; up to the table first (cup-shun.lisp, cup-kappei.lisp), Ran out of the way
+; up to the table first (cup-guest.lisp), Ran out of the way
 ; behind it till it's hers.
 (on event shio-cup
   (lock)
@@ -86,7 +86,7 @@
     (trigger shio-cup-over)
     (end))
   (sound win)
-  (trigger shio-cup-cheer)
+  (trigger cup-cheer)
   (if shio-cup-won
     (do
       (say "Ran: Again! You'll have the roof off us.")
@@ -96,6 +96,10 @@
       (set shio-cup-won)
       (say "Ran: All three. Nobody ever has. This is yours.")
       (give ryujin-card)))
+  ; Somebody from Hinoki saw it (cup-student.lisp).
+  (unless hinoki-cup-told
+    (trigger hinoki-idea)
+    (until (over hinoki-idea)))
   (trigger shio-cup-over))
 
 (on event shio-cup-over
@@ -160,6 +164,8 @@
   (cards win)
   (cards win)
   (expect (has-card ryujin-card))
+  (expect (said "Hinoki needs a Cup"))
+  (expect hinoki-cup-told)
   (expect (= (money) 200))
   (at Ran)
   (interact)

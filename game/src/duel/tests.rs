@@ -229,7 +229,7 @@ fn picking_a_hand() {
             &[5, 6, 7, 8, 9, 3, 4],
             &won,
             (0, 0, 0),
-            FRIENDLY,
+            KEEPS,
             &owned,
             &[],
             seed,
@@ -244,26 +244,32 @@ fn picking_a_hand() {
     owned.add(Card::plain(usize::from(unique)));
     let deck = [u16::from(unique), 5, 6];
     for seed in 1..20 {
-        let duel = Duel::new(&deck, &[], (0, 0, 0), FRIENDLY, &owned, &[], seed);
+        let duel = Duel::new(&deck, &[], (0, 0, 0), KEEPS, &owned, &[], seed);
         assert!(
             duel.theirs.iter().all(|p| p.card != unique),
             "played the one of a kind"
         );
     }
     let won = [Card::plain(usize::from(unique))];
-    let duel = Duel::new(&deck, &won, (0, 0, 0), FRIENDLY, &owned, &[], 1);
+    let duel = Duel::new(&deck, &won, (0, 0, 0), KEEPS, &owned, &[], 1);
     assert!(
         duel.theirs.iter().any(|p| p.card == unique),
         "can't be won back"
     );
-    let duel = Duel::new(&deck[..1], &[], (0, 0, 0), FRIENDLY, &owned, &[], 1);
+    let duel = Duel::new(&deck[..1], &[], (0, 0, 0), KEEPS, &owned, &[], 1);
     assert!(
         duel.theirs.iter().all(|p| p.card == unique),
         "nothing to play"
     );
+    // Nothing's at stake in a friendly game: all from the deck, that one
+    // too, and nothing to win back.
+    let (deck, won) = ([u16::from(unique), 5, 6, 7, 8], [Card::plain(9)]);
+    let duel = Duel::new(&deck, &won, (0, 0, 0), FRIENDLY, &owned, &[], 1);
+    let played = |card: u16| duel.theirs.iter().any(|p| u16::from(p.card) == card);
+    assert!(deck.into_iter().all(played), "left one out");
     owned.all.retain(|c| c.card != unique);
     let played = (1..20).any(|seed| {
-        let duel = Duel::new(&deck, &[], (0, 0, 0), FRIENDLY, &owned, &[], seed);
+        let duel = Duel::new(&deck[..3], &[], (0, 0, 0), KEEPS, &owned, &[], seed);
         duel.theirs.iter().any(|p| p.card == unique)
     });
     assert!(played, "not played even before the player has it");

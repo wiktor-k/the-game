@@ -577,7 +577,7 @@ pub enum Idle {
 }
 
 /// The rules a game of cards is played by, any of them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub struct Rules {
     /// No card changes hands, nor do the player's learn anything.

@@ -47,7 +47,7 @@ pub(crate) struct CardGame {
     pub cards: Vec<u16>,
 }
 
-/// Every game of cards in the scripts, friendly or not, as first met, in
+/// Every game of cards in the scripts, by its rules, as first met, in
 /// the order they're met.
 pub(crate) fn card_games() -> Vec<CardGame> {
     let world = build();
@@ -58,21 +58,19 @@ pub(crate) fn card_games() -> Vec<CardGame> {
             continue;
         };
         for gain in &rule.path.gains {
-            let &Gain::Duel(who, friendly) = gain else {
+            let &Gain::Duel(who, by) = gain else {
                 continue;
             };
             let ops = assets::MAPS[rule.map].npcs[rule.npc].ops;
             let Some(&Op::Cards {
                 deck, skill, rules, ..
             }) = ops.iter().find(
-                |op| matches!(op, Op::Cards { who: w, rules, .. } if *w == who && rules.friendly == friendly),
-            ) else {
+                |op| matches!(op, Op::Cards { who: w, rules, .. } if (*w, *rules) == (who, by)),
+            )
+            else {
                 continue;
             };
-            match games
-                .iter_mut()
-                .find(|g| (g.who, g.rules.friendly) == (who, friendly))
-            {
+            match games.iter_mut().find(|g| (g.who, g.rules) == (who, by)) {
                 Some(game) if game.round <= round => {}
                 Some(game) => game.round = round,
                 None => games.push(CardGame {

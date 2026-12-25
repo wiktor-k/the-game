@@ -14,6 +14,22 @@
       (unless (has gold-cup)
         (say "The Gold Cup lies at the bottom of the mine.")
         (goal "The Gold Cup" "Bring it back from the old mine."))
+      ; The Hinoki Cup (hinoki-cup.lisp).
+      (when (and hinoki-cup-told (enough-cards) (not tomorrow:hinoki-cup))
+        (unless hinoki-cup-asked
+          (set hinoki-cup-asked)
+          (say "Shio has a Cup, the student says. Ho! So has Hinoki. Since this morning."
+               "Same rules. Same price, too."))
+        (ask "The Hinoki Cup? 200 gold?"
+          ("Yes"
+            (if (< (money) 200)
+              (say "Come back with 200. I'll still be eighty.")
+              (do
+                (take-money 200)
+                (tomorrow hinoki-cup)
+                (trigger hinoki-cup)
+                (end))))
+          ("No")))
       (say "What is it?")
       (pick-item "Show what?"
         ; Cards only with the Cards to play them.
@@ -78,4 +94,5 @@
     (errand amulet "The Amulet" amulet "Kagemaru took it. Get it back!"))
   (goal "Tetsu in Grod" "Offer the frog the cup to reach Grod."))
 
+(include "hinoki-cup.lisp")
 (include "elder.test.lisp")

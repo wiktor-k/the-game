@@ -255,7 +255,7 @@
   (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
   (absorb ice) (inflicts slow 20)
   (on turn (when (chance 25) (ice 35)) (attack))
-  (on dead (drop question-seed 1) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
+  (on dead (drop question-seed 1) (drop frost-card 3) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
 ; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
 ; lifting both fists, for the turn after; fire makes it think again.
 (monster yeti "Yeti" "Grey Trex" (hp 240) (attack 30) (defense 9) (speed 7) (ap 180) (gold 90)

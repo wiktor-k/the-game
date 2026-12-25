@@ -9,7 +9,7 @@ use embedded_graphics::{
     primitives::{Circle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
 };
 
-use defs::{ASK_LINES, BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, pages};
+use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, pages};
 
 pub use defs::lines;
 
@@ -122,7 +122,8 @@ impl Dialogue {
     }
 
     /// A question; its answer is an index into `choices`. It's all in one
-    /// box, taller than it should be (the compiler warns) if there's more.
+    /// box, as tall as a text's, or as it takes (the compiler warns past
+    /// [`defs::ASK_LINES`]).
     pub fn ask(
         text: &'static str,
         speaker: Option<usize>,
@@ -131,7 +132,7 @@ impl Dialogue {
         let rows = lines(text, PAGE_COLUMNS).count() + choices.len();
         Self {
             choices,
-            rows: rows.max(ASK_LINES),
+            rows: rows.max(BOX_LINES),
             ..Self::new(text, speaker)
         }
     }
@@ -471,14 +472,15 @@ mod tests {
         assert_eq!(d.answer, Some(2));
     }
 
-    /// A question's box has room for its choices: a little taller than a
-    /// text's, or as tall as it takes, always on one page.
+    /// A question's box has room for its choices: as tall as a text's, or
+    /// as it takes, always on one page.
     #[test]
     fn a_question_has_room_for_its_choices() {
         let choices = |n| heapless::Vec::from_slice(&["Yes", "Maybe", "Later", "No"][..n]);
         for (text, n, rows) in [
-            ("Well?", 2, ASK_LINES),
-            ("", 4, ASK_LINES),
+            ("Well?", 2, BOX_LINES),
+            ("Well?", 3, 4),
+            ("", 4, 4),
             ("One two three four five six seven eight nine ten", 3, 6),
         ] {
             let mut d = Dialogue::ask(text, None, choices(n).unwrap());

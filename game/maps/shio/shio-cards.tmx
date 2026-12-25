@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="14" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="14">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="14" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="15">
  <properties>
   <property name="music" value="31 - Sunny"/>
   <property name="name" value="Ran's Card House"/>
@@ -145,18 +145,28 @@
   </object>
   <object id="7" name="Shun" x="136" y="62">
    <properties>
+    <property name="back" value="right"/>
     <property name="facing" value="left"/>
-    <property name="script" type="file" value="cup-shun.lisp"/>
+    <property name="line" value="&quot;Shun: Me first!&quot;"/>
+    <property name="script" type="file" value="../cup-guest.lisp"/>
+    <property name="seated" value="here:shun-at-table"/>
     <property name="sprite" value="Villager4"/>
+    <property name="turn" value="shun-up"/>
+    <property name="up" value="left"/>
     <property name="when" value="here:shio-cup"/>
    </properties>
    <point/>
   </object>
   <object id="8" name="Kappei" x="72" y="62">
    <properties>
+    <property name="back" value="left"/>
     <property name="facing" value="right"/>
-    <property name="script" type="file" value="cup-kappei.lisp"/>
+    <property name="line" value="&quot;Kappei: Glub. My turn.&quot;"/>
+    <property name="script" type="file" value="../cup-guest.lisp"/>
+    <property name="seated" value="here:kappei-at-table"/>
     <property name="sprite" value="KappaRed"/>
+    <property name="turn" value="kappei-up"/>
+    <property name="up" value="right"/>
     <property name="when" value="here:shio-cup"/>
    </properties>
    <point/>
@@ -178,6 +188,16 @@
     <property name="facing" value="left"/>
     <property name="script" type="file" value="ensei.lisp"/>
     <property name="sprite" value="Monk2"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="14" name="Student" x="152" y="94">
+   <properties>
+    <property name="facing" value="left"/>
+    <property name="script" type="file" value="cup-student.lisp"/>
+    <property name="sprite" value="NinjaGray"/>
+    <property name="unless" value="hinoki-cup-told"/>
+    <property name="when" value="here:shio-cup"/>
    </properties>
    <point/>
   </object>

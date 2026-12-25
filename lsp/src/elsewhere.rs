@@ -39,7 +39,8 @@ impl Files<'_> {
         found.entry(what).or_insert_with(look).clone()
     }
 
-    /// The names after `head`, like `(trigger `, anywhere.
+    /// The names after `head`, like `(trigger `, anywhere; for `prop:name`,
+    /// what the maps' objects have as their `name`.
     fn after(&self, head: &'static str) -> BTreeSet<String> {
         self.once(head, || self.names_after(head))
     }
@@ -48,9 +49,21 @@ impl Files<'_> {
         (self.of("lisp").chain(self.of("tmx")))
             .flat_map(|(_, src)| {
                 let names = src.split(head).skip(1);
-                let name = |rest: &str| rest.split([' ', ')', '\n']).next().map(str::to_owned);
-                names.filter_map(name).collect::<Vec<_>>()
+                names.filter_map(|rest| rest.split([' ', ')', '\n']).next())
             })
+            .flat_map(|name| match name.strip_prefix("prop:") {
+                Some(property) => self.values(property),
+                None => vec![name.to_owned()],
+            })
+            .collect()
+    }
+
+    /// What the maps' objects have as their property `name`.
+    fn values(&self, name: &str) -> Vec<String> {
+        (self.of("tmx"))
+            .flat_map(|(_, src)| complete::objects(src))
+            .flatten()
+            .filter_map(|(its, value)| (its == name).then_some(value))
             .collect()
     }
 

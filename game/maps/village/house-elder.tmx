@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="8">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="12">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Elder's House"/>
@@ -107,6 +107,15 @@
     <property name="to" value="house-elder-door"/>
    </properties>
   </object>
+  <object id="8" name="cup-corner" x="88" y="78">
+   <point/>
+  </object>
+  <object id="9" name="cup-seat" x="72" y="94">
+   <properties>
+    <property name="facing" value="up"/>
+   </properties>
+   <point/>
+  </object>
  </objectgroup>
  <objectgroup id="8" name="npcs">
   <object id="3" name="jar" x="56.2642" y="42.6481">
@@ -133,6 +142,34 @@
     <property name="contains" value="ginseng"/>
     <property name="tall" type="int" value="2"/>
    </properties>
+  </object>
+  <object id="10" name="Student" x="40" y="62">
+   <properties>
+    <property name="back" value="left"/>
+    <property name="facing" value="right"/>
+    <property name="line" value="&quot;Student: Hyah! Me first.&quot;"/>
+    <property name="script" type="file" value="../cup-guest.lisp"/>
+    <property name="seated" value="here:student-at-table"/>
+    <property name="sprite" value="NinjaGray"/>
+    <property name="turn" value="student-up"/>
+    <property name="up" value="right"/>
+    <property name="when" value="here:hinoki-cup"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" name="Kid" x="104" y="62">
+   <properties>
+    <property name="back" value="right"/>
+    <property name="facing" value="left"/>
+    <property name="line" value="&quot;Kid: I drew the guard's card myself. It counts!&quot;"/>
+    <property name="script" type="file" value="../cup-guest.lisp"/>
+    <property name="seated" value="here:kid-at-table"/>
+    <property name="sprite" value="Child"/>
+    <property name="turn" value="kid-up"/>
+    <property name="up" value="left"/>
+    <property name="when" value="here:hinoki-cup"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>
