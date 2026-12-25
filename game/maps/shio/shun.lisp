@@ -1,7 +1,7 @@
 ; Shun, who trades in cards: one of the sea's for gold, whichever's on top;
 ; and a game. His sister Ran plays harder (ran.lisp).
 (const a-card "A card")
-(const a-game "A game?")
+(const a-game "A game")
 
 (on interact
   (face player)

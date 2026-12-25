@@ -10,9 +10,9 @@
            "Are you going to defeat the KING OF THE SLIMES?")
       (set met-MIKSEN)))
   (ask "Want me to come along?"
-    ("Yes, join me!"
+    ("Yes"
       (say "KING OF THE SLIMES, here we come!")
       (join MIKSEN)
       (hide))
-    ("Not now."
+    ("No"
       (say "I'll be waiting here. So will HE."))))

@@ -2,7 +2,7 @@
 ; card once it's found in the bookshelf, cooking once the Gold Cup's found,
 ; and a tune she hums.
 
-(const i-have-an-idea "I have an idea")
+(const cook "Cook")
 
 (on event mom-saw-card
   (lock)
@@ -61,7 +61,7 @@
   (when (has gold-cup) (done tell-mom))
   (if (has gold-cup)
     (ask "Hungry? What shall we make?"
-      ("{i-have-an-idea}"
+      ("{cook}"
         (pick-item "Cook with what?"
           ((onigiri fish) (take onigiri) (take fish) (give sushi)
             (say "Sushi! Makes you quick as a fish in a fight."))
@@ -101,7 +101,7 @@
           (worms (say "Not in my kitchen!"))
           (cookie (say "Sweets after the main dish, dear!"))
           (else (say "Nothing? A cold pot is no use to anyone, dear."))))
-      ("No"))
+      ("Nothing"))
     (if (not asked-for-help)
       (say "The elder is still waiting for you, dear. Off you go!")
       (say "Come home when it's done, dear. We'll cook something nice."))))

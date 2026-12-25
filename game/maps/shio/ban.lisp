@@ -1,8 +1,8 @@
 ; Ban, cooking in his own kitchen: noodles for sale, or with one thing of
 ; the player's in them, dishes Mom doesn't know (mom.lisp); and the roof,
 ; which people walk on (a ladder outside, a chest up there).
-(const noodles-only "Just noodles")
-(const put-this-in "Put this in")
+(const noodles "Noodles")
+(const extras "Extras")
 
 (on interact
   (face player)
@@ -10,8 +10,8 @@
     (say "Footsteps on my roof again! That ladder's for the tiles, not for sightseeing.")
     (say "Sit, sit. Noodles. No, I didn't ask."))
   (ask "What'll it be?"
-    ("{noodles-only}" (shop noodles onigiri))
-    ("{put-this-in}"
+    ("{noodles}" (shop noodles onigiri))
+    ("{extras}"
       (pick-item "Noodles and what?"
         ((noodles kelp) (take noodles) (take kelp) (give kelp-soba)
           (say "Kelp soba. Eat it slowly. Your head will thank you."))
@@ -44,31 +44,31 @@
   (give (noodles 4) kelp curry-spice raw-meat gold-turnip)
   (at Ban)
   (interact)
-  (answer "{noodles-only}")
+  (answer "{noodles}")
   (expect (sells noodles))
   (press b)
   (at Ban)
   (interact)
-  (answer "{put-this-in}")
+  (answer "{extras}")
   (shot ban)
   (pick noodles)
   (pick kelp)
   (expect (has kelp-soba))
   (at Ban)
   (interact)
-  (answer "{put-this-in}")
+  (answer "{extras}")
   (pick noodles)
   (pick curry-spice)
   (expect (has curry-udon))
   (at Ban)
   (interact)
-  (answer "{put-this-in}")
+  (answer "{extras}")
   (pick noodles)
   (pick raw-meat)
   (expect (has ramen))
   (at Ban)
   (interact)
-  (answer "{put-this-in}")
+  (answer "{extras}")
   (pick gold-turnip)
   (pick noodles)
   (expect (has gold-ramen))

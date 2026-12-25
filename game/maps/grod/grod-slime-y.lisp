@@ -9,9 +9,9 @@
       (say "Hello!" "You going to fun place?")
       (set met-Slime-y)))
   (ask "Want me to come along?"
-    ("Yes, join me!"
+    ("Yes"
       (say "Yahoo!!!")
       (join Knight)
       (hide))
-    ("Not now."
+    ("No"
       (say "Okay..."))))
