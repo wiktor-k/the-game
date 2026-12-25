@@ -88,6 +88,11 @@
 ; - (bait): fishing bait, in a rod's slot; (bait big), only big fish go
 ;   for it, from farther.
 
+; The bag shows them in this order: the Cards on top, as they're looked at
+; most.
+(item card-case "Cards" "Object/Cards.png" key
+  "All your cards. Use it to look through them.")
+
 ; Food heals, and brings back the fallen: healing items are always food,
 ; from Items/Food, never potions or the like.
 
@@ -474,9 +479,6 @@
 (item scale "Scales" "Treasure/Scale.png" key
   "The snake's money, a card's strength each."
   (most 250))
-
-(item card-case "Cards" "Object/Cards.png" key
-  "All your cards. Use it to look through them.")
 
 (item club-card "Club Card" "Object/ClubCard.png" key
   "Member of the Low Tide. It's damp.")

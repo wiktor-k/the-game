@@ -549,7 +549,7 @@ static SHOP_MAP: MapData = MapData {
         plot: None,
         ops: &[
             Op::Say("Welcome!"),
-            Op::Shop(&[(0, SHOP_PRICE)]),
+            Op::Shop(&[(GOODS as u16, SHOP_PRICE)]),
             Op::Say("Come again!"),
             Op::End,
         ],
@@ -583,10 +583,18 @@ static DOOR_MAP: MapData = MapData {
     }],
     ..CHEST_MAP
 };
-/// The first key item.
+/// The first key item but the Cards, which open by themselves.
 const KEY: usize = {
     let mut i = 0;
-    while !matches!(ITEMS[i].effect, Effect::Key) {
+    while i == assets::CARD_CASE || !matches!(ITEMS[i].effect, Effect::Key) {
+        i += 1;
+    }
+    i
+};
+/// The first item with a price: no key.
+const GOODS: usize = {
+    let mut i = 0;
+    while ITEMS[i].price.is_none() {
         i += 1;
     }
     i
@@ -602,7 +610,7 @@ fn a_locked_door_asks_for_its_key() {
     };
     // Without the key: everything's greyed out, A does nothing, B leaves.
     let mut game = Game::with_map(Map::new(&DOOR_MAP), Point::new(40, 46));
-    game.inventory[0] = 1;
+    game.inventory[GOODS] = 1;
     walk_into(&mut game);
     assert!(game.menu.is_some(), "no item picker");
     tap(&mut game, A);
@@ -627,14 +635,14 @@ fn a_locked_door_asks_for_its_key() {
     assert_eq!(game.inventory[KEY], 0);
 }
 
-/// What the shop on [`SHOP_MAP`] asks for the first item, not its own
+/// What the shop on [`SHOP_MAP`] asks for [`GOODS`], not their own
 /// price.
 const SHOP_PRICE: u16 = 7;
 
 /// A shop sells at its prices; it buys back at half the item's own.
 #[test]
 fn shops_buy_and_sell() {
-    let own = ITEMS[0].price.expect("the first item has a price");
+    let own = ITEMS[GOODS].price.unwrap();
     assert_ne!(own, SHOP_PRICE);
     let price = u32::from(SHOP_PRICE);
     let mut game = Game::with_map(Map::new(&SHOP_MAP), Point::new(40, 38));
@@ -662,25 +670,25 @@ fn shops_buy_and_sell() {
     }
     tap(&mut game, left);
     tap(&mut game, A);
-    assert_eq!((game.gold, game.inventory[0]), (price + 1, 2));
+    assert_eq!((game.gold, game.inventory[GOODS]), (price + 1, 2));
     assert!(game.take_audio().contains(&AudioEvent::Sfx(Sfx::Coin)));
     // B backs out of it.
     tap(&mut game, A);
     tap(&mut game, Buttons { b: true, ..NONE });
     assert!(game.menu.is_some(), "left the shop");
-    assert_eq!(game.inventory[0], 2);
+    assert_eq!(game.inventory[GOODS], 2);
     tap(&mut game, A);
     tap(&mut game, A);
     // Not enough for another.
     tap(&mut game, A);
     tap(&mut game, A);
-    assert_eq!((game.gold, game.inventory[0]), (1, 3));
+    assert_eq!((game.gold, game.inventory[GOODS]), (1, 3));
     // Sell them back for half their own price.
     tap(&mut game, right);
     tap(&mut game, A);
     tap(&mut game, Buttons { up: true, ..NONE });
     tap(&mut game, A);
-    assert_eq!(game.inventory[0], 0);
+    assert_eq!(game.inventory[GOODS], 0);
     assert_eq!(game.gold, 1 + 3 * u32::from((own / 2).max(1)));
     // Leaving lets the shopkeeper finish.
     tap(&mut game, Buttons { b: true, ..NONE });
