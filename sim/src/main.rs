@@ -13,6 +13,8 @@
 //! `--replay run.rec` plays it again at once, to its end or `--to` a moment
 //! (`3:25`, `-0:10` from the end, or in ticks), and hands over from there;
 //! recorded too, it goes on.
+//! `--from save.bin` goes on from a save at once; saves made then aren't
+//! kept (`just play` uses it, to play from where a script's test sets out).
 
 use std::{
     fs,
@@ -25,7 +27,7 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 use embedded_graphics_simulator::{
     OutputSettingsBuilder, SimulatorDisplay, SimulatorEvent, Window, sdl2::Keycode,
 };
-use game::{Buttons, TICKS_PER_SECOND, audio::Mixer};
+use game::{Buttons, Game, TICKS_PER_SECOND, audio::Mixer};
 use replay::Recording;
 use sdl2::{
     GameControllerSubsystem,
@@ -45,7 +47,10 @@ fn main() {
             Recording::new(options.size, std::array::from_fn(stored))
         }
     };
-    let mut game = recording.play(|event| mixer.lock().unwrap().handle(event));
+    let mut game = match &options.from {
+        Some(file) => resume(file, options.size),
+        None => recording.play(|event| mixer.lock().unwrap().handle(event)),
+    };
     let size = recording.size();
     let mut recorder = (options.record).map(|file| Recorder { file, recording });
 
@@ -72,7 +77,10 @@ fn main() {
             }
             game.update(input);
             if let Some((slot, bytes)) = game.take_save() {
-                store(&saves, slot, &bytes);
+                match &options.from {
+                    Some(_) => eprintln!("not kept: only trying something out"),
+                    None => store(&saves, slot, &bytes),
+                }
             }
             let mut mixer = mixer.lock().unwrap();
             for event in game.take_audio() {
@@ -111,6 +119,8 @@ struct Options {
     replay: Option<PathBuf>,
     /// How far to replay, see [`replay::moment`].
     to: Option<String>,
+    /// A save to go on from.
+    from: Option<PathBuf>,
 }
 
 impl Options {
@@ -120,6 +130,7 @@ impl Options {
             record: None,
             replay: None,
             to: None,
+            from: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -128,13 +139,27 @@ impl Options {
                 "--record" => options.record = Some(value().into()),
                 "--replay" => options.replay = Some(value().into()),
                 "--to" => options.to = Some(value()),
+                "--from" => options.from = Some(value().into()),
                 size => {
                     options.size = parse_size(size).expect("expected screen size like 320x240");
                 }
             }
         }
+        // A recording starts on the start screen, with the player's saves.
+        assert!(
+            options.from.is_none() || options.record.is_none() && options.replay.is_none(),
+            "--from can't be recorded or replayed"
+        );
         options
     }
+}
+
+/// The game going on from the save in `file`, on a `screen` that size.
+fn resume(file: &Path, screen: Size) -> Game {
+    let bytes = fs::read(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let mut game = Game::resume(&bytes).unwrap_or_else(|| panic!("{}: not a save", file.display()));
+    game.fit(screen);
+    game
 }
 
 /// The recording in `file`, up to the moment `to`.

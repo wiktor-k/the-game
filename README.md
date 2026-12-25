@@ -64,6 +64,7 @@ cargo run -- --record run.rec                      # till the window's closed
 cargo run -- --replay run.rec                      # at once to its end, then play on
 cargo run -- --replay run.rec --to 3:25            # or to a moment, -0:10 from the end, 600 ticks
 cargo run -- --replay run.rec --record more.rec    # recorded on
+cargo run -- --from save.bin                       # from a save, at once; none are kept
 ```
 
 A recording holds the saves it started from and the buttons of every tick,

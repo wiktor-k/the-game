@@ -101,7 +101,8 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   its own file; open files as they're being written.
 - "▶ Run Test" over each `(test …)`: the command `gameScript.runTest`
   with the file and the test's name, which the VS Code extension runs as
-  `just script-test file name`.
+  `just script-test file name`. "▶ Play" beside it, `gameScript.playTest`,
+  runs `just play file name`: the scene set up as the test does, to play.
 - Formatting, as `cargo run -p script --bin fmt`.
 
 It speaks LSP over standard input and output.

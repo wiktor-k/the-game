@@ -62,6 +62,12 @@ who-said-it lines="10":
 script-test $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="":
     cargo test -q -p game tests_in_scripts
 
+# Sets the scene up as a script's test does, then it's yours to play: `just play game/maps/village/kid.lisp "takoyaki for his lucky card, once"`; the file's first test without a name; with a line too, all the test plays before it
+play $SCRIPT_TEST_FILE $SCRIPT_TEST_NAME="" $PLAY_LINE="":
+    mkdir -p target
+    PLAY_SAVE={{justfile_directory()}}/target/scene.bin cargo test -q -p game scripted::scene -- --ignored --nocapture
+    cargo run -q -p sim -- --from target/scene.bin
+
 # Writes Tiled's terrain brushes into the tilesets, from their pictures; run it after an update of the assets
 [group('maps')]
 terrains:

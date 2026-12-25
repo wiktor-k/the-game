@@ -1714,7 +1714,9 @@ never be played). A map's own tests, of its ways and of what has no
 script of its own (a chest, a plot), go in `id.test.lisp` beside it,
 `village.test.lisp`: they start at its `entrance` point. None of it is in
 the game. `just script-test file [name]` runs only a file's tests, or the
-one named. Steps:
+one named. `just play file [name] [line]` opens the simulator where the
+test sets out, its first steps, `(give …)`, `(set …)`, `(at …)`, done, for
+you to play on; with a line, all steps before it. Steps:
 
 - Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
   run as an NPC's would be, nowhere to be seen.

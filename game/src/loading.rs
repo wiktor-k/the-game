@@ -121,6 +121,15 @@ impl Game {
         self.play(Sfx::Close);
     }
 
+    /// The game going on from a save a frontend stored, at once, without the
+    /// start screen; `None` if it can't be read.
+    pub fn resume(stored: &[u8]) -> Option<Self> {
+        let save = Save::decode(stored)?;
+        let mut game = Self::title_screen();
+        game.start(Some(save));
+        Some(game)
+    }
+
     /// Starts over from `save`, or a new game from the start screen; the
     /// saves stay.
     pub(crate) fn start(&mut self, save: Option<Save>) {

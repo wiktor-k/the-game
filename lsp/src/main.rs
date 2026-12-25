@@ -853,32 +853,38 @@ fn inlay_hints(src: &str, data: &complete::Data) -> Vec<InlayHint> {
 /// The most letters of a const's text an inlay hint shows.
 const HINT: usize = 24;
 
-/// "▶ Run Test" over each `(test …)` in `src`, the file at `path`: the
-/// editor runs the command, `gameScript.runTest` with the file and the
-/// test's name (see `editors/vscode`).
+/// "▶ Run Test" and "▶ Play" over each `(test …)` in `src`, the file at
+/// `path`: the editor runs the command, `gameScript.runTest` or `playTest`,
+/// with the file and the test's name (see `editors/vscode`).
 fn lenses(path: &Path, src: &str) -> Vec<CodeLens> {
     let Ok(forms) = script::read(src) else {
         return Vec::new();
     };
     let lines: Vec<&str> = src.lines().collect();
-    (forms.iter())
-        .filter_map(|form| match form {
-            script::Expr::List(parts, pos) if symbol(parts.first()) == Some("test") => {
-                let Some(script::Expr::Str(name, _)) = parts.get(1) else {
-                    return None;
-                };
-                let at = line_column(&lines, *pos);
-                Some(CodeLens {
-                    range: Range::new(at, at),
-                    command: Some(Command {
-                        title: "▶ Run Test".into(),
-                        command: "gameScript.runTest".into(),
-                        arguments: Some(vec![path.to_string_lossy().into(), name.as_str().into()]),
-                    }),
-                    data: None,
-                })
+    let tests = forms.iter().filter_map(|form| match form {
+        script::Expr::List(parts, pos) if symbol(parts.first()) == Some("test") => {
+            match parts.get(1) {
+                Some(script::Expr::Str(name, _)) => Some((name, line_column(&lines, *pos))),
+                _ => None,
             }
-            _ => None,
+        }
+        _ => None,
+    });
+    tests
+        .flat_map(|(name, at)| {
+            [
+                ("▶ Run Test", "gameScript.runTest"),
+                ("▶ Play", "gameScript.playTest"),
+            ]
+            .map(|(title, command)| CodeLens {
+                range: Range::new(at, at),
+                command: Some(Command {
+                    title: title.into(),
+                    command: command.into(),
+                    arguments: Some(vec![path.to_string_lossy().into(), name.as_str().into()]),
+                }),
+                data: None,
+            })
         })
         .collect()
 }
@@ -2439,17 +2445,20 @@ mod tests {
             ("walks", vec!["walk-to".to_owned(), "interact".to_owned()])
         );
         assert_eq!(test.kind, SymbolKind::PROPERTY);
-        // Run Test over it.
-        let lens = &lenses(
+        // Run Test and Play over it.
+        let lenses = lenses(
             Path::new("/game/maps/orb.lisp"),
             "(test \"walks\" (interact))",
-        )[0];
-        let command = lens.command.as_ref().unwrap();
-        assert_eq!(command.command, "gameScript.runTest");
-        assert_eq!(
-            command.arguments.as_deref(),
-            Some(&["/game/maps/orb.lisp".into(), "walks".into()][..])
         );
+        let commands = lenses.iter().map(|lens| lens.command.as_ref().unwrap());
+        for (command, runs) in commands.zip(["gameScript.runTest", "gameScript.playTest"]) {
+            assert_eq!(command.command, runs);
+            assert_eq!(
+                command.arguments.as_deref(),
+                Some(&["/game/maps/orb.lisp".into(), "walks".into()][..])
+            );
+        }
+        assert_eq!(lenses.len(), 2);
         let monsters = std::fs::read_to_string(game("monsters.lisp")).unwrap();
         let found = outline_of(&monsters);
         let kagemaru = found.iter().find(|s| s.name == "kagemaru").unwrap();

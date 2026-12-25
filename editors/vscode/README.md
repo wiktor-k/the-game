@@ -2,8 +2,9 @@
 
 For the game's scripts, the `.lisp` files under `game/`: highlighting, and
 with [`script-lsp`](../../lsp/README.md) errors as you type, completion and
-formatting (on save), and "▶ Run Test" over each test, running `just
-script-test` for it.
+formatting (on save), and over each test "▶ Run Test", running `just
+script-test` for it, and "▶ Play", `just play`: the game where the test sets
+out.
 
 ```
 editors/vscode/install.sh

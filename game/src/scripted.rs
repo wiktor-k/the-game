@@ -119,7 +119,19 @@ const ROOM: usize = 8;
 /// only `SCRIPT_TEST_NAME` if it's set: see `just script-test`.
 #[test]
 fn tests_in_scripts() {
-    let var = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+    let failures: Vec<String> = (chosen().into_iter())
+        .filter_map(|test| run(test, |_| true).err())
+        .collect();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// An environment variable, unless it's empty.
+fn var(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+/// The tests asked for, at least one, see [`tests_in_scripts`].
+fn chosen() -> Vec<&'static TestDef> {
     let (file, name) = (var("SCRIPT_TEST_FILE"), var("SCRIPT_TEST_NAME"));
     let chosen: Vec<&TestDef> = (assets::TESTS.iter())
         .filter(|test| {
@@ -129,35 +141,86 @@ fn tests_in_scripts() {
         })
         .collect();
     assert!(!chosen.is_empty(), "no test {file:?} {name:?}");
-    let failures: Vec<String> = (chosen.into_iter())
-        .filter_map(|test| {
-            let (step, why) = run(test).err()?;
-            Some(match step {
-                Some(step) => format!(
-                    "{}: line {}: test {:?}, {}: {why}",
-                    test.file, step.line, test.name, step.source
-                ),
-                None => format!(
-                    "{}: line {}: test {:?}: {why}",
-                    test.file, test.line, test.name
-                ),
-            })
-        })
-        .collect();
-    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    chosen
 }
 
-/// Plays `test`; the step that failed, if one did, and why.
-fn run(test: &'static TestDef) -> Result<(), (Option<&'static Step>, String)> {
-    let mut play = Play::new(test).map_err(|e| (None, e))?;
-    for step in test.steps {
-        play.step(step).map_err(|e| (Some(step), e))?;
+/// Plays `test` while its steps are `wanted`; the game then, or what
+/// failed, and where.
+fn run(test: &'static TestDef, wanted: impl Fn(&Step) -> bool) -> Result<Game, String> {
+    let failed = |why| {
+        format!(
+            "{}: line {}: test {:?}: {why}",
+            test.file, test.line, test.name
+        )
+    };
+    let mut play = Play::new(test).map_err(failed)?;
+    for step in test.steps.iter().take_while(|step| wanted(step)) {
+        let failed = |why| {
+            format!(
+                "{}: line {}: test {:?}, {}: {why}",
+                test.file, step.line, test.name, step.source
+            )
+        };
+        play.step(step).map_err(failed)?;
         let traps = play.game.take_traps();
         if !traps.is_empty() {
-            return Err((Some(step), traps.join("; ")));
+            return Err(failed(traps.join("; ")));
         }
     }
-    Ok(())
+    Ok(play.game)
+}
+
+/// Whether a step only sets a test up: nobody plays yet, nothing's looked
+/// for.
+fn sets_up(step: &Step) -> bool {
+    matches!(
+        step.does,
+        Does::Script(_)
+            | Does::At(_)
+            | Does::Learn { .. }
+            | Does::LearnSong(_)
+            | Does::NoMonsters
+            | Does::Seed(_)
+            | Does::Wear(_)
+            | Does::Wound(_)
+            | Does::Sleep
+    )
+}
+
+/// Saves the game as the first test chosen sets it up, or as it plays up to
+/// the line `PLAY_LINE`, in `PLAY_SAVE`, for the simulator to go on from:
+/// see `just play`. As a save has it, so without the `here:` flags.
+#[test]
+#[ignore = "it writes a save: just play"]
+fn scene() {
+    let line: Option<u16> = var("PLAY_LINE").map(|line| line.parse().expect("a line's number"));
+    let wanted = |step: &Step| line.map_or_else(|| sets_up(step), |line| step.line < line);
+    let test = chosen()[0];
+    let mut game = run(test, wanted).unwrap_or_else(|e| panic!("{e}"));
+    game.save_to(0);
+    let (_, bytes) = game.take_save().unwrap();
+    std::fs::write(var("PLAY_SAVE").expect("PLAY_SAVE"), bytes).unwrap();
+    std::println!("{}: {:?}", test.file, test.name);
+}
+
+/// Played up to where its steps play, a test's scene is the test's, saved
+/// and resumed.
+#[test]
+fn a_test_sets_a_scene() {
+    let sets = |test: &&TestDef| {
+        let up = test.steps.iter().take_while(|step| sets_up(step)).count();
+        up > 1 && up < test.steps.len()
+    };
+    let test = assets::TESTS.iter().find(sets).unwrap();
+    let mut game = run(test, sets_up).unwrap();
+    game.save_to(0);
+    let (_, bytes) = game.take_save().unwrap();
+    let resumed = Game::resume(&bytes).unwrap();
+    assert_eq!(resumed.map.index(), game.map.index());
+    assert_eq!(resumed.player.feet(), game.player.feet());
+    assert_eq!(resumed.inventory, game.inventory);
+    assert!(resumed.title.is_none());
+    assert!(Game::resume(b"no save").is_none());
 }
 
 /// A test being played.
