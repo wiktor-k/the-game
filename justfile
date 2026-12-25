@@ -35,6 +35,10 @@ tests:
 scripts:
     cargo run -q -p script --bin fmt -- --check
 
+# Adds what's new, flags and items, to game/saved.lisp, where each has a number for good: without one, saves don't have it
+fix:
+    cargo test -q -p game save::tests::fix -- --ignored --nocapture
+
 # Looks for typos in the game's text, the code and the documents; needs `cargo install typos-cli` or `pipx install typos`
 [group('check')]
 typos:

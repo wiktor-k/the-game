@@ -213,9 +213,61 @@ pub fn flags(ctx: &mut Context) -> String {
     .unwrap();
     writeln!(
         code,
-        "pub const FLAG_COUNT: usize = {};\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
+        "pub const FLAG_COUNT: usize = {};\n\
+         #[cfg(test)]\npub static FLAG_NAMES: [&str; FLAG_COUNT] = {:?};",
         ctx.flags.names().len(),
         ctx.flags.names()
+    )
+    .unwrap();
+    code
+}
+
+/// The numbers flags and items have in saves, by `saved.lisp`. One that's
+/// not there yet works all the same, but isn't saved; one that was removed
+/// isn't to be used again. `here:` flags are never saved.
+pub fn numbers(ctx: &Context) -> String {
+    use script::saved::{Entry, Kind, next, number};
+    let list: Vec<Entry> = data(SAVED, script::saved::saved);
+    let flags: Vec<&str> = ctx.flags.names().iter().map(String::as_str).collect();
+    let items: Vec<&str> = ctx.items.iter().map(|i| i.id.as_str()).collect();
+    let mut code = String::new();
+    let mut unlisted = Vec::new();
+    for (kind, names, all) in [(Kind::Flag, flags, "FLAG"), (Kind::Item, items, "ITEM")] {
+        let removed =
+            |name: &str| (list.iter()).find(|e| e.removed && e.kind == kind && e.name == name);
+        if let Some(entry) = names.iter().find_map(|name| removed(name)) {
+            panic!(
+                "{SAVED}: line {}: {kind} {} was removed, but it's used: give what uses it \
+                 another name, or take (removed …) back",
+                entry.line, entry.name
+            );
+        }
+        let numbers: Vec<Option<u16>> = names.iter().map(|n| number(&list, kind, n)).collect();
+        writeln!(
+            code,
+            "/// The number each has in saves, if any, from `{SAVED}`; and one past the last.\n\
+             pub static {all}_NUMBERS: [Option<u16>; {all}_COUNT] = {numbers:?};\n\
+             pub const {all}_NUMBERS_END: usize = {};",
+            next(&list, kind)
+        )
+        .unwrap();
+        let missing: Vec<&str> = (names.iter().zip(&numbers))
+            .filter(|(name, number)| number.is_none() && !name.starts_with(script::HERE))
+            .map(|(&name, _)| name)
+            .collect();
+        if !missing.is_empty() {
+            println!(
+                "cargo:warning={SAVED}: no {kind} {}: saves won't have it till `just fix` adds it",
+                missing.join(", ")
+            );
+        }
+        unlisted.push(missing);
+    }
+    writeln!(
+        code,
+        "/// Flags and items `{SAVED}` doesn't have yet.\n\
+         #[cfg(test)]\npub static UNLISTED: [&[&str]; 2] = [&{:?}, &{:?}];",
+        unlisted[0], unlisted[1]
     )
     .unwrap();
     code

@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent, MarkupKind};
+use script::saved::{Entry, Kind};
 
 /// The language's README: its `## \`command\`` sections.
 const README: &str = include_str!("../../script/README.md");
@@ -179,6 +180,8 @@ pub struct Data {
     pub songs: Vec<script::Song>,
     /// Who's who, from `cast.lisp`.
     pub cast: Vec<script::Person>,
+    /// The numbers of what saves keep, from `saved.lisp`.
+    pub saved: Vec<Entry>,
 }
 
 /// The game's scripts and maps under `root`: `.lisp` and `.tmx` files,
@@ -290,7 +293,7 @@ fn defined_in(files: &[PathBuf], word: &str) -> Option<(PathBuf, usize, usize)> 
 }
 
 /// Whether `c` can be in an id.
-fn id_char(c: char) -> bool {
+pub fn id_char(c: char) -> bool {
     c.is_alphanumeric() || "-_".contains(c)
 }
 
@@ -507,16 +510,42 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
 
 /// Whether the game sets `flag` itself: on rainy days, chests', the
 /// garden's; or it's a monster's own, or a map object's property.
-fn engine_flag(flag: &str) -> bool {
+pub fn engine_flag(flag: &str) -> bool {
     flag == "raining"
         || ["chest:", "plot:", "self:", "prop:"]
             .iter()
             .any(|p| flag.starts_with(p))
 }
 
-/// The flags `src` reads (or clears) that nothing sets: where each is,
-/// in bytes, and it.
-pub fn unset_flags(src: &str, set: &BTreeSet<String>) -> Vec<(usize, String)> {
+/// A flag a script names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Named {
+    /// Where, in bytes.
+    pub at: usize,
+    /// As it's written there.
+    pub name: String,
+    /// The command naming it.
+    pub by: String,
+}
+
+impl Named {
+    /// Whether that sets it, now or tomorrow.
+    pub fn sets(&self) -> bool {
+        ["set", "tomorrow", "once"].contains(&self.by.as_str())
+    }
+}
+
+/// The flags `src` reads (or clears) that nothing sets.
+pub fn unset_flags(src: &str, set: &BTreeSet<String>) -> Vec<Named> {
+    let nothing_sets = |flag: &Named| {
+        let name = flag.name.strip_prefix("tomorrow:").unwrap_or(&flag.name);
+        !flag.sets() && !set.contains(name) && !engine_flag(name)
+    };
+    named_flags(src).into_iter().filter(nothing_sets).collect()
+}
+
+/// The flags `src` names, in turn, even while it's not all written.
+pub fn named_flags(src: &str) -> Vec<Named> {
     let mut found = Vec::new();
     // Each open list: its head once read, how many arguments after.
     let mut lists: Vec<(Option<String>, usize)> = Vec::new();
@@ -531,13 +560,14 @@ pub fn unset_flags(src: &str, set: &BTreeSet<String>) -> Vec<(usize, String)> {
             match head {
                 None => *head = Some(std::mem::take(word)),
                 Some(h) => {
-                    let reads = !["set", "tomorrow", "once"].contains(&h.as_str());
                     let flag =
                         script::arg(Some(h), *n, parent.as_deref()) == Some(script::Arg::Flag);
-                    let symbol = word.parse::<i64>().is_err() && !word.starts_with('"');
-                    let name = word.strip_prefix("tomorrow:").unwrap_or(word);
-                    if flag && reads && symbol && !set.contains(name) && !engine_flag(name) {
-                        found.push((*at, word.clone()));
+                    if flag && word.parse::<i64>().is_err() && !word.starts_with('"') {
+                        found.push(Named {
+                            at: *at,
+                            name: word.clone(),
+                            by: h.clone(),
+                        });
                     }
                     *n += 1;
                 }
@@ -799,7 +829,7 @@ pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
             .map(|i| item(&i.id, &i.name, &i.description, K::CONSTANT))
             .collect(),
         script::Arg::Flag => (data.flags.iter())
-            .map(|f| item(f, "flag", "", K::VARIABLE))
+            .map(|f| item(f, "flag", about_flag(f, data).unwrap_or(""), K::VARIABLE))
             .collect(),
         script::Arg::Character => (data.characters.iter())
             .map(|c| item(&c.id, &c.name, "", K::CLASS))
@@ -829,6 +859,12 @@ pub fn candidates(kind: script::Arg, data: &Data) -> Vec<CompletionItem> {
             })
             .collect(),
     }
+}
+
+/// What `flag` means when it's set, as `saved.lisp` says.
+fn about_flag<'a>(flag: &str, data: &'a Data) -> Option<&'a str> {
+    let entry = (data.saved.iter()).find(|e| e.kind == Kind::Flag && e.name == flag)?;
+    entry.about.as_deref()
 }
 
 /// The word around `at` bytes into `src`, and where it starts.
@@ -887,8 +923,9 @@ pub fn describe(word: &str, head: bool, data: &Data) -> Option<String> {
             c.name, c.strength, c.about
         ));
     }
-    if data.flags.contains(word) {
-        return Some(format!("`{word}` (flag)"));
+    let about = about_flag(word, data);
+    if about.is_some() || data.flags.contains(word) {
+        return Some(format!("`{word}` (flag)\n\n{}", about.unwrap_or_default()));
     }
     command().filter(|d| !d.is_empty())
 }
@@ -1005,12 +1042,16 @@ mod tests {
     fn unset_flags_found() {
         let set = BTreeSet::from(["met-rin".to_owned()]);
         let src = "(on interact (when met-rinn (say \"a\")) (unless met-rin (set x)) (if raining (say \"b\") (say \"c\")))";
-        let found = unset_flags(src, &set);
-        assert_eq!(found, [(19, "met-rinn".to_owned())]);
+        let found = |src: &str| -> Vec<(usize, String)> {
+            let found = unset_flags(src, &set).into_iter();
+            found.map(|flag| (flag.at, flag.name)).collect()
+        };
+        assert_eq!(found(src), [(19, "met-rinn".to_owned())]);
         assert_eq!(
-            unset_flags("(when (and (not a-b) (has key)) (say \"x\"))", &set),
+            found("(when (and (not a-b) (has key)) (say \"x\"))"),
             [(16, "a-b".to_owned())]
         );
+        assert_eq!(found("(expect tomorrow:a-b)"), [(8, "tomorrow:a-b".into())]);
     }
 
     #[test]

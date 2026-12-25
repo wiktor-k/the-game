@@ -27,11 +27,6 @@ Well defined: each is built once the owner says go. None now.
   `tent-apples`, `dojo-jar`, `ben-cabbage`.
 - The lines of the trail, the shrine, Tetsu and the master are drafts.
 
-- Saves, for later: room for some 205 more flags or items is left in a
-  save's 4096 bytes (`everything_fits` in `save.rs` fails 200 short of
-  full). Then two flash sectors a save, or 2-byte hashes for names, the
-  build failing on two that clash.
-
 - World check (`game/src/world.rs`): hints for rules in Rust code, in
   `world.lisp` next to the allows, when one's needed. Journeys
   (`game/src/bench.rs`): monsters coming back after a night, wanderers'

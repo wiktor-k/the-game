@@ -45,6 +45,10 @@ A language server for the game's scripts, the `.lisp` files under `game/`
 - Names only other files know: a map, a point, line or person on one, a
   track or a favour that isn't there; an event nobody acts on, or that
   nobody triggers.
+- Names and their numbers in saves, `saved.lisp`: a flag set, or an item in
+  `items.lisp`, that isn't listed there, with "Did you mean …?" and "Add
+  flag … to saved.lisp"; one that was removed, an error; and in the list
+  itself, those nothing uses any more, with "Mark as removed".
 - "Did you mean …?" for an unknown item, monster, character, sound, card,
   skill or command, a flag never set, or a name from elsewhere: the
   nearest real ones of its kind.
@@ -63,6 +67,11 @@ A language server for the game's scripts, the `.lisp` files under `game/`
   thought: the form from `cast.lisp` of whoever says it, by the name
   before it (`Rin: …`), else by the name of the script's object on a map.
   `just who-said-it` asks about such lines without their names.
+  A flag shows what it means, from `saved.lisp`; completion does too.
+- Rename (F2), for flags: in the scripts, the maps and the scripts inside
+  them, `saved.lisp`, where it keeps its number, and comments (a name with
+  a `-` in it; others are words too). Not those the game names itself
+  (`chest:…`), nor the snake's rows, written `snake-row-{row}`.
 - Signature help: a command's forms from the code block opening its
   section of `script/README.md`, `(fight npc monster)`, the argument
   being written marked.

@@ -133,8 +133,11 @@ const MAX_ITEM_NAME: usize = 12;
 
 const TILE: u32 = 16;
 
+/// The numbers flags and items have in saves.
+const SAVED: &str = "saved.lisp";
+
 /// The lists of the game's content, and the start screen's script.
-const LISTS: [&str; 10] = [
+const LISTS: [&str; 11] = [
     "items.lisp",
     "party.lisp",
     "cast.lisp",
@@ -144,6 +147,7 @@ const LISTS: [&str; 10] = [
     "skills.lisp",
     "anims.lisp",
     "songs.lisp",
+    SAVED,
     START_SCRIPT,
 ];
 
@@ -228,6 +232,7 @@ fn main() {
 
     code += &images::sheets(&mut ctx, &out);
     code += &world::flags(&mut ctx);
+    code += &world::numbers(&ctx);
     code += &images::tiles(&ctx.atlas, &out);
 
     fs::write(out.join("assets.rs"), code).unwrap();

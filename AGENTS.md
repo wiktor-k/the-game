@@ -43,7 +43,9 @@ is told: [`STORY.md`](STORY.md); who's who, and how each of them talks:
   than three lines, in `.lisp` files beside them. Prefer data and scripts to special cases in Rust.
 - Follow the style around you: a doc comment on every item, saying what
   it is or does in plain words; comments explain why.
-- Saves: the format only grows at the end, so older saves still load.
+- Saves: the format only grows at the end, so older saves still load. New
+  flags and items need a number in `game/saved.lisp`: `just fix` adds
+  them; write what a flag means beside it.
   When what's saved changes, convert what older saves have.
 - Every change comes with tests; prefer ones that play the real maps and
   scripts. Tests of content go at the end of the NPC's script, `(test …)`

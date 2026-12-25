@@ -3,8 +3,8 @@
 //! with the game's data), completion (commands, and the game's ids where
 //! they go, see [`complete`]), hover (a command's section of the README,
 //! an id's name and stats), go to definition, references (an id's or
-//! flag's uses in the scripts and maps), "Extract const" and formatting
-//! (as `script`'s `fmt`).
+//! flag's uses in the scripts and maps), a new name for a flag, "Extract
+//! const" and formatting (as `script`'s `fmt`).
 //!
 //! It speaks LSP over standard input and output; see `README.md` for
 //! editors.
@@ -13,20 +13,21 @@ mod complete;
 mod elsewhere;
 mod fixes;
 mod quiz;
+mod saved;
 
 use std::collections::HashMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use lsp_server::{Connection, Message, Notification, Response};
+use lsp_server::{Connection, ErrorCode, Message, Notification, Response};
 use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
 use lsp_types::request::{
     CodeActionRequest, CodeLensRequest, Completion, DocumentSymbolRequest, Formatting,
-    GotoDefinition, HoverRequest, InlayHintRequest, References, Request as _, SignatureHelpRequest,
-    WorkspaceSymbolRequest,
+    GotoDefinition, HoverRequest, InlayHintRequest, PrepareRenameRequest, References, Rename,
+    Request as _, SignatureHelpRequest, WorkspaceSymbolRequest,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
@@ -37,10 +38,11 @@ use lsp_types::{
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InlayHint, InlayHintLabel, InlayHintParams,
     Location, MarkupContent, MarkupKind, NumberOrString, OneOf, ParameterInformation,
-    ParameterLabel, Position, PublishDiagnosticsParams, Range, ReferenceParams, ServerCapabilities,
-    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation,
-    SymbolInformation, SymbolKind, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
-    WorkspaceEdit, WorkspaceSymbolParams, WorkspaceSymbolResponse,
+    ParameterLabel, Position, PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions,
+    RenameParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams,
+    SignatureInformation, SymbolInformation, SymbolKind, TextDocumentPositionParams,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit,
+    WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 
 fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
@@ -57,6 +59,10 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
+        rename_provider: Some(OneOf::Right(RenameOptions {
+            prepare_provider: Some(true),
+            work_done_progress_options: Default::default(),
+        })),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         document_symbol_provider: Some(OneOf::Left(true)),
         workspace_symbol_provider: Some(OneOf::Left(true)),
@@ -131,6 +137,32 @@ fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
                             .zip(at.text_document.uri.to_file_path().ok())
                             .map(|(src, path)| references(&path, src, at.position, &open));
                         Response::new_ok(request.id, found)
+                    }
+                    PrepareRenameRequest::METHOD => {
+                        let at: TextDocumentPositionParams =
+                            serde_json::from_value(request.params)?;
+                        // Nothing: the editor says it can't have a new name.
+                        let found = (open.get(&at.text_document.uri)).and_then(|src| {
+                            let (start, name) = saved::renamable(src, offset(src, at.position))?;
+                            Some(saved::range(src, start, name.len()))
+                        });
+                        Response::new_ok(request.id, found)
+                    }
+                    Rename::METHOD => {
+                        let params: RenameParams = serde_json::from_value(request.params)?;
+                        let at = params.text_document_position;
+                        let found = (open.get(&at.text_document.uri))
+                            .zip(at.text_document.uri.to_file_path().ok())
+                            .ok_or_else(|| "the file isn't open".to_owned())
+                            .and_then(|(src, path)| {
+                                rename(&path, src, at.position, &params.new_name, &files(&open))
+                            });
+                        match found {
+                            Ok(edit) => Response::new_ok(request.id, edit),
+                            Err(why) => {
+                                Response::new_err(request.id, ErrorCode::InvalidRequest as i32, why)
+                            }
+                        }
                     }
                     CodeActionRequest::METHOD => {
                         let params: CodeActionParams = serde_json::from_value(request.params)?;
@@ -451,6 +483,21 @@ fn references(
     found
 }
 
+/// The edits that give the flag at `position` in `src`, the file at `path`,
+/// the name `new`, see [`saved::rename`]; or why it can't have it.
+fn rename(
+    path: &Path,
+    src: &str,
+    position: Position,
+    new: &str,
+    open: &HashMap<PathBuf, String>,
+) -> Result<WorkspaceEdit, String> {
+    let root = (path.ancestors()).find(|dir| dir.join("items.lisp").is_file());
+    let (_, old) = saved::renamable(src, offset(src, position))
+        .ok_or("only flags can have a new name here")?;
+    saved::rename(root.ok_or("not one of the game's")?, &old, new, open)
+}
+
 /// Quick fixes for `diagnostics` in `src`: "Did you mean …?" for something
 /// unknown, the nearest ids of its kind, each replacing it; and for a habit
 /// the compiler warns of, what puts it right, see [`fixes`](mod@fixes).
@@ -470,9 +517,26 @@ fn fixes(
     let files = files(open);
     let (data, set) = (data(root, &files), complete::set_flags(root, &files));
     let elsewhere = elsewhere::unknown(root, path, src, &files);
+    let findings = saved::findings(root, path, src, &files);
     let lines: Vec<&str> = src.lines().collect();
     let mut found = Vec::new();
     for diagnostic in diagnostics {
+        let here = |f: &&saved::Finding| f.is(diagnostic, src);
+        if let Some(finding) = findings.iter().find(here) {
+            for (title, file, edit) in finding.fixes(root, path, src, &files) {
+                let Ok(uri) = Url::from_file_path(file) else {
+                    continue;
+                };
+                found.push(CodeActionOrCommand::CodeAction(CodeAction {
+                    title,
+                    kind: Some(CodeActionKind::QUICKFIX),
+                    diagnostics: Some(vec![diagnostic.clone()]),
+                    edit: Some(WorkspaceEdit::new(HashMap::from([(uri, vec![edit])]))),
+                    ..CodeAction::default()
+                }));
+            }
+            continue;
+        }
         if let Some(NumberOrString::String(code)) = &diagnostic.code {
             let pos = pos_at(&lines, diagnostic.range.start);
             for (title, fixed) in fixes::fixes(code, src, pos) {
@@ -858,23 +922,21 @@ fn symbols(
         if inner && head != "on" {
             continue;
         }
+        // What it's named by: past its number, in `saved.lisp`.
+        let named = match (head, parts.get(1)) {
+            ("removed", _) => parts.get(3),
+            (_, Some(script::Expr::Int(..))) => parts.get(2),
+            (_, first) => first,
+        };
+        let named = || symbol(named).unwrap_or(head).to_owned();
         let (name, kind) = match head {
             "on" => {
                 let words: Vec<&str> = parts[1..].iter().map_while(|p| symbol(Some(p))).collect();
                 (format!("on {}", words.join(" ")), SymbolKind::EVENT)
             }
-            "monster" => (
-                symbol(parts.get(1)).unwrap_or(head).to_owned(),
-                SymbolKind::STRUCT,
-            ),
-            "character" => (
-                symbol(parts.get(1)).unwrap_or(head).to_owned(),
-                SymbolKind::CLASS,
-            ),
-            "item" | "card" | "const" => (
-                symbol(parts.get(1)).unwrap_or(head).to_owned(),
-                SymbolKind::CONSTANT,
-            ),
+            "monster" => (named(), SymbolKind::STRUCT),
+            "character" => (named(), SymbolKind::CLASS),
+            "item" | "card" | "const" => (named(), SymbolKind::CONSTANT),
             // Its file's outline goes in it, see `outline`.
             "include" => match parts.get(1) {
                 Some(script::Expr::Str(file, _)) => (file.clone(), SymbolKind::FILE),
@@ -885,10 +947,7 @@ fn symbols(
                 Some(script::Expr::Str(name, _)) => (name.clone(), SymbolKind::PROPERTY),
                 _ => (head.to_owned(), SymbolKind::PROPERTY),
             },
-            _ => (
-                symbol(parts.get(1)).unwrap_or(head).to_owned(),
-                SymbolKind::FUNCTION,
-            ),
+            _ => (named(), SymbolKind::FUNCTION),
         };
         let detail = match (head, parts.get(2)) {
             ("on", _) => None,
@@ -1125,6 +1184,7 @@ fn data(root: &Path, open: &HashMap<PathBuf, String>) -> complete::Data {
         sounds,
         songs,
         cast: script::cast(&text("cast.lisp")).unwrap_or_default(),
+        saved: saved::entries(root, open),
     }
 }
 
@@ -1164,18 +1224,17 @@ fn diagnostics(path: &Path, src: &str, open: &HashMap<PathBuf, String>) -> Vec<D
         if path.starts_with(root.join("src")) {
             return found;
         }
+        found.extend((saved::findings(root, path, src, open).iter()).map(|f| f.diagnostic(src)));
+        if path.ends_with(saved::FILE) {
+            return found;
+        }
         let set = complete::set_flags(root, open);
-        for (at, flag) in complete::unset_flags(src, &set) {
-            let start = position(src, at);
-            let end = Position::new(
-                start.line,
-                start.character + flag.encode_utf16().count() as u32,
-            );
+        for complete::Named { at, name, .. } in complete::unset_flags(src, &set) {
             found.push(Diagnostic {
-                range: Range::new(start, end),
+                range: saved::range(src, at, name.len()),
                 severity: Some(DiagnosticSeverity::WARNING),
                 source: Some("script".into()),
-                message: format!("{flag} is never set: no (set {flag}) anywhere"),
+                message: format!("{name} is never set: no (set {name}) anywhere"),
                 ..Diagnostic::default()
             });
         }
@@ -1337,6 +1396,9 @@ fn check(
     }
     if name == "cast.lisp" {
         return Ok(unwritten(&script::cast(src)?));
+    }
+    if name == saved::FILE {
+        return script::saved::saved(src).map(|_| Vec::new());
     }
     let mut open = open.clone();
     open.insert(path.to_path_buf(), src.to_owned());

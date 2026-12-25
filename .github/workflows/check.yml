@@ -16,7 +16,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # The last commit but one too: numbers in saved.lisp stay as they were.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
       # rust-toolchain.toml says which; the web version's target besides.
       - run: |
           rustup component add clippy rustfmt

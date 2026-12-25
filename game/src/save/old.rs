@@ -1,12 +1,145 @@
-//! Saves in the format's first version, which grew at its end over time:
-//! the older a save, the more of the end is missing.
+//! Saves in the format's older versions. The first grew at its end over
+//! time: the older a save, the more of the end is missing. The second is as
+//! now, but for flags and items, which it names by hashes.
 
 use super::*;
+use crate::assets::SCALE;
 
 /// What these saves say after "TG".
-pub const VERSION: u8 = 1;
+pub const FIRST: u8 = 1;
+pub const NAMED: u8 = 2;
+
+/// Flags the first saves have under another name, and what it was later.
+const RENAMED: [(&str, &str); 4] = [
+    ("snake-row-1", "snake-row-small"),
+    ("snake-row-2", "snake-row-dark"),
+    ("snake-row-3", "snake-row-home"),
+    ("snake-row-4", "snake-row-strong"),
+];
+
+/// The names flags had in these saves, in the order of the numbers they
+/// have got since (`saved.lisp`): whatever they're called now, their
+/// numbers tell. It never changes: those that came later were never saved
+/// by name.
+const FLAGS: &str = "\
+    catch:village:73 chest:bridge:3 chest:bridge:10 chest:burrow-cellar:3 chest:burrow-cellar:4 \
+    chest:cave2:10 chest:cave2:11 chest:cave2:12 chest:cave2:13 chest:cave2:14 chest:cave2:15 \
+    chest:cave3:6 chest:cave3:7 chest:cave-nook:3 chest:cave-nook:4 chest:cave:3 chest:cave:36 \
+    chest:cave:37 chest:dojo:8 chest:forest:8 chest:forest:13 chest:forest:106 \
+    chest:grod-system-domow:52 chest:home:9 chest:house-ben:5 chest:house-ben:6 \
+    chest:house-elder:6 chest:shio-cabin:5 chest:shio-grotto:4 chest:shio-nook:4 \
+    chest:shio-nook:5 chest:shio-passage:25 chest:shio-passage:26 chest:shio-passage:27 \
+    chest:shio-passage:33 chest:shio-passage:35 chest:shio-seacave:4 chest:shio-seacave:5 \
+    chest:shio-seacave:6 chest:shio-store3:3 chest:shio-store3:4 chest:shio-store3:5 \
+    chest:shio-store:8 chest:shiohama:117 chest:shiohama:118 chest:shiohama:119 \
+    chest:shiohama:134 chest:shiohama:143 chest:shop:5 chest:shrine-hall:3 chest:shrine:13 \
+    chest:shrine:18 chest:trail:14 chest:trail:17 chest:trail:29 chest:trail:30 chest:trail:47 \
+    chest:village:11 chest:village:17 chest:village:36 chest:village:67 plot:village:45 \
+    plot:village:45:cabbage-seeds plot:village:45:carrot-seeds plot:village:45:idle1 \
+    plot:village:45:idle2 plot:village:45:question-seed plot:village:45:ripe \
+    plot:village:45:turnip-seeds plot:village:45:weeds plot:village:46 \
+    plot:village:46:cabbage-seeds plot:village:46:carrot-seeds plot:village:46:idle1 \
+    plot:village:46:idle2 plot:village:46:question-seed plot:village:46:ripe \
+    plot:village:46:turnip-seeds plot:village:46:weeds plot:village:47 \
+    plot:village:47:cabbage-seeds plot:village:47:carrot-seeds plot:village:47:idle1 \
+    plot:village:47:idle2 plot:village:47:question-seed plot:village:47:ripe \
+    plot:village:47:turnip-seeds plot:village:47:weeds plot:village:48 \
+    plot:village:48:cabbage-seeds plot:village:48:carrot-seeds plot:village:48:idle1 \
+    plot:village:48:idle2 plot:village:48:question-seed plot:village:48:ripe \
+    plot:village:48:turnip-seeds plot:village:48:weeds plot:village:49:cabbage-seeds \
+    plot:village:49:carrot-seeds plot:village:49:idle1 plot:village:49:idle2 \
+    plot:village:49:question-seed plot:village:49:ripe plot:village:49:turnip-seeds \
+    plot:village:49:weeds song:bridal song:frere song:joy song:lullaby song:mountain \
+    song:raindrop song:raining song:sun song:twinkle tomorrow:egg-laid tomorrow:golden-laid \
+    tomorrow:shio-cup tomorrow:shio-curry tomorrow:shio-fed tomorrow:shio-iced \
+    tomorrow:stage-paid raining got-allowance asked-for-help got-amulet mom-card-found \
+    mom-met-rin mom-met-hana mom-knows mom-heard got-eggs met-old-man ben-seeds ben-cabbage \
+    elder-jar shop-basket dojo-jar tent-apples got-permit guard-moved well-unlocked got-steal \
+    fed-fisher asked-stew errand-stew asked-carrots errand-carrots asked-takoyaki \
+    errand-takoyaki met-rin dojo-blade-won got-draw-scroll egg-laid golden-laid got-lotus-charm \
+    seen-rubble rubble-cleared wall-broken miner-anklet mine-power stairs-unlocked ore-1 ore-2 \
+    ore-3 ore-4 ore-5 ore-6 ore-7 cyclops-beaten brought-gold-cup shop-restocked met-hunter \
+    bear-beaten hunter-heard bear-away burrow-open snake-secret met-snake snake-row-small \
+    snake-row-dark snake-row-home snake-row-strong snake-row-water snake-row-odd snake-row-prize \
+    star-qube-given got-kappa-card got-club-card stage-paid ambush-done amulet-stolen \
+    seen-master met-hana gold-cup-awake met-tetsu met-MIKSEN met-Slime-y slime stairs-unlocke \
+    met-daichi soup-sent met-mizuki mizuki-asked kenji-asked sachi-asked met-tako \
+    shio-fish-solved shio-iced met-ghost met-hoshi fuku-knows shio-lamp-lit shio-lamp-thanked \
+    shio-spyglass shio-owes-net shio-net-hole shio-tide-at-six shio-brothers-done shio-race \
+    shio-pepper shio-curry shio-fed shio-crane shio-vault-open shio-door-broken shio-seal-gone \
+    shio-club-open shio-cup shio-cup-won ran-saw-herself ponta-short ponta-longer ponta-all \
+    met-kiyo trail-drift trail-vine trail-camped shrine-dreamt trail-morning pass-seen \
+    shrine-found shrine-open shrine-suzu shrine-daigo shrine-haru shrine-tome soup-eaten \
+    shrine-sumire suzu-gave";
+
+/// The items', the same.
+const ITEMS_THEN: &str = "\
+    onigiri apple egg golden-egg cookie yakitori noodles sushi honey roast-meat spring-water \
+    ginseng mud-cookie grub-skewer eye-broth slime-jelly bog-water old-cheese shrimp fish \
+    calamari octopus kelp wasabi curry-spice turnip-seeds carrot-seeds cabbage-seeds \
+    question-seed turnip carrot cabbage gold-turnip tamago-sushi mochi takoyaki okonomiyaki \
+    veggie-stew raw-meat meat-stew sashimi sea-curry kelp-roll hot-pot kelp-soba curry-udon \
+    ramen gold-stew gold-sushi gold-mochi gold-tamago gold-ramen fire-scroll ice-scroll \
+    thunder-scroll rock-scroll heal-scroll fury-scroll wall-scroll dash-scroll mind-scroll \
+    life-scroll draw-scroll cut-scroll thief-scroll card-scroll call-scroll mirror-scroll \
+    sap-scroll haste-scroll blood-scroll bane-scroll leak-scroll sloth-scroll skip-scroll \
+    wheel-scroll scan-scroll petal-scroll double-scroll triple-scroll empty-scroll smoke-bomb \
+    star-qube ore small-key gold-cup silver-cup soup-pot scale card-case club-card permit \
+    fishing-rod pan-flute worms ninjaku katana big-sword dojo-blade sword harpoon bo-staff \
+    amulet study-tome prayer-wand lotus-wand shrine-robe evening-bell night-fang thorn-blade \
+    flam-katana kagutsuchi ink-harpoon akkorokamui snake-sword orochi bat-ninjaku nobusuma \
+    skull-blade gashadokuro chain-mail rain-poncho sea-kimono sailor-tunic guard-ring \
+    lotus-charm brawl-band iron-anklet ink-charm sprout-band dew-ring spyglass glass-charm \
+    gull-feather coral-ring storm-ring ember-ring pearl-ring swift-boots cyclops-eye \
+    Master-Obliterator";
+
+/// Which of the game's lists `h` is, hashed from one of the names there
+/// were `then`, by the `numbers` they have now.
+fn by_name(then: &str, h: u32, numbers: &[Option<u16>]) -> Option<usize> {
+    let number = find(then.split_whitespace(), h)? as u16;
+    numbers.iter().position(|&n| n == Some(number))
+}
 
 impl Reader<'_> {
+    /// The flags that are set.
+    pub fn named_flags(&mut self) -> Option<[bool; FLAG_COUNT]> {
+        let mut flags = [false; FLAG_COUNT];
+        for _ in 0..self.u16()? {
+            let name = self.u32()?;
+            let new = RENAMED.iter().find(|(old, _)| hash(old.as_bytes()) == name);
+            let name = new.map_or(name, |(_, new)| hash(new.as_bytes()));
+            if let Some(f) = by_name(FLAGS, name, &FLAG_NUMBERS) {
+                flags[f] = true;
+            }
+        }
+        Some(flags)
+    }
+
+    /// The bag: how many kinds of item, then each and how many; and the
+    /// kinds as listed.
+    pub fn named_bag(&mut self) -> Option<([u8; ITEM_COUNT], Listed)> {
+        let (mut bag, mut listed) = ([0; ITEM_COUNT], Listed::new());
+        for _ in 0..self.u8()? {
+            let item = by_name(ITEMS_THEN, self.u32()?, &ITEM_NUMBERS);
+            let count = self.u8()?;
+            if let Some(i) = item {
+                bag[i] = count.min(ITEMS[i].most);
+            }
+            let _ = listed.push(item.map(|i| i as u8));
+        }
+        Some((bag, listed))
+    }
+
+    /// Which items are new, of those the bag `listed`; none in a save that
+    /// doesn't say.
+    pub fn named_marks(&mut self, listed: &Listed) -> [bool; ITEM_COUNT] {
+        let mut new = [false; ITEM_COUNT];
+        for i in self.marks(listed).into_iter().flatten() {
+            new[i] = true;
+        }
+        new
+    }
+
     /// The party as it was first kept: stats, with the level and experience
     /// there once were, and gear.
     fn old_party(&mut self) -> Option<Party> {
@@ -71,10 +204,10 @@ impl Reader<'_> {
     }
 }
 
-/// A save of this version, after the length.
+/// A save of the first version, after the length.
 pub fn read(r: &mut Reader) -> Option<Save> {
     let (ticks, map, feet, level, dir, gold) = r.place()?;
-    let (flags, (mut inventory, _)) = (r.flags()?, r.bag()?);
+    let (flags, (mut inventory, _)) = (r.named_flags()?, r.named_bag()?);
     let mut party = r.old_party()?;
     // From here on, saves older still end somewhere.
     let order = r.u32().unwrap_or(0);
@@ -149,9 +282,44 @@ pub fn read(r: &mut Reader) -> Option<Save> {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::tests::save, *};
+    use super::*;
+
+    /// What a flag or item, its number `n`, was called in these saves.
+    fn was(then: &'static str, n: Option<u16>) -> Option<&'static str> {
+        then.split_whitespace().nth(usize::from(n?))
+    }
+
+    /// The items there were.
+    fn items_then() -> std::vec::Vec<usize> {
+        let there = |&i: &usize| was(ITEMS_THEN, ITEM_NUMBERS[i]).is_some();
+        (0..ITEM_COUNT).filter(there).collect()
+    }
+
+    /// A save of what there was: every other flag set.
+    fn save() -> Save {
+        let there = |f: usize| was(FLAGS, FLAG_NUMBERS[f]).is_some();
+        Save {
+            flags: core::array::from_fn(|f| f % 2 == 0 && there(f)),
+            ..super::super::tests::save()
+        }
+    }
 
     impl Writer {
+        /// The flags set and the items in the bag, by name.
+        fn named(&mut self, save: &Save) {
+            let flags = || (0..FLAG_COUNT).filter(|&f| save.flags[f]);
+            self.put(&(flags().count() as u16).to_le_bytes());
+            for f in flags() {
+                self.name(was(FLAGS, FLAG_NUMBERS[f]).unwrap());
+            }
+            let items = || (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
+            self.put(&[items().count() as u8]);
+            for i in items() {
+                self.name(was(ITEMS_THEN, ITEM_NUMBERS[i]).unwrap());
+                self.put(&[save.inventory[i]]);
+            }
+        }
+
         /// How many, then each one's stats and gear.
         fn old_party(&mut self, party: &Party) {
             self.put(&[party.len() as u8]);
@@ -224,11 +392,107 @@ mod tests {
         }
     }
 
-    /// `save` as this version wrote it.
+    /// `save` as the second version wrote it: today's, but for the flags and
+    /// items, and the marks of what's new, by name.
+    fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
+        let now = save.encode();
+        let mut w = Writer(heapless::Vec::new());
+        let start = 5 + 4 + 4 + 4 + 2 * 2 + 2 + 4;
+        w.put(&now[..start]);
+        w.0[2] = NAMED;
+        w.named(save);
+        let numbered = 2 + FLAG_NUMBERS_END.div_ceil(8) + 2 + ITEM_NUMBERS_END;
+        let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
+        let after = kinds.div_ceil(8) + 1 + 4;
+        let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
+        w.put(&now[start + numbered..now.len() - after - marks]);
+        let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
+        w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
+        w.put(&now[now.len() - after..now.len() - 4]);
+        w.seal()
+    }
+
+    /// The same as it was, from the second version too.
+    #[test]
+    fn one_with_names_comes_back_as_it_was() {
+        let save = save();
+        let old = encode_named(&save);
+        assert_ne!(old, save.encode());
+        let back = Save::decode(&old).expect("didn't load");
+        assert_eq!(back.encode(), save.encode());
+    }
+
+    /// A flag saved under its older name is the one it's now.
+    #[test]
+    fn renamed_flags_are_kept() {
+        for (old, new) in RENAMED {
+            // Unless it's gone from the game.
+            let Some(flag) = by_name(FLAGS, hash(new.as_bytes()), &FLAG_NUMBERS) else {
+                continue;
+            };
+            let mut save = save();
+            save.flags = [false; FLAG_COUNT];
+            save.flags[flag] = true;
+            let mut bytes = encode_named(&save);
+            bytes.truncate(bytes.len() - 4);
+            let name = hash(new.as_bytes()).to_le_bytes();
+            let at = bytes.windows(4).position(|w| w == name).unwrap();
+            bytes[at..at + 4].copy_from_slice(&hash(old.as_bytes()).to_le_bytes());
+            let sum = hash(&bytes);
+            let _ = bytes.extend_from_slice(&sum.to_le_bytes());
+            let back = Save::decode(&bytes).expect("didn't load");
+            assert_eq!(back.flags, save.flags, "{old}");
+        }
+    }
+
+    /// What's new stays so by name: the game's lists put in another order,
+    /// or an item gone from them, it's still the same ones. Saves from
+    /// before there was any such thing load too.
+    #[test]
+    fn new_items_stay_new() {
+        let mut save = save();
+        save.inventory = [0; ITEM_COUNT];
+        let [a, b, c, other, more] = items_then()[..5].try_into().unwrap();
+        (save.inventory[a], save.inventory[b], save.inventory[c]) = (1, 2, 1);
+        save.unseen = Unseen::default();
+        save.unseen.mark(Gain::Item(b));
+        save.unseen.mark(Gain::Item(c));
+        let name = |i: usize| was(ITEMS_THEN, ITEM_NUMBERS[i]).unwrap();
+        // The save's bytes, `from` in them now `to`, sealed again.
+        let changed = |cut: usize, from: &str, to: &str| {
+            let bytes = encode_named(&save);
+            let mut bytes = bytes[..bytes.len() - 4 - cut].to_vec();
+            let from = hash(from.as_bytes()).to_le_bytes();
+            let at = bytes.windows(4).position(|w| w == from).unwrap();
+            bytes[at..at + 4].copy_from_slice(&hash(to.as_bytes()).to_le_bytes());
+            let mut w = Writer(heapless::Vec::new());
+            w.put(&bytes);
+            Save::decode(&w.seal()).unwrap()
+        };
+        let new = |save: &Save| -> std::vec::Vec<usize> {
+            let new = |&i: &usize| save.unseen.is_new(Gain::Item(i));
+            (0..ITEM_COUNT).filter(new).collect()
+        };
+        // Listed by the names they had: as if one were another now.
+        assert_eq!(new(&changed(0, name(a), name(other))), [b, c]);
+        assert_eq!(new(&changed(0, name(b), name(more))), [c, more]);
+        assert_eq!(new(&changed(0, name(b), "gone")), [c]);
+        // Without what cards set free are worth, a byte; without the marks
+        // before it: a byte for the items, more for the cards.
+        let old = changed(1, name(a), name(a));
+        assert_eq!((new(&old), old.cards.freed), (std::vec![b, c], 0));
+        let kinds = (save.cards.counts().iter()).filter(|&&n| n > 0).count();
+        let old = changed(2 + kinds.div_ceil(8), name(a), name(a));
+        assert_eq!(new(&old), []);
+        assert_eq!(old.inventory, save.inventory);
+        assert_eq!(old.journal.favours, save.journal.favours);
+    }
+
+    /// `save` as the first version wrote it.
     fn encode(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let mut w = Writer(heapless::Vec::new());
         w.put(&MAGIC);
-        w.put(&[VERSION]);
+        w.put(&[FIRST]);
         w.put(&[0, 0]); // the length, once known
         w.put(&save.ticks.to_le_bytes());
         w.name(MAPS[save.map].id);
@@ -237,17 +501,7 @@ mod tests {
         let dir = DIRS.iter().position(|&d| d == save.dir).unwrap_or(0);
         w.put(&[save.level, dir as u8]);
         w.put(&save.gold.to_le_bytes());
-        let flags = || (0..FLAG_COUNT).filter(|&f| save.flags[f]);
-        w.put(&(flags().count() as u16).to_le_bytes());
-        for f in flags() {
-            w.name(FLAG_NAMES[f]);
-        }
-        let items = || (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
-        w.put(&[items().count() as u8]);
-        for i in items() {
-            w.name(ITEM_IDS[i]);
-            w.put(&[save.inventory[i]]);
-        }
+        w.named(save);
         w.old_party(&save.party);
         w.put(&save.order.to_le_bytes());
         // How many of each, as before cards had arrows of their own; those

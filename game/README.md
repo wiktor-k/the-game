@@ -971,13 +971,24 @@ A save holds the flags, items, cards (each with its arrows and
 experience), the last hand played (each card's kind and level, picked
 again at that level if one's left, else the best), the cards opponents won
 and the games won against each, the journal, gold, party (and who left it)
-and where the player stands, naming things by hashes of their names, so it
-still loads after `items.lisp`, the scripts or the maps change (whatever is
-gone is left out). What's still new is at its end, a bit for each item and
-card in the order the save lists them. The format has a version, 2: what's added goes at its
-end. Version 1, which had grown so for long, still loads, whatever its age
-(`src/save/old.rs`). A save fits in a 4K sector; a test checks that the
-fullest does, with room for some 200 flags more. Each frontend stores it its own way: the device in the last three 4K
+and where the player stands. Flags and items go by number, a bit for each
+flag and a byte for each item, how many; the rest is named by hashes of its
+name. Either way it still loads after `items.lisp`, the scripts or the maps
+change (whatever is gone is left out).
+
+`saved.lisp` gives each flag and item its number, for good, and says what a
+flag means. What it doesn't have yet works, but isn't saved, with a warning
+as the game's built; `just check` fails till `just fix` has added it, with
+the next number free. A number never changes or goes: a new name for a flag
+is written there too, and one that's gone stays as `(removed …)`, not to be
+used again, or the build fails. A test holds the list against the last
+commit's. `here:` flags aren't in it: they last only while on a map.
+
+The format has a version, 3: what's added goes at its end. Those before
+still load, whatever their age (`src/save/old.rs`): version 2, with flags
+and items by name, and 1, which had grown at its end for long. A save fits
+in a 4K sector; a test checks that the fullest does, with a thousand bytes
+to spare: as many items, or eight times as many flags. Each frontend stores it its own way: the device in the last three 4K
 sectors of the flash (`memory.x` keeps the program out of them), the web
 version in the browser's local storage, the simulator in
 `~/.starcube/save1.bin` … `save3.bin` (moved there from `~/.the-game`,

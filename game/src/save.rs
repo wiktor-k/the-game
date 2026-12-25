@@ -1,9 +1,11 @@
 //! Saving: what a save holds, its bytes, and the screen to pick a slot.
 //!
-//! A save names items, flags, characters and the map by hashes of their
-//! names, so it still loads after `items.lisp`, the scripts or the maps
-//! change; whatever is gone is left out. The platform stores the bytes:
-//! flash on the device, the browser's storage, files for the simulator.
+//! A save has a bit for each flag and a byte for each item, at the number
+//! `saved.lisp` gives it for good, and names the rest, characters and the
+//! map, by hashes of their names: so it still loads after `items.lisp`, the
+//! scripts or the maps change; whatever is gone is left out. The platform
+//! stores the bytes: flash on the device, the browser's storage, files for
+//! the simulator.
 
 use core::fmt::Write as _;
 
@@ -13,8 +15,9 @@ use crate::{
     Buttons, TICKS_PER_SECOND,
     actor::Dir,
     assets::{
-        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NAMES, GOLD,
-        ITEM_COUNT, ITEM_IDS, ITEMS, MAPS, SCALE, SKILL_COUNT, SKILL_IDS, Sfx,
+        CARD_COUNT, CARD_IDS, CHARACTER_IDS, CHARACTERS, ERRANDS, FLAG_COUNT, FLAG_NUMBERS,
+        FLAG_NUMBERS_END, GOLD, ITEM_COUNT, ITEM_IDS, ITEM_NUMBERS, ITEM_NUMBERS_END, ITEMS, MAPS,
+        SKILL_COUNT, SKILL_IDS, Sfx,
     },
     cards::{Card, Collection, HAND},
     duel::{Taken, Wins},
@@ -36,10 +39,10 @@ pub const SAVE_SIZE: usize = 4096;
 /// A hand's card at no level in particular: the best of its kind, see
 /// [`Save::hand`].
 pub const BEST: u8 = u8::MAX;
-/// What a save starts with, then the version of the format: 2 has cards
-/// and those of the party once, where 1 grew over time (see [`old`]).
+/// What a save starts with, then the version of the format: 3 has flags
+/// and items by number; for those before see [`old`].
 const MAGIC: [u8; 2] = *b"TG";
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 
 /// Where the game stands, to come back to.
 #[derive(Clone)]
@@ -73,7 +76,8 @@ pub struct Save {
     pub unseen: Unseen,
 }
 
-/// The kinds a save lists, in its order; none for one that's gone since.
+/// The kinds of card a save lists, in its order; none for one that's gone
+/// since.
 type Listed = heapless::Vec<Option<u8>, 255>;
 
 /// The slot with the latest save, if any.
@@ -95,14 +99,6 @@ pub fn hash(bytes: &[u8]) -> u32 {
     })
 }
 
-/// Flags that older saves have under another name, and what it is now.
-const RENAMED: [(&str, &str); 4] = [
-    ("snake-row-1", "snake-row-small"),
-    ("snake-row-2", "snake-row-dark"),
-    ("snake-row-3", "snake-row-home"),
-    ("snake-row-4", "snake-row-strong"),
-];
-
 /// The one of `names` that hashes to `h`.
 fn find<'a>(names: impl IntoIterator<Item = &'a str>, h: u32) -> Option<usize> {
     names
@@ -118,6 +114,16 @@ impl Writer {
     }
     fn name(&mut self, name: &str) {
         self.put(&hash(name.as_bytes()).to_le_bytes());
+    }
+    /// How many bytes, then a bit for each number up to `end`, on for
+    /// `numbers`.
+    fn bits<const END: usize>(&mut self, numbers: impl Iterator<Item = u16>) {
+        let mut on = [false; END];
+        for n in numbers {
+            on[usize::from(n)] = true;
+        }
+        self.put(&(END.div_ceil(8) as u16).to_le_bytes());
+        self.marks(on.into_iter());
     }
     /// A bit for each, eight to a byte, the first lowest.
     fn marks(&mut self, marks: impl Iterator<Item = bool>) {
@@ -277,32 +283,31 @@ impl Reader<'_> {
         ))
     }
 
-    /// Flags that are set, by their names of now.
-    fn flags(&mut self) -> Option<[bool; FLAG_COUNT]> {
-        let mut flags = [false; FLAG_COUNT];
-        for _ in 0..self.u16()? {
-            let name = self.u32()?;
-            let new = RENAMED.iter().find(|(old, _)| hash(old.as_bytes()) == name);
-            let name = new.map_or(name, |(_, new)| hash(new.as_bytes()));
-            if let Some(f) = find(FLAG_NAMES, name) {
-                flags[f] = true;
-            }
-        }
-        Some(flags)
+    /// See [`Writer::bits`]: whether each of `numbers` is on; those past
+    /// the end, listed since, aren't.
+    fn bits<const N: usize>(&mut self, numbers: &[Option<u16>; N]) -> Option<[bool; N]> {
+        let bytes = self.bytes()?;
+        Some(numbers.map(|number| {
+            let byte = number.and_then(|n| bytes.get(usize::from(n / 8)));
+            byte.is_some_and(|byte| byte >> (number.unwrap_or(0) % 8) & 1 > 0)
+        }))
     }
 
-    /// The bag: how many kinds of item, then each and how many; and the
-    /// kinds as listed.
-    fn bag(&mut self) -> Option<([u8; ITEM_COUNT], Listed)> {
-        let (mut bag, mut listed) = ([0; ITEM_COUNT], Listed::new());
-        for _ in 0..self.u8()? {
-            let (item, count) = (find(ITEM_IDS, self.u32()?), self.u8()?);
-            if let Some(i) = item {
-                bag[i] = count.min(ITEMS[i].most);
-            }
-            let _ = listed.push(item.map(|i| i as u8));
-        }
-        Some((bag, listed))
+    /// How many bytes, then those.
+    fn bytes(&mut self) -> Option<&[u8]> {
+        let len = usize::from(self.u16()?);
+        let (bytes, rest) = self.0.split_at_checked(len)?;
+        self.0 = rest;
+        Some(bytes)
+    }
+
+    /// The bag: a byte for each number, how many.
+    fn bag(&mut self) -> Option<[u8; ITEM_COUNT]> {
+        let bytes = self.bytes()?;
+        Some(core::array::from_fn(|i| {
+            let count = ITEM_NUMBERS[i].and_then(|n| bytes.get(usize::from(n)));
+            count.map_or(0, |&count| count.min(ITEMS[i].most))
+        }))
     }
 
     /// See [`Writer::marks`]: the kinds of those `listed` that are marked.
@@ -389,17 +394,16 @@ impl Save {
         let dir = DIRS.iter().position(|&d| d == self.dir).unwrap_or(0);
         w.put(&[self.level, dir as u8]);
         w.put(&self.gold.to_le_bytes());
-        let flags = || (0..FLAG_COUNT).filter(|&f| self.flags[f]);
-        w.put(&(flags().count() as u16).to_le_bytes());
-        for f in flags() {
-            w.name(FLAG_NAMES[f]);
+        let flags = (0..FLAG_COUNT).filter(|&f| self.flags[f]);
+        w.bits::<FLAG_NUMBERS_END>(flags.filter_map(|f| FLAG_NUMBERS[f]));
+        let mut bag = [0; ITEM_NUMBERS_END];
+        for (number, &count) in ITEM_NUMBERS.iter().zip(&self.inventory) {
+            if let Some(n) = number {
+                bag[usize::from(*n)] = count;
+            }
         }
-        let items = || (0..ITEM_COUNT).filter(|&i| self.inventory[i] > 0);
-        w.put(&[items().count() as u8]);
-        for i in items() {
-            w.name(ITEM_IDS[i]);
-            w.put(&[self.inventory[i]]);
-        }
+        w.put(&(bag.len() as u16).to_le_bytes());
+        w.put(&bag);
         w.party(&self.party);
         w.party(&self.bench);
         // Each card's own arrows and experience, by kind; those opponents
@@ -445,7 +449,8 @@ impl Save {
             w.put(&[u8::from(done)]);
         }
         // What's new in the bag and the Cards.
-        w.marks(items().map(|i| self.unseen.is_new(Gain::Item(i))));
+        let new = (0..ITEM_COUNT).filter(|&i| self.unseen.is_new(Gain::Item(i)));
+        w.bits::<ITEM_NUMBERS_END>(new.filter_map(|i| ITEM_NUMBERS[i]));
         w.marks(cards().map(|c| self.unseen.is_new(Gain::Card(c))));
         w.put(&[self.cards.freed]);
         w.seal()
@@ -462,18 +467,23 @@ impl Save {
         }
         let mut r = Reader(body.get(5..)?);
         let save = match body[2] {
-            old::VERSION => old::read(&mut r),
-            VERSION => Self::read(&mut r),
+            old::FIRST => old::read(&mut r),
+            old::NAMED => Self::read(&mut r, true),
+            VERSION => Self::read(&mut r, false),
             _ => None,
         };
         save.filter(|save| !save.party.is_empty())
     }
 
-    /// See [`Save::encode`], after the length.
-    fn read(r: &mut Reader) -> Option<Self> {
+    /// See [`Save::encode`], after the length. In the version before this,
+    /// flags and items were `named`, all else the same.
+    fn read(r: &mut Reader, named: bool) -> Option<Self> {
         let order = r.u32()?;
         let (ticks, map, feet, level, dir, gold) = r.place()?;
-        let (flags, (inventory, items)) = (r.flags()?, r.bag()?);
+        let (flags, (inventory, listed)) = match named {
+            true => (r.named_flags()?, r.named_bag()?),
+            false => (r.bits(&FLAG_NUMBERS)?, (r.bag()?, Listed::new())),
+        };
         let (party, bench) = (r.party()?, r.party()?);
         let (mut cards, taken, kinds) = r.cards()?;
         let mut hand = heapless::Vec::new();
@@ -484,10 +494,14 @@ impl Save {
             }
         }
         let (wins, journal) = (r.wins()?, r.journal()?);
-        // Older saves end here, or after what's new: nothing's new, and no
-        // cards were set free.
+        // Some with names end here, or after what's new: nothing's new, and
+        // no cards were set free.
+        let new = match named {
+            true => r.named_marks(&listed),
+            false => r.bits(&ITEM_NUMBERS)?,
+        };
         let mut unseen = Unseen::default();
-        for i in r.marks(&items).into_iter().flatten() {
+        for i in (0..ITEM_COUNT).filter(|&i| new[i]) {
             unseen.mark(Gain::Item(i));
         }
         for c in r.marks(&kinds).into_iter().flatten() {
@@ -808,6 +822,12 @@ impl Slots {
 pub(super) mod tests {
     use super::*;
 
+    /// The item of the lowest number: every save knows it.
+    fn oldest_item() -> usize {
+        let number = |&i: &usize| ITEM_NUMBERS[i].unwrap_or(u16::MAX);
+        (0..ITEM_COUNT).min_by_key(number).unwrap()
+    }
+
     /// A save with something of everything in it.
     pub(in crate::save) fn save() -> Save {
         let mut party = Party::new();
@@ -835,12 +855,14 @@ pub(super) mod tests {
             ..Stats::new(1)
         });
         let mut inventory = [0; ITEM_COUNT];
-        inventory[1] = 4;
+        inventory[oldest_item()] = 4;
         let mut flags = [false; FLAG_COUNT];
-        flags[FLAG_COUNT - 1] = true;
+        flags[(0..FLAG_COUNT)
+            .rfind(|&f| FLAG_NUMBERS[f].is_some())
+            .unwrap()] = true;
         // Its one item new, and the first and last card there's one of.
         let mut unseen = Unseen::default();
-        unseen.mark(Gain::Item(1));
+        unseen.mark(Gain::Item(oldest_item()));
         unseen.mark(Gain::Card(1));
         unseen.mark(Gain::Card((0..CARD_COUNT).rfind(|c| c % 3 > 0).unwrap()));
         Save {
@@ -905,7 +927,7 @@ pub(super) mod tests {
             (2, Point::new(100, -3), Dir::Left)
         );
         assert_eq!(back.party[1].hp, 33);
-        assert!(back.unseen.is_new(Gain::Item(1)) && back.unseen.is_new(Gain::Card(1)));
+        assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (
             back.party[1].scrolls,
@@ -928,27 +950,6 @@ pub(super) mod tests {
         assert_eq!(own(&back.cards), own(&save.cards));
         assert_eq!((back.hand, back.taken), (save.hand, save.taken));
         assert_eq!(back.bench[0].attack, 5);
-    }
-
-    /// A flag saved under its older name is the one it's now.
-    #[test]
-    fn renamed_flags_are_kept() {
-        for (old, new) in RENAMED {
-            let flag = FLAG_NAMES.iter().position(|&n| n == new);
-            let flag = flag.unwrap_or_else(|| panic!("no flag {new}"));
-            let mut save = save();
-            save.flags = [false; FLAG_COUNT];
-            save.flags[flag] = true;
-            let mut bytes = save.encode();
-            bytes.truncate(bytes.len() - 4);
-            let name = hash(new.as_bytes()).to_le_bytes();
-            let at = bytes.windows(4).position(|w| w == name).unwrap();
-            bytes[at..at + 4].copy_from_slice(&hash(old.as_bytes()).to_le_bytes());
-            let sum = hash(&bytes);
-            let _ = bytes.extend_from_slice(&sum.to_le_bytes());
-            let back = Save::decode(&bytes).expect("didn't load");
-            assert_eq!(back.flags, save.flags, "{old}");
-        }
     }
 
     /// On the latest save, or saving, on the one played from.
@@ -1007,53 +1008,67 @@ pub(super) mod tests {
         assert!(Save::decode(&bytes).is_none());
     }
 
-    /// What's new stays so by name: the game's lists put in another order,
-    /// or an item gone from them, it's still the same ones. Saves from
-    /// before there was any such thing load too.
+    /// Flags and items keep their numbers, whatever order the game's lists
+    /// are in, and those listed since a save was made aren't in it.
     #[test]
-    fn new_items_stay_new() {
-        let mut save = save();
-        save.inventory = [0; ITEM_COUNT];
-        (save.inventory[3], save.inventory[5], save.inventory[8]) = (1, 2, 1);
-        save.unseen = Unseen::default();
-        save.unseen.mark(Gain::Item(5));
-        save.unseen.mark(Gain::Item(8));
-        // The save's bytes, `from` in them now `to`, sealed again.
-        let changed = |cut: usize, from: &str, to: &str| {
-            let bytes = save.encode();
-            let mut bytes = bytes[..bytes.len() - 4 - cut].to_vec();
-            let from = hash(from.as_bytes()).to_le_bytes();
-            let at = bytes.windows(4).position(|w| w == from).unwrap();
-            bytes[at..at + 4].copy_from_slice(&hash(to.as_bytes()).to_le_bytes());
-            let mut w = Writer(heapless::Vec::new());
-            w.put(&bytes);
-            Save::decode(&w.seal()).unwrap()
-        };
-        let new = |save: &Save| -> std::vec::Vec<usize> {
-            let new = |&i: &usize| save.unseen.is_new(Gain::Item(i));
-            (0..ITEM_COUNT).filter(new).collect()
-        };
-        // Listed by the ids they had: as if 3 were 9 in the lists now.
-        assert_eq!(new(&changed(0, ITEM_IDS[3], ITEM_IDS[9])), [5, 8]);
-        assert_eq!(new(&changed(0, ITEM_IDS[5], ITEM_IDS[0])), [0, 8]);
-        assert_eq!(new(&changed(0, ITEM_IDS[5], "gone")), [8]);
-        // Without what cards set free are worth, a byte; without the marks
-        // before it: a byte for the items, more for the cards.
-        let old = changed(1, ITEM_IDS[3], ITEM_IDS[3]);
-        assert_eq!((new(&old), old.cards.freed), (std::vec![5, 8], 0));
-        let kinds = (save.cards.counts().iter()).filter(|&&n| n > 0).count();
-        let old = changed(2 + kinds.div_ceil(8), ITEM_IDS[3], ITEM_IDS[3]);
-        assert_eq!(new(&old), []);
-        assert_eq!(old.inventory, save.inventory);
-        assert_eq!(old.journal.favours, save.journal.favours);
+    fn flags_and_items_go_by_number() {
+        let mut w = Writer(heapless::Vec::new());
+        w.bits::<20>([0, 9, 17].into_iter());
+        assert_eq!(w.0[..], [3, 0, 1, 2, 2], "three bytes, then a bit each");
+        let numbers = [Some(17), None, Some(1), Some(0), Some(24), Some(9)];
+        let on = Reader(&w.0).bits(&numbers).unwrap();
+        assert_eq!(on, [true, false, false, true, false, true]);
+        let save = save();
+        let back = Save::decode(&save.encode()).unwrap();
+        assert_eq!((back.flags, back.inventory), (save.flags, save.inventory));
+    }
+
+    /// Everything saved has a number, and keeps the one it had in the last
+    /// commit: saves would mean something else by it.
+    #[test]
+    fn numbers_are_listed_and_stay() {
+        use script::saved::{keeps, saved};
+        let missing = crate::assets::UNLISTED.concat();
+        assert!(
+            missing.is_empty(),
+            "not in saved.lisp: {missing:?}; just fix"
+        );
+        let now = std::fs::read_to_string("saved.lisp").unwrap();
+        let now = saved(&now).unwrap();
+        // The one before it too: it may be the last commit that's checked.
+        for commit in ["HEAD", "HEAD~1"] {
+            let git = std::process::Command::new("git")
+                .args(["show", &std::format!("{commit}:./saved.lisp")])
+                .output();
+            if let Some(shown) = git.ok().filter(|shown| shown.status.success()) {
+                let was = std::string::String::from_utf8(shown.stdout).unwrap();
+                keeps(&saved(&was).unwrap(), &now).unwrap_or_else(|e| panic!("saved.lisp: {e}"));
+            }
+        }
+    }
+
+    /// `just fix`: adds what `saved.lisp` doesn't have yet.
+    #[test]
+    #[ignore = "it changes saved.lisp: just fix"]
+    fn fix() {
+        use script::saved::{Kind, add};
+        let mut list = std::fs::read_to_string("saved.lisp").unwrap();
+        for (kind, names) in [Kind::Flag, Kind::Item]
+            .into_iter()
+            .zip(crate::assets::UNLISTED)
+        {
+            list = add(&list, kind, names.iter().copied()).unwrap();
+            for name in names {
+                std::println!("saved.lisp: new {kind} {name}");
+            }
+        }
+        std::fs::write("saved.lisp", list).unwrap();
     }
 
     #[test]
     fn everything_fits() {
         let mut save = save();
-        // All but what lasts only while on a map: that's never on for more
-        // than one of them.
-        save.flags = core::array::from_fn(|f| !FLAG_NAMES[f].starts_with("here:"));
+        save.flags = [true; FLAG_COUNT];
         save.inventory = [99; ITEM_COUNT];
         // As many cards as the player keeps, each of its own: a few more,
         // for a moment, find room too.
@@ -1069,8 +1084,9 @@ pub(super) mod tests {
         save.wins = core::iter::repeat_n((0, 99), crate::duel::WINS).collect();
         while save.party.push(Stats::new(0)).is_ok() {}
         save.bench = save.party.clone();
-        // Room for many more flags than there are now.
+        // Room for many more items, a byte each, and eight times as many
+        // flags.
         let len = save.encode().len();
-        assert!(len + 4 * 200 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
+        assert!(len + 1000 < SAVE_SIZE, "{len} of {SAVE_SIZE} bytes");
     }
 }
