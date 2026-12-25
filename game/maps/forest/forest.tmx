@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="112">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="113">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="leaves" type="int" value="6"/>
@@ -385,6 +385,13 @@
     <property name="flat" type="bool" value="true"/>
     <property name="when" value="here:puddle-frozen"/>
    </properties>
+  </object>
+  <object id="112" x="280" y="46">
+   <properties>
+    <property name="contains" value="racoon-card"/>
+    <property name="twinkle" type="bool" value="true"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

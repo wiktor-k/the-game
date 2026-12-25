@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="61">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="40" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="62">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="music" value="4 - Village"/>
@@ -497,6 +497,13 @@
     <property name="facing" value="down"/>
     <property name="script" type="file" value="tetsu.lisp"/>
     <property name="sprite" value="ShamanLion"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="61" x="584" y="78">
+   <properties>
+    <property name="contains" value="slime-card"/>
+    <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
   </object>

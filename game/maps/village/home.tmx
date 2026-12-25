@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="17">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="9" height="8" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="18">
  <properties>
   <property name="music" value="4 - Village"/>
   <property name="name" value="Hero's Home"/>
@@ -140,6 +140,13 @@
     <property name="script" value="(on interact (give (egg 3)) (set got-eggs))"/>
     <property name="unless" value="got-eggs"/>
    </properties>
+  </object>
+  <object id="17" x="40" y="110">
+   <properties>
+    <property name="contains" value="mouse-card"/>
+    <property name="twinkle" type="bool" value="true"/>
+   </properties>
+   <point/>
   </object>
  </objectgroup>
 </map>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="7">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="22" height="12" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="8">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="39 - Boat"/>
@@ -145,6 +145,13 @@
     <property name="facing" value="right"/>
     <property name="script" value="(on start (loop (walk right 1) (wait 90) (walk left 1) (wait 60))) (on interact (face player) (say &quot;Swab the deck, she says. It rained this morning.&quot;))&#10;(on cast scan (think &quot;Left, right. If I stop, she'll remember the ropes.&quot;))"/>
     <property name="sprite" value="SamuraiBlue"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="7" x="280" y="78">
+   <properties>
+    <property name="contains" value="parrot-card"/>
+    <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
   </object>

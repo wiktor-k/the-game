@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="74">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="75">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="music" value="4 - Village"/>
@@ -713,6 +713,13 @@
    <properties>
     <property name="chest" value="skip-scroll"/>
     <property name="level" type="int" value="1"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="74" x="424" y="94">
+   <properties>
+    <property name="contains" value="mushroom-card"/>
+    <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
   </object>

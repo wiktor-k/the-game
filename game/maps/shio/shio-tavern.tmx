@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="18" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="11">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="18" height="10" tilewidth="16" tileheight="16" infinite="0" nextlayerid="10" nextobjectid="12">
  <properties>
   <property name="music" value="27 - Chill"/>
   <property name="name" value="Tavern Kamome"/>
@@ -179,6 +179,13 @@
     <property name="facing" value="down"/>
     <property name="script" value="(on interact (face player) (when (and shio-lamp-lit (not here:drinker-news)) (set here:drinker-news) (say &quot;Two moons last night. I'm giving it up. ...Tomorrow.&quot;) (end)) (one-of (say &quot;A ghost took the fish. I saw it. It paid.&quot;) (say &quot;It had eight arms, that ghost.&quot;)))&#10;(on cast scan (think &quot;It wasn't eight arms. I counted the glasses.&quot;))"/>
     <property name="sprite" value="Villager"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="11" x="248" y="46">
+   <properties>
+    <property name="contains" value="octopus-card"/>
+    <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
   </object>

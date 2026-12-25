@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="15">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="32" height="24" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="16">
  <properties>
   <property name="exit" value="shiohama shore"/>
   <property name="music" value="18 - Aquatic"/>
@@ -262,6 +262,13 @@
   <object id="14" name="octopus" x="360" y="158">
    <properties>
     <property name="monster" value="octopus"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="15" x="392" y="238">
+   <properties>
+    <property name="contains" value="mollusc-card"/>
+    <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
   </object>

@@ -349,7 +349,8 @@ pub(super) fn report(world: &World, have: &Have) -> (String, Vec<Finding>) {
         for (g, def) in data.npcs.iter().enumerate() {
             let picked_up = (world.rules.iter())
                 .filter(|r| r.map == m && r.npc == g)
-                .any(|r| r.path.gains.iter().any(|g| matches!(g, Gain::Item(_))));
+                .flat_map(|r| &r.path.gains)
+                .any(|gain| matches!(gain, Gain::Item(_) | Gain::Card(_)));
             if let Some(f) = opens(def).filter(|_| is_gate(def) && !picked_up) {
                 by_flag.entry((m, f)).or_default().push(g);
             }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="24">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="30" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="25">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="clouds" type="int" value="3"/>
@@ -365,6 +365,13 @@
     <property name="script" type="file" value="suzu.lisp"/>
     <property name="sprite" value="Child"/>
     <property name="when" value="shrine-suzu"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="24" x="408" y="366">
+   <properties>
+    <property name="contains" value="mushroom-card"/>
+    <property name="twinkle" type="bool" value="true"/>
    </properties>
    <point/>
   </object>
