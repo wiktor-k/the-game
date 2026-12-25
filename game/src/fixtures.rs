@@ -70,6 +70,7 @@ fn level(rows: &[&str]) -> Level {
         layers: leak([&*layer.leak()]),
         collision: collision.leak(),
         ground: 1,
+        shade: &[],
     }
 }
 

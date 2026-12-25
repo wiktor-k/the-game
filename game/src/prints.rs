@@ -152,6 +152,7 @@ mod tests {
             layers: leak([layer]),
             collision: std::vec![0; layer.len()].leak(),
             ground: 1,
+            shade: &[],
         }
     }
 

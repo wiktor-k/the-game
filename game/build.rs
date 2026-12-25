@@ -119,6 +119,8 @@ mod look;
 mod maps;
 #[path = "build/props.rs"]
 mod props;
+#[path = "build/shade.rs"]
+mod shade;
 #[path = "build/world.rs"]
 mod world;
 
@@ -200,8 +202,11 @@ fn main() {
         }
     }
     let maps: Vec<MapParts> = maps.iter().map(|path| parse_map(path, &mut ctx)).collect();
+    // The first shape of shade is none.
+    ctx.shades.push([0; 16]);
     for map in &maps {
-        code += &map_code(map, &maps);
+        let shade = shade::shade(map, &mut ctx);
+        code += &map_code(map, &maps, &shade);
     }
     code += &world::start_screen(&mut ctx);
     let cells = maps.iter().map(|m| m.width * m.height).max().unwrap_or(0);
@@ -216,6 +221,8 @@ fn main() {
     code += &world::plots(&ctx);
     // Rows of 16 pixels, bit x for pixel x.
     writeln!(code, "pub static SHAPES: &[[u16; 16]] = &{:?};", ctx.shapes).unwrap();
+    // Rows of 16 pixels, the highest bit the leftmost.
+    writeln!(code, "pub static SHADES: &[[u16; 16]] = &{:?};", ctx.shades).unwrap();
     let names: Vec<String> = maps
         .iter()
         .map(|m| format!("&{}", m.static_name()))

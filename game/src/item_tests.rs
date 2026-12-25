@@ -20,6 +20,7 @@ static CHEST_MAP: MapData = MapData {
         layers: &[],
         collision: &OPEN,
         ground: 0,
+        shade: &[],
     }],
     npcs: &[NpcDef {
         name: "chest",

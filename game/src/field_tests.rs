@@ -200,6 +200,7 @@ fn gaps_jumped() {
         layers: &[],
         collision: &CHASM,
         ground: 0,
+        shade: &[],
     }];
     let gap = Rectangle::new(Point::new(48, 0), Size::new(32, 64));
     let gaps: &'static [Rectangle] = Box::leak(Box::new([gap]));

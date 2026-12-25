@@ -168,8 +168,9 @@ map. The way in, `entrance`, is for you to join to another map.
   its torches (point objects named `torch`, where the flame burns; a
   stick and a flame are drawn there) and a small one round the leader,
   each with a dimmer edge. Fire cast there from Y with nothing ahead
-  lights a wide circle round the party, the lantern, until the map is
-  left, its MP paid once. The mine's first two levels are dark.
+  lights a wide circle round the party, the lantern, its edge flickering
+  as the torches' do, until the map is left, its MP paid once. The mine's
+  first two levels are dark.
 - Tiles flipped or turned in Tiled (X, Y, Z) are drawn so; each way takes the
   room of another tile. Not supported: infinite maps, image collection
   tilesets.
@@ -314,6 +315,16 @@ it works on any colour. Only the ground layers darken (named `ground`,
 `details`, `rugs` or `bridge`, `GROUND_LAYERS` in the build); the others,
 like trees and furniture, are drawn over the shadow. An animal's feet are
 the lowest row of its first frame, found by the build.
+
+What stands on a map, trees, houses, walls and furniture, casts a shade 4
+pixels right and down on the ground beside it, as dark as people's shadows.
+The build works it out from the tiles (`build/shade.rs`), nothing's painted:
+all that isn't on a ground layer casts it, but for what's walked over with
+nothing solid on both sides, like a doormat; so do the `bridge` layer, on
+the ground layers with it and on lower levels, and higher levels and the
+`above` layers. So a bridge or a pier needs the `bridge` layer, the water
+on another under it. The ground tiles are drawn darker there as they're
+drawn (`Level::shade`). Objects placed as tiles cast none.
 
 ## Chests
 

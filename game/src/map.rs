@@ -6,7 +6,7 @@ use crate::{
     actor::Dir,
     assets::{self, Level, Lying, MapData, Warp, Water},
     flow::Glints,
-    scaled::Shade,
+    scaled::{SHADOW_LIGHT, Shade},
 };
 
 /// Tile size in pixels.
@@ -303,17 +303,23 @@ impl Map {
             .enumerate()
             .filter(|(n, _)| levels.contains(n));
         for (_, level) in levels {
-            self.draw_layers(d, level.layers, view, time_ms)?;
+            for (i, layer) in level.layers.iter().enumerate() {
+                let ground = level.ground & (1 << i) != 0;
+                let shade = if ground { level.shade } else { &[] };
+                self.draw_layer(d, layer, shade, view, time_ms)?;
+            }
         }
         Ok(())
     }
 
     /// The colour of the ground at `at`, as someone on `level` stands on it,
-    /// if anything's painted there.
+    /// if anything's painted there; as in the light, in the shade too.
     pub fn colour(&self, at: Point, level: u8) -> Option<Rgb565> {
         let mut dot = Dot { at, color: None };
         let area = dot.bounding_box();
-        let _ = self.draw_levels(&mut dot, ..=usize::from(level), &area, 0);
+        for level in self.data.levels.iter().take(usize::from(level) + 1) {
+            let _ = self.draw_layers(&mut dot, level.layers, &area, 0);
+        }
         dot.color
     }
 
@@ -354,6 +360,21 @@ impl Map {
         view: &Rectangle,
         time_ms: u32,
     ) -> Result<(), D::Error> {
+        for layer in layers {
+            self.draw_layer(d, layer, &[], view, time_ms)?;
+        }
+        Ok(())
+    }
+
+    /// Draws `layer`, darker in the `shade` on it, see [`Level::shade`].
+    fn draw_layer<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        layer: &[u16],
+        shade: &[u16],
+        view: &Rectangle,
+        time_ms: u32,
+    ) -> Result<(), D::Error> {
         let Some(bottom_right) = view.bottom_right() else {
             return Ok(());
         };
@@ -367,14 +388,27 @@ impl Map {
             flows: self.data.flowing,
             time_ms,
         };
-        for layer in layers {
-            for ty in y0..=y1 {
-                for tx in x0..=x1 {
-                    let mut tile = layer[(ty * w + tx) as usize];
-                    if self.froze(tx, ty) {
-                        tile = assets::frozen(tile).unwrap_or(tile);
+        for ty in y0..=y1 {
+            for tx in x0..=x1 {
+                let cell = (ty * w + tx) as usize;
+                let mut tile = layer[cell];
+                if self.froze(tx, ty) {
+                    tile = assets::frozen(tile).unwrap_or(tile);
+                }
+                let at = Point::new(tx, ty) * TILE;
+                match shade.get(cell) {
+                    None | Some(0) => assets::draw_tile(d, tile, at, time_ms)?,
+                    Some(&shade) => {
+                        let mut shaded = Shade {
+                            inner: d,
+                            at,
+                            shape: &assets::SHADES[usize::from(shade)],
+                            light: SHADOW_LIGHT,
+                            dark: true,
+                            around: true,
+                        };
+                        assets::draw_tile(&mut shaded, tile, at, time_ms)?;
                     }
-                    assets::draw_tile(d, tile, Point::new(tx, ty) * TILE, time_ms)?;
                 }
             }
         }
@@ -426,6 +460,7 @@ fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
 mod tests {
     use super::*;
     use crate::actor::{Actor, Dir, Sprite};
+    use crate::scaled::dim;
 
     /// Past every edge of a map without walls there's no walking.
     #[test]
@@ -485,8 +520,54 @@ mod tests {
             for level in data.levels {
                 assert!(level.layers.iter().all(|layer| layer.len() == len));
                 assert_eq!(level.collision.len(), len);
+                assert!(level.shade.is_empty() || level.shade.len() == len);
             }
             assert!(data.above.iter().all(|layer| layer.len() == len));
+        }
+    }
+
+    /// Shade falls on the ground, in its shape, and not on what stands there;
+    /// and the ground's colour is taken as it is in the light.
+    #[test]
+    fn shade_falls_on_the_ground() {
+        use crate::fixtures::{BARE, leak};
+        let dark = |row: &u16| row.count_ones();
+        let partly = |shape: &[u16; 16]| (1..256).contains(&shape.iter().map(dark).sum::<u32>());
+        let shade = assets::SHADES.iter().position(partly).unwrap();
+        // The first tile painted all over.
+        let map = |tile: u16, ground| {
+            Map::new(leak(MapData {
+                levels: leak([Level {
+                    layers: leak([&*std::vec![tile].leak()]),
+                    collision: &[0],
+                    ground,
+                    shade: std::vec![shade as u16].leak(),
+                }]),
+                width: 1,
+                height: 1,
+                ..BARE
+            }))
+        };
+        let square = || (0..TILE).flat_map(|y| (0..TILE).map(move |x| Point::new(x, y)));
+        let all_over = |&tile: &u16| square().all(|at| map(tile, 1).colour(at, 0).is_some());
+        let tile = (1..).find(all_over).unwrap();
+        let (floor, table) = (map(tile, 1), map(tile, 0));
+        let drawn = |map: &Map, at| {
+            let mut dot = Dot { at, color: None };
+            let area = dot.bounding_box();
+            let _ = map.draw_levels(&mut dot, .., &area, 0);
+            dot.color.unwrap()
+        };
+        for at in square() {
+            let light = floor.colour(at, 0).unwrap();
+            let dark = assets::SHADES[shade][at.y as usize] & (0x8000 >> at.x) != 0;
+            let shown = if dark {
+                dim(light, SHADOW_LIGHT)
+            } else {
+                light
+            };
+            assert_eq!(drawn(&floor, at), shown, "{at}");
+            assert_eq!(drawn(&table, at), light, "{at}");
         }
     }
 
@@ -500,6 +581,7 @@ mod tests {
                 layers: &[],
                 collision: &[2],
                 ground: 0,
+                shade: &[],
             }]),
             width: 1,
             height: 1,

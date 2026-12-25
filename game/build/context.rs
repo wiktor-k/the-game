@@ -46,6 +46,8 @@ pub struct Context {
     pub away: Vec<u16>,
     /// Partly solid collision tiles, see `SHAPES`.
     pub shapes: Vec<[u16; 16]>,
+    /// Shapes of shade on a tile, see `SHADES`.
+    pub shades: Vec<[u16; 16]>,
     /// The width of each collision tileset's image, and which of its
     /// pixels are drawn.
     pub solid: HashMap<PathBuf, (u32, Vec<bool>)>,

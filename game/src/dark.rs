@@ -7,12 +7,16 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
 use crate::{assets::FX_EMBER, scaled::dim};
 
-/// How far a torch lights, give or take a flicker; the lantern; the
+/// How far a torch lights, and the lantern, give or take a flicker; the
 /// leader's own glow without it; and the dimmer band at the edge of each.
 pub const TORCH_LIGHT: i32 = 48;
 pub const LANTERN: i32 = 72;
 pub const GLOW: i32 = 16;
 const EDGE: i32 = 6;
+/// How much further than that fire lights as it flickers, one after another
+/// and over again, [`FLICKER_MS`] each: a torch half of it.
+const FLICKER: [i32; 8] = [0, 2, -1, 1, -2, 2, 0, -2];
+const FLICKER_MS: u32 = 90;
 /// Most lights counted at once: those nearest the view first.
 pub const MAX_LIGHTS: usize = 12;
 /// The frames of `FX_EMBER`, a flame, burning tall, and how long each shows.
@@ -24,8 +28,14 @@ const OUTLINE: Rgb565 = Rgb565::new(3, 6, 3);
 /// Lights: their middle and how far they reach.
 pub type Lights = heapless::Vec<(Point, i32), MAX_LIGHTS>;
 
+/// How much further than usual the fire `n` lights at `time_ms`, each out of
+/// step with the others.
+fn flicker(n: usize, time_ms: u32) -> i32 {
+    FLICKER[((time_ms / FLICKER_MS) as usize + n * 3) % FLICKER.len()]
+}
+
 /// The lights on a dark map at `time_ms`: round the `leader` the lantern
-/// if it's lit, else a glow; a glow round each of `glowing` (the
+/// if it's lit, flickering, else a glow; a glow round each of `glowing` (the
 /// fighters in a battle: their middle and size); and the `torches` near
 /// `view` flickering.
 pub fn lights(
@@ -37,7 +47,11 @@ pub fn lights(
     time_ms: u32,
 ) -> Lights {
     let mut lights = Lights::new();
-    let _ = lights.push((leader, if lantern { LANTERN } else { GLOW }));
+    let lit = match lantern {
+        true => LANTERN + flicker(0, time_ms),
+        false => GLOW,
+    };
+    let _ = lights.push((leader, lit));
     for (at, size) in glowing {
         let _ = lights.push((at, GLOW.max(size / 2 + 6)));
     }
@@ -47,8 +61,7 @@ pub fn lights(
         .enumerate()
         .filter(|(_, at)| near.contains(**at))
     {
-        let flicker = ((time_ms / 90 + i as u32 * 7) % 3) as i32 - 1;
-        let _ = lights.push((at, TORCH_LIGHT + flicker));
+        let _ = lights.push((at, TORCH_LIGHT + flicker(i + 1, time_ms) / 2));
     }
     lights
 }
@@ -145,6 +158,12 @@ mod tests {
         assert_eq!(lit[0], (Point::new(120, 120), GLOW));
         let lantern = lights(&[], &view, Point::new(120, 120), true, none(), 0);
         assert_eq!(lantern[0].1, LANTERN);
+        // Its edge flickers, a little either way; the glow's is still.
+        let reach = |lantern, ms| lights(&[], &view, Point::zero(), lantern, none(), ms)[0].1;
+        let over_time = |lantern| (0..20).map(move |n| reach(lantern, n * FLICKER_MS));
+        assert_eq!(over_time(true).max(), Some(LANTERN + 2));
+        assert_eq!(over_time(true).min(), Some(LANTERN - 2));
+        assert!(over_time(false).all(|reach| reach == GLOW));
         // In a battle each fighter glows, a big one wider.
         let fighters = [(Point::new(10, 10), 16), (Point::new(60, 10), 48)].into_iter();
         let lit = lights(&[], &view, Point::new(120, 120), false, fighters, 0);

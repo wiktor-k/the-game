@@ -6,13 +6,26 @@ use super::*;
 /// them; the rest (trees, walls, furniture) stand over shadows.
 pub const GROUND_LAYERS: [&str; 4] = ["ground", "details", "rugs", "bridge"];
 
+/// Those of them that are high over the rest, and cast shade on it.
+const RAISED_LAYERS: [&str; 1] = ["bridge"];
+
+/// A height level of a map: its tile layers, what blocks there, and which
+/// layers are the ground, and which of these are raised, a bit each (see
+/// [`GROUND_LAYERS`]).
+#[derive(Clone)]
+pub struct LevelParts {
+    pub layers: Vec<Vec<u16>>,
+    pub collision: Vec<u8>,
+    pub ground: u16,
+    pub raised: u16,
+}
+
 /// A map while it is being converted.
 pub struct MapParts {
     pub width: u32,
     pub height: u32,
-    /// Per height level: tile layers, collision, and which layers are the
-    /// ground, a bit each (see `GROUND_LAYERS`).
-    pub levels: Vec<(Vec<Vec<u16>>, Vec<u8>, u16)>,
+    /// Its height levels.
+    pub levels: Vec<LevelParts>,
     pub above: Vec<Vec<u16>>,
     /// x, y, width, height and the level the area switches to.
     pub zones: Vec<(i32, i32, u32, u32, u8)>,
@@ -77,8 +90,13 @@ pub struct MapParts {
 }
 
 impl MapParts {
-    pub fn level(&mut self, level: u8) -> &mut (Vec<Vec<u16>>, Vec<u8>, u16) {
-        let empty = (Vec::new(), vec![0; (self.width * self.height) as usize], 0);
+    pub fn level(&mut self, level: u8) -> &mut LevelParts {
+        let empty = LevelParts {
+            layers: Vec::new(),
+            collision: vec![0; (self.width * self.height) as usize],
+            ground: 0,
+            raised: 0,
+        };
         if self.levels.len() <= level.into() {
             self.levels.resize(usize::from(level) + 1, empty);
         }
@@ -292,8 +310,9 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
     parts
 }
 
-/// Rust code for a map. `maps` are all maps, for warps to other maps.
-pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
+/// Rust code for a map. `maps` are all maps, for warps to other maps;
+/// `shade` each level's, see [`shade::shade`].
+pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> String {
     let fail = |msg: &str| -> ! { panic!("map {}: {msg}", parts.name) };
     let layers = |layers: &[Vec<u16>]| {
         let layers: Vec<String> = layers.iter().map(|l| format!("&{l:?}")).collect();
@@ -302,10 +321,13 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts]) -> String {
     let levels: Vec<String> = parts
         .levels
         .iter()
-        .map(|(tiles, collision, ground)| {
+        .zip(shade)
+        .map(|(level, shade)| {
             format!(
-                "Level {{ layers: {}, collision: &{collision:?}, ground: {ground} }}",
-                layers(tiles)
+                "Level {{ layers: {}, collision: &{:?}, ground: {}, shade: &{shade:?} }}",
+                layers(&level.layers),
+                level.collision,
+                level.ground,
             )
         })
         .collect();
@@ -521,7 +543,7 @@ pub fn add_layer(
                     for x in 0..width {
                         if let Some(tile) = tiles.get_tile(x, y) {
                             let code = ctx.collision_code(&tile)?;
-                            parts.level(level).1[(y * width + x) as usize] = code;
+                            parts.level(level).collision[(y * width + x) as usize] = code;
                         }
                     }
                 }
@@ -549,11 +571,15 @@ pub fn add_layer(
             if name.starts_with("above") {
                 parts.above.push(data);
             } else {
-                let (layers, _, ground) = parts.level(level);
+                let level = parts.level(level);
+                let bit = 1 << level.layers.len();
                 if GROUND_LAYERS.contains(&name.as_str()) {
-                    *ground |= 1 << layers.len();
+                    level.ground |= bit;
                 }
-                layers.push(data);
+                if RAISED_LAYERS.contains(&name.as_str()) {
+                    level.raised |= bit;
+                }
+                level.layers.push(data);
             }
         }
         tiled::LayerType::Tiles(tiled::TileLayer::Infinite(_)) => {

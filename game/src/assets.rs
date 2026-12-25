@@ -262,6 +262,9 @@ pub struct Level {
     pub collision: &'static [u8],
     /// Which layers are the ground, a bit each: shadows fall on them.
     pub ground: u16,
+    /// The shade on them of what stands there, for each tile: its shape in
+    /// [`SHADES`], 0 for none. Empty if there's none at all.
+    pub shade: &'static [u16],
 }
 
 /// While the player's feet are in `area`, the player is on `level`.

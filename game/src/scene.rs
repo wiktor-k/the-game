@@ -438,6 +438,7 @@ impl Game {
                         shape: &shape,
                         light: fishing::SHADOW_LIGHT,
                         dark: true,
+                        around: false,
                     };
                     let area = Rectangle::new(at, size);
                     self.map.draw_shadow(&mut shade, 0..=0, &area, time_ms)?;
@@ -455,6 +456,7 @@ impl Game {
                     shape: &scaled::SHADOW,
                     light: scaled::SHADOW_LIGHT,
                     dark: true,
+                    around: false,
                 };
                 let area = Rectangle::new(at, SHADOW_SIZE);
                 self.map

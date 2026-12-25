@@ -37,11 +37,13 @@ static BRIDGE_MAP: MapData = MapData {
             layers: &[],
             collision: &GROUND,
             ground: 0,
+            shade: &[],
         },
         Level {
             layers: &[],
             collision: &BRIDGE,
             ground: 0,
+            shade: &[],
         },
     ],
     zones: &[zone(0, 0), zone(1, 1), zone(3, 1), zone(4, 0)],

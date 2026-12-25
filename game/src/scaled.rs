@@ -182,8 +182,9 @@ pub const SHADOW: [u16; 7] = [0x0f00, 0x7fe0, 0xfff0, 0xfff0, 0xfff0, 0x7fe0, 0x
 pub const SHADOW_SIZE: Size = Size::new(12, 7);
 pub const SHADOW_LIGHT: u8 = 5;
 
-/// Draw target that draws only inside a shadow with its top left at `at`,
-/// darker: the ground drawn again through it is the ground in the shade.
+/// Draw target that draws darker inside a shadow with its top left at `at`,
+/// and only there, unless `around`: the ground drawn again through it is the
+/// ground in the shade.
 pub struct Shade<'a, D> {
     pub inner: &'a mut D,
     pub at: Point,
@@ -194,6 +195,8 @@ pub struct Shade<'a, D> {
     /// Whether what's drawn now is darkened, or only drawn as it is: the
     /// ground is, what stands on it isn't.
     pub dark: bool,
+    /// Whether what's around it is drawn too, as it is.
+    pub around: bool,
 }
 
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Shade<'_, D> {
@@ -217,10 +220,13 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shade<'_, D> {
                 && usize::try_from(y)
                     .is_ok_and(|y| shape.get(y).is_some_and(|row| row & (0x8000 >> x) != 0))
         };
+        let around = self.around;
         let pixels = pixels
             .into_iter()
-            .filter(|&Pixel(p, _)| inside(p))
-            .map(|Pixel(p, c)| Pixel(p, dim(c, light)));
+            .filter_map(|Pixel(p, c)| match inside(p) {
+                true => Some(Pixel(p, dim(c, light))),
+                false => around.then_some(Pixel(p, c)),
+            });
         self.inner.draw_iter(pixels)
     }
 }

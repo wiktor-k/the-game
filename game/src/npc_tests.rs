@@ -20,6 +20,7 @@ static NPC_MAP: MapData = MapData {
         layers: &[],
         collision: &OPEN,
         ground: 0,
+        shade: &[],
     }],
     npcs: &[
         NpcDef {
@@ -134,6 +135,7 @@ fn roomy(size: u32, npc: NpcDef, feet: Point) -> Game {
             layers: &[],
             collision: vec![0; cells].leak(),
             ground: 0,
+            shade: &[],
         }])),
         npcs: Box::leak(Box::new([npc])),
         ..NPC_MAP
@@ -269,6 +271,7 @@ fn slipping_into_a_doorway() {
             layers: &[],
             collision: wall.leak(),
             ground: 0,
+            shade: &[],
         }])),
         warps: Box::leak(Box::new([door])),
         ..open_map()
@@ -727,6 +730,7 @@ fn by_water(flowing: bool, rain: bool) -> Game {
             layers: Box::leak(Box::new([&*Box::leak(layer.into_boxed_slice())])),
             collision: Box::leak(collision.into_boxed_slice()),
             ground: 1,
+            shade: &[],
         }])),
         fishing: Box::leak(Box::new([assets::Water {
             area: top,

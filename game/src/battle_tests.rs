@@ -29,6 +29,7 @@ static LEVELS: [Level; 1] = [Level {
     layers: &[],
     collision: &OPEN,
     ground: 0,
+    shade: &[],
 }];
 
 /// An open 8×8 room with a monster (`MONSTERS[n]`) at tile (3, 2).
@@ -196,6 +197,7 @@ fn cyclops_hall() -> Game {
             layers: &[],
             collision: open,
             ground: 0,
+            shade: &[],
         }])),
         ..*base
     }));
