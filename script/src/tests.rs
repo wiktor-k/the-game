@@ -1981,11 +1981,46 @@ fn include_brings_in_a_files_sections() {
         ..defs()
     };
     let src = r#"(on start (wait 1)) (include "talk.lisp")"#;
-    let script = compile(src, &mut Flags::default(), defs).unwrap();
+    let mut script = compile(src, &mut Flags::default(), defs).unwrap();
     assert!(script.start.is_some() && script.talk.is_some());
+    script.set_files("a.lisp", std::path::Path::new("maps"));
+    let files: Vec<&str> = script.lines.iter().map(|l| l.file.as_str()).collect();
+    assert_eq!(files, ["a.lisp", "maps/talk.lisp"]);
     let twice = r#"(include "talk.lisp") (include "talk.lisp")"#;
     assert!(compile(twice, &mut Flags::default(), defs).is_err());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A command's line is where its first op is, one with commands in it only
+/// if it does something before them.
+#[test]
+fn lines_of_commands() {
+    let src = "(on interact
+  (if met
+    (say \"Hi\")
+    (do (set met) (say \"Hello\")))
+  (loop (wait 5)
+    (break)))";
+    let script = compile(src, &mut Flags::default(), defs()).unwrap();
+    let lines: Vec<(usize, &str)> = (script.lines.iter())
+        .map(|line| (line.at.line, line.text.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (2, "(if met"),
+            (3, "(say \"Hi\")"),
+            (4, "(set met)"),
+            (4, "(say \"Hello\")"),
+            (5, "(wait 5)"),
+            (6, "(break)"),
+        ]
+    );
+    let says = &script.ops[script.lines[1].op];
+    assert!(
+        matches!(says, Op::Say(text) if text.contains("Hi")),
+        "{says:?}"
+    );
 }
 
 /// A scene's commands: running, a pose of the NPC's own, the camera on

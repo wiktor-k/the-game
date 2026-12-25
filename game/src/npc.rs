@@ -162,6 +162,9 @@ pub struct NpcDef {
     pub level: u8,
     pub dir: Dir,
     pub ops: &'static [Op],
+    /// Which line of its script begins at which op.
+    #[cfg(debug_assertions)]
+    pub lines: &'static [(u16, crate::trace::Line)],
     /// Where the `start`, `talk` and `touch` sections begin, and each
     /// `(on event name …)`.
     pub start: Option<u16>,
@@ -200,7 +203,8 @@ pub struct NpcDef {
 
 impl NpcDef {
     /// A test's own NPC, see [`crate::scripted`]: nothing drawn, nowhere,
-    /// its sections the test's script steps.
+    /// its sections the test's script steps. And what other tests make
+    /// theirs from.
     #[cfg(test)]
     pub const PROBE: NpcDef = NpcDef {
         name: ":test",
@@ -215,6 +219,8 @@ impl NpcDef {
         level: 0,
         dir: Dir::Down,
         ops: &[],
+        #[cfg(debug_assertions)]
+        lines: &[],
         start: None,
         talk: None,
         touch: None,
@@ -254,6 +260,9 @@ pub struct World<'a> {
     pub sounds: &'a mut heapless::Vec<Sfx, 4>,
     /// What `(trap …)` and mistakes like joining a full party told.
     pub traps: &'a mut heapless::Vec<&'static str, 4>,
+    /// The scripts followed, see [`crate::Game::trace`].
+    #[cfg(debug_assertions)]
+    pub trace: &'a mut crate::trace::Trace,
     /// What `(log …)` noted.
     pub logs: &'a mut heapless::Vec<crate::Log, 4>,
     /// A shop a script opened, while it's open.

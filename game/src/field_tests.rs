@@ -364,32 +364,12 @@ fn a_locked_scene_is_heard_from_afar() {
     let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
         name: "crier",
         sprite: Sprite::Hidden(Size::new(8, 8)),
-        poses: None,
-        reflection: None,
-        chest: None,
-        opened: None,
-        plot: None,
-        monster: None,
         feet: Point::new(24, 24),
-        level: 0,
-        dir: Dir::Down,
         ops: &[npc::Op::Lock, npc::Op::Say("Stay a while."), npc::Op::End],
-        start: None,
         talk: Some(0),
-        touch: None,
-        when: None,
-        unless: None,
-        defeated: None,
-        reach: 0,
-        ambush: false,
-        random: false,
-        push: false,
-        secret: false,
-        twinkle: false,
         a: "TALK",
         y: "USE",
-        events: &[],
-        away: None,
+        ..NpcDef::PROBE
     }]));
     let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));
     let mut game = Game::with_map(Map::new(data), Point::new(40, 24));
@@ -414,15 +394,7 @@ fn a_map_script_sets_the_weather() {
     let npcs: &'static [NpcDef] = Box::leak(Box::new([NpcDef {
         name: ":init",
         sprite: Sprite::Hidden(Size::zero()),
-        poses: None,
-        reflection: None,
-        chest: None,
-        opened: None,
-        plot: None,
-        monster: None,
         feet: Point::new(-64, -64),
-        level: 0,
-        dir: Dir::Down,
         ops: &[
             npc::Op::Clouds(3),
             npc::Op::Rain(true),
@@ -430,21 +402,9 @@ fn a_map_script_sets_the_weather() {
             npc::Op::End,
         ],
         start: Some(0),
-        talk: None,
-        touch: None,
-        when: None,
-        unless: None,
-        defeated: None,
-        reach: 0,
-        ambush: false,
-        random: false,
-        push: false,
-        secret: false,
-        twinkle: false,
         a: "TALK",
         y: "USE",
-        events: &[],
-        away: None,
+        ..NpcDef::PROBE
     }]));
     let data: &'static MapData = Box::leak(Box::new(MapData { npcs, ..*base }));
     // Set up as the map is entered.

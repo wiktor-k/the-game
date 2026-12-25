@@ -1,6 +1,8 @@
 //! What a script compiles to: its commands, [`Op`], and what they're made
 //! of.
 
+use std::path::Path;
+
 use defs::Op;
 
 use crate::read::Pos;
@@ -18,6 +20,9 @@ pub struct Script {
     pub names: Vec<Name>,
     /// What's likely a slip, but compiles.
     pub warnings: Vec<Warning>,
+    /// Which command begins at which op, for tracing it as it runs; in
+    /// order.
+    pub lines: Vec<Line>,
     /// The object's properties it reads, `prop:name`.
     pub props: Vec<String>,
     pub start: Option<usize>,
@@ -46,6 +51,30 @@ pub struct Script {
     /// What A and Y do at it, by the buttons in the corner, if it says,
     /// `(on interact "rest" …)`, `(on cast "water" …)`.
     pub hints: [Option<String>; 2],
+}
+
+impl Script {
+    /// Names the files its lines are in in full: its own is `file`, those it
+    /// includes are in `dir`.
+    pub fn set_files(&mut self, file: &str, dir: &Path) {
+        for line in &mut self.lines {
+            line.file = match line.file.as_str() {
+                "" => file.to_owned(),
+                included => dir.join(included).display().to_string(),
+            };
+        }
+    }
+}
+
+/// Where a command is in the scripts, and its first op.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub op: usize,
+    /// The included file it's in; empty for the script's own.
+    pub file: String,
+    pub at: Pos,
+    /// As written: the command, or as much as is on its first line.
+    pub text: String,
 }
 
 /// What an op names, see [`Script::names`].

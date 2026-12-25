@@ -1716,7 +1716,10 @@ script of its own (a chest, a plot), go in `id.test.lisp` beside it,
 the game. `just script-test file [name]` runs only a file's tests, or the
 one named. `just play file [name] [line]` opens the simulator where the
 test sets out, its first steps, `(give …)`, `(set …)`, `(at …)`, done, for
-you to play on; with a line, all steps before it. Steps:
+you to play on; with a line, all steps before it. The terminal shows each
+line of the scripts as it runs, whose it is and where; what NPCs do by
+themselves, `(on start …)`, only of that file. P pauses the game and goes
+on, N goes on to the next line and stops before it. Steps:
 
 - Any script command, `(give pan-flute)`, `(set met-hana)`, `(join rin)`:
   run as an NPC's would be, nowhere to be seen.

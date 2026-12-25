@@ -22,7 +22,7 @@ use crate::{
     items::Item,
     monsters::Monster,
     names::{Defs, EMOTES, fill, is_const, names, script_consts},
-    ops::{CAST_EVENT, Errand, Flags, Name, Script, TOMORROW, Warning},
+    ops::{CAST_EVENT, Errand, Flags, Line, Name, Script, TOMORROW, Warning},
     party::Character,
     read::{Expr, Pos, ascii, dir, form, int, read, string, symbol, wrapped},
     skills::Skill,
@@ -88,6 +88,8 @@ fn compile_with(
         warnings: Vec::new(),
         doubts: Vec::new(),
         sources: String::new(),
+        source: String::new(),
+        lines: Vec::new(),
         section: String::new(),
         locked: false,
     };
@@ -118,6 +120,7 @@ fn compile_with(
         *target = c.labels[usize::from(*target)];
     }
     script.names = c.wanted;
+    script.lines = c.lines;
     Ok(script)
 }
 
@@ -187,8 +190,11 @@ struct Compiler<'a> {
     warnings: Vec<Warning>,
     /// What may take a warning back, by its number, in the end.
     doubts: Vec<(usize, Doubt)>,
-    /// The script's text, its includes' too.
+    /// The script's text, its includes' too, and the one's being compiled.
     sources: String,
+    source: String,
+    /// See [`Script::lines`].
+    lines: Vec<Line>,
     /// The section being compiled, `start`, `event`, and whether the
     /// player's locked in it.
     section: String,
@@ -400,6 +406,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<(), String> {
         let forms = each_row(&read(src)?, self.cards)?;
         self.sources += src;
+        let including = core::mem::replace(&mut self.source, src.to_owned());
         let defs = Defs {
             consts: self.consts,
             characters: self.characters,
@@ -436,7 +443,7 @@ impl<'a> Compiler<'a> {
                 }
                 let src = std::fs::read_to_string(dir.join(file))
                     .map_err(|e| format!("line {line}: {file}: {e}"))?;
-                let warned = self.warnings.len();
+                let (warned, compiled) = (self.warnings.len(), self.lines.len());
                 self.sections(script, &src, Some(dir), depth + 1)
                     .map_err(|e| format!("{file}: {e}"))?;
                 for warning in &mut self.warnings[warned..] {
@@ -445,6 +452,11 @@ impl<'a> Compiler<'a> {
                         inner => format!("{file}: {inner}"),
                     };
                 }
+                for line in &mut self.lines[compiled..] {
+                    if line.file.is_empty() {
+                        line.file = file.to_owned();
+                    }
+                }
                 continue;
             }
             self.section(script, &expr)?;
@@ -452,6 +464,7 @@ impl<'a> Compiler<'a> {
         if let Some(outer) = outer {
             self.names = outer;
         }
+        self.source = including;
         Ok(())
     }
 
@@ -809,7 +822,31 @@ impl<'a> Compiler<'a> {
         self.labels[usize::from(label)] = self.ops.len() as u16;
     }
 
+    /// Compiles a command, and notes where it begins: with what's in it, if
+    /// it has no op of its own before that.
     fn stmt(&mut self, expr: &Expr) -> Result<(), String> {
+        let op = self.ops.len();
+        self.command(expr)?;
+        let i = self.lines.partition_point(|line| line.op < op);
+        if self.ops.len() > op && self.lines.get(i).is_none_or(|line| line.op != op) {
+            let at = expr.pos();
+            let row = self.source.lines().nth(at.line.saturating_sub(1));
+            let rest = row.unwrap_or_default().chars();
+            let rest: String = rest.skip(at.column.saturating_sub(1)).collect();
+            // Only the command, if it ends there.
+            let text = Some(expr.to_string()).filter(|whole| rest.starts_with(whole));
+            let line = Line {
+                op,
+                file: String::new(),
+                at,
+                text: text.unwrap_or(rest),
+            };
+            self.lines.insert(i, line);
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, expr: &Expr) -> Result<(), String> {
         let (head, args, line) = form(expr)?;
         if self.monster && !MONSTER_COMMANDS.contains(&head) {
             return Err(format!("line {line}: monsters can't ({head} …)"));

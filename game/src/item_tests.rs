@@ -25,15 +25,8 @@ static CHEST_MAP: MapData = MapData {
     npcs: &[NpcDef {
         name: "chest",
         sprite: Sprite::Chest { open: false },
-        poses: None,
-        reflection: None,
         chest: Some(0),
-        opened: None,
-        plot: None,
-        monster: None,
         feet: Point::new(40, 30),
-        level: 0,
-        dir: Dir::Down,
         ops: &[
             Op::JumpIf {
                 flag: 0,
@@ -47,22 +40,10 @@ static CHEST_MAP: MapData = MapData {
             Op::Say("It's empty."),
             Op::End,
         ],
-        start: None,
         talk: Some(0),
-        touch: None,
-        when: None,
-        unless: None,
-        defeated: None,
-        reach: 0,
-        ambush: false,
-        random: false,
-        push: false,
-        secret: false,
-        twinkle: false,
         a: "TALK",
         y: "USE",
-        events: &[],
-        away: None,
+        ..NpcDef::PROBE
     }],
     ..BARE
 };

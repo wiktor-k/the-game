@@ -946,7 +946,7 @@ pub fn convert_npc(
         Some(path) => format!("{}: {e}", path.display()),
         None => e,
     };
-    let script = ctx
+    let mut script = ctx
         .compile_with(&source, Some(dir), &props)
         .map_err(named)?;
     props::check(&object.properties, props::NPC, &script.props)?;
@@ -956,6 +956,7 @@ pub fn convert_npc(
         None => format!("{}.tmx, {}'s script", ctx.map, object.name),
     };
     ctx.warn(&here, &script);
+    script.set_files(&here, dir);
     // Its tests, each once, on its map if it names one, else the first.
     let defs = script::Defs {
         consts: &ctx.consts,
@@ -1697,6 +1698,7 @@ pub fn npc_def(
         face: ctx.face(object),
     };
     let ops = ops_code(script, ctx, &giver);
+    let lines = lines_code(script, &format!("{}.tmx, {name}", ctx.map));
     // What the buttons do at it, unless its script says.
     let has = |keys: &[&str]| keys.iter().any(|&key| object.properties.contains_key(key));
     let does = |op: script::Op| script.ops.contains(&op);
@@ -1714,7 +1716,7 @@ pub fn npc_def(
     Ok(format!(
         "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, reflection: {reflection}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
-         dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
+         dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
          push: {push}, secret: {secret}, twinkle: {twinkle}, a: {interact:?}, y: {cast:?} }}",
         ops.join(", "),
@@ -1729,10 +1731,11 @@ pub fn npc_def(
 /// start screen's.
 pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> String {
     let ops = ops_code(script, ctx, &Giver::default()).join(", ");
+    let lines = lines_code(script, &format!("{}.tmx, {name}", ctx.map));
     format!(
         "NpcDef {{ name: {name:?}, sprite: Sprite::Hidden(Size::zero()), poses: None, reflection: None, chest: None, \
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
-         ops: &[{ops}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
+         ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
          push: false, secret: false, twinkle: false, a: \"\", y: \"\" }}",
         script.start, script.talk, script.touch, script.events,
@@ -1750,6 +1753,23 @@ pub fn capital(name: &str) -> String {
 /// A favour's name in code, for `(done id)`.
 pub fn errand_name(id: &str) -> String {
     format!("ERRAND_{}", id.to_uppercase().replace('-', "_"))
+}
+
+/// Which line of a script begins at which op, as `NpcDef`'s field for dev
+/// builds: the script's own are in `file`, or the one it was written in.
+pub fn lines_code(script: &script::Script, file: &str) -> String {
+    let lines: Vec<String> = (script.lines.iter())
+        .map(|line| {
+            let file = Some(line.file.as_str())
+                .filter(|f| !f.is_empty())
+                .unwrap_or(file);
+            format!(
+                "({}, crate::trace::Line {{ file: {file:?}, line: {}, text: {:?} }})",
+                line.op, line.at.line, line.text
+            )
+        })
+        .collect();
+    format!("#[cfg(debug_assertions)] lines: &[{}],", lines.join(", "))
 }
 
 /// A script's ops as code, what they name numbered: warps, resolved once

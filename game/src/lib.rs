@@ -69,6 +69,8 @@ mod sweep;
 #[cfg(test)]
 mod tests;
 mod title;
+#[cfg(debug_assertions)]
+pub mod trace;
 mod ui;
 mod unseen;
 mod update;
@@ -330,6 +332,9 @@ pub struct Game {
     audio: heapless::Vec<AudioEvent, 8>,
     /// What scripts trapped, see [`Game::take_traps`].
     traps: heapless::Vec<&'static str, 4>,
+    /// The scripts followed, see [`Game::trace`].
+    #[cfg(debug_assertions)]
+    trace: trace::Trace,
     /// What was noted for the console, see [`Game::take_logs`].
     logs: heapless::Vec<Log, 4>,
     /// Music track playing.
@@ -578,6 +583,8 @@ impl Game {
             rng: 0x2545_f491,
             audio: heapless::Vec::new(),
             traps: heapless::Vec::new(),
+            #[cfg(debug_assertions)]
+            trace: trace::Trace::OFF,
             logs: heapless::Vec::new(),
             music: None,
             scale: DEFAULT_SCALE,
@@ -708,6 +715,8 @@ impl Game {
         let mut events = heapless::Vec::new();
         let acting: heapless::Vec<&'static str, MAX_NPCS> =
             self.npcs.iter().filter_map(Npc::acting).collect();
+        #[cfg(debug_assertions)]
+        self.trace.update();
         let calm = self.calm();
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
@@ -729,6 +738,8 @@ impl Game {
                 bench: &mut self.bench,
                 sounds: &mut sounds,
                 traps: &mut self.traps,
+                #[cfg(debug_assertions)]
+                trace: &mut self.trace,
                 logs: &mut self.logs,
                 shop: &mut self.shop,
                 giving: &mut self.giving,

@@ -370,6 +370,16 @@ impl Npc {
                 Waits::Still => break,
                 Waits::Next => continue,
             }
+            #[cfg(debug_assertions)]
+            if world.trace.stops(
+                (me, self.def.name),
+                thread.pc,
+                self.talk.is_none(),
+                self.def.lines,
+            ) {
+                thread.wait = Wait::Ready;
+                break;
+            }
             thread.wait = Wait::Ready;
             let op = self.def.ops[usize::from(thread.pc)];
             thread.pc += 1;

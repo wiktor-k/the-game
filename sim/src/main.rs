@@ -15,6 +15,13 @@
 //! recorded too, it goes on.
 //! `--from save.bin` goes on from a save at once; saves made then aren't
 //! kept (`just play` uses it, to play from where a script's test sets out).
+//!
+//! `--trace file.lisp` prints each line of the scripts as it runs, those
+//! NPCs do by themselves, `(on start …)`, only in that file; P pauses and
+//! goes on, N goes on to the next line. Not in release builds.
+
+#[cfg(debug_assertions)]
+mod follow;
 
 use std::{
     fs,
@@ -54,6 +61,9 @@ fn main() {
     let size = recording.size();
     let mut recorder = (options.record).map(|file| Recorder { file, recording });
 
+    #[cfg(debug_assertions)]
+    let mut follow = (options.trace).map(|file| follow::Follow::new(&mut game, file));
+
     let mut display = SimulatorDisplay::<Rgb565>::new(size);
     let settings = OutputSettingsBuilder::new().scale(2).build();
     let mut window = Window::new("StarCube", &settings);
@@ -72,6 +82,11 @@ fn main() {
             pad.read(&mut input);
         }
         while next_tick <= Instant::now() {
+            #[cfg(debug_assertions)]
+            if follow.as_ref().is_some_and(|follow| follow.holds(&game)) {
+                next_tick = Instant::now();
+                break;
+            }
             if let Some(recorder) = &mut recorder {
                 recorder.recording.push(input);
             }
@@ -92,6 +107,10 @@ fn main() {
             for log in game.take_logs() {
                 eprintln!("log: {log}");
             }
+            #[cfg(debug_assertions)]
+            if let Some(follow) = &follow {
+                follow.show(&mut game);
+            }
             next_tick += tick;
         }
         game.draw(&mut display).unwrap();
@@ -104,7 +123,13 @@ fn main() {
                     keycode: Keycode::Escape,
                     ..
                 } => return,
-                SimulatorEvent::KeyDown { keycode, .. } => set_key(&mut buttons, keycode, true),
+                SimulatorEvent::KeyDown { keycode, .. } => {
+                    #[cfg(debug_assertions)]
+                    if let Some(follow) = &mut follow {
+                        follow.key(&mut game, keycode);
+                    }
+                    set_key(&mut buttons, keycode, true);
+                }
                 SimulatorEvent::KeyUp { keycode, .. } => set_key(&mut buttons, keycode, false),
                 _ => {}
             }
@@ -121,6 +146,9 @@ struct Options {
     to: Option<String>,
     /// A save to go on from.
     from: Option<PathBuf>,
+    /// Follow the scripts, see [`follow`]; with the routines in this file.
+    #[cfg(debug_assertions)]
+    trace: Option<String>,
 }
 
 impl Options {
@@ -131,6 +159,8 @@ impl Options {
             replay: None,
             to: None,
             from: None,
+            #[cfg(debug_assertions)]
+            trace: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -140,6 +170,8 @@ impl Options {
                 "--replay" => options.replay = Some(value().into()),
                 "--to" => options.to = Some(value()),
                 "--from" => options.from = Some(value().into()),
+                #[cfg(debug_assertions)]
+                "--trace" => options.trace = Some(value()),
                 size => {
                     options.size = parse_size(size).expect("expected screen size like 320x240");
                 }
