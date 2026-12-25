@@ -195,7 +195,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
             ));
         }
         // Nobody learns what has no (learn n): it's for monsters.
-        let own = matches!(head, "charge" | "drain");
+        let own = matches!(head, "charge" | "stance" | "drain");
         let learns = |arg: &Expr| matches!(form(arg), Ok(("learn", ..)));
         if own && !args.iter().any(learns) {
             let about = args.len().saturating_sub(1);
@@ -208,6 +208,7 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                  fire, ice, thunder, rock, heal, mirror (n turns), sap (n MP drawn) or \
                  boost (haste, guard, power, regen or focus); (tech id \"Name\" (hit n) (mp n) (learn n) \"About.\"); \
                  (charge id \"Name\" (hit n) (broken what …) (mp n) [(learn n)] \"About.\"); \
+                 (stance id \"Name\" (answer n) (mp n) [(learn n)] \"About.\"); \
                  (double id \"Name\" (of tech spell) (hit n) \"About.\"); \
                  (steal id \"Name\" (mp n) (learn n) \"About.\"); \
                  (drain id \"Name\" (hit n) (mp n) \"About.\"); \
@@ -246,11 +247,15 @@ pub fn skills(src: &str) -> Result<Vec<Skill>, String> {
                 let kind = Kind::Tech(int(n, 1..=999)? as u16, reach.unwrap_or(Reach::One));
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
-            ("drain", [id, name, hit, mp, learn, about]) => {
-                let (("hit", [n], _), ("mp", [mp], _)) = (form(hit)?, form(mp)?) else {
+            (head @ ("drain" | "stance"), [id, name, what, mp, learn, about]) => {
+                let ("mp", [mp], _) = form(mp)? else {
                     return Err(usage());
                 };
-                let kind = Kind::Drain(int(n, 1..=100)? as u16);
+                let kind = match (head, form(what)?) {
+                    ("drain", ("hit", [n], _)) => Kind::Drain(int(n, 1..=100)? as u16),
+                    ("stance", ("answer", [n], _)) => Kind::Stance(int(n, 1..=999)? as u16),
+                    _ => return Err(usage()),
+                };
                 (kind, int(mp, 0..=99)? as u16, learn, id, name, about)
             }
             ("charge", [id, name, hit, broken, mp, learn, about]) => {

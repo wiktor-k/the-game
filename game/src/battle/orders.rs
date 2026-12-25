@@ -224,7 +224,11 @@ impl Battle {
                 skill,
                 member: before,
             } => {
-                let who = ui::step(before, pressed, party.len());
+                // A stance is for themselves alone.
+                let who = match SKILLS[skill].kind {
+                    Kind::Stance(_) => before,
+                    _ => ui::step(before, pressed, party.len()),
+                };
                 if who != before {
                     sound = Some(Sfx::Cursor);
                 }

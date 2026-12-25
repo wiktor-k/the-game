@@ -163,8 +163,7 @@ An action is at someone in the party as usual: a turn's at anyone
 standing, at random; an answer at whoever struck, cast or gave. A last
 word aims it otherwise, for `attack`, `skill` and `use`: `last`, the last of
 the party to strike it, cast at it or steal from it (anyone if nobody has
-yet); `giver`, the last to give it an item; `seen`, the one it stared at
-with `(skill scan)`; `random`, anyone. Healing aimed heals that one of the
+yet); `giver`, the last to give it an item; `random`, anyone. Healing aimed heals that one of the
 party instead of its side. A racoon fed food heals whoever fed it:
 
 ```lisp
@@ -172,15 +171,15 @@ party instead of its side. A racoon fed food heals whoever fed it:
 (on turn (attack last))
 ```
 
-A charge, broken by ice:
+A flag of its own, for once a battle:
 
 ```lisp
 (on turn
-  (when self:charging (clear self:charging) (say "Smash!") (skill rock))
-  (when (chance 30) (set self:charging) (say "The golem gathers its strength!") (pass))
+  (when (and (hp-below 50) (not self:called))
+    (set self:called)
+    (say "Come, my children!")
+    (summon bat))
   (attack))
-(on cast ice
-  (when self:charging (clear self:charging) (say "The cold breaks its focus!")))
 ```
 
 ## `include`
@@ -1033,15 +1032,12 @@ till its next turn. Names, in the order of the pack's
 (say "Rin: Sh! Somebody's running.")
 ```
 
-A big blow, warned of a turn before, which fire stops:
+A big blow, warned of a turn before:
 
 ```lisp
 (on turn
-  (when self:up (clear self:up) (say "It slams down!") (attack 200))
-  (when (chance 30) (set self:up) (emote alarm) (say "It rears up!") (pass))
+  (when (chance 30) (emote alarm) (say "It rears up!") (skill slam))
   (attack))
-(on cast fire
-  (when self:up (clear self:up) (emote dizzy) (say "It topples over!")))
 ```
 
 ## `notes`
@@ -1450,8 +1446,11 @@ its script uses anywhere, and no others. What each kind does:
 - `steal`: an item from the bag, never a key item, its luck against the
   target's; given back when it's beaten, lost if it flees.
 - `drain`: a bite, half the damage, that heals the monster as much.
-- `scan`: a stare. Whom it's at is ringed in red till the monster aims an
-  action at them, `seen`.
+- A stance (`coil`): it defends, and answers the first strike to land on it
+  before its next turn, no spell.
+- `scan`: a stare. Whom it's at is ringed in red, and its next turn is a blow
+  at them, twice as hard (`STARE` in `battle.rs`), as a charge's, but nothing
+  breaks it.
 - Healing: a hurt one of its side, at random, itself too.
 - `haste`: one of its side not hasted, a friend before itself.
 - `mirror`: a Mirror on itself, its ring showing it, unless it has one; the
@@ -1466,16 +1465,6 @@ A blow warned of, for the party to break or defend against:
 ```lisp
 (on turn
   (when (chance 35) (emote alarm) (say "The bear rears up!") (skill slam))
-  (attack))
-```
-
-A stare, and the blow it warns of:
-
-```lisp
-(on turn
-  (when self:staring (clear self:staring) (attack 200 seen))
-  (when (chance 20) (set self:staring) (skill scan))
-  (when (chance 40) (skill bolt))
   (attack))
 ```
 

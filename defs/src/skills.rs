@@ -30,6 +30,9 @@ pub enum Kind {
         element: Option<Spell>,
         blow: Option<u8>,
     },
+    /// Defending, and answering the first strike to land before their next
+    /// turn with one of so many in a hundred of their attack.
+    Stance(u16),
     /// A barrier on one of the party for so many of their turns: spells cast
     /// at them bounce back to the caster. Ice magic.
     Mirror(u8),

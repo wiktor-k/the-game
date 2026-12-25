@@ -62,6 +62,8 @@
 ;   more commands, here and anywhere in a monster's script: (end-battle),
 ;   the battle's over, nobody won; (trigger name), once it's over every NPC
 ;   on the map with an (on event name …) runs it.
+; - (dreads ice): optional, an element whose status always sticks to it, once
+;   a spell of it hurts: slow, for ice.
 ; - (immune fire) or (absorb fire): optional, nothing or HP from that
 ;   element (fire, ice, thunder or rock); the opposite one (fire and ice,
 ;   thunder and rock) does it twice the damage, or three times if it absorbs.
@@ -75,8 +77,9 @@
 ; learnt, for no MP, and their next turn as far away as its rank: a spell, a
 ; technique, a charge, held back till that turn, steal, an item from the bag
 ; (never a key item, its luck against the target's), given back when it's
-; beaten, lost if it flees, drain, or scan, a stare at someone, ringed in
-; red till its next blow at them. Healing goes to a hurt one of its side,
+; beaten, lost if it flees, drain, a stance, or scan, a stare at someone,
+; ringed in red: its next turn is a blow at them, twice as hard. Healing goes
+; to a hurt one of its side,
 ; itself too, Haste to one not hasted, a friend first, a Mirror on itself;
 ; with nobody to help, the script goes on. Those it uses here are the ones
 ; it knows when its card calls it. (defend), bracing itself, ringed in blue:
@@ -84,8 +87,7 @@
 ; nothing; (revive), bringing the fallen others back, if there are any, else
 ; the script goes on; (pass), nothing this turn. A last word aims attack
 ; and skill: last (the last to attack it), giver (the last to give it an
-; item), seen (the one it stared at) or random; (skill heal giver) heals
-; that one of the party.
+; item) or random; (skill heal giver) heals that one of the party.
 ; (hurt id n), not an action: monster id in the battle loses n HP, where
 ; (damage) in (on hit …) or (on hurt …) is the blow's damage.
 ; (become id), turning into that monster, keeping its share of HP, or
@@ -134,11 +136,8 @@
   (anim bite)
   (routine (wander 4) (wait 30) (wander 4) (wait 60) (one-of (doze 240) (eat 180) (wait 60)))
   (on turn
-    (when self:coiled (clear self:coiled) (attack))
-    (when (chance 35) (set self:coiled) (emote dots) (say "The snake coils up and waits.") (defend))
+    (when (chance 35) (emote dots) (say "The snake coils up and waits.") (skill coil))
     (attack))
-  (on hit
-    (when self:coiled (clear self:coiled) (say "Just what it waited for!") (attack 150)))
   (on dead (drop question-seed 1) (drop snake-card 4) (drop ice-scroll 5) (drop life-scroll 6) (drop yakitori 20) (drop apple 50)))
 (monster skull "Skull" "Skull" (hp 60) (attack 15) (defense 8) (speed 8) (ap 24) (gold 12)
   (about "Old bones that throw rocks.")
@@ -242,10 +241,8 @@
   (anim dart)
   (sight 2)
   (routine (wander 4) (wait 15) (wander 4) (wait 15) (one-of (doze 180) (wait 40)))
-  (on turn
-    (when self:cold (clear self:cold) (say "The lizard's too cold to move.") (pass))
-    (attack last))
-  (on cast ice (set self:cold))
+  (dreads ice)
+  (on turn (attack last))
   (on dead (drop question-seed 1) (drop fire-scroll 6) (drop dash-scroll 8) (drop yakitori 25) (drop apple 40)))
 ; The Pilgrims' Way's, in the snow.
 ; Frost is a cold flame: ice feeds it, fire hurts it three times over; its
@@ -267,7 +264,7 @@
   (on turn
     (when (= (% (turn) 3) 1) (emote alarm) (say "It lifts both fists!") (skill two-fists))
     (attack))
-  (on dead (drop question-seed 1) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
+  (on dead (drop question-seed 1) (drop yeti-card 5) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
 ; Weak ones, for their cards. In Shiohama's first warehouse, after the rice:
 ; mice go for anyone.
 (monster mouse "Mouse" "Mouse" (hp 16) (attack 7) (defense 2) (speed 18) (ap 4) (gold 2)
@@ -291,15 +288,14 @@
   (routine (wait 150) (wander 3) (wait 60) (wander 3))
   (on turn (when (chance 25) (skill haste)))
   (on dead (drop question-seed 1) (drop owl-card 5) (drop mind-scroll 8) (drop egg 20)))
-; An eye stares at someone, and the turn after strikes them twice as hard.
+; An eye stares at someone, and the turn after strikes them hard.
 (monster eye "Eye" "Eye" (hp 40) (attack 16) (defense 4) (speed 12) (ap 34) (gold 20)
   (about "Frail, but what it sees, it strikes.")
   (sight 2)
   (routine (face left) (wait 90) (face right) (wait 90) (face down) (wait 60))
   (immune thunder)
   (on turn
-    (when self:staring (clear self:staring) (attack 200 seen))
-    (when (chance 20) (set self:staring) (skill scan))
+    (when (chance 20) (skill scan))
     (when (chance 10) (skill sap))
     (when (chance 60) (skill bolt))
     (attack))

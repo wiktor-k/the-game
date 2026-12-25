@@ -936,6 +936,9 @@ fn charges() {
     for wrong in ["rock fire", "8 9", "mud", "0"] {
         assert!(charge(wrong, "").is_err(), "{wrong}");
     }
+    let coil = r#"(stance s "S" (answer 150) (mp 3) (rank 2) "S.")"#;
+    assert_eq!(skills(coil).unwrap()[0].kind, Kind::Stance(150));
+    assert!(skills(r#"(stance s "S" (hit 150) (mp 3) "S.")"#).is_err());
     let strike = r#"(tech t "T" (hit 1) (mp 1) "T.")"#;
     assert!(skills(strike).is_err(), "a technique is learnt");
 }
@@ -1168,6 +1171,10 @@ fn character_list() {
     );
     let snake = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts poison 25))"#);
     assert_eq!(snake.unwrap()[0].inflicts, Some((Status::Poison, 25)));
+    let cold = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (dreads ice))"#);
+    assert_eq!(cold.unwrap()[0].dreads, Some(Spell::Ice));
+    let mud = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (dreads mud))"#);
+    assert!(mud.unwrap_err().contains("fire, ice"));
     let odd = monsters_of(r#"(monster x "X" "X" (hp 1) (speed 1) (inflicts envy 25))"#);
     assert!(odd.unwrap_err().contains("poison"));
     let src = r#"(monster b "B" "B" (hp 9) (speed 1) (music "Fight") (boss)

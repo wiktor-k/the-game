@@ -294,7 +294,6 @@ impl Battle {
         let aimed = aim.map(|aim| match aim {
             Aimed::Last => self.enemies[e].last.map(usize::from),
             Aimed::Giver => self.enemies[e].giver.map(usize::from),
-            Aimed::Seen => self.enemies[e].seen.take().map(usize::from),
             Aimed::Random => None,
         });
         let target = aimed.unwrap_or(target);
@@ -484,6 +483,10 @@ impl Battle {
                 self.enemies[e].mirror = turns;
                 return self.stage(anim, who, who, Impact::Aid);
             }
+            Kind::Stance(answer) => {
+                self.brace(who, skill, answer);
+                return self.stage(anim, who, who, Impact::Aid);
+            }
             // Held back: whom it's at isn't known till it lands.
             Kind::Charge { hit, .. } => {
                 self.held[Self::slot(who)] = Some(Held {
@@ -521,9 +524,13 @@ impl Battle {
                 };
                 self.stage(anim, who, at, steal)
             }
-            // A stare: whom its next blow is for, see [`Aimed::Seen`].
+            // A stare, and a blow held back for whoever it's at.
             Kind::Scan => {
-                self.enemies[e].seen = Some(target as u8);
+                self.held[Self::slot(who)] = Some(Held {
+                    skill,
+                    power: STARE,
+                    at: Some(target),
+                });
                 self.stage(ANIM_STARE, who, at, Impact::Aid)
             }
             Kind::Drain(hit) => {
@@ -663,7 +670,7 @@ impl Battle {
         let share = u32::from(enemy.hp) * u32::from(def.hp) / u32::from(enemy.max_hp.max(1));
         enemy.hp = if full { def.hp } else { (share as u16).max(1) };
         (enemy.def, enemy.max_hp, enemy.sprite) = (def, def.hp, def.sprite);
-        (enemy.flags, enemy.turns, enemy.seen) = (0, 0, None);
+        (enemy.flags, enemy.turns) = (0, 0);
         enemy.steals = def.steals.iter().copied().take(MAX_STEALS).collect();
         npcs[enemy.npc].actor.sprite = def.sprite;
         self.cure(Fighter::Enemy(e));

@@ -570,14 +570,12 @@ impl Cmp {
 }
 
 /// Whom a monster's action is at, instead of as usual: the last of the
-/// party to attack it, the last to give it an item, the one it stared at
-/// with Scan, or anyone.
+/// party to attack it, the last to give it an item, or anyone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
 pub enum Aim {
     Last,
     Giver,
-    Seen,
     Random,
 }
 
@@ -586,7 +584,6 @@ impl Aim {
         match name {
             "last" => Some(Aim::Last),
             "giver" => Some(Aim::Giver),
-            "seen" => Some(Aim::Seen),
             "random" => Some(Aim::Random),
             _ => None,
         }

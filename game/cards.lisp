@@ -143,9 +143,9 @@
   (card cat-card "Cat" "Actor/Animal/Cat/SpriteSheet.png" (strength 2) (arrows n ne e w nw)
     "It was never near the fish."
     (becomes shrimp shrimp))
-  (card parrot-card "Parrot" "Actor/Animal/Parrot/SpriteSheetRed.png" (strength 3) (arrows n ne se sw nw)
-    "Says everything twice. Everything twice."
-    (becomes cookie cookie))
+  (card yeti-card "Yeti" "Grey Trex" (strength 6) (arrows e s w)
+    "Asleep most of the year. The rest is short."
+    (becomes hot-pot honey) (calls yeti))
   (card frost-card "Frost" "Flam2" (strength 5) (arrows ne se sw nw)
     "Burns blue, burns cold. Feeds on ice."
     (becomes ice-scroll spring-water) (calls frost))
@@ -154,8 +154,12 @@
     unique
     (becomes ore ore)))
 
-; Only ever won: the Cups' prizes, and off people in Shiohama.
+; Shiohama's: the ship's parrot, and those only ever won, the Cups' prizes
+; and off people there.
 (row prize (scales 66)
+  (card parrot-card "Parrot" "Actor/Animal/Parrot/SpriteSheetRed.png" (strength 3) (arrows n ne se sw nw)
+    "Says everything twice. Everything twice."
+    (becomes cookie cookie))
   (card ryujin-card "Ryujin" "Ryujin" (strength 10) (arrows n ne e se sw w nw)
     "King under the sea. Whoever wins the Shio Cup holds it, and there's only the one."
     unique

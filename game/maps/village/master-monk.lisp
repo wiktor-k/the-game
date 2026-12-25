@@ -20,10 +20,12 @@
           (set got-draw-scroll))
         ; Then what she's worst at.
         (if (and (in-party rin) shrine-sumire (not got-still-scroll))
-          (once got-still-scroll
+          (do
+            (lock)
             (say "Rin. You still can't wait." "This one is nothing but waiting.")
             (say "Rin: ...How long?" "Master: You'll know.")
-            (give still-scroll))
+            (give still-scroll)
+            (set got-still-scroll))
           (say "Rin still drops her left hand when she's winning. Stand on that side of her.")))))
 
 ; Songs played nearby.

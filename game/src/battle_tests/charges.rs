@@ -1,5 +1,5 @@
 //! Blows held back till the next turn: who lands them, on whom, and what
-//! breaks them.
+//! breaks them; and stances, answering a strike.
 
 use super::*;
 use crate::{battle::MonsterDef, npc::Op};
@@ -141,4 +141,76 @@ fn the_partys_own() {
     let mut game = start(Op::Attack(100));
     fight_until(&mut game, &[], |game| game.party[0].hp < 999);
     assert!(!holding(&game, HERO), "kept");
+}
+
+/// In a stance a monster takes less, and answers the first strike with a
+/// harder one of its own, not the next, nor a spell; over by its next turn.
+#[test]
+fn a_stance_answers_once() {
+    let stance = |&s: &usize| matches!(assets::SKILLS[s].kind, Kind::Stance(_));
+    let skill = (0..assets::SKILL_COUNT).find(stance).unwrap();
+    let Kind::Stance(answer) = assets::SKILLS[skill].kind else {
+        panic!()
+    };
+    // Slow, so the Hero has turns before its next.
+    let start = || {
+        let mut game = against(Op::Skill(skill as u16));
+        fight_until(&mut game, &DEFEND, |game| holding(game, FOE));
+        let battle = game.battle.as_mut().unwrap();
+        assert_eq!(battle.rings(FOE).len(), 2);
+        battle.set_wait(FOE, 99999);
+        game.party[0].attack = 1;
+        game
+    };
+    let mut game = start();
+    fight_until(&mut game, &[A, A], |game| game.party[0].hp < 999);
+    let least = 20 * answer / 100;
+    let lost = 999 - game.party[0].hp;
+    assert!((least..=least * 3 / 2).contains(&lost), "{lost}");
+    assert!(!holding(&game, FOE));
+    // Once.
+    let (hp, foe) = (game.party[0].hp, game.battle.as_ref().unwrap().enemy_hp(0));
+    fight_until(&mut game, &[A, A], |game| {
+        let battle = game.battle.as_ref().unwrap();
+        battle.enemy_hp(0) < foe && battle.commanding()
+    });
+    assert_eq!(game.party[0].hp, hp);
+    // A spell goes unanswered.
+    let mut game = start();
+    let fire = skill_index("fire");
+    game.party[0].learnt[fire] = 1;
+    let battle = game.battle.as_mut().unwrap();
+    battle.try_cast(&mut game.party, 0, fire, FOE);
+    fight_until(&mut game, &[], |game| {
+        let battle = game.battle.as_ref().unwrap();
+        battle.enemy_hp(0) < 999 && battle.commanding()
+    });
+    assert_eq!(game.party[0].hp, 999);
+    assert!(holding(&game, FOE));
+}
+
+/// One of the party in a stance: for themselves alone, and a monster's
+/// strike is answered.
+#[test]
+fn the_partys_stance() {
+    let stance = |&s: &usize| matches!(assets::SKILLS[s].kind, Kind::Stance(_));
+    let skill = (0..assets::SKILL_COUNT).find(stance).unwrap();
+    let mut game = against(Op::Attack(100));
+    let _ = game.party.push(Stats::new(1));
+    // Fallen, so it's the Hero who's struck.
+    game.party[1].hp = 0;
+    fight_until(&mut game, &DEFEND, |game| {
+        game.battle.as_ref().unwrap().commanding()
+    });
+    game.party[0].learnt[skill] = 1;
+    let battle = game.battle.as_mut().unwrap();
+    battle.choose(battle::Choice::Skill(skill, HERO));
+    press_all(&mut game, &[DOWN, A]);
+    assert!(holding(&game, HERO));
+    // Struck before the next turn.
+    game.battle.as_mut().unwrap().set_wait(HERO, 99999);
+    fight_until(&mut game, &[], |game| {
+        game.battle.as_ref().unwrap().enemy_hp(0) < 999
+    });
+    assert!(!holding(&game, HERO));
 }

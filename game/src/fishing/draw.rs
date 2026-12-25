@@ -162,7 +162,7 @@ impl Fishing {
             d.draw_iter(drops)?;
         }
         if let Some(bubble) = bubble {
-            bubble.draw_all(d, over_head(bubble.size()))?;
+            ui::bubble(d, bubble, px + crate::scene::CROWN)?;
         }
         Ok(())
     }

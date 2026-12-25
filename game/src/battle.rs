@@ -73,6 +73,8 @@ pub struct MonsterDef {
     pub boss: bool,
     /// What it makes of an element; its opposite does it more harm.
     pub element: Option<(Affinity, Spell)>,
+    /// The element whose status always sticks to it.
+    pub dreads: Option<Spell>,
     /// What its strikes leave on whoever they hurt, so many in a hundred.
     pub inflicts: Option<(Status, u8)>,
     /// How it looks as a rare kind come instead of a usual one.
@@ -122,6 +124,7 @@ impl MonsterDef {
         match SKILLS[skill].kind {
             Kind::Sap(_) => self.sap_anim,
             Kind::Drain(_) => self.drain_anim,
+            Kind::Scan => self.anim,
             Kind::Charge { .. } => SKILLS[skill].anim.unwrap_or(self.anim),
             _ => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
         }
@@ -240,6 +243,8 @@ const MIRROR_RING: Rgb565 = Rgb565::new(31, 63, 31);
 const HELD_RING: Rgb565 = Rgb565::new(31, 44, 2);
 /// The ring around someone a monster stares at.
 const STARED_RING: Rgb565 = Rgb565::new(31, 14, 6);
+/// How hard the blow after a monster's stare is, in a hundred of its attack.
+const STARE: u16 = 200;
 /// What casting a Mirror teaches of it.
 const MIRROR_PRACTICE: u16 = 20;
 /// How many more of the eater's turns a dish's boost lasts, or a spell's.
@@ -351,11 +356,9 @@ struct Enemy {
     down: bool,
     /// Its own flags, `self:name` in its script, a bit each.
     flags: u8,
-    /// The last of the party to attack it, and to give it an item; and the
-    /// one it stares at, its next blow meant for them.
+    /// The last of the party to attack it, and to give it an item.
     last: Option<u8>,
     giver: Option<u8>,
-    seen: Option<u8>,
     /// Turned into its card: no AP, gold or drops.
     captured: bool,
     /// Its turns so far, `(turn)` in its script.
@@ -393,7 +396,6 @@ impl Enemy {
             turns: 0,
             last: None,
             giver: None,
-            seen: None,
             captured: false,
             weak: false,
             hit: 0,
@@ -861,8 +863,9 @@ pub struct Battle {
     shake: u16,
     /// Counts up every tick, for what blinks.
     tick: u16,
-    /// Blows held back, to land on the next turn of whoever does: see
-    /// [`Battle::release`].
+    /// Blows held back, to land on the next turn of whoever does, see
+    /// [`Battle::release`]; or in a stance, till then, on whoever strikes
+    /// them first.
     held: [Option<Held>; FIGHTERS],
     /// Those defending, a bit each by [`Battle::slot`]: twice the defense
     /// until their next turn.

@@ -105,6 +105,10 @@ impl Battle {
                 });
                 self.begin(ANIM_CHARGE, who, who, Impact::Aid)
             }
+            (Kind::Stance(_), Fighter::Party(m)) => {
+                self.brace(target, skill, power);
+                self.help(anim, target, 1 << m, Impact::Aid)
+            }
             // At a line or a zone of them, one after another.
             (Kind::Tech(_, reach), Fighter::Enemy(e)) => {
                 let at = self.reached(member, reach, e);
@@ -175,41 +179,70 @@ impl Battle {
         }
     }
 
+    /// `who` defends, and answers the first strike to land on them till
+    /// their next turn, as hard as `power` in a hundred of their attack.
+    pub(super) fn brace(&mut self, who: Fighter, skill: usize, power: u16) {
+        self.guarding |= 1 << Self::slot(who);
+        let at = None;
+        self.held[Self::slot(who)] = Some(Held { skill, power, at });
+    }
+
+    /// What `who` holds back in a stance, if they are in one: no more.
+    pub(super) fn unbrace(&mut self, who: Fighter) -> Option<Held> {
+        let stance = |held: &mut Held| matches!(SKILLS[held.skill].kind, Kind::Stance(_));
+        self.held[Self::slot(who)].take_if(stance)
+    }
+
     /// The blow `who` holds back lands, on whom it's for or, them gone,
-    /// anyone; no harder than any other on whoever defends.
+    /// anyone.
     pub(super) fn release(&mut self, who: Fighter, party: &Party) -> Option<Sfx> {
-        let Held { skill, power, at } = self.held[Self::slot(who)].take()?;
-        let (target, attack, anim) = match who {
+        let held = self.held[Self::slot(who)].take()?;
+        let target = match who {
             Fighter::Party(m) => {
-                self.practising = Some((m, skill));
-                let at = at.filter(|&e| self.targets().any(|t| t == e));
-                let at = at.or_else(|| self.targets().next());
-                let anim = match party[m].monster() {
-                    Some(def) => def.skill_anim(skill),
-                    None => SKILLS[skill].anim.unwrap_or(ANIM_SLASH),
-                };
-                (at.map(Fighter::Enemy), self.attack(m, party), anim)
+                self.practising = Some((m, held.skill));
+                let at = held.at.filter(|&e| self.targets().any(|t| t == e));
+                at.or_else(|| self.targets().next()).map(Fighter::Enemy)
             }
-            Fighter::Enemy(e) => {
-                let def = self.enemies[e].def;
-                let at = self.someone(at, party).map(Fighter::Party);
-                (at, def.attack, def.skill_anim(skill))
-            }
+            Fighter::Enemy(_) => self.someone(held.at, party).map(Fighter::Party),
         };
-        let Some(target) = target else {
-            self.phase = self.after_act();
-            return None;
+        let (phase, sound) = match target {
+            Some(target) => self.strike_with(who, held, target, party),
+            None => (self.after_act(), None),
+        };
+        self.phase = phase;
+        sound
+    }
+
+    /// `who` strikes `target` with a blow `held` back: no harder than any
+    /// other on whoever defends.
+    pub(super) fn strike_with(
+        &mut self,
+        who: Fighter,
+        held: Held,
+        target: Fighter,
+        party: &Party,
+    ) -> (Phase, Option<Sfx>) {
+        let (attack, monster) = match who {
+            Fighter::Party(m) => (self.attack(m, party), party[m].monster()),
+            Fighter::Enemy(e) => (self.enemies[e].def.attack, Some(self.enemies[e].def)),
+        };
+        // A stance's answer is a plain strike.
+        let anim = match (monster, SKILLS[held.skill].kind) {
+            (Some(def), Kind::Stance(_)) => def.anim,
+            (Some(def), _) => def.skill_anim(held.skill),
+            (None, Kind::Stance(_)) => ANIM_SLASH,
+            (None, _) => SKILLS[held.skill].anim.unwrap_or(ANIM_SLASH),
         };
         let defense = match target {
             Fighter::Party(m) => self.party_defense(m, party),
             Fighter::Enemy(e) => self.defense(e),
         };
         let power = match self.guards(target) {
-            true => power.min(100),
-            false => power,
+            true => held.power.min(100),
+            false => held.power,
         };
         let damage = self.damage(harder(attack, power), defense);
-        self.begin(anim, who, target, Impact::strike(damage))
+        self.stage(anim, who, target, Impact::strike(damage))
     }
 
     /// `target` was hurt for `damage`, by a spell of `element` or a blow:
@@ -224,13 +257,9 @@ impl Battle {
         let Some(held) = self.held[Self::slot(target)] else {
             return;
         };
-        let Kind::Charge {
-            element: breaks,
-            blow,
-            ..
-        } = SKILLS[held.skill].kind
-        else {
-            return;
+        let (breaks, blow) = match SKILLS[held.skill].kind {
+            Kind::Charge { element, blow, .. } => (element, blow),
+            _ => (None, None),
         };
         let most = match target {
             Fighter::Party(m) => party[m].most_hp(),

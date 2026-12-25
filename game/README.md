@@ -400,6 +400,7 @@ techniques always land. Monsters' HP at the start of a battle and spells' damage
 `SPREAD` (10%) either way; hits already vary with attack.
 
 A spell that hurts someone may leave a status for some of their turns
+(always, a monster's that `(dreads …)` its element)
 (`battle/statuses.rs`), on the party as on monsters, shown by a blinking
 ring around them and a bubble on their turns; never on a boss. The
 chance is `STATUS_CHANCE` (20%) in `game/src/battle.rs`, or
@@ -584,6 +585,12 @@ hurt by a spell of `broken`'s element, or a blow taking so many in a hundred
 of their most HP (rounded up, so 1 is any), loses it, a dizzy bubble showing
 (`Battle::jolt`). The Still Scroll teaches one, only to Rin; those without
 `(learn n)` no scroll does: they're for monsters, called ones too.
+
+A stance, `(stance id "Name" (answer n) (mp n) "About.")`, is for themselves
+alone: they defend, and the first strike to land on them before their next
+turn (an Attack, or a technique at one of them; no spell) is answered with a
+plain one, n in a hundred of their attack. No scroll teaches the one there
+is, the snake's Coil.
 
 Drain, `(drain id "Name" (hit n) (mp n) "About.")`, is for monsters, called
 ones too: no scroll teaches it. A bite, n in a hundred of a plain strike,

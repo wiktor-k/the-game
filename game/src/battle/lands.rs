@@ -388,6 +388,16 @@ impl Battle {
                     None => (self.fell(e), Some(Sfx::Defeat)),
                 }
             }
+            // In a stance: answered, once.
+            _ if blow == Blow::Landed
+                && self.alive(who, party)
+                && let Some(held) = self.unbrace(target) =>
+            {
+                if let (Fighter::Party(m), Fighter::Enemy(e)) = (who, target) {
+                    self.enemies[e].last = Some(m as u8);
+                }
+                self.strike_with(target, held, who, party)
+            }
             (Fighter::Enemy(e), Fighter::Party(m))
                 if blow == Blow::Landed
                     && party[m].hp > 0
@@ -513,7 +523,8 @@ impl Battle {
         let mastered = self
             .practising
             .is_some_and(|(m, skill)| party[m].mastered(skill) || party[m].starred(skill));
-        if self.status_sticks(mastered) {
+        let dreads = self.enemies[e].def.dreads == Some(spell);
+        if dreads || self.status_sticks(mastered) {
             self.afflict(target, statuses::left_by(spell));
         }
     }

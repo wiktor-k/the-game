@@ -132,8 +132,8 @@ impl Battle {
     pub(crate) fn rings(&self, who: Fighter) -> heapless::Vec<Rgb565, 5> {
         let (mirror, own) = match who {
             Fighter::Party(m) => {
-                let stares = |e: &Enemy| e.hp > 0 && e.seen == Some(m as u8);
-                let stared = self.enemies.iter().any(stares);
+                let stared = (self.held[MAX_PARTY..].iter().flatten())
+                    .any(|held| SKILLS[held.skill].kind == Kind::Scan && held.at == Some(m));
                 (self.mirrors[m], stared.then_some(STARED_RING))
             }
             Fighter::Enemy(e) => {

@@ -398,6 +398,7 @@ impl Stats {
                 | Kind::Steal
                 | Kind::Drain(_)
                 | Kind::Charge { .. }
+                | Kind::Stance(_)
                 | Kind::Scan
                 | Kind::Card
                 | Kind::Redeem { .. }
@@ -710,6 +711,7 @@ impl Stats {
             | Kind::Tech(n, _)
             | Kind::Sap(n)
             | Kind::Drain(n)
+            | Kind::Stance(n)
             | Kind::Charge { hit: n, .. } => n,
             Kind::Double { hit: n, .. } | Kind::Gain(_, n) => n,
             Kind::Steal
@@ -793,7 +795,12 @@ pub fn scroll_of(skill: usize) -> usize {
 
 /// Whether `skill` is cast at one of the party: healing, or a Mirror.
 pub fn on_party(skill: usize) -> bool {
-    heals(skill) || mends(skill) || matches!(SKILLS[skill].kind, Kind::Mirror(_) | Kind::Boost(_))
+    heals(skill)
+        || mends(skill)
+        || matches!(
+            SKILLS[skill].kind,
+            Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_)
+        )
 }
 
 /// Whether `skill` is a double technique healing the party, in battle.

@@ -210,6 +210,7 @@ pub fn casts(
                     kind,
                     Kind::Tech(..)
                         | Kind::Charge { .. }
+                        | Kind::Stance(_)
                         | Kind::Star { .. }
                         | Kind::Card
                         | Kind::Call

@@ -27,6 +27,9 @@ use crate::{
     spell_fx, ui, weather,
 };
 
+/// The top of a head, where a bubble's tail points, from the top left of
+/// its sprite.
+pub(crate) const CROWN: Point = Point::new(8, -1);
 /// Height the slot screen needs, in game pixels.
 const SLOTS_HEIGHT: u32 = 120;
 const SCALE_LABELS: [&str; 3] = ["1x", "2x", "3x"];
@@ -702,10 +705,8 @@ impl Game {
         // Monsters asleep, a sleepy bubble over each.
         let asleep = |n: &&Npc| n.asleep || n.idle == Some(npc::Idle::Doze);
         for npc in self.npcs.iter().filter(asleep).filter(|n| n.present()) {
-            let sheet = assets::EMOTES[assets::SLEEPY];
-            let size = sheet.size();
-            let at = npc.actor.px() + Point::new(8 - size.width as i32 / 2, -(size.height as i32));
-            sheet.draw_all(&mut world, at)?;
+            let head = npc.actor.px() + CROWN;
+            ui::bubble(&mut world, assets::EMOTES[assets::SLEEPY], head)?;
         }
         for &(who, emote, _) in &self.emotes {
             if let Some(actor) = self.bubbling(who) {
@@ -713,9 +714,7 @@ impl Game {
                     Some(key) => crate::dialogue::KEYS[key],
                     None => assets::EMOTES[usize::from(emote)],
                 };
-                let size = sheet.size();
-                let at = actor.px() + Point::new(8 - size.width as i32 / 2, -(size.height as i32));
-                sheet.draw_all(&mut world, at)?;
+                ui::bubble(&mut world, sheet, actor.px() + CROWN)?;
             }
         }
         if let Some((skill, at, t, _)) = self.spell_fx {

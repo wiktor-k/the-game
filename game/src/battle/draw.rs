@@ -3,6 +3,10 @@
 use super::*;
 use crate::rich;
 
+/// Where a bubble's tail points, on the right of the head, from the top left
+/// of a [`Battle::over`].
+const HEAD: Point = Point::new(12, 2);
+
 /// The colour of a boost's ring around a party member.
 pub(super) fn boost_color(boost: Boost) -> Rgb565 {
     match boost {
@@ -239,6 +243,7 @@ impl Battle {
                     (Kind::Heal(_), _) => write!(second, "Heals {power} HP"),
                     (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
                     (Kind::Charge { .. }, _) => write!(second, "{power}% of a hit, next turn"),
+                    (Kind::Stance(_), _) => write!(second, "Defends, answers at {power}%"),
                     (Kind::Drain(_), _) => write!(second, "{power}% of a hit, as HP"),
                     (Kind::Star { .. }, _) if heals(skill) => {
                         write!(second, "Heals {power} HP each")
@@ -397,24 +402,22 @@ impl Battle {
         for (fx, at, t) in effects {
             fx.draw(d, at, t)?;
         }
-        // A status's bubble, or its own, up and to the right of the head,
-        // out of the numbers' way.
+        // Bubbles, on the right of the head, out of the numbers' way. A
+        // status's, or a monster's own.
         for (e, enemy) in self.enemies.iter().enumerate() {
             let who = Fighter::Enemy(e);
             let own = enemy.emote.map(|n| EMOTES[usize::from(n)]);
             let bubble = self.status_bubble(who).or(own);
             if let Some(bubble) = bubble.filter(|_| enemy.hp > 0) {
-                let at = self.over(who) + Point::new(9, -11);
-                bubble.draw_all(d, at)?;
+                ui::bubble(d, bubble, self.over(who) + HEAD)?;
             }
         }
-        // The party's, or a heart by whoever ate their favorite: beside the
-        // head, as whoever stands above would have it over theirs.
+        // The party's, or a heart by whoever ate their favorite.
         for (m, &heart) in self.hearts.iter().enumerate() {
             let who = Fighter::Party(m);
             let heart = (heart > 0).then_some(&EMOTE_HEART);
             if let Some(bubble) = heart.or(self.status_bubble(who)) {
-                bubble.draw_all(d, self.over(who) + Point::new(13, -2))?;
+                ui::bubble(d, bubble, self.over(who) + HEAD)?;
             }
         }
         Ok(())

@@ -329,6 +329,18 @@ pub fn corners<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
+/// Draws bubble `sheet`, the tip of its tail at `tip`: on the head of whoever
+/// it's for.
+pub fn bubble<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    sheet: &crate::assets::Sheet,
+    tip: Point,
+) -> Result<(), D::Error> {
+    // The tail's in the middle, at the bottom.
+    let (w, h) = (sheet.size().width as i32, sheet.size().height as i32);
+    sheet.draw_all(d, tip - Point::new(w / 2, h - 1))
+}
+
 /// An [`arrow`] for what's chosen, bobbing back and forth: a pixel back,
 /// away from its tip, every other `BOB` ticks.
 pub fn cursor<D: DrawTarget<Color = Rgb565>>(

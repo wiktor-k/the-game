@@ -113,7 +113,8 @@ fn thought_bubble<D: DrawTarget<Color = Rgb565>>(
         }
         false => (area.top_left.y - 8, area.top_left.y - 14),
     };
-    for (at, size) in [(Point::new(x, near), 7), (Point::new(x - 8, far), 4)] {
+    // The smaller one toward the middle of the screen, where they likely are.
+    for (at, size) in [(Point::new(x, near), 7), (Point::new(x + 11, far), 4)] {
         Circle::new(at, size).into_styled(style).draw(d)?;
     }
     Ok(())

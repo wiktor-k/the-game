@@ -159,6 +159,7 @@ impl Battle {
         // moves.
         self.show_status(next);
         self.guarding &= !(1 << slot);
+        self.unbrace(next);
         self.phase = match next {
             Fighter::Party(m) => match self.party_endures(m, party) {
                 true => Phase::Show(SHOW_TICKS),

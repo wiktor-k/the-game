@@ -361,6 +361,12 @@ impl Battle {
         self.wait[Self::slot(who)]
     }
 
+    /// `who`'s next turn this far away from now on.
+    #[cfg(test)]
+    pub fn set_wait(&mut self, who: Fighter, wait: u32) {
+        self.wait[Self::slot(who)] = wait;
+    }
+
     /// The skill of the blow `who` holds back, if they do.
     #[cfg(test)]
     pub fn holding(&self, who: Fighter) -> Option<usize> {

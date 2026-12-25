@@ -106,7 +106,7 @@ impl Anims {
                         For::One
                     }
                     Kind::Double { tech, .. } => reaching(&skills[tech]),
-                    Kind::Mirror(_) | Kind::Boost(_) => For::Show,
+                    Kind::Mirror(_) | Kind::Boost(_) | Kind::Stance(_) => For::Show,
                     _ => reaching(skill),
                 };
                 self.fits(name, what)
@@ -345,6 +345,7 @@ impl Skill {
                 Reach::Shuriken => "shuriken",
                 Reach::Spin => "spin",
             },
+            Kind::Stance(_) => "charge",
             Kind::Steal | Kind::Card => "steal",
             Kind::Drain(_) => "claw",
             Kind::Call => "call",

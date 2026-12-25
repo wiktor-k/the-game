@@ -27,6 +27,7 @@ fn for_monsters(kind: Kind) -> bool {
             | Kind::Steal
             | Kind::Drain(_)
             | Kind::Charge { .. }
+            | Kind::Stance(_)
             | Kind::Scan
     )
 }
@@ -82,7 +83,7 @@ impl Compiler<'_> {
                 if !for_monsters(self.skills[n].kind) {
                     return Err(format!(
                         "line {}: a monster can't use {id}, only spells, techniques, charges, \
-                         Steal, Drain and Scan",
+                         stances, Steal, Drain and Scan",
                         args[0].pos()
                     ));
                 }

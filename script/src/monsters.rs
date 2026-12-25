@@ -39,6 +39,8 @@ pub struct Monster {
     pub boss: bool,
     /// What it makes of an element: `(immune fire)` or `(absorb fire)`.
     pub element: Option<(Affinity, Spell)>,
+    /// The element whose status always sticks to it: `(dreads ice)`.
+    pub dreads: Option<Spell>,
     /// What its strikes leave on whoever they hurt, n in a hundred:
     /// `(inflicts poison n)`.
     pub inflicts: Option<(Status, u8)>,
@@ -118,6 +120,7 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
             about: None,
             boss: false,
             element: None,
+            dreads: None,
             inflicts: None,
             script: Script::default(),
             rare: None,
@@ -216,6 +219,13 @@ pub fn monsters(src: &str, flags: &mut Flags, defs: Defs) -> Result<Vec<Monster>
                         _ => Affinity::Absorb,
                     };
                     m.element = Some((affinity, spell));
+                    continue;
+                }
+                ("dreads", [element], line) => {
+                    m.dreads = Spell::named(symbol(element)?);
+                    if m.dreads.is_none() {
+                        return Err(format!("line {line}: expected fire, ice, thunder or rock"));
+                    }
                     continue;
                 }
                 ("inflicts", [status, n], line) => {

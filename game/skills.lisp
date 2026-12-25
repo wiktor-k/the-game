@@ -73,6 +73,12 @@
 ; - With (learn n), a scroll teaches it; without, it's for monsters, called
 ;   ones too.
 ;
+; (stance id "Name" (answer n) (mp n) "About.")
+; - for themselves alone: they defend, and the first strike to land on them
+;   before their next turn is answered with one of theirs, n in a hundred of
+;   their attack; not a spell, nor what reaches several at once. (learn n) as
+;   for a charge.
+;
 ; (drain id "Name" (hit n) (mp n) "About.")
 ; - a bite: n in a hundred of a plain attack's damage, all of it back as HP.
 ;   No scroll teaches it: it's for monsters, called ones too.
@@ -152,7 +158,8 @@
 (spell haste "Haste" (boost haste) (mp 6) (learn 150) "Leaf magic that hurries an ally.")
 
 ; The master's, for Rin: quicker than a plain attack, and harder.
-(tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2) (master 4000 (rank 1))
+; Not to be mastered, quick as it is.
+(tech quick-draw "Quick Draw" (hit 150) (mp 3) (learn 120) (rank 2)
   (anim quick-draw)
   "A cut faster than the eye.")
 ; At more than one foe: harder than a plain attack too, as they cost MP and
@@ -188,6 +195,8 @@
   "Up, and then down. Rock breaks it, or a hard blow.")
 (charge two-fists "Two Fists" (hit 300) (broken fire) (mp 6) (rank 4)
   "Both of them, at once. Fire breaks it.")
+(stance coil "Coil" (answer 150) (mp 3) (rank 2)
+  "Braces, and strikes back at the first blow.")
 (charge crush "Crush" (hit 350) (broken thunder) (mp 7) (rank 5)
   "Swells up, and drops. Lightning breaks it.")
 (drain drain "Drain" (hit 50) (mp 1)

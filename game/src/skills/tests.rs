@@ -338,11 +338,11 @@ fn mastering_counts_uses() {
 #[test]
 fn mastered_skills() {
     let (mut stats, _) = hero(&[]);
-    let (rock, draw, fire) = (skill("rock"), skill("quick-draw"), skill("fire"));
-    for s in [rock, draw, fire] {
+    let (rock, petals, fire) = (skill("rock"), skill("falling-petals"), skill("fire"));
+    for s in [rock, petals, fire] {
         stats.learnt[s] = 1;
     }
-    let (power, rank) = (stats.power(rock, None), stats.rank(draw));
+    let (power, rank) = (stats.power(rock, None), stats.rank(petals));
     let known = |stats: &Stats| {
         stats
             .spells()
@@ -351,11 +351,11 @@ fn mastered_skills() {
             .collect::<heapless::Vec<_, 32>>()
     };
     let plain = known(&stats);
-    for s in [rock, draw, fire] {
+    for s in [rock, petals, fire] {
         stats.learnt[s] = 2;
     }
     assert_eq!(stats.power(rock, None), power * 3 / 2);
-    assert!(stats.rank(draw) < rank);
+    assert!(stats.rank(petals) < rank);
     assert!(stats.starred(rock) && !stats.starred(fire));
     let star = skill("fire*");
     let known = known(&stats);

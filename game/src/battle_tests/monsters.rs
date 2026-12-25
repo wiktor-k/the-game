@@ -1148,23 +1148,11 @@ fn a_monster_hastes_its_friends() {
     assert_eq!(hasted(&game).len(), foes);
 }
 
-/// A stare rings whom it's at in red, and the blow after it is theirs.
+/// A stare rings whom it's at in red, and its next turn is a hard blow at
+/// them, whatever its script would do.
 #[test]
 fn a_monster_stares_then_strikes() {
-    use crate::npc::{Aim, Num, Op};
-    let mut game = two_foes(vec![
-        Op::JumpIfCompare {
-            left: Num::Turn,
-            cmp: defs::Cmp::Eq,
-            right: Num::Int(1),
-            value: false,
-            target: 3,
-        },
-        uses("scan"),
-        Op::End,
-        Op::Aim(Aim::Seen),
-        Op::Attack(200),
-    ]);
+    let mut game = two_foes(vec![uses("scan")]);
     let ringed = |game: &Game| {
         let battle = game.battle.as_ref().unwrap();
         let ringed = (0..2).filter(|&m| !battle.rings(Fighter::Party(m)).is_empty());
@@ -1180,6 +1168,36 @@ fn a_monster_stares_then_strikes() {
     });
     assert!(game.party[seen].hp < 999, "the other was hit");
     assert_eq!(ringed(&game), []);
+}
+
+/// A spell of the element a monster dreads always leaves its status on it.
+#[test]
+fn what_a_monster_dreads() {
+    let left = |dreads, seed| {
+        let mut game = fight(monster("Slime"));
+        let ice = skill_index("ice");
+        let hero = &mut game.party[0];
+        (hero.learnt[ice], hero.mp, hero.hp, hero.max_hp) = (1, 99, 999, 999);
+        let battle = game.battle.as_mut().unwrap();
+        let foe = crate::battle::MonsterDef {
+            dreads,
+            hit: None,
+            attacked: None,
+            ..*doing(vec![crate::npc::Op::Pass])
+        };
+        battle.set_def(0, Box::leak(Box::new(foe)));
+        battle.set_enemy_most(0, 999);
+        battle.reseed(seed);
+        battle.try_cast(&mut game.party, 0, ice, Fighter::Enemy(0));
+        fight_until(&mut game, &DEFEND, |game| {
+            game.battle.as_ref().unwrap().enemy_hp(0) < 999
+        });
+        game.battle.as_ref().unwrap().status_of(0)
+    };
+    let slow = Some(battle::Status::Slow);
+    let ice = Some(crate::items::Spell::Ice);
+    assert!((1..20).any(|seed| left(None, seed) != slow));
+    assert!((1..20).all(|seed| left(ice, seed) == slow));
 }
 
 /// Behind a Mirror already, a monster does something else.
