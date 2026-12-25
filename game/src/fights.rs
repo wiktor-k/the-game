@@ -345,7 +345,9 @@ impl Game {
             npc.dir = Dir::towards(spot, self.player.px());
             npc.walk = 0;
         }
-        // Everyone turns the way the player faces the monsters.
+        // Everyone turns the way the player faces the monster touched, where
+        // it stands now.
+        let foe = self.npcs[first].actor.feet();
         let facing = Dir::towards(self.player.feet(), foe);
         let mut spots: heapless::Vec<Point, MAX_PARTY> = heapless::Vec::new();
         for actor in core::iter::once(&mut self.player).chain(self.followers.iter_mut()) {

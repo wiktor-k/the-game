@@ -482,3 +482,24 @@ fn the_party_spreads_out_to_fight() {
     let rin = game.followers[0].px();
     assert!((rin - game.player.px()).x.abs() <= FOLLOW_GAP as i32 && rin.y == game.player.px().y);
 }
+
+/// The party faces the monster where it fights, not where it walked there
+/// from, whichever side it came from.
+#[test]
+fn the_party_faces_where_it_fights() {
+    let mut turned = 0;
+    for x in (16..112).step_by(6) {
+        for y in (22..120).step_by(6) {
+            let slime = monster("Slime");
+            let mut game = Game::with_map(Map::new(arena(slime)), Point::new(x, y));
+            let was = game.npcs[0].actor.feet();
+            game.start_battle(0, slime);
+            let (feet, now) = (game.player.feet(), game.npcs[0].actor.feet());
+            let facing = Dir::towards(feet, now);
+            assert_eq!(game.player.dir, facing, "from {feet:?} at {now:?}");
+            assert!(game.followers.iter().all(|f| f.dir == facing));
+            turned += usize::from(facing != Dir::towards(feet, was));
+        }
+    }
+    assert!(turned > 0, "it never walked to another side");
+}
