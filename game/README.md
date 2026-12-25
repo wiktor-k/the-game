@@ -988,11 +988,22 @@ The format has a version, 3: what's added goes at its end. Those before
 still load, whatever their age (`src/save/old.rs`): version 2, with flags
 and items by name, and 1, which had grown at its end for long. A save fits
 in a 4K sector; a test checks that the fullest does, with a thousand bytes
-to spare: as many items, or eight times as many flags. Each frontend stores it its own way: the device in the last three 4K
+to spare: as many items, or eight times as many flags.
+
+Each frontend stores it its own way: the device in the last three 4K
 sectors of the flash (`memory.x` keeps the program out of them), the web
 version in the browser's local storage, the simulator in
 `~/.starcube/save1.bin` … `save3.bin` (moved there from `~/.the-game`,
 the game's old name, the first time it runs).
+
+`just unpack save1` writes the simulator's `save1.bin` as text beside it,
+`save1.lisp`, to look into or change by hand, every flag, item, card and
+stat by its name; `just pack save1` makes it a save again and keeps the one
+before as `save1.old`. A mistake in it is an error with its line, and
+nothing's written. It reads saves of any version and writes today's. With a
+`/` in it, it's a path to any other save. What may be in the text is at the
+top of `src/save/text.rs`. An opponent at cards no longer in the game is a
+number, the hash the save has.
 
 ## Sound
 

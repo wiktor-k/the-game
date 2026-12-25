@@ -39,6 +39,14 @@ scripts:
 fix:
     cargo test -q -p game save::tests::fix -- --ignored --nocapture
 
+# Writes a save as text to look into or change: `just unpack save1` writes ~/.starcube/save1.lisp from save1.bin; or give a path
+unpack save:
+    SAVE={{ quote(save) }} FROM={{ quote(invocation_directory()) }} cargo test -q -p game save::text::unpack -- --ignored --nocapture
+
+# Makes the text a save again: `just pack save1` writes save1.bin from save1.lisp, the one before it kept as save1.old
+pack save:
+    SAVE={{ quote(save) }} FROM={{ quote(invocation_directory()) }} cargo test -q -p game save::text::pack -- --ignored --nocapture
+
 # Looks for typos in the game's text, the code and the documents; needs `cargo install typos-cli` or `pipx install typos`
 [group('check')]
 typos:

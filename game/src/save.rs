@@ -30,6 +30,8 @@ use crate::{
 };
 
 mod old;
+#[cfg(test)]
+mod text;
 
 /// Save slots.
 pub const SLOTS: usize = 3;
@@ -832,6 +834,8 @@ pub(super) mod tests {
     pub(in crate::save) fn save() -> Save {
         let mut party = Party::new();
         let _ = party.push(Stats::new(0));
+        let mut scrolls = (0..ITEM_COUNT as u16)
+            .filter(|&i| ITEMS[usize::from(i)].effect == items::Effect::Scroll);
         let mut learnt = [0; SKILL_COUNT];
         learnt[SKILL_COUNT - 1] = 3;
         let _ = party.push(Stats {
@@ -840,13 +844,13 @@ pub(super) mod tests {
             scrolls: [
                 None,
                 Some(Socketed {
-                    scroll: 1,
+                    scroll: scrolls.next().unwrap(),
                     ap: 77,
                     gained: 2,
                 }),
             ],
             charm: Some(Socketed {
-                scroll: 2,
+                scroll: scrolls.next().unwrap(),
                 ap: 40,
                 gained: 0,
             }),
