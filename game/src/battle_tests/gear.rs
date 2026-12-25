@@ -786,3 +786,22 @@ fn a_smoke_bomb_gives_a_moment_to_leave() {
     assert!(game.battle.is_none());
     assert!(!game.npcs[0].hidden);
 }
+
+/// Every point of defense takes something off a blow, half a point on
+/// average, an odd one as well as an even one.
+#[test]
+fn every_point_of_defense_counts() {
+    let mut game = fight(monster("Slime"));
+    let battle = game.battle.as_mut().unwrap();
+    let mut taken = |defense: u16| -> f32 {
+        let blows = 20_000;
+        let all: u32 = (0..blows)
+            .map(|_| u32::from(battle.blow(20, defense)))
+            .sum();
+        all as f32 / blows as f32
+    };
+    for defense in 6..12 {
+        let less = taken(defense) - taken(defense + 1);
+        assert!((0.3..0.7).contains(&less), "{defense}: {less}");
+    }
+}

@@ -48,6 +48,12 @@ impl Battle {
         }
     }
 
+    /// What a blow takes, see [`Battle::damage`].
+    #[cfg(test)]
+    pub fn blow(&mut self, attack: u16, defense: u16) -> u16 {
+        self.damage(attack, defense)
+    }
+
     /// Puts a Mirror on monster `i` for so many of its turns.
     #[cfg(test)]
     pub fn set_enemy_mirror(&mut self, i: usize, turns: u8) {

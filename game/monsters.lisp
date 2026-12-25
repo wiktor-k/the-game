@@ -216,7 +216,7 @@
 ; Shiohama's: the sea cave and the smugglers' way.
 ; An octopus inks the party's minds dark; rock slides off it, so thunder
 ; hurts it twice.
-(monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 23) (defense 7) (speed 10) (ap 34) (gold 20)
+(monster octopus "Octopus" "GreenOctopus" (hp 110) (attack 23) (defense 7) (speed 10) (ap 65) (gold 35)
   (about "Eight arms, and ink that clouds the mind.")
   (anim arms) (anim sap ink)
   (routine (wander 2) (wait 60) (one-of (dance 160) (doze 200) (wait 80)) (wander 2))
@@ -236,7 +236,7 @@
   (immune ice)
   (on turn (when (and (hp-below 60) (chance 40)) (say "It shuts itself up!") (heal 20)) (attack))
   (on dead (drop question-seed 1) (drop mollusc-card 5) (drop ice-scroll 5) (drop wall-scroll 8) (drop calamari 15) (drop kelp 50)))
-(monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 30) (gold 16)
+(monster lizard "Lizard" "Lizard" (hp 75) (attack 24) (defense 6) (speed 17) (ap 48) (gold 24)
   (about "Darts at whoever struck last. Hates cold.")
   (anim dart)
   (sight 2)
@@ -249,7 +249,7 @@
 ; The Pilgrims' Way's, in the snow.
 ; Frost is a cold flame: ice feeds it, fire hurts it three times over; its
 ; touch slows.
-(monster frost "Frost" "Flam2" (hp 90) (attack 20) (defense 7) (speed 11) (ap 36) (gold 18)
+(monster frost "Frost" "Flam2" (hp 90) (attack 20) (defense 7) (speed 11) (ap 48) (gold 24)
   (about "A flame that burns cold. Warm it.")
   (anim burn)
   (routine (wander 3) (wait 30) (chat 240) (wander 3) (wait 40))
@@ -258,7 +258,7 @@
   (on dead (drop question-seed 1) (drop ice-scroll 6) (drop mind-scroll 6) (drop spring-water 12) (drop noodles 25) (drop apple 40)))
 ; A yeti is slow, and hits like a hill; it dozes a lot. It starts by
 ; lifting both fists, for the turn after; fire makes it think again.
-(monster yeti "Yeti" "Grey Trex" (hp 240) (attack 30) (defense 9) (speed 7) (ap 50) (gold 30)
+(monster yeti "Yeti" "Grey Trex" (hp 240) (attack 30) (defense 9) (speed 7) (ap 180) (gold 90)
   (about "Slow, strong, and mostly asleep.")
   (anim smash)
   (routine (doze 420) (wander 1) (wait 90))

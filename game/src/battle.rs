@@ -1220,9 +1220,13 @@ impl Battle {
         self.roll() % 100 < chance
     }
 
+    /// What a blow takes: `attack` and up to half more, less half of
+    /// `defense`; an odd point of that counts every other time, or it'd be
+    /// worth nothing.
     fn damage(&mut self, attack: u16, defense: u16) -> u16 {
         let extra = (self.roll() % (u32::from(attack) / 2 + 1)) as u16;
-        (attack + extra).saturating_sub(defense / 2).max(1)
+        let odd = u16::from(!defense.is_multiple_of(2) && self.roll().is_multiple_of(2));
+        (attack + extra).saturating_sub(defense / 2 + odd).max(1)
     }
 
     fn popup(&mut self, at: Point, value: u16, kind: Number) {
