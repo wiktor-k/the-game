@@ -1040,7 +1040,7 @@
    </properties>
    <point/>
   </object>
-  <object id="153" name="gull" x="392" y="543">
+  <object id="153" name="gull" x="408" y="543">
    <properties>
     <property name="bird" value="Gull"/>
    </properties>

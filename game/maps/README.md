@@ -325,7 +325,8 @@ their feet drawn again, darker, through an oval mask (`scaled::Shade`), so
 it works on any colour. Only the ground layers darken (named `ground`,
 `details`, `rugs` or `bridge`, `GROUND_LAYERS` in the build); the others,
 like trees and furniture, are drawn over the shadow. An animal's feet are
-the lowest row of its first frame, found by the build.
+the lowest row of its first frame, found by the build. A bird's stays on the
+ground as it flies, smaller and fainter the higher it is (`Bird::shadow`).
 
 What stands on a map, trees, houses, walls and furniture, casts a shade 4
 pixels right and down on the ground beside it, as dark as people's shadows.

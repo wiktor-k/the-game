@@ -14,6 +14,7 @@ use crate::{
     actor::{self, Actor, Dir, Sprite, overlaps},
     assets,
     battle::{self, Fighter, Pose},
+    birds::Bird,
     dark,
     fishing::{self, Fishing},
     flow,
@@ -22,7 +23,7 @@ use crate::{
     mirror::{self, Glass, Water},
     npc::{self, Npc},
     rich,
-    scaled::{self, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
+    scaled::{self, Cast, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
     spell_fx, ui, weather,
 };
 
@@ -334,6 +335,34 @@ impl Game {
         (under, front)
     }
 
+    /// Draws a shadow on the ground of `level`: the ground again, darker,
+    /// and what lies flat on it, under what stands there.
+    fn draw_cast<D: DrawTarget<Color = Rgb565>>(
+        &self,
+        d: &mut D,
+        cast: &Cast,
+        level: usize,
+        time_ms: u32,
+    ) -> Result<(), D::Error> {
+        let mut shade = Shade {
+            inner: d,
+            at: cast.at,
+            shape: cast.shape,
+            light: cast.light,
+            dark: true,
+            around: false,
+        };
+        let area = Rectangle::new(cast.at, cast.size);
+        self.map
+            .draw_shadow(&mut shade, 0..=level, &area, time_ms)?;
+        let flat = (self.npcs.iter())
+            .filter(|npc| npc.present() && npc.flat() && usize::from(npc.actor.level) == level);
+        for npc in flat {
+            npc.actor.draw(&mut shade)?;
+        }
+        Ok(())
+    }
+
     /// Whether `actor` goes under something drawn over it: a higher level,
     /// like a bridge over the road, wherever they overlap, so it doesn't
     /// pop from over the bridge to under it; or a tree top where its feet
@@ -546,7 +575,7 @@ impl Game {
                 .npcs
                 .iter()
                 .filter(|npc| npc.present() && npc.flat() && usize::from(npc.actor.level) == level);
-            for npc in flat.clone() {
+            for npc in flat {
                 npc.actor.draw(&mut world)?;
             }
             self.prints.draw(&mut world, level)?;
@@ -558,41 +587,32 @@ impl Game {
                 // Fish in the water: the water again, darker, through their
                 // shapes; under ice, the ice over them.
                 for (at, size, shape) in self.pond.shadows() {
-                    let mut shade = Shade {
-                        inner: &mut world,
+                    let cast = Cast {
                         at,
+                        size,
                         shape: &shape,
                         light: fishing::SHADOW_LIGHT,
-                        dark: true,
-                        around: false,
                     };
-                    let area = Rectangle::new(at, size);
-                    self.map.draw_shadow(&mut shade, 0..=0, &area, time_ms)?;
-                    for npc in flat.clone() {
-                        npc.actor.draw(&mut shade)?;
-                    }
+                    self.draw_cast(&mut world, &cast, level, time_ms)?;
                 }
             }
             // Shadows on it, under everyone: the ground again, darker, and
             // what stands on it over them.
             for &(at, _) in shadows.iter().filter(|&&(_, l)| usize::from(l) == level) {
-                let mut shade = Shade {
-                    inner: &mut world,
+                let cast = Cast {
                     at,
+                    size: SHADOW_SIZE,
                     shape: &scaled::SHADOW,
                     light: scaled::SHADOW_LIGHT,
-                    dark: true,
-                    around: false,
                 };
-                let area = Rectangle::new(at, SHADOW_SIZE);
-                self.map
-                    .draw_shadow(&mut shade, 0..=level, &area, time_ms)?;
-                for npc in flat.clone() {
-                    npc.actor.draw(&mut shade)?;
-                }
+                self.draw_cast(&mut world, &cast, level, time_ms)?;
             }
-            // Birds on the ground: under everyone, under tree tops.
+            // Birds' shadows, those in the air too; and birds on the ground:
+            // under everyone, under tree tops.
             if level == 0 {
+                for cast in birds.clone().filter_map(Bird::shadow) {
+                    self.draw_cast(&mut world, &cast, level, time_ms)?;
+                }
                 for bird in birds.clone() {
                     bird.draw(&mut world, false)?;
                 }

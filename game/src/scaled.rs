@@ -191,6 +191,16 @@ pub const SHADOW: [u16; 7] = [0x0f00, 0x7fe0, 0xfff0, 0xfff0, 0xfff0, 0x7fe0, 0x
 pub const SHADOW_SIZE: Size = Size::new(12, 7);
 pub const SHADOW_LIGHT: u8 = 5;
 
+/// A shadow to draw on the ground: its top left and size, its shape, a row
+/// of up to 16 pixels each, the leftmost the highest bit, and how light the
+/// ground is in it, in eighths.
+pub struct Cast<'a> {
+    pub at: Point,
+    pub size: Size,
+    pub shape: &'a [u16],
+    pub light: u8,
+}
+
 /// Draw target that draws darker inside a shadow with its top left at `at`,
 /// and only there, unless `around`: the ground drawn again through it is the
 /// ground in the shade.

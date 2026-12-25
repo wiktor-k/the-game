@@ -1,10 +1,10 @@
 //! Birds: they peck the ground at their spots on the map, fly off when the
 //! player comes near, drawn above everything, and later land on one of the
-//! spots again.
+//! spots again. Their shadows stay on the ground.
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::{actor::SUBPX, assets::Sheet, map::TILE};
+use crate::{actor::SUBPX, assets::Sheet, map::TILE, scaled::Cast};
 
 /// A spot where a bird pecks the ground, and the bird: two 16×16 frames
 /// side by side, seen from the side facing right, like an animal's.
@@ -30,6 +30,19 @@ const LANDING: u16 = 100;
 const FAR: i32 = 96;
 const HIGH: i32 = 80;
 const LAND_AWAY: i32 = 5 * TILE;
+/// Its shadow from low to high up: how wide and tall, its shape (see
+/// [`Cast::shape`]) and how light the ground is in it, in eighths.
+const SHADOWS: [(Size, &[u16], u8); 5] = [
+    (
+        Size::new(12, 5),
+        &[0x1f80, 0x7fe0, 0xfff0, 0x7fe0, 0x1f80],
+        5,
+    ),
+    (Size::new(10, 4), &[0x3f00, 0xffc0, 0xffc0, 0x3f00], 5),
+    (Size::new(8, 4), &[0x3c00, 0xff00, 0xff00, 0x3c00], 5),
+    (Size::new(6, 3), &[0x7800, 0xfc00, 0x7800], 6),
+    (Size::new(4, 2), &[0xf000, 0xf000], 6),
+];
 /// Ticks a peck takes, and a wing beat.
 const PECK: u16 = 12;
 const FLAP: u16 = 4;
@@ -184,6 +197,24 @@ impl Bird {
         self.rng
     }
 
+    /// Its shadow, on the ground under it: the higher it is, the smaller and
+    /// fainter.
+    pub fn shadow(&self) -> Option<Cast<'static>> {
+        if let State::Away = self.state {
+            return None;
+        }
+        let n = SHADOWS.len() as i32 * self.height / (HIGH + 1);
+        let (size, shape, light) = SHADOWS[n as usize];
+        Some(Cast {
+            // Clear of its feet, to be seen under it.
+            at: self.at / SUBPX + Point::new(0, 2)
+                - Point::new(size.width as i32, size.height as i32) / 2,
+            size,
+            shape,
+            light,
+        })
+    }
+
     /// Draws it if it's on the ground (`air` false) or in the air (`air`
     /// true), `d` in map coordinates.
     pub fn draw<D: DrawTarget<Color = Rgb565>>(
@@ -237,6 +268,37 @@ mod tests {
             }
         }
         panic!("never landed");
+    }
+
+    /// Its shadow's under it on the ground, stays there as it flies up,
+    /// ever smaller, and is gone once it is.
+    #[test]
+    fn shadows_shrink_as_birds_rise() {
+        let defs: &[BirdDef] = leak([BirdDef {
+            feet: on(2, 2),
+            sheet: assets::CHARACTERS[0].sprite,
+        }]);
+        let mut birds = spawn(defs);
+        let bird = &mut birds[0];
+        let width = |bird: &Bird| {
+            let cast = bird.shadow()?;
+            let middle = cast.at + Point::new(cast.size.width as i32, cast.size.height as i32) / 2;
+            assert_eq!(middle, bird.at / SUBPX + Point::new(0, 2), "not under it");
+            assert_eq!(cast.shape.len(), cast.size.height as usize);
+            Some(cast.size.width)
+        };
+        let mut widths = Vec::from([width(bird)]);
+        bird.update(on(2, 3), defs, &[]);
+        while widths.last() != Some(&None) {
+            bird.update(on(2, 3), defs, &[]);
+            if widths.last() != Some(&width(bird)) {
+                widths.push(width(bird));
+            }
+        }
+        assert_eq!(
+            widths,
+            [Some(12), Some(10), Some(8), Some(6), Some(4), None]
+        );
     }
 
     /// Two scared off, with one spot left away from the player: one of them
