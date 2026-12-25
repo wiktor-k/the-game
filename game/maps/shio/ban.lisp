@@ -1,8 +1,8 @@
 ; Ban, cooking in his own kitchen: noodles for sale, or with one thing of
 ; the player's in them, dishes Mom doesn't know (mom.lisp); and the roof,
 ; which people walk on (a ladder outside, a chest up there).
-(const noodles-only "Just noodles.")
-(const put-this-in "Put this in.")
+(const noodles-only "Just noodles")
+(const put-this-in "Put this in")
 
 (on interact
   (face player)
@@ -23,7 +23,7 @@
           (say "Gold? In my broth? ...Give it here."
                "I've cooked since I could reach the pot, and never one like this. It'll stay with you."))
         (else (say "Noodles, and one thing. Kiku's got things. That's the whole secret."))))
-    ("Nothing.")))
+    ("Nothing")))
 
 (on cast scan
   (think "I had the dream again. A golden turnip, turning over in my broth."))

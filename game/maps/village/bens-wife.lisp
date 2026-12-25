@@ -7,9 +7,9 @@
   ; The soup she sent the shrine, eaten (shrine/tome.lisp): her pot back.
   (when (and soup-eaten (has soup-pot))
     (ask "My pot, and not a drop left! What did they say?"
-      ("It was hot."
+      ("It was hot"
         (say "Hot! After all that road. Well! ...Well."))
-      ("Too much carrot."
+      ("Too much carrot"
         (if errand-carrots
           (say "Too much...? They were YOUR carrots!")
           (say "Too much...? There's no such thing."))))
@@ -67,7 +67,7 @@
   (set soup-eaten)
   (give soup-pot)
   (interact)
-  (answer "Too much carrot.")
+  (answer "Too much carrot")
   (expect (said "no such thing"))
   (expect (has gold-turnip 2))
   (expect (not (has soup-pot))))

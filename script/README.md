@@ -518,7 +518,7 @@ they go, so each way needs 1 to 4 choices.
       (do (say "Finally, something that hits back!")
           (join rin)
           (hide))))
-  ("Not now."
+  ("Not now"
     (say "Suit yourself. I'll be here, punching wood.")))
 ```
 

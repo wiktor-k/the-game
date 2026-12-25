@@ -1,11 +1,11 @@
-(const yes-please "Yes, please.")
+(const yes-please "Yes, please")
 
 (on interact "rest"
   (ask "Ben's bed. Rest a while?"
     ("{yes-please}"
       (sleep)
       (heal))
-    ("Not now.")))
+    ("Not now")))
 
 (test "a rest heals everyone"
   (join rin)

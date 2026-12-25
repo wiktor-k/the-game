@@ -1,4 +1,4 @@
-(const not-now "Not now.")
+(const not-now "Not now")
 (const yes-join-me "Yes, join me!")
 
 (on start

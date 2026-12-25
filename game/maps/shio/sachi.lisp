@@ -6,7 +6,7 @@
     (set sachi-asked)
     (say "Five men, one night. The old one laid an extra place at supper, and nobody sat there."))
   (ask "The Nami-ya. Bed and breakfast, 20 gold?"
-    ("A bed, please."
+    ("A bed"
       (if (>= (money) 20)
         (do
           (take-money 20)
@@ -14,7 +14,7 @@
           (heal)
           (say "Slept well? Breakfast's rice. It's always rice."))
         (say "20 gold. The sea's free to look at.")))
-    ("Not now.")))
+    ("Not now")))
 
 (on cast scan
   (think "Nine breakfasts he's had. He's paid for six."))

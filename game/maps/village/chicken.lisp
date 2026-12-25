@@ -2,7 +2,7 @@
 ; morning, one at a time, golden one time in ten. `tomorrow:egg-laid` is what (tomorrow egg-laid)
 ; sets until then.
 
-(const here-you-go "Here you go.")
+(const here-you-go "Here you go")
 
 (on interact
   (say "Cluck?")
@@ -15,7 +15,7 @@
           (say "Cluck cluck! She gobbles it up and fluffs her feathers.")
           ; Once in a while, a golden one.
           (if (chance 10) (tomorrow golden-laid) (tomorrow egg-laid)))
-        ("No.")))))
+        ("No")))))
 
 (on cast scan
   (think "Worm. Worm worm. Worm?"))

@@ -2,9 +2,9 @@
 ; Cup, once a day: three open games in a row, for gold, and for the Ryujin
 ; card the first time it's won. Her guests play in it (cup-guest.lisp). She
 ; hasn't seen her own face in years: Mirror shows it to her, for a card.
-(const a-game "A game.")
-(const the-cup "The Shio Cup.")
-(const im-in "I'm in.")
+(const a-game "A game")
+(const the-cup "The Cup")
+(const im-in "I'm in")
 
 (on interact
   (face player)
@@ -20,7 +20,7 @@
       ("{the-cup}"
         (if tomorrow:shio-cup
           (say "Once a day. The others have to eat, too.")
-          (ask "Three in a row, hands open. One loss and you're out. 200 gold?"
+          (ask "Three games. Lose one and it's over. 200 gold?"
             ("{im-in}"
               (if (< (money) 200)
                 (say "With what? The sea's full of fish. Sell some.")
@@ -28,8 +28,8 @@
                   (take-money 200)
                   (tomorrow shio-cup)
                   (trigger shio-cup))))
-            ("Another day."))))
-      ("Nothing."))
+            ("Another day"))))
+      ("Nothing"))
     (say "Five cards, and I'll look at you. Not before."))
   (unless ran-saw-herself
     (say "I put it on when I was little. I couldn't tell you what's under it now. No mirrors in Shio, I've checked.")))
@@ -44,7 +44,7 @@
   (loop
     (cards shun-cup (deck mouse-card larva-card snake-card owl-card octopus-card mollusc-card cat-card fish-card) (skill 1) friendly open)
     (when (or (won) (lost)) (break))
-    (ask "Shun: Nobody won. Again?" ("Again.") ("I give up." (break))))
+    (ask "Shun: Nobody won. Again?" ("Again") ("I give up" (break))))
   (unless (won)
     (say "Shun: Ha! Tomorrow, then.")
     (trigger shio-cup-over)
@@ -53,7 +53,7 @@
   (loop
     (cards kappei-cup (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card skull-card) (skill 2) friendly open)
     (when (or (won) (lost)) (break))
-    (ask "Kappei: Nobody won. Again?" ("Again.") ("I give up." (break))))
+    (ask "Kappei: Nobody won. Again?" ("Again") ("I give up" (break))))
   (unless (won)
     (say "Kappei: It'll dry. Everything dries.")
     (trigger shio-cup-over)
@@ -62,7 +62,7 @@
   (loop
     (cards ran-cup (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card gold-turnip-card) (skill 3) friendly open)
     (when (or (won) (lost)) (break))
-    (ask "Ran: Nobody won. Again?" ("Again.") ("I give up." (break))))
+    (ask "Ran: Nobody won. Again?" ("Again") ("I give up" (break))))
   (unless (won)
     (say "Ran: So close. The mask is smiling.")
     (trigger shio-cup-over)

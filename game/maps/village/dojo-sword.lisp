@@ -16,7 +16,7 @@
           (say "Master: Ha! Come back when you can hold a chopstick.")
           (say "Master: Was that an attack, or were you swatting a fly?")
           (say "Master: My grandmother hits harder. And she's a pillow."))))
-    ("Not yet.")))
+    ("Not yet")))
 
 (test "the master fights for it: lost, mocked; won, the sword"
   (walk-to sword)

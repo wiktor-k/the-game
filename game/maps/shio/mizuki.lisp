@@ -20,14 +20,14 @@
       "Mine needs wind and papers. The day she has both, we're going after that one."))
   (if (enough-cards)
     (ask "A game while we wait? For my own card."
-      ("Deal."
+      ("Deal"
         (cards mizuki (deck snake-card owl-card skull-card flam-card octopus-card mollusc-card parrot-card captain-card) (skill 3))
         (if (won)
           (say "Boarded and sunk. The card's yours.")
           (if (lost)
             (say "The sea takes. Come and take back.")
             (say "I'll be here. Clearly."))))
-      ("Not now."))
+      ("Not now"))
     (say "Nine days. I've named the barnacles.")))
 
 (on cast scan

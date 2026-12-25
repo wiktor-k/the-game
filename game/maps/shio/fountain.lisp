@@ -1,7 +1,7 @@
 ; The fountain on the plaza: a coin in it, for luck.
 (on interact "toss"
   (ask "Coins glint at the bottom. Toss one in?"
-    ("Yes."
+    ("Yes"
       (if (>= (money) 1)
         (do
           (take-money 1)
@@ -12,7 +12,7 @@
               (give-money 30))
             (say "Plink.")))
         (say "Not a coin to your name.")))
-    ("No.")))
+    ("No")))
 
 (test "a coin in, and now and then thirty back"
   (interact)

@@ -1,11 +1,11 @@
 ; A bed in Shiohama, whoever's: a rest, everyone's HP and MP back.
 (on interact "rest"
   (ask "A bed. Rest a while?"
-    ("Yes, please."
+    ("Yes, please"
       (sleep)
       (heal)
       (say "You wake to gulls."))
-    ("Not now.")))
+    ("Not now")))
 
 (test "everyone rested, or not"
   (join rin)

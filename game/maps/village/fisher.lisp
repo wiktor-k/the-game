@@ -1,7 +1,7 @@
 ; The fisher by the river, starving: her rod for any food, then worms for
 ; sale, and a warm stew wanted.
 
-(const here-you-go "Here you go.")
+(const here-you-go "Here you go")
 (const yes "Yes")
 
 (on interact
@@ -25,7 +25,7 @@
               (done stew)
               (say "Warm at last! Here, for your trouble.")
               (give-money 150))
-            ("Not today."))
+            ("Not today"))
           (do
             (unless asked-stew
               (set asked-stew)

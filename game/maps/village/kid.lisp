@@ -1,4 +1,4 @@
-(const here-you-go "Here you go.")
+(const here-you-go "Here you go")
 (const not-now "Not now")
 
 (on start
@@ -36,7 +36,7 @@
             (done takoyaki)
             (say "Yum! A deal's a deal: my lucky card. I fished it out of the river!")
             (give fish-card))
-          ("Sorry."))
+          ("Sorry"))
         (do
           (unless asked-takoyaki
             (set asked-takoyaki)

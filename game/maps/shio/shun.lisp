@@ -1,6 +1,6 @@
 ; Shun, who trades in cards: one of the sea's for gold, whichever's on top;
 ; and a game. His sister Ran plays harder (ran.lisp).
-(const a-card "A card, please.")
+(const a-card "A card")
 (const a-game "A game?")
 
 (on interact
@@ -22,7 +22,7 @@
           (if (lost)
             (say "Mine! Win it back, or buy another.")
             (say "Another time."))))
-      ("Just looking."))))
+      ("Just looking"))))
 
 (on cast scan
   (think "Smile. Don't look at the till. Ran counts the till."))

@@ -18,14 +18,14 @@
         (give spyglass))
       (if (enough-cards)
         (ask "Long nights, up here. A game?"
-          ("Yes."
+          ("Yes"
             (cards tomoe (deck owl-card eye-card skull-card flam-card octopus-card mollusc-card parrot-card tomoe-card) (skill 3))
             (if (won)
               (say "Well! That's the first time this year.")
               (if (lost)
                 (say "The light's on my side.")
                 (say "I'll be up."))))
-          ("Not tonight."))
+          ("Not tonight"))
         (say "They say it calls ships home. Mostly it calls moths.")))))
 
 (on cast scan

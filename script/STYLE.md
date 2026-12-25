@@ -96,6 +96,9 @@ can be, like a manga's speech bubbles
 - About what the player can do next (see Design in `AGENTS.md`).
 - Choices that depend on something are guarded, `(when cond ("Play" …))`,
   in one `ask`, not two asks.
+- Choices are brief, a word or three, with no dot at the end: "Not now",
+  "I'm in". The question is one page if it can be, so that what it takes,
+  like the gold, shows beside them.
 - A choice a test answers or checks: `(const id "Text")` at the top,
   `"{id}"` in the `ask` and in the test, so they change together.
 
