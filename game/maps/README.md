@@ -124,7 +124,7 @@ map. The way in, `entrance`, is for you to join to another map.
   leaf floats by along the middle. Water is a tile with the pack's water
   colour in it, on level 0, with collision. Rectangle objects named `ice`
   mark ice painted on the map, slid on the same way: rocks on it are what
-  one stops at. Its shore is land, to be left out; several make up a shape.
+  one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
