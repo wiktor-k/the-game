@@ -596,8 +596,10 @@ impl Game {
         let mut screen = Scaled::new(&mut dim, scale);
         let size = screen.size();
 
-        if let Some((_, ticks)) = self.transition {
-            // Black bars close from the top and bottom, then open again.
+        // Black bars close from the top and bottom, then open again; not in
+        // a scene that faded out, and fades in there.
+        let (light, to) = self.scene_light;
+        if let Some((_, ticks)) = self.transition.filter(|_| light > 0 && light == to) {
             let half = u32::from(TRANSITION / 2);
             let closed = half - u32::from(ticks).abs_diff(half);
             let bar = Size::new(size.width, (size.height / 2 + 1) * closed / half);

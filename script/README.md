@@ -921,7 +921,8 @@ the leader (after a `spread`, as they'll stand).
 
 Map. For scenes: the screen fades to black, back again, or to `n` eighths
 of the light (8 as usual), and the script waits until it has; text stays
-readable. Another map is lit as usual again. `flash` whites the screen out
+readable. Another map is lit as usual again: left in the dark, `(fade out)
+(warp …)`, it fades in there. `flash` whites the screen out
 for a moment and goes on.
 
 ```lisp

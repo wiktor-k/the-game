@@ -167,7 +167,8 @@ map. The way in, `entrance`, is for you to join to another map.
   Link to the Past: black, battles too, but for circles of light round
   its torches (point objects named `torch`, where the flame burns; a
   stick and a flame are drawn there) and a small one round the leader,
-  each with a dimmer edge. Fire cast there from Y with nothing ahead
+  each with a dimmer edge; no light is quite full but a small, warm
+  circle by each torch's flame, flickering. Fire cast there from Y with nothing ahead
   lights a wide circle round the party, the lantern, its edge flickering
   as the torches' do, until the map is left, its MP paid once. The mine's
   first two levels are dark.

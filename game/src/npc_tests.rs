@@ -1049,6 +1049,30 @@ fn no_fishing_on_ice() {
     assert!(!game.map.freeze(at.x, at.y), "flowing water froze at {at}");
 }
 
+/// Another map comes up lit, whatever the last one's light; but out of the
+/// dark, as after `(fade out)`, it fades in.
+#[test]
+fn a_map_fades_in_from_the_dark() {
+    let mut game = open_ground();
+    let warp = crate::fixtures::door(0, 0);
+    game.scene_light = (4, 4);
+    game.enter(&warp);
+    assert_eq!(game.light(), 8);
+    game.scene_light = (0, 0);
+    game.enter(&warp);
+    assert_eq!(game.light(), 0);
+    let lights: Vec<u8> = (0..100)
+        .map(|_| {
+            game.update(NONE);
+            game.light()
+        })
+        .collect();
+    assert!(
+        lights.is_sorted() && lights.last() == Some(&8),
+        "{lights:?}"
+    );
+}
+
 /// A scene's commands: the camera on someone and back to the party,
 /// the screen dimmed and lit again, a flash; the party side by side,
 /// then turned to one of them, who faces the leader.

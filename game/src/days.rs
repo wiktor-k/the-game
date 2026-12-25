@@ -186,7 +186,9 @@ impl Game {
         self.spark = None;
         self.emotes.clear();
         self.notes_up.clear();
-        self.scene_light = (8, 8);
+        // Left in the dark, `(fade out)`: it gets light again here.
+        self.scene_light.0 = if self.scene_light.0 == 0 { 0 } else { 8 };
+        self.scene_light.1 = 8;
         (self.slide, self.reveal, self.scan.1, self.lantern) = (None, None, 0, false);
         (self.leaning, self.pushing) = (None, None);
         (self.brink, self.jump) = (None, None);

@@ -450,7 +450,8 @@ pub struct Game {
     /// been up; see [`Game::announce`].
     place: Option<(u8, u16)>,
     /// A scene's light in eighths, and what it fades to, see
-    /// [`npc::Op::Fade`]; as usual again on another map.
+    /// [`npc::Op::Fade`]; as usual again on another map, fading in if it was
+    /// dark.
     scene_light: (u8, u8),
     /// Ticks the screen is white, see [`npc::Op::Flash`].
     flash: u8,
