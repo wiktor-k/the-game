@@ -69,6 +69,8 @@ pub enum Does {
     Tune(&'static [u8]),
     /// These buttons on the keypad up, a code.
     Enter(&'static [u8]),
+    /// This much money picked.
+    Offer(u32),
     /// The screen saved, see [`crate::shots`].
     Shot(&'static str),
     Learn {
@@ -374,6 +376,7 @@ impl Play {
             Does::Play(song) => self.play(Some(song), assets::SONGS[song].notes),
             Does::Tune(notes) => self.play(None, notes),
             Does::Enter(code) => self.enter(code),
+            Does::Offer(n) => self.offer(n),
             // Once what moves, fades or spells itself out has.
             Does::Shot(name) => {
                 for _ in 0..SHOT_TICKS {
@@ -644,7 +647,9 @@ impl Play {
         for _ in 0..PATIENCE {
             let width = self.game.view().width;
             match &self.game.dialogue {
-                Some(d) if d.choosing(width) || d.entering(width) => return Ok(()),
+                Some(d) if d.choosing(width) || d.entering(width) || d.offering(width) => {
+                    return Ok(());
+                }
                 // The Cards up to give from, over what's said.
                 _ if self.game.give.is_some() => return Ok(()),
                 Some(_) => {
@@ -962,6 +967,32 @@ impl Play {
             true => Err("the code's longer".into()),
             false => self.read_on(),
         }
+    }
+
+    /// The amount of money asked for moved to `n`, and picked.
+    fn offer(&mut self, n: u32) -> Result<(), String> {
+        let width = self.game.view().width;
+        let now = |game: &Game| {
+            let asked = game.dialogue.as_ref().filter(|d| d.offering(width));
+            asked.and_then(crate::Dialogue::offering_now)
+        };
+        if now(&self.game).is_none() {
+            self.read_on()?;
+        }
+        loop {
+            let at = now(&self.game).ok_or("no money asked for")?;
+            match at.cmp(&n) {
+                core::cmp::Ordering::Equal => break,
+                core::cmp::Ordering::Less => self.tap(buttons(|b| b.right = true)),
+                core::cmp::Ordering::Greater => self.tap(buttons(|b| b.left = true)),
+            }
+            let to = now(&self.game);
+            if to == Some(at) || to.is_some_and(|to| (to < n) != (at < n) && to != n) {
+                return Err(format!("it goes to {at}, not {n}"));
+            }
+        }
+        self.tap(button(A));
+        self.read_on()
     }
 
     /// The buttons someone shows, watched, and repeated, or the first one

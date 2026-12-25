@@ -316,9 +316,11 @@ impl Game {
         let others = pressed.center || pressed.a || pressed.b || pressed.x || pressed.y;
         let new = dirs.iter().find(|&&(_, now, _)| now).map(|&(dir, ..)| dir);
         let held = |dir: Dir| dirs.iter().any(|&(d, _, down)| d == dir && down);
-        // Left and right only along a kind's copies: elsewhere they go
-        // round, through tabs, members or targets.
-        let sideways = self.menu.as_ref().is_some_and(Menu::browsing_cards)
+        // Left and right only along a kind's copies, or up and down an
+        // amount: elsewhere they go round, through tabs, members or targets.
+        let width = self.view().width;
+        let sideways = self.dialogue.as_ref().is_some_and(|d| d.offering(width))
+            || self.menu.as_ref().is_some_and(Menu::browsing_cards)
             || self.give.as_ref().is_some_and(|g| g.which().is_some())
             || self.duel.as_ref().is_some_and(Duel::choosing);
         self.repeat = match (new, self.repeat) {
@@ -459,6 +461,12 @@ impl Game {
             && (pressed.up || pressed.down)
             && let Some(dialogue) = &mut self.dialogue
             && dialogue.move_choice(pressed.down)
+        {
+            self.play(Sfx::Cursor);
+        }
+        if asking
+            && let Some(dialogue) = &mut self.dialogue
+            && dialogue.move_offer(*pressed)
         {
             self.play(Sfx::Cursor);
         }

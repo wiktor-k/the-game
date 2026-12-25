@@ -59,6 +59,8 @@ pub(super) enum Wait {
     Say,
     /// Until our question is answered; the `Ask` op's index.
     Ask(u16),
+    /// Until an amount of money's picked.
+    Money,
     /// Until a code's entered; the `Code` op's index.
     Code(u16),
     /// Showing buttons to repeat, this one, for so many ticks more.
@@ -280,6 +282,19 @@ impl Npc {
                     self.won = won;
                 }
                 Fight::None => {}
+            },
+            Wait::Money => match world.dialogue.as_ref() {
+                Some(d) if d.speaker == Some(me) => {
+                    let Some(offered) = d.offered() else {
+                        return Waits::Still;
+                    };
+                    (*world.offered, *world.dialogue) = (offered, None);
+                }
+                // None offered: nothing's run.
+                _ => {
+                    thread.wait = Wait::Done;
+                    return Waits::Still;
+                }
             },
             Wait::Code(at) => match world.dialogue.as_ref() {
                 Some(d) if d.speaker == Some(me) => {
@@ -715,6 +730,26 @@ impl Npc {
                     }
                     *world.dialogue = Some(Dialogue::code(text, Some(me), length.into()));
                     thread.wait = Wait::Code(thread.pc - 1);
+                }
+                Op::AskMoney {
+                    text,
+                    least,
+                    usual,
+                    most,
+                } => {
+                    if world.dialogue.is_some() {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    let most = most.min(*world.gold);
+                    if most < least {
+                        let _ = world.traps.push("ask-money: there isn't as much");
+                        thread.wait = Wait::Done;
+                        break;
+                    }
+                    let offer = Dialogue::offer(text, Some(me), (least, usual, most));
+                    *world.dialogue = Some(offer);
+                    thread.wait = Wait::Money;
                 }
                 Op::Simon { text, count, keys } => {
                     let signals = Signals {

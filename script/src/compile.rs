@@ -1328,6 +1328,23 @@ impl<'a> Compiler<'a> {
                 self.ops.push(Op::Done(done));
             }
             "code" => self.code(args, line)?,
+            "ask-money" => {
+                let [text, least, usual, most] = args else {
+                    return Err(format!(
+                        "line {line}: expected (ask-money \"text\" least usual most)"
+                    ));
+                };
+                let prompt = self.boxed(text)?;
+                self.box_full(prompt, 1, line);
+                let most = int(most, 1..=9999)?;
+                let usual = int(usual, 1..=most)?;
+                self.ops.push(Op::AskMoney {
+                    text: prompt,
+                    least: int(least, 1..=usual)? as u32,
+                    usual: usual as u32,
+                    most: most as u32,
+                });
+            }
             "do" => {
                 self.run(args)?;
             }
@@ -1706,7 +1723,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// A number: `5`, `(money)`, `(count item)`, or `+`, `-`, `*` or `/`
+    /// A number: `5`, `(money)`, `(offered-money)`, `(count item)`, or `+`, `-`, `*` or `/`
     /// of two or more of them, from the left: `(- (money) 5)`. In a
     /// monster's script, `(turn)` and no money or items.
     fn num(&self, expr: &Expr) -> Result<Num, String> {
@@ -1725,11 +1742,12 @@ impl<'a> Compiler<'a> {
             ("turn", [], _) if self.monster => Ok(Num::Turn),
             ("damage", [], _) if self.monster => Ok(Num::Damage),
             ("damage", [], line) => Err(format!("line {line}: (damage) is a monster's")),
-            (head @ ("money" | "count" | "grade"), _, line) if self.monster => {
+            (head @ ("money" | "offered-money" | "count" | "grade"), _, line) if self.monster => {
                 Err(format!("line {line}: battles don't see ({head} …)"))
             }
             ("turn", [], line) => Err(format!("line {line}: (turn) is a monster's")),
             ("money", [], _) => Ok(Num::Money),
+            ("offered-money", [], _) => Ok(Num::Offered),
             ("grade", [], _) => Ok(Num::Grade),
             ("count", [item], _) => Ok(Num::Count(self.item(item)?)),
             (op, [first, rest @ ..], _)
@@ -1744,8 +1762,8 @@ impl<'a> Compiler<'a> {
                 })
             }
             (_, _, line) => Err(format!(
-                "line {line}: expected a number, (money), (count item), (grade), or \
-                 (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
+                "line {line}: expected a number, (money), (offered-money), (count item), \
+                 (grade), or (+ a b), (- a b), (* a b), (/ a b) or (% a b)"
             )),
         }
     }

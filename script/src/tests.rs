@@ -85,7 +85,7 @@ fn num(n: &Num, state: &State) -> u32 {
     let leaf = |n: Num| match n {
         Num::Int(n) => n,
         Num::Money => state.gold,
-        Num::Grade => 0,
+        Num::Grade | Num::Offered => 0,
         Num::Count(item) => u32::from(state.items[usize::from(item)]),
         _ => 0,
     };
@@ -2816,4 +2816,27 @@ fn playing_dice() {
     assert!(err("(on interact (dice (level (bluff 101))))").contains("0..=100"));
     assert!(err("(on interact (dice (each 4) (level)))").contains("1..=3"));
     assert!(err("(on interact (dice friendly (level)))").contains("(lesson flag)"));
+}
+
+/// Money's asked for from the least, a usual to begin with, to the most;
+/// what's picked is a number.
+#[test]
+fn asking_for_money() {
+    let script = compile(
+        r#"(on interact (ask-money "How much?" 10 50 100) (take-money (offered-money)))"#,
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    let asked = Op::AskMoney {
+        text: "How much?",
+        least: 10,
+        usual: 50,
+        most: 100,
+    };
+    assert_eq!(script.ops[..2], [asked, Op::TakeGold(Num::Offered)]);
+    assert!(script.warnings.is_empty(), "{:?}", script.warnings);
+    assert!(err(r#"(on interact (ask-money "How much?" 10 100))"#).contains("least usual most"));
+    assert!(err(r#"(on interact (ask-money "How much?" 50 10 100))"#).contains("1..=10"));
+    assert!(err(r#"(on interact (ask-money "How much?" 10 200 100))"#).contains("1..=100"));
 }

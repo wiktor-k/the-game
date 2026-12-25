@@ -314,6 +314,8 @@ pub struct World<'a> {
     pub lead: &'a mut Option<&'static Warp>,
     /// How well the last song on the Pan Flute was played.
     pub grade: u8,
+    /// The money picked last, see [`Op::AskMoney`].
+    pub offered: &'a mut u32,
     /// The journal, and what in it is news, of `ERRANDS`.
     pub journal: &'a mut Journal,
     pub news: &'a mut Option<u8>,
@@ -357,6 +359,7 @@ impl World<'_> {
             Num::Int(n) => n,
             Num::Money => *self.gold,
             Num::Grade => u32::from(self.grade),
+            Num::Offered => *self.offered,
             Num::Count(item) => u32::from(self.inventory[usize::from(item)]),
             // A monster's, never in an NPC's script.
             Num::Turn | Num::Damage | Num::Calc(..) => 0,

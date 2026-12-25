@@ -1,7 +1,10 @@
 //! Text box. It doesn't stop the game: the player keeps walking while it's
 //! open, and walking away closes it. A question shows its choices below its
 //! text, in the same box, once that's shown; then the joystick picks one.
-//! For a code, a row of keys fills beside the box, the buttons pressed.
+//! For a code, a row of keys fills beside the box, the buttons pressed; for
+//! money, the joystick changes an amount in it.
+
+use core::fmt::Write;
 
 use embedded_graphics::{
     pixelcolor::Rgb565,
@@ -13,8 +16,11 @@ use defs::{BOX_LINES, MAX_CHOICES, MAX_CODE, PAGE_COLUMNS, PAGE_LINES, pages};
 
 pub use defs::lines;
 
-use crate::assets::{self, Sheet};
-use crate::ui::{self, CHAR};
+use crate::{
+    Buttons,
+    assets::{self, Sheet},
+    ui::{self, CHAR},
+};
 
 const PADDING: u32 = 4;
 const MARGIN: u32 = 2;
@@ -55,6 +61,8 @@ pub struct Dialogue {
     code: Option<usize>,
     entered: heapless::Vec<u8, MAX_CODE>,
     entered_ticks: u8,
+    /// For money: the amount being picked.
+    offer: Option<Offer>,
     /// The code's keys sound as the flute's notes.
     pub tones: bool,
     /// A thought read by Scan, `(think …)`: in a bubble, not a box.
@@ -62,6 +70,16 @@ pub struct Dialogue {
     /// Lines on a page: a text box's few, with a question's choices, or a
     /// big window's.
     rows: usize,
+}
+
+/// An amount of money being picked, a multiple of the least.
+#[derive(Clone, Copy)]
+struct Offer {
+    least: u32,
+    most: u32,
+    now: u32,
+    /// A was pressed: that much.
+    done: bool,
 }
 
 /// A thought bubble's paper and ink.
@@ -115,6 +133,7 @@ impl Dialogue {
             code: None,
             entered: heapless::Vec::new(),
             entered_ticks: 0,
+            offer: None,
             tones: false,
             thought: false,
             rows: BOX_LINES,
@@ -141,6 +160,27 @@ impl Dialogue {
     pub fn code(text: &'static str, speaker: Option<usize>, length: usize) -> Self {
         Self {
             code: Some(length),
+            ..Self::new(text, speaker)
+        }
+    }
+
+    /// Asks for money, from `least` to `most`, `usual` to begin with, or as
+    /// close as that gets.
+    pub fn offer(
+        text: &'static str,
+        speaker: Option<usize>,
+        (least, usual, most): (u32, u32, u32),
+    ) -> Self {
+        let most = most - most % least;
+        let rows = lines(text, PAGE_COLUMNS).count() + 1;
+        Self {
+            offer: Some(Offer {
+                least,
+                most,
+                now: usual.min(most),
+                done: false,
+            }),
+            rows: rows.max(BOX_LINES),
             ..Self::new(text, speaker)
         }
     }
@@ -182,6 +222,17 @@ impl Dialogue {
     pub fn entered(&self) -> Option<&[u8]> {
         let full = self.code == Some(self.entered.len()) && self.entered_ticks >= CODE_TICKS;
         full.then_some(&self.entered)
+    }
+
+    /// The money picked, once it is.
+    pub fn offered(&self) -> Option<u32> {
+        self.offer.filter(|offer| offer.done).map(|offer| offer.now)
+    }
+
+    /// The money it's at, not picked yet.
+    #[cfg(test)]
+    pub fn offering_now(&self) -> Option<u32> {
+        self.offer.map(|offer| offer.now)
     }
 
     /// The buttons pressed so far, once the last has been seen a moment.
@@ -232,9 +283,33 @@ impl Dialogue {
         self.code.is_some_and(|length| self.entered.len() < length) && self.all_shown(width)
     }
 
-    /// Whether the player stays put for it: a choice up, or a code asked.
+    /// Whether an amount of money's up, waiting for the player.
+    pub fn offering(&self, width: u32) -> bool {
+        self.offer.is_some_and(|offer| !offer.done) && self.all_shown(width)
+    }
+
+    /// Whether the player stays put for it: a choice or an amount up, or a
+    /// code asked.
     pub fn asking(&self, width: u32) -> bool {
-        self.choosing(width) || self.code.is_some()
+        self.choosing(width) || self.offering(width) || self.code.is_some()
+    }
+
+    /// Changes the money offered: left and right by the least there can be,
+    /// up and down by five of it; returns whether it did.
+    pub fn move_offer(&mut self, pressed: Buttons) -> bool {
+        let Some(offer) = &mut self.offer else {
+            return false;
+        };
+        let (before, step) = (offer.now, offer.least);
+        let to = match () {
+            _ if pressed.right => before + step,
+            _ if pressed.left => before.saturating_sub(step),
+            _ if pressed.up => before + 5 * step,
+            _ if pressed.down => before.saturating_sub(5 * step),
+            _ => before,
+        };
+        offer.now = to.clamp(offer.least, offer.most);
+        offer.now != before
     }
 
     /// The next button of the code, see [`crate::flute::note`].
@@ -265,6 +340,11 @@ impl Dialogue {
         if self.choosing(width) {
             self.answer = Some(self.choice);
             false
+        } else if self.offering(width)
+            && let Some(offer) = &mut self.offer
+        {
+            offer.done = true;
+            false
         } else if self.shown < self.page_len(columns) {
             self.shown = usize::MAX;
             false
@@ -273,15 +353,19 @@ impl Dialogue {
             self.shown = 0;
             false
         } else {
-            // A question stays until its NPC takes the answer, or the code.
-            self.choices.is_empty() && self.code.is_none()
+            // A question stays until its NPC takes the answer, the code or
+            // the money.
+            self.choices.is_empty() && self.code.is_none() && self.offer.is_none()
         }
     }
 
     /// Handles a press of B: like A, but on a question it moves the cursor
-    /// to the last choice, which backs out, and picks it a moment later.
-    /// Returns `true` when the text is done.
+    /// to the last choice, which backs out, and picks it a moment later;
+    /// asked for money, it offers none. Returns `true` when the text is done.
     pub fn cancel(&mut self, width: u32) -> bool {
+        if self.offering(width) {
+            return true;
+        }
         if !self.choosing(width) {
             return self.advance(width);
         }
@@ -324,7 +408,7 @@ impl Dialogue {
         let width = size.width.saturating_sub(2 * MARGIN);
         let height = self.height();
         let y = match () {
-            _ if self.choices.is_empty() && self.rows > BOX_LINES => {
+            _ if self.choices.is_empty() && self.offer.is_none() && self.rows > BOX_LINES => {
                 size.height.saturating_sub(height) / 2
             }
             _ if top => MARGIN,
@@ -357,6 +441,8 @@ impl Dialogue {
 
         if self.choosing(size.width) {
             self.draw_choices(screen, origin)?;
+        } else if let Some(offer) = self.offer.filter(|_| self.all_shown(size.width)) {
+            offer.draw(screen, Point::new(area.center().x, origin.y))?;
         } else if let Some(length) = self.code.filter(|_| self.all_shown(size.width)) {
             self.draw_keys(screen, length, &area, top)?;
         } else if left > 0 && (tick / 20).is_multiple_of(2) {
@@ -429,6 +515,32 @@ impl Dialogue {
     }
 }
 
+impl Offer {
+    /// The money, a coin before it, its top's middle at `at`, between arrows
+    /// for as long as there's less or more.
+    fn draw<D: DrawTarget<Color = Rgb565>>(self, d: &mut D, at: Point) -> Result<(), D::Error> {
+        let mut text = heapless::String::<8>::new();
+        let _ = write!(text, "{}", self.now);
+        let coin = &assets::GOLD;
+        let size = coin.size();
+        let char = CHAR.width as i32;
+        let room = size.width as i32 + 2;
+        let left = at.x - (room + text.len() as i32 * char) / 2;
+        let middle = at.y + CHAR.height as i32 / 2 - 1;
+        coin.draw_all(d, Point::new(left, middle + 1 - size.height as i32 / 2))?;
+        ui::text(d, &text, Point::new(left + room, at.y), ui::WHITE)?;
+        // As far apart as the most there can be needs.
+        let reach = room / 2 + 2 * char + 3;
+        if self.now > self.least {
+            ui::left_arrow(d, Point::new(at.x - reach, middle))?;
+        }
+        if self.now < self.most {
+            ui::arrow(d, Point::new(at.x + reach, middle), false)?;
+        }
+        Ok(())
+    }
+}
+
 /// Characters per line on a screen `width` pixels wide.
 fn columns(width: u32) -> usize {
     (width.saturating_sub(2 * (MARGIN + PADDING)) / CHAR.width).max(1) as usize
@@ -488,6 +600,41 @@ mod tests {
             d.shown = usize::MAX;
             assert!(d.choosing(120), "{text}");
         }
+    }
+
+    /// Money goes up and down by the least there can be, or five of it,
+    /// never past the most, nor what's not a multiple; A picks it, B offers
+    /// none.
+    #[test]
+    fn money_is_offered() {
+        let press = |set: fn(&mut Buttons)| {
+            let mut buttons = Buttons::default();
+            set(&mut buttons);
+            buttons
+        };
+        let mut d = Dialogue::offer("How much?", None, (10, 50, 87));
+        assert!(!d.offering(120), "before it's asked");
+        assert!(!d.advance(120), "A shows the whole text");
+        assert!(d.offering(120));
+        let mut at = |set| {
+            d.move_offer(press(set));
+            d.offering_now().unwrap()
+        };
+        assert_eq!(at(|b| b.right = true), 60);
+        assert_eq!(at(|b| b.up = true), 80);
+        assert_eq!(at(|b| b.right = true), 80);
+        assert_eq!(at(|b| b.left = true), 70);
+        assert_eq!(at(|b| b.down = true), 20);
+        assert_eq!(at(|b| b.down = true), 10);
+        assert_eq!(at(|b| b.left = true), 10);
+        assert_eq!(d.offered(), None);
+        assert!(!d.advance(120), "it stays till it's taken");
+        assert_eq!(d.offered(), Some(10));
+
+        let mut d = Dialogue::offer("How much?", None, (10, 50, 30));
+        assert_eq!(d.offering_now(), Some(30), "no more than there is");
+        d.shown = usize::MAX;
+        assert!(d.cancel(120) && d.offered().is_none());
     }
 
     /// A code's keys are taken once its text is shown, one after another,

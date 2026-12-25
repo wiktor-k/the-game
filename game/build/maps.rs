@@ -1552,6 +1552,7 @@ pub fn test_code(pending: &Pending, parts: &MapParts, ctx: &mut Context) -> Resu
             TestDoes::Cast(id) => Ok(format!("Does::Cast({})", skill(id))),
             TestDoes::Play(id) => Ok(format!("Does::Play({})", song(id))),
             TestDoes::Tune(notes) => Ok(format!("Does::Tune(&{notes:?})")),
+            TestDoes::Offer(n) => Ok(format!("Does::Offer({n})")),
             TestDoes::Enter(code) => Ok(format!("Does::Enter(&{code:?})")),
             TestDoes::Errand(id, done, want) => {
                 ctx.done.push((id.clone(), file.clone()));

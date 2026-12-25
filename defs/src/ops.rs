@@ -175,6 +175,15 @@ pub enum Op {
     /// target of the `Key` right after it that's entered, or goes on past
     /// them.
     Code(&'static str, u8),
+    /// Asks for an amount of money, at least and at most so much, `usual`
+    /// to begin with; [`Num::Offered`] is what's picked. Backed out of, the
+    /// script ends.
+    AskMoney {
+        text: &'static str,
+        least: u32,
+        usual: u32,
+        most: u32,
+    },
     /// A code's buttons, see [`NOTES`].
     Key(&'static [u8], u16),
     /// Notes a favour, or the main goal, in the journal.
@@ -465,6 +474,8 @@ pub enum Num {
     /// How well the last song on the Pan Flute was played, see
     /// [`crate::melody::Grade::points`].
     Grade,
+    /// The money picked last, see [`Op::AskMoney`].
+    Offered,
     Count(u16),
     /// A monster's: its turn, from 1.
     Turn,

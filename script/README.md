@@ -590,6 +590,28 @@ the script, as walking away from `ask` does.
   (else (say "Nothing happens.")))
 ```
 
+## `ask-money`
+
+```
+(ask-money "text" least usual most)
+```
+
+Map. Asks for an amount of money, in the text's box: from `least` to
+`most`, or to what there is, `usual` to begin with. Left and right change
+it by `least`, up and down by five times that; it's always a multiple of
+it. A picks it, `(offered-money)` then (see Numbers); it takes nothing by
+itself. B ends the script, as walking away from `ask` does. With less than
+`least` it isn't asked, the script ends and it traps: ask `(money)` first.
+
+```lisp
+(if (< (money) 10)
+  (say "Come back with money.")
+  (do
+    (ask-money "How much?" 10 50 100)
+    (take-money (offered-money))
+    (say "Thank you kindly!")))
+```
+
 ## `simon`
 
 ```
@@ -1712,6 +1734,7 @@ Where a number is compared or given:
 
 - `5`: a whole number.
 - `(money)`: the money there is. Map.
+- `(offered-money)`: what was picked last, as `(ask-money …)` asked. Map.
 - `(count item)`: how many are in the bag. Map.
 - `(grade)`: how well the last song on the Pan Flute was played, 0 to 4,
   the letters D to S (see the flute in
@@ -1773,6 +1796,8 @@ over the test does it with breakpoints, see its
 - `(answer "choice")`: the choice with that in it, then on as `interact`.
 - `(enter (up down a))`: these buttons on the keypad up, then on as
   `interact`.
+- `(offer 70)`: this much picked, as `(ask-money …)` asks, then on as
+  `interact`; it fails if it can't be.
 - `(shot name)`: a picture of the screen, `name.png`, for `just shots`
   (in `target/shots`), a second and a half on, for what moves in or
   spells itself out; else nothing.

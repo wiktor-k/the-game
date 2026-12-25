@@ -71,6 +71,8 @@ pub enum TestDoes {
     Tune(Vec<u8>),
     /// These buttons pressed on the keypad up, a code.
     Enter(Vec<u8>),
+    /// This much money picked, as `(ask-money …)` asks.
+    Offer(u32),
     /// A picture of the screen so named saved, when they're asked for.
     Shot(String),
     /// The skill learnt, mastered or not, by the leader or a party member.
@@ -310,6 +312,7 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
             }
             ("cast", [skill]) => TestDoes::Cast(symbol(skill)?.to_owned()),
             ("play", [Expr::List(list, at)]) => TestDoes::Tune(notes(list, *at)?),
+            ("offer", [n]) => TestDoes::Offer(int(n, 1..=9999)? as u32),
             ("enter", [Expr::List(list, at)]) => TestDoes::Enter(code(list, *at)?),
             ("shot", [name]) => TestDoes::Shot(symbol(name)?.to_owned()),
             ("play", [song]) => TestDoes::Play(symbol(song)?.to_owned()),
@@ -351,8 +354,8 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
             }
             (
                 "interact" | "answer" | "press" | "exit" | "push" | "wait" | "cast" | "play"
-                | "enter" | "shot" | "learn" | "master" | "learn-song" | "no-monsters" | "seed"
-                | "pick" | "wear" | "wound" | "sleep" | "fight" | "cards" | "expect",
+                | "enter" | "offer" | "shot" | "learn" | "master" | "learn-song" | "no-monsters"
+                | "seed" | "pick" | "wear" | "wound" | "sleep" | "fight" | "cards" | "expect",
                 _,
             ) => return Err(usage("other arguments, see the README's Tests")),
             _ => TestDoes::Script(step.to_string()),

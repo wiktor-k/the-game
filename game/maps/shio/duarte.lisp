@@ -10,14 +10,15 @@
       "How many of one number, under both cups? Say more than I do. Or call me a liar."))
   (ask "Dice?"
     ("For fun" (clear here:duarte-bet))
-    ("50 gold"
+    ("For money"
       (when tomorrow:duarte-bet
         (say "Once a day for gold. The captain counts, too.")
         (end))
-      (when (< (money) 50)
+      (when (< (money) 10)
         (say "I only hear a few coins in there.")
         (end))
-      (take-money 50)
+      (ask-money "How much?" 10 50 100)
+      (take-money (offered-money))
       (tomorrow duarte-bet)
       (set here:duarte-bet))
     ("No" (end)))
@@ -30,7 +31,7 @@
     (level (bluff 30) (trust 25) (call 40) (sweat 30)))
   (if (won)
     (if here:duarte-bet
-      (do (give-money 100) (say "All there. Count it. I would."))
+      (do (give-money (* 2 (offered-money))) (say "All there. Count it. I would."))
       (say "Hm! Again. This time I'll listen."))
     (if here:duarte-bet
       (say "The sea takes, the cup takes. Tomorrow?")
@@ -52,21 +53,35 @@
   (dice lose)
   (expect (said "everything")))
 
-(test "for gold, once a day"
+(test "for money, as much as you like, once a day"
   (interact)
-  (answer "50 gold")
+  (answer "For money")
   (expect (said "a few coins"))
-  (give-money 50)
+  (give-money 80)
   (interact)
-  (answer "50 gold")
+  (answer "For money")
+  (shot dice-bet)
+  (offer 70)
   (expect (up dice))
   (dice win)
-  (expect (= (money) 100))
+  (expect (= (money) 150))
   (interact)
-  (answer "50 gold")
+  (answer "For money")
   (expect (said "Once a day"))
   (sleep)
   (interact)
-  (answer "50 gold")
+  (answer "For money")
+  (offer 100)
   (dice lose)
   (expect (= (money) 50)))
+
+(test "thinking better of it, no money's gone, nor the day's game"
+  (give-money 80)
+  (interact)
+  (answer "For money")
+  (press b)
+  (expect (= (money) 80))
+  (interact)
+  (answer "For money")
+  (offer 10)
+  (expect (up dice)))

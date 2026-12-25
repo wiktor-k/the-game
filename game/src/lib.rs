@@ -312,6 +312,8 @@ pub struct Game {
     /// How well the last song on the Pan Flute was played, see
     /// [`melody::Grade::points`].
     grade: u8,
+    /// The money picked last, as a script's `(ask-money …)` asked.
+    offered: u32,
     /// Those who left the party, to come back as they were.
     bench: Party,
     party: Party,
@@ -578,6 +580,7 @@ impl Game {
             wins: duel::Wins::new(),
             journal: Journal::default(),
             grade: 0,
+            offered: 0,
             bench: Party::new(),
             party: Party::from_iter([Stats::new(0)]),
             dialogue: None,
@@ -784,6 +787,7 @@ impl Game {
                 teach: &mut self.teach,
                 journal: &mut self.journal,
                 grade: self.grade,
+                offered: &mut self.offered,
                 news: &mut news,
                 flute,
                 raining,
