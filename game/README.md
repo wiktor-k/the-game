@@ -472,8 +472,8 @@ is, what effects show and when it lands; `battle.rs` keeps what lands
 food's is there at once. A spell a Mirror turns back plays `reflect` on
 whoever's behind it, then its own the other way; monsters beaten, or off
 in smoke, play `vanish`, and those changed or come `appear`, gone or there
-from its `(hit)` on. `(tint "rrggbb")` turns the field to a colour till it's
-over, but not the effects (`Play::tint`): Fire★'s red and Ice★'s blue, theirs
+from its `(hit)` on. `(wash "rrggbb")` turns the field to shades of a colour
+till it's over, but not the effects (`Play::wash`): Fire★'s red and Ice★'s blue, theirs
 by `(anim name)` in `(master …)`. Cast on the map, a spell shows its
 animation's first effect.
 

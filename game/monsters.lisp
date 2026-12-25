@@ -291,7 +291,7 @@
   (anim tackle)
   (routine (doze 300) (wander 1) (wait 60) (eat 120))
   (on dead (drop question-seed 1) (drop larva-card 5) (drop worms 50)))
-; Where the trail starts.
+; In the forest, two together.
 (monster owl "Owl" "Owl" (hp 36) (attack 12) (defense 4) (speed 14) (ap 12) (gold 8)
   (about "Wise, they say.")
   (anim swoop)

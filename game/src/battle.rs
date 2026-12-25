@@ -50,6 +50,7 @@ use crate::{
     skills::{self, Kind, MAX_SLOTS, Price, Progress, Reach, Spread, heals, heals_all},
     sweep::{self, Course},
     ui::{self, CHAR, GREY, WHITE},
+    weather::Wash,
 };
 
 /// A kind of monster, from `monsters.lisp`.

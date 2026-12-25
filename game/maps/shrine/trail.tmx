@@ -745,20 +745,6 @@
    </properties>
    <point/>
   </object>
-  <object id="50" name="owl" x="360" y="760">
-   <properties>
-    <property name="facing" value="right"/>
-    <property name="monster" value="owl"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="51" name="owl" x="288" y="790">
-   <properties>
-    <property name="facing" value="down"/>
-    <property name="monster" value="owl"/>
-   </properties>
-   <point/>
-  </object>
   <object id="52" x="136" y="766">
    <properties>
     <property name="contains" value="frost-card"/>

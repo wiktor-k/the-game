@@ -116,13 +116,6 @@ impl Weather {
         self.tint.1 = tint;
     }
 
-    /// How much red, green and blue there is now, of 255, with `more` of a
-    /// tint over it.
-    pub fn tint(&self, more: [u8; 3]) -> [u8; 3] {
-        let (now, _) = self.tint;
-        core::array::from_fn(|i| (u16::from(now[i]) * u16::from(more[i]) / 255) as u8)
-    }
-
     /// Whether it's still going to another tint.
     pub fn tinting(&self) -> bool {
         self.tint.0 != self.tint.1
@@ -307,8 +300,7 @@ impl Weather {
 /// `c` as in an old picture: half of it, half brown by how light it is.
 fn faded(c: Rgb565) -> Rgb565 {
     let (r, g, b) = (u16::from(c.r()), u16::from(c.g()), u16::from(c.b()));
-    // Of 64, the eye taking green for lightest.
-    let light = (r * 6 + g * 6 + b * 2) / 10;
+    let light = lightness(c);
     let mix = |c: u16, brown: u16| ((c + brown) / 2) as u8;
     Rgb565::new(
         mix(r, light / 2),
@@ -323,13 +315,43 @@ fn tinted(c: Rgb565, [r, g, b]: [u8; 3]) -> Rgb565 {
     Rgb565::new(part(c.r(), r), part(c.g(), g), part(c.b(), b))
 }
 
+/// How far a [`Wash`] goes, of 12: a fifth or so of the field's own colours
+/// left, to tell things apart.
+pub const WASHED: u16 = 10;
+
+/// The field turning to shades of a colour: red, green and blue, of 255, and
+/// how far it's got, up to [`WASHED`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wash {
+    pub colour: [u8; 3],
+    pub by: u16,
+}
+
+impl Wash {
+    /// `c` so far on the way to the colour, as light as `c` is.
+    fn on(self, c: Rgb565) -> Rgb565 {
+        let (light, by) = (u32::from(lightness(c)), u32::from(self.by));
+        let part = |c: u8, most: u32, of: u8| {
+            let washed = light * most * u32::from(of) / 64 / 255;
+            ((u32::from(c) * (12 - by) + washed * by) / 12) as u8
+        };
+        let [r, g, b] = self.colour;
+        Rgb565::new(part(c.r(), 32, r), part(c.g(), 64, g), part(c.b(), 32, b))
+    }
+}
+
+/// How light `c` is, of 64, the eye taking green for lightest.
+fn lightness(c: Rgb565) -> u16 {
+    (u16::from(c.r()) * 6 + u16::from(c.g()) * 6 + u16::from(c.b()) * 2) / 10
+}
+
 /// Draw target that darkens what's drawn through it where the weather
 /// does: under clouds, in the rain; and tints it. In map coordinates.
 pub struct Shaded<'a, D> {
     pub inner: &'a mut D,
     pub weather: &'a Weather,
-    /// See [`Weather::tint`].
-    pub tint: [u8; 3],
+    /// Over all that, a spell's colour.
+    pub wash: Option<Wash>,
 }
 
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Shaded<'_, D> {
@@ -347,7 +369,14 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         let weather = self.weather;
-        let tint = self.tint;
+        let (tint, _) = weather.tint;
+        if let Some(wash) = self.wash {
+            let pixels = pixels.into_iter().map(|Pixel(p, c)| {
+                let c = if weather.faded { faded(c) } else { c };
+                Pixel(p, wash.on(tinted(dim(c, weather.light(p)), tint)))
+            });
+            return self.inner.draw_iter(pixels);
+        }
         if tint != [u8::MAX; 3] {
             let pixels = pixels.into_iter().map(|Pixel(p, c)| {
                 let c = if weather.faded { faded(c) } else { c };
@@ -372,6 +401,23 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Washed red, white is nearly red and grass too, each as light as it
+    /// was; not begun, it's as it is.
+    #[test]
+    fn a_wash_keeps_what_is_light() {
+        let red = |by| Wash {
+            colour: [255, 0, 0],
+            by,
+        };
+        let (white, grass) = (Rgb565::WHITE, Rgb565::new(14, 40, 6));
+        assert_eq!([red(0).on(white), red(0).on(grass)], [white, grass]);
+        let [white, grass] = [white, grass].map(|c| red(WASHED).on(c));
+        for c in [white, grass] {
+            assert!(c.r() * 2 > c.g() && c.r() > c.b(), "{c:?}");
+        }
+        assert!(white.r() > grass.r());
+    }
 
     /// Clouds keep drifting over the view, darkening what's under them;
     /// the rain keeps falling and splashing.

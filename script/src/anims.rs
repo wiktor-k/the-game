@@ -218,7 +218,7 @@ fn check_steps(steps: &[Beat]) -> Result<(), String> {
                 | Beat::Effect { .. }
                 | Beat::Shake(_)
                 | Beat::Flash
-                | Beat::Tint(_)
+                | Beat::Wash(_)
                 | Beat::Hit
         )
     };
@@ -298,9 +298,9 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         ("hit", []) => Beat::Hit,
         ("shake", [n]) => Beat::Shake(int(n, 1..=60)? as u8),
         ("flash", []) => Beat::Flash,
-        ("tint", [Expr::Str(colour, _)]) => Beat::Tint(
+        ("wash", [Expr::Str(colour, _)]) => Beat::Wash(
             crate::compile::rgb(colour)
-                .ok_or_else(|| format!("line {line}: expected (tint \"rrggbb\")"))?,
+                .ok_or_else(|| format!("line {line}: expected (wash \"rrggbb\")"))?,
         ),
         ("wait", []) => Beat::Wait(None),
         ("wait", [n]) => Beat::Wait(Some(int(n, 1..=240)? as u8)),
@@ -319,7 +319,7 @@ fn step(expr: &Expr, effects: &[Fx]) -> Result<Beat, String> {
         _ => {
             return Err(format!(
                 "line {line}: expected (sound name), (pose attack), (lunge), (walk-to), (run-to), \
-                 (back), (effect name), (hit), (shake n), (flash), (tint \"rrggbb\"), (wait), (dash), (throw what), \
+                 (back), (effect name), (hit), (shake n), (flash), (wash \"rrggbb\"), (wait), (dash), (throw what), \
                  (circle what), (spin what) or (round what)"
             ));
         }
@@ -374,15 +374,15 @@ mod tests {
         anims(&format!("{EFFECTS} {anim}")).map(|a| a.anims[0].steps.clone())
     }
 
-    /// A tint is a colour, no step that takes time.
+    /// A wash is a colour, no step that takes time.
     #[test]
-    fn tints() {
-        let steps = read_one("(anim a (tint \"ff6937\") (wait 5) (hit))").unwrap();
-        assert_eq!(steps[0], Beat::Tint([255, 105, 55]));
-        for wrong in ["(tint evening)", "(tint \"red\")", "(tint)"] {
+    fn washes() {
+        let steps = read_one("(anim a (wash \"ff6937\") (wait 5) (hit))").unwrap();
+        assert_eq!(steps[0], Beat::Wash([255, 105, 55]));
+        for wrong in ["(wash evening)", "(wash \"red\")", "(wash)"] {
             assert!(read_one(&format!("(anim a {wrong} (wait 5) (hit))")).is_err());
         }
-        assert!(read_one("(anim a (tint \"ff6937\") (hit))").is_err());
+        assert!(read_one("(anim a (wash \"ff6937\") (hit))").is_err());
     }
 
     /// Effects with their pace, and an animation's steps, naming them; what

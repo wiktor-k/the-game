@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="113">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="40" height="32" tilewidth="16" tileheight="16" infinite="0" nextlayerid="9" nextobjectid="115">
  <properties>
   <property name="clouds" type="int" value="2"/>
   <property name="leaves" type="int" value="6"/>
@@ -390,6 +390,20 @@
    <properties>
     <property name="contains" value="racoon-card"/>
     <property name="twinkle" type="bool" value="true"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="113" name="owl" x="488" y="302">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="monster" value="owl"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="114" name="owl" x="520" y="318">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="monster" value="owl"/>
    </properties>
    <point/>
   </object>
