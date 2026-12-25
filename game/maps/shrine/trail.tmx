@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="54" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="50">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="28" height="54" tilewidth="16" tileheight="16" infinite="0" nextlayerid="12" nextobjectid="52">
  <properties>
   <property name="announced" type="bool" value="true"/>
   <property name="exit" value="overworld trail"/>
@@ -744,6 +744,20 @@
    <properties>
     <property name="chest" value="double-scroll"/>
     <property name="monster" value="mimic"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="50" name="owl" x="360" y="760">
+   <properties>
+    <property name="facing" value="right"/>
+    <property name="monster" value="owl"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="51" name="owl" x="288" y="790">
+   <properties>
+    <property name="facing" value="down"/>
+    <property name="monster" value="owl"/>
    </properties>
    <point/>
   </object>

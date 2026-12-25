@@ -270,16 +270,27 @@
   (on cast fire
     (when self:up (clear self:up) (emote dizzy) (say "It shies from the fire!")))
   (on dead (drop question-seed 1) (drop wall-scroll 8) (drop fury-scroll 8) (drop honey 10) (drop raw-meat 20) (drop apple 40)))
-; Only ever called, by their cards (cards.lisp).
+; Weak ones, for their cards. In Shiohama's first warehouse, after the rice:
+; mice go for anyone.
 (monster mouse "Mouse" "Mouse" (hp 16) (attack 7) (defense 2) (speed 18) (ap 4) (gold 2)
   (about "Small, and quick to run.")
-  (anim tackle))
+  (anim tackle)
+  (sight 2)
+  (routine (wander 3) (wait 10) (wander 3) (wait 10) (wander 3) (eat 60))
+  (on dead (drop question-seed 1) (drop mouse-card 5) (drop cookie 15) (drop apple 30)))
+; In the strong room, shut for years.
 (monster larva "Larva" "Larva" (hp 40) (attack 5) (defense 8) (speed 5) (ap 4) (gold 2)
   (about "It wriggles.")
-  (anim tackle))
+  (anim tackle)
+  (routine (doze 300) (wander 1) (wait 60) (eat 120))
+  (on dead (drop question-seed 1) (drop larva-card 5) (drop worms 50)))
+; Where the trail starts.
 (monster owl "Owl" "Owl" (hp 36) (attack 12) (defense 4) (speed 14) (ap 12) (gold 8)
   (about "Wise, they say.")
-  (anim swoop))
+  (anim swoop)
+  (sight 2)
+  (routine (wait 150) (wander 3) (wait 60) (wander 3))
+  (on dead (drop question-seed 1) (drop owl-card 5) (drop mind-scroll 8) (drop egg 20)))
 (monster eye "Eye" "Eye" (hp 40) (attack 16) (defense 4) (speed 12) (ap 34) (gold 20)
   (about "Frail, but what it sees, it strikes.")
   (sight 2)

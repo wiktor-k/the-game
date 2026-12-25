@@ -562,7 +562,9 @@ fn golden_dishes_raise_stats_for_good() {
 
 /// Every card but those one of a kind can be had again and again:
 /// dropped by a monster on a map, won in a game that isn't friendly,
-/// fished, or opened from an item. Chests and gifts are once only.
+/// fished, or opened from an item. Chests and gifts are once only. One
+/// that can be called is used up by it, so there's a monster that leaves
+/// it, back whenever its map's entered again.
 #[test]
 fn every_card_comes_again() {
     use crate::{
@@ -576,6 +578,7 @@ fn every_card_comes_again() {
         })
     };
     let mut again = [false; assets::CARD_COUNT];
+    let mut left = again;
     let opened = assets::ITEMS.iter().filter_map(|item| match item.effect {
         Effect::Random(gains) => Some(gains),
         _ => None,
@@ -588,6 +591,12 @@ fn every_card_comes_again() {
     }
     for npc in assets::MAPS.iter().flat_map(|map| map.npcs) {
         let monster = npc.monster.map(|m| assets::MONSTERS[usize::from(m)].ops);
+        let back = npc.defeated.is_none() && npc.chest.is_none();
+        for op in monster.filter(|_| back).unwrap_or_default() {
+            if let Op::DropCard { card, .. } = *op {
+                left[usize::from(card)] = true;
+            }
+        }
         for op in npc.ops.iter().chain(monster.unwrap_or_default()) {
             match *op {
                 Op::Cards {
@@ -610,6 +619,14 @@ fn every_card_comes_again() {
         .map(|(card, _)| card.name)
         .collect();
     assert!(once.is_empty(), "not unique, but only so many of: {once:?}");
+    let called: Vec<&str> = (assets::CARDS.iter().zip(left))
+        .filter(|&(card, left)| !left && card.calls.is_some())
+        .map(|(card, _)| card.name)
+        .collect();
+    assert!(
+        called.is_empty(),
+        "called, but no monster leaves: {called:?}"
+    );
 }
 
 /// It rains one day in about four, a night's sleep deciding.

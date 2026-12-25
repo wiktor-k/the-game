@@ -72,6 +72,7 @@
   (expect (has mirror-scroll)))
 
 (test "hard snow piles up against the ledge, to walk up"
+  (no-monsters)
   (at 21 46)
   (press up 60)
   (interact)
