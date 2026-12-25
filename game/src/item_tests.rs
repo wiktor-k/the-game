@@ -26,6 +26,7 @@ static CHEST_MAP: MapData = MapData {
         name: "chest",
         sprite: Sprite::Chest { open: false },
         poses: None,
+        reflection: None,
         chest: Some(0),
         opened: None,
         plot: None,

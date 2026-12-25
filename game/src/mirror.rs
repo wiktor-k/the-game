@@ -1,13 +1,22 @@
-//! Reflections in the water: whoever stands by it or on a bridge over it,
+//! Reflections. In the water: whoever stands by it or on a bridge over it,
 //! upside down under their feet, faint and swaying, wherever the ground
-//! shows plain water.
+//! shows plain water. In mirrors: whoever's before them, from their other
+//! side, wherever there's plain glass.
 
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 
-use crate::{map::Map, scaled::mix};
+use crate::{
+    actor::{Actor, overlaps},
+    map::Map,
+    scaled::mix,
+};
 
-/// How much of a reflection shows on the water, in eighths.
+/// How much of a reflection shows on the water and in the glass, in eighths.
 const SHOWN: u8 = 2;
+const CLEAR: u8 = 6;
+/// The glass's plain colour in the mirrors' tiles: the streaks on it stay
+/// over what it shows.
+pub const GLASS: Rgb565 = Rgb565::new(150 >> 3, 204 >> 2, 221 >> 3);
 /// How the rows sway, in pixels to the side, one after the other, and how
 /// long each stays so, in milliseconds.
 const SWAY: [i32; 8] = [0, 0, 1, 1, 0, 0, -1, -1];
@@ -15,14 +24,14 @@ const SWAY_MS: u32 = 250;
 
 /// Draw target that draws what's above the row `line` upside down below it,
 /// as the water there shows it.
-pub struct Mirror<'a, D> {
+pub struct Water<'a, D> {
     pub inner: &'a mut D,
     pub map: &'a Map,
     pub line: i32,
     pub time_ms: u32,
 }
 
-impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Mirror<'_, D> {
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Water<'_, D> {
     type Color = Rgb565;
     type Error = D::Error;
 
@@ -42,7 +51,7 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Mirror<'_, D> {
     }
 }
 
-impl<D: Dimensions> Dimensions for Mirror<'_, D> {
+impl<D: Dimensions> Dimensions for Water<'_, D> {
     fn bounding_box(&self) -> Rectangle {
         let area = self.inner.bounding_box();
         let bottom = area.top_left.y + area.size.height as i32;
@@ -53,25 +62,76 @@ impl<D: Dimensions> Dimensions for Mirror<'_, D> {
     }
 }
 
+/// Draw target that draws `up` pixels higher, only in the glass in `area`.
+pub struct Glass<'a, D> {
+    pub inner: &'a mut D,
+    pub map: &'a Map,
+    pub area: Rectangle,
+    pub up: i32,
+}
+
+/// How far up `actor` shows in the mirror in `area`, if they're before it
+/// and show at all: as far behind its bottom as they are before it. Right
+/// up to it, their feet are on it.
+pub fn up(area: &Rectangle, actor: &Actor) -> Option<i32> {
+    let line = area.top_left.y + area.size.height as i32;
+    let hitbox = actor.hitbox();
+    let off = hitbox.top_left.y - line;
+    let up = 2 * off + hitbox.size.height as i32;
+    let shown = actor.bounds_at(actor.px() - Point::new(0, up));
+    (off >= 0 && overlaps(&shown, area)).then_some(up)
+}
+
+impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Glass<'_, D> {
+    type Color = Rgb565;
+    type Error = D::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        let (map, area, up) = (self.map, self.area, Point::new(0, self.up));
+        let shown = pixels.into_iter().filter_map(|Pixel(p, color)| {
+            let at = p - up;
+            (area.contains(at) && map.glass(at)).then(|| Pixel(at, mix(color, GLASS, CLEAR)))
+        });
+        self.inner.draw_iter(shown)
+    }
+}
+
+impl<D: Dimensions> Dimensions for Glass<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        let area = self.inner.bounding_box();
+        area.translate(Point::new(0, self.up))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use embedded_graphics::mock_display::MockDisplay;
 
     use super::*;
-    use crate::{fixtures, scene::BANK};
+    use crate::{
+        actor::Sprite,
+        assets::{self, MapData},
+        fixtures,
+        npc::NpcDef,
+        scene::BANK,
+        shots,
+    };
 
     const RED: Rgb565 = Rgb565::CSS_RED;
 
     /// What `map` shows of a red tile right above the row 16.
     fn reflected(map: &Map) -> MockDisplay<Rgb565> {
         let mut shown = MockDisplay::new();
-        let mut mirror = Mirror {
+        let mut water = Water {
             inner: &mut shown,
             map,
             line: 16,
             time_ms: 0,
         };
-        mirror
+        water
             .fill_solid(&fixtures::tile(1, 0), RED)
             .expect("drawing can't fail");
         shown
@@ -121,5 +181,60 @@ mod tests {
         assert_eq!(line(1, 0), Some(BANK));
         assert!(line(2, 0) < Some(BANK));
         assert_eq!(line(3, 1), Some(0));
+    }
+
+    /// Up to the glass, their feet are on it; two steps off, as far behind
+    /// it, till they're too far; never of anyone behind the mirror.
+    #[test]
+    fn as_far_behind_the_glass() {
+        let area = fixtures::tile(1, 1);
+        let line = 2 * crate::map::TILE;
+        let feet = |off: i32| {
+            let mut game = fixtures::room();
+            let to = line + off - game.player.hitbox().top_left.y;
+            game.player.pos.y += to * crate::actor::SUBPX;
+            game.player.pos.x = area.top_left.x * crate::actor::SUBPX;
+            up(&area, &game.player).map(|up| game.player.px().y + 16 - up)
+        };
+        assert_eq!(feet(0), Some(line));
+        assert_eq!(feet(2), Some(line - 2));
+        assert_eq!(feet(20), None);
+        assert_eq!(feet(-1), None);
+    }
+
+    /// What `reflection` names shows in the water in place of who's by it;
+    /// they look the same.
+    #[test]
+    fn looks_different_in_the_water() {
+        let ground = [
+            "==========",
+            "==========",
+            "==========",
+            "~~~~~~~~~~",
+            "~~~~~~~~~~",
+        ];
+        let sheets = || {
+            assets::CHARACTERS
+                .iter()
+                .map(|c| Sprite::Character(c.sprite))
+        };
+        let screen = |reflection| {
+            let npcs = fixtures::leak([NpcDef {
+                sprite: sheets().next().unwrap(),
+                reflection,
+                feet: fixtures::on(4, 2),
+                ..NpcDef::PROBE
+            }]);
+            let map = MapData {
+                npcs,
+                ..fixtures::drawn(&[&ground])
+            };
+            shots::drawn(&mut fixtures::game_on(map, 1, 0)).0
+        };
+        let (same, other) = (screen(None), screen(sheets().nth(1)));
+        // On the screen, 2 of its pixels each of the map's.
+        let bank = 3 * 2 * crate::map::TILE as usize * 240;
+        assert!(same[..bank] == other[..bank]);
+        assert!(same[bank..] != other[bank..]);
     }
 }

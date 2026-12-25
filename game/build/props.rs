@@ -21,9 +21,27 @@ pub const MAP: &[&str] = &[
 /// An NPC's, a thing's with a script, a monster's; and what its script reads
 /// as `prop:name`.
 pub const NPC: &[&str] = &[
-    "sprite", "animal", "monster", "icon", "script", "routine", "facing", "level", "flat",
-    "frozen", "tall", "push", "defeated", "reach", "ambush", "random", "when", "unless", "away",
+    "sprite",
+    "animal",
+    "monster",
+    "icon",
+    "script",
+    "routine",
+    "facing",
+    "level",
+    "flat",
+    "frozen",
+    "tall",
+    "push",
+    "defeated",
+    "reach",
+    "ambush",
+    "random",
+    "when",
+    "unless",
+    "away",
     "secret",
+    "reflection",
 ];
 
 /// A chest's, or a thing's with something in it.

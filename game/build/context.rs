@@ -460,6 +460,17 @@ impl Context {
         }
     }
 
+    /// A sprite for a character, a monster or an animal, whichever has that
+    /// name. Returns a `Sprite`.
+    pub fn any_sprite(&mut self, name: &str) -> Result<String, String> {
+        self.npc_sprite(name).or_else(|_| {
+            let (sheet, feet) = self
+                .animal(name)
+                .map_err(|_| format!("no character, monster or animal \"{name}\""))?;
+            Ok(format!("Sprite::Animal(&{sheet}, {feet})"))
+        })
+    }
+
     /// The statics for character `character`'s poses: attacking (four
     /// directions), down, cheering and jumping (four directions).
     pub fn poses(&mut self, character: &str) -> Result<[String; 4], String> {

@@ -219,6 +219,8 @@ pub struct MapData {
     pub ice: &'static [Rectangle],
     /// Gaps the party jumps over, see [`crate::Game`]'s leaping.
     pub gaps: &'static [Rectangle],
+    /// Mirrors, from the glass down to the floor under it.
+    pub mirrors: &'static [Rectangle],
     /// Doors and exits to other maps.
     pub warps: &'static [Warp],
     pub npcs: &'static [NpcDef],

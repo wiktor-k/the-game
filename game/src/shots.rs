@@ -15,7 +15,8 @@ const SIDE: u32 = 240;
 const ZOOM: usize = 2;
 
 /// The screen's pixels, row after row.
-struct Screen(Vec<Rgb565>);
+#[derive(PartialEq)]
+pub struct Screen(pub Vec<Rgb565>);
 
 impl OriginDimensions for Screen {
     fn size(&self) -> Size {
@@ -41,15 +42,21 @@ impl DrawTarget for Screen {
     }
 }
 
+/// The screen as the console shows it now.
+pub fn drawn(game: &mut Game) -> Screen {
+    let mut screen = Screen(std::vec![Rgb565::BLACK; (SIDE * SIDE) as usize]);
+    game.fit(screen.size());
+    game.draw(&mut screen).unwrap();
+    screen
+}
+
 /// Saves the screen as the console would show it, if pictures are asked
 /// for.
 pub fn shot(game: &mut Game, name: &str) {
     let Some(dir) = std::env::var_os("SHOTS_DIR") else {
         return;
     };
-    let mut screen = Screen(std::vec![Rgb565::BLACK; (SIDE * SIDE) as usize]);
-    game.fit(screen.size());
-    game.draw(&mut screen).unwrap();
+    let screen = drawn(game);
     let mut rgb = Vec::new();
     for row in screen.0.chunks(SIDE as usize) {
         for _ in 0..ZOOM {

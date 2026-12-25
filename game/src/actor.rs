@@ -126,7 +126,6 @@ impl Actor {
         shape.translate(Point::new(pos.x.div_euclid(SUBPX), pos.y.div_euclid(SUBPX)))
     }
 
-    /// Where the sprite is drawn with its usual 16×16 square at `px`.
     /// The top of what's drawn of it, or of where it's talked to if
     /// nothing is, in pixels.
     pub fn top(&self) -> i32 {
@@ -137,6 +136,7 @@ impl Actor {
         }
     }
 
+    /// Where the sprite is drawn with its usual 16×16 square at `px`.
     pub fn bounds_at(&self, px: Point) -> Rectangle {
         let size = self.sprite.size() as i32;
         Rectangle::new(

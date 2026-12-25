@@ -73,6 +73,8 @@ Drawn or changed for this game, in the pack's style:
 - `Backgrounds/Tilesets/TilesetShio.png`: `TilesetHarbour.png`'s crane
   mirrored, the pack's tub of fish iced, its chest sealed by magic and on a
   rope, and a pepper plant, withered and well, drawn in its pot.
+- `Backgrounds/Tilesets/TilesetMirror.png`: drawn, a small mirror and a
+  tall one.
 - `Actor/Monster/Ryujin`: drawn, for its card; `Seiryu`: recoloured from
   it, in the greens of the pack's `Boss/DragonGreen`.
 - `FX/InkSplash.png` and `InkBall.png`: the pack's water splash and energy

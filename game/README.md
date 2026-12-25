@@ -710,7 +710,12 @@ the ground's level, only where the ground shows the pack's plain water
 colour, `SHOWN` eighths of them mixed with it, the rows swaying. So banks,
 foam, bridges and the streaks on ice cover it. The row they're mirrored in
 (`Game::waterline`) is up to `BANK` pixels under their feet, a bank's
-height. Only who's drawn as someone, not what's painted on the map.
+height.
+
+In a map's `mirror` rectangles they show the same way, but upright, facing
+the other way up or down, `CLEAR` eighths of them, only on the tiles' plain
+`GLASS`. An NPC's `reflection` is what's drawn of it in both. Only who's
+drawn as someone shows, not what's painted on the map.
 
 ## The Pan Flute
 

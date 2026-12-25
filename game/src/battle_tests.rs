@@ -71,6 +71,7 @@ fn arena_with(
         name: "foe",
         sprite: Sprite::Character(NINJA),
         poses: None,
+        reflection: None,
         chest: None,
         opened: None,
         plot: None,

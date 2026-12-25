@@ -635,6 +635,24 @@ pub enum Dir {
 }
 
 impl Dir {
+    pub fn opposite(self) -> Self {
+        match self {
+            Dir::Up => Dir::Down,
+            Dir::Down => Dir::Up,
+            Dir::Left => Dir::Right,
+            Dir::Right => Dir::Left,
+        }
+    }
+
+    /// How it looks from behind, in a mirror up the map: only up and down
+    /// change.
+    pub fn mirrored(self) -> Self {
+        match self {
+            Dir::Up | Dir::Down => self.opposite(),
+            _ => self,
+        }
+    }
+
     pub fn delta(self) -> Point {
         match self {
             Dir::Up => Point::new(0, -1),

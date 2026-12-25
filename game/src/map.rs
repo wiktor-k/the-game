@@ -6,6 +6,7 @@ use crate::{
     actor::Dir,
     assets::{self, Level, Lying, MapData, Warp, Water},
     flow::{Glints, WATER},
+    mirror::GLASS,
     scaled::{SHADOW_LIGHT, Shade, dim},
 };
 
@@ -328,6 +329,16 @@ impl Map {
         })
     }
 
+    /// Mirrors, see [`MapData::mirrors`].
+    pub fn mirrors(&self) -> &'static [Rectangle] {
+        self.data.mirrors
+    }
+
+    /// Whether there's a mirror's plain glass at `at`.
+    pub fn glass(&self, at: Point) -> bool {
+        (self.painted(at, 0, 0)).is_some_and(|(color, _)| color == GLASS)
+    }
+
     /// Whether there's water on the ground in the tiles `area` overlaps.
     pub fn water_in(&self, area: &Rectangle) -> bool {
         let layers = self.level(0).layers;
@@ -636,6 +647,18 @@ mod tests {
         }
         let all = Rectangle::new(Point::zero(), Size::new(16, 16));
         assert!(map.is_blocked(&all, 0));
+    }
+
+    /// Every mirror has glass to show in.
+    #[test]
+    fn mirrors_have_glass() {
+        for data in assets::MAPS {
+            let map = Map::new(data);
+            for area in data.mirrors {
+                let glass = area.points().any(|at| map.glass(at));
+                assert!(glass, "{}: a mirror without glass, {area:?}", data.id);
+            }
+        }
     }
 
     /// Scripts only pick fights with NPCs on their map.

@@ -126,6 +126,13 @@ map. The way in, `entrance`, is for you to join to another map.
   mark ice painted on the map, slid on the same way: rocks on it are what
   one stops at. Several make up a shape, land left out, to stop on.
   A test slides every way there is, and fails where there's no way back.
+- Rectangle objects named `mirror` go over a mirror's tiles, from the glass
+  down to where the floor starts under it: whoever's before it shows in the
+  glass, from their other side, as far behind the rectangle's bottom as
+  they are before it. The `mirror` tileset has a small one, one tile, for
+  who's right up to it, and a tall one, two tiles, to see from farther off.
+  Glass is a tile with their plain glass colour in it, on level 0, put
+  collision under it.
 - Height levels, like in Chrono Trigger: a group layer named `level 1` (or
   `level 2`, …) holds tile layers and a `collision` layer of a higher level.
   The player is on one level at a time: levels up to its own are drawn below
@@ -201,6 +208,9 @@ Properties:
 - `monster`: a monster from `game/monsters.lisp`, met in battle when
   touched; a `sprite` gives it other looks, a `script` makes it wander,
   like any NPC.
+- `reflection`: how it looks in the water and in mirrors, if not as it
+  does: a character, a monster or an animal, by the names above. What a
+  disguise doesn't hide.
 - `facing`: `up`, `down`, `left` or `right` (default `down`); `level`: height
   level (default: the level of the layer group it's in).
 - `when`: a flag; the NPC (or chest) is only there while it's set.

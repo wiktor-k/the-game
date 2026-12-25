@@ -19,7 +19,7 @@ use crate::{
     flow,
     items::{Gain, MAX_PARTY, Slot, Stats},
     line_room,
-    mirror::Mirror,
+    mirror::{self, Glass, Water},
     npc::{self, Npc},
     rich,
     scaled::{self, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
@@ -33,6 +33,15 @@ const HOLD_RISE: u16 = 12;
 const HOLD_BLINK: u16 = 24;
 /// How high banks are above the water, in pixels.
 pub(crate) const BANK: i32 = 7;
+/// How someone on the map is drawn: as they are, as the water shows them, or
+/// as a mirror behind them does, from their other side.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    Plain,
+    Water,
+    Glass,
+}
+
 /// Those on the map to draw, and who each is in a battle.
 pub(crate) type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }>;
 const HEAD: u32 = 9;
@@ -128,14 +137,27 @@ impl Game {
         }
     }
 
-    /// Draws someone on the map; in a battle as the battle says: stepping
-    /// in, blinking, in a pose.
+    /// Draws someone on the map as they're `seen`; in a battle as the battle
+    /// says: stepping in, blinking, in a pose.
     fn draw_actor<D: DrawTarget<Color = Rgb565>>(
         &self,
         d: &mut D,
         actor: &Actor,
         fighter: Option<Fighter>,
+        seen: Seen,
     ) -> Result<(), D::Error> {
+        let mut shown = *actor;
+        let turned = |dir: Dir| match seen {
+            Seen::Glass => dir.mirrored(),
+            _ => dir,
+        };
+        shown.dir = turned(actor.dir);
+        let npc = self.npcs.iter().find(|n| core::ptr::eq(&n.actor, actor));
+        if seen != Seen::Plain
+            && let Some(sprite) = npc.and_then(|n| n.def.reflection)
+        {
+            shown.sprite = sprite;
+        }
         if fighter == Some(Fighter::Party(0))
             && self.in_bed()
             && let Sprite::Character(sheet) = actor.sprite
@@ -159,7 +181,7 @@ impl Game {
             && let Some(lift) = self.airborne(actor)
         {
             let poses = &assets::CHARACTERS[usize::from(self.party[m].character)].poses;
-            let column = match actor.dir {
+            let column = match shown.dir {
                 Dir::Down => 0,
                 Dir::Up => 1,
                 Dir::Left => 2,
@@ -171,23 +193,20 @@ impl Game {
         }
         // Striking a pose a script asked for.
         if let (None, Some(pose), Some(Fighter::Party(m))) = (&self.battle, self.pose, fighter) {
-            return Self::draw_member(d, actor, pose, &self.party[m]);
+            return Self::draw_member(d, &shown, pose, &self.party[m]);
         }
         let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
             // Bosses breathe even standing still.
-            if let Sprite::Big(_) = actor.sprite {
-                let mut shown = *actor;
+            if let Sprite::Big(_) = shown.sprite {
                 shown.walk = self.tick + 1;
                 return shown.draw(d);
             }
             // A monster dancing hops, one eating nibbles.
-            let npc = self.npcs.iter().find(|n| core::ptr::eq(&n.actor, actor));
             let lift = match npc.and_then(|n| n.idle) {
                 Some(npc::Idle::Dance) if (self.tick / 6).is_multiple_of(2) => 2,
                 Some(npc::Idle::Eat) if (self.tick / 10).is_multiple_of(2) => -1,
                 _ => 0,
             };
-            let mut shown = *actor;
             shown.pos.y -= (lift + self.hopping(actor)) * actor::SUBPX;
             return shown.draw(d);
         };
@@ -195,9 +214,8 @@ impl Game {
         if !look.visible {
             return Ok(());
         }
-        let mut shown = *actor;
         shown.pos += look.offset * actor::SUBPX;
-        shown.dir = look.face.unwrap_or(actor.dir);
+        shown.dir = turned(look.face.unwrap_or(actor.dir));
         if look.walk > 0 {
             shown.walk = look.walk;
         }
@@ -418,10 +436,20 @@ impl Game {
             .filter_map(|&(actor, fighter)| self.shadow(actor, fighter))
             .collect();
         // Whoever's by the water, and the row they're mirrored in.
-        let mirrored: heapless::Vec<_, { MAX_NPCS + MAX_PARTY }> = (under.iter())
+        let in_water: heapless::Vec<_, { MAX_NPCS + MAX_PARTY }> = (under.iter())
             .chain(&front)
             .filter_map(|&(actor, fighter)| {
                 Some((actor, fighter, self.waterline(actor, fighter, time_ms)?))
+            })
+            .collect();
+        // And before a mirror, how far up they show in it: from the farthest
+        // behind the glass, who's the farthest before it.
+        let in_glass: heapless::Vec<_, { MAX_NPCS + MAX_PARTY }> = (under.iter())
+            .chain(&front)
+            .rev()
+            .filter_map(|&(actor, fighter)| {
+                let mut mirrors = self.map.mirrors().iter();
+                mirrors.find_map(|&area| Some((actor, fighter, area, mirror::up(&area, actor)?)))
             })
             .collect();
         // In a battle every fighter glows in the dark, where they stand.
@@ -484,15 +512,24 @@ impl Game {
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
-            // Reflections in the water on it.
-            for &(actor, fighter, line) in mirrored.iter().filter(|_| level == 0) {
-                let mut mirror = Mirror {
+            // Reflections in the water on it, and in mirrors.
+            for &(actor, fighter, line) in in_water.iter().filter(|_| level == 0) {
+                let mut water = Water {
                     inner: &mut world,
                     map: &self.map,
                     line,
                     time_ms,
                 };
-                self.draw_actor(&mut mirror, actor, fighter)?;
+                self.draw_actor(&mut water, actor, fighter, Seen::Water)?;
+            }
+            for &(actor, fighter, area, up) in in_glass.iter().filter(|_| level == 0) {
+                let mut glass = Glass {
+                    inner: &mut world,
+                    map: &self.map,
+                    area,
+                    up,
+                };
+                self.draw_actor(&mut glass, actor, fighter, Seen::Glass)?;
             }
             // What lies flat on it, like ice, is part of the ground.
             let flat = self
@@ -554,19 +591,19 @@ impl Game {
                 actors.next_if(|(a, _)| usize::from(a.level) <= level)
             {
                 colour(actor);
-                self.draw_actor(&mut world, actor, fighter)?;
+                self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;
             }
             grey.set(grey_all);
         }
         for (actor, fighter) in actors {
             colour(actor);
-            self.draw_actor(&mut world, actor, fighter)?;
+            self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;
         }
         grey.set(grey_all);
         self.map.draw_above(&mut world, &view, time_ms)?;
         for (actor, fighter) in front {
             colour(actor);
-            self.draw_actor(&mut world, actor, fighter)?;
+            self.draw_actor(&mut world, actor, fighter, Seen::Plain)?;
         }
         grey.set(grey_all);
         // What a monster would take, blinking over it in colour, still.

@@ -147,6 +147,9 @@ pub struct NpcDef {
     pub sprite: Sprite,
     /// A character's poses, for `(stance …)`: only if its script has one.
     pub poses: Option<&'static Poses>,
+    /// How it looks in the water and mirrors, if different: what it really
+    /// is, say.
+    pub reflection: Option<Sprite>,
     /// For chests: the flag that says it's open.
     pub chest: Option<u16>,
     /// What a chest-like tile object looks like open; `None` for a chest.
@@ -201,6 +204,7 @@ impl NpcDef {
         name: ":test",
         sprite: Sprite::Hidden(Size::zero()),
         poses: None,
+        reflection: None,
         chest: None,
         opened: None,
         plot: None,

@@ -38,6 +38,8 @@ pub struct MapParts {
     pub ice: Vec<(i32, i32, u32, u32)>,
     /// `gap` rectangles: jumped over.
     pub gaps: Vec<(i32, i32, u32, u32)>,
+    /// `mirror` rectangles: those before them show in the glass in them.
+    pub mirrors: Vec<(i32, i32, u32, u32)>,
     /// Water to fish in: x, y, width, height.
     /// Area and what's caught there, as code.
     pub fishing: Vec<(i32, i32, u32, u32, String)>,
@@ -160,6 +162,7 @@ pub fn parse_map(path: &Path, ctx: &mut Context) -> MapParts {
         flowing: Vec::new(),
         ice: Vec::new(),
         gaps: Vec::new(),
+        mirrors: Vec::new(),
         plates: Vec::new(),
         points: HashMap::new(),
         lines: HashMap::new(),
@@ -409,6 +412,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
     plates: &[{}],
     ice: &[{}],
     gaps: &[{}],
+    mirrors: &[{}],
     warps: &[{}],
     npcs: &[{}],
     birds: &[{}],
@@ -440,6 +444,7 @@ pub fn map_code(parts: &MapParts, maps: &[MapParts], shade: &[Vec<u16>]) -> Stri
         plates.join(", "),
         areas(&parts.ice),
         areas(&parts.gaps),
+        areas(&parts.mirrors),
         warps.join(",\n        "),
         parts.npcs.join(",\n        "),
         parts.birds.join(",\n        "),
@@ -675,7 +680,7 @@ pub fn add_layer(
                     let (x, y) = (object.x as i32, object.y as i32);
                     let flag = ctx.flags.id(flag);
                     parts.plates.push((x, y, width as u32, height as u32, flag));
-                } else if object.name == "gap" || object.name == "ice" {
+                } else if ["gap", "ice", "mirror"].contains(&object.name.as_str()) {
                     only(&[])?;
                     let tiled::ObjectShape::Rect { width, height } = object.shape else {
                         return Err(format!("{} must be a rectangle", object.name));
@@ -688,6 +693,7 @@ pub fn add_layer(
                     );
                     match object.name.as_str() {
                         "gap" => parts.gaps.push(area),
+                        "mirror" => parts.mirrors.push(area),
                         _ => parts.ice.push(area),
                     }
                 } else if object.name == "torch" {
@@ -998,12 +1004,18 @@ pub fn convert_npc(
         _ if stance => return Err("(stance …) needs a character's sprite".into()),
         _ => None,
     };
+    let reflection = match object.properties.get("reflection") {
+        Some(StringValue(name)) => Some(ctx.any_sprite(name)?),
+        None => None,
+        _ => return Err("reflection must be a string: how it looks in water and mirrors".into()),
+    };
     npc_def(
         object,
         ctx,
         &sprite,
         Looks {
             poses,
+            reflection,
             ..Looks::default()
         },
         None,
@@ -1060,6 +1072,8 @@ pub struct Looks {
     pub gone: Option<u16>,
     /// A character's poses, `Poses { … }`, for `(stance …)`.
     pub poses: Option<String>,
+    /// How it looks in the water and mirrors, a `Sprite`, if different.
+    pub reflection: Option<String>,
 }
 
 /// A warp: a rectangle with properties `map` (file name without extension)
@@ -1627,6 +1641,7 @@ pub fn npc_def(
     };
     let opened = looks.opened.map_or("None".into(), |s| format!("Some({s})"));
     let poses = looks.poses.map_or("None".into(), |p| format!("Some(&{p})"));
+    let reflection = (looks.reflection).map_or("None".into(), |s| format!("Some({s})"));
     let defeated = flag("defeated")?;
     let away = flag("away")?;
     if let Some(away) = away
@@ -1687,7 +1702,7 @@ pub fn npc_def(
     };
     let cast = script.hints[1].as_deref().unwrap_or("USE");
     Ok(format!(
-        "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
+        "NpcDef {{ name: {name:?}, sprite: {sprite}, poses: {poses}, reflection: {reflection}, chest: {chest:?}, opened: {opened}, plot: {plot}, monster: {monster:?}, \
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
@@ -1705,7 +1720,7 @@ pub fn npc_def(
 pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> String {
     let ops = ops_code(script, ctx, &Giver::default()).join(", ");
     format!(
-        "NpcDef {{ name: {name:?}, sprite: Sprite::Hidden(Size::zero()), poses: None, chest: None, \
+        "NpcDef {{ name: {name:?}, sprite: Sprite::Hidden(Size::zero()), poses: None, reflection: None, chest: None, \
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
