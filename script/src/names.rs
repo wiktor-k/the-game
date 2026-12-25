@@ -88,7 +88,7 @@ pub fn arg(head: Option<&str>, n: usize, parent: Option<&str>) -> Option<Arg> {
             | "expect" | "until" | "free",
             _,
         ) => Arg::Flag,
-        ("once", 0) => Arg::Flag,
+        ("once" | "lesson", 0) => Arg::Flag,
         ("join" | "leave" | "in-party" | "turn-to", 0) | ("emote", 1) => Arg::Character,
         ("emote", 0) => Arg::Emote,
         ("fight", 1) | ("summon" | "become" | "hurt", 0) => Arg::Monster,

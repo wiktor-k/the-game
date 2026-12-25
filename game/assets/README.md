@@ -77,5 +77,7 @@ Drawn or changed for this game, in the pack's style:
   tall one.
 - `Actor/Monster/Ryujin`: drawn, for its card; `Seiryu`: recoloured from
   it, in the greens of the pack's `Boss/DragonGreen`.
+- `Ui/Dice.png`: drawn, the dice and a cup; `Noble`'s face cut out of its
+  `Faceset.png`, and three of the pack's bubbles with their tails turned.
 - `FX/InkSplash.png` and `InkBall.png`: the pack's water splash and energy
   ball, dark as ink.

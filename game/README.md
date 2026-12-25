@@ -865,6 +865,26 @@ line snaps; out past `GONE`, it's gone; brought in to `LAND` pixels past
 the nearest water, it's caught, held up in the item pose. Small and big
 fish fight as `SMALL` and `BIG` say.
 
+## Liar's dice
+
+A script's `(dice …)` (`dice.rs`, `dice/draw.rs`; the pictures are
+`Ui/Dice.png`): one against one, three dice each (`EACH`), under cups, each
+seeing only their own. A bid is a tower of dice: how many of all of them
+show a number. Theirs is red, the player's blue: up and down make it higher
+or lower, left and right change the number, A bids it; it has to be
+taller than the one before, or as tall with a higher number, and there's no
+end to how tall. Y calls their bid a lie, and B asks whether to give up.
+Then the cups come off, the dice bid light up, and whoever's wrong hands a
+die, outlined in red, over to the other and begins the next round. Out of
+dice, they've lost.
+
+They decide in `Dice::decide`, by their own dice, by chance and by what the
+player bid, as well as their level says, see `dice` in
+[`script/README.md`](../script/README.md); the level goes up when they're
+beaten and down when they win (`Game::dice_level`, saved). The table comes
+up over the map, which stays where it was, half as light, clouds and water
+going on.
+
 ## Cards
 
 `game/cards.lisp` lists the cards for `(cards …)` games, in rows of five

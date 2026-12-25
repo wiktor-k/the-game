@@ -347,6 +347,9 @@
 (flag 304 chest:village:74)
 (flag 305 chest:well:14)
 (flag 306 chest:well-2:13)
+(flag 307 duarte-taught "Duarte has shown how liar's dice goes, or begun to.")
+(flag 308 tomorrow:duarte-bet "Played him for gold today.")
+(flag 309 duarte-bet "Played him for gold yesterday.")
 
 ; Items.
 (item 0 onigiri)

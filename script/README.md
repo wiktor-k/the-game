@@ -1229,6 +1229,34 @@ nothing and traps: check `(enough-cards)` first.
 (cards bear (deck bear-card racoon-card spider-card bat-card slime-card) (skill 1))
 ```
 
+## `dice`
+
+```
+(dice (lesson flag) (level (bluff n) (trust n) (call n) (sweat n)) …)
+```
+
+Map. A game of liar's dice, over the map, darkened (see `game/README.md`).
+Waits until it's over, then `(won)` says whether the player won and
+`(lost)` whether they lost, giving up too.
+
+- `level`: how well they play, in percent, 0 if left out: how often they
+  `bluff`, bid as if they had dice they don't; how much they `trust` the
+  player, take each of their hidden dice to be likelier than by chance to
+  show a number they bid; how likely a bid has to be, less and they `call`
+  it a lie; and how often they `sweat` over a bid of their own that's
+  likelier false than not. They never look at the player's dice.
+- Several levels: they begin at the first, and play the next one after a
+  game the player wins, the one before after one they lose. It's saved,
+  and the same for whoever plays dice.
+- `lesson`: the first round with the cups off, to show how it goes, their
+  first bid false. Once: unless `flag` is set; it sets it.
+
+```lisp
+(dice (lesson duarte-taught)
+  (level (bluff 60) (call 40) (sweat 90))
+  (level (bluff 30) (trust 25) (call 40) (sweat 30)))
+```
+
 ## `trap`, `log`
 
 ```
@@ -1669,7 +1697,7 @@ A test's `expect`, besides the map's (see Tests):
   as `answer` finds them: for guarded choices.
 - `(errand id)`, `(done id)`: this favour's in the journal, open, or done.
 - `(goal "Title")`: this is the journal's main goal.
-- `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them),
+- `(up what)`: `shop`, `menu`, `fight`, `cards` (a game of them), `dice`,
   `giving` (the Cards, to give from), `flute` or `save` (the slots) is up.
 
 ```lisp
@@ -1773,6 +1801,7 @@ over the test does it with breakpoints, see its
   the first one wrong; then on.
 - `(cards win)`, `(cards lose)`, `(cards draw)`: the game of cards that's
   up over, so; then on as `interact`.
+- `(dice win)`, `(dice lose)`: the same for a game of dice.
 
 Before each step but an `expect`, the leader's let finish getting
 somewhere or holding something up, and the notes of what came in go.

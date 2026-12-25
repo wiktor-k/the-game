@@ -38,6 +38,7 @@ const PAUSES: &[&str] = &[
     "refine",
     "forge",
     "cards",
+    "dice",
     "fight",
     "teach-song",
     "sleep",
@@ -56,6 +57,7 @@ const DOES: &[&str] = &[
     "take-money",
     "fight",
     "cards",
+    "dice",
     "warp",
     "wake",
     "join",
@@ -406,7 +408,7 @@ impl Compiler<'_> {
             Some(item) => (Doubt::Picked(item), "no (pick-item …) here offers it"),
             None => (
                 Doubt::Fought,
-                "no (fight …), (cards …) or (simon …) in this script",
+                "no (fight …), (cards …), (dice …) or (simon …) in this script",
             ),
         };
         let what = format!("{cond} never holds: {what}");
@@ -539,9 +541,12 @@ impl Compiler<'_> {
                 any(&|op| matches!(op, Op::JumpIfSelf { flag, .. } if flag == own))
             }
             Doubt::SetSelf(own) => any(&|op| matches!(op, Op::SetSelf(flag) if flag == own)),
-            Doubt::Fought => {
-                any(&|op| matches!(op, Op::Fight { .. } | Op::Cards { .. } | Op::Simon { .. }))
-            }
+            Doubt::Fought => any(&|op| {
+                matches!(
+                    op,
+                    Op::Fight { .. } | Op::Cards { .. } | Op::Dice { .. } | Op::Simon { .. }
+                )
+            }),
             Doubt::Picked(item) => any(&|op| match op {
                 Op::Use { items, pairs, .. } => {
                     items.contains(item) || pairs.iter().any(|(a, b)| a == item || b == item)

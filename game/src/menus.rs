@@ -276,6 +276,17 @@ impl Game {
             self.deal();
             return;
         }
+        if let Fight::Dice { levels, lesson } = self.fight
+            && self.dice.is_none()
+        {
+            // The best there is, if the player's beaten better ones.
+            let level = levels.get(usize::from(self.dice_level)).or(levels.last());
+            if let Some(&level) = level {
+                self.dice = Some(crate::Dice::new(level, lesson, &mut self.rng));
+                self.play(Sfx::Open);
+            }
+            return;
+        }
         // A script picks a fight: with the NPC it names, if it's there.
         if let Fight::Asking { npc, monster, .. } = self.fight
             && self.battle.is_none()

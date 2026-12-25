@@ -8,8 +8,8 @@ mod sure;
 use std::{collections::BTreeSet, sync::Mutex};
 
 use defs::{
-    Calc, Cmp, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES, MAX_SELF_FLAGS,
-    MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
+    Calc, Cmp, DiceLevel, ERRAND_LINES, ERRAND_TITLE, HINT, Idle, Kind, MAX_CODE, MAX_NOTES,
+    MAX_SELF_FLAGS, MESSAGE, Num, Op, PAGE_COLUMNS, PAGE_LINES, Pose, Rules, Spell,
 };
 
 pub use self::habits::{backs_out, tidy};
@@ -1228,6 +1228,7 @@ impl<'a> Compiler<'a> {
                 });
             }
             "cards" => self.cards(args, line)?,
+            "dice" => self.dice(args, line)?,
             // (simon "Your turn!" 4 arrows): so many to repeat, any of the
             // flute's buttons, or the arrows only.
             "simon" => {
@@ -1496,6 +1497,64 @@ impl<'a> Compiler<'a> {
             skill,
             rules,
         });
+        Ok(())
+    }
+
+    /// `(dice (lesson flag) (level (bluff n) (trust n) (call n) (sweat n))
+    /// …)`: a level's numbers in any order, 0 left out. With a lesson, two
+    /// ways: a game that begins with it, setting the flag, or one without.
+    fn dice(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
+        let (mut levels, mut lesson) = (Vec::new(), None);
+        for arg in args {
+            match arg {
+                Expr::List(parts, _) if parts.len() == 2 && symbol(&parts[0]) == Ok("lesson") => {
+                    lesson = Some(&parts[1]);
+                }
+                Expr::List(parts, _) if parts.first().map(symbol) == Some(Ok("level")) => {
+                    let mut level = DiceLevel::default();
+                    for part in &parts[1..] {
+                        let (name, n) = match part {
+                            Expr::List(pair, _) if pair.len() == 2 => (symbol(&pair[0])?, &pair[1]),
+                            _ => ("", part),
+                        };
+                        let place = match name {
+                            "bluff" => &mut level.bluff,
+                            "trust" => &mut level.trust,
+                            "call" => &mut level.call,
+                            "sweat" => &mut level.sweat,
+                            _ => {
+                                return Err(format!(
+                                    "line {}: expected (bluff n), (trust n), (call n) or (sweat n)",
+                                    part.pos()
+                                ));
+                            }
+                        };
+                        *place = int(n, 0..=100)? as u8;
+                    }
+                    levels.push(level);
+                }
+                other => {
+                    let at = other.pos();
+                    return Err(format!("line {at}: expected (level …) or (lesson flag)"));
+                }
+            }
+        }
+        if levels.is_empty() {
+            return Err(format!("line {line}: (dice …) needs a (level …)"));
+        }
+        let levels = keep_all(levels);
+        let game = |lesson| Op::Dice { levels, lesson };
+        let (taught, end) = (self.label(), self.label());
+        if let Some(flag) = lesson {
+            self.cond(flag, true, taught)?;
+            let Flag::Global(flag) = self.flag(flag)? else {
+                return Err(format!("line {line}: expected (lesson flag)"));
+            };
+            self.ops.extend([Op::Set(flag), game(true), Op::Jump(end)]);
+        }
+        self.place(taught);
+        self.ops.push(game(false));
+        self.place(end);
         Ok(())
     }
 

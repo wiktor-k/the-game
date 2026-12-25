@@ -461,6 +461,8 @@ pub fn set_flags(root: &Path, open: &HashMap<PathBuf, String>) -> BTreeSet<Strin
             ("(tomorrow ", ""),
             ("(once tomorrow:", ""),
             ("(once ", ""),
+            // A lesson at dice, once begun.
+            ("(lesson ", ""),
             ("name=\"defeated\" value=\"", ""),
             ("name=\"away\" value=\"", ""),
             // A plate's, while a block's on it.
@@ -531,7 +533,7 @@ pub struct Named {
 impl Named {
     /// Whether that sets it, now or tomorrow.
     pub fn sets(&self) -> bool {
-        ["set", "tomorrow", "once"].contains(&self.by.as_str())
+        ["set", "tomorrow", "once", "lesson"].contains(&self.by.as_str())
     }
 }
 

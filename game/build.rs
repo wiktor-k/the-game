@@ -37,6 +37,8 @@ const CARD: &str = "Items/Object/Card.png";
 const JOURNAL: &str = "Items/Object/Book.png";
 /// A rock on the card game's board.
 const ROCK: &str = "Items/Resource/Rock.png";
+/// Liar's dice: the dice, a cup, who plays, see `src/dice/draw.rs`.
+const DICE: &str = "Ui/Dice.png";
 /// A falling leaf's turns, side by side.
 const LEAF: &str = "FX/Particle/Leaf.png";
 /// Weather: rain falling and splashing, three frames each; and a cloud,

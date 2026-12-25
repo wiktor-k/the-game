@@ -76,6 +76,8 @@ pub struct Save {
     pub order: u32,
     /// What hasn't been looked at in the bag and the Cards.
     pub unseen: Unseen,
+    /// How good who they play liar's dice with is, see [`crate::Game`].
+    pub dice_level: u8,
 }
 
 /// The kinds of card a save lists, in its order; none for one that's gone
@@ -455,6 +457,7 @@ impl Save {
         w.bits::<ITEM_NUMBERS_END>(new.filter_map(|i| ITEM_NUMBERS[i]));
         w.marks(cards().map(|c| self.unseen.is_new(Gain::Card(c))));
         w.put(&[self.cards.freed]);
+        w.put(&[self.dice_level]);
         w.seal()
     }
 
@@ -510,6 +513,7 @@ impl Save {
             unseen.mark(Gain::Card(c));
         }
         cards.freed = r.u8().unwrap_or(0);
+        let dice_level = r.u8().unwrap_or(0);
         Some(Self {
             ticks,
             map,
@@ -528,6 +532,7 @@ impl Save {
             bench,
             order,
             unseen,
+            dice_level,
         })
     }
 }
@@ -871,6 +876,7 @@ pub(super) mod tests {
         unseen.mark(Gain::Card((0..CARD_COUNT).rfind(|c| c % 3 > 0).unwrap()));
         Save {
             unseen,
+            dice_level: 2,
             ticks: 12345,
             map: 2,
             feet: Point::new(100, -3),
@@ -930,7 +936,7 @@ pub(super) mod tests {
             (back.map, back.feet, back.dir),
             (2, Point::new(100, -3), Dir::Left)
         );
-        assert_eq!(back.party[1].hp, 33);
+        assert_eq!((back.party[1].hp, back.dice_level), (33, 2));
         assert!(back.unseen.is_new(Gain::Item(oldest_item())) && back.unseen.is_new(Gain::Card(1)));
         assert!(!back.unseen.is_new(Gain::Card(2)));
         let rin = (

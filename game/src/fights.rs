@@ -659,6 +659,26 @@ impl Game {
         }
     }
 
+    /// A game of liar's dice going on; over, whoever's across the table
+    /// plays a level better if the player won, worse if not.
+    pub(crate) fn update_dice(&mut self, pressed: Buttons) {
+        let Some(dice) = &mut self.dice else { return };
+        let (won, sound) = dice.update(pressed, &mut self.rng);
+        if let Some(sfx) = sound {
+            self.play(sfx);
+        }
+        let (Some(won), Fight::Dice { levels, .. }) = (won, self.fight) else {
+            return;
+        };
+        let best = levels.len() as u8 - 1;
+        self.dice_level = match won {
+            true => (self.dice_level + 1).min(best),
+            false => self.dice_level.min(best).saturating_sub(1),
+        };
+        self.dice = None;
+        self.fight = Fight::Fought(Some(won));
+    }
+
     /// Deals the cards a script asked for: the opponent's hand from their
     /// deck and what they won before.
     pub(crate) fn deal(&mut self) {

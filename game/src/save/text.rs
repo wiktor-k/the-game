@@ -24,6 +24,7 @@
 //! (taken mira slime-card (3 w))
 //! (wins mira 4)
 //! (freed 2)
+//! (dice-level 1)
 //! (member rin
 //!   (hp 71 90)
 //!   (weapon katana)
@@ -207,6 +208,7 @@ pub fn text(save: &Save) -> String {
         line(format!("(wins {} {games})", who_text(who)));
     }
     line(format!("(freed {})", save.cards.freed));
+    line(format!("(dice-level {})", save.dice_level));
     for (head, party) in [("member", &save.party), ("away", &save.bench)] {
         for stats in party {
             line(format!("\n{}", member_text(head, stats)));
@@ -389,6 +391,7 @@ pub fn save(src: &str) -> Read<Save> {
         bench: Party::new(),
         order: 0,
         unseen: Unseen::default(),
+        dice_level: 0,
     };
     let errands: Vec<&str> = ERRANDS.iter().map(|e| e.id).collect();
     let maps: Vec<&str> = MAPS.iter().map(|m| m.id).collect();
@@ -399,6 +402,7 @@ pub fn save(src: &str) -> Read<Save> {
             ("ticks", [n]) => save.ticks = number(n)?,
             ("gold", [n]) => save.gold = number(n)?,
             ("freed", [n]) => save.cards.freed = number(n)?,
+            ("dice-level", [n]) => save.dice_level = number(n)?,
             ("at", [map, x, y, level, dir]) => {
                 save.map = one_of(map, "map", &maps)?;
                 let (x, y): (i16, i16) = (number(x)?, number(y)?);

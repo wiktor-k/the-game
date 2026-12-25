@@ -277,6 +277,7 @@ pub fn read(r: &mut Reader) -> Option<Save> {
         bench,
         order,
         unseen: Unseen::default(),
+        dice_level: 0,
     })
 }
 
@@ -393,7 +394,8 @@ mod tests {
     }
 
     /// `save` as the second version wrote it: today's, but for the flags and
-    /// items, and the marks of what's new, by name.
+    /// items, and the marks of what's new, by name; and without how good
+    /// the one playing dice is, a byte at the end.
     fn encode_named(save: &Save) -> heapless::Vec<u8, SAVE_SIZE> {
         let now = save.encode();
         let mut w = Writer(heapless::Vec::new());
@@ -403,19 +405,20 @@ mod tests {
         w.named(save);
         let numbered = 2 + FLAG_NUMBERS_END.div_ceil(8) + 2 + ITEM_NUMBERS_END;
         let kinds = save.cards.counts().iter().filter(|&&n| n > 0).count();
-        let after = kinds.div_ceil(8) + 1 + 4;
+        let after = kinds.div_ceil(8) + 1 + 1 + 4;
         let marks = 2 + ITEM_NUMBERS_END.div_ceil(8);
         w.put(&now[start + numbered..now.len() - after - marks]);
         let items = (0..ITEM_COUNT).filter(|&i| save.inventory[i] > 0);
         w.marks(items.map(|i| save.unseen.is_new(Gain::Item(i))));
-        w.put(&now[now.len() - after..now.len() - 4]);
+        w.put(&now[now.len() - after..now.len() - 4 - 1]);
         w.seal()
     }
 
-    /// The same as it was, from the second version too.
+    /// The same as it was, from the second version too: it was before dice.
     #[test]
     fn one_with_names_comes_back_as_it_was() {
-        let save = save();
+        let mut save = save();
+        save.dice_level = 0;
         let old = encode_named(&save);
         assert_ne!(old, save.encode());
         let back = Save::decode(&old).expect("didn't load");
@@ -580,6 +583,7 @@ mod tests {
     fn a_whole_one_comes_back_as_it_was() {
         let mut save = save();
         (save.unseen, save.cards.freed) = (Unseen::default(), 0);
+        save.dice_level = 0;
         let back = Save::decode(&encode(&save)).expect("didn't load");
         assert_eq!(back.encode(), save.encode());
     }

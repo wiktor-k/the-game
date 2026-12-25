@@ -26,6 +26,7 @@ mod cube;
 mod dark;
 mod days;
 mod dialogue;
+mod dice;
 mod duel;
 mod field;
 #[cfg(test)]
@@ -90,6 +91,7 @@ use assets::{NINJA, Sfx, Warp};
 use audio::AudioEvent;
 use battle::{Battle, Pose};
 use dialogue::Dialogue;
+use dice::Dice;
 use duel::{Duel, Taken};
 use field::{Hints, Spark};
 use fishing::Fishing;
@@ -290,6 +292,11 @@ pub struct Game {
     cards: cards::Collection,
     /// A game of cards going on, if any; the world waits meanwhile.
     duel: Option<Duel>,
+    /// A game of liar's dice, if any; the world waits meanwhile.
+    dice: Option<Dice>,
+    /// How good the player's got their opponent at it to be, from 0: a win
+    /// makes them one better, a loss one worse.
+    dice_level: u8,
     /// Fishing, while the player does.
     fishing: Option<Fishing>,
     /// The fish in the map's waters.
@@ -562,6 +569,8 @@ impl Game {
             unseen: unseen::Unseen::default(),
             cards: cards::Collection::default(),
             duel: None,
+            dice: None,
+            dice_level: 0,
             fishing: None,
             pond: fishing::Pond::default(),
             hand: heapless::Vec::new(),

@@ -60,6 +60,68 @@ pub(crate) struct Hints {
     pub(crate) fade: u8,
 }
 
+/// The action buttons round `middle`: X, Y and A lit with what each does
+/// beside it in a word, if anything; `light` eighths bright. The words are
+/// in the screen's own pixels, thinner than the game's.
+pub(crate) fn draw_pad<D: DrawTarget<Color = Rgb565>>(
+    screen: &mut Scaled<D>,
+    middle: Point,
+    [x, y, a]: [Option<&str>; 3],
+    light: u8,
+) -> Result<(), D::Error> {
+    use embedded_graphics::primitives::{Circle, PrimitiveStyle};
+    let scale = screen.scale() as i32;
+    let letter = HINT_FONT.character_size.width as i32;
+    // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
+    // and A when lit, with their letters, three pixels by five, a row
+    // a number.
+    let buttons = [
+        (0, -7, x, [5, 5, 2, 5, 5]),
+        (-7, 0, y, [5, 5, 2, 2, 2]),
+        (7, 0, a, [2, 5, 7, 5, 5]),
+        (0, 7, None, [0; 5]),
+    ];
+    for (dx, dy, does, letters) in buttons {
+        let centre = middle + Point::new(dx, dy);
+        let mut d = Dim {
+            inner: &mut *screen,
+            light,
+        };
+        let Some(word) = does else {
+            Circle::with_center(centre, 7)
+                .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
+                .draw(&mut d)?;
+            continue;
+        };
+        Circle::with_center(centre, 7)
+            .into_styled(PrimitiveStyle::with_fill(ui::WHITE))
+            .draw(&mut d)?;
+        let pixels = (0..5).flat_map(|row| {
+            (0..3)
+                .filter(move |col| letters[row] & (4 >> col) != 0)
+                .map(move |col| Pixel(centre + Point::new(col - 1, row as i32 - 2), Rgb565::BLACK))
+        });
+        d.draw_iter(pixels)?;
+        // Beside it: Y's to its left, the others' to their right.
+        let mut d = Dim {
+            inner: screen.inner(),
+            light,
+        };
+        let left = match dx {
+            ..0 => -4 * scale - word.len() as i32 * letter,
+            _ => 5 * scale + 1,
+        };
+        let up = (HINT_FONT.character_size.height as i32 - scale) / 2;
+        let at = centre * scale + Point::new(left, -up);
+        for (off, color) in [(1, Rgb565::BLACK), (0, ui::WHITE)] {
+            let style = MonoTextStyle::new(&HINT_FONT, color);
+            Text::with_baseline(word, at + Point::new_equal(off), style, Baseline::Top)
+                .draw(&mut d)?;
+        }
+    }
+    Ok(())
+}
+
 /// A spark running along a line on the map ([`npc::Op::Spark`]), leaving
 /// glints behind it: its points, ticks since it set off and when it
 /// stopped, at a plate with nothing on it or the end.
@@ -431,66 +493,21 @@ impl Game {
         &self,
         screen: &mut Scaled<D>,
     ) -> Result<(), D::Error> {
-        use embedded_graphics::primitives::{Circle, PrimitiveStyle};
         let light = self.hints.fade;
         if light == 0 {
             return Ok(());
         }
         let (view, scale) = (screen.size(), screen.scale() as i32);
-        let letter = HINT_FONT.character_size.width as i32;
         // Room for a word on either side.
+        let letter = HINT_FONT.character_size.width as i32;
         let room = (HINT as i32 * letter + scale - 1) / scale;
         let middle = Point::new(view.width as i32 - room - 13, view.height as i32 - 13);
-        // As on a pad: X up, Y left, A right, B down: empty rings, but X, Y
-        // and A when lit, with their letters, three pixels by five, a row
-        // a number.
-        let buttons = [
-            (0, -7, self.hints.x, [5, 5, 2, 5, 5]),
-            (-7, 0, self.hints.y, [5, 5, 2, 2, 2]),
-            (7, 0, self.hints.a, [2, 5, 7, 5, 5]),
-            (0, 7, None, [0; 5]),
-        ];
-        for (x, y, does, letters) in buttons {
-            let centre = middle + Point::new(x, y);
-            let mut d = Dim {
-                inner: &mut *screen,
-                light,
-            };
-            let Some(word) = does else {
-                Circle::with_center(centre, 7)
-                    .into_styled(PrimitiveStyle::with_stroke(ui::GREY, 1))
-                    .draw(&mut d)?;
-                continue;
-            };
-            Circle::with_center(centre, 7)
-                .into_styled(PrimitiveStyle::with_fill(ui::WHITE))
-                .draw(&mut d)?;
-            let pixels = (0..5).flat_map(|row| {
-                (0..3)
-                    .filter(move |col| letters[row] & (4 >> col) != 0)
-                    .map(move |col| {
-                        Pixel(centre + Point::new(col - 1, row as i32 - 2), Rgb565::BLACK)
-                    })
-            });
-            d.draw_iter(pixels)?;
-            // Beside it: Y's to its left, the others' to their right.
-            let mut d = Dim {
-                inner: screen.inner(),
-                light,
-            };
-            let left = match x {
-                ..0 => -4 * scale - word.len() as i32 * letter,
-                _ => 5 * scale + 1,
-            };
-            let up = (HINT_FONT.character_size.height as i32 - scale) / 2;
-            let at = centre * scale + Point::new(left, -up);
-            for (off, color) in [(1, Rgb565::BLACK), (0, ui::WHITE)] {
-                let style = MonoTextStyle::new(&HINT_FONT, color);
-                Text::with_baseline(word, at + Point::new_equal(off), style, Baseline::Top)
-                    .draw(&mut d)?;
-            }
-        }
-        Ok(())
+        draw_pad(
+            screen,
+            middle,
+            [self.hints.x, self.hints.y, self.hints.a],
+            light,
+        )
     }
 
     /// What A would start now, see [`Game::npc_in_front`]: an NPC with

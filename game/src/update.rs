@@ -80,6 +80,10 @@ impl Game {
             self.update_duel(pressed);
             return;
         }
+        if self.dice.is_some() {
+            self.update_dice(pressed);
+            return;
+        }
 
         self.update_notes();
         self.pan_camera();
@@ -225,7 +229,11 @@ impl Game {
             self.play(Sfx::Bird);
         }
         self.open_asked();
-        if self.duel.is_some() || self.battle.is_some() || self.slots.is_some() {
+        if self.duel.is_some()
+            || self.dice.is_some()
+            || self.battle.is_some()
+            || self.slots.is_some()
+        {
             return;
         }
         self.note_gains(had, had_cards, members);

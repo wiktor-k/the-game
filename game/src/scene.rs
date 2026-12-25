@@ -378,12 +378,19 @@ impl Game {
             return duel.draw(&mut screen.translated(middle), &self.cards);
         }
         let scale = SCALES[self.scale];
+        let size = target.bounding_box().size;
+        // As big as fits, for a table over the map.
+        let table_scale = (size.width.min(size.height) / 120).max(1);
         let mut dim = Dim {
             inner: target,
-            // Darker under the menu, or the Cards.
-            light: match self.menu.is_some() || self.give.is_some() {
-                true => ui::POPUP_LIGHT.min(self.light()),
-                false => self.light(),
+            // Darker under the menu, or the Cards; and behind a table with
+            // dice, as it comes up.
+            light: match &self.dice {
+                Some(dice) => (8 - dice.up() as u8 / 16).min(self.light()),
+                None if self.menu.is_some() || self.give.is_some() => {
+                    ui::POPUP_LIGHT.min(self.light())
+                }
+                None => self.light(),
             },
         };
         let mut screen = Scaled::new(&mut dim, self.world_scale());
@@ -731,6 +738,7 @@ impl Game {
             || self.menu.is_some()
             || self.battle.is_some()
             || self.duel.is_some()
+            || self.dice.is_some()
             || self.flute.is_some()
             || self.transition.is_some();
         if !busy {
@@ -753,6 +761,10 @@ impl Game {
             }
         }
 
+        if let Some(dice) = &self.dice {
+            screen.inner().light = 8;
+            return dice.draw(&mut Scaled::new(screen.inner(), table_scale));
+        }
         if let Some(flute) = &self.flute {
             screen.inner().light = 8;
             let learnt = |s: usize| self.flags[usize::from(assets::SONGS[s].flag)];

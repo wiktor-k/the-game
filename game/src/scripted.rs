@@ -87,6 +87,8 @@ pub enum Does {
     Fight(bool),
     /// The game of cards up is over so; `None`, a draw.
     Cards(Option<bool>),
+    /// The game of dice up is over so.
+    Dice(bool),
     /// What Simon showed, repeated right, or not.
     Simon(bool),
     FullHp(bool),
@@ -439,6 +441,12 @@ impl Play {
                 self.tick(Buttons::default());
                 self.read_on()
             }
+            Does::Dice(won) => {
+                let dice = self.game.dice.as_mut().ok_or("no game of dice")?;
+                dice.decide_game(won);
+                self.tick(Buttons::default());
+                self.read_on()
+            }
             Does::Sleep => {
                 let player = &self.game.player;
                 self.game.sleep = Some(crate::npc::Sleep {
@@ -549,6 +557,7 @@ impl Play {
                     "menu" => game.menu.is_some(),
                     "fight" => game.battle.is_some(),
                     "cards" => game.duel.is_some(),
+                    "dice" => game.dice.is_some(),
                     "giving" => game.give.is_some(),
                     "save" => game.slots.is_some(),
                     _ => game.flute.is_some(),
@@ -653,6 +662,7 @@ impl Play {
                         || game.menu.is_some()
                         || game.battle.is_some()
                         || game.duel.is_some()
+                        || game.dice.is_some()
                         || game.shop.is_some()
                         || game.slots.is_some();
                     if busy || idle > 30 {

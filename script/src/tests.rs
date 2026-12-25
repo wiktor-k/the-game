@@ -2767,3 +2767,49 @@ fn errors() {
         "line 1:20: unknown item porion (items: potion, medipack, key, rock-scroll, fury-scroll, band)"
     );
 }
+
+/// Dice: the levels' numbers, in any order; with a lesson, a game that
+/// begins with one the first time, and one that doesn't after.
+#[test]
+fn playing_dice() {
+    let script = compile(
+        "(on interact (dice (level (call 40) (bluff 60)) (level (trust 25) (sweat 30))))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    let level = |bluff, trust, call, sweat| DiceLevel {
+        bluff,
+        trust,
+        call,
+        sweat,
+    };
+    let levels = [level(60, 0, 40, 0), level(0, 25, 0, 30)];
+    let Op::Dice {
+        levels: read,
+        lesson: false,
+    } = script.ops[0]
+    else {
+        panic!("{:?}", script.ops[0]);
+    };
+    assert_eq!(read, levels);
+    let script = compile(
+        "(on interact (dice (lesson taught) (level)) (if (won) (say \"You.\")))",
+        &mut Flags::default(),
+        defs(),
+    )
+    .unwrap();
+    let lessons: Vec<bool> = (script.ops.iter())
+        .filter_map(|op| match op {
+            Op::Dice { lesson, .. } => Some(*lesson),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lessons, [true, false]);
+    assert!(matches!(script.ops[0], Op::JumpIf { value: true, .. }));
+    assert!(matches!(script.ops[1], Op::Set(_)));
+    assert!(err("(on interact (dice))").contains("needs a (level"));
+    assert!(err("(on interact (dice (level (luck 3))))").contains("(bluff n)"));
+    assert!(err("(on interact (dice (level (bluff 101))))").contains("0..=100"));
+    assert!(err("(on interact (dice friendly (level)))").contains("(lesson flag)"));
+}

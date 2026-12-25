@@ -272,7 +272,9 @@ impl Npc {
                 Pick::None => {}
             },
             Wait::Fight => match *world.fight {
-                Fight::Asking { .. } | Fight::Cards { .. } => return Waits::Still,
+                Fight::Asking { .. } | Fight::Cards { .. } | Fight::Dice { .. } => {
+                    return Waits::Still;
+                }
                 Fight::Fought(won) => {
                     *world.fight = Fight::None;
                     self.won = won;
@@ -880,6 +882,14 @@ impl Npc {
                         skill,
                         rules,
                     };
+                    thread.wait = Wait::Fight;
+                }
+                Op::Dice { levels, lesson } => {
+                    if world.dialogue.is_some() || *world.fight != Fight::None {
+                        thread.pc -= 1;
+                        break;
+                    }
+                    *world.fight = Fight::Dice { levels, lesson };
                     thread.wait = Wait::Fight;
                 }
                 Op::Sound(n) => {

@@ -8,8 +8,8 @@ pub use garden::*;
 use script::{DANCE_TURN, Thread, Wait, turned};
 pub use script::{SIGNAL_TICKS, shown_key};
 
-use defs::MAX_CHOICES;
 pub use defs::{Aim, Idle, Num, Op};
+use defs::{DiceLevel, MAX_CHOICES};
 
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
@@ -72,6 +72,11 @@ pub enum Fight {
         /// wins against them.
         skill: (u8, u8),
         rules: Rules,
+    },
+    /// A game of liar's dice, waiting for it to start and end.
+    Dice {
+        levels: &'static [DiceLevel],
+        lesson: bool,
     },
     /// Whether the party won (`Some(true)`) or lost: neither if it ran
     /// away, backed out of cards or drew.

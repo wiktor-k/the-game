@@ -375,6 +375,13 @@ pub enum Op {
         skill: (u8, u8),
         rules: Rules,
     },
+    /// A game of liar's dice, against someone as good as the one of
+    /// `levels` the player's got to, see [`DiceLevel`]; the first round
+    /// with the cups off in a `lesson`. Waits until it's over.
+    Dice {
+        levels: &'static [DiceLevel],
+        lesson: bool,
+    },
     /// A monster's actions, each ending its script: a strike at someone in
     /// the party, or the one who attacked it; a weaker bite that heals it
     /// as much; a spell; healing a hurt one of its side, itself too, or
@@ -622,6 +629,20 @@ impl Rules {
         sudden_death: false,
         level: 0,
     };
+}
+
+/// How someone plays liar's dice, each in percent: how often they bid as if
+/// they had dice they don't; how much likelier than by chance they take each
+/// of the player's hidden dice to show a number the player bid; how likely
+/// a bid has to be, less than that and they call it a lie; and how often
+/// they sweat over a bid of their own that's likelier false than not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "bake", derive(databake::Bake), databake(path = defs))]
+pub struct DiceLevel {
+    pub bluff: u8,
+    pub trust: u8,
+    pub call: u8,
+    pub sweat: u8,
 }
 
 /// A way to go or face.

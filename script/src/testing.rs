@@ -98,6 +98,8 @@ pub enum TestDoes {
     Fight(bool),
     /// The game of cards that's up over, won or lost; neither, a draw.
     Cards(Option<bool>),
+    /// The game of dice that's up over, won or lost.
+    Dice(bool),
     /// The buttons shown by `(simon …)` repeated, right or wrong.
     Simon(bool),
     /// Everyone at full HP, or not.
@@ -123,8 +125,10 @@ pub enum TestDoes {
 }
 
 /// What a test's `(up what)` can see up: a shop, the menu, a battle, a
-/// game of cards, the flute, the save slots.
-pub const TEST_UPS: &[&str] = &["shop", "menu", "fight", "cards", "giving", "flute", "save"];
+/// game of cards or of dice, the flute, the save slots.
+pub const TEST_UPS: &[&str] = &[
+    "shop", "menu", "fight", "cards", "dice", "giving", "flute", "save",
+];
 
 /// The buttons `(press …)` names, in [`TestDoes::Press`]'s order.
 pub const TEST_BUTTONS: [&str; 8] = ["down", "left", "right", "up", "a", "b", "x", "y"];
@@ -336,6 +340,11 @@ pub(crate) fn test(name: &str, line: Pos, steps: &[Expr]) -> Result<Test, String
                 "lose" => TestDoes::Cards(Some(false)),
                 "draw" => TestDoes::Cards(None),
                 _ => return Err(usage("(cards win), (cards lose) or (cards draw)")),
+            },
+            ("dice", [how]) if symbol(how).is_ok() => match symbol(how)? {
+                "win" => TestDoes::Dice(true),
+                "lose" => TestDoes::Dice(false),
+                _ => return Err(usage("(dice win) or (dice lose)")),
             },
             ("expect", [cond]) => {
                 expected(cond, true)?.unwrap_or(TestDoes::Expect(cond.to_string()))
