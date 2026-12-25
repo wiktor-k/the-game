@@ -40,24 +40,8 @@ pub struct Star {
     pub pale: bool,
 }
 
-/// `star`, its middle at `at`, dark between its rays to stand out on an
-/// icon.
+/// `star`, its middle at `at`.
 pub fn star<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    at: Point,
-    star: Star,
-) -> Result<(), D::Error> {
-    // One of a single pixel is that, no dark around it.
-    let back = Point::new(1, 1) * star.size.min(1) as i32;
-    d.fill_solid(
-        &Rectangle::with_corners(at - back, at + back),
-        Rgb565::BLACK,
-    )?;
-    rays(d, at, star)
-}
-
-/// `star`'s rays, its middle at `at`.
-pub fn rays<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     at: Point,
     star: Star,
@@ -73,6 +57,12 @@ pub fn rays<D: DrawTarget<Color = Rgb565>>(
         2 => (2, dim),
         _ => (2, bright),
     };
+    // Dark between its rays, to stand out on an icon.
+    let back = Point::new(1, 1) * reach.min(1);
+    d.fill_solid(
+        &Rectangle::with_corners(at - back, at + back),
+        Rgb565::BLACK,
+    )?;
     for ray in [Point::new(1, 0), Point::new(0, 1)] {
         for (reach, color) in [(reach, tips), (reach - 1, middle)] {
             if reach >= 0 {
@@ -83,6 +73,35 @@ pub fn rays<D: DrawTarget<Color = Rgb565>>(
     }
     Ok(())
 }
+
+/// A blue dot, its middle at `at`, glinting as big as `size`, 0 to 3: at
+/// rest three pixels across, then white with rays, five.
+pub fn dot<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    at: Point,
+    size: usize,
+) -> Result<(), D::Error> {
+    const DARK: Rgb565 = Rgb565::new(3, 15, 17);
+    const BLUE: Rgb565 = Rgb565::new(7, 30, 29);
+    const LIGHT: Rgb565 = Rgb565::new(16, 50, 31);
+    let (middle, sides, tips) = match size {
+        0 => (LIGHT, BLUE, None),
+        1 => (WHITE, LIGHT, None),
+        2 => (WHITE, LIGHT, Some(BLUE)),
+        _ => (WHITE, WHITE, Some(LIGHT)),
+    };
+    let corner = Point::new(1, 1);
+    d.fill_solid(&Rectangle::with_corners(at - corner, at + corner), DARK)?;
+    for (reach, color) in [(2, tips), (1, Some(sides)), (0, Some(middle))] {
+        let Some(color) = color else { continue };
+        for ray in [Point::new(1, 0), Point::new(0, 1)] {
+            let line = Rectangle::with_corners(at - ray * reach, at + ray * reach);
+            d.fill_solid(&line, color)?;
+        }
+    }
+    Ok(())
+}
+
 const BORDER: Rgb565 = Rgb565::new(28, 58, 31);
 /// How light what's under a popup window is, in eighths.
 pub const POPUP_LIGHT: u8 = 5;

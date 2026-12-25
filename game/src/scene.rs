@@ -23,9 +23,7 @@ use crate::{
     npc::{self, Npc},
     rich,
     scaled::{self, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
-    spell_fx,
-    ui::{self, Star},
-    unseen, weather,
+    spell_fx, ui, weather,
 };
 
 /// Height the slot screen needs, in game pixels.
@@ -198,9 +196,11 @@ impl Game {
             return Self::draw_member(d, &shown, pose, &self.party[m]);
         }
         let (Some(battle), Some(fighter)) = (&self.battle, fighter) else {
-            // Bosses breathe even standing still.
-            if let Sprite::Big(_) = shown.sprite {
-                shown.walk = self.tick + 1;
+            // Bosses breathe even standing still; dots glint, not all at
+            // the same time.
+            if let Sprite::Big(_) | Sprite::Dot = shown.sprite {
+                let at = shown.px();
+                shown.walk = self.tick + 1 + (at.x * 7 + at.y * 3) as u32;
                 return shown.draw(d);
             }
             // A monster dancing hops, one eating nibbles.
@@ -210,11 +210,7 @@ impl Game {
                 _ => 0,
             };
             shown.pos.y -= (lift + self.hopping(actor)) * actor::SUBPX;
-            shown.draw(d)?;
-            return match npc.filter(|_| seen == Seen::Plain) {
-                Some(npc) => self.draw_twinkle(d, npc),
-                None => Ok(()),
-            };
+            return shown.draw(d);
         };
         let look = battle.look(fighter, &self.party);
         if !look.visible {
@@ -264,30 +260,6 @@ impl Game {
             })?;
         }
         Self::draw_member(d, &shown, look.pose, &self.party[m])
-    }
-
-    /// The star on `npc` if it twinkles, now and then, in its middle; none on
-    /// a chest that's open.
-    fn draw_twinkle<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        d: &mut D,
-        npc: &Npc,
-    ) -> Result<(), D::Error> {
-        let empty = npc
-            .def
-            .chest
-            .is_some_and(|opened| self.flags[usize::from(opened)]);
-        let actor = &npc.actor;
-        let at = match actor.sprite {
-            Sprite::Hidden(_) => actor.hitbox().center(),
-            _ => actor.bounds_at(actor.px()).center(),
-        };
-        // Not all at the same time.
-        let size = unseen::glint(self.tick + (at.x * 7 + at.y * 3) as u32);
-        if !npc.def.twinkle || empty || self.battle.is_some() || size == 0 {
-            return Ok(());
-        }
-        ui::rays(d, at, Star { size, pale: false })
     }
 
     /// Party member `member` in battle, as `shown`, in `pose`.
@@ -452,6 +424,7 @@ impl Game {
                     | Sprite::Tall(_)
                     | Sprite::Soil(_)
                     | Sprite::Icon(_)
+                    | Sprite::Dot
                     | Sprite::Chest { .. }
             );
             if self.battle.is_some() && enemy.is_none() && !scenery {

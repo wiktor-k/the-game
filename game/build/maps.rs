@@ -1458,9 +1458,15 @@ pub fn convert_plot(
     )
 }
 
+/// Whether a point is a small dot that glints, something to find there.
+fn twinkles(object: &tiled::Object) -> bool {
+    let on = tiled::PropertyValue::BoolValue(true);
+    object.properties.get("twinkle") == Some(&on)
+}
+
 /// Something invisible to talk to, drawn by the map: a point, or a
-/// rectangle that's in the way and there to talk to all over. Its sprite
-/// and feet.
+/// rectangle that's in the way and there to talk to all over; or a point
+/// that twinkles. Its sprite and feet.
 pub fn hidden(object: &tiled::Object) -> (String, (i32, i32)) {
     let (x, y) = (object.x as i32, object.y as i32);
     match object.shape {
@@ -1471,6 +1477,7 @@ pub fn hidden(object: &tiled::Object) -> (String, (i32, i32)) {
                 (x + w / 2, y + h - 2),
             )
         }
+        _ if twinkles(object) => ("Sprite::Dot".into(), (x, y)),
         _ => ("Sprite::Hidden(HITBOX.size)".into(), (x, y)),
     }
 }
@@ -1677,12 +1684,9 @@ pub fn npc_def(
         None => false,
         _ => return Err("secret must be a bool".into()),
     };
-    // A star twinkling on it.
-    let twinkle = match object.properties.get("twinkle") {
-        Some(tiled::PropertyValue::BoolValue(b)) => *b,
-        None => false,
-        _ => return Err("twinkle must be a bool".into()),
-    };
+    if object.properties.contains_key("twinkle") && sprite != "Sprite::Dot" {
+        return Err("twinkle is for a point, a bool, true".into());
+    }
     // A block to push, on to plates.
     let push = match object.properties.get("push") {
         Some(tiled::PropertyValue::BoolValue(b)) if object.get_tile().is_some() => *b,
@@ -1707,7 +1711,7 @@ pub fn npc_def(
         None if chest.is_some() && !has(&["contains"]) => "OPEN",
         None if has(&["sprite", "animal", "monster"]) => "TALK",
         None if has(&["sign"]) => "READ",
-        None if has(&["icon"]) => "TAKE",
+        None if has(&["icon", "twinkle"]) => "TAKE",
         None if does(script::Op::Sleep) => "REST",
         None if does(script::Op::Save) => "SAVE",
         None => "LOOK",
@@ -1718,7 +1722,7 @@ pub fn npc_def(
          feet: Point::new({x}, {y}), level: {level}, \
          dir: Dir::{facing}, ops: &[{}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, \
          when: {when:?}, unless: {unless:?}, away: {away:?}, defeated: {defeated:?}, reach: {reach}, ambush: {ambush}, random: {random}, \
-         push: {push}, secret: {secret}, twinkle: {twinkle}, a: {interact:?}, y: {cast:?} }}",
+         push: {push}, secret: {secret}, a: {interact:?}, y: {cast:?} }}",
         ops.join(", "),
         script.start,
         script.talk,
@@ -1737,7 +1741,7 @@ pub fn hidden_npc(name: &str, script: &script::Script, ctx: &mut Context) -> Str
          opened: None, plot: None, monster: None, feet: Point::new(-64, -64), level: 0, dir: Dir::Down, \
          ops: &[{ops}], {lines} start: {:?}, talk: {:?}, touch: {:?}, events: &{:?}, when: None, \
          unless: None, away: None, defeated: None, reach: 0, ambush: false, random: false, \
-         push: false, secret: false, twinkle: false, a: \"\", y: \"\" }}",
+         push: false, secret: false, a: \"\", y: \"\" }}",
         script.start, script.talk, script.touch, script.events,
     )
 }

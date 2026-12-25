@@ -356,12 +356,12 @@ lid lifts for a moment every ten seconds or so, and Scan reads its mind
 
 A tile object with `contains` instead of `chest` is the same, looking like
 its tile: a herb, a barrel. Once taken it's gone, or with `open` (a tile's
-id in the same tileset) it shows that tile. No flag or script needed. A
-point with `contains` has nothing to see: with `twinkle` only a star.
+id in the same tileset) it shows that tile. No flag or script needed.
 
-`twinkle` (a bool) on any of these, or on a prop, a thing with a script or
-an NPC, has a star twinkle on it, as on what's new in the menu, till it's
-gone or open: something's there to find.
+A point object with `contains` is the same with nothing to see. With
+`twinkle` (a bool) too, it's a small blue dot on the ground that glints
+now and then, as Chrono Trigger marks what's to be found. A point with a
+`script` can twinkle as well.
 
 `tall` n on a tile object (an NPC's too) draws the n - 1 tiles above its
 tile in the tileset over it, up to 4: one object for a plant two tiles

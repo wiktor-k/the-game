@@ -14,6 +14,9 @@ use crate::{
 /// How much of a reflection shows on the water and in the glass, in eighths.
 const SHOWN: u8 = 2;
 const CLEAR: u8 = 6;
+/// How much higher than they'd stand they show in a mirror, in pixels: right
+/// up to it, their own head would be before their face.
+const LIFT: i32 = 4;
 /// The glass's plain colour in the mirrors' tiles: the streaks on it stay
 /// over what it shows.
 pub const GLASS: Rgb565 = Rgb565::new(150 >> 3, 204 >> 2, 221 >> 3);
@@ -71,13 +74,13 @@ pub struct Glass<'a, D> {
 }
 
 /// How far up `actor` shows in the mirror in `area`, if they're before it
-/// and show at all: as far behind its bottom as they are before it. Right
-/// up to it, their feet are on it.
+/// and show at all: as far behind its bottom as they are before it, and
+/// `LIFT`.
 pub fn up(area: &Rectangle, actor: &Actor) -> Option<i32> {
     let line = area.top_left.y + area.size.height as i32;
     let hitbox = actor.hitbox();
     let off = hitbox.top_left.y - line;
-    let up = 2 * off + hitbox.size.height as i32;
+    let up = 2 * off + hitbox.size.height as i32 + LIFT;
     let shown = actor.bounds_at(actor.px() - Point::new(0, up));
     (off >= 0 && overlaps(&shown, area)).then_some(up)
 }
@@ -183,8 +186,8 @@ mod tests {
         assert_eq!(line(3, 1), Some(0));
     }
 
-    /// Up to the glass, their feet are on it; two steps off, as far behind
-    /// it, till they're too far; never of anyone behind the mirror.
+    /// As far behind the glass as they're before it, till that's too far;
+    /// never anyone behind the mirror.
     #[test]
     fn as_far_behind_the_glass() {
         let area = fixtures::tile(1, 1);
@@ -196,8 +199,8 @@ mod tests {
             game.player.pos.x = area.top_left.x * crate::actor::SUBPX;
             up(&area, &game.player).map(|up| game.player.px().y + 16 - up)
         };
-        assert_eq!(feet(0), Some(line));
-        assert_eq!(feet(2), Some(line - 2));
+        assert_eq!(feet(0), Some(line - LIFT));
+        assert_eq!(feet(2), Some(line - 2 - LIFT));
         assert_eq!(feet(20), None);
         assert_eq!(feet(-1), None);
     }

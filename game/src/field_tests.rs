@@ -417,34 +417,40 @@ fn a_map_script_sets_the_weather() {
     assert_eq!(game.weather.wanted(), (3, false));
 }
 
-/// A star twinkles on a chest marked so, now and then, till it's open.
+/// A dot on the ground glints now and then, and A finds what's there.
 #[test]
-fn twinkles_till_its_open() {
-    let game = |twinkle| {
-        let npcs = fixtures::leak([NpcDef {
-            sprite: Sprite::Chest { open: false },
-            chest: Some(0),
-            twinkle,
-            feet: fixtures::on(2, 1),
-            ..NpcDef::PROBE
-        }]);
-        let map = MapData {
-            npcs,
-            ..fixtures::drawn(&[&["=====", "=====", "====="]])
-        };
-        fixtures::game_on(map, 0, 0)
+fn dots_glint_and_are_found() {
+    let npcs = fixtures::leak([NpcDef {
+        sprite: Sprite::Dot,
+        feet: fixtures::on(2, 1),
+        ops: &[npc::Op::Set(0), npc::Op::End],
+        talk: Some(0),
+        ..NpcDef::PROBE
+    }]);
+    let map = MapData {
+        npcs,
+        ..fixtures::drawn(&[&["=====", "=====", "=====", "====="]])
     };
-    let (mut plain, mut marked) = (game(false), game(true));
-    let mut shows = |open: bool| {
-        let ticks = (0..64).filter(|&tick| {
-            for game in [&mut plain, &mut marked] {
-                game.tick = tick;
-                game.flags[0] = open;
-            }
-            shots::drawn(&mut plain) != shots::drawn(&mut marked)
-        });
-        ticks.count()
+    let mut game = fixtures::game_on(map, 2, 2);
+    let mut shown = Vec::new();
+    for tick in 0..64 {
+        game.tick = tick;
+        shown.push(shots::drawn(&mut game));
+    }
+    shown.dedup();
+    assert!(shown.len() > 3, "it doesn't glint");
+    // Up to it, as close as it lets them.
+    let up = Buttons {
+        up: true,
+        ..Buttons::default()
     };
-    assert!((1..64).contains(&shows(false)));
-    assert_eq!(shows(true), 0);
+    for _ in 0..60 {
+        game.update(up);
+    }
+    game.update(Buttons {
+        a: true,
+        ..Buttons::default()
+    });
+    game.update(Buttons::default());
+    assert!(game.flags[0]);
 }

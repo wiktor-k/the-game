@@ -15,6 +15,8 @@ pub const SUBPX: i32 = 16;
 pub const HITBOX: Rectangle = Rectangle::new(Point::new(3, 9), Size::new(10, 7));
 /// Props (tile sprites) block their whole tile, so nobody slips past them.
 const PROP_HITBOX: Rectangle = Rectangle::new(Point::zero(), Size::new(16, 16));
+/// A dot's in its middle: little more than what's seen of it.
+const DOT_HITBOX: Rectangle = Rectangle::new(Point::new(5, 11), Size::new(6, 5));
 
 #[derive(Clone, Copy)]
 pub enum Sprite {
@@ -47,6 +49,10 @@ pub enum Sprite {
     /// An item lying about, like an egg: its icon, small, at the bottom of
     /// its square, in the middle.
     Icon(&'static Sheet),
+    /// A small blue dot on the ground, glinting now and then: something to
+    /// find.
+    #[allow(dead_code)] // Only maps have it, if any does.
+    Dot,
     /// A boss: square frames side by side, as tall as the sheet, played in
     /// a loop; drawn centred on and standing at the bottom of the usual
     /// 16×16 square.
@@ -115,6 +121,7 @@ impl Actor {
                 Point::new(8 - size.width as i32 / 2, 16 - size.height as i32),
                 size,
             ),
+            Sprite::Dot => DOT_HITBOX,
             // The lower third of a boss, two thirds of its width.
             Sprite::Big(_) => {
                 let size = self.sprite.size() as i32;
@@ -238,6 +245,10 @@ impl Actor {
                     crate::assets::draw_tile(d, n, at, 0)?;
                 }
                 Ok(())
+            }
+            Sprite::Dot => {
+                let at = self.px() + DOT_HITBOX.center();
+                crate::ui::dot(d, at, crate::unseen::glint(self.walk))
             }
             // Smaller than in the bag, as things lying about are.
             Sprite::Icon(sheet) => {
