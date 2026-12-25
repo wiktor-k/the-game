@@ -499,9 +499,7 @@
   </object>
   <object id="7" name="ice" x="48" y="240" width="144" height="112">
   </object>
-  <object id="48" name="ice" x="48" y="352" width="16" height="16">
-  </object>
-  <object id="49" name="ice" x="112" y="352" width="80" height="16">
+  <object id="49" name="ice" x="128" y="352" width="64" height="16">
   </object>
   <object id="8" name="entrance" x="248" y="830">
    <properties>
