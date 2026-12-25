@@ -1,4 +1,4 @@
-; Ume, who dived for pearls.
+; Ume, who dived for pearls, over a drink in the Kamome.
 (on interact
   (face player)
   (one-of

@@ -94,6 +94,22 @@ pub fn latest(saves: &[Option<Save>; SLOTS]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// Maps gone from the game, and the one a save made there goes on in.
+const GONE: &[(&str, &str)] = &[
+    ("shio-carpenter", "shiohama"),
+    ("shio-cats", "shiohama"),
+    ("shio-diver", "shiohama"),
+    ("shio-fuku", "shiohama"),
+    ("shio-kenji", "shiohama"),
+    ("shio-nori", "shiohama"),
+    ("shio-priest", "shiohama"),
+    ("shio-sleepers", "shiohama"),
+    ("shio-stars", "shiohama"),
+];
+/// Where nobody can stand on any map: loaded, they're where one comes in,
+/// see [`crate::Game::start`].
+const NOWHERE: Point = Point::new(-64, -64);
+
 const DIRS: [Dir; 4] = [Dir::Down, Dir::Up, Dir::Left, Dir::Right];
 
 /// FNV-1a.
@@ -273,18 +289,19 @@ impl Reader<'_> {
     /// The play time, the map, where on it and the gold.
     fn place(&mut self) -> Option<(u32, usize, Point, u8, Dir, u32)> {
         let ticks = self.u32()?;
-        let map = find(MAPS.iter().map(|m| m.id), self.u32()?)?;
+        let id = self.u32()?;
         let (x, y) = (self.u16()? as i16, self.u16()? as i16);
+        let place = |name| MAPS.iter().position(|m| m.id == name);
+        let (map, feet) = match find(MAPS.iter().map(|m| m.id), id) {
+            Some(map) => (map, Point::new(x.into(), y.into())),
+            None => {
+                let gone = find(GONE.iter().map(|&(gone, _)| gone), id)?;
+                (place(GONE[gone].1)?, NOWHERE)
+            }
+        };
         let (level, dir) = (self.u8()?, self.u8()?);
         let dir = *DIRS.get(usize::from(dir))?;
-        Some((
-            ticks,
-            map,
-            Point::new(x.into(), y.into()),
-            level,
-            dir,
-            self.u32()?,
-        ))
+        Some((ticks, map, feet, level, dir, self.u32()?))
     }
 
     /// See [`Writer::bits`]: whether each of `numbers` is on; those past
@@ -963,6 +980,24 @@ pub(super) mod tests {
     }
 
     /// On the latest save, or saving, on the one played from.
+    /// Saved on a map that's gone since, it goes on in another.
+    #[test]
+    fn saves_from_maps_that_are_gone_load() {
+        for &(gone, instead) in GONE {
+            assert!(MAPS.iter().all(|m| m.id != gone), "{gone} is there");
+            let save = save();
+            let mut bytes = save.encode();
+            bytes.truncate(bytes.len() - 4);
+            // After the header, the order and the ticks.
+            bytes[13..17].copy_from_slice(&hash(gone.as_bytes()).to_le_bytes());
+            let sum = hash(&bytes);
+            let _ = bytes.extend_from_slice(&sum.to_le_bytes());
+            let back = Save::decode(&bytes).expect("didn't load");
+            assert_eq!((MAPS[back.map].id, back.feet), (instead, NOWHERE));
+            assert_eq!((back.ticks, back.gold), (save.ticks, save.gold));
+        }
+    }
+
     #[test]
     fn the_cursor_starts_on_the_latest_save() {
         let at = |order| Some(Save { order, ..save() });

@@ -1,4 +1,4 @@
-; Renzo, the old priest by the frog's square.
+; Renzo, the old priest, by the stone frog.
 (on interact
   (face player)
   ; What's going round, once a visit.

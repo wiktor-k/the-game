@@ -39,15 +39,15 @@
   (expect (on-map shiohama)))
 
 (test "in at one door, out at the other"
-  (warp shiohama nori-1)
+  (warp shiohama noodles-1)
   (exit up)
-  (expect (on-map shio-nori))
-  (warp shio-nori entrance-3)
+  (expect (on-map shio-noodles))
+  (warp shio-noodles entrance-2)
   (exit down)
   (expect (on-map shiohama))
-  (at 12 33)
+  (at noodles-2)
   (exit up)
-  (expect (on-map shio-nori)))
+  (expect (on-map shio-noodles)))
 
 (test "the soup from Hinoki, once the shrine's cared for"
   (interact)

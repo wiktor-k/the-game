@@ -17,7 +17,7 @@
 (test "seen with Scan★ in his ring, and his feather once"
   (learn scan)
   (master scan)
-  (at 54 55)
+  (at 35 42)
   (shot shio-ring)
   (cast scan-star)
   (shot shio-ghost)

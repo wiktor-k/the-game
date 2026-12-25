@@ -1,4 +1,4 @@
-; Tama, with four cats and no doubts.
+; Tama, on the quay with four cats and no doubts.
 (on interact
   (face player)
   (if met-ghost

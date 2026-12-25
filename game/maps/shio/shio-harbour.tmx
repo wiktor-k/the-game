@@ -118,7 +118,7 @@
   </object>
   <object id="4" name="ledger" x="16" y="16" width="32" height="16">
    <properties>
-    <property name="script" value="(on interact &quot;read&quot; (say &quot;The ledger: one ship, two boats, three piers, nine cats. 'Cats' is underlined twice.&quot;))"/>
+    <property name="script" value="(on interact &quot;read&quot; (say &quot;The ledger: one ship, two boats, two piers, nine cats. 'Cats' is underlined twice.&quot;))"/>
    </properties>
   </object>
   <object id="5" x="24" y="46">

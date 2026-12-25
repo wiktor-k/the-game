@@ -31,7 +31,7 @@
 1557,0,0,0,0,0,0,0,0,0,0,0,0,1561,
 1557,0,0,0,0,0,0,0,0,0,0,0,0,1561,
 1557,0,0,0,0,0,0,0,0,0,0,0,0,1561,
-1587,1590,1590,1588,0,1589,1590,1590,1588,0,1589,1590,1590,1591
+1587,1590,1590,1588,0,1589,1590,1590,1590,1590,1590,1590,1590,1591
 </data>
  </layer>
  <layer id="3" name="rugs" width="14" height="8">
@@ -66,7 +66,7 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,335,0,0,0,0,335,0,0,0,0,
+0,0,0,0,335,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
  </layer>
@@ -91,7 +91,7 @@
 1652,0,0,0,0,1652,1652,1652,0,0,0,0,0,1652,
 1652,0,0,0,0,0,0,0,0,0,0,0,0,1652,
 1652,1652,0,0,0,0,0,0,0,0,0,0,1652,1652,
-1652,1652,1652,1652,0,1652,1652,1652,1652,0,1652,1652,1652,1652
+1652,1652,1652,1652,0,1652,1652,1652,1652,1652,1652,1652,1652,1652
 </data>
  </layer>
  <objectgroup id="8" name="markers">
@@ -107,23 +107,11 @@
     <property name="to" value="cards-1"/>
    </properties>
   </object>
-  <object id="3" name="entrance-2" x="152" y="110">
-   <properties>
-    <property name="facing" value="up"/>
-   </properties>
-   <point/>
-  </object>
   <object id="12" name="cup-seat" x="104" y="94">
    <properties>
     <property name="facing" value="up"/>
    </properties>
    <point/>
-  </object>
-  <object id="4" name="to shiohama" x="144" y="112" width="16" height="16">
-   <properties>
-    <property name="map" value="shiohama"/>
-    <property name="to" value="cards-2"/>
-   </properties>
   </object>
  </objectgroup>
  <objectgroup id="9" name="npcs">

@@ -4,7 +4,7 @@
 
 - Test saving on the hardware: that erasing a flash sector only blips the
   sound.
-- Try Shiohama on the hardware: 60×60 tiles and the most NPCs of any map
+- Try Shiohama on the hardware: 40×44 tiles and the most NPCs of any map
   (`MAX_NPCS` is 80 now), whether it still runs at full speed.
 
 ## Ready, waiting for a go

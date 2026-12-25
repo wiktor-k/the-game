@@ -9,5 +9,5 @@
   (wait 40)
   (say "Student: Hyah! Hinoki needs a Cup, too!"
        "Student: I'll tell the elder!")
-  (run down 2)
+  (walk-to entrance)
   (set hinoki-cup-told))

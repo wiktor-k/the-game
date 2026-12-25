@@ -119,6 +119,26 @@ pub(crate) const PRESS_A: Buttons = Buttons {
     repeat: false,
 };
 
+/// Saved where there's no standing any more, the map painted anew since,
+/// it goes on where one comes in to it.
+#[test]
+fn a_save_from_a_map_painted_anew() {
+    let mut game = Game::new();
+    game.save_to(0);
+    let mut save = game.saves[0].clone().unwrap();
+    let ways = || assets::MAPS.iter().flat_map(|map| map.warps);
+    let way_in = ways().next().unwrap();
+    (save.map, save.feet) = (way_in.map.into(), Point::new(-64, -64));
+    game.start(Some(save.clone()));
+    assert_eq!(game.map.index(), save.map);
+    let ways_in = || ways().filter(|w| usize::from(w.map) == save.map);
+    assert!(ways_in().any(|way| way.to == game.player.px() + Point::new(8, 14)));
+    // Where there is, right there.
+    let feet = way_in.to;
+    game.start(Some(Save { feet, ..save }));
+    assert_eq!(game.player.px() + Point::new(8, 14), feet);
+}
+
 /// Saving from the menu in the village, then loading that save in a
 /// new game, comes back to the same place and everything.
 #[test]

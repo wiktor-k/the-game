@@ -9,6 +9,6 @@
 (test "a song on the pier calls the wind"
   (give pan-flute)
   (learn-song twinkle)
-  (at 21 50)
+  (at 20 40)
   (play twinkle)
   (expect (said "Not on the pier")))

@@ -31,11 +31,11 @@
 (test "up the ladder, and over the roofs to a chest"
   (join rin)
   (warp shiohama noodles-1)
-  (at 15 18)
+  (at 3 15)
   (press up 70)
   (press right 200)
   (shot shio-roofs)
-  (at 25 14)
+  (at 9 12)
   (press right 10)
   (interact)
   (expect (has sword)))

@@ -4,6 +4,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons, DAWN, Game, TICKS_PER_SECOND,
+    actor::HITBOX,
     assets::{self, Sfx, Warp},
     map::Map,
     npc::Npc,
@@ -153,14 +154,24 @@ impl Game {
             self.unseen = save.unseen;
             (self.unseen).update(&self.inventory, &self.cards.counts(), false);
             (self.gold, self.party, self.play_ticks) = (save.gold, save.party, save.ticks);
-            self.enter(&Warp {
-                area: Rectangle::zero(),
-                map: save.map as u8,
-                to: save.feet,
-                facing: Some(save.dir),
-                secret: false,
-            });
-            self.player.level = save.level;
+            // The map gone or painted anew since, and no standing there any
+            // more: where one comes in.
+            let body = HITBOX.translate(save.feet - Point::new(8, 14));
+            let map = Map::new(assets::MAPS[save.map]);
+            let mut ways = assets::MAPS.iter().flat_map(|map| map.warps);
+            match ways.find(|warp| usize::from(warp.map) == save.map) {
+                Some(way_in) if map.is_blocked(&body, save.level) => self.enter(way_in),
+                _ => {
+                    self.enter(&Warp {
+                        area: Rectangle::zero(),
+                        map: save.map as u8,
+                        to: save.feet,
+                        facing: Some(save.dir),
+                        secret: false,
+                    });
+                    self.player.level = save.level;
+                }
+            }
             self.reset_trail();
             // Dark and silent, and coming up.
             self.dawn = DAWN;
