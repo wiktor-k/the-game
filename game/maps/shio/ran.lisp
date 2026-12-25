@@ -3,7 +3,7 @@
 ; card the first time it's won. Her guests play in it (cup-guest.lisp). She
 ; hasn't seen her own face in years: Mirror shows it to her, for a card.
 (const a-game "A game")
-(const the-cup "The Cup")
+(const the-cup "Shio Cup")
 
 (on interact
   (face player)
@@ -26,7 +26,8 @@
                 (do
                   (take-money 200)
                   (tomorrow shio-cup)
-                  (trigger shio-cup))))
+                  (trigger shio-cup)
+                  (end))))
             ("No"))))
       ("Nothing"))
     (say "Five cards, and I'll look at you. Not before."))
@@ -34,13 +35,21 @@
     (say "I put it on when I was little. I couldn't tell you what's under it now. No mirrors in Shio, I've checked.")))
 
 ; The Cup: a round each, on till someone wins it; out at the first loss.
-; Everyone's cards are a level up from the one's before.
+; Everyone's cards are a level up from the one's before. Whoever plays comes
+; up to the table first (cup-shun.lisp, cup-kappei.lisp), Ran out of the way
+; behind it till it's hers.
 (on event shio-cup
   (lock)
   (fade out)
+  (walk up 1)
+  (face down)
+  ; In front of the table, from behind it too.
+  (lead cup-corner)
+  (lead cup-seat)
   (set here:shio-cup)
   (fade in)
-  (say "Shun: Me first! Sister's rules, so nobody keeps a card.")
+  (trigger shun-up)
+  (until (over shun-up))
   (loop
     (cards shun-cup (deck mouse-card larva-card snake-card owl-card octopus-card mollusc-card cat-card fish-card) (skill 1) friendly open)
     (when (or (won) (lost)) (break))
@@ -49,7 +58,10 @@
     (say "Shun: Ha! Tomorrow, then.")
     (trigger shio-cup-over)
     (end))
-  (say "Kappei: Glub. I've seen your cards now. You've seen mine. Fair.")
+  (trigger cup-back)
+  (until (over cup-back))
+  (trigger kappei-up)
+  (until (over kappei-up))
   (loop
     (cards kappei-cup (deck mushroom-card bat-card spider-card snake-card octopus-card mollusc-card fish-card skull-card) (skill 2) (level 1) friendly open)
     (when (or (won) (lost)) (break))
@@ -58,7 +70,11 @@
     (say "Kappei: It'll dry. Everything dries.")
     (trigger shio-cup-over)
     (end))
-  (say "Ran: So it's you. I'll be reading your hand like a menu.")
+  (trigger cup-back)
+  (until (over cup-back))
+  (walk down 1)
+  (set here:ran-at-table)
+  (say "Ran: So it's you. I'll read your hand like a menu.")
   (loop
     (cards ran-cup (deck owl-card eye-card skull-card flam-card racoon-card octopus-card mollusc-card gold-turnip-card) (skill 3) (level 2) friendly open)
     (when (or (won) (lost)) (break))
@@ -76,13 +92,17 @@
       (give (scale 10)))
     (do
       (set shio-cup-won)
-      (say "Ran: All three. Nobody ever has. Then this is yours: there's only the one.")
+      (say "Ran: All three. Nobody ever has. This is yours.")
       (give ryujin-card)))
   (trigger shio-cup-over))
 
 (on event shio-cup-over
   (fade out)
+  (trigger cup-back)
+  (until (over cup-back))
   (clear here:shio-cup)
+  (if here:ran-at-table (clear here:ran-at-table) (walk down 1))
+  (face down)
   (fade in))
 
 (on cast scan
@@ -139,6 +159,7 @@
   (cards win)
   (expect (has-card ryujin-card))
   (expect (= (money) 200))
+  (at Ran)
   (interact)
   (answer "{the-cup}")
   (expect (said "Once a day"))
@@ -167,8 +188,19 @@
   (expect (= (money) 0))
   (expect (not (has-card ryujin-card))))
 
-(test "her guests, there for the Cup"
-  (set here:shio-cup)
-  (at 6 6)
-  (press up)
-  (shot shio-cup))
+(test "each up to the table before a word, wherever she was asked from"
+  (give card-case (mouse-card 5))
+  (give-money 200)
+  (at 7 3)
+  (press left)
+  (interact)
+  (answer "{the-cup}")
+  (press a)
+  (wait 240)
+  (shot shio-cup)
+  (interact)
+  (expect (said "Me first"))
+  (cards win)
+  (expect (said "My turn"))
+  (cards win)
+  (expect (said "So it's you")))
