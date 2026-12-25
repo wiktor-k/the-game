@@ -3,7 +3,6 @@
 ; and a tune she hums.
 
 (const i-have-an-idea "I have an idea")
-(const not-now "Not now")
 
 (on event mom-saw-card
   (lock)
@@ -102,7 +101,7 @@
           (worms (say "Not in my kitchen!"))
           (cookie (say "Sweets after the main dish, dear!"))
           (else (say "Nothing? A cold pot is no use to anyone, dear."))))
-      ("{not-now}"))
+      ("No"))
     (if (not asked-for-help)
       (say "The elder is still waiting for you, dear. Off you go!")
       (say "Come home when it's done, dear. We'll cook something nice."))))

@@ -50,7 +50,7 @@ mod tests {
         assert_eq!(
             code,
             "defs::Op::Cards{who:\"mira\",deck:&[0u16,1u16],skill:(2u8,3u8),rules:defs::Rules\
-             {friendly:false,open:false,sudden_death:false,},}"
+             {friendly:false,open:false,sudden_death:false,level:0u8,},}"
         );
         let sum = Num::Calc(Calc::Sub, &Num::Money, &Num::Int(5));
         let code: String = rust(&sum).split_whitespace().collect();

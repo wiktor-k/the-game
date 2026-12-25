@@ -1,9 +1,7 @@
-(const yes "Yes")
-
 (on interact
   (say "Mitsu, founder of Hinoki Village. The statue shines from all the hands rubbing it for luck.")
   (ask "Rub it?"
-    ("{yes}"
+    ("Yes"
       (if (chance 1)
         (do
           (say "Something falls out of a crack in the statue!")
@@ -15,7 +13,7 @@
   (seed 1)
   (at statue)
   (interact)
-  (answer "{yes}")
+  (answer "Yes")
   (expect (said "luckier"))
   (expect (not (has question-seed))))
 
@@ -23,6 +21,6 @@
   (seed 546)
   (at statue)
   (interact)
-  (answer "{yes}")
+  (answer "Yes")
   (expect (said "falls out"))
   (expect (has question-seed)))

@@ -35,7 +35,7 @@
   (give gold-cup)
   (interact)
   (expect (said "Hungry"))
-  (answer "{not-now}")
+  (answer "No")
   (give fish onigiri)
   (interact)
   (answer "{i-have-an-idea}")

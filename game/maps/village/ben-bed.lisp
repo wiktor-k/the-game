@@ -1,15 +1,13 @@
-(const yes-please "Yes, please")
-
 (on interact "rest"
   (ask "Ben's bed. Rest a while?"
-    ("{yes-please}"
+    ("Yes"
       (sleep)
       (heal))
-    ("Not now")))
+    ("No")))
 
 (test "a rest heals everyone"
   (join rin)
   (wound 1)
   (interact)
-  (answer "{yes-please}")
+  (answer "Yes")
   (expect (full-hp)))

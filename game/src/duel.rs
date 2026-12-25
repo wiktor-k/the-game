@@ -173,7 +173,8 @@ impl Duel {
     /// `deck` (by index into `CARDS`), but for one of a kind the player
     /// has: their own of each, from a window of the deck, weakest first,
     /// moving up and getting better with the party's `wins` against them
-    /// (see [`window`], [`bonus`], [`Card::theirs`]); they play from
+    /// (see [`window`], [`bonus`], [`Card::theirs`]), from the level the
+    /// `rules` say; they play from
     /// `skill`, growing with them up to `most` ([`grown`]). The player's
     /// starts as `last`, the kinds played last time, the best of each
     /// `owned` still has.
@@ -223,7 +224,7 @@ impl Duel {
             }
             let (card, k) = pool.swap_remove(roll(&mut rng) as usize % pool.len());
             let bonus = bonus(most, wins.saturating_sub(joined(k)));
-            let card = Card::theirs(usize::from(card), bonus, &mut rng);
+            let card = Card::theirs(usize::from(card), bonus, &mut rng).raised(rules.level);
             let _ = theirs.push(card.placed(Side::Them, Placed::NONE));
         }
         // Not where the won ones would be every time.

@@ -1,11 +1,9 @@
 ; The master's sword on the dojo wall, both halves of it. Touching it, the
 ; master offers a fight for it; losing just gets mocked.
 
-(const i-want-it "I want it!")
-
 (on interact "take"
   (ask "Master: Your eyes are on my sword. Do you want it?"
-    ("{i-want-it}"
+    ("Yes"
       (say "Master: Then come and take it.")
       (fight monk master)
       (if (won)
@@ -16,12 +14,12 @@
           (say "Master: Ha! Come back when you can hold a chopstick.")
           (say "Master: Was that an attack, or were you swatting a fly?")
           (say "Master: My grandmother hits harder. And she's a pillow."))))
-    ("Not yet")))
+    ("No")))
 
 (test "the master fights for it: lost, mocked; won, the sword"
   (walk-to sword)
   (interact)
-  (answer "{i-want-it}")
+  (answer "Yes")
   (expect (up fight))
   (fight lose)
   (expect (said "Master:"))
@@ -29,7 +27,7 @@
   (expect (not (has dojo-blade)))
   (walk-to sword)
   (interact)
-  (answer "{i-want-it}")
+  (answer "Yes")
   (fight win)
   (expect (said "hung straight"))
   (expect (and (has dojo-blade) dojo-blade-won)))

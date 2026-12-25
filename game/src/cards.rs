@@ -308,6 +308,19 @@ impl Card {
         theirs
     }
 
+    /// The same, so many `levels` up, as far as they go.
+    pub fn raised(self, levels: u8) -> Card {
+        let level = usize::from(self.level() + levels).min(LEVELS.len());
+        let least = level.checked_sub(1).map_or(0, |n| LEVELS[n]);
+        match self.blocks() {
+            true => self,
+            false => Card {
+                exp: self.exp.max(least),
+                ..self
+            },
+        }
+    }
+
     /// A blocker: its kind has strength 0 and no arrows.
     pub fn blocks(&self) -> bool {
         let def = &CARDS[usize::from(self.card)];

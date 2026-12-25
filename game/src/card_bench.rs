@@ -203,7 +203,7 @@ fn card_campaigns() {
         .collect();
         println!(
             "{}: {kind}round {}, skill {}, up to {}; a deck of {}, grown all the way after {} \
-             wins; the party has {} kinds of card",
+             wins; the party has {} kinds of card; from level {}",
             opponent.who,
             opponent.round,
             opponent.skill.0,
@@ -211,6 +211,7 @@ fn card_campaigns() {
             opponent.deck.len(),
             grown_after(opponent),
             opponent.cards.len(),
+            rules.level,
         );
         println!(
             "  {:8}{:>8}{:>8}{:>8}{:>16}{:>9}{:>8}",

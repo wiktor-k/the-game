@@ -1,5 +1,3 @@
-(const of-course "Of course!")
-
 (on interact
   (face player)
   (lock)
@@ -50,7 +48,7 @@
         (say "Ah, there you are. Sit, sit. Mind the jar."
              "Something's moved into the old mine, and every night it comes out.")
         (ask "Will you help us?"
-          ("{of-course}")
+          ("Yes")
           ("Do I have to?"
             (say "Ho! Your grandfather always asked that. Then he always went.")))
         (set asked-for-help))

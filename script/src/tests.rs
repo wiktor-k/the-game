@@ -1778,11 +1778,12 @@ fn playing_cards() {
             friendly: true,
             open: true,
             sudden_death: false,
+            level: 0,
         },
     };
     assert_eq!(script.ops[0], game);
     let script = compile(
-        "(on interact (cards ben (deck slime-card) sudden-death))",
+        "(on interact (cards ben (deck slime-card) (level 2) sudden-death))",
         &mut Flags::default(),
         defs(),
     );
@@ -1793,7 +1794,8 @@ fn playing_cards() {
             rules: Rules {
                 friendly: false,
                 open: false,
-                sudden_death: true
+                sudden_death: true,
+                level: 2,
             },
             ..
         }
@@ -1801,6 +1803,7 @@ fn playing_cards() {
     assert!(err("(on interact (cards ben (skill 1)))").contains("needs a (deck"));
     assert!(err("(on interact (cards ben (deck potion)))").contains("unknown card"));
     assert!(err("(on interact (cards ben (deck slime-card) (skill 4)))").contains("0..=3"));
+    assert!(err("(on interact (cards ben (deck slime-card) (level 4)))").contains("0..=3"));
     // Won, lost, or neither: backed out, or a draw.
     let src = r#"(on interact
             (cards ben (deck slime-card))

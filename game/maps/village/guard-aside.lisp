@@ -19,5 +19,5 @@
             (say "The guard wins! I'll keep that one."
                  "Win a rematch, and it's yours again.")
             (say "Another time, then."))))
-      ("Not now"))
+      ("No"))
       (say "Your permit's in order. Be careful down there.")))

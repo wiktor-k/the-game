@@ -367,6 +367,26 @@ fn the_grid_shows_the_best_not_in_the_hand() {
     );
 }
 
+/// Someone's cards may start some levels up, whatever their skill, wins
+/// against them on top, never past the last level.
+#[test]
+fn cards_from_a_level_up() {
+    let deck = [0, 1, 2, 3, 4, 5];
+    let levels = |level: u8, skill: Skill, wins: u8| -> Vec<u8> {
+        let rules = Rules { level, ..FRIENDLY };
+        let games = (1..20).flat_map(|seed| {
+            let skill = (skill, skill, wins);
+            Duel::new(&deck, &[], skill, rules, &Collection::default(), &[], seed).theirs
+        });
+        games.map(|card| card.level()).collect()
+    };
+    for level in 0..=3 {
+        assert!(levels(level, 0, 0).iter().all(|&l| l == level));
+        let grown = levels(level, 3, 99);
+        assert!(grown.iter().all(|&l| (level.max(2)..=3).contains(&l)));
+    }
+}
+
 /// Opponents' cards get better a step every five wins against them,
 /// up to their skill; and they draw from a window of their deck,
 /// weakest first, a card further up every three, till it holds their

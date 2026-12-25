@@ -29,4 +29,4 @@
             (say "Ha! Even a sleepy panda wins sometimes."
                  "Want your card back? Win a rematch.")
             (say "Back to kicking, then."))))
-      ("Not now"))))
+      ("No"))))

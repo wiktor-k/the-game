@@ -512,13 +512,13 @@ they go, so each way needs 1 to 4 choices.
 
 ```lisp
 (ask "You're going down the old mine? Take me along!"
-  ("Yes, join me!"
+  ("Yes"
     (if (party-full)
       (say "Your party's full. Make some room and come back.")
       (do (say "Finally, something that hits back!")
           (join rin)
           (hide))))
-  ("Not now"
+  ("No"
     (say "Suit yourself. I'll be here, punching wood.")))
 ```
 
@@ -766,7 +766,7 @@ whole bed, so A reaches it from any side; the leader lies in its middle
 across, the head at its top.
 
 ```lisp
-("Yes, please."
+("Yes"
   (sleep)
   (heal)
   (say "You wake up rested. Everyone is in top shape."))
@@ -1126,7 +1126,7 @@ deadly)`.
 ## `cards`
 
 ```
-(cards who (deck card …) (skill n [most]) friendly open)
+(cards who (deck card …) (skill n [most]) (level n) friendly open)
 ```
 
 Map. A game of cards against `who`, a name that remembers the cards they
@@ -1142,6 +1142,8 @@ nothing and traps: check `(enough-cards)` first.
   cards are better too, with wins against them, up to their most: from
   skill 1 levelled, from 2 with arrows more than the kind's; and they draw
   from six of their deck, weakest first, moving up (see `game/README.md`).
+- `level`: how many levels up their cards are from the start, 0 to 3, on
+  top of what their skill and the wins against them give.
 - `friendly`: no card changes hands, nor do the player's cards level up;
   otherwise the winner takes one card it flipped, or all of them after a
   perfect game (every card on the board its own).

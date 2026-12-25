@@ -25,7 +25,7 @@
               (if (lost)
                 (say "The light's on my side.")
                 (say "I'll be up."))))
-          ("Not tonight"))
+          ("No"))
         (say "They say it calls ships home. Mostly it calls moths.")))))
 
 (on cast scan

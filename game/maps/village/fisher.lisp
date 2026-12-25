@@ -1,9 +1,6 @@
 ; The fisher by the river, starving: her rod for any food, then worms for
 ; sale, and a warm stew wanted.
 
-(const here-you-go "Here you go")
-(const yes "Yes")
-
 (on interact
   (face player)
   ; What's going round, once a visit.
@@ -19,13 +16,13 @@
       (unless errand-stew
         (if (has veggie-stew)
           (ask "Is that veggie stew? It smells like home... Could I have it?"
-            ("{here-you-go}"
+            ("Yes"
               (take veggie-stew)
               (set errand-stew)
               (done stew)
               (say "Warm at last! Here, for your trouble.")
               (give-money 150))
-            ("Not today"))
+            ("No"))
           (do
             (unless asked-stew
               (set asked-stew)
@@ -40,7 +37,7 @@
       (say "Shh, the fish are... oh, who am I kidding."
            "Three days without a bite. The fish haven't had one either.")
       (ask "Got anything to eat?"
-        ("{yes}"
+        ("Yes"
           (pick-item "Give what?"
             (food
               (take picked)
@@ -58,7 +55,7 @@
   (at fisher)
   (interact)
   (expect (said "without a bite"))
-  (answer "{yes}")
+  (answer "Yes")
   (press a)
   (interact)
   (expect (and (has fishing-rod) (has worms 10) (not (has apple)) (has permit)))
@@ -75,7 +72,7 @@
   (give veggie-stew)
   (at fisher)
   (interact)
-  (answer "{here-you-go}")
+  (answer "Yes")
   (expect (said "Warm at last"))
   (press b)
   (expect (and (>= (money) 150) (not (has veggie-stew))))

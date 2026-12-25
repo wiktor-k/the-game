@@ -927,12 +927,13 @@ the player has more than one of shows them all the same way, to browse
 Card★, take the worst of a kind. A board has two rocks or three.
 
 A game may have rules (`duel::Rules`), words at the end of `(cards …)`:
-`friendly`; `open`, both hands shown, and the opponent playing by the
-player's too (from skill 3 weighing the best answer to each move);
-`sudden-death`, a draw going on with the cards that are each side's on the
-board. Ran's Shio Cup in Shiohama (`ran.lisp`) is three open, friendly
-games in a row; its opponents have names of their own (`ran-cup`), so
-only the Cup makes them better at it.
+`(level n)`, how many levels up their cards start; `friendly`; `open`,
+both hands shown, and the opponent playing by the player's too (from skill
+3 weighing the best answer to each move); `sudden-death`, a draw going on
+with the cards that are each side's on the board. Ran's Shio Cup in Shiohama (`ran.lisp`) is three open, friendly
+games in a row, each one's cards a level up from the last's (`(level n)`);
+its opponents have names of their own (`ran-cup`), so only the Cup makes
+them better at it.
 
 ## Start screen
 

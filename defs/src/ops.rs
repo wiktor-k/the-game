@@ -587,6 +587,8 @@ pub struct Rules {
     /// After a draw it goes on, each with the cards that are theirs on the
     /// board, till someone wins.
     pub sudden_death: bool,
+    /// How many levels up the opponent's cards are from the start.
+    pub level: u8,
 }
 
 impl Rules {
@@ -595,6 +597,7 @@ impl Rules {
         friendly: false,
         open: false,
         sudden_death: false,
+        level: 0,
     };
 }
 

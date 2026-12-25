@@ -4,7 +4,7 @@
   (at Elder)
   (interact)
   (expect (said "the old mine"))
-  (answer "{of-course}")
+  (answer "Yes")
   (expect (said "without the Silver Cup"))
   (at Elder)
   (interact)

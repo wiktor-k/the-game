@@ -22,7 +22,7 @@
           (if (lost)
             (say "Mine! Win it back, or buy another.")
             (say "Another time."))))
-      ("Just looking"))))
+      ("Nothing"))))
 
 (on cast scan
   (think "Smile. Don't look at the till. Ran counts the till."))

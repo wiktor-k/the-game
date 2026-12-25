@@ -1349,9 +1349,10 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `(cards who (deck card…) (skill n [most]) friendly open sudden-death)`.
+    /// `(cards who (deck card…) (skill n [most]) (level n) friendly open
+    /// sudden-death)`.
     fn cards(&mut self, args: &[Expr], line: Pos) -> Result<(), String> {
-        arity("cards", args, line, 2..=6)?;
+        arity("cards", args, line, 2..=7)?;
         let who = keep(symbol(&args[0])?);
         let (mut deck, mut skill) = (Vec::new(), (0, 0));
         let mut rules = Rules::default();
@@ -1380,16 +1381,19 @@ impl<'a> Compiler<'a> {
                         let n = int(n, 0..=3)? as u8;
                         skill = (n, int(most, i64::from(n)..=3)? as u8);
                     }
+                    Some((head, [n])) if symbol(head) == Ok("level") => {
+                        rules.level = int(n, 0..=3)? as u8;
+                    }
                     _ => {
                         return Err(format!(
-                            "line {line}: expected (deck …) or (skill n [most])"
+                            "line {line}: expected (deck …), (skill n [most]) or (level n)"
                         ));
                     }
                 },
                 other => {
                     return Err(format!(
-                        "line {}: expected (deck …), (skill n), friendly, open or \
-                         sudden-death",
+                        "line {}: expected (deck …), (skill n), (level n), friendly, open \
+                         or sudden-death",
                         other.pos()
                     ));
                 }
