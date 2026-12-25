@@ -221,6 +221,9 @@ pub struct Menu {
     pub journal: journal::Page,
     /// What's marked as new, see [`Menu::looking`].
     pub unseen: Unseen,
+    /// Whether the player's at the Items, not only going by: the cursor
+    /// moved there or something was pressed, or they opened on what came.
+    pub browsed: bool,
     /// The game's dice, for what's said at random.
     pub dice: u32,
     /// In a shop: how many to buy or sell, while asking.
@@ -271,6 +274,7 @@ impl Menu {
             case: None,
             journal: journal::Page::default(),
             unseen: Unseen::default(),
+            browsed: false,
             dice: 0,
             amount: None,
             confirm: None,

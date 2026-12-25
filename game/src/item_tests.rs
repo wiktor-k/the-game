@@ -167,7 +167,7 @@ fn a_game_of_cards_from_a_script() {
 }
 
 /// What comes is marked as new, paler once the cursor's been on it, till the
-/// Items are left; not what's there already, bought or taken off. The Cards
+/// Items are left, and as new as ever if they're only gone by; not what's there already, bought or taken off. The Cards
 /// are while a card in them is.
 #[test]
 fn new_till_looked_at() {
@@ -197,14 +197,21 @@ fn new_till_looked_at() {
         tap(&mut game, A);
     }
     assert_eq!(new(&game), [(0, false), (1, false)]);
-    // Paler where the cursor's been, till the menu's closed, the tab's star
-    // once they all are.
+    // Only going by, to another tab: they're all as new as before.
     game.recent = None;
     tap(&mut game, x);
+    tap(&mut game, right);
+    assert_eq!(new(&game), [(0, false), (1, false)]);
+    tap(&mut game, x);
+    // Paler where the cursor's been, till the menu's closed, the tab's star
+    // once they all are.
+    tap(&mut game, x);
+    tap(&mut game, A);
     assert_eq!(new(&game), [(0, true), (1, false)]);
     assert_eq!(tab(&game), Some(false));
-    tap(&mut game, x);
-    assert!(game.menu.is_none());
+    while game.menu.is_some() {
+        tap(&mut game, x);
+    }
     assert_eq!(new(&game), [(1, false)]);
     tap(&mut game, x);
     tap(&mut game, down);

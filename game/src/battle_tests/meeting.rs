@@ -149,6 +149,35 @@ fn a_first_strike() {
     assert!(behind(boss, 12).battle.is_none(), "a boss");
 }
 
+/// Sneaked up on, the monster has everyone turned to it and staying where
+/// they spread out to, though the button to walk is still held.
+#[test]
+fn the_party_turns_to_what_it_struck() {
+    let mut game = Game::with_map(Map::new(arena(0)), Point::new(56 + 10 + 30, 46));
+    let _ = game.party.push(Stats::new(1));
+    game.player.dir = Dir::Left;
+    let left = Buttons {
+        left: true,
+        ..Buttons::default()
+    };
+    // The one behind comes from the right.
+    while game.monster_ahead().is_none() {
+        game.update(left);
+    }
+    game.update(Buttons { a: true, ..left });
+    assert!(game.battle.is_some(), "no battle");
+    let stand = |game: &Game| (game.player.px(), game.followers[0].px());
+    let spread = stand(&game);
+    for _ in 0..60 {
+        assert_eq!(
+            (game.player.dir, game.followers[0].dir),
+            (Dir::Left, Dir::Left)
+        );
+        assert_eq!(stand(&game), spread);
+        game.update(left);
+    }
+}
+
 /// Sneaking up and pressing Y, a skill of anyone's strikes first,
 /// chosen as casting is, time stopped meanwhile: Fire, paid for, before
 /// any turn. Card is grey without the Cards, saying so; B gives up.

@@ -35,7 +35,7 @@ impl Game {
                         Gain::Cards => (assets::CARD_CASE, Some(case::Case::default())),
                     };
                     menu.point_at(item, &self.inventory);
-                    menu.case = case;
+                    (menu.case, menu.browsed) = (case, true);
                 }
                 Opens::Errand(n) => menu.show_errand(n),
             }
@@ -57,6 +57,8 @@ impl Game {
         let gold = if scales { &mut purse } else { &mut self.gold };
         let (inventory, party) = (&mut self.inventory, &mut self.party);
         menu.dice = self.rng;
+        menu.browsed |= pressed.up || pressed.down || pressed.a;
+        let before = menu.looking(inventory);
         let action = match menu
             .case_update(pressed, &self.cards)
             .filter(|_| !pressed.x)
@@ -70,10 +72,14 @@ impl Game {
         }
         self.chosen(action);
         if let Some(menu) = &mut self.menu {
-            if let Some(gain) = menu.looking(&self.inventory) {
-                self.unseen.look(gain);
+            // Where the cursor was as it moved on, too.
+            for gain in [before, menu.looking(&self.inventory)] {
+                if let Some(gain) = gain.filter(|_| menu.browsed) {
+                    self.unseen.look(gain);
+                }
             }
             if !menu.in_items() {
+                menu.browsed = false;
                 self.unseen.leave();
             }
             menu.unseen = self.unseen;

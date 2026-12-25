@@ -190,6 +190,10 @@ impl Game {
         }
         if pressed.a {
             self.press_a(locked);
+            // Struck first: everyone stays where the battle put them.
+            if self.battle.is_some() {
+                return;
+            }
         }
 
         let before = self.player.pos;
