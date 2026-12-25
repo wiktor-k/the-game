@@ -7,7 +7,7 @@ use crate::{actor::Dir, assets::LEAF};
 
 /// The water's plain colour in the tiles, as the build knows it: glints
 /// light only that, not the foam or the banks.
-const WATER: Rgb565 = Rgb565::new(113 >> 3, 221 >> 2, 238 >> 3);
+pub const WATER: Rgb565 = Rgb565::new(113 >> 3, 221 >> 2, 238 >> 3);
 const GLINT: Rgb565 = Rgb565::new(200 >> 3, 244 >> 2, 250 >> 3);
 /// Milliseconds a glint or leaf takes to move a pixel downstream.
 const MS_A_PIXEL: u32 = 32;

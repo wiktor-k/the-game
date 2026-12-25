@@ -702,6 +702,16 @@ slides the leader `SLIDE` pixels a tick that way, into the middle of the
 tiles across: it stops when something's in the way, then any direction
 slides again, or off the ice once square on a tile.
 
+## Reflections
+
+Whoever stands above water, on a bank, a pier or a bridge, shows in it
+(`mirror.rs`): drawn a second time upside down, before anything else on
+the ground's level, only where the ground shows the pack's plain water
+colour, `SHOWN` eighths of them mixed with it, the rows swaying. So banks,
+foam, bridges and the streaks on ice cover it. The row they're mirrored in
+(`Game::waterline`) is up to `BANK` pixels under their feet, a bank's
+height. Only who's drawn as someone, not what's painted on the map.
+
 ## The Pan Flute
 
 The Pan Flute (`PAN_FLUTE`, a key item) from the bag closes the menu and

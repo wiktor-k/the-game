@@ -78,13 +78,11 @@ impl Sheet {
         flip: bool,
     ) -> Result<(), D::Error> {
         let pixels = src.points().filter_map(|p| {
-            let i = (p.y as usize * self.width as usize + p.x as usize) * 2;
-            let raw = u16::from_le_bytes([self.data[i], self.data[i + 1]]);
             let mut offset = p - src.top_left;
             if flip {
                 offset.x = src.size.width as i32 - 1 - offset.x;
             }
-            (raw != TRANSPARENT).then(|| Pixel(dest + offset, RawU16::new(raw).into()))
+            Some(Pixel(dest + offset, self.pixel(p)?))
         });
         d.draw_iter(pixels)
     }
@@ -104,9 +102,8 @@ impl Sheet {
                 // The nearest pixel; pixel art stays crisp.
                 let x = p.x as u32 * size.width / shrunk.width;
                 let y = p.y as u32 * size.height / shrunk.height;
-                let i = (y * self.width + x) as usize * 2;
-                let raw = u16::from_le_bytes([self.data[i], self.data[i + 1]]);
-                (raw != TRANSPARENT).then(|| Pixel(dest + p, RawU16::new(raw).into()))
+                let color = self.pixel(Point::new(x as i32, y as i32))?;
+                Some(Pixel(dest + p, color))
             });
         d.draw_iter(pixels)
     }
@@ -117,10 +114,16 @@ impl Sheet {
         fit(self.size(), max)
     }
 
+    /// What's drawn at `p`, if anything.
+    pub fn pixel(&self, p: Point) -> Option<Rgb565> {
+        let i = (p.y as usize * self.width as usize + p.x as usize) * 2;
+        let raw = u16::from_le_bytes([self.data[i], self.data[i + 1]]);
+        (raw != TRANSPARENT).then(|| RawU16::new(raw).into())
+    }
+
     /// Whether anything's drawn at `p`.
     fn drawn(&self, p: Point) -> bool {
-        let i = (p.y as usize * self.width as usize + p.x as usize) * 2;
-        u16::from_le_bytes([self.data[i], self.data[i + 1]]) != TRANSPARENT
+        self.pixel(p).is_some()
     }
 
     /// The outline of what's drawn, cropped to it and shrunk to fit in
@@ -314,6 +317,29 @@ pub fn frozen(n: u16) -> Option<u16> {
     Some(FROZEN[at].1)
 }
 
+/// The atlas tile that atlas tile `n` shows at `time_ms`: itself, or a frame
+/// of its animation.
+fn frame(n: u16, time_ms: u32) -> u16 {
+    let Some(animation) = ANIMATIONS.iter().find(|a| a.tile == n) else {
+        return n;
+    };
+    let total: u32 = animation.frames.iter().map(|&(_, ms)| ms).sum();
+    let mut t = time_ms % total.max(1);
+    for &(tile, ms) in animation.frames {
+        if t < ms {
+            return tile;
+        }
+        t -= ms;
+    }
+    n
+}
+
+/// What atlas tile `n` shows `at` a pixel of it at `time_ms`, if anything.
+pub fn tile_pixel(n: u16, at: Point, time_ms: u32) -> Option<Rgb565> {
+    let row = i32::from(frame(n, time_ms)) - 1;
+    (n != 0).then(|| TILES.pixel(at + Point::new(0, row * 16)))?
+}
+
 /// Draws atlas tile `n` (0 draws nothing), picking the animation frame for `time_ms`.
 pub fn draw_tile<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
@@ -324,23 +350,7 @@ pub fn draw_tile<D: DrawTarget<Color = Rgb565>>(
     if n == 0 {
         return Ok(());
     }
-    let n = match ANIMATIONS.iter().find(|a| a.tile == n) {
-        Some(animation) => {
-            let total: u32 = animation.frames.iter().map(|&(_, ms)| ms).sum();
-            let mut t = time_ms % total.max(1);
-            let mut frame = n;
-            for &(tile, ms) in animation.frames {
-                frame = tile;
-                if t < ms {
-                    break;
-                }
-                t -= ms;
-            }
-            frame
-        }
-        None => n,
-    };
-    TILES.draw_tile(d, (0, i32::from(n) - 1), dest)
+    TILES.draw_tile(d, (0, i32::from(frame(n, time_ms)) - 1), dest)
 }
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));

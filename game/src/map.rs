@@ -5,8 +5,8 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*, primitives::Rectangle};
 use crate::{
     actor::Dir,
     assets::{self, Level, Lying, MapData, Warp, Water},
-    flow::Glints,
-    scaled::{SHADOW_LIGHT, Shade},
+    flow::{Glints, WATER},
+    scaled::{SHADOW_LIGHT, Shade, dim},
 };
 
 /// Tile size in pixels.
@@ -315,12 +315,55 @@ impl Map {
     /// The colour of the ground at `at`, as someone on `level` stands on it,
     /// if anything's painted there; as in the light, in the shade too.
     pub fn colour(&self, at: Point, level: u8) -> Option<Rgb565> {
-        let mut dot = Dot { at, color: None };
-        let area = dot.bounding_box();
-        for level in self.data.levels.iter().take(usize::from(level) + 1) {
-            let _ = self.draw_layers(&mut dot, level.layers, &area, 0);
-        }
-        dot.color
+        self.painted(at, level, 0).map(|(color, _)| color)
+    }
+
+    /// The colour of the plain water at `at`, `None` where the ground shows
+    /// something else: foam or a bank, say, or the streaks on ice.
+    pub fn water(&self, at: Point, time_ms: u32) -> Option<Rgb565> {
+        let (color, ground) = self.painted(at, 0, time_ms)?;
+        (color == WATER).then(|| match ground && self.shaded(at) {
+            true => dim(color, SHADOW_LIGHT),
+            false => color,
+        })
+    }
+
+    /// Whether there's water on the ground in the tiles `area` overlaps.
+    pub fn water_in(&self, area: &Rectangle) -> bool {
+        let layers = self.level(0).layers;
+        tiles(area)
+            .filter_map(|(tx, ty)| self.cell(tx, ty))
+            .any(|cell| (layers.iter()).any(|layer| assets::frozen(layer[cell]).is_some()))
+    }
+
+    /// What's painted at `at`, on `level` or below, and whether it's the
+    /// ground there, see [`Level::ground`]; without the shade on it.
+    fn painted(&self, at: Point, level: u8, time_ms: u32) -> Option<(Rgb565, bool)> {
+        let tile = tile_of(at);
+        let cell = self.cell(tile.x, tile.y)?;
+        let (inside, froze) = (at - tile * TILE, self.froze(tile.x, tile.y));
+        let levels = self.data.levels.iter().take(usize::from(level) + 1);
+        levels.rev().find_map(|level| {
+            (level.layers.iter().enumerate().rev()).find_map(|(i, layer)| {
+                let mut tile = layer[cell];
+                if froze {
+                    tile = assets::frozen(tile).unwrap_or(tile);
+                }
+                let color = assets::tile_pixel(tile, inside, time_ms)?;
+                Some((color, level.ground & (1 << i) != 0))
+            })
+        })
+    }
+
+    /// Whether the ground at `at` is in the shade of something on it.
+    fn shaded(&self, at: Point) -> bool {
+        let tile = tile_of(at);
+        let inside = at - tile * TILE;
+        (self.cell(tile.x, tile.y))
+            .and_then(|cell| self.level(0).shade.get(cell))
+            .is_some_and(|&shade| {
+                assets::SHADES[usize::from(shade)][inside.y as usize] & (0x8000 >> inside.x) != 0
+            })
     }
 
     /// Draws `levels` for `area` again through `shade`, dark on the ground
@@ -416,35 +459,6 @@ impl Map {
     }
 }
 
-/// Draw target of one pixel, `at`, keeping the last colour drawn there.
-struct Dot {
-    at: Point,
-    color: Option<Rgb565>,
-}
-
-impl Dimensions for Dot {
-    fn bounding_box(&self) -> Rectangle {
-        Rectangle::new(self.at, Size::new(1, 1))
-    }
-}
-
-impl DrawTarget for Dot {
-    type Color = Rgb565;
-    type Error = core::convert::Infallible;
-
-    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Pixel<Self::Color>>,
-    {
-        for Pixel(at, color) in pixels {
-            if at == self.at {
-                self.color = Some(color);
-            }
-        }
-        Ok(())
-    }
-}
-
 /// The tiles `area` (in pixels) overlaps, also outside the map.
 fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
     let corners = area.bottom_right().map(|bottom_right| {
@@ -460,7 +474,35 @@ fn tiles(area: &Rectangle) -> impl Iterator<Item = (i32, i32)> {
 mod tests {
     use super::*;
     use crate::actor::{Actor, Dir, Sprite};
-    use crate::scaled::dim;
+
+    /// Draw target of one pixel, `at`, keeping the last colour drawn there.
+    struct Dot {
+        at: Point,
+        color: Option<Rgb565>,
+    }
+
+    impl Dimensions for Dot {
+        fn bounding_box(&self) -> Rectangle {
+            Rectangle::new(self.at, Size::new(1, 1))
+        }
+    }
+
+    impl DrawTarget for Dot {
+        type Color = Rgb565;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = Pixel<Self::Color>>,
+        {
+            for Pixel(at, color) in pixels {
+                if at == self.at {
+                    self.color = Some(color);
+                }
+            }
+            Ok(())
+        }
+    }
 
     /// Past every edge of a map without walls there's no walking.
     #[test]

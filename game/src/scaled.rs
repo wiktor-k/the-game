@@ -15,6 +15,15 @@ pub(crate) fn dim(color: Rgb565, light: u8) -> Rgb565 {
     Rgb565::new(part(color.r()), part(color.g()), part(color.b()))
 }
 
+/// `share` eighths of `a` mixed with `b`.
+pub(crate) fn mix(a: Rgb565, b: Rgb565, share: u8) -> Rgb565 {
+    let part = |a: u8, b: u8| {
+        let share = u16::from(share);
+        ((u16::from(a) * share + u16::from(b) * (8 - share)) / 8) as u8
+    };
+    Rgb565::new(part(a.r(), b.r()), part(a.g(), b.g()), part(a.b(), b.b()))
+}
+
 impl<D: DrawTarget<Color = Rgb565>> Dimensions for Dim<'_, D> {
     fn bounding_box(&self) -> Rectangle {
         self.inner.bounding_box()

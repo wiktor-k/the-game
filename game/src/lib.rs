@@ -50,6 +50,7 @@ mod map;
 mod melody;
 mod menu;
 mod menus;
+mod mirror;
 mod npc;
 #[cfg(test)]
 mod npc_tests;

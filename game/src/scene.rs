@@ -19,6 +19,7 @@ use crate::{
     flow,
     items::{Gain, MAX_PARTY, Slot, Stats},
     line_room,
+    mirror::Mirror,
     npc::{self, Npc},
     rich,
     scaled::{self, Dim, GRAY_FULL, Gray, SHADOW_SIZE, SWAY_MAX, Scaled, Shade, Wave},
@@ -30,6 +31,8 @@ const SLOTS_HEIGHT: u32 = 120;
 const SCALE_LABELS: [&str; 3] = ["1x", "2x", "3x"];
 const HOLD_RISE: u16 = 12;
 const HOLD_BLINK: u16 = 24;
+/// How high banks are above the water, in pixels.
+pub(crate) const BANK: i32 = 7;
 /// Those on the map to draw, and who each is in a battle.
 pub(crate) type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_NPCS + MAX_PARTY }>;
 const HEAD: u32 = 9;
@@ -74,6 +77,33 @@ impl Game {
             actor.px() + offset + Point::new(2, feet - half),
             actor.level,
         ))
+    }
+
+    /// The row the water mirrors `actor` in at `time_ms`, if there's any
+    /// where they'd show: as far under their feet as they stand above it.
+    /// Right by the edge it's closer, for their feet to meet those of the
+    /// reflection there.
+    pub(crate) fn waterline(
+        &self,
+        actor: &Actor,
+        fighter: Option<Fighter>,
+        time_ms: u32,
+    ) -> Option<i32> {
+        let feet = match self.shadow(actor, fighter) {
+            Some((at, _)) => at.y + SHADOW_SIZE.height as i32 / 2 + 1,
+            None => actor.px().y + 16,
+        };
+        let bounds = actor.bounds_at(actor.px());
+        let below = Rectangle::new(
+            Point::new(bounds.top_left.x, feet),
+            bounds.size + Size::new(0, 2 * BANK as u32),
+        );
+        if !self.map.water_in(&below) {
+            return None;
+        }
+        let shows = |y| self.map.water(Point::new(bounds.center().x, y), time_ms);
+        let edge = (0..2 * BANK).find(|&down| shows(feet + down).is_some());
+        Some(feet + edge.map_or(BANK, |down| down / 2))
     }
 
     /// How high `actor` is off the ground in a hop, see [`npc::Op::Hop`].
@@ -387,6 +417,13 @@ impl Game {
             .chain(&front)
             .filter_map(|&(actor, fighter)| self.shadow(actor, fighter))
             .collect();
+        // Whoever's by the water, and the row they're mirrored in.
+        let mirrored: heapless::Vec<_, { MAX_NPCS + MAX_PARTY }> = (under.iter())
+            .chain(&front)
+            .filter_map(|&(actor, fighter)| {
+                Some((actor, fighter, self.waterline(actor, fighter, time_ms)?))
+            })
+            .collect();
         // In a battle every fighter glows in the dark, where they stand.
         let glowing: heapless::Vec<(Point, i32), { dark::MAX_LIGHTS }> = (under.iter())
             .chain(&front)
@@ -447,6 +484,16 @@ impl Game {
         for level in 0..self.map.level_count() {
             self.map
                 .draw_levels(&mut world, level..=level, &view, time_ms)?;
+            // Reflections in the water on it.
+            for &(actor, fighter, line) in mirrored.iter().filter(|_| level == 0) {
+                let mut mirror = Mirror {
+                    inner: &mut world,
+                    map: &self.map,
+                    line,
+                    time_ms,
+                };
+                self.draw_actor(&mut mirror, actor, fighter)?;
+            }
             // What lies flat on it, like ice, is part of the ground.
             let flat = self
                 .npcs

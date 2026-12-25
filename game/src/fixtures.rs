@@ -10,6 +10,7 @@ use crate::{
     Game,
     assets::{self, Level, MONSTERS, MapData, Warp},
     battle::MonsterDef,
+    flow::WATER,
     map::{Map, TILE},
 };
 
@@ -54,8 +55,13 @@ pub(crate) fn leak<T>(value: T) -> &'static T {
 /// water, no walking there, `=` something drawn to walk on, and `.`
 /// nothing.
 fn level(rows: &[&str]) -> Level {
+    let plain = |t: &u16| {
+        let mut pixels = tile(0, 0).points().map(|p| assets::tile_pixel(*t, p, 0));
+        pixels.all(|pixel| pixel == Some(WATER))
+    };
     let water = (1..u16::MAX)
-        .find(|&t| assets::frozen(t).is_some())
+        .filter(|&t| assets::frozen(t).is_some())
+        .find(plain)
         .expect("no water in the tiles");
     let cells = || rows.iter().flat_map(|row| row.chars());
     let layer: Vec<u16> = cells()
