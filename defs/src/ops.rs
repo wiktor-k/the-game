@@ -183,6 +183,28 @@ pub enum Op {
     Done(u16),
     /// Adds a character to the party.
     Join(u16),
+    /// Walks these tiles that way, or runs, looking another way all along.
+    Sidle {
+        dir: Dir,
+        look: Dir,
+        tiles: u8,
+        run: bool,
+    },
+    /// Walks to the point with this name on the NPC's map, the way found
+    /// around what's in it.
+    WalkTo(u16),
+    /// The NPC hops, or this character in the party.
+    Hop(Option<u16>),
+    /// The screen shakes for this many ticks, the script going on.
+    Shake(u16),
+    /// What's on the map turns to these colours, slowly, the script going
+    /// on: red, green and blue, how much of each stays, of 255.
+    Tint([u8; 3]),
+    /// Jump to `target` if no sound playing equals `value`.
+    JumpIfQuiet {
+        value: bool,
+        target: u16,
+    },
     /// For a scene: the party stands side by side, facing the leader's
     /// way, till the player walks.
     Spread,
@@ -469,7 +491,8 @@ impl Op {
             | Op::JumpIfSelf { target, .. }
             | Op::JumpIfCanCast { target, .. }
             | Op::JumpIfOver { target, .. }
-            | Op::JumpIfCalm { target, .. } => Some(target),
+            | Op::JumpIfCalm { target, .. }
+            | Op::JumpIfQuiet { target, .. } => Some(target),
             Op::Use { otherwise, .. }
             | Op::AskCast { otherwise, .. }
             | Op::Forge { otherwise, .. } => otherwise.as_mut(),

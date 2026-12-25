@@ -9,7 +9,8 @@ use embedded_graphics::{
 };
 
 use crate::{
-    Game, HOLD_TICKS, Note, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION,
+    Game, HOLD_TICKS, HOP, HOP_TICKS, Note, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND,
+    TRANSITION,
     actor::{self, Actor, Dir, Sprite, overlaps},
     assets,
     battle::{self, Fighter, Pose},
@@ -34,6 +35,15 @@ pub(crate) type Actors<'a> = heapless::Vec<(&'a Actor, Option<Fighter>), { MAX_N
 const HEAD: u32 = 9;
 /// Around maps smaller than the screen, the dark of the interior tilesets.
 const BACKDROP: Rgb565 = Rgb565::new(20 >> 3, 27 >> 2, 27 >> 3);
+
+/// How far the screen is off to a side, shaking for `ticks` more.
+pub(crate) fn shaken(ticks: u16) -> i32 {
+    match ticks {
+        0 => 0,
+        t if (t / 2).is_multiple_of(2) => 2,
+        _ => -2,
+    }
+}
 
 impl Game {
     /// Where the shadow under `actor` goes, and on which level: under
@@ -64,6 +74,28 @@ impl Game {
             actor.px() + offset + Point::new(2, feet - half),
             actor.level,
         ))
+    }
+
+    /// How high `actor` is off the ground in a hop, see [`npc::Op::Hop`].
+    pub(crate) fn hopping(&self, actor: &Actor) -> i32 {
+        let hop = self
+            .hops
+            .iter()
+            .find(|&&(who, _)| self.bubbling(who).is_some_and(|a| core::ptr::eq(a, actor)));
+        hop.map_or(0, |&(_, t)| {
+            let (t, all) = (i32::from(t), i32::from(HOP_TICKS));
+            4 * HOP * t * (all - t) / (all * all)
+        })
+    }
+
+    /// Who's meant, if they're there.
+    fn bubbling(&self, who: npc::Bubbler) -> Option<&Actor> {
+        match who {
+            npc::Bubbler::Npc(i) => self.npcs.get(i).filter(|n| n.present()).map(|n| &n.actor),
+            npc::Bubbler::Member(c) => (self.party.iter())
+                .position(|s| s.character == c)
+                .and_then(|k| core::iter::once(&self.player).chain(&self.followers).nth(k)),
+        }
     }
 
     /// Draws someone on the map; in a battle as the battle says: stepping
@@ -126,7 +158,7 @@ impl Game {
                 _ => 0,
             };
             let mut shown = *actor;
-            shown.pos.y -= lift * actor::SUBPX;
+            shown.pos.y -= (lift + self.hopping(actor)) * actor::SUBPX;
             return shown.draw(d);
         };
         let look = battle.look(fighter, &self.party);
@@ -561,13 +593,7 @@ impl Game {
             sheet.draw_all(&mut world, at)?;
         }
         for &(who, emote, _) in &self.emotes {
-            let actor = match who {
-                npc::Bubbler::Npc(i) => self.npcs.get(i).filter(|n| n.present()).map(|n| &n.actor),
-                npc::Bubbler::Member(c) => (self.party.iter())
-                    .position(|s| s.character == c)
-                    .and_then(|k| core::iter::once(&self.player).chain(&self.followers).nth(k)),
-            };
-            if let Some(actor) = actor {
+            if let Some(actor) = self.bubbling(who) {
                 let sheet = match npc::shown_key(emote) {
                     Some(key) => crate::dialogue::KEYS[key],
                     None => assets::EMOTES[usize::from(emote)],
@@ -772,6 +798,7 @@ impl Game {
         let shake = self.battle.as_ref().map_or(0, battle::Battle::shaking);
         let shift = self.shift + Point::new(shake, 0);
         self.camera_at(self.player.px() + Point::new(8, 8) + shift, view)
+            + Point::new(shaken(self.shake), 0)
     }
 
     /// Top left of a `view` centred on `center`, kept inside the map.

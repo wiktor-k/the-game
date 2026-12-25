@@ -4,8 +4,8 @@
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
-    Buttons, FADE, Game, HINT_TICKS, HOLD_TICKS, Note, RECENT_TICKS, REPEAT_DELAY, REPEAT_EVERY,
-    REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION, ZOOM_HOLD,
+    Buttons, FADE, Game, HINT_TICKS, HOLD_TICKS, HOP_TICKS, Note, RECENT_TICKS, REPEAT_DELAY,
+    REPEAT_EVERY, REVEAL, SCALES, SCAN_RAMP, TICKS_PER_SECOND, TRANSITION, ZOOM_HOLD,
     actor::Dir,
     assets::{self, Sfx, Warp},
     battle::Strike,
@@ -368,6 +368,12 @@ impl Game {
             *light = if *light < *to { *light + 1 } else { *light - 1 };
         }
         self.flash = self.flash.saturating_sub(1);
+        self.shake = self.shake.saturating_sub(1);
+        self.sounding = self.sounding.saturating_sub(1);
+        for (_, t) in &mut self.hops {
+            *t += 1;
+        }
+        self.hops.retain(|&(_, t)| t < HOP_TICKS);
         self.dawn = self.dawn.saturating_sub(1);
         let was = self.scan.1;
         self.scan = match self.scan_centre() {

@@ -253,7 +253,32 @@ fn arity(
     }
 }
 
+/// How long `(shake)` shakes, in ticks.
+const SHAKE: i64 = 30;
+
 impl<'a> Compiler<'a> {
+    /// How much red, green and blue a `(tint …)` leaves: of a colour,
+    /// "rrggbb", or one named in `consts.lisp`; all, for `off`.
+    fn colour(&self, expr: &Expr) -> Result<[u8; 3], String> {
+        let named = |id: &str| self.consts.iter().find(|(name, _)| name == id);
+        let hex = match expr {
+            Expr::Symbol(off, _) if off == "off" => return Ok([255; 3]),
+            Expr::Symbol(id, _) => named(id).map(|(_, colour)| colour.as_str()),
+            Expr::Str(hex, _) => Some(hex.as_str()),
+            _ => None,
+        };
+        let colour = hex
+            .filter(|hex| hex.len() == 6)
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok());
+        let [_, r, g, b] = colour.map(u32::to_be_bytes).ok_or_else(|| {
+            format!(
+                "line {}: a colour, \"rrggbb\", one named in consts.lisp, or off, not {expr}",
+                expr.pos()
+            )
+        })?;
+        Ok([r, g, b])
+    }
+
     /// Number of the character named by `expr`.
     fn character(&self, expr: &Expr) -> Result<u16, String> {
         let id = symbol(expr)?;
@@ -832,13 +857,39 @@ impl<'a> Compiler<'a> {
                 }
             }
             "walk" | "run" => {
-                arity(1..=2)?;
+                arity(1..=3)?;
                 let tiles = args.get(1).map_or(Ok(1), |n| int(n, 1..=255))? as u8;
+                let look = args.get(2).map(dir).transpose()?;
                 let dir = dir(&args[0])?;
-                self.ops.push(match head {
-                    "walk" => Op::Walk(dir, tiles),
-                    _ => Op::Run(dir, tiles),
+                self.ops.push(match (head, look) {
+                    (_, Some(look)) => Op::Sidle {
+                        dir,
+                        look,
+                        tiles,
+                        run: head == "run",
+                    },
+                    ("walk", None) => Op::Walk(dir, tiles),
+                    (_, None) => Op::Run(dir, tiles),
                 });
+            }
+            "walk-to" if !self.monster => {
+                arity(1..=1)?;
+                let point = self.wants(Name::Point(symbol(&args[0])?.to_owned()));
+                self.ops.push(Op::WalkTo(point));
+            }
+            "hop" if !self.monster => {
+                arity(0..=1)?;
+                let who = args.first().map(|c| self.character(c)).transpose()?;
+                self.ops.push(Op::Hop(who));
+            }
+            "shake" if !self.monster => {
+                arity(0..=1)?;
+                let ticks = args.first().map_or(Ok(SHAKE), |n| int(n, 1..=600))?;
+                self.ops.push(Op::Shake(ticks as u16));
+            }
+            "tint" if !self.monster => {
+                arity(1..=1)?;
+                self.ops.push(Op::Tint(self.colour(&args[0])?));
             }
             "stance" => {
                 arity(1..=1)?;
@@ -1729,6 +1780,13 @@ impl<'a> Compiler<'a> {
             }
             ("calm", []) if !self.monster => {
                 self.ops.push(Op::JumpIfCalm {
+                    value: when,
+                    target,
+                });
+                Ok(())
+            }
+            ("quiet", []) if !self.monster => {
+                self.ops.push(Op::JumpIfQuiet {
                     value: when,
                     target,
                 });

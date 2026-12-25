@@ -19,6 +19,11 @@
 ; A mimic's thoughts.
 (const chest-mimic "Open me. Go on. Everybody does.")
 
+; Colours for scenes, (tint evening): how much red, green and blue stays.
+(const evening "ffd0a8")
+(const night "6878c0")
+(const firelight "ff9870")
+
 ; Garden squares.
 (const soil "Soft soil, good for seeds.")
 (const soil-ask "Plant what?")

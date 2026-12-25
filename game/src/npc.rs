@@ -260,8 +260,10 @@ pub struct World<'a> {
     /// A scene's light, in eighths, and the light it fades to, see
     /// [`Op::Fade`].
     pub light: &'a mut (u8, u8),
-    /// Ticks the screen stays white, see [`Op::Flash`].
+    /// Ticks the screen stays white, see [`Op::Flash`]; and shakes, see
+    /// [`Op::Shake`].
     pub flash: &'a mut u8,
+    pub shake: &'a mut u16,
     /// The leader asleep in a bed, while they are.
     pub sleep: &'a mut Option<Sleep>,
     /// An item a script asks the player to pick.
@@ -283,6 +285,8 @@ pub struct World<'a> {
     pub puffs: &'a mut heapless::Vec<(Point, u16), 4>,
     /// Bubbles scripts put up this tick, see [`Op::Emote`].
     pub emotes: &'a mut heapless::Vec<(Bubbler, u8), 4>,
+    /// Who hops from this tick on, see [`Op::Hop`].
+    pub hops: &'a mut heapless::Vec<Bubbler, 4>,
     /// Where notes start rising this tick, see [`Op::Notes`].
     pub notes: &'a mut heapless::Vec<Point, 4>,
     /// How a scene stands the party, see [`Stage`].
@@ -317,6 +321,8 @@ pub struct World<'a> {
     ///
     /// [`Game::calm`]: crate::Game::calm
     pub calm: bool,
+    /// Whether no sound's playing.
+    pub quiet: bool,
     /// The map's clouds, rain and falling leaves.
     pub weather: &'a mut crate::weather::Weather,
     pub leaves: &'a mut crate::leaves::Leaves,

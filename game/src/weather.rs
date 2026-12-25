@@ -20,6 +20,8 @@ const DRIFT: i32 = 1;
 const EDGE: u8 = 7;
 const SHADE: u8 = 6;
 const RAINY: u8 = 7;
+/// How much a tint changes a tick, of 255: a second and a half at most.
+const TINTING: u8 = 3;
 
 /// What falls: so many at once, how fast, in subpixels a tick, and for how
 /// long one shows where it landed, in ticks.
@@ -78,6 +80,9 @@ pub struct Weather {
     drops: heapless::Vec<Drop, MAX_DROPS>,
     /// Its colours faded, as in a memory.
     pub faded: bool,
+    /// How much red, green and blue there is, of 255, and what it's going
+    /// to, see [`Weather::set_tint`].
+    tint: ([u8; 3], [u8; 3]),
     /// Their own numbers, so the weather doesn't change the game's.
     rng: u32,
 }
@@ -94,6 +99,7 @@ impl Weather {
             cold,
             drops: heapless::Vec::new(),
             faded: false,
+            tint: ([u8::MAX; 3], [u8::MAX; 3]),
             rng: 0x9e37_79b9,
         }
     }
@@ -103,6 +109,16 @@ impl Weather {
     pub fn set_clouds(&mut self, clouds: u8) {
         self.count = usize::from(clouds).min(MAX_CLOUDS);
         self.clouds.truncate(self.count);
+    }
+
+    /// From now on this much red, green and blue, of 255, slowly.
+    pub fn set_tint(&mut self, tint: [u8; 3]) {
+        self.tint.1 = tint;
+    }
+
+    /// Whether it's still going to another tint.
+    pub fn tinting(&self) -> bool {
+        self.tint.0 != self.tint.1
     }
 
     /// How many clouds, and whether it rains, or snows hard.
@@ -132,6 +148,13 @@ impl Weather {
     /// again from its top. They splash only where `bare` (not on tree tops
     /// or roofs); elsewhere they just fall again.
     pub fn update(&mut self, view: &Rectangle, bare: impl Fn(Point) -> bool) {
+        let (now, to) = &mut self.tint;
+        for (now, to) in now.iter_mut().zip(to) {
+            *now = match *now < *to {
+                true => now.saturating_add(TINTING).min(*to),
+                false => now.saturating_sub(TINTING).max(*to),
+            };
+        }
         let (w, h) = (view.size.width as i32, view.size.height as i32);
         let (cw, ch) = (CLOUD_SIZE.width as i32, CLOUD_SIZE.height as i32);
         let top_left = view.top_left;
@@ -287,8 +310,14 @@ fn faded(c: Rgb565) -> Rgb565 {
     )
 }
 
+/// `c` with so much of its red, green and blue, of 255.
+fn tinted(c: Rgb565, [r, g, b]: [u8; 3]) -> Rgb565 {
+    let part = |c: u8, of: u8| (u16::from(c) * (u16::from(of) + 1) / 256) as u8;
+    Rgb565::new(part(c.r(), r), part(c.g(), g), part(c.b(), b))
+}
+
 /// Draw target that darkens what's drawn through it where the weather
-/// does: under clouds, in the rain. In map coordinates.
+/// does: under clouds, in the rain; and tints it. In map coordinates.
 pub struct Shaded<'a, D> {
     pub inner: &'a mut D,
     pub weather: &'a Weather,
@@ -309,6 +338,14 @@ impl<D: DrawTarget<Color = Rgb565>> DrawTarget for Shaded<'_, D> {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         let weather = self.weather;
+        let (tint, _) = weather.tint;
+        if tint != [u8::MAX; 3] {
+            let pixels = pixels.into_iter().map(|Pixel(p, c)| {
+                let c = if weather.faded { faded(c) } else { c };
+                Pixel(p, tinted(dim(c, weather.light(p)), tint))
+            });
+            return self.inner.draw_iter(pixels);
+        }
         if weather.faded {
             let pixels = pixels.into_iter().map(|Pixel(p, c)| Pixel(p, faded(c)));
             return self.inner.draw_iter(pixels);

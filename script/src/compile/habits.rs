@@ -17,6 +17,8 @@ const PAUSES: &[&str] = &[
     "until",
     "walk",
     "run",
+    "walk-to",
+    "hop",
     "wander",
     "doze",
     "eat",

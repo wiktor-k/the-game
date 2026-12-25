@@ -457,6 +457,121 @@ fn a_wall_ends_a_walk() {
     assert_eq!(walked(None, Some(0))[..], ["walk: into a wall"]);
 }
 
+/// The number of the tests' only place, on tile (5, 1), facing up.
+const PLACE: u16 = assets::SCRIPT_WARPS.len() as u16;
+
+/// Walking to a point goes around walls, waits for whoever stands in the
+/// only way, and gets there facing the point's way; so does the party, led
+/// there. Nothing walked where there's no way.
+#[test]
+fn to_a_point_around_whats_in_the_way() {
+    use crate::fixtures::{drawn, game_on, leak, on};
+    use crate::tests::press;
+    let ops: &[Op] = &[Op::WalkTo(PLACE), Op::Set(0), Op::End];
+    let walker = |ops| NpcDef {
+        ops,
+        start: Some(0),
+        talk: None,
+        feet: on(1, 1),
+        ..NPC_MAP.npcs[0]
+    };
+    let rows = ["#######", "#..#..#", "#..#..#", "#.....#", "#######"];
+    let map = MapData {
+        npcs: leak([walker(ops)]),
+        ..drawn(&[&rows])
+    };
+    let mut game = game_on(map, 3, 3);
+    press(&mut game, NONE, 300);
+    assert!(!game.flags[0], "through the party");
+    game.player.pos = Actor::pos_for(on(1, 1));
+    press(&mut game, NONE, 300);
+    let there = game.npcs[0].actor;
+    assert!(game.flags[0], "stuck at {}", there.feet());
+    assert_eq!((there.pos, there.dir), (Actor::pos_for(on(5, 1)), Dir::Up));
+
+    // Led there, from the other side of the wall.
+    let leads: &[Op] = &[Op::Lead(PLACE), Op::Set(0), Op::End];
+    let map = MapData {
+        npcs: leak([NpcDef {
+            feet: on(1, 3),
+            ..walker(leads)
+        }]),
+        ..drawn(&[&rows])
+    };
+    let mut game = game_on(map, 1, 1);
+    press(&mut game, NONE, 300);
+    let there = game.player;
+    assert!(game.flags[0] && game.lead.is_none());
+    assert_eq!((there.pos, there.dir), (Actor::pos_for(on(5, 1)), Dir::Up));
+
+    // Walled off: it goes on, with a trap.
+    let map = MapData {
+        npcs: leak([walker(ops)]),
+        ..drawn(&[&["#######", "#..#..#", "#..#..#", "#..#..#", "#######"]])
+    };
+    let mut game = game_on(map, 2, 3);
+    press(&mut game, NONE, 10);
+    assert!(game.flags[0]);
+    assert_eq!(game.take_traps()[..], ["walk-to: no way there"]);
+}
+
+/// Backing off keeps looking the same way; a hop goes up and comes down
+/// before the script goes on; a shake moves the view, and a tint comes over
+/// it, the script going on; till it's calm, or quiet.
+#[test]
+fn acting() {
+    use crate::tests::press;
+    let mut game = starting(&[
+        Op::Sidle {
+            dir: Dir::Right,
+            look: Dir::Left,
+            tiles: 1,
+            run: false,
+        },
+        Op::Hop(None),
+        Op::Shake(20),
+        Op::Tint([200, 255, 255]),
+        Op::Set(0),
+        Op::Wait(1),
+        Op::JumpIfCalm {
+            value: false,
+            target: 5,
+        },
+        Op::Set(1),
+        Op::Sound(0),
+        Op::Wait(1),
+        Op::JumpIfQuiet {
+            value: false,
+            target: 9,
+        },
+        Op::Set(2),
+        Op::End,
+    ]);
+    let from = Actor::pos_for(game.npcs[0].def.feet);
+    while game.hops.is_empty() {
+        game.update(NONE);
+    }
+    let actor = game.npcs[0].actor;
+    assert_eq!(actor.pos - from, Point::new(map::TILE * SUBPX, 0));
+    assert_eq!(actor.dir, Dir::Left);
+    press(&mut game, NONE, 8);
+    assert_eq!(game.hopping(&game.npcs[0].actor), HOP);
+    assert!(!game.flags[0], "went on in the air");
+    let still = game.camera(Size::new(64, 64));
+    press(&mut game, NONE, 10);
+    assert!(game.flags[0] && game.hopping(&game.npcs[0].actor) == 0);
+    assert_ne!(game.camera(Size::new(64, 64)), still, "not shaking");
+    assert!(!game.flags[1] && !game.calm());
+    while !game.flags[1] {
+        game.update(NONE);
+    }
+    assert!(game.shake == 0 && !game.weather.tinting(), "not calm yet");
+    assert!(game.sounding > 0 && !game.flags[2], "quiet at once");
+    assert_eq!(game.camera(Size::new(64, 64)), still);
+    press(&mut game, NONE, 300);
+    assert!(game.flags[2] && game.sounding == 0);
+}
+
 /// The Pan Flute from the bag: the menu closed, the Lullaby, the one
 /// song learnt, there to play at once, its notes on the buttons; played
 /// to the end it puts the monster nearby to sleep: still, and no fight

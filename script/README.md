@@ -262,8 +262,8 @@ line. A or B closes it, as a text box.
 ## `walk`, `run`
 
 ```
-(walk dir tiles)
-(run dir tiles)
+(walk dir tiles look)
+(run dir tiles look)
 ```
 
 Map. Walks `tiles` tiles `up`, `down`, `left` or `right`, waiting while
@@ -271,10 +271,44 @@ someone is in the way, so keep its route clear of other NPCs' routes. A
 wall ends the walk there: in a talk or an event that traps (see `trap`),
 and the world check watches everyone go about for a while and says who
 walks into one. `run` is the same three times as fast, as fast as the party
-runs.
+runs. With a third word they look that way all along, not where they go:
+backing off, or pushed.
 
 ```lisp
 (walk up 1)
+(run left 2 right)
+```
+
+## `walk-to`
+
+```
+(walk-to point)
+```
+
+Map. Walks to the point named `point` on this map, the way found around
+walls and whoever stands there, and turns its `facing` way if it has one.
+Unlike steps counted, it still gets there once the map's painted anew.
+Waits while someone's in the only way; with no way at all it traps.
+
+```lisp
+(walk-to stove)
+(say "Soup's on!")
+```
+
+## `hop`
+
+```
+(hop)
+(hop character)
+```
+
+Map. A little jump on the spot, for joy or a fright, the NPC's or that of
+one of the party; the script goes on once it's landed.
+
+```lisp
+(hop)
+(hop)
+(say "We won!")
 ```
 
 ## `wander`
@@ -338,9 +372,10 @@ Map. Waits; 60 ticks a second.
 Map. Waits till `cond` holds (see Conditions), looking each tick: for
 scenes, rather than counting ticks that a longer walk or another line puts
 out of step. With `(over event)`, till everyone acting on an event this
-script triggers is done; with `(calm)`, till the camera's there, a fade or
-a flash is over, sparkles, notes and smoke are gone. `wait` is for a pause
-as such, a beat before someone speaks.
+script triggers is done; with `(calm)`, till the camera's there, a fade, a
+flash, a shake or a tint is over, sparkles, notes and smoke are gone; with
+`(quiet)`, till the last sound is over. `wait` is for a pause as such, a
+beat before someone speaks.
 
 ```lisp
 (camera Hana)
@@ -933,6 +968,27 @@ for a moment and goes on.
 (flash)
 ```
 
+## `shake`, `tint`
+
+```
+(shake ticks)
+(tint colour)
+(tint off)
+```
+
+Map. For scenes; the script goes on at once, `(until (calm))` waits till
+it's over. `shake` shakes the screen, for half a second if `ticks` is left
+out. `tint` turns everything on the map to a colour, slowly: one named in
+`consts.lisp` (`evening`, `night`, `firelight`), or `"rrggbb"`, how much of
+red, green and blue stays, `ff` all of it. It lasts till `(tint off)` or
+another map. Text and windows keep their colours.
+
+```lisp
+(sound boom)
+(shake)
+(tint firelight)
+```
+
 ## `emote`
 
 ```
@@ -1006,8 +1062,9 @@ they're done. Mom, for someone to play it back to her:
 ```
 
 Map. For a scene: the leader walks to the point named `point` on this map,
-the party following, and turns the point's `facing` way if it has one; the
-script waits until they're there (or stuck).
+straight, or around what's in the way, the party following, and turns the
+point's `facing` way if it has one; the script waits until they're there
+(or stuck).
 
 ```lisp
 (lock)
@@ -1577,6 +1634,7 @@ Map:
 - `(over event)`: nobody's acting on `event` any more, which this script
   triggers; see `until`.
 - `(calm)`: nothing's on its way or fading on the screen, see `until`.
+- `(quiet)`: no sound's playing; music doesn't count.
 - `(player-on)`: the leader stands on the object, a rectangle, as on a
   stage.
 - `(knows-song id)`: the song's learnt, see `teach-song`.

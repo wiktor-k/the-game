@@ -181,11 +181,7 @@ impl Battle {
 
     /// How far the screen is off to a side, shaking.
     pub fn shaking(&self) -> i32 {
-        match self.shake {
-            0 => 0,
-            t if (t / 2).is_multiple_of(2) => 2,
-            _ => -2,
-        }
+        crate::scene::shaken(self.shake)
     }
 
     /// Where Scan★'s look is centred while someone holds it: halfway from

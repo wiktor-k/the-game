@@ -2030,6 +2030,49 @@ fn scene_commands() {
     assert!(err("(on start (fight villain slime softly))").contains("deadly"));
 }
 
+/// More of a scene's: looking another way while walking, to a point, a hop,
+/// a shake, a colour by its name or its numbers; till it's quiet.
+#[test]
+fn acting() {
+    let consts = [("dusk".to_owned(), "ff8000".to_owned())];
+    let defs = || Defs {
+        consts: &consts,
+        ..defs()
+    };
+    let ops = |src: &str| compile(src, &mut Flags::default(), defs()).map(|s| s.ops);
+    let sidle = |tiles, run| Op::Sidle {
+        dir: Dir::Left,
+        look: Dir::Right,
+        tiles,
+        run,
+    };
+    assert_eq!(
+        ops(
+            "(on start (walk left 2 right) (run left 1 right) (walk-to stove) (hop) (hop rin) \
+             (shake) (shake 5) (tint dusk) (tint \"0000ff\") (tint off))"
+        )
+        .unwrap()[..10],
+        [
+            sidle(2, false),
+            sidle(1, true),
+            Op::WalkTo(0),
+            Op::Hop(None),
+            Op::Hop(Some(1)),
+            Op::Shake(30),
+            Op::Shake(5),
+            Op::Tint([255, 128, 0]),
+            Op::Tint([0, 0, 255]),
+            Op::Tint([255; 3]),
+        ]
+    );
+    let waits = ops("(on start (until (quiet)))").unwrap();
+    assert!(waits.iter().any(|op| matches!(op, Op::JumpIfQuiet { .. })));
+    for colour in ["dawn", "\"ff80\"", "\"reddish\"", "3"] {
+        let error = ops(&format!("(on start (tint {colour}))")).unwrap_err();
+        assert!(error.contains("a colour, \"rrggbb\""), "{error}");
+    }
+}
+
 /// The snake's shop sells for Scales, at its own prices, anything;
 /// cards go for Scales; the party strikes poses.
 #[test]

@@ -8,8 +8,7 @@
 (on event hinoki-cup
   (lock)
   (fade out)
-  ; Across from him, from behind him too.
-  (lead cup-corner)
+  ; Across from him, wherever he was asked from.
   (lead cup-seat)
   (walk up 1)
   (face down)

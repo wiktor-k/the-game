@@ -10,6 +10,7 @@ use crate::{
     items::{MAX_PARTY, Stats},
     map,
     npc::Npc,
+    way,
 };
 
 /// Walking speed in sub-pixels per tick (1 px per tick).
@@ -38,6 +39,26 @@ const RUN: [usize; 2] = [1, 2];
 /// Ticks a script's `(lead …)` walks the party at most, in case they
 /// never get there.
 const LEAD_TICKS: u16 = 10 * TICKS_PER_SECOND as u16;
+
+/// Where a script leads the party, and how it's going.
+pub(crate) struct Lead {
+    pub to: &'static assets::Warp,
+    /// Ticks so far.
+    ticks: u16,
+    /// Where next on the way around something, in sub-pixels; `None`
+    /// straight there.
+    next: Option<Point>,
+}
+
+impl Lead {
+    pub fn new(to: &'static assets::Warp) -> Self {
+        Self {
+            to,
+            ticks: 0,
+            next: None,
+        }
+    }
+}
 
 impl Game {
     /// Everyone following gathers on the player, e.g. after a warp.
@@ -192,8 +213,8 @@ impl Game {
     /// or as the joystick says; none while something holds them.
     pub(crate) fn walk_party(&mut self, input: Buttons, held: bool) {
         let before = self.player.pos;
-        if let Some((to, ticks)) = self.lead {
-            self.lead = (!self.lead_step(to) && ticks < LEAD_TICKS).then_some((to, ticks + 1));
+        if let Some(lead) = self.lead.take() {
+            self.lead = self.lead_step(lead);
         } else if held || self.fishing.is_some() || self.holding.is_some() {
             self.player.walk = 0;
         } else if let Some((dir, left)) = self.jump {
@@ -230,22 +251,44 @@ impl Game {
     }
 
     /// A step towards where a script leads the party, see
-    /// [`npc::Op::Lead`]; whether the leader is there, facing the point's
-    /// way, or can't get closer.
-    pub(crate) fn lead_step(&mut self, to: &assets::Warp) -> bool {
+    /// [`npc::Op::Lead`]: straight there, or around what turns out to be in
+    /// the way; `None` once the leader is there, facing the point's way, or
+    /// can't get any closer.
+    pub(crate) fn lead_step(&mut self, mut lead: Lead) -> Option<Lead> {
+        lead.ticks += 1;
         let from = self.player.pos;
-        let d = Actor::pos_for(to.to) - from;
+        let there = Actor::pos_for(lead.to.to);
+        if lead.next.is_some_and(|next| next == from) && from != there {
+            lead.next = self.around_to(lead.to);
+        }
+        let d = lead.next.unwrap_or(there) - from;
         self.walk_player(Point::new(
             d.x.clamp(-SPEED, SPEED),
             d.y.clamp(-SPEED, SPEED),
         ));
         if self.player.pos != from {
             self.record_step();
-            return false;
+            return (lead.ticks < LEAD_TICKS).then_some(lead);
+        }
+        if from != there && lead.next.is_none() {
+            lead.next = self.around_to(lead.to);
+            if lead.next.is_some() {
+                return Some(lead);
+            }
         }
         self.player.walk = 0;
-        self.player.dir = to.facing.unwrap_or(self.player.dir);
-        true
+        self.player.dir = lead.to.facing.unwrap_or(self.player.dir);
+        None
+    }
+
+    /// Where the leader goes next on the shortest way `to` a point, around
+    /// what's there, in sub-pixels.
+    fn around_to(&self, to: &assets::Warp) -> Option<Point> {
+        way::next(&self.map, &self.player, to.to, |area, level| {
+            self.npcs.iter().any(|npc| {
+                npc.solid() && npc.actor.level == level && overlaps(&npc.actor.hitbox(), area)
+            })
+        })
     }
 
     /// Whether the leader stands on ice.

@@ -107,9 +107,6 @@
     <property name="to" value="house-elder-door"/>
    </properties>
   </object>
-  <object id="8" name="cup-corner" x="88" y="78">
-   <point/>
-  </object>
   <object id="9" name="cup-seat" x="72" y="94">
    <properties>
     <property name="facing" value="up"/>

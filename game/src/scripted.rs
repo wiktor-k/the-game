@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::*, primitives::Rectangle};
 
 use crate::{
     Buttons, Game, actor::Actor, actor::Dir, assets, flute, map, map::Map, menu, npc::Npc,
-    npc::NpcDef, npc::Shop, shots::shot,
+    npc::NpcDef, npc::Shop, shots::shot, way,
 };
 
 /// A test from an NPC's script.
@@ -720,7 +720,7 @@ impl Play {
     fn walk_to(&mut self, target: &Target) -> Result<(), String> {
         let (feet, who) = self.find(target)?;
         let tile = |p: Point| map::tile_of(p);
-        let middle = |t: Point| t * map::TILE + Point::new(8, 14);
+        let middle = way::middle;
         // Beside them, or else across a counter.
         let around = |n: i32| {
             [Dir::Down, Dir::Right, Dir::Left, Dir::Up].map(|d| tile(feet) + d.delta() * n)
@@ -739,8 +739,9 @@ impl Play {
         };
         let from = tile(self.game.player.feet());
         let level = self.game.player.level;
+        let columns = self.game.map.size_px().width as i32 / map::TILE;
         let path = (goals.iter())
-            .find_map(|goals| path((from, level), goals, |l, t| open(goals, l, t)))
+            .find_map(|goals| way::way(columns, (from, level), goals, |l, t| open(goals, l, t)))
             .ok_or_else(|| format!("no way there from {:?}", self.game.player.feet()))?;
         // From the middle of a tile, not clipping a corner on the way.
         for t in [from].into_iter().chain(path) {
@@ -989,42 +990,4 @@ impl Play {
         }
         Err("the flute's still up".into())
     }
-}
-
-/// The shortest way from tile `from`, on its level, to one of `goals`:
-/// a breadth-first search, stepping onto a tile if `open` says on which
-/// level from the one before. The tiles, not counting `from`.
-fn path(
-    from: (Point, u8),
-    goals: &[Point],
-    open: impl Fn(u8, Point) -> Option<u8>,
-) -> Option<Vec<Point>> {
-    use std::collections::{HashMap, VecDeque};
-    let mut came: HashMap<(Point, u8), (Point, u8)> = HashMap::new();
-    let mut queue = VecDeque::from([from]);
-    while let Some(at) = queue.pop_front() {
-        if goals.contains(&at.0) {
-            let mut way = vec![at];
-            while let Some(&back) = came.get(way.last()?) {
-                if back == from {
-                    break;
-                }
-                way.push(back);
-            }
-            way.reverse();
-            return Some(way.into_iter().map(|(t, _)| t).collect());
-        }
-        for d in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
-            let t = at.0 + d.delta();
-            let Some(level) = open(at.1, t) else {
-                continue;
-            };
-            let next = (t, level);
-            if next != from && !came.contains_key(&next) {
-                came.insert(next, at);
-                queue.push_back(next);
-            }
-        }
-    }
-    None
 }

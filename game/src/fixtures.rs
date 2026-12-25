@@ -130,6 +130,15 @@ pub(crate) fn room() -> Game {
     game_on(drawn(&[&rows]), 5, 5)
 }
 
+/// Places for the tests' scripts, numbered from `SCRIPT_WARPS.len()`.
+pub(crate) static TEST_WARPS: [Warp; 1] = [Warp {
+    area: Rectangle::new(Point::zero(), Size::zero()),
+    map: 0,
+    to: Point::new(5 * TILE + 8, TILE + 14),
+    facing: Some(crate::actor::Dir::Up),
+    secret: false,
+}];
+
 /// The tests' monsters, numbered from `MONSTERS.len()`, see
 /// [`crate::battle::kind_of`].
 pub(crate) static TEST_MONSTERS: LazyLock<Vec<MonsterDef>> = LazyLock::new(test_monsters);

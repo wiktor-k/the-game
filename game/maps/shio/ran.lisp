@@ -45,8 +45,7 @@
   (fade out)
   (walk up 1)
   (face down)
-  ; In front of the table, from behind it too.
-  (lead cup-corner)
+  ; In front of the table, wherever she was asked from.
   (lead cup-seat)
   (set here:shio-cup)
   (fade in)

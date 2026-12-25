@@ -487,7 +487,7 @@ const WATCHED: u32 = 1200;
 /// NPC's, on which map.
 fn stuck() -> Vec<(usize, usize)> {
     let walks = |def: &NpcDef| {
-        let walk = |op: &Op| matches!(op, Op::Walk(..) | Op::Run(..));
+        let walk = |op: &Op| matches!(op, Op::Walk(..) | Op::Run(..) | Op::Sidle { .. });
         def.start.is_some() && def.ops.iter().any(walk)
     };
     let mut stuck = Vec::new();

@@ -2,12 +2,18 @@
 //! build time: what a script waits for, and its ops, one after another.
 
 use super::*;
-use crate::assets::{ITEMS, SCALE};
+use crate::{
+    assets::{ITEMS, SCALE},
+    way,
+};
 
 /// Walking speed in sub-pixels per tick, a stroll; and running speed, as
 /// fast as the party runs.
 pub(super) const SPEED: i32 = 8;
 pub(super) const RUN_SPEED: i32 = 3 * SUBPX / 2;
+/// How long someone walking to a point stands, somebody in the way, before
+/// looking for another way, in ticks.
+const STANDS: u8 = 20;
 /// Ops run per tick at most, so a loop without waiting can't hang the game.
 pub(super) const MAX_OPS_PER_TICK: usize = 64;
 
@@ -45,6 +51,10 @@ pub(super) enum Wait {
     Stroll(Dir, i32),
     /// Busy, see [`Idle`], for so many more ticks, or till woken.
     Idle(u16),
+    /// Walking to a point: its number, see [`place`]; where next on the way
+    /// there, in sub-pixels, once that's found; and ticks to stand, somebody
+    /// in the way.
+    To(u16, Option<Point>, u8),
     /// Until our text box is closed.
     Say,
     /// Until our question is answered; the `Ask` op's index.
@@ -134,6 +144,17 @@ impl Thread {
     }
 }
 
+/// The place `n` names in `(warp …)`, `(lead …)` and `(walk-to …)`; past the
+/// game's, the tests'.
+fn place(n: u16) -> &'static Warp {
+    let n = usize::from(n);
+    #[cfg(test)]
+    if let Some(n) = n.checked_sub(SCRIPT_WARPS.len()) {
+        return &crate::fixtures::TEST_WARPS[n];
+    }
+    &SCRIPT_WARPS[n]
+}
+
 /// Whether what a script waits for is over, see [`Npc::waits`].
 pub(super) enum Waits {
     /// It is: on with the next op.
@@ -192,6 +213,16 @@ impl Npc {
                         let _ = world.traps.push("walk: into a wall");
                     }
                 }
+                return Waits::Still;
+            }
+            Wait::To(n, next, 0) => {
+                if let Some(wait) = self.step_to(n, next, me, world, moved) {
+                    thread.wait = wait;
+                    return Waits::Still;
+                }
+            }
+            Wait::To(n, next, rest) => {
+                thread.wait = Wait::To(n, next, rest - 1);
                 return Waits::Still;
             }
             Wait::Stroll(dir, left) if left > 0 => {
@@ -365,6 +396,29 @@ impl Npc {
                         SPEED
                     };
                     thread.wait = Wait::Walk(dir, i32::from(tiles) * TILE * SUBPX, speed);
+                }
+                Op::Sidle {
+                    dir,
+                    look,
+                    tiles,
+                    run,
+                } => {
+                    self.actor.dir = look;
+                    let speed = if run { RUN_SPEED } else { SPEED };
+                    thread.wait = Wait::Walk(dir, i32::from(tiles) * TILE * SUBPX, speed);
+                }
+                Op::WalkTo(n) => thread.wait = Wait::To(n, None, 0),
+                Op::Hop(who) => {
+                    let who = who.map_or(Bubbler::Npc(me), Bubbler::Member);
+                    let _ = world.hops.push(who);
+                    thread.wait = Wait::Ticks(crate::HOP_TICKS.into());
+                }
+                Op::Shake(ticks) => *world.shake = ticks,
+                Op::Tint(colour) => world.weather.set_tint(colour),
+                Op::JumpIfQuiet { value, target } => {
+                    if world.quiet == value {
+                        thread.pc = target;
+                    }
                 }
                 Op::Face(dir) => self.actor.dir = dir,
                 Op::FacePlayer => {
@@ -725,15 +779,15 @@ impl Npc {
                 }
                 // Away from here: the script's over.
                 Op::Warp(n) => {
-                    *world.warp = Some(&SCRIPT_WARPS[usize::from(n)]);
+                    *world.warp = Some(place(n));
                     thread.wait = Wait::Done;
                 }
                 Op::WakeAt(n) => {
-                    *world.wake = Some(&SCRIPT_WARPS[usize::from(n)]);
+                    *world.wake = Some(place(n));
                     thread.wait = Wait::Done;
                 }
                 Op::Lead(n) => {
-                    *world.lead = Some(&SCRIPT_WARPS[usize::from(n)]);
+                    *world.lead = Some(place(n));
                     thread.wait = Wait::Lead;
                 }
                 Op::Spark(n) => {
@@ -974,6 +1028,58 @@ impl Npc {
             }
         }
         self.actor.walk = if moved > 0 { self.actor.walk + 1 } else { 0 };
+    }
+
+    /// A tick's walk to the point `n` of `SCRIPT_WARPS`, to `next` on the
+    /// way if that's been found: what to wait for then, `None` once it's
+    /// there, facing the point's way, or there's no way.
+    fn step_to(
+        &mut self,
+        n: u16,
+        next: Option<Point>,
+        me: usize,
+        world: &mut World,
+        moved: &mut i32,
+    ) -> Option<Wait> {
+        let to = place(n);
+        if self.actor.pos == Actor::pos_for(to.to) {
+            self.actor.dir = to.facing.unwrap_or(self.actor.dir);
+            return None;
+        }
+        let next = next.filter(|&next| next != self.actor.pos);
+        let Some(next) = next.or_else(|| self.way_to(to.to, me, world)) else {
+            let _ = world.traps.push("walk-to: no way there");
+            return None;
+        };
+        let d = next - self.actor.pos;
+        let (across, along) = (d.x.signum(), d.y.signum());
+        let dirs = [Point::new(across, 0), Point::new(0, along)]
+            .map(|d| (d != Point::zero()).then(|| Dir::towards(Point::zero(), d)));
+        // The longer way first; if that's blocked, a corner maybe, the other.
+        let longer = usize::from(d.x.abs() < d.y.abs());
+        for (dir, left) in [longer, 1 - longer].map(|i| (dirs[i], [d.x.abs(), d.y.abs()][i])) {
+            let Some(dir) = dir.filter(|_| *moved == 0) else {
+                continue;
+            };
+            self.actor.dir = dir;
+            *moved = self.walk(dir, SPEED.min(left), me, world);
+        }
+        // Somebody's in the way: a moment, then another way maybe.
+        Some(match *moved {
+            0 => Wait::To(n, None, STANDS),
+            _ => Wait::To(n, Some(next), 0),
+        })
+    }
+
+    /// Where it goes next on the shortest way to `to`, in sub-pixels, around
+    /// who's there if there's room.
+    fn way_to(&self, to: Point, me: usize, world: &World) -> Option<Point> {
+        let somebody = |area: &Rectangle, level: u8| {
+            (world.actors.iter().enumerate())
+                .any(|(i, (hitbox, l))| i != me + 1 && *l == level && overlaps(hitbox, area))
+        };
+        way::next(world.map, &self.actor, to, somebody)
+            .or_else(|| way::next(world.map, &self.actor, to, |_, _| false))
     }
 
     /// Whether a wall of the map's is right ahead that way.

@@ -72,6 +72,7 @@ mod ui;
 mod unseen;
 mod update;
 mod walking;
+mod way;
 mod weather;
 #[cfg(test)]
 mod world;
@@ -135,6 +136,9 @@ const HOLD_TICKS: u16 = 72;
 const FOLLOW_GAP: usize = 16;
 /// Asleep, ticks the screen takes to fade out, and back in.
 const FADE: u16 = 30;
+/// Ticks a hop takes, and how high it goes, see [`npc::Op::Hop`].
+const HOP_TICKS: u8 = 16;
+const HOP: i32 = 6;
 /// A game loaded starts dark and silent: ticks the screen takes to light
 /// up, and the music to come up.
 const DAWN: u16 = TICKS_PER_SECOND as u16;
@@ -357,9 +361,8 @@ pub struct Game {
     /// Where each follower stands for a scene, and which way they face,
     /// instead of in line, till the player walks: see [`npc::Stage`].
     staged: heapless::Vec<Step, MAX_PARTY>,
-    /// Where a script leads the party, see [`npc::Op::Lead`], and ticks
-    /// so far.
-    lead: Option<(&'static assets::Warp, u16)>,
+    /// Where a script leads the party, see [`npc::Op::Lead`].
+    lead: Option<walking::Lead>,
     /// Notes like "Got Big Sword", shown one after another, and how long
     /// the first one has been up.
     notes: heapless::Deque<Note, 8>,
@@ -455,6 +458,12 @@ pub struct Game {
     scene_light: (u8, u8),
     /// Ticks the screen is white, see [`npc::Op::Flash`].
     flash: u8,
+    /// Ticks it still shakes, see [`npc::Op::Shake`].
+    shake: u16,
+    /// Who's hopping, see [`npc::Op::Hop`], and for how many ticks.
+    hops: heapless::Vec<(npc::Bubbler, u8), 4>,
+    /// Ticks till every sound started is over.
+    sounding: u16,
     /// Ticks left of a game loaded lighting up, see [`DAWN`].
     dawn: u16,
     /// Bubbles over heads, see [`npc::Op::Emote`]: whose, which, and ticks
@@ -624,6 +633,9 @@ impl Game {
             scan: (Point::zero(), 0),
             scan_hint: None,
             flash: 0,
+            shake: 0,
+            hops: heapless::Vec::new(),
+            sounding: 0,
             emotes: heapless::Vec::new(),
             notes_up: heapless::Vec::new(),
             spell_fx: None,
@@ -665,6 +677,8 @@ impl Game {
     }
 
     fn play(&mut self, sfx: Sfx) {
+        let ticks = assets::SFX[sfx as usize].samples * TICKS_PER_SECOND / audio::SAMPLE_RATE;
+        self.sounding = self.sounding.max(ticks as u16);
         let _ = self.audio.push(AudioEvent::Sfx(sfx));
     }
 
@@ -697,7 +711,9 @@ impl Game {
         let mut camera = self.camera_on;
         let (mut stage, mut music) = (None, None);
         let (mut emotes, mut notes) = (heapless::Vec::new(), heapless::Vec::new());
-        let mut lead = self.lead.map(|(to, _)| to);
+        let mut lead = self.lead.as_ref().map(|lead| lead.to);
+        let quiet = self.sounding == 0;
+        let mut hops = heapless::Vec::new();
         let flute = self.flute_useful();
         let raining = self.raining_here();
         for (i, npc) in self.npcs.iter_mut().enumerate() {
@@ -719,6 +735,9 @@ impl Game {
                 saving: &mut self.saving,
                 light: &mut self.scene_light,
                 flash: &mut self.flash,
+                shake: &mut self.shake,
+                hops: &mut hops,
+                quiet,
                 sleep: &mut self.sleep,
                 pick: &mut self.pick,
                 warp: &mut warp,
@@ -766,13 +785,17 @@ impl Game {
         for at in notes {
             let _ = self.notes_up.push((at, 0));
         }
+        for who in hops {
+            self.hops.retain(|&(w, _)| w != who);
+            let _ = self.hops.push((who, 0));
+        }
         // A new bubble over a head takes the place of the one there.
         for (who, emote) in emotes {
             self.emotes.retain(|&(w, _, _)| w != who);
             let _ = self.emotes.push((who, emote, 0));
         }
-        if let (Some(to), None) = (lead, self.lead) {
-            self.lead = Some((to, 0));
+        if let (Some(to), None) = (lead, &self.lead) {
+            self.lead = Some(walking::Lead::new(to));
         }
         if let Some(track) = music {
             self.play_music(track.or(self.map.music()));
@@ -813,6 +836,9 @@ impl Game {
         self.shift == self.shift_to
             && self.scene_light.0 == self.scene_light.1
             && self.flash == 0
+            && self.shake == 0
+            && self.hops.is_empty()
+            && !self.weather.tinting()
             && self.healing.is_none()
             && self.notes_up.is_empty()
             && self.puffs.is_empty()

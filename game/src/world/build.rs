@@ -470,6 +470,7 @@ pub(super) fn paths(ops: &[Op], pc: usize) -> Vec<Path> {
                 | Op::JumpIfOn { target, .. }
                 | Op::JumpIfOver { target, .. }
                 | Op::JumpIfCalm { target, .. }
+                | Op::JumpIfQuiet { target, .. }
                 | Op::JumpIfFull { target, .. }
                 | Op::JumpIfCursed { target, .. }
                 | Op::JumpIfChance { target, .. }
