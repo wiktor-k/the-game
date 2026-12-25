@@ -13,8 +13,8 @@ pub enum Pick {
 }
 
 /// The Cards opened to call a monster by one of them: A on a kind that can
-/// be called shows its copies, best first, to choose which. Only from two
-/// of a kind up: the last is kept.
+/// be called shows its copies, best first, to choose which, from the
+/// weakest: it's used up. Only from two of a kind up: the last is kept.
 #[derive(Default)]
 pub struct Calling {
     pub(crate) grid: Grid,
@@ -73,7 +73,7 @@ impl Calling {
             if refused(card, copies.len() as u8).is_some() {
                 return (Pick::Open, Some(Sfx::Denied));
             }
-            self.which = Some(0);
+            self.which = Some(copies.len() - 1);
             return (Pick::Open, Some(Sfx::Open));
         }
         let moved = self.grid.update(pressed);
@@ -117,7 +117,7 @@ impl Calling {
         draw_name(d, card, found, cards[card], (left, right, bottom + 3))?;
         let at = Point::new(left, bottom + 4 + CHAR.height as i32);
         let copies = owned.of(card);
-        let copy = copies.get(self.which.unwrap_or(0));
+        let copy = copies.get(self.which.unwrap_or(copies.len().saturating_sub(1)));
         let comes = copy.and_then(|&i| Stats::called(caster, owned.all[usize::from(i)]));
         match (refused(card, cards[card]), comes) {
             (None, Some(stats)) => {

@@ -88,9 +88,17 @@ fn a_monster_called_and_sent_home() {
         exp: LEVELS[2],
         ..plain
     };
+    // The weakest is chosen, unless the player goes to another.
     let mut game = caller(card, &[plain, best]);
-    // The best comes first.
     press_all(&mut game, &[A, A]);
+    till_command(&mut game);
+    assert_eq!(game.cards.best(card), Some(best));
+    let mut game = caller(card, &[plain, best]);
+    let left = Buttons {
+        left: true,
+        ..Buttons::default()
+    };
+    press_all(&mut game, &[A, left, A]);
     till_command(&mut game);
     let called = game.party[0];
     let kind = &MONSTERS[usize::from(CARDS[card].calls.unwrap().monster)];

@@ -236,6 +236,7 @@ impl Battle {
                 let power = stats.power(skill, progress);
                 let _ = match (SKILLS[skill].kind, partner) {
                     (Kind::Spell(..), _) => write!(second, "{power} damage"),
+                    (Kind::Heal(_), _) => write!(second, "Heals {power} HP"),
                     (Kind::Tech(..), _) => write!(second, "{power}% of a hit"),
                     (Kind::Star { .. }, _) if heals(skill) => {
                         write!(second, "Heals {power} HP each")
@@ -257,8 +258,15 @@ impl Battle {
                     (Kind::Steal, _) => second.write_str("Takes an item a foe has"),
                     (Kind::Card, _) => second.write_str("Its card, likelier weak"),
                     (Kind::Call, _) => second.write_str("A monster by its card"),
-                    (Kind::Redeem { .. }, _) => second.write_str("A card for two items"),
-                    _ => write!(second, "Heals {power} HP"),
+                    (Kind::Scan, _) => second.write_str("Its HP and element"),
+                    // Partners gone, or not for a battle: its line says it.
+                    (
+                        Kind::Double { .. }
+                        | Kind::Gain(..)
+                        | Kind::Redeem { .. }
+                        | Kind::Reveal { .. },
+                        _,
+                    ) => Ok(()),
                 };
                 WHITE
             }
